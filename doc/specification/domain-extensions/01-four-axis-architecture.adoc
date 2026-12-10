@@ -21,111 +21,23 @@ The axis split mirrors `plan-marshall`: Axis A owns skill domains, module applic
 === Core Architectural Invariants
 _Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-23[PM-WATCH-EXT-23]_
 
-1. *Fail-Closed Descriptor Loading*: A validator derives its contract from the target's own declaration and fails closed when it cannot. Unlike `plan-marshall`'s catch-all, which logged a warning for a broken `extension.py` module and loaded the others, `PM-MCP` validates every compiled descriptor against its closed JSON Schema at startup. Any schema violation or unresolvable skill/resolver reference causes an immediate, explicit diagnostic failure rather than silent degradation.
-2. *Null-on-Absent Never Fabricates a Positive*: When a domain is inactive or does not declare an optional capability (such as an architecture fitness gate or a domain verb like `marker-detect` or `rewrite-log-parse`), that capability is omitted from representations (`null` / absent). Conversely, if an active domain promises a mandatory gate that cannot execute, the engine halts with a diagnosable refusal (`refused`) and **never** records a synthetic pass.
-3. *Security Profile Resolution Constraint*: The `security` profile in `skills_by_profile` resolves focused security vocabulary skills (`skill://pm/domain/<domain>/security`) for implementation, review, and audit states; it **never** generates standalone implementation tasks of its own.
-4. *Technique Preconditions*: A prescriptive section of a domain vocabulary skill may declare a precondition in the descriptor's `technique_preconditions`, using the predicate grammar of the Axis A `applicability_rules` (build system, packaging, dependency coordinates, module path glob, file existence). The server evaluates it against the project's discovered modules at render time; when no module satisfies it, the renderer emits that section marked "available technique, not adopted in this project" instead of as binding guidance (link:../harness-profiles/02-placeholders.adoc#_rendering_invariants[Harness Profiles Specification, Rendering Invariants]), and the rendered digest (`PM-SKILL-2`) reflects the result. Every section that prescribes the same `technique` declares the same precondition, so the technique's status is identical in every skill that carries it; the descriptor loader refuses a technique with diverging preconditions.
+A domain descriptor is validated against its closed schema before any value of it is used, and a capability a domain
+does not declare, or declares but cannot execute, is absent or refused — never a synthetic positive. The descriptor
+loader is stated in the link:../../../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide].
+
+1. *Security Profile Resolution Constraint*: The `security` profile in `skills_by_profile` resolves focused security vocabulary skills (`skill://pm/domain/<domain>/security`) for implementation, review, and audit states; it **never** generates standalone implementation tasks of its own.
+2. *Technique Preconditions*: A prescriptive section of a domain vocabulary skill may declare a precondition in the descriptor's `technique_preconditions`, using the predicate grammar of the Axis A `applicability_rules` (build system, packaging, dependency coordinates, module path glob, file existence). The server evaluates it against the project's discovered modules at render time; when no module satisfies it, the renderer emits that section marked "available technique, not adopted in this project" instead of as binding guidance (link:../harness-profiles/02-placeholders.adoc#_rendering_invariants[Harness Profiles Specification, Rendering Invariants]), and the rendered digest (`PM-SKILL-2`) reflects the result. Every section that prescribes the same `technique` declares the same precondition, so the technique's status is identical in every skill that carries it; the descriptor loader refuses a technique with diverging preconditions.
 
 === Sealed Java Interfaces for Axes A–D
 _Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-3[PM-WATCH-EXT-3], link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-4[PM-WATCH-EXT-4]_
 
+Axis A and Axis B are implemented by the domain package: `SkillLoadingAxis` with `DeclarativeDomainAxisA`, and
+`BuildRoutingAxis` with `DeclarativeBuildSystemAxisB` (link:../../../pm-core/doc/developer/core-domain.adoc[Core Domain
+Developer Guide]). Axes C and D remain as specified:
+
 [source,java]
 ----
 package de.planmarshall.core.domain;
-
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-
-/**
- * Axis A: Skill loading, domain detection globs, profile-to-skill mapping,
- * module applicability, triage vocabulary,
- * and architecture gate declarations.
- */
-public sealed interface SkillLoadingAxis permits DeclarativeDomainAxisA {
-
-    String domainId();
-
-    /** Detection globs (domain-detection glob dialect, distinct from build-map fnmatch). */
-    List<String> providesFileGlobs();
-
-    /** Maps execution profile (core, implementation, module_testing, integration_testing, quality, documentation, security; `core` is merged into every other profile) to its {defaults, optionals} skill:// URIs. */
-    Map<String, ProfileSkills> skillsByProfile();
-
-    /** Parent domain of an additive domain (java-cui -> java, javascript-cui -> javascript); empty for a standalone domain. */
-    Optional<String> additiveTo();
-
-    /** Descriptor default of the always_on inclusion leg. */
-    boolean alwaysOn();
-
-    /** Profiles the domain deliberately ships without skills (minimal_profiles); rendered as minimal, never as empty. */
-    Set<ActivatableProfile> minimalProfiles();
-
-    /** Section-level preconditions of prescriptive techniques of the domain's vocabulary skills (technique_preconditions). */
-    List<TechniquePrecondition> techniquePreconditions();
-
-    /**
-     * Evaluates the domain's declarative applicability rules (applicability_rules) against a
-     * discovered module's facts: decides whether the domain applies to the module, which
-     * profiles activate, and which optional skills are promoted. Also gates whether the
-     * routes filed under this domain are seeded into build.map.
-     */
-    ApplicabilityMatch evaluateApplicability(DiscoveredModuleFacts moduleFacts);
-
-    /** Optional domain-specific triage vocabulary skill (e.g. skill://pm/triage/java); falls back to skill://pm/triage/generic. */
-    Optional<String> triageSkillUri();
-
-    /** Optional supporting outline analysis facts and vocabulary URI (outline_extension). */
-    Optional<OutlineExtensionSpec> outlineExtension();
-
-    /** Optional architectural fitness function gate (ArchUnit, import-linter, dependency-cruiser). */
-    Optional<ArchGateDeclaration> archGateDeclaration();
-
-    /** Optional compiled-in domain verbs (marker-detect, invoked as search-markers; rewrite-log-parse, invoked as parse-rewrite-log; the documentation verbs asciidoc.validate, asciidoc.verify-links, asciidoc.format). */
-    Set<String> domainVerbs();
-}
-
-/**
- * Axis B: File-to-build classification, owned by build-system extensions
- * (maven, gradle, npm, pyproject), never by language/content domains.
- * Classifies changed paths into (role, build_class) build-map routes that
- * resolve to canonical build commands; it decides no module applicability.
- */
-public sealed interface BuildRoutingAxis permits DeclarativeBuildSystemAxisB {
-
-    String buildSystemId();
-
-    /** Domain key under which this build system's routes are filed in build.map. */
-    String servedDomainKey();
-
-    /**
-     * Explicit (glob, role) build-map routes (classify_globs); role is production, test,
-     * or config. Globs are single-* fnmatch patterns or bare basenames, never recursive **.
-     */
-    List<BuildMapRoute> classifyGlobs();
-
-    /**
-     * Build class of a claimed (path, role) pair (classify_build_class): production -> compile,
-     * test -> module-tests, config -> verify, any other role -> none, unless the build system
-     * overrides the default for a specific path.
-     */
-    BuildClass classifyBuildClass(String path, BuildMapRole role);
-
-    /**
-     * Classifies changed paths into (role, build_class) routes of this build system, with the
-     * length of the matching glob string as its specificity for the single longest-glob
-     * precedence rule of the build map (Module Discovery, Route Precedence).
-     * Paths matching no route are omitted.
-     */
-    List<ClassifiedPathRoute> classifyPaths(List<String> changedPaths);
-
-    /** Maps canonical verbs (clean..package, module-tests, quality-gate, verify) to argument templates. */
-    Map<CanonicalBuildVerb, ArgumentTemplate> canonicalCommandTemplates();
-
-    /** Maps discovery operations to enrolled argument templates. */
-    Map<String, ArgumentTemplate> discoveryCommandTemplates();
-}
 
 /**
  * Axis C: Directed module dependency edge derivation with explicit resolver identity.
@@ -174,25 +86,17 @@ The Axis C resolver IDs mirror `plan-marshall` (`derivation_resolver_id()` of `b
 *Machine-local resolver enablement*: Which discovered resolvers run is a machine-local binding, because a resolver's availability and cost depend on locally installed tooling (the `lsp` resolver needs an enrolled language server). The binding `derivation_resolvers.<resolver_id>.enabled` lives in the project's operator file `<PM_MCP_BASE>/projects/<project_id>/local-config.json` (Tier 2, written via `pm-operator config set <key> [<level>]` at the project's level, machine-wide default in `machine-config.json` `project_defaults`; link:../store-schemas/08-project-configuration-local.adoc#local-config[Store Schemas Specification, Operator Local Configuration]), keyed by `project_id`, never by a project root path, and mirroring `plan-marshall`'s `derivation_resolvers` section of its `.plan/local/run-configuration.json`. An absent section or absent entry means *enabled*; only an explicit `false` disables a resolver (a malformed entry fails the closed schema of `local-config.json` and is reported, never read as a setting). A disabled resolver is still discovered and reported (status `NOT_DISPATCHED`, reason `DISABLED`, zero edges), never pruned from the report, and is not counted as having run. The `project-script` resolver has no `derivation_resolvers` entry: the operator's enrolment of an `edge_resolver` script is its enablement, and removing the enrolment disables it.
 
 === Declarative Domain Descriptor Schema (`<domain_id>.json`)
-_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-2[PM-WATCH-EXT-2], link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-36[PM-WATCH-EXT-36], link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-41[PM-WATCH-EXT-41]_
+_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-41[PM-WATCH-EXT-41]_
 
-All constant domain metadata—the profile skill lists (`defaults` and `optionals` per profile, including `core`), the parent domain of an additive domain (`additive_to`), the `always_on` inclusion flag, and the Axis-A applicability rules (`applicability_rules`) with their `when` predicates (`build_system`, `packaging_equals`, `packaging_not_equals`, `dependency_contains`, `path_matches`, `file_exists`) and `promote_optional_skills_to_default`—is expressed in the domain descriptor JSON Schema, the file `domain-descriptor-v1.schema.json` in `pm-core/src/main/resources/de/planmarshall/core/domain/`, beside the descriptor codec of that package (`de.planmarshall.core.domain`):
+All constant domain metadata — the profile skill lists, the parent domain of an additive domain, the `always_on`
+inclusion flag, the Axis-A applicability rules with their `when` predicates and `promote_optional_skills_to_default`,
+the technique preconditions and the domain verbs — is expressed in the domain descriptor JSON Schema, the file
+`domain-descriptor-v1.schema.json` in `pm-core/src/main/resources/de/planmarshall/core/domain/`, beside the descriptor
+codec of that package (`de.planmarshall.core.domain`). The descriptor's closed validation and its profile and
+applicability semantics are implemented by that package
+(link:../../../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide]).
 
-[source,json]
-----
-include::../../../pm-core/src/main/resources/de/planmarshall/core/domain/domain-descriptor-v1.schema.json[]
-----
-
-`when.build_system` holds when its value is a member of the module's build systems (the build systems discovery attributes to the module); the value `none` holds for a module to which discovery attributes no build system. A descriptor carries no build system of its own. The `when.build_system` values are the module `build_systems` facts that `plan-marshall`'s discovery emits (`maven`, `gradle`, `npm`, `documentation` from `pm-documents`, `marshall-plugin` from `pm-plugin-development`), and the domain verb IDs are those `pm-dev-java-cui` declares in `provides_domain_verb()` (`marker-detect` → `search-markers`, `rewrite-log-parse` → `parse-rewrite-log`). `PM-MCP` names the Python build system `pyproject` throughout, where `plan-marshall`'s discovery records `python`.
-
-*Profile and applicability semantics*:
-
-* *`core` merge*: `core` is not an activatable profile. When the server resolves a profile's skills, it prepends the domain's `core.defaults` to that profile's `defaults` and its `core.optionals` to that profile's `optionals` (duplicates removed, first occurrence kept), mirroring `plan-marshall`'s `core` profile (for example `pm-dev-java-cui` declares `cui-logging` under `core`). A profile that the domain neither lists nor declares minimal still receives `core`.
-* *`verification` tasks*: `verification` is a task profile, not an activatable profile. A `verification` task resolves only the core skills (`skill://pm/core/SKILL.md`) and no domain skills, not even a domain's `core`; its steps are the verification commands, as in `plan-marshall` (`phase-4-plan/SKILL.md`, the `verification` branch of the task creation loop).
-* *`when` predicates*: all predicates present in one rule must hold (AND within a rule); a module matches the domain when any rule matches (OR across rules); an empty `when` (`{}`) matches every module. `packaging_equals` and `packaging_not_equals` compare the module's discovered packaging exactly (a module without a packaging fact satisfies only `packaging_not_equals`), `dependency_contains` is a substring test over the module's declared dependency coordinates, and `file_exists` tests a module-relative path. Disjunction inside one predicate is expressed by a second rule, never by a list value.
-* *`activate_profiles`*: a closed enum of the activatable profiles; a matching rule activates exactly the listed profiles for that module, and `promote_optional_skills_to_default` moves the named skills of those profiles from `optionals` to `defaults` for that module.
-* *`additive_to`*: an additive domain (`java-cui` extends `java`, `javascript-cui` extends `javascript`) applies to a module only where its parent domain applies, and its resolved skills are appended after the parent's for the same profile; a descriptor whose `additive_to` names an unknown domain or forms a cycle fails descriptor loading.
-* *`always_on`*: the descriptor declares the default of the `always_on` inclusion leg (`domain-detect`, link:../phase-workflows/01-planning-phases-1-2.adoc#_widen_only_domain_re_merge[Phase Workflows Specification, Widen-Only Domain Re-Merge]). The project's override of `always_on` and of `file_globs` (plan-marshall's `skill_domains.<domain>.always_on` / `file_globs` in `marshal.json`) belongs to the team file `.marshall/config/domains.json`, not to the descriptor (link:../store-schemas/08-project-configuration-local.adoc#config-domains-json[Store Schemas Specification, `domains.json`]). *Deliberate change vs. `plan-marshall`*: a descriptor carries no `config_defaults` map; nothing is seeded into a configuration file when a domain is activated, and a domain's defaults are compiled defaults of the effective configuration.
+`when.build_system` holds when its value is a member of the module's build systems (the build systems discovery attributes to the module); the value `none` holds for a module to which discovery attributes no build system. The module record carries them as a `build_systems` array, and an empty array means none (operator decision 2026-10-29, `fact-module-discovery.schema.json`; link:../../../pm-core/doc/adr/core-domain/001-the-module-record-carries-a-build-systems-array.adoc[ADR core-domain/001]). A descriptor carries no build system of its own. The `when.build_system` values are the module `build_systems` facts that `plan-marshall`'s discovery emits (`maven`, `gradle`, `npm`, `documentation` from `pm-documents`, `marshall-plugin` from `pm-plugin-development`), and the domain verb IDs are those `pm-dev-java-cui` declares in `provides_domain_verb()` (`marker-detect` → `search-markers`, `rewrite-log-parse` → `parse-rewrite-log`). `PM-MCP` names the Python build system `pyproject` throughout, where `plan-marshall`'s discovery records `python`.
 
 [#documentation-domain-verbs]
 === Documentation Domain Verbs
@@ -200,7 +104,7 @@ _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.a
 
 _Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-37[PM-WATCH-EXT-37]_
 
-The `documentation` domain declares three compiled domain verbs for AsciiDoc and one model review. Each verb is a primitive with a closed outcome and findings in the provider-neutral finding record of `pm-core` (`file`, `line`, `severity`, `rule`, `message`); a skill never carries a script for any of them (`PM-SKILL-1`, `PM-EXEC-3`). A verb behind an unavailable host tool reports that and never a synthetic pass (<<_core_architectural_invariants,Core Architectural Invariants>>, item 2).
+The `documentation` domain declares three compiled domain verbs for AsciiDoc and one model review. Each verb is a primitive with a closed outcome and findings in the provider-neutral finding record of `pm-core` (`file`, `line`, `severity`, `rule`, `message`); a skill never carries a script for any of them (`PM-SKILL-1`, `PM-EXEC-3`). A verb behind an unavailable host tool reports that and never a synthetic pass.
 
 [cols="1,2,3"]
 |===

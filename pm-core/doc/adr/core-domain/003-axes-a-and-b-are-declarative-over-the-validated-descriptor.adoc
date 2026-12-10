@@ -1,0 +1,69 @@
+= ADR core-domain/003: Axes A and B Are Declarative over the Validated Descriptor
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-09.
+
+== Context
+
+Domain Extensions § Sealed Java Interfaces for Axes A–D sketches four sealed interfaces and names one declarative
+implementation per axis (`DeclarativeDomainAxisA`, `DeclarativeBuildSystemAxisB`). The specification's block is an
+illustration: it names types this plan does not build (the Axis C and D resolvers, `WorkspaceDiscoveryContext`,
+`ResolverException`), and its Axis A member list includes an `outline_extension` the descriptor schema does not declare.
+The plan must implement Axis A and Axis B without inventing a member the schema has no place for, and the additive
+domains must resolve across a deployment's descriptors, which one axis instance cannot do alone.
+
+== Decision
+
+`SkillLoadingAxis` and `BuildRoutingAxis` are the two sealed contracts, each permitting one implementation:
+`DeclarativeDomainAxisA` over a validated `DomainDescriptor`, and `DeclarativeBuildSystemAxisB` over a build system's
+declared routes, overrides and argument templates. The interfaces carry the specification's semantics and no member whose
+descriptor member does not exist: `outlineExtension()` is not declared, because the closed schema has no
+`outline_extension` member and a method that always answered empty would be dead.
+
+The evaluation values are small records: `ApplicabilityMatch` (applicable, activated profiles, promoted skills, matched
+rule ids), `ProfileSkills` (defaults and optionals, with the first-kept merge and the promotion), `BuildMapRoute`,
+`ClassifiedPathRoute`, `ArgumentTemplate` and the closed enums `ActivatableProfile`, `BuildMapRole`, `BuildClass`,
+`CanonicalBuildVerb` and `ArchGateEngine`.
+
+`DomainCatalog` resolves the additive chain over a deployment's validated descriptors: the child applies only where
+every link applies, the skills are merged root first, and each link's promotions apply to the accumulated pair. The two
+glob dialects live in one package-private `GlobPattern`, kept apart by two entry points and the refusal of `**` in a
+build-map route.
+
+== Alternatives Considered
+
+* *One class per axis without an interface*: not taken. The specification names the sealed interface as the seam the
+  renderer and the Axis C/D plans read, and a later non-declarative implementation would have nowhere to go.
+* *Resolve the additive chain inside the axis*: not taken. One axis instance holds one descriptor; the parent lookup is a
+  property of the deployment's descriptor set, so the catalog holds it.
+* *A second JSON tree type for the domain package*: not taken. The module's one bounded tree (`core.profile.JsonNode`) is
+  generic; the domain package reads it with its own bounds and its own refusal, so the tree is shared and the vocabulary
+  is not.
+* *A build-map route glob with `**` interpreted recursively*: not taken. The specification states the dialect has no
+  recursive operator; a route that carries one is a mistake and is refused rather than silently read as one star.
+
+== Consequences
+
+* Axis A and B consumers (the profile renderer, the build-map seeder, the Axis C/D plans) read one validated descriptor
+  through one seam, and a change of a descriptor member is a change of the record, the validator and the schema together.
+* The Axis C and D members (`edge_resolvers`, `claim_paths`) are validated here and carried, so their plans read them
+  from the same validated descriptor and do not re-parse the document.
+* A later plan that needs `outline_extension` adds the member to the schema, the record and the interface in one change;
+  nothing has to be unwound.
+
+== Source
+
+The pull request of PLAN-V2-09 (`feature/v2-09-domain-axes-and-descriptors`); work package
+link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`];
+link:../../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_sealed_java_interfaces_for_axes_ad[Domain
+Extensions § Sealed Java Interfaces for Axes A–D];
+link:../../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_declarative_domain_descriptor_schema_domain_id_json[Domain
+Extensions § Declarative Domain Descriptor Schema];
+link:../../../../doc/specification/domain-extensions/03-module-discovery.adoc#build-map[Domain Extensions § Build Map &
+Deterministic `derive-verification`].

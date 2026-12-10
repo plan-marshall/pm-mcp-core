@@ -11,11 +11,16 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["module_id", "build_system", "path", "facts"],
+        "required": ["module_id", "build_systems", "path", "facts"],
         "additionalProperties": false,
         "properties": {
           "module_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,56}$", "description": "identifiers.adoc, module_id" },
-          "build_system": { "type": "string", "enum": ["maven", "gradle", "npm", "pyproject", "documentation", "marshall-plugin"] },
+          "build_systems": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string", "enum": ["maven", "gradle", "npm", "pyproject", "documentation", "marshall-plugin"] },
+            "description": "The build systems discovery attributes to the module. An empty array means none, which is the descriptor's when.build_system value none; a module may be attributed several build systems (pm-dev-frontend-cui's javascript-cui needs npm and maven)."
+          },
           "path": { "type": "string", "description": "Repository-relative module directory; '.' for the root." },
           "parent": { "type": ["string", "null"], "description": "module_id of the reactor parent, if any." },
           "facts": { "type": "object", "description": "Extracted module facts of the build system's descriptor parser (Domain Extensions, Server-Owned Module Discovery)." },

@@ -43,7 +43,7 @@ class DerivedFactsCodecTest {
     private static final String DIGEST_C = "c".repeat(64);
 
     private static final String MODULE_VALUE_JSON = "{\"descriptor_tree_hash\":\"" + DIGEST_A
-            + "\",\"modules\":[{\"module_id\":\"pm-core\",\"build_system\":\"maven\",\"path\":\".\","
+            + "\",\"modules\":[{\"module_id\":\"pm-core\",\"build_systems\":[\"maven\"],\"path\":\".\","
             + "\"facts\":{\"count\":1,\"ratio\":1.50}}],\"diagnostics\":[]}";
 
     private static final String GOLDEN = "{\"format_version\":1,\"facts\":{"

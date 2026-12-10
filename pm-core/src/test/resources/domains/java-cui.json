@@ -1,0 +1,27 @@
+{
+  "format_version": 1,
+  "domain_id": "java-cui",
+  "display_name": "CUI Java",
+  "additive_to": "java",
+  "always_on": false,
+  "provides_file_globs": ["**/*.java"],
+  "skills_by_profile": {
+    "core": {
+      "defaults": ["skill://pm/domain/java-cui/cui-logging"],
+      "optionals": []
+    },
+    "implementation": {
+      "defaults": ["skill://pm/domain/java-cui/cui-java"],
+      "optionals": ["skill://pm/domain/java-cui/cui-http-testing"]
+    }
+  },
+  "minimal_profiles": ["module_testing", "integration_testing", "quality", "security", "documentation"],
+  "applicability_rules": [
+    {
+      "rule_id": "cui-dependency",
+      "when": {"dependency_contains": "de.cuioss"},
+      "activate_profiles": ["implementation"],
+      "promote_optional_skills_to_default": ["skill://pm/domain/java-cui/cui-http-testing"]
+    }
+  ]
+}

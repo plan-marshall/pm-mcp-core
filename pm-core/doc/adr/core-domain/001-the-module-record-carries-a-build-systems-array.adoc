@@ -1,0 +1,57 @@
+= ADR core-domain/001: The Module Record Carries a `build_systems` Array
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-09.
+
+== Context
+
+The descriptor's applicability rule reads `when.build_system`: it holds when its value is a member of the module's
+build systems, and `none` holds for a module to which discovery attributes no build system (Domain Extensions §
+Declarative Domain Descriptor Schema). The discovered module record of `Store Schemas § Derived Fact Kinds:
+module_discovery` carried one required `build_system` string and no `none`, so a module that is Maven *and* npm matched
+only one of its domains and `none` never held. `plan-marshall` records a list, and `pm-dev-frontend-cui`'s
+`javascript-cui` needs `npm` and `maven`.
+
+PM-WATCH-EXT-36 held the decision open with two options and recommended the array. The operator decided it on
+2026-10-29 (decision 11A of 18): option 1, a module record `build_systems` array, with an empty array meaning none. This
+plan records the decision and deletes the watch item.
+
+== Decision
+
+`pm-core/src/main/resources/de/planmarshall/core/store/fact-module-discovery.schema.json` declares `build_systems`, a
+unique array of the closed values `maven`, `gradle`, `npm`, `pyproject`, `documentation` and `marshall-plugin`, as a
+required member of a module record; an empty array means discovery attributes no build system. `none` is no array
+member: it is the predicate's reading of the empty array.
+
+`DiscoveredModuleFacts` carries the array as a set, and `hasBuildSystem(String)` answers the predicate, `none` being
+true exactly for the empty set. The specification's sentence at Domain Extensions § Declarative Domain Descriptor Schema
+states the array and the empty-array meaning.
+
+== Alternatives Considered
+
+* *One build system per module, and multi-system modules split*: not taken. A module that is both Maven and npm would be
+  split into two modules, and every ownership and discovery fact of the one directory would be duplicated.
+* *Keep the single string and add `none` as a value*: not taken. It cannot express a module with two build systems, and
+  it would make `none` a discovered build system rather than the absence of one.
+
+== Consequences
+
+* A module may match several domains, one per build system; Axis A's rule evaluation needs no special case.
+* The descriptor predicate's `none` is the empty array, so no discovery job ever writes `none` as a build system.
+* A later change of the module record is a change of the `module_discovery` fact schema and of this decision, not of the
+  descriptor's `when` grammar.
+
+== Source
+
+The pull request of PLAN-V2-09 (`feature/v2-09-domain-axes-and-descriptors`); work package
+link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`];
+link:../../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_declarative_domain_descriptor_schema_domain_id_json[Domain
+Extensions § Declarative Domain Descriptor Schema];
+link:../../../../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#derived-fact-kinds-discovery-calibration[Store
+Schemas § Derived Fact Kinds: `module_discovery`]; the operator's decision of 2026-10-29; PM-WATCH-EXT-36.
