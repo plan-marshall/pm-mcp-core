@@ -15,6 +15,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 
@@ -277,5 +282,48 @@ class LandingStepCompositionTest {
                 () -> assertTrue(LandingStepComposition.holdsLandingSteps(phase()), "The phase is the landing's home"),
                 () -> assertFalse(LandingStepComposition.holdsLandingSteps(landing("landing.main")),
                         "A landing variant is not the phase"));
+    }
+
+    /**
+     * The tripwire of PLAN-V2-288 (the landing of PLAN-V2-286, finding L3-1). The pin reads the landing variant from a
+     * call of the plan unit, a call of a composed file, or a variant merged into the finalize phase, and skips the
+     * shipped variant because the specification declares its step state the phase's own. A plan bound to the shipped
+     * default {@code landing.pull-request} with no landing call is therefore unpinned, and an immune event whose facts
+     * carry {@code landing.main} rebinds the landing axis mid-plan. That gap is inert only while nothing merges: the
+     * merge is the one composition that records the bound variant in a {@code plan_default} prune record the pin could
+     * read. When a production class calls {@link LandingStepComposition#merge}, the record exists and the pin must read
+     * it; this test fails until it does, so the gap cannot become live unseen. Its failing run is the evidence of this
+     * plan; once the pin reads the signal, replace this tripwire with the positive test of that signal.
+     */
+    @Test
+    @DisplayName("no production caller wires the merge yet, the tripwire of PLAN-V2-288")
+    void noProductionCallerWiresTheMergeYet() {
+        var callers = productionCallersOfTheMerge();
+
+        assertTrue(callers.isEmpty(), "PLAN-V2-288: a production caller of merge appeared");
+    }
+
+    /** @return every production source that calls the merge, the module's own class excepted */
+    private static List<String> productionCallersOfTheMerge() {
+        var sources = Path.of("src/main/java");
+        var callers = new ArrayList<String>();
+        try (var files = Files.walk(sources)) {
+            files.filter(path -> path.toString().endsWith(".java"))
+                    .filter(path -> !"LandingStepComposition.java".equals(path.getFileName().toString()))
+                    .filter(path -> source(path).contains("LandingStepComposition.merge"))
+                    .sorted()
+                    .forEach(path -> callers.add(sources.relativize(path).toString().replace('\\', '/')));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return callers;
+    }
+
+    private static String source(Path path) {
+        try {
+            return Files.readString(path);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }
