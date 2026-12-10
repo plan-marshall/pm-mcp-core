@@ -79,6 +79,7 @@ resolve, pass the checkout, for example `-Dpm.product.root=/path/to/plan-marshal
 * link:doc/developer/core-architecture.adoc[Architecture Values (`core.architecture`)]
 * link:doc/developer/core-build.adoc[Build Output Parsers (`core.build`)]
 * link:doc/developer/core-config.adoc[Consents, Model Catalogue and Role Assignments (`core.config`)]
+* link:doc/developer/core-discovery.adoc[Module Discovery (`core.discovery`)]
 * link:doc/developer/core-findings.adoc[Findings (`core.findings`)]
 * link:doc/developer/core-id.adoc[Identifier Types (`core.id`)]
 * link:doc/developer/core-log.adoc[Log Messages (`core.log`)]
@@ -100,6 +101,8 @@ resolve, pass the checkout, for example `-Dpm.product.root=/path/to/plan-marshal
   redactor and the bounds of untrusted build input.
 * link:doc/adr/core-config/[`doc/adr/core-config/`]: the consent store's gate and the settings conflict that carries the
   current value.
+* link:doc/adr/core-discovery/[`doc/adr/core-discovery/`]: the live crawl and its descriptor hash, the strict TOML subset
+  reader, the malformed descriptor as a diagnostic, and the snapshot shape.
 * link:doc/adr/core-findings/[`doc/adr/core-findings/`]: the findings contract.
 * link:doc/adr/core-id/[`doc/adr/core-id/`]: the identifier types; ADR 001 the one definition of the short-name grammar
   and its source-scan guard.

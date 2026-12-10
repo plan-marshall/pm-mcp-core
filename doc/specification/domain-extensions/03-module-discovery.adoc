@@ -14,9 +14,9 @@ _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.a
 `PM-MCP` moves deterministic module discovery, dependency graph construction, verification routing (`derive-verification`), and architecture queries into the daemon while keeping semantic module enrichment (`responsibility`, `purpose`, `key_packages`) as model judgment.
 
 === Server-Owned Module Discovery & Enrolled Discovery Jobs
-_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-6[PM-WATCH-EXT-6], link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-7[PM-WATCH-EXT-7]_
+_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-6[PM-WATCH-EXT-6]_
 
-Module discovery combines compiled-in descriptor parsers, which read only what a file declares, with enrolled build-tool discovery jobs, which state what the build tool computes, caching the resulting structural snapshot in server state keyed by the repository's descriptor tree hash (the derived fact `module_discovery` of the project's `derived-facts.json`, link:../store-schemas/09-derived-facts-and-build-timings.adoc#derived-fact-kinds-discovery-calibration[Store Schemas Specification, Derived fact kinds]); the enrolled discovery job templates below are compiled defaults that the project's enrolment may override (`build.discovery_templates`):
+Module discovery combines compiled-in descriptor parsers, which read only what a file declares, with enrolled build-tool discovery jobs, which state what the build tool computes, caching the resulting structural snapshot in server state keyed by the repository's descriptor tree hash (the derived fact `module_discovery` of the project's `derived-facts.json`, link:../store-schemas/09-derived-facts-and-build-timings.adoc#derived-fact-kinds-discovery-calibration[Store Schemas Specification, Derived fact kinds]); the enrolled discovery job templates below are compiled defaults that the project's enrolment may override (`build.discovery_templates`). The compiled-in descriptor parsers and the file-tree scans are implemented in `core.discovery`; see link:../../../pm-core/doc/developer/core-discovery.adoc[Core Discovery Developer Guide].
 
 [cols="1,2,2,3"]
 |===

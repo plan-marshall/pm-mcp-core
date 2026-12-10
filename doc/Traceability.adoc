@@ -3421,6 +3421,37 @@ Documentation: link:../pm-core/doc/developer/core-domain.adoc[Core Domain Develo
 link:../pm-core/doc/adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
 link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003]
 
+[#PM-EXT-3]
+=== PM-EXT-3: Module Discovery, Build Map & Architecture Enrichment
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-3[PM-EXT-3]
+
+Implementation (the server-owned module discovery: the live crawl of a confined project root, the compiled-in descriptor parsers of Maven, Gradle, npm and pyproject, and the file-tree scans of the documentation and marshall-plugin modules, producing the module facts Axis A evaluates keyed by the live descriptor tree hash; the build map, `derive-verification`, the enrolled discovery jobs and the `pm://architecture/*` resources are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java[ModuleDiscovery],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoverySnapshot.java[ModuleDiscoverySnapshot],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/PomDescriptorParser.java[PomDescriptorParser],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/GradleDescriptorParser.java[GradleDescriptorParser],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/PackageJsonParser.java[PackageJsonParser],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/TomlSubsetReader.java[TomlSubsetReader],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/PyprojectParser.java[PyprojectParser],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/DocumentationScan.java[DocumentationScan],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/MarshallPluginScan.java[MarshallPluginScan]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryTest.java[ModuleDiscoveryTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/DiscoveryProcessGuardTest.java[DiscoveryProcessGuardTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/PomDescriptorParserTest.java[PomDescriptorParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/GradleDescriptorParserTest.java[GradleDescriptorParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/PackageJsonParserTest.java[PackageJsonParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/TomlSubsetReaderTest.java[TomlSubsetReaderTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/PyprojectParserTest.java[PyprojectParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/DocumentationScanTest.java[DocumentationScanTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/MarshallPluginScanTest.java[MarshallPluginScanTest]
+
+Documentation: link:../pm-core/doc/developer/core-discovery.adoc[Core Discovery Developer Guide],
+link:../pm-core/doc/adr/core-discovery/001-the-crawl-reads-the-live-tree-and-keys-the-snapshot-by-the-descriptor-hash.adoc[ADR core-discovery/001],
+link:../pm-core/doc/adr/core-discovery/002-the-toml-reader-is-a-strict-subset-with-no-library.adoc[ADR core-discovery/002],
+link:../pm-core/doc/adr/core-discovery/003-a-malformed-descriptor-is-a-diagnostic-not-an-abort.adoc[ADR core-discovery/003],
+link:../pm-core/doc/adr/core-discovery/004-the-snapshot-returns-the-schema-members-and-the-store-writes-it.adoc[ADR core-discovery/004]
+
 [#PM-EXT-6]
 === PM-EXT-6: Configuration Split by Owner Class (Team, Operator, Server State)
 
