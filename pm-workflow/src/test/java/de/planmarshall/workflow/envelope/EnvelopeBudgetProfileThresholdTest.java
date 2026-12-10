@@ -36,7 +36,8 @@ import org.jspecify.annotations.Nullable;
  * {@code workflow-envelope/003}: an {@code Optional} is a return type only), so the threshold is handed over at the
  * type it has.
  */
-// Every datum in this class is a contract: the profile's member names and the schema's budget and threshold bounds.
+// The contract of this class is the profile's member names, the document's fixture path and the profile budget the
+// document hands over; the model ids and the threshold are chosen in-range inputs.
 @DisplayName("Envelope budget from a profile's long-context threshold")
 class EnvelopeBudgetProfileThresholdTest {
 

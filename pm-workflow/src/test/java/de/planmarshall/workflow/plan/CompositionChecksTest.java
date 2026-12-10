@@ -26,7 +26,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.EffortValue;
 import de.planmarshall.core.role.RoleArtifact;
@@ -44,7 +43,6 @@ import de.planmarshall.workflow.verify.InvariantFixtures;
  * class, a quorum on one model by model identity and an unresolved skill each refuse a composition with its reason, at
  * {@code start}, at a server event and at an operator event.
  */
-@EnableGeneratorController
 @DisplayName("Rules 13 and 14 at composition")
 class CompositionChecksTest {
 

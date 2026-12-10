@@ -32,7 +32,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.workflow.testing.LockDoubles;
@@ -42,7 +41,6 @@ import de.planmarshall.workflow.testing.LockDoubles;
  * of a version with its header, the diagram of the version in force with its active state, and the version with the
  * composition event that produced it, each read from the plan's store through the package's API.
  */
-@EnableGeneratorController
 @DisplayName("PlanInstanceResources")
 class PlanInstanceResourcesTest {
 

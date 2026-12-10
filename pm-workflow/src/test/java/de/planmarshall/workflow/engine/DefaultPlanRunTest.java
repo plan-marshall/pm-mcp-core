@@ -58,7 +58,8 @@ import de.planmarshall.workflow.verify.WorkflowValidator;
  * {@code completed}. The corpus nests at most three frames (execute, the Q-Gate remediation, the commit), which the
  * rework run reaches through the remediation's fix and pops.
  */
-// Every datum in this class is a contract: unit, state, entry and primitive ids and the outcome wire names of the corpus.
+// The contract of this class is the unit, state, entry and primitive ids and the outcome wire names of the corpus; the
+// rests bound, the tick and the question id are arbitrary.
 @EnableGeneratorController
 @DisplayName("Default plan run")
 class DefaultPlanRunTest {

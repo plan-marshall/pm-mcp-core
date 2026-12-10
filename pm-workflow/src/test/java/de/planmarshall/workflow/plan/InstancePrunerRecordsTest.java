@@ -20,13 +20,11 @@ import java.util.TreeMap;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.ast.StateNode;
 
 /**
  * Proves that the builder of {@link InstancePruner.Pruned} builds the value of its canonical constructor.
  */
-@EnableGeneratorController
 @DisplayName("InstancePruner.Pruned builder")
 class InstancePrunerRecordsTest {
 

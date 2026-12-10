@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -44,7 +43,6 @@ import de.planmarshall.core.store.LessonFrontMatter.Status;
  * The literals the assertions pin are the contract — the escaped wire form {@code \u007F}, DEL itself and the C0
  * control character the round trip is stated for; every prose member of a fixture is generated.
  */
-@EnableGeneratorController
 @DisplayName("Lesson codec and DEL")
 class LessonCodecControlCharacterTest {
 

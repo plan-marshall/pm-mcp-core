@@ -51,7 +51,8 @@ import de.planmarshall.workflow.dsl.WorkflowParser;
  *
  * @since 0.1
  */
-// Every datum in this class is a contract: unit ids, phase names, lane outcomes, entry bindings and the fuzzer seed.
+// The contract of this class is the unit ids, phase names, lane outcomes and entry bindings; the fuzzer seed and bounds
+// are the test's own chosen inputs.
 @DisplayName("Default plan unit")
 class DefaultPlanUnitTest {
 

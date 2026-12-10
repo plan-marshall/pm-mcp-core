@@ -18,7 +18,6 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.PrimitiveRegistry;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.verify.ConfigKeyRegistry;
@@ -30,7 +29,6 @@ import de.planmarshall.workflow.verify.SchemaRegistry;
 /**
  * Proves that the builder of {@link VerificationContext} builds the value of the canonical constructor.
  */
-@EnableGeneratorController
 @DisplayName("Verification context record builder")
 class VerificationContextRecordsTest {
 
