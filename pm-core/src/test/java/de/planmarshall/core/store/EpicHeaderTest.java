@@ -10,6 +10,7 @@
 package de.planmarshall.core.store;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -197,5 +198,29 @@ class EpicHeaderTest {
                         () -> new Workstream("ws-1", "A workstream", 0), "an order below 1 is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new Workstream("ws-1", "A workstream", 1000), "an order above 999 is refused"));
+    }
+
+    @Test
+    @DisplayName("a supplementary character counts as one character of a bound")
+    void supplementaryCharactersCountAsOneCharacter() {
+        var header = header();
+        var supplementary = "\uD83D\uDE00";
+        var digest = header.sources().getFirst().digest();
+
+        assertAll("supplementary characters",
+                () -> assertDoesNotThrow(() -> copyOf(header).title(supplementary.repeat(200)).build(),
+                        "200 supplementary characters are a valid title"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copyOf(header).title(supplementary.repeat(201)).build(),
+                        "201 supplementary characters are refused"),
+                () -> assertDoesNotThrow(() -> new Workstream("ws-1", supplementary.repeat(3), 1),
+                        "three supplementary characters are a workstream title"),
+                () -> assertDoesNotThrow(() -> Source.builder().sourceId("s-1").kind(SourceKind.DESCRIPTION)
+                                .reference(supplementary.repeat(2048)).digest(digest).build(),
+                        "2048 supplementary characters are a reference"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> Source.builder().sourceId("s-1").kind(SourceKind.DESCRIPTION)
+                                .reference(supplementary.repeat(2049)).digest(digest).build(),
+                        "2049 supplementary characters are refused"));
     }
 }

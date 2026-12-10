@@ -78,8 +78,9 @@ int overlapMaxFiles, Lifecycle lifecycle, @Nullable TerminalReason terminalReaso
             throw new IllegalArgumentException("'epic_id' is not an identifier: " + epicId);
         }
         Objects.requireNonNull(title, "title");
-        if (title.isEmpty() || title.length() > 200) {
-            throw new IllegalArgumentException("a title is 1 to 200 characters: " + title.length());
+        var titleLength = title.codePointCount(0, title.length());
+        if (titleLength < 1 || titleLength > 200) {
+            throw new IllegalArgumentException("a title is 1 to 200 characters: " + titleLength);
         }
         Objects.requireNonNull(createdAt, "createdAt");
         sources = List.copyOf(Objects.requireNonNull(sources, "sources"));
@@ -154,8 +155,9 @@ int overlapMaxFiles, Lifecycle lifecycle, @Nullable TerminalReason terminalReaso
                 throw new IllegalArgumentException("a source_id is at least 1 character");
             }
             Objects.requireNonNull(kind, "kind");
-            if (reference != null && reference.length() > 2048) {
-                throw new IllegalArgumentException("a reference is at most 2048 characters: " + reference.length());
+            if (reference != null && reference.codePointCount(0, reference.length()) > 2048) {
+                throw new IllegalArgumentException("a reference is at most 2048 characters: "
+                        + reference.codePointCount(0, reference.length()));
             }
             Objects.requireNonNull(digest, "digest");
             if (!DIGEST.matcher(digest).matches()) {
@@ -184,8 +186,9 @@ int overlapMaxFiles, Lifecycle lifecycle, @Nullable TerminalReason terminalReaso
                 throw new IllegalArgumentException("'workstream_id' is not an identifier: " + workstreamId);
             }
             Objects.requireNonNull(title, "title");
-            if (title.length() < 3 || title.length() > 200) {
-                throw new IllegalArgumentException("a workstream title is 3 to 200 characters: " + title.length());
+            var titleLength = title.codePointCount(0, title.length());
+            if (titleLength < 3 || titleLength > 200) {
+                throw new IllegalArgumentException("a workstream title is 3 to 200 characters: " + titleLength);
             }
             if (order < 1 || order > 999) {
                 throw new IllegalArgumentException("an order is 1 to 999: " + order);

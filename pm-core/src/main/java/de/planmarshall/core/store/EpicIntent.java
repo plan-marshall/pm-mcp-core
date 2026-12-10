@@ -43,8 +43,9 @@ List<String> notYetSpecified) {
      */
     public EpicIntent {
         Objects.requireNonNull(destination, "destination");
-        if (destination.length() < 10 || destination.length() > 300) {
-            throw new IllegalArgumentException("a destination is 10 to 300 characters: " + destination.length());
+        var destinationLength = destination.codePointCount(0, destination.length());
+        if (destinationLength < 10 || destinationLength > 300) {
+            throw new IllegalArgumentException("a destination is 10 to 300 characters: " + destinationLength);
         }
         doneWhen = bounded(doneWhen, "done_when", 3, 6, 10, 300);
         nonGoals = bounded(nonGoals, "non_goals", 1, 20, 5, 500);
@@ -80,9 +81,10 @@ List<String> notYetSpecified) {
         }
         for (var value : values) {
             Objects.requireNonNull(value, member + "[]");
-            if (value.length() < min || value.length() > max) {
+            var length = value.codePointCount(0, value.length());
+            if (length < min || length > max) {
                 throw new IllegalArgumentException(
-                        "an item of %s is %d to %d characters: %d".formatted(member, min, max, value.length()));
+                        "an item of %s is %d to %d characters: %d".formatted(member, min, max, length));
             }
         }
         return List.copyOf(values);

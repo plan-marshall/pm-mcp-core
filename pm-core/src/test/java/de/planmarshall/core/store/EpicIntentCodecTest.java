@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -20,6 +21,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -133,6 +135,25 @@ class EpicIntentCodecTest {
                         .getMessage().contains("done_when"), "two done-when checks are refused"),
                 () -> assertTrue(refused(document().replace("The first check passes", "123456789"))
                         .getMessage().contains("done_when"), "a check below 10 characters is refused"));
+    }
+
+    @Test
+    @DisplayName("a supplementary character counts as one character of a bound")
+    void supplementaryCharactersCountAsOneCharacter() {
+        var supplementary = "\uD83D\uDE00";
+        var intent = CoreGenerators.epicIntents().next();
+
+        assertAll("supplementary characters",
+                () -> assertDoesNotThrow(() -> new EpicIntent(supplementary.repeat(10), intent.doneWhen(),
+                                intent.nonGoals(), intent.notYetSpecified()),
+                        "ten supplementary characters are a destination"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicIntent(supplementary.repeat(9), intent.doneWhen(), intent.nonGoals(),
+                                intent.notYetSpecified()),
+                        "nine supplementary characters are refused"),
+                () -> assertDoesNotThrow(() -> new EpicIntent(intent.destination(), intent.doneWhen(),
+                                List.of(supplementary.repeat(500)), intent.notYetSpecified()),
+                        "500 supplementary characters are a non-goal"));
     }
 
     @Test

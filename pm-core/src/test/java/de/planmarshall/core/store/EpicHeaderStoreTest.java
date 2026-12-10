@@ -209,6 +209,28 @@ class EpicHeaderStoreTest {
     }
 
     @Test
+    @DisplayName("a stored header of another epic is refused by the stored-identity rule")
+    void replaceRefusesAStoredHeaderOfAnotherEpic() throws Exception {
+        var header = header();
+        store.create(header);
+        var other = new EpicHeader(header.formatVersion(), "epic-" + CoreGenerators.lowerCaseWords(4, 12).next(),
+                header.title(), header.createdAt(), header.sources(), header.intent(), header.workstreams(),
+                header.parallelizationScope(), header.autoStart(), header.overlapMaxFiles(), header.lifecycle(),
+                header.terminalReason(), header.archivedAt());
+        // The document is replaced directly, as an edited or foreign ledger would hold it; the incoming header keeps
+        // the epic lock's identity, so only the stored-identity rule can refuse.
+        Files.write(store.store(), EpicHeaderCodec.write(other));
+
+        var refusal = assertThrows(IllegalArgumentException.class, () -> store.replace(header()),
+                "a stored header of another epic is refused");
+
+        assertAll("a stored identity",
+                () -> assertTrue(refusal.getMessage().contains(header.epicId()),
+                        "the refusal names the stored epic_id"),
+                () -> assertEquals(Optional.of(other), store.read(), "the stored header is unchanged"));
+    }
+
+    @Test
     @DisplayName("a key that is not an epic lock is refused at construction")
     void nonEpicLockRefused() {
         var planLock = LockKey.plan(base, project, epicId);
