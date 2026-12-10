@@ -96,7 +96,7 @@ public sealed interface RenderOutcome permits RenderOutcome.Rendered, RenderOutc
             MALFORMED_SKILL_LOAD("malformed_skill_load"),
             /** A directive that still carries a placeholder after its {@code {{uri}}} slot was filled. */
             UNRESOLVED_DIRECTIVE("unresolved_directive"),
-            /** A resolved value that carries a raw placeholder, which a validated profile cannot, into the output. */
+            /** A resolved value that carries a raw placeholder into the output, which a validated profile cannot. */
             RESIDUAL_PLACEHOLDER("residual_placeholder"),
             /** A guarded-section marker that is stray, unclosed, nested, or names no technique id of the grammar. */
             MALFORMED_TECHNIQUE_SECTION("malformed_technique_section");

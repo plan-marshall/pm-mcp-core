@@ -36,7 +36,8 @@ import de.planmarshall.core.log.CoreLogMessages.ERROR;
  * (Rendering Invariant 4).
  * <p>
  * The render fails closed. A token outside the placeholder table, a placeholder whose profile member is absent, an
- * unclosed or nested token, and a malformed guarded section all return a {@link RenderOutcome.RenderRefusal} naming the
+ * unclosed or nested token, a skill-load directive with no URI or with a residual placeholder, a resolved value that
+ * still carries a raw token, and a malformed guarded section all return a {@link RenderOutcome.RenderRefusal} naming the
  * template and the token, and the template defect is logged as {@code PM_CORE-201}; no raw placeholder ever reaches the
  * output (Rendering Invariant 1).
  * <p>

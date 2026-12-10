@@ -20,11 +20,13 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import lombok.experimental.UtilityClass;
 
 /**
  * The shared fixtures of the renderer tests (test helper): the template constants of the notation's contract, the shipped
  * profile loader, the outcome accessors and the vocabulary-only strip. It carries no test of its own.
  */
+@UtilityClass
 final class RendererTestSupport {
 
     // the template name a refusal and the log line carry; a fixture value, not a harness
@@ -32,9 +34,6 @@ final class RendererTestSupport {
     // a skill URI of the notation's contract, never resolved against a catalogue here
     static final String SKILL_URI = "skill://pm/domain/java/testing";
     static final String GUARDED = "Intro\n{{#technique:java-25}}\nUse Java 25.\n{{/technique}}\nOutro";
-
-    private RendererTestSupport() {
-    }
 
     /** @return the profile a shipped document validates to, bound as the release ships it */
     static LoadedProfile shipped(String harnessId) {
