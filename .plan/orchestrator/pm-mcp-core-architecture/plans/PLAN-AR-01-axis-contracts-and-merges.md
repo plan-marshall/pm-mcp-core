@@ -58,6 +58,7 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 - Format versions stay 1 (R13); no new dependency, `pom.xml` is not edited; no new hand-written test double.
 - Build: `verify -Ppre-commit` (rewrites reviewed and committed, a rewrite outside this plan's files in its own commit), then targeted `-Dtest` runs and the per-module `pm-core` run, `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green (the full `verify` exceeds 1,500 s on this host).
 - Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head (issues plus security hotspots still to review; `unknown` for a failed read, never `0`) is `0`, or each remaining finding's key is selected for dismissal by the operator through the question tool and transmitted with `sonar_rest transition`; the lane never records a dismissal of its own.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the axis interfaces stay unsealed until PLAN-AR-06 seals `EdgeDerivationAxis` with its permitted classes (~75 %).
 
 ## Claim Labels
 

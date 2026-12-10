@@ -82,6 +82,7 @@ Operator decisions owed (R07):
 - **The ADR rule (R11):** the module's ADR directory starts at `001`; the repository's `doc/adr/` is not touched without a repository-wide decision.
 - **The pre-commit gate's canonical output is not undone.**
 - Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed with a stated reason recorded as `{issue-key}: {reason}` and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the Forgejo finalize operations and granted reads are PLAN-PV-08's; this plan stays at the CI half the package's Done When asks for.
 
 ## Claim Labels
 

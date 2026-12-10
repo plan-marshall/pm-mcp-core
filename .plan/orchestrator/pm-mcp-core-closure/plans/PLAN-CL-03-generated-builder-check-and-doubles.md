@@ -54,9 +54,10 @@ PLAN-V2-141 replaced 25 hand-written builder classes by one generated check per 
 
 - **Out of scope:** the generators and every other test class; production code; `pm-runtime/pom.xml`; a further deleted test.
 - **Owed outside:** none.
-- **Operator decisions still owed (R07), none decided here:** whether the PLAN-V2-297 open items are taken at all; widening the doubles scan; one shared parser of the three scan tests in `pm-core:tests` (an ADR 012 question); the `pm-runtime:tests` includes; whether the 7 `*IT` classes and `JobEnrolmentFixture` stay on `TestBases`; the Proxy of the generated check as a hand-written fake; the three copies against "published once in `pm-core:tests`" (ADR 034:85-86 chose copies). A deliverable that needs one of them stops and says so. The outline asks the operator whether to proceed before it starts (restructure analysis, operator item 4).
+- **Operator decisions that were owed (R07), answered 2026-12-10 below:** whether the PLAN-V2-297 open items are taken at all; widening the doubles scan; one shared parser of the three scan tests in `pm-core:tests` (an ADR 012 question); the `pm-runtime:tests` includes; whether the 7 `*IT` classes and `JobEnrolmentFixture` stay on `TestBases`; the Proxy of the generated check as a hand-written fake; the three copies against "published once in `pm-core:tests`" (ADR 034:85-86 chose copies). A deliverable that needs one of them stops and says so. The outline asks the operator whether to proceed before it starts (restructure analysis, operator item 4).
 - **No ADR is expected** (ADR 034 and ADR 026 are amended in place); if a decision is taken the number is the next free of `doc/adr/` at outline time, renumbered against `origin/main` (R11).
 - **No new hand-written double**; no dependency or plugin; no `pom.xml` edit; shipped `.properties` and `.schema.json` stay byte-stable; the pre-commit gate's canonical output is not undone.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): (operator answer "yes") the plan runs its four deliverables; the six side items of PLAN-V2-297 are closed as "keep as is": the three copies stay (ADR 034), the Proxy of the generated check is part of the check and not a test double, the doubles scan is not widened, the scan tests keep their own parsers, the `pm-runtime:tests` includes and the `*IT` classes on `TestBases` stay. They go into `closing-register.md` as accepted. The outline does not ask again.
 
 ## Claim Labels
 
@@ -93,7 +94,7 @@ PLAN-V2-141 replaced 25 hand-written builder classes by one generated check per 
 ## Dependencies and Sequencing
 
 - Depends on: none
-- Waits outside this epic: the operator's word on whether the PLAN-V2-297 open items are taken (above).
+- Waits outside this epic: none (the operator answered on 2026-12-10, see Standing Constraints).
 - Overlap: the three `GeneratedBuilderContractTest` copies cover every record of four or more components, so each plan that adds one is checked by this plan's stricter check: a plan landing after this one may need a named exception. `CLAUDE.md` is also touched by nobody else in the epic. The three test trees are otherwise disjoint from the other plans of WS-01.
 
 ## Hand-Off Command

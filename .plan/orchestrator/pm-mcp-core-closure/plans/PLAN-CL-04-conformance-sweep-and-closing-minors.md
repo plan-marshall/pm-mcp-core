@@ -53,6 +53,7 @@ The old epic closed with a short list of defects that no package owned: ten gene
 - **Operator decisions owed (R07):** whether a kept generic catch needs a standing scan test beside the existing guards (the OpenRewrite recipe `InvalidExceptionUsageRecipe` and Sonar rule `java:S1181`) — recommended no, because every site already carries the recipe's disable marker and a scan would be a new file; and the outcome of `~user` (counted as an unresolvable include, recommended, or resolved). The outline asks before it writes the ADR.
 - **ADR rule:** the next free number of the target directory is read at outline time and renumbered against `origin/main` before finalize (R11); the ADRs are `pm-runtime/doc/adr/runtime-job/` for the sweep and the three minors and `pm-runtime/doc/adr/runtime-launch/` for the icon store.
 - No assertion is weakened; no dependency or plugin is added; no new hand-written double.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): no standing scan guard for generic catches is added; the OpenRewrite recipe and Sonar S1181 suffice (~75 %). A `~user` include counts as unresolvable (~75 %).
 
 ## Claim Labels
 

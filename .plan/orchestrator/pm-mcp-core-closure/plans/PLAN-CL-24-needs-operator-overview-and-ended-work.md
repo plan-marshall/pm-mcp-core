@@ -61,6 +61,7 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
 - **ADR rule (R11):** the next free number in each ADR directory at outline time, renumbered against `origin/main` before finalize and after every rebase.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin is added; `pom.xml` is not edited. Shipped `.properties` and `.schema.json` files stay byte-stable.
 - Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed with a stated reason recorded as `{issue-key}: {reason}` and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the machine-wide needs-operator list is the assembly's (owed to plan-marshall-mcp, R24); this plan builds the machine summary only (~75 %).
 
 ## Claim Labels
 

@@ -54,6 +54,7 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 - No dependency or plugin is added; `pom.xml` is not edited; format version 1 stays (R13); no new hand-written test double.
 - Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` and per-module `pm-core` runs, `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` green.
 - Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is `0`, or each remaining finding's key is selected for dismissal by the operator and transmitted with `sonar_rest transition`; `unknown` for a failed read, never `0`.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the `narrative` leg takes its matches from the caller; the plan builds no matching rule of its own (~70 %).
 
 ## Claim Labels
 

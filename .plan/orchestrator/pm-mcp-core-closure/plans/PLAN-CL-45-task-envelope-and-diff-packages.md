@@ -57,6 +57,7 @@ Three deliverables, one pull request, one commit per concern, in this order. Eac
 - Operator decisions still owed (R07): whether the Phase 5 remainder above gets a package of its own (put to the operator at emit, never decided here).
 - ADR rule: no ADR is written; the next free number of an ADR directory plays no part.
 - Package files hold tasks only: status, milestone and dependencies live in the index row (R05). No assertion, test or double changes.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the Phase 5 remainder is PLAN-CL-83 (staged 2026-12-10); no further package question.
 
 ## Claim Labels
 

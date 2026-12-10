@@ -62,6 +62,7 @@ The operator chats with the planning role about a plan, an epic, an epic's decom
 - The server never starts a chat; a chat is the operator's act.
 - Format versions stay 1 (R13). Quality must not fall; no new hand-written double (EasyMock); no dependency or plugin added.
 - Where the project analyses its pull requests with Sonar: an open Sonar issue is fixed in a pushed commit, or dismissed only on the operator's selection, transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the chat and turn records get a new store-schemas part with the next free number; PLAN-CL-78 and PLAN-CL-80 extend it (~80 %).
 
 ## Claim Labels
 

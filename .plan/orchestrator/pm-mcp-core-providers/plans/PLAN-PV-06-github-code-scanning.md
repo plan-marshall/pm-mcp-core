@@ -80,6 +80,7 @@ Operator decisions owed (R07):
 - **Condense and point (R05 as carried):** the implemented prose of the Phase Workflows section is reduced to what the code does not state.
 - **The pre-commit gate's canonical output is not undone.**
 - Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed with a stated reason recorded as `{issue-key}: {reason}` and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the GitHub App permission list of the specification (`01-provider-credentials.adoc`) gains `security_events: read`, corrected by this plan, because the code-scanning reads need it (~85 %).
 
 ## Claim Labels
 

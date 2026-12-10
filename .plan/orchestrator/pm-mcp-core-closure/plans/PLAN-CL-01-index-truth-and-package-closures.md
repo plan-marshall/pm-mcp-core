@@ -59,6 +59,7 @@ The index `doc/plans/README.adoc` and six package files no longer say what the c
 - **Operator decisions owed (R07):** the home of the register — recommended a new file `doc/plans/owed-outside.adoc` linked from the index, because it changes the file set; the alternative is a section of the index. The outline asks before it writes.
 - **No ADR** is expected; if a decision is taken, the next free number of its directory is read at outline time and renumbered against `origin/main` before finalize (R11).
 - R08: the index is rewritten only where a row is wrong; no row of a package this plan does not close is removed. Where PLAN-CL-02 to PLAN-CL-80 flip their own row, they rebase on this plan.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the owed-outside register lives in `doc/plans/owed-outside.adoc` (~90 %).
 
 ## Claim Labels
 

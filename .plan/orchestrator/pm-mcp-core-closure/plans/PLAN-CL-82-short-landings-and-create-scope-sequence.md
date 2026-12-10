@@ -68,6 +68,7 @@ Five deliverables, one pull request, one commit per concern, in this order. Each
 - **Operator decisions still owed (R07):** (1) whether deliverables 4 and 5 (the validator) stay in this plan or become their own plan, since they share no code with deliverables 1 to 3 (recommended: keep them here only because the five-deliverable cap is met; the outline may split off 4 and 5 if the landing and the sequence take the whole run); (2) the compiled bounds of stage 3 and the rule table of stage 4, which the specification names and may not list in full (verify first; a missing list is the operator's to state).
 - **ADR rule:** the next free number of each ADR directory at outline time and again before finalize (R11); never assume a number.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; no `pom.xml` edit. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code. Sonar issues are fixed in a pushed commit or dismissed with a stated reason through `plan-marshall:workflow-integration-sonar:sonar_rest transition`.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the validator stays in this plan (deliverables 4 and 5); it is not split out (~70 %).
 
 ## Claim Labels
 

@@ -56,6 +56,7 @@ The epic ledger holds one file per staged plan, `queue/<plan_id>.json`, and noth
 - **ADR rule:** the next free number of `pm-core/doc/adr/core-store/` is read at outline time and renumbered against `origin/main` before finalize (R11); no number is assumed here.
 - Format version stays 1 (R13). No new hand-written double; no dependency or plugin; no `pom.xml` edit; shipped `.properties` and `.schema.json` files stay byte-stable except `queue-row.schema.json` if the cut is confirmed.
 - `store-schemas/04` and `model-work/08` are also edited by PLAN-CL-06 (inbox and register sections) and by the consumer plans; this plan edits the queue-row sections and the status cell only.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the store uses an absent-check under the epic lock (ADR core-store/094-096), not `CREATE_NEW` (~80 %). No status is cut without a located decision: the plan builds the statuses the specification and schema name at the head of `main` (`parked` and `split` included), and reports the 2026-10-29 cut as unlocated (~75 %).
 
 ## Claim Labels
 

@@ -60,6 +60,7 @@ Three deliverables, one commit per concern, tests first (R10). Each re-reads its
 - **ADR rule:** the next free number in `pm-core/doc/adr/core-store/` and `pm-workflow/doc/adr/workflow-epic/` at outline time and again before finalize (R11); never assume one.
 - No new hand-written double; no dependency or plugin; no `pom.xml` edit; format versions stay 1; pre-1.0, no shim.
 - Where the project analyses its pull requests with Sonar: an open finding is fixed in a pushed commit, or DISMISSED ONLY ON THE OPERATOR'S SELECTION through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the trust mark is derived from the item's `origin`, with no new schema member (~75 %); "new" in the count of new findings means opened after the last committed disposition (~75 %).
 
 ## Claim Labels
 

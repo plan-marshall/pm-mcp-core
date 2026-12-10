@@ -66,6 +66,7 @@ Five deliverables, one commit per concern, in this order. Each re-reads its poin
 - **ADR rule (R11):** the next free number in `pm-runtime/doc/adr/runtime-start/` and `runtime-config/` at outline time, renumbered against `origin/main` before finalize and after every rebase.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin is added; `pom.xml` is not edited. Shipped `.properties` and `.schema.json` files stay byte-stable (`local-config.schema.json` and `machine-config.schema.json` are read, not changed).
 - Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed with a stated reason recorded as `{issue-key}: {reason}` and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the split of the old PLAN-V2-74 D4 stands: the settings resolver and the `unenrolled_at` writer here, the due check in PLAN-CL-31 (~85 %).
 
 ## Claim Labels
 

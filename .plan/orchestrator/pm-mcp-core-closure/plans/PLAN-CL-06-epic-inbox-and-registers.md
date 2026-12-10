@@ -61,6 +61,7 @@ The epic ledger holds, beside the header and the queue rows of PLAN-CL-05, two a
 - **ADR rule:** the next free number of `pm-core/doc/adr/core-store/` is read at outline time and renumbered against `origin/main` before finalize (R11); PLAN-CL-05 takes its numbers first if it lands first, so no number is assumed here.
 - Format version stays 1 (R13). No new hand-written double; no dependency or plugin; no `pom.xml` edit; shipped `.properties` and `.schema.json` files stay byte-stable except `register-item.schema.json` where deliverable 3 decides a gap, and then its parity test changes with it.
 - `store-schemas/04`, `core-store.adoc`, `doc/Traceability.adoc` and the package file are shared with PLAN-CL-05: this plan edits the inbox, mailbox and register sections only (R08), after PLAN-CL-05 has landed.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): a processed message is annotated in the narrowest reading recorded on 2026-10-29 (~75 %). The left-out items are owned by PLAN-CL-81 and PLAN-CL-84.
 
 ## Claim Labels
 

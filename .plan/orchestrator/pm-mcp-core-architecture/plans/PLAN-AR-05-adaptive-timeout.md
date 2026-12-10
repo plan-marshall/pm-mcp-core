@@ -63,6 +63,7 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
 - A log record, if one becomes necessary, goes to `RuntimeLogMessages` with its documentation in `doc/LogMessages.adoc` and joins the surface (R12); no dependency or plugin is added; `pom.xml` is not edited; no new hand-written test double.
 - Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` and per-module `pm-runtime` runs, `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-runtime -am` green.
 - Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is `0`, or each remaining finding's key is selected for dismissal by the operator and transmitted with `sonar_rest transition`; `unknown` for a failed read, never `0`.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the residue threshold is a pinned constant, not a stored member of the timings store (~75 %).
 
 ## Claim Labels
 

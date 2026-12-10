@@ -67,6 +67,7 @@ Four deliverables, one pull request, one commit per concern, in this order. Each
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. The shipped `.schema.json` files stay byte-stable except the one enum value of Deliverable 1. No `catch` of `Exception` or `RuntimeException` in production code.
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): `FindingPhase` admits the sanity-check phase, because the sanity check reports its items as findings (~70 %).
 
 ## Claim Labels
 

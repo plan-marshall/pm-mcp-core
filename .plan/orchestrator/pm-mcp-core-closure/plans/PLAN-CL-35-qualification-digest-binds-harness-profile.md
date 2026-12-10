@@ -65,6 +65,7 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 - ADR rule: amend ADR `002`; a new ADR takes the next free number at outline time (R11); never assume a number.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.properties` and `.schema.json` files stay byte-stable, except `qualification-record.schema.json`, which deliverable 2 changes on purpose.
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): an old qualification record without `profile_digest` reads as stale (re-qualification due), not as refused (~75 %).
 
 ## Claim Labels
 

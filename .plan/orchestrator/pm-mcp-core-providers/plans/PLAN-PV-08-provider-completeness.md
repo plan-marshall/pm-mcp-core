@@ -86,6 +86,7 @@ Operator decisions owed (R07):
 - **The ADR rule (R11):** each ADR takes the next free number of its directory at the outline, renumbered against `origin/main` before finalize and after every rebase. Never assume a number.
 - **Shipped `.properties` and `.schema.json` files stay byte-stable** except the schema that registers the fact if the outline finds it must carry the kind.
 - Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed with a stated reason recorded as `{issue-key}: {reason}` and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): `GhCommands` mirrors the whole of `GlabCommands`, not only the code-scanning reads (PM-EXEC-5, module structure) (~75 %).
 
 ## Claim Labels
 

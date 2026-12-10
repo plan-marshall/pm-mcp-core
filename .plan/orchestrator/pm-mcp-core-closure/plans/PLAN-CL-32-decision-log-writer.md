@@ -66,6 +66,7 @@ Four deliverables, one pull request, one commit per concern, in this order. Each
 - No backward-compatibility shim before 1.0: a stored old name is refused, not mapped.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the writer covers the epic scope as well as the plan, entry and setup scopes (~70 %).
 
 ## Claim Labels
 
