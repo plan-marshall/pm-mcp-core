@@ -19,7 +19,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The builder of {@link LoadedProfile} builds the value the canonical constructor builds, including its copied document
- * bytes.
+ * bytes. Kept beside the generated check: the check's placeholder for the {@code JsonNode} document is {@code null},
+ * which the constructor accepts, so the check does not see a builder that drops the document.
  */
 @EnableGeneratorController
 @DisplayName("Loaded profile builder")

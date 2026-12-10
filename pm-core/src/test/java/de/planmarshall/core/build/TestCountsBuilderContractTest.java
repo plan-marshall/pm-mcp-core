@@ -18,7 +18,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * The builder of {@link TestCounts.Measured} builds the value the canonical constructor builds.
+ * The builder of {@link TestCounts.Measured} builds the value the canonical constructor builds. Kept beside the
+ * generated check: the record's constructor validates that passed, failed and skipped add up to total, and the
+ * check's per-component placeholder values cannot satisfy that sum, so it proves the refusal rather than the equality.
  */
 @EnableGeneratorController
 @DisplayName("Measured test counts builder")

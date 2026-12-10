@@ -15,7 +15,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.HexFormat;
 import java.util.List;
@@ -33,10 +32,9 @@ import de.planmarshall.core.store.ProjectEnrolment.Build;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.TransactionId;
 import de.planmarshall.core.testing.generators.CoreGenerators;
-import de.planmarshall.runtime.credentials.FileSecretStore;
 import de.planmarshall.runtime.enrolment.EnrolmentCheck;
-import de.planmarshall.runtime.enrolment.EnrolmentFileCheck;
 import de.planmarshall.runtime.enrolment.EnrolmentKey;
+import de.planmarshall.runtime.enrolment.EnrolmentWiring;
 import de.planmarshall.runtime.enrolment.Enrolments;
 import de.planmarshall.runtime.lock.FileLockManager;
 
@@ -77,16 +75,13 @@ final class EnrolmentFixture {
 
     EnrolmentFixture(Path base) throws IOException {
         this.base = base;
-        Files.createDirectories(base.resolve(EnrolmentStore.DIRECTORY_NAME));
-        // Contract literals: the directory names the runtime prescribes below the base
-        var state = Files.createDirectories(base.resolve("state"));
         sink = this::append;
-        store = new EnrolmentStore(base);
-        // The SecureRandom is the entropy source the key needs to create the integrity key, not test data
-        key = new EnrolmentKey(new FileSecretStore(base.resolve("credentials")), state, USER, new SecureRandom());
-        locks = new FileLockManager(sink);
-        check = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER), sink);
-        enrolments = new Enrolments(store, key, new EnrolmentFileCheck(USER), locks, projectId -> List.of(), sink);
+        var wiring = new EnrolmentWiring(base, sink);
+        store = wiring.store;
+        key = wiring.key;
+        locks = wiring.locks;
+        check = wiring.check;
+        enrolments = wiring.enrolments;
     }
 
     private void append(AuditEvent event) {

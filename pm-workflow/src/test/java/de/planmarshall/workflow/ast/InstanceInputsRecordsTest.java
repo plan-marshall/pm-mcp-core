@@ -23,7 +23,8 @@ import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 /**
  * Proves that the builders of {@link InstanceInputs} and its nested {@link InstanceInputs.UnitRef} build the values
  * their canonical constructors build. Every value is generated, and the unit origins are the specification's
- * {@code default} and {@code project} wire names.
+ * {@code default} and {@code project} wire names. Kept beside the generated check: the template and sub-unit lists are
+ * populated here, and the check's empty-list placeholder would not see a setter that swaps or drops them.
  */
 @EnableGeneratorController
 @DisplayName("InstanceInputs builders")

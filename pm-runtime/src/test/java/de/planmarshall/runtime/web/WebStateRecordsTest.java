@@ -18,7 +18,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Proves that the builder of {@link WebState} builds the value its canonical constructor builds. The flags and the port
- * are generated; the record refuses no component.
+ * are generated; the record refuses no component. Kept beside the generated check: the check gives every boolean
+ * placeholder the same value, so it would not see a boolean setter that ignores its argument.
  */
 @EnableGeneratorController
 @DisplayName("WebState builder")

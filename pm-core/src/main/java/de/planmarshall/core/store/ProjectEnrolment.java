@@ -70,7 +70,7 @@ import org.jspecify.annotations.Nullable;
  * @param buildEnvironment  the environment values captured at enrolment, by variable name
  * @since 0.1
  */
-@Builder
+@Builder(toBuilder = true)
 public record ProjectEnrolment(
 String projectId,
 String projectRoot,

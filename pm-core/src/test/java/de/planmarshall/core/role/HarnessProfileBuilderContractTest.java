@@ -21,7 +21,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The builders of {@link HarnessProfile} and of its nested {@link HarnessProfile.Resumability} build the values the
- * canonical constructors build.
+ * canonical constructors build. Kept beside the generated check: the profile's restriction set is populated here, and
+ * the check's empty-set placeholder would not see a setter that drops a populated set.
  */
 @EnableGeneratorController
 @DisplayName("Harness profile builders")
