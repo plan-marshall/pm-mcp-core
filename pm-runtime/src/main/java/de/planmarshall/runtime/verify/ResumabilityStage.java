@@ -171,7 +171,7 @@ public final class ResumabilityStage {
         var resumeDeclared = setup.resumeDeclared();
         var hold = setup.holdDeclared()
                 ? form(observations, 0, canary, window(observations, 0),
-                        ProfileStages.ResumabilityResult.MAX_HOLD_SECONDS)
+                ProfileStages.ResumabilityResult.MAX_HOLD_SECONDS)
                 : ProfileStages.FormMeasurement.notMeasured();
         var resume = resumeDeclared
                 ? resumeForm(observations, canary) : ProfileStages.FormMeasurement.notMeasured();
