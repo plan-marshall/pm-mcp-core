@@ -332,6 +332,23 @@ class ModuleDiscoveryTest {
         }
 
         @Test
+        @DisplayName("keeps long colliding ids within the schema limit")
+        void keepsLongCollidingIdsWithinLimit(@TempDir Path root) throws Exception {
+            var name = "a".repeat(57);
+            DiscoveryFixtures.file(root, "package.json", "{ \"name\": \"" + name + "\" }");
+            DiscoveryFixtures.file(root, "sub/package.json", "{ \"name\": \"" + name + "\" }");
+
+            var modules = discover(root).modules();
+
+            assertAll(
+                    () -> assertEquals(2, modules.size(), "Both long-named modules are discovered"),
+                    () -> assertEquals(2, modules.stream().map(module -> module.moduleId()).distinct().count(),
+                            "The long module ids are distinct"),
+                    () -> assertTrue(modules.stream().allMatch(module -> module.moduleId().length() <= 57),
+                            "Every module id fits the schema limit"));
+        }
+
+        @Test
         @DisplayName("does not invent a missing Gradle subproject")
         void doesNotInventAMissingGradleSubproject(@TempDir Path root) throws Exception {
             DiscoveryFixtures.file(root, "settings.gradle", "include 'missing'\n");

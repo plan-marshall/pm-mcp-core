@@ -53,7 +53,7 @@ public final class TomlSubsetReader {
         var text = new String(content, StandardCharsets.UTF_8);
         var root = new LinkedHashMap<String, Object>();
         Map<String, Object> current = root;
-        var declared = new HashSet<String>();
+        var declared = new HashSet<List<String>>();
         for (var raw : logicalLines(text, fileName)) {
             var statement = raw.strip();
             if (!statement.isEmpty()) {
@@ -121,7 +121,7 @@ public final class TomlSubsetReader {
     }
 
     private static Map<String, Object> line(Map<String, Object> root, Map<String, Object> current,
-            String statement, String fileName, Set<String> declared) {
+            String statement, String fileName, Set<List<String>> declared) {
         if (statement.startsWith("[[")) {
             throw unsupported(fileName, 0, "an array of tables");
         }
@@ -133,13 +133,13 @@ public final class TomlSubsetReader {
     }
 
     private static Map<String, Object> header(Map<String, Object> root, String statement, String fileName,
-            Set<String> declared) {
+            Set<List<String>> declared) {
         if (!statement.endsWith("]")) {
             throw unsupported(fileName, 0, "an unterminated table header");
         }
         var header = statement.substring(1, statement.length() - 1).strip();
         var keys = keys(header, fileName);
-        if (!declared.add(String.join(".", keys))) {
+        if (!declared.add(keys)) {
             throw unsupported(fileName, 0, "the table '%s' declared twice".formatted(header));
         }
         return navigate(root, keys, fileName);
@@ -499,6 +499,9 @@ public final class TomlSubsetReader {
                 throw unsupported(fileName, 0, "an empty key segment");
             }
             parts.add(key(trimmed, fileName));
+        }
+        if (parts.size() > MAX_DEPTH) {
+            throw unsupported(fileName, 0, "a table nested deeper than the %d of a document".formatted(MAX_DEPTH));
         }
         return parts;
     }

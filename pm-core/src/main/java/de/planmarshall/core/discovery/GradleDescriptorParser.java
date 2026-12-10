@@ -117,7 +117,7 @@ public final class GradleDescriptorParser {
                 } else if (character == ')' || character == ']' || character == '}') {
                     depth--;
                 }
-            } else if (character == '\\' && quote == '"') {
+            } else if (character == '\\') {
                 index++;
             } else if (character == quote) {
                 quote = 0;
@@ -140,8 +140,23 @@ public final class GradleDescriptorParser {
     }
 
     private static String stripComment(String line) {
-        var single = line.indexOf("//");
-        return single < 0 ? line : line.substring(0, single);
+        var quote = 0;
+        var index = 0;
+        while (index < line.length()) {
+            var character = line.charAt(index);
+            if (quote == 0 && character == '/' && index + 1 < line.length() && line.charAt(index + 1) == '/') {
+                return line.substring(0, index);
+            }
+            if (quote == 0 && (character == '\'' || character == '"')) {
+                quote = character;
+            } else if (quote != 0 && character == '\\') {
+                index++;
+            } else if (quote != 0 && character == quote) {
+                quote = 0;
+            }
+            index++;
+        }
+        return line;
     }
 
     private static List<String> quotedValues(String text, String descriptorPath) {

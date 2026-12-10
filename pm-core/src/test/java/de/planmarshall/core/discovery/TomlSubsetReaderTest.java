@@ -114,6 +114,18 @@ class TomlSubsetReaderTest {
         }
 
         @Test
+        @DisplayName("keeps a quoted key distinct from a dotted table")
+        void keepsQuotedKeyDistinct() {
+            var table = parse("[\"a.b\"]\nx = 1\n[a.b]\ny = 2\n");
+
+            assertAll(
+                    () -> assertTrue(table.table("a.b").orElseThrow().member("x").isPresent(),
+                            "The quoted table is read"),
+                    () -> assertTrue(table.table("a").orElseThrow().table("b").orElseThrow().member("y").isPresent(),
+                            "The dotted table is read"));
+        }
+
+        @Test
         @DisplayName("reads arrays and inline tables")
         void readsArraysAndInlineTables() {
             var table = parse("""

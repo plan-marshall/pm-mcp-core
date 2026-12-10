@@ -234,16 +234,17 @@ public final class MarshallPluginScan {
             return List.of();
         }
         try (Stream<Path> children = Files.list(directory)) {
-            return children.filter(Files::isDirectory)
-                    .map(child -> ConfinedFiles.canonicalUnder(root, child))
-                    .flatMap(Optional::stream)
+            var packages = new ArrayList<PluginPackage>();
+            children.filter(Files::isDirectory)
                     .sorted()
-                    .map(child -> new PluginPackage(child.getFileName().toString(),
-                            ConfinedFiles.canonicalUnder(root, child.resolve(SKILL))
-                                    .filter(Files::isRegularFile)
-                                    .map(MarshallPluginScan::frontmatter)
-                                    .orElse(null)))
-                    .toList();
+                    .forEach(child -> {
+                        var name = child.getFileName().toString();
+                        var skill = ConfinedFiles.canonicalUnder(root, child.resolve(SKILL));
+                        packages.add(new PluginPackage(name, skill.filter(Files::isRegularFile)
+                                .map(MarshallPluginScan::frontmatter)
+                                .orElse(null)));
+                    });
+            return List.copyOf(packages);
         } catch (IOException | UncheckedIOException e) {
             throw new DescriptorParseException(NOT_READABLE.formatted(directory, e.getMessage()), e);
         }
@@ -254,14 +255,17 @@ public final class MarshallPluginScan {
             return List.of();
         }
         try (Stream<Path> children = Files.list(directory)) {
-            return children.filter(Files::isRegularFile)
+            var packages = new ArrayList<PluginPackage>();
+            children.filter(Files::isRegularFile)
                     .filter(child -> child.getFileName().toString().endsWith(MARKDOWN))
-                    .map(child -> ConfinedFiles.canonicalUnder(root, child))
-                    .flatMap(Optional::stream)
                     .sorted()
-                    .map(child -> new PluginPackage(stripMarkdown(child.getFileName().toString()),
-                            frontmatter(child)))
-                    .toList();
+                    .forEach(child -> {
+                        var name = child.getFileName().toString();
+                        ConfinedFiles.canonicalUnder(root, child).filter(Files::isRegularFile)
+                                .ifPresent(canonical -> packages.add(
+                                        new PluginPackage(stripMarkdown(name), frontmatter(canonical))));
+                    });
+            return List.copyOf(packages);
         } catch (IOException | UncheckedIOException e) {
             throw new DescriptorParseException(NOT_READABLE.formatted(directory, e.getMessage()), e);
         }

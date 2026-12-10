@@ -59,6 +59,18 @@ class GradleDescriptorParserTest {
     }
 
     @Test
+    @DisplayName("reads an include after a URL in a quoted value")
+    void readsIncludeAfterUrl() {
+        var settings = parse("""
+                pluginManagement { repositories { maven { url = uri("https://repo.example.org/releases") } } }
+                include(":app")
+                """);
+
+        assertEquals(List.of("app"), settings.includedProjects(),
+                "The URL comment marker does not hide the include");
+    }
+
+    @Test
     @DisplayName("reads a multi-line include call")
     void readsMultiLineInclude() {
         var settings = parse("include(\n  \":api\",\n  \":lib\"\n)\n");

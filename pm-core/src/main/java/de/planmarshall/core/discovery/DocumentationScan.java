@@ -80,9 +80,9 @@ public final class DocumentationScan {
      */
     public static Optional<DocumentedModule> scan(Path projectRoot) {
         for (var name : List.of("doc", "docs")) {
-            var directory = projectRoot.resolve(name);
-            if (Files.isDirectory(directory)) {
-                var files = documents(projectRoot, directory);
+            var directory = ConfinedFiles.canonicalUnder(projectRoot, projectRoot.resolve(name));
+            if (directory.isPresent() && Files.isDirectory(directory.get())) {
+                var files = documents(directory.get());
                 if (!files.isEmpty()) {
                     return Optional.of(new DocumentedModule(name, references(projectRoot, files)));
                 }
@@ -95,12 +95,10 @@ public final class DocumentationScan {
         return Optional.empty();
     }
 
-    private static List<Path> documents(Path root, Path directory) {
+    private static List<Path> documents(Path directory) {
         try (Stream<Path> walk = Files.walk(directory)) {
             return walk.filter(Files::isRegularFile)
                     .filter(DocumentationScan::isDocument)
-                    .map(file -> ConfinedFiles.canonicalUnder(root, file))
-                    .flatMap(Optional::stream)
                     .sorted()
                     .limit(MAX_FILES)
                     .toList();
@@ -121,7 +119,7 @@ public final class DocumentationScan {
             if (oversized(file)) {
                 continue;
             }
-            for (var target : linkTargets(read(file))) {
+            for (var target : linkTargets(read(projectRoot, file))) {
                 var cut = target.length();
                 var hash = target.indexOf('#');
                 var query = target.indexOf('?');
@@ -226,9 +224,13 @@ public final class DocumentationScan {
         }
     }
 
-    private static String read(Path file) {
+    private static String read(Path root, Path file) {
+        var canonical = ConfinedFiles.canonicalUnder(root, file);
+        if (canonical.isEmpty()) {
+            return "";
+        }
         try {
-            return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+            return new String(Files.readAllBytes(canonical.get()), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new DescriptorParseException("%s: not readable: %s".formatted(file, e.getMessage()), e);
         }

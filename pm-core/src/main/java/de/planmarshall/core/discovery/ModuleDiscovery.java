@@ -14,7 +14,6 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -84,6 +83,10 @@ public final class ModuleDiscovery {
     private static final String DOCUMENTATION = "documentation";
     private static final String MARSHALL_PLUGIN = "marshall-plugin";
 
+    /** The descriptor file names the crawl reads, mapped to the build system each attributes. */
+    private static final Map<String, String> DESCRIPTORS = Map.of(POM, MAVEN, SETTINGS_GRADLE, GRADLE,
+            SETTINGS_GRADLE_KTS, GRADLE, PACKAGE_JSON, NPM, PYPROJECT, PYPROJECT_SYSTEM);
+
     /** The directories a crawl does not descend into: build output, version-control and plan state. */
     private static final Set<String> SKIPPED_DIRECTORIES = Set.of(".git", ".gradle", ".idea", ".plan", "build",
             "node_modules", "out", "target");
@@ -112,7 +115,7 @@ public final class ModuleDiscovery {
         var diagnostics = new ArrayList<DiscoveryDiagnostic>();
         List<Path> descriptorFiles;
         try {
-            descriptorFiles = descriptorFiles(root);
+            descriptorFiles = descriptorFiles(root, diagnostics);
         } catch (DescriptorParseException e) {
             diagnostics.add(new DiscoveryDiagnostic(ROOT, e.getMessage()));
             descriptorFiles = List.of();
@@ -122,6 +125,7 @@ public final class ModuleDiscovery {
             var name = descriptor.getFileName().toString();
             var content = confinedRead(root, descriptor, path, diagnostics);
             if (content.isEmpty()) {
+                fallback(root, descriptor.getParent(), modules, buildSystem(name));
                 continue;
             }
             descriptors.put(path, content.get());
@@ -170,7 +174,7 @@ public final class ModuleDiscovery {
                 Files.isDirectory(directory.resolve("src/test")), regularFiles(directory,
                 List.of(SETTINGS_GRADLE, SETTINGS_GRADLE_KTS, GRADLE_BUILD, GRADLE_BUILD_KTS))));
         for (var included : settings.includedProjects()) {
-            var projectDirectory = ConfinedFiles.canonicalUnder(root, directory.resolve(included));
+            var projectDirectory = ConfinedFiles.canonicalUnder(root, directory, included);
             if (projectDirectory.isPresent() && Files.isDirectory(projectDirectory.get())) {
                 merge(modules, repositoryPath(root, projectDirectory.get()), new ModuleInput(moduleName(included),
                         null, GRADLE, List.of(), Files.isDirectory(projectDirectory.get().resolve("src/test")),
@@ -192,7 +196,7 @@ public final class ModuleDiscovery {
         var pyproject = PyprojectParser.parse(content, directory, path);
         var files = regularFiles(directory, List.of(PYPROJECT));
         files.addAll(pyproject.packageDirectories());
-        var testRoots = existingDirectories(directory, pyproject.testRoots());
+        var testRoots = existingDirectories(root, directory, pyproject.testRoots());
         files.addAll(testRoots);
         var rootPath = repositoryPath(root, directory);
         merge(modules, rootPath, new ModuleInput(pyproject.projectName() == null
@@ -247,7 +251,7 @@ public final class ModuleDiscovery {
         }
     }
 
-    private static List<Path> descriptorFiles(Path root) {
+    private static List<Path> descriptorFiles(Path root, List<DiscoveryDiagnostic> diagnostics) {
         var files = new ArrayList<Path>();
         try {
             Files.walkFileTree(root, new SimpleFileVisitor<>() {
@@ -262,7 +266,7 @@ public final class ModuleDiscovery {
 
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
-                    if (attributes.isRegularFile() && isDescriptor(file)) {
+                    if ((attributes.isRegularFile() || Files.isSymbolicLink(file)) && isDescriptor(file)) {
                         files.add(file);
                     }
                     return FileVisitResult.CONTINUE;
@@ -270,6 +274,8 @@ public final class ModuleDiscovery {
 
                 @Override
                 public FileVisitResult visitFileFailed(Path file, IOException exception) {
+                    diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, file),
+                            "not readable: " + exception.getMessage()));
                     return FileVisitResult.CONTINUE;
                 }
             });
@@ -282,19 +288,11 @@ public final class ModuleDiscovery {
     }
 
     private static boolean isDescriptor(Path path) {
-        var name = path.getFileName().toString();
-        return POM.equals(name) || SETTINGS_GRADLE.equals(name) || SETTINGS_GRADLE_KTS.equals(name)
-                || PACKAGE_JSON.equals(name) || PYPROJECT.equals(name);
+        return DESCRIPTORS.containsKey(path.getFileName().toString());
     }
 
     private static String buildSystem(String descriptorName) {
-        return switch (descriptorName) {
-            case POM -> MAVEN;
-            case SETTINGS_GRADLE, SETTINGS_GRADLE_KTS -> GRADLE;
-            case PACKAGE_JSON -> NPM;
-            case PYPROJECT -> PYPROJECT_SYSTEM;
-            default -> "none";
-        };
+        return DESCRIPTORS.getOrDefault(descriptorName, "none");
     }
 
     private static void fallback(Path root, Path directory, Map<String, Facts> modules, String buildSystem) {
@@ -311,15 +309,15 @@ public final class ModuleDiscovery {
         return false;
     }
 
-    private static List<String> existingDirectories(Path directory, List<String> names) {
+    private static List<String> existingDirectories(Path root, Path directory, List<String> names) {
         var existing = new ArrayList<String>();
         for (var name : names) {
-            try {
-                if (Files.isDirectory(directory.resolve(name))) {
-                    existing.add(name);
+            var candidate = ConfinedFiles.canonicalUnder(root, directory, name);
+            if (candidate.isPresent() && Files.isDirectory(candidate.get()) && candidate.get().startsWith(directory)) {
+                var relative = directory.relativize(candidate.get()).toString().replace('\\', '/');
+                if (!relative.isEmpty()) {
+                    existing.add(relative);
                 }
-            } catch (InvalidPathException _) {
-                // A name that is no path of the platform is not an existing directory.
             }
         }
         return existing;
@@ -348,28 +346,36 @@ public final class ModuleDiscovery {
     }
 
     private static List<DiscoveredModuleFacts> values(Map<String, Facts> modules) {
-        var used = new LinkedHashMap<String, String>();
-        var result = new ArrayList<DiscoveredModuleFacts>();
+        var byId = new TreeMap<String, List<Facts>>();
         for (var facts : modules.values()) {
-            result.add(facts.toFacts(uniqueId(facts, used)));
+            byId.computeIfAbsent(baseId(facts), key -> new ArrayList<>()).add(facts);
+        }
+        var used = new LinkedHashSet<String>();
+        var result = new ArrayList<DiscoveredModuleFacts>();
+        for (var entry : byId.entrySet()) {
+            var group = new ArrayList<>(entry.getValue());
+            group.sort(Comparator.comparing(facts -> facts.path));
+            for (var index = 0; index < group.size(); index++) {
+                var facts = group.get(index);
+                var candidate = index == 0 ? entry.getKey() : suffixed(entry.getKey(), facts.path, index);
+                var counter = index;
+                while (!used.add(candidate)) {
+                    counter++;
+                    candidate = suffixed(entry.getKey(), facts.path, counter);
+                }
+                result.add(facts.toFacts(candidate));
+            }
         }
         return List.copyOf(result);
     }
 
-    private static String uniqueId(Facts facts, Map<String, String> used) {
-        var base = facts.moduleId == null ? moduleName(facts.path) : facts.moduleId;
-        var candidate = base;
-        var suffix = 0;
-        while (used.containsKey(candidate) && !used.get(candidate).equals(facts.path)) {
-            suffix++;
-            candidate = truncate(base + "-" + shortHash(facts.path + ":" + suffix));
-        }
-        used.put(candidate, facts.path);
-        return candidate;
+    private static String baseId(Facts facts) {
+        return facts.moduleId == null ? moduleName(facts.path) : facts.moduleId;
     }
 
-    private static String truncate(String value) {
-        return value.length() > 57 ? value.substring(0, 57) : value;
+    private static String suffixed(String base, String path, int counter) {
+        var prefix = base.length() > 48 ? base.substring(0, 48) : base;
+        return prefix + "-" + shortHash(path + ":" + counter);
     }
 
     private static String shortHash(String text) {
