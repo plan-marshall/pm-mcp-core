@@ -90,13 +90,13 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |link:start-source-intake.adoc[`start-source-intake`]
 |The entry as a directory with its decision logs and transcript, the source directory and the move at creation, screened once stored and failing closed, rate limits, documents copied or moved, a claimed lesson ending with the landing
 |`open`
-|`project-onboarding-unit`
+|`epic-ledger-records`; `project-onboarding-unit`
 |Milestones 3, 10, and 12; the client work of `pm-mcp-clients`
 
 |link:start-from-clients.adoc[`start-from-clients`]
 |Starting work from the clients: the bootstraps of a plan and an epic driven by the clients, the setup gate, sources as a list and the other sources, options asked when needed
 |`open`
-|`project-onboarding-unit`; `start-source-intake` (coupling: its rate limits, documents copy or move, source directory and move at creation, screening, failing closed, and claimed lesson build on the setup gate, the sources as a list, and the other sources built here; recorded on this edge, not as a reverse dependency)
+|`epic-ledger-records`; `project-onboarding-unit`; `start-source-intake` (coupling: its rate limits, documents copy or move, source directory and move at creation, screening, failing closed, and claimed lesson build on the setup gate, the sources as a list, and the other sources built here; recorded on this edge, not as a reverse dependency)
 |Milestones 7, 10, and 12; the client work of `pm-mcp-clients`
 
 |link:forgejo-provider.adoc[`forgejo-provider`]
@@ -147,34 +147,40 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |`job-confinement-and-environment` (the probe and the job without network)
 |Milestone 11; the client work of `pm-mcp-clients`
 
+|link:epic-ledger-records.adoc[`epic-ledger-records`]
+|The epic ledger's records: its header with its intent, its queue rows, its inbox and its registers, built once for every consumer
+|`open`
+|nothing
+|Milestone 12
+
 |link:plan-and-epic-control.adoc[`plan-and-epic-control`]
 |Controlling plans: a plan's acts (pause, start, cancel, abandon), a plan's settings, the epic told, holds and their acts
 |`open`
-|`project-onboarding-unit`; `stall-clocks-and-overdue-waits` (the engine side of the hold record and of the hold `overdue` whose acts are built here); `ci-contract-finalize-operations` (the CI-wait record)
+|`epic-ledger-records`; `project-onboarding-unit`; `stall-clocks-and-overdue-waits` (the engine side of the hold record and of the hold `overdue` whose acts are built here); `ci-contract-finalize-operations` (the CI-wait record)
 |Milestones 10 and 12; the client work of `pm-mcp-clients`
 
 |link:epic-resource-and-release.adoc[`epic-resource-and-release`]
 |The epic as a resource and its actions: next plan, archive check, cancel; the release of a project
 |`open`
-|`plan-and-epic-control` (coupling: the bullet _Holds and their acts_ there offers the epic cancel built here as an integrity hold's resolution _abort_; recorded on this edge, not as a reverse dependency)
+|`epic-ledger-records`; `plan-and-epic-control` (coupling: the bullet _Holds and their acts_ there offers the epic cancel built here as an integrity hold's resolution _abort_; recorded on this edge, not as a reverse dependency)
 |Milestones 6 and 12; the client work of `pm-mcp-clients`
 
 |link:epic-decomposition.adoc[`epic-decomposition`]
 |The decomposition of an epic, reviewed by the operator; the epic's intent
 |`open`
-|`chat`; `epic-resource-and-release` (the archive check, next plan)
+|`epic-ledger-records`; `chat`; `epic-resource-and-release` (the archive check, next plan)
 |Milestone 12; the client work of `pm-mcp-clients`
 
 |link:epic-review.adoc[`epic-review`]
 |An epic's findings and watches, and their review
 |`open`
-|`chat`; `epic-resource-and-release` (the archive check reads its registers)
+|`epic-ledger-records`; `chat`; `epic-resource-and-release` (the archive check reads its registers)
 |Milestone 12; the client work of `pm-mcp-clients`
 
 |link:epic-auto.adoc[`epic-auto`]
 |An epic runs by itself: its automatic mode, the overlap wait, its reactions on a finished plan
 |`open`
-|`plan-and-epic-control` (the operator's acts on a plan); `epic-resource-and-release` (next plan, the toggle among the epic's actions, archive, the release); `epic-decomposition`; `ci-contract-finalize-operations` (the pull-request observation)
+|`epic-ledger-records`; `plan-and-epic-control` (the operator's acts on a plan); `epic-resource-and-release` (next plan, the toggle among the epic's actions, archive, the release); `epic-decomposition`; `ci-contract-finalize-operations` (the pull-request observation)
 |Milestone 12; the client work of `pm-mcp-clients`
 
 |link:operator-reports.adoc[`operator-reports`]

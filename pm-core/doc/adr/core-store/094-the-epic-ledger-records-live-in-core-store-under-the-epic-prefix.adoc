@@ -1,0 +1,59 @@
+= ADR 094: The Epic Ledger Records Live in `core.store` under the `Epic` Prefix
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-10
+
+== Context
+
+The Store Schemas specification defines the git-tracked epic ledger `.marshall/epics/<epic_id>/` with four JSON stores
+(`store-schemas/04-epic-and-change-ledger.adoc`): the header `epic.json`, the queue rows `queue/<plan_id>.json`, the
+inbox `inbox.jsonl` with the plan mailbox, and the registers `register.jsonl`. Five staged packages
+(`plan-and-epic-control`, `epic-decomposition`, `epic-auto`, `epic-resource-and-release`, `epic-review`) each write or
+read them, and no package built the records, so every consumer would have needed its own type.
+
+Two homes were candidates. A new package (for example `de.planmarshall.core.epic`) would need an edit of the Module
+Structure Specification of `plan-marshall-documentation`, which lists the packages of the product. `core.store` already
+holds the store substrate the records need: `StrictJson`, `AtomicStoreFile` and the package-private `SyncedFiles` and
+`StoreLockGuard` that `AtomicStoreFile` requires. `EpicIntent`, the epic's intent record, already lived there
+(`EpicIntent.java`), because the intent record of a plan references it.
+
+== Decision
+
+The epic ledger records and their codecs and stores live in `de.planmarshall.core.store`, prefixed `Epic`:
+`EpicHeader` with its nested `Source`, `SourceKind`, `Workstream`, `Lifecycle` and `TerminalReason`, `EpicHeaderCodec`,
+`EpicIntentCodec`, `EpicHeaderStore`, and the queue-row, inbox and register types of the later plans of the package.
+The prefix names the ledger so that a reader finds the family in a package of a hundred classes; `EpicIntent` keeps its
+established name.
+
+The package row of the Module Structure Specification already describes `de.planmarshall.core.store` as "the JSON and
+JSONL state stores", so the records fit without an edit there.
+
+== Alternatives Considered
+
+1. *A new package `core.epic` (or `workflow.epic`).*
+_Rejected_: it needs an edit of the Module Structure Specification in `plan-marshall-documentation`, a second pull
+request for one package; and the lock-held atomic write it needs is reachable only through `AtomicStoreFile`, whose
+`SyncedFiles` and `StoreLockGuard` are package-private in `core.store`.
+2. *The types in `pm-workflow` beside `EpicTokens`.*
+_Rejected_: the records are stores of the runtime's state, not workflow-DSL tokens; `pm-workflow` may depend on
+`pm-core` and not the reverse, and the ledger is read and written by the server, not by the engine.
+
+== Consequences
+
+* A consumer depends on `pm-core` alone for the ledger types and never declares a second shape for one store file.
+* The family is found by the `Epic` prefix, and a new ledger record of the package follows the same prefix.
+* The store substrate stays package-private: no consumer can perform a lock-held write except through a store of this
+  package, which is the point of `SyncedFiles` and `StoreLockGuard` being package-private.
+
+== Source
+
+* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`]
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-ledger-records[Store Schemas § Epic Ledger Records]
+* link:../../../../../plan-marshall-documentation/doc/specification/module-structure.adoc[Module Structure Specification] (of `plan-marshall-documentation`)
+* `pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java`, `AtomicStoreFile.java`, `SyncedFiles.java`, `StoreLockGuard.java`

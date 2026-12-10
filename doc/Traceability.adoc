@@ -709,6 +709,28 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/MetricsSchemaParityTest
 Documentation (the served models): link:../pm-core/doc/developer/core-store.adoc[Store Developer Guide],
 link:../pm-core/doc/adr/core-store/090-served-models-is-the-distinct-models-or-unmeasured.adoc[ADR core-store/090]
 
+[#PM-WF-15]
+=== PM-WF-15: Epic Creation, Server-Started Plans & Cross-Plan Merge Mutex
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15]
+
+Implementation (of the header half of the first bullet, the epic's creation with its sources in its git-tracked ledger and its settings taken from the project: the header record with every member of its schema file, its intent block and their strict codecs, and the store that reads the header without a lock and writes it under the epic lock; the creation flow, the decomposition, the queue rows, the inbox, the registers and the merge mutex are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/store/EpicHeader.java[EpicHeader],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicHeaderCodec.java[EpicHeaderCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIntentCodec.java[EpicIntentCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java[EpicIntent],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicHeaderStore.java[EpicHeaderStore]
+
+Verified by (the header half): link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderTest.java[EpicHeaderTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderCodecTest.java[EpicHeaderCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicIntentCodecTest.java[EpicIntentCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderStoreTest.java[EpicHeaderStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderSchemaParityTest.java[EpicHeaderSchemaParityTest]
+
+Documentation (the header half): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records (Header)],
+link:../pm-core/doc/adr/core-store/094-the-epic-ledger-records-live-in-core-store-under-the-epic-prefix.adoc[ADR core-store/094],
+link:../pm-core/doc/adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095],
+link:../pm-core/doc/adr/core-store/096-the-epic-intent-follows-the-schema-file.adoc[ADR core-store/096]
+
 [#PM-WF-16]
 === PM-WF-16: Reusable Compound Sub-Workflows & Config-Driven Git Commit/Push
 

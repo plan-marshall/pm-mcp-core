@@ -15,6 +15,8 @@ import lombok.experimental.UtilityClass;
 import de.planmarshall.core.profile.EndpointProfile;
 import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.spi.Command;
+import de.planmarshall.core.store.EpicHeader;
+import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.LeaseRecord;
 import de.planmarshall.core.store.ProjectEnrolment;
 
@@ -48,6 +50,16 @@ public class CoreGenerators {
     /** @return a generator of valid lease records */
     public static TypedGenerator<LeaseRecord> leaseRecords() {
         return new LeaseRecordGenerator();
+    }
+
+    /** @return a generator of valid epic intents */
+    public static TypedGenerator<EpicIntent> epicIntents() {
+        return new EpicIntentGenerator();
+    }
+
+    /** @return a generator of valid epic headers with every member set */
+    public static TypedGenerator<EpicHeader> epicHeaders() {
+        return new EpicHeaderGenerator();
     }
 
     /** @return a generator of valid commands */
