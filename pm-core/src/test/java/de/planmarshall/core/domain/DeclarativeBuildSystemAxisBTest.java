@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -162,7 +162,7 @@ class DeclarativeBuildSystemAxisBTest {
     @Test
     @DisplayName("a null template value is refused")
     void nullTemplateValueRefused() {
-        var templates = new HashMap<CanonicalBuildVerb, ArgumentTemplate>();
+        var templates = new EnumMap<CanonicalBuildVerb, ArgumentTemplate>(CanonicalBuildVerb.class);
         templates.put(CanonicalBuildVerb.COMPILE, null);
         var builder = DeclarativeBuildSystemAxisB.builder()
                 .buildSystemId("null")

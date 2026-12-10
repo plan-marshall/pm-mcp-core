@@ -32,6 +32,9 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class DomainDescriptors {
 
+    private static final String FILE_SUFFIX = ".json";
+    private static final String POINTER_ADDITIVE_TO = "/additive_to";
+
     /**
      * @param documents the descriptor documents keyed by their file name, for example {@code java.json}
      * @return the validated descriptors keyed by domain id, in domain-id order
@@ -55,7 +58,7 @@ public class DomainDescriptors {
             return;
         }
         if (!descriptors.containsKey(parent)) {
-            throw DomainDescriptorRefusal.unresolved(descriptor.domainId() + ".json", "/additive_to",
+            throw DomainDescriptorRefusal.unresolved(descriptor.domainId() + FILE_SUFFIX, POINTER_ADDITIVE_TO,
                     "the domain '%s' names no held parent".formatted(parent));
         }
         var chain = new ArrayList<String>();
@@ -66,13 +69,13 @@ public class DomainDescriptors {
         while (cursor != null) {
             var link = descriptors.get(cursor);
             if (link == null) {
-                throw DomainDescriptorRefusal.unresolved(descriptor.domainId() + ".json", "/additive_to",
+                throw DomainDescriptorRefusal.unresolved(descriptor.domainId() + FILE_SUFFIX, POINTER_ADDITIVE_TO,
                         "the chain reaches '%s', which no held descriptor names".formatted(cursor));
             }
             chain.add(cursor);
             if (!visited.add(cursor)) {
                 var cycle = List.copyOf(chain.subList(chain.indexOf(cursor), chain.size()));
-                throw DomainDescriptorRefusal.unresolved(descriptor.domainId() + ".json", "/additive_to",
+                throw DomainDescriptorRefusal.unresolved(descriptor.domainId() + FILE_SUFFIX, POINTER_ADDITIVE_TO,
                         "the additive chain cycles: %s".formatted(String.join(" -> ", cycle)));
             }
             cursor = link.additiveTo();
