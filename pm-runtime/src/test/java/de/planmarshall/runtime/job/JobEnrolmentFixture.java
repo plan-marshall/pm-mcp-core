@@ -18,7 +18,6 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -46,10 +45,9 @@ import de.planmarshall.core.store.ProjectEnrolment.WorkerKind;
 import de.planmarshall.core.store.ProjectEnrolment.Wrapper;
 import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
 import de.planmarshall.core.testing.generators.CoreGenerators;
-import de.planmarshall.runtime.credentials.FileSecretStore;
 import de.planmarshall.runtime.enrolment.EnrolmentCheck;
-import de.planmarshall.runtime.enrolment.EnrolmentFileCheck;
 import de.planmarshall.runtime.enrolment.EnrolmentKey;
+import de.planmarshall.runtime.enrolment.EnrolmentWiring;
 import de.planmarshall.runtime.enrolment.Enrolments;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
@@ -142,13 +140,12 @@ public final class JobEnrolmentFixture implements AutoCloseable {
     public JobEnrolmentFixture() throws IOException {
         machine = Files.createDirectories(TestBases.create("pmjob")).toRealPath();
         base = Files.createDirectories(machine.resolve("runtime")).toRealPath();
-        Files.createDirectories(base.resolve(EnrolmentStore.DIRECTORY_NAME));
-        var state = Files.createDirectories(base.resolve("state"));
-        store = new EnrolmentStore(base);
-        key = new EnrolmentKey(new FileSecretStore(base.resolve("credentials")), state, USER, new SecureRandom());
-        locks = new FileLockManager(sink);
-        check = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER), sink);
-        enrolments = new Enrolments(store, key, new EnrolmentFileCheck(USER), locks, projectId -> List.of(), sink);
+        var wiring = new EnrolmentWiring(base, sink);
+        store = wiring.store;
+        key = wiring.key;
+        locks = wiring.locks;
+        check = wiring.check;
+        enrolments = wiring.enrolments;
 
         root = Files.createDirectories(machine.resolve("project")).toRealPath();
         write(root.resolve(MVNW), "#!/bin/sh\nexec java -jar .mvn/wrapper/maven-wrapper.jar \"$@\"\n");
@@ -197,20 +194,12 @@ public final class JobEnrolmentFixture implements AutoCloseable {
 
     /** @return the enrolment with other build wrappers */
     static ProjectEnrolment withWrappers(ProjectEnrolment enrolment, List<Wrapper> wrappers) {
-        return new ProjectEnrolment(enrolment.projectId(), enrolment.projectRoot(), enrolment.enrolledAt(),
-                enrolment.pilot(), enrolment.containerEngine(), enrolment.releasedAt(), wrappers,
-                enrolment.hostTools(), enrolment.build(), enrolment.providers(), enrolment.projectScripts(),
-                enrolment.languageServers(), enrolment.commandBudgets(), enrolment.writePaths(),
-                enrolment.buildEnvironment());
+        return enrolment.toBuilder().wrappers(wrappers).build();
     }
 
     /** @return the enrolment with other command templates */
     static ProjectEnrolment withBuild(ProjectEnrolment enrolment, Build build) {
-        return new ProjectEnrolment(enrolment.projectId(), enrolment.projectRoot(), enrolment.enrolledAt(),
-                enrolment.pilot(), enrolment.containerEngine(), enrolment.releasedAt(), enrolment.wrappers(),
-                enrolment.hostTools(), build, enrolment.providers(), enrolment.projectScripts(),
-                enrolment.languageServers(), enrolment.commandBudgets(), enrolment.writePaths(),
-                enrolment.buildEnvironment());
+        return enrolment.toBuilder().build(build).build();
     }
 
     /** @return the enrolment whose one project script has another argument schema */
@@ -220,20 +209,14 @@ public final class JobEnrolmentFixture implements AutoCloseable {
         var scripts = new TreeMap<String, ProjectScript>();
         scripts.put(scriptId, new ProjectScript(script.scriptPath(), script.sha256(), script.interpreter(),
                 script.binding(), schema, script.maxTimeoutSeconds()));
-        return new ProjectEnrolment(enrolment.projectId(), enrolment.projectRoot(), enrolment.enrolledAt(),
-                enrolment.pilot(), enrolment.containerEngine(), enrolment.releasedAt(), enrolment.wrappers(),
-                enrolment.hostTools(), enrolment.build(), enrolment.providers(), scripts,
-                enrolment.languageServers(), enrolment.commandBudgets(), enrolment.writePaths(),
-                enrolment.buildEnvironment());
+        return enrolment.toBuilder().projectScripts(scripts).build();
     }
 
     /** @return the enrolment without the host tool of that name */
     static ProjectEnrolment withoutHostTool(ProjectEnrolment enrolment, HostToolName name) {
-        return new ProjectEnrolment(enrolment.projectId(), enrolment.projectRoot(), enrolment.enrolledAt(),
-                enrolment.pilot(), enrolment.containerEngine(), enrolment.releasedAt(), enrolment.wrappers(),
-                enrolment.hostTools().stream().filter(tool -> tool.name() != name).toList(), enrolment.build(),
-                enrolment.providers(), enrolment.projectScripts(), enrolment.languageServers(),
-                enrolment.commandBudgets(), enrolment.writePaths(), enrolment.buildEnvironment());
+        return enrolment.toBuilder()
+                .hostTools(enrolment.hostTools().stream().filter(tool -> tool.name() != name).toList())
+                .build();
     }
 
     /** @return the enrolment whose host tool of that name names another executable path */
@@ -243,11 +226,7 @@ public final class JobEnrolmentFixture implements AutoCloseable {
                         ? new HostTool(tool.name(), path, tool.sha256(), tool.interpreter(), tool.version())
                         : tool)
                 .toList();
-        return new ProjectEnrolment(enrolment.projectId(), enrolment.projectRoot(), enrolment.enrolledAt(),
-                enrolment.pilot(), enrolment.containerEngine(), enrolment.releasedAt(), enrolment.wrappers(),
-                tools, enrolment.build(), enrolment.providers(), enrolment.projectScripts(),
-                enrolment.languageServers(), enrolment.commandBudgets(), enrolment.writePaths(),
-                enrolment.buildEnvironment());
+        return enrolment.toBuilder().hostTools(tools).build();
     }
 
     /** Enrols the project over the files of the tree as they are now. */
