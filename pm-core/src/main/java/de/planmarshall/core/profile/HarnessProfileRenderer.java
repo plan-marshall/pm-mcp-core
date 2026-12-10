@@ -256,16 +256,22 @@ public final class HarnessProfileRenderer {
             switch (segments.get(index)) {
                 case Segment.Text(String text) -> output.append(suppressed ? "" : text);
                 case Segment.Placeholder _ -> output.append(suppressed ? "" : resolved[index]);
-                case Segment.TechniqueOpen(_, String technique) when !techniques.isMet(technique) -> {
-                    output.append(TECHNIQUE_NOT_ADOPTED_MARKER);
-                    suppressed = true;
-                }
-                case Segment.TechniqueOpen _ -> {
-                }
+                case Segment.TechniqueOpen(_, String technique) -> suppressed = adopt(technique, output, techniques,
+                        suppressed);
                 case Segment.TechniqueClose _ -> suppressed = false;
             }
         }
         return output.toString();
+    }
+
+    /** Appends the marker for an unadopted technique and returns whether its span is suppressed. */
+    private static boolean adopt(String technique, StringBuilder output, TechniqueStates techniques,
+            boolean suppressed) {
+        if (techniques.isMet(technique)) {
+            return suppressed;
+        }
+        output.append(TECHNIQUE_NOT_ADOPTED_MARKER);
+        return true;
     }
 
     private static RenderOutcome.RenderRefusal refuse(RenderOutcome.RenderRefusal refusal) {
