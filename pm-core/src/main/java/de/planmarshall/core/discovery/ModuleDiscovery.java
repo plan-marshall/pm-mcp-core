@@ -22,7 +22,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -390,7 +389,7 @@ public final class ModuleDiscovery {
     private static final class Facts {
 
         private final String path;
-        private final String moduleId;
+        private @Nullable String moduleId;
         private String packaging;
         private final Set<String> buildSystems = new TreeSet<>();
         private final Set<String> declaredDependencies = new LinkedHashSet<>();
@@ -399,12 +398,12 @@ public final class ModuleDiscovery {
 
         private Facts(String path, String moduleId) {
             this.path = path;
-            this.moduleId = Objects.requireNonNull(moduleId, "moduleId");
+            this.moduleId = moduleId;
         }
 
         private DiscoveredModuleFacts toFacts() {
             return DiscoveredModuleFacts.builder()
-                    .moduleId(moduleId)
+                    .moduleId(moduleId == null ? moduleName(path) : moduleId)
                     .path(path)
                     .packaging(packaging)
                     .declaredDependencies(List.copyOf(declaredDependencies))
