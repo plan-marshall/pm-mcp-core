@@ -411,9 +411,10 @@ class DomainDescriptorValidatorTest {
             var root = DescriptorReader.parse(fixture(FULL).getBytes(UTF_8), "full.json");
             var members = new LinkedHashMap<>(root.members());
             members.put("format_version", JsonNode.decimal(new BigDecimal("1E+2147483647")));
+            var document = JsonNode.object(members);
 
             var refusal = assertThrows(DomainDescriptorRefusal.class,
-                    () -> DomainDescriptorValidator.validate(JsonNode.object(members), "full.json"),
+                    () -> DomainDescriptorValidator.validate(document, "full.json"),
                     "The unbounded scale is refused");
             assertRefused(refusal, "full.json", "format_version", Outcome.DESCRIPTOR_INVALID);
         }
