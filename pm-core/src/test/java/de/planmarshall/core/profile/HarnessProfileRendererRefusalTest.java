@@ -9,6 +9,11 @@
  */
 package de.planmarshall.core.profile;
 
+import static de.planmarshall.core.profile.RendererTestSupport.SKILL_URI;
+import static de.planmarshall.core.profile.RendererTestSupport.TEMPLATE;
+import static de.planmarshall.core.profile.RendererTestSupport.loaded;
+import static de.planmarshall.core.profile.RendererTestSupport.refusal;
+import static de.planmarshall.core.profile.RendererTestSupport.shipped;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -19,12 +24,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.log.CoreLogMessages.ERROR;
-
-import static de.planmarshall.core.profile.RendererTestSupport.SKILL_URI;
-import static de.planmarshall.core.profile.RendererTestSupport.TEMPLATE;
-import static de.planmarshall.core.profile.RendererTestSupport.loaded;
-import static de.planmarshall.core.profile.RendererTestSupport.refusal;
-import static de.planmarshall.core.profile.RendererTestSupport.shipped;
 
 /**
  * The renderer's zero-unresolved-placeholders contract (Harness Profiles § Rendering Invariant 1): every template defect

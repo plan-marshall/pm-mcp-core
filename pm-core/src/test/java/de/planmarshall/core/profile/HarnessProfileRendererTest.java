@@ -9,6 +9,16 @@
  */
 package de.planmarshall.core.profile;
 
+import static de.planmarshall.core.profile.RendererTestSupport.GUARDED;
+import static de.planmarshall.core.profile.RendererTestSupport.SKILL_URI;
+import static de.planmarshall.core.profile.RendererTestSupport.TEMPLATE;
+import static de.planmarshall.core.profile.RendererTestSupport.interleave;
+import static de.planmarshall.core.profile.RendererTestSupport.rendered;
+import static de.planmarshall.core.profile.RendererTestSupport.resolvedValues;
+import static de.planmarshall.core.profile.RendererTestSupport.sha256;
+import static de.planmarshall.core.profile.RendererTestSupport.shipped;
+import static de.planmarshall.core.profile.RendererTestSupport.strip;
+import static de.planmarshall.core.profile.RendererTestSupport.text;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -26,17 +36,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-
-import static de.planmarshall.core.profile.RendererTestSupport.GUARDED;
-import static de.planmarshall.core.profile.RendererTestSupport.SKILL_URI;
-import static de.planmarshall.core.profile.RendererTestSupport.TEMPLATE;
-import static de.planmarshall.core.profile.RendererTestSupport.interleave;
-import static de.planmarshall.core.profile.RendererTestSupport.rendered;
-import static de.planmarshall.core.profile.RendererTestSupport.resolvedValues;
-import static de.planmarshall.core.profile.RendererTestSupport.sha256;
-import static de.planmarshall.core.profile.RendererTestSupport.shipped;
-import static de.planmarshall.core.profile.RendererTestSupport.strip;
-import static de.planmarshall.core.profile.RendererTestSupport.text;
 
 /**
  * The renderer's resolution and measurement contract (Harness Profiles § Normative Placeholder Syntax, § Rendering
