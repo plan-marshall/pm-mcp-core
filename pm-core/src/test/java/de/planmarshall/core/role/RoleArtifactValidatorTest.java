@@ -27,7 +27,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -136,83 +135,106 @@ class RoleArtifactValidatorTest {
     @DisplayName("refuses as a whole")
     class Refusals {
 
-        static Stream<Arguments> refusals() {
-            // The provider runs before the nested class's @BeforeEach, so it draws the fixture values itself.
-            RoleFixtures.reseed();
-            return Stream.of(
-                    Arguments.of(RoleFixtures.valid().set("/bogus", 1), "an undeclared member"),
-                    Arguments.of(RoleFixtures.valid().remove("/model"), "a missing member"),
-                    Arguments.of(RoleFixtures.valid().set("/format_version", 2), "another format version"),
-                    Arguments.of(RoleFixtures.valid().set("/name", "Implement"), "a name outside the grammar"),
-                    Arguments.of(RoleFixtures.valid().set("/description", ""), "an empty description"),
-                    Arguments.of(RoleFixtures.valid().set("/description", "x".repeat(241)), "an over-long description"),
-                    Arguments.of(RoleFixtures.valid().set("/class", "worker"), "an undeclared class"),
-                    Arguments.of(RoleFixtures.valid().set("/tools/0", "pm state"), "a tool name outside the grammar"),
-                    Arguments.of(RoleFixtures.valid().set("/tools", List.of("pm_state", "pm_state")),
-                            "a tool named twice"),
-                    Arguments.of(RoleFixtures.valid().set("/harness", "Acme-CLI"), "a harness outside the grammar"),
-                    Arguments.of(RoleFixtures.valid().set("/model", ""), "an empty model"),
-                    Arguments.of(RoleFixtures.valid().set("/effort", 3), "an effort that is neither string nor null"),
-                    Arguments.of(RoleFixtures.valid().set("/form", "cold"), "an undeclared form"),
-                    Arguments.of(RoleFixtures.valid().set("/count", 0), "a count below one"),
-                    Arguments.of(RoleFixtures.valid().set("/count", 17), "a count above sixteen"),
-                    Arguments.of(RoleFixtures.valid().set("/skills", new ArrayList<>()), "no skills"),
-                    Arguments.of(RoleFixtures.valid().set("/skills/0", "role/implement"), "a skill URI outside the grammar"),
-                    Arguments.of(RoleFixtures.valid().set("/skills", List.of("skill://pm/role/implement/SKILL.md",
-                            "skill://pm/role/implement/SKILL.md")), "a skill named twice"),
-                    Arguments.of(RoleFixtures.valid().set("/budget_floor_seconds", 59), "a budget floor below a minute"),
-                    Arguments.of(RoleFixtures.valid().set("/budget_floor_seconds", 86_401),
-                            "a budget floor above a day"),
-                    Arguments.of(RoleFixtures.valid().set("/context_budget_tokens", 9_999),
-                            "a context budget below the minimum"),
-                    Arguments.of(RoleFixtures.valid().set("/recycling", recycling(null, 10_000, null)),
-                            "recycling on a fresh artifact"),
-                    Arguments.of(RoleFixtures.valid().set("/form", "warm"), "a warm artifact without recycling"),
-                    Arguments.of(RoleFixtures.valid().set("/form", "warm")
-                                    .set("/recycling", recycling(0, 10_000, null)),
-                            "an idle wakeup count below one"),
-                    Arguments.of(RoleFixtures.valid().set("/form", "warm")
-                                    .set("/recycling", recycling(1, 9_999, null)),
-                            "a token budget below the minimum"),
-                    Arguments.of(RoleFixtures.valid().set("/questions", map("hold_seconds", 3_601,
-                            "resume_within_seconds", 0)), "a hold above an hour"),
-                    Arguments.of(RoleFixtures.valid().set("/questions", map("hold_seconds", 0,
-                            "resume_within_seconds", 604_801)), "a resume above a week"),
-                    Arguments.of(RoleFixtures.valid().set("/questions", map("hold_seconds", 0)),
-                            "questions without a resume bound"),
-                    Arguments.of(RoleFixtures.valid().set("/off_track", map("repeating", map("action", "ignore"))),
-                            "an undeclared off-track action"),
-                    Arguments.of(RoleFixtures.valid().set("/off_track", map("bogus", map("action", "show"))),
-                            "an undeclared off-track signal"),
-                    Arguments.of(RoleFixtures.valid().set("/off_track", map("repeating", map("threshold", 6,
-                            "action", "show"))), "a threshold above the compiled repeating threshold"),
-                    Arguments.of(RoleFixtures.valid().set("/off_track", map("no_progress", map("threshold", 41,
-                            "action", "show"))), "a threshold above the compiled no-progress threshold"),
-                    Arguments.of(RoleFixtures.valid().set("/off_track", map("failing_again", map("threshold", 4,
-                            "action", "show"))), "a threshold above the compiled failing-again threshold"),
-                    Arguments.of(RoleFixtures.valid().set("/off_track", map("edit_churn", map("threshold", 9,
-                            "action", "show"))), "a threshold above the compiled edit-churn threshold"),
-                    Arguments.of(RoleFixtures.valid().set("/off_track", map("repeating", map("threshold", 0.5,
-                            "action", "show"))), "a threshold below the floor of the signal"),
-                    Arguments.of(RoleFixtures.valid().set("/off_track", map("no_progress", map("threshold", 4,
-                            "action", "show"))), "a threshold below the no-progress floor"),
-                    Arguments.of(RoleFixtures.valid().set("/off_track", map("failing_again", map("threshold", 1.5,
-                            "action", "show"))), "a threshold below the failing-again floor"),
-                    Arguments.of(RoleFixtures.valid().set("/off_track", map("edit_churn", map("threshold", 2.5,
-                            "action", "show"))), "a threshold below the edit-churn floor"),
-                    Arguments.of(zeroTool().set("/questions", map("hold_seconds", 0,
-                            "resume_within_seconds", 0)), "questions on a zero_tool role"),
-                    Arguments.of(zeroTool().set("/off_track", map("repeating", map("action", "show"))),
-                            "off_track on a zero_tool role"));
+        /** One base document of a refusal case. */
+        enum Base {
+            VALID, ZERO_TOOL
         }
 
-        @ParameterizedTest(name = "{1}")
+        /** One change of the base document: a pointer set to a value, or a pointer removed. */
+        record Step(String pointer, Object value, boolean remove) {
+
+            static Step set(String pointer, Object value) {
+                return new Step(pointer, value, false);
+            }
+
+            static Step remove(String pointer) {
+                return new Step(pointer, null, true);
+            }
+        }
+
+        /** One refusal case: the display name, the base document and the changes that break the schema. */
+        record Case(String why, Base base, Step... steps) {
+        }
+
+        static Stream<Case> refusals() {
+            return Stream.concat(Stream.of(
+                            new Case("an undeclared member", Base.VALID, Step.set("/bogus", 1)),
+                            new Case("a missing member", Base.VALID, Step.remove("/model")),
+                            new Case("another format version", Base.VALID, Step.set("/format_version", 2)),
+                            new Case("a name outside the grammar", Base.VALID, Step.set("/name", "Implement")),
+                            new Case("an empty description", Base.VALID, Step.set("/description", "")),
+                            new Case("an over-long description", Base.VALID,
+                                    Step.set("/description", "x".repeat(241))),
+                            new Case("an undeclared class", Base.VALID, Step.set("/class", "worker")),
+                            new Case("a tool name outside the grammar", Base.VALID, Step.set("/tools/0", "pm state")),
+                            new Case("a tool named twice", Base.VALID,
+                                    Step.set("/tools", List.of("pm_state", "pm_state"))),
+                            new Case("a harness outside the grammar", Base.VALID, Step.set("/harness", "Acme-CLI")),
+                            new Case("an empty model", Base.VALID, Step.set("/model", "")),
+                            new Case("an effort that is neither string nor null", Base.VALID, Step.set("/effort", 3)),
+                            new Case("an undeclared form", Base.VALID, Step.set("/form", "cold")),
+                            new Case("a count below one", Base.VALID, Step.set("/count", 0)),
+                            new Case("a count above sixteen", Base.VALID, Step.set("/count", 17)),
+                            new Case("no skills", Base.VALID, Step.set("/skills", new ArrayList<>())),
+                            new Case("a skill URI outside the grammar", Base.VALID, Step.set("/skills/0", "role/implement")),
+                            new Case("a skill named twice", Base.VALID, Step.set("/skills",
+                                    List.of("skill://pm/role/implement/SKILL.md", "skill://pm/role/implement/SKILL.md"))),
+                            new Case("a budget floor below a minute", Base.VALID, Step.set("/budget_floor_seconds", 59)),
+                            new Case("a budget floor above a day", Base.VALID, Step.set("/budget_floor_seconds", 86_401)),
+                            new Case("a context budget below the minimum", Base.VALID,
+                                    Step.set("/context_budget_tokens", 9_999)),
+                            new Case("recycling on a fresh artifact", Base.VALID,
+                                    Step.set("/recycling", recycling(null, 10_000, null))),
+                            new Case("a warm artifact without recycling", Base.VALID, Step.set("/form", "warm")),
+                            new Case("an idle wakeup count below one", Base.VALID, Step.set("/form", "warm"),
+                                    Step.set("/recycling", recycling(0, 10_000, null))),
+                            new Case("a token budget below the minimum", Base.VALID, Step.set("/form", "warm"),
+                                    Step.set("/recycling", recycling(1, 9_999, null))),
+                            new Case("a hold above an hour", Base.VALID,
+                                    Step.set("/questions", map("hold_seconds", 3_601, "resume_within_seconds", 0))),
+                            new Case("a resume above a week", Base.VALID,
+                                    Step.set("/questions", map("hold_seconds", 0, "resume_within_seconds", 604_801))),
+                            new Case("questions without a resume bound", Base.VALID,
+                                    Step.set("/questions", map("hold_seconds", 0))),
+                            new Case("an undeclared off-track action", Base.VALID,
+                                    Step.set("/off_track", map("repeating", map("action", "ignore")))),
+                            new Case("an undeclared off-track signal", Base.VALID,
+                                    Step.set("/off_track", map("bogus", map("action", "show")))),
+                            new Case("questions on a zero_tool role", Base.ZERO_TOOL,
+                                    Step.set("/questions", map("hold_seconds", 0, "resume_within_seconds", 0))),
+                            new Case("off_track on a zero_tool role", Base.ZERO_TOOL,
+                                    Step.set("/off_track", map("repeating", map("action", "show"))))),
+                    offTrackThresholds());
+        }
+
+        /** One above-compiled and one below-floor threshold per signal, derived from the signal's own bounds. */
+        private static Stream<Case> offTrackThresholds() {
+            return Stream.of(RoleArtifact.OffTrackSignal.values()).flatMap(signal -> Stream.of(
+                    new Case("a threshold above the compiled " + signal.wireName() + " threshold", Base.VALID,
+                            Step.set("/off_track", map(signal.wireName(),
+                                    map("threshold", signal.compiledThreshold() + 1.0, "action", "show")))),
+                    new Case("a threshold below the " + signal.wireName() + " floor", Base.VALID,
+                            Step.set("/off_track", map(signal.wireName(),
+                                    map("threshold", signal.floor() - 0.5, "action", "show"))))));
+        }
+
+        @ParameterizedTest(name = "{0}")
         @MethodSource("refusals")
         @DisplayName("a document that breaks the schema is schema_invalid")
-        void refuses(RoleFixtures.RoleFixture fixture, String why) {
-            var refusal = assertThrows(RoleRefusal.class, fixture::artifact, "the schema-breaking document is refused");
+        void refuses(Case refusal) {
+            var fixture = refusal.base() == Base.ZERO_TOOL ? zeroTool() : RoleFixtures.valid();
+            for (var step : refusal.steps()) {
+                if (step.remove()) {
+                    fixture.remove(step.pointer());
+                } else {
+                    fixture.set(step.pointer(), step.value());
+                }
+            }
 
-            assertEquals(RoleValidationReason.SCHEMA_INVALID, refusal.reason(), "the refusal's reason is schema_invalid");
+            var thrown = assertThrows(RoleRefusal.class, fixture::artifact,
+                    "the schema-breaking document is refused");
+
+            assertEquals(RoleValidationReason.SCHEMA_INVALID, thrown.reason(), "the refusal's reason is schema_invalid");
         }
     }
 

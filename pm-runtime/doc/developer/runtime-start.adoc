@@ -405,7 +405,7 @@ The boot time of the system and the slots of the jobs are the caller's: this pac
 [#_the_release_of_a_slot_on_its_end_fate]
 == The Release of a Slot on Its End Fate
 
-_Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7], link:{req}/06-execution.adoc#PM-WF-5[PM-WF-5]
+_Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7], link:{req}/02-workflow.adoc#PM-WF-5[PM-WF-5]
 
 Step 4, `RecoveryStep.Name.LEASES`, releases the slot of a job whose record already carries an end fate. The worker end
 writes the fate before the slot, and the jobs step skips every settled job by design, so a stop between the two writes

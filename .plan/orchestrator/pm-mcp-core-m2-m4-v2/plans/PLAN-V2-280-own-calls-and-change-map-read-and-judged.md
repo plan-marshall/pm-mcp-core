@@ -51,11 +51,11 @@ None beyond the standing rules named in the First Instruction above.
 All points are those of PLAN-V2-78 before its cut (2026-12-08); the outline re-reads each at the head of `main`.
 
 - OBSERVED: no `ChangeMap` or `change_map` type exists at the head and the facts of `review-requirement` carry neither the map nor the own calls (the re-ground of PLAN-V2-78 at `4e0ee0cfb`).
-  - verdict: corroborated | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: no ChangeMap/change_map type; review-requirement facts carry no change map or own calls
+  - verdict: corroborated | checked_at: 1ea533998b57c7a88f93682f6e90cd9a59e1c9ff | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: no ChangeMap/change_map type in Java; no class produces review-requirement facts; spec 05:259 states both, not implemented
 - OBSERVED: the server-owned sections `## Own Calls` and `## Change Map` are specified in `doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc` (`:313`).
-  - verdict: corroborated | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: 05-finalize-review-metrics-descriptor.adoc:259, :313, :350, :358 name the sections
+  - verdict: corroborated | checked_at: 1ea533998b57c7a88f93682f6e90cd9a59e1c9ff | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: spec 05 names Change Map at :350 and Own Calls at :358; :259 and :313 mention them
 - HYPOTHESIS: the sections of Deliverable 1 read the result record that PLAN-V2-78 builds and the own calls that PLAN-V2-77 records; verify-first: both are parked, so the outline reads their specs and states what it assumes.
-  - verdict: unverifiable | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: hypothesis about other plans result records
+  - verdict: unverifiable | checked_at: 1ea533998b57c7a88f93682f6e90cd9a59e1c9ff | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: hypothesis about the result records of PLAN-V2-78 and PLAN-V2-77; both unbuilt, 77 parked, own-calls blocked at README:222-225
 
 ## Expected Surface
 

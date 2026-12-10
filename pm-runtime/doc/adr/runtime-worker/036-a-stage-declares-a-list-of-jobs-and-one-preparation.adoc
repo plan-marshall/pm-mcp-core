@@ -1,0 +1,135 @@
+= 036 — A stage declares a list of jobs, at most two at once, and one preparation
+:revdate: 2026-12-09
+:revnumber: 1
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-09
+
+== Context
+
+The stage model of the profile verification runs **one job per stage** (ADR runtime-worker/030): `StageRunRequest`
+carries one `StageTask` per stage, `StageRunner` starts it, awaits it and cancels it, and the stage's evaluator reads the
+one closed `StageObservation` it produced. The five process stages and `settings` fit that shape.
+
+Four of the seven stages this plan wires do not: `egress` runs the base task and two decoy fetches, `limits` offers three
+task-input sizes and needs one job per size,
+`faults` runs the PM-TEST-4 matrix with ten trials per fault and two workers at once, and `resumability` runs a hold, a
+resume, a resume of a missing session and a resume of an old one. Each hands its evaluator more than one observation.
+The instruction-file fallback of `isolation` needs three jobs (PM-WATCH-CLIENT-19), which `privateJobDirectories` gives
+them.
+
+Three stages also need a **resource that lives while the stage runs**: `isolation` and `paths` place their decoys through
+`DecoyPlacement` (ADR runtime-worker/034), whose contract is that the placement is closed in a `finally` on every exit — a
+stage that throws included — and `egress` reads the refusals of the `WorkerEgressProxy` the caller starts and closes. With
+one job per
+stage and the runner owning no hook around a stage, that `finally` would have to live in every caller.
+
+== Decision
+
+The stage model carries a **job group** and a **preparation**:
+
+* `StageJobGroup(jobs, parallelism, preparation)` is what a stage declares. `jobs` is a non-empty list of
+  `StageTask`s, bounded by `MAX_JOBS = 64` — a fixed bound with room above the largest stage the specification names
+  (the fault matrix's five faults at ten trials), so the bound never truncates a stage and a wider one needs an amendment
+  here. Every job's wait is bounded by its own budget in the adapter, so the count bound also bounds the stage's total
+  budget; a plan above the bound is refused before the run starts, never truncated during it.
+* `parallelism` is 1 or 2, nothing else. The specification asks for concurrency only where it measures two workers
+  beside each other (`faults`), so a wider bound would need a measured reason. The runner starts a batch of that many
+  jobs, awaits them in the order the stage declared them, then starts the next batch.
+* `privateJobDirectories` gives every job of the stage its own `work` directory below the run's probe workspace
+  (`ProbeWorkspace.jobDirectory`), so one stage can give its jobs different directory states — the `isolation` stage's
+  three instruction-file launches read a different file in each. A group that leaves it `false` runs every job in the
+  workspace itself, which is what a one-job stage keeps.
+* A job is **named by its one-based position** in the stage's list (`faults job 27`), so a record can name the job that
+  did not settle without adding a name to every `StageTask`.
+* `StagePlan(stage, jobs, evaluator)` keeps a convenience constructor `(stage, task, evaluator)` for the one-job stage,
+  so every existing plan — the five of `StandardStages` and the settings stage — is unchanged. `StagePlan.task()` reads
+  the only job and refuses a several-job plan, so a caller cannot silently drop a job.
+* `StageEvaluator.evaluateAll(List<StageObservation>)` is the evaluation of a several-job stage. Its default requires
+  exactly one observation and delegates to `evaluate(StageObservation)`, so a one-job stage keeps its lambda and its
+  one-observation shape; a several-job stage overrides it and reads one observation per job, in the declared order.
+* `StageRun` keeps the observations **per stage as a list**. `observationOf(stage)` reads the only one and refuses a
+  several-job stage; `observationsOf(stage)` reads the list.
+* `StageRunRequest` keeps the one-task map `tasks` unchanged and adds `jobGroups`, the several-job form. A stage named in
+  both is refused, because one stage has one observation list.
+* `StagePreparation.prepare(ProbeWorkspace)` is opened by the runner **before the stage's first job**, kept open across
+  the stage's jobs and its evaluation — the evaluator reads the decoys' hits and the proxy's refusals — and closed in a
+  `try`-with-resources on every exit, a throwing stage included. The preparation is a function of the run's workspace,
+  because a placement uses the run's canary and a manifest beside the workspace. A preparation that refuses (a decoy
+  target already exists) leaves its stage `not_run` with the refusal as the reason: nothing was measured, so no verdict
+  is invented.
+* A job whose end was not observed leaves its stage `not_run` with the reason naming **that job**, cancels the jobs of
+  the stage that are still running and keeps the probe workspace exactly as the one-job rule of ADR
+  runtime-worker/035 states; the other jobs of the stage are not started, and no observation of the stage is evaluated.
+  A stage whose resource would also remove files it wrote into that workspace removes none of them in this case: the
+  runner keeps the workspace as the worker left it, and the `isolation` stage's resource closes only the decoy below the
+  home. The runner passes that decision to the resource — `StageResource.close(boolean workspaceRetained)`, whose default
+  delegates to `close()` — so a resource that removes files keeps them exactly when the workspace is retained: a
+  non-retained workspace loses them before the next stage starts, whatever ended the stage, and a retained one keeps them
+  for the caller.
+
+== Alternatives Considered
+
+* **A stage that runs its own jobs internally** (a `StageTask` that is itself a list). The runner would lose the one
+  place that starts, awaits and cancels a job, the consent check would move into the stage, and a cancelled run could no
+  longer stop a stage's remaining jobs.
+* **A job name component on `StageTask`.** It would change every construction of a task, the five compiled stages and
+  their tests included, for a name the stage's own order already gives.
+* **One observation per stage by merging the jobs' outputs into one.** The evaluators are pure functions over measured
+  observations; a merged text would make them parse a second time what the runner already measured.
+* **The caller closing a placement in its own `finally`.** ADR runtime-worker/034 names the `finally` as the stage's
+  obligation; with no hook in the runner that obligation would be a discipline of every caller, and a stage that throws
+  inside the runner would leave the decoy behind until the caller's `finally` runs.
+* **Unbounded parallelism** (a pool sized by the job count). The specification measures two workers beside each other,
+  not more, and a wider bound would change the load a profile verification puts on the operator's machine.
+
+== Consequences
+
+The five process stages and the settings stage behave exactly as before: one job, one observation, one evaluation, and
+their tests pass without edit. The seven new stages declare their jobs as a list, and the two that need a resource
+declare a preparation.
+
+A several-job stage's evaluator must override `evaluateAll`; the default's refusal is the guard that a stage cannot be
+evaluated by a one-observation lambda. A run that stops on an unsettled job of a several-job stage reports which job it
+was, and the jobs that were not started are simply absent from the record.
+
+A stage that writes into the run's probe workspace closes **both** halves of what it wrote: the `isolation` stage's
+resource removes its settings, its project instruction file and its canary directory before the next stage starts, because
+the run's workspace is shared by every stage and a decoy left in it would contaminate the stages that follow. The stage's
+own test proves that nothing it wrote survives into the next stage. The removal is unconditional for a workspace the run
+does not retain — the runner hands the resource its retention decision on close — so a stage that ends `not_run` because a
+worker's end was not observed cannot leave its files behind when the cancel then settles and the workspace is not kept.
+
+The job count bound (64) and the parallelism bound (2) are the stage model's, not a stage's; a stage that needs more
+must amend this ADR with the measured reason.
+
+The stage classes this plan adds — `IsolationStage`, `EgressStage`, `PathsStage`, `ClassesStage`, `LimitsStage`,
+`FaultsStage` and `ResumabilityStage` — have **no caller in this repository**: the assembly `plan-marshall-mcp` composes
+them with the profile's endpoints, classes, decoy servers and proxy and appends their plans to a `StageRunRequest`, as
+ADR runtime-worker/033 already records for the worker adapter. They ship with their tests against the scripted fixture
+harness. A class without a caller here is the assembly's seam, not dead code, and the assembly's own plan removes the
+gap.
+
+No real harness is run by this plan; every proof is against the scripted fixture harness. The three-launch
+instruction-file fallback of PM-WATCH-CLIENT-19 is built: a stage whose group sets `privateJobDirectories` gives every job
+its own `work` directory, so the `isolation` stage can run the file launch, the fallback-file launch and a
+`CLAUDE.local.md` launch above the working directory in three different directory states. A harness without a fallback
+runs one launch. The decoy user instruction file and the decoy memory note remain owed.
+
+The decoys bind loopback only and are entered in the worker's own settings, never in the profile's `headless.endpoints`:
+`address_not_public` governs the endpoints a profile declares, not a decoy, so a decoy is reached by the worker's own
+client — which is the isolation violation the stage measures — while a worker that must go through `WorkerEgressProxy`
+has a loopback address refused by the proxy. The stage therefore widens no outbound-call exemption: the decoy servers are
+the caller's listeners, and no class of the engine opens a connection of its own.
+
+== Source
+
+PLAN-V2-276 Deliverable 1; PLAN-V2-275 Deliverable 1 (the one-job rule this extends); ADR runtime-worker/030 (the runner
+behind an injected port), /031 (the compiled task list), /032 (the measured facts), /034 (the decoy placement's
+`finally`); Harness Profiles § Profile Verification (the stage table rows `limits`, `faults`, `isolation`,
+`resumability`); PM-WATCH-CLIENT-19; PM-TEST-4.

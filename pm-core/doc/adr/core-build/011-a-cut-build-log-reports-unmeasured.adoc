@@ -98,5 +98,5 @@ answers to the operator (2026-11-22), who chose the explicit absence.
 * Developer guide: link:../../developer/core-build.adoc[`core.build`]
 * Origin: the landing of PLAN-V2-131 (M1), carried as item 11(b) of PLAN-V2-163; the operator's answer at refine
   (2026-11-21, adopt the recommendation); the landing of PLAN-V2-166 (carried item 88a of
-  link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-170-cut-log-and-statement-closeout.md[PLAN-V2-170]),
+  link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/archive/PLAN-V2-170-cut-log-and-statement-closeout.md[PLAN-V2-170]),
   whose operator answered at refine 2026-11-22 to pass the cut fact to the daemon path.

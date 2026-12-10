@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -35,7 +34,6 @@ import de.planmarshall.core.SchemaResource;
  * without {@link RoleName} or {@link HarnessId} fails here instead of drifting between the code and its contract. The
  * pattern texts are contracts; nothing is generated.
  */
-@EnableGeneratorController
 @DisplayName("Identifier specification parity")
 class IdentifierSpecificationParityTest {
 
