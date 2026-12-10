@@ -392,9 +392,185 @@ carry it, and the break-the-code evidence (the production line broken and the re
 |===
 |Removed test |Retained test |Assertions carrying the behaviour |Break-the-code evidence
 
-4+|none yet: the table opens empty by design before Deliverable 2's first deletion, as Deliverable 1 requires. Rows
-are appended by Deliverables 2 and 4.
+|`pm-core` `CoverageMetricsBuilderContractTest`
+|`GeneratedBuilderContractTest` (`CoverageMetrics`)
+|the builder builds the value the canonical constructor builds
+|a hand-written builder whose `line` setter drops the component; the check failed (commit `b450bd17`, `pm-core/target` run `maven-2026-12-10-075242.log`)
+
+|`pm-core` `TestCountsBuilderContractTest`
+|`GeneratedBuilderContractTest` (`TestCounts.Measured`)
+|the builder builds the value the canonical constructor builds
+|as above (the one generated check per module; the mutation of `CoverageMetrics` proves it)
+
+|`pm-core` `LoadedProfileBuilderContractTest`
+|`GeneratedBuilderContractTest` (`LoadedProfile`)
+|the builder builds the value the canonical constructor builds, the copied document bytes included
+|as above
+
+|`pm-core` `SupportedVersionsBuilderContractTest`
+|`GeneratedBuilderContractTest` (`SupportedVersions.Version`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-core` `HarnessProfileBuilderContractTest`
+|`GeneratedBuilderContractTest` (`HarnessProfile`, `HarnessProfile.Resumability`)
+|both builders build the values the canonical constructors build
+|as above
+
+|`pm-core` `ScopeTransactionBuilderContractTest`
+|`GeneratedBuilderContractTest` (`ScopeTransaction.PendingTarget`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-core` `UsagePointersBuilderContractTest`
+|`GeneratedBuilderContractTest` (`UsagePointers`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-runtime` `AuditVerificationRecordsTest`
+|`GeneratedBuilderContractTest` (`AuditVerification.State`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-runtime` `SubprocessJobRunnerRecordsTest`
+|`GeneratedBuilderContractTest` (`SubprocessJobRunner.Ended`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-runtime` `LspClientRecordsTest`
+|`GeneratedBuilderContractTest` (`LspClient.LspLocation`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-runtime` `JobRecoveryStepRecordsTest`
+|`GeneratedBuilderContractTest` (`JobRecoveryStep.Handling`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-runtime` `RuntimeDrainRecordsTest`
+|`GeneratedBuilderContractTest` (`RuntimeDrain.Outcome`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-runtime` `StartupSequenceRecordsTest`
+|`GeneratedBuilderContractTest` (`StartupSequence`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-runtime` `WebStateRecordsTest`
+|`GeneratedBuilderContractTest` (`WebState`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-runtime` `ActivityEventMapperRecordsTest`
+|`GeneratedBuilderContractTest` (`ActivityEventMapper.Mapped`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-workflow` `InstanceHeaderRecordsTest`
+|`GeneratedBuilderContractTest` (`InstanceHeader`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-workflow` `InstanceInputsRecordsTest`
+|`GeneratedBuilderContractTest` (`InstanceInputs`, `InstanceInputs.UnitRef`)
+|both builders build the values the canonical constructors build
+|as above
+
+|`pm-workflow` `LinkSpecRecordsTest`
+|`GeneratedBuilderContractTest` (`LinkSpec`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-workflow` `OutcomeTransitionRecordsTest`
+|`GeneratedBuilderContractTest` (`OutcomeTransition`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-workflow` `ParamSpecRecordsTest`
+|`GeneratedBuilderContractTest` (`ParamSpec`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-workflow` `StateNodeRecordsTest`
+|`GeneratedBuilderContractTest` (`StateNode`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-workflow` `UnitFrontmatterRecordsTest`
+|`GeneratedBuilderContractTest` (`UnitFrontmatter`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-workflow` `WorkflowDefinitionRecordsTest`
+|`GeneratedBuilderContractTest` (`WorkflowDefinition`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-workflow` `DiagnosticRecordsTest`
+|`GeneratedBuilderContractTest` (`Diagnostic`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-workflow` `TokenRecordsTest`
+|`GeneratedBuilderContractTest` (`Token`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-workflow` `ModelCallResultRecordsTest`
+|`GeneratedBuilderContractTest` (`ModelCallResult.Queued`, `ModelCallResult.Closed`)
+|both builders build the values the canonical constructors build
+|as above
+
+|`pm-workflow` `CompositionCauseRecordsTest`
+|`GeneratedBuilderContractTest` (`CompositionCause`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-workflow` `InstancePrunerRecordsTest`
+|`GeneratedBuilderContractTest` (`InstancePruner.Pruned`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-workflow` `PlanInstanceComposerRecordsTest`
+|`GeneratedBuilderContractTest` (`PlanInstanceComposer.Composed`)
+|the builder builds the value the canonical constructor builds
+|as above
+
+|`pm-workflow` `UnitLoadResultRecordsTest`
+|`GeneratedBuilderContractTest` (`UnitLoadResult.Refusal`)
+|the builder builds the value the canonical constructor builds
+|as above
 |===
+
+A class the generated check does *not* carry keeps its file and is named here:
+
+[cols="2,3",options="header"]
+|===
+|Kept test |The assertion the generated check does not carry
+
+|`pm-core` `CoverageVerdictBuilderContractTest`
+|the record's constructor refuses the placeholder value, so the generated check proves the refusal, not the equality of a valid value
+
+|`pm-core` `VerificationRecordBuilderContractTest`
+|its `Stage` record refuses the placeholder value; the class asserts the equality of a valid `Stage`
+
+|`pm-core` `WorkerParametersBuilderContractTest`
+|the builder omits the deadline setter and the class asserts that the missing setter is the `null` state, which the check (it sets every component) does not reach
+
+|`pm-runtime` `StartFailureStateRecordsTest`
+|the constructor validates the hold and the probe together, so the generated check proves the refusal, not the equality
+
+|`pm-workflow` `CallFrameRecordsTest`
+|the second test asserts that the AST provenance set equals the store's closed set; no builder check carries it
+|===
+
+*A 4-component record without a builder, or with a hand-written builder, is outside the generated check* and keeps its own
+test: `pm-runtime` `verify.StageJobGroup` and `pm-workflow` `verify.UnitGraph.CycleScope` carry no builder (a finding
+against the `CLAUDE.md` rule for the epic, not fixed here because this plan changes no production file beyond
+`ProjectEnrolment.toBuilder`), and `pm-workflow` `plan.PlanFacts` carries a hand-written builder without a per-component
+setter.
+
 
 == Source
 
