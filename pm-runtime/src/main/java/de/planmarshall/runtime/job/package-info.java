@@ -109,7 +109,8 @@
  * and the next {@code git} job still reports it as {@code git_metadata_changed}, because the guard cannot vouch for a
  * baseline the store does not hold. A lock that another holder did not release inside the bound is the same record at its
  * {@code locked} site and holds one operation: the operation does not run, the comparison refuses, and an operation that
- * obtains the lock and writes clears the hold.
+ * obtains the lock and reads a consistent stored state clears the hold, while a lock that stays untaken keeps it. An
+ * interrupt of the lock wait is such a lock not taken and is retried, not a storage fault.
  * <p>
  * Specification: {@code doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc} (Verify-Not-Resolve Execution
  * Pipeline; Subprocess Lifecycle & Process-Group Isolation; Process Termination & Cancellation Protocol; Outcome

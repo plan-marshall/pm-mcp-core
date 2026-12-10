@@ -527,8 +527,10 @@ public final class PlanInstanceComposer {
      * The merge of {@link LandingStepComposition} carries the bound variant's step states into the finalize phase
      * without a call, so the variant is read from the steps the phase declares: a landing variant whose every step
      * state the composed phase carries is the bound one, and the merge refuses two variants that declare one state.
-     * The shipped variant is not read: its step states are the phase's own, so an unmerged phase would look like a
-     * merge of it, and the pin keeps the facts' variant instead. Only a non-shipped variant's states prove a merge.
+     * The shipped variant is not read: the specification declares its step state (`finalize.push-barrier`) a state of
+     * the finalize phase itself, so an unmerged phase carries it and would look like a merge of it, and the pin keeps
+     * the facts' variant instead. Reading the shipped variant would pin it for every unmerged plan. Only a non-shipped
+     * variant's states prove a merge.
      */
     private static Optional<String> mergedLandingVariant(ComposedUnit composed,
             List<CompositionRequest.SubUnit> subUnits) {
