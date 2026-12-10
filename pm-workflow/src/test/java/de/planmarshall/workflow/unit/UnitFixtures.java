@@ -55,12 +55,16 @@ final class UnitFixtures {
     /** The file of the finalize phase. */
     static final String FINALIZE_FILE = "finalize.pmwf";
 
+    /** The file of the plan unit, the first of {@link #UNIT_FILES}. */
+    static final String PLAN_FILE = InvariantFixtures.PLAN_FILE;
+
     /** The author of a default unit, which the frontmatter of every fixture file names. */
     static final String DEFAULT_AUTHOR = "plan-marshall";
 
     // The drawn fixture values are assigned by reseed(), which every consumer calls from its @BeforeEach, so they are
-    // drawn inside the seed of the running test and a replay reproduces them. A consumer that writes a unit without
-    // reseeding is refused by writeUnits() instead of writing the literal text "null" as the author.
+    // drawn inside the seed of the running test and a replay reproduces them. The reseed returns a token that every
+    // read of the hub passes back, so a consumer that reseeded not at all — or one whose hub holds the value an earlier
+    // class left in the reused JVM — is refused instead of reading a stale author.
     /** The author of the fixture units written into a project, a person. */
     static String PROJECT_AUTHOR;
 
@@ -76,8 +80,15 @@ final class UnitFixtures {
     /** The re-planning unit placed in the project names another person as its author. */
     static Mutation OTHER_PERSON;
 
-    /** Draws the author fixtures of one test, inside the seed the generator controller set for it. */
-    static void reseed() {
+    /** The token of the current reseed: a consumer holds the one its own reseed returned. */
+    private static Object token;
+
+    /**
+     * Draws the author fixtures of one test, inside the seed the generator controller set for it.
+     *
+     * @return the token of this reseed, which every read of the hub passes back
+     */
+    static Object reseed() {
         PROJECT_AUTHOR = Generators.letterStrings(4, 12).next();
         OTHER_PERSON_AUTHOR = PROJECT_AUTHOR + "-other";
         PROJECT_AUTHOR_LINE = "author: " + PROJECT_AUTHOR;
@@ -85,23 +96,93 @@ final class UnitFixtures {
                 InvariantFixtures.REPLAN_FILE, PROJECT_AUTHOR_LINE, "author: " + DEFAULT_AUTHOR);
         OTHER_PERSON = new Mutation("a project unit names another person",
                 InvariantFixtures.REPLAN_FILE, PROJECT_AUTHOR_LINE, "author: " + OTHER_PERSON_AUTHOR);
+        token = new Object();
+        return token;
     }
 
-    /**
-     * Drops the drawn fixture values: the guard of the consumers, which must reseed before they write a unit.
-     */
+    /** Drops the drawn fixture values and the token: the guard of the consumers, which must reseed before they read. */
     static void clearFixtures() {
         PROJECT_AUTHOR = null;
         OTHER_PERSON_AUTHOR = null;
         PROJECT_AUTHOR_LINE = null;
         RESERVED_AUTHOR = null;
         OTHER_PERSON = null;
+        token = null;
     }
 
-    /** Refuses a write from a consumer that read the hub before its reseed, naming the missing call. */
-    private static void requireSeeded() {
-        if (PROJECT_AUTHOR == null) {
-            throw new IllegalStateException("the unit fixture hub is unseeded: call UnitFixtures.reseed() first");
+    /** Refuses a read from a consumer whose reseed is not the current one, naming the missing call. */
+    private static void requireSeeded(Object held) {
+        if (held == null || held != token) {
+            throw new IllegalStateException(
+                    "the unit fixture hub is unseeded or stale: call UnitFixtures.reseed() first");
+        }
+    }
+
+    /**
+     * @param held the token of the caller's reseed
+     * @return the author of the fixture units written into a project
+     */
+    static String projectAuthor(Object held) {
+        requireSeeded(held);
+        return PROJECT_AUTHOR;
+    }
+
+    /**
+     * @param held the token of the caller's reseed
+     * @return the author line of a fixture unit written into a project
+     */
+    static String projectAuthorLine(Object held) {
+        requireSeeded(held);
+        return PROJECT_AUTHOR_LINE;
+    }
+
+    /**
+     * @param held the token of the caller's reseed
+     * @return the author of the other person a fixture unit names
+     */
+    static String otherPersonAuthor(Object held) {
+        requireSeeded(held);
+        return OTHER_PERSON_AUTHOR;
+    }
+
+    /**
+     * @param held the token of the caller's reseed
+     * @return the mutation that names the reserved author
+     */
+    static Mutation reservedAuthor(Object held) {
+        requireSeeded(held);
+        return RESERVED_AUTHOR;
+    }
+
+    /**
+     * @param held the token of the caller's reseed
+     * @return the mutation that names another person as the author
+     */
+    static Mutation otherPersonMutation(Object held) {
+        requireSeeded(held);
+        return OTHER_PERSON;
+    }
+
+    /**
+     * @param unit the text of a written unit
+     * @return the author its frontmatter declares, read from the text alone
+     */
+    static String authorOf(String unit) {
+        return unit.lines().filter(line -> line.startsWith("author: ")).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("the unit text declares no author"))
+                .substring("author: ".length());
+    }
+
+    /**
+     * @param directory the directory the units were written into
+     * @param file      the unit file
+     * @return the text of the written unit
+     */
+    static String readUnitText(Path directory, String file) {
+        try {
+            return Files.readString(directory.resolve(file));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -192,15 +273,16 @@ final class UnitFixtures {
 
     /**
      * Writes every fixture unit into a directory as a project unit, each mutation applied to its file. A project unit
-     * is made by a person, so the author {@value #DEFAULT_AUTHOR} of the default unit becomes {@link #PROJECT_AUTHOR};
-     * the line count stays.
+     * is made by a person, so the author {@value #DEFAULT_AUTHOR} of the default unit becomes the drawn project
+     * author; the line count stays.
      *
+     * @param held      the token the caller's reseed returned
      * @param directory the directory, created when missing
      * @param mutations the changes of the passing units
      * @return the directory
      */
-    static Path writeUnits(Path directory, Mutation... mutations) {
-        requireSeeded();
+    static Path writeUnits(Object held, Path directory, Mutation... mutations) {
+        requireSeeded(held);
         var sources = new LinkedHashMap<String, String>();
         UNIT_FILES.forEach(file -> sources.put(file, InvariantFixtures.read(file)
                 .replace("\nauthor: " + DEFAULT_AUTHOR + "\n", "\nauthor: " + PROJECT_AUTHOR + "\n")));
@@ -221,12 +303,13 @@ final class UnitFixtures {
     /**
      * Builds a fixture project: every fixture unit in its {@code .marshall/config/}, each mutation applied.
      *
+     * @param held      the token the caller's reseed returned
      * @param project   the project root, a {@code @TempDir} of the test
      * @param mutations the changes of the passing units
      * @return the project root
      */
-    static Path writeProject(Path project, Mutation... mutations) {
-        writeUnits(project.resolve(ProjectUnitLoader.CONFIG_DIRECTORY), mutations);
+    static Path writeProject(Object held, Path project, Mutation... mutations) {
+        writeUnits(held, project.resolve(ProjectUnitLoader.CONFIG_DIRECTORY), mutations);
         return project;
     }
 
