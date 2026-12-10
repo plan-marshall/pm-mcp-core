@@ -527,10 +527,19 @@ public final class PlanInstanceComposer {
      * The merge of {@link LandingStepComposition} carries the bound variant's step states into the finalize phase
      * without a call, so the variant is read from the steps the phase declares: a landing variant whose every step
      * state the composed phase carries is the bound one, and the merge refuses two variants that declare one state.
-     * The shipped variant is not read: the specification declares its step state (`finalize.push-barrier`) a state of
-     * the finalize phase itself, so an unmerged phase carries it and would look like a merge of it, and the pin keeps
+     * The shipped variant is not read: the specification declares its step state ({@code finalize.push-barrier}) a state
+     * of the finalize phase itself, so an unmerged phase carries it and would look like a merge of it, and the pin keeps
      * the facts' variant instead. Reading the shipped variant would pin it for every unmerged plan. Only a non-shipped
      * variant's states prove a merge.
+     * <p>
+     * The skip is required by the specification, but the gap it leaves is not refuted: a plan bound to the shipped
+     * default ({@code landing.pull-request}) whose plan unit and composed files carry no landing call is unpinned, so an
+     * immune event whose facts carry another variant rebinds the landing axis mid-plan. The gap is inert only while
+     * {@link LandingStepComposition#merge} has no production caller, because the merge is the one composition that
+     * records the bound variant in a {@code plan_default} prune record this method could read; it becomes live when such
+     * a caller appears, and until then the pin must read the variant the composition bound from a signal recorded where
+     * it binds. {@code LandingStepCompositionTest} carries the tripwire of PLAN-V2-288 that fails when the caller
+     * appears.
      */
     private static Optional<String> mergedLandingVariant(ComposedUnit composed,
             List<CompositionRequest.SubUnit> subUnits) {

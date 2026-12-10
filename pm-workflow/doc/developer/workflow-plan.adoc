@@ -278,6 +278,13 @@ variants that declare one state. Only a non-shipped variant is read that way: th
 finalize phase's own, so an unmerged phase would otherwise look like a merge of it, and the pin keeps the facts'
 variant. The merge's wiring into the assembly is still owed; the pin holds for the merged shape once that wiring
 composes it.
+The skip leaves a gap that is not refuted (PLAN-V2-288, the landing of PLAN-V2-286, finding L3-1): a plan bound to the
+shipped default `landing.pull-request`, whose plan unit and composed files carry no landing call, is unpinned, and an
+immune event whose facts carry `landing.main` rebinds the landing axis mid-plan. The gap is inert only while
+`LandingStepComposition.merge` has no production caller, because the merge is the one composition that would record the
+bound variant; a plan that wires it must first make the pin read that record, and
+`LandingStepCompositionTest.noProductionCallerWiresTheMergeYet` is the tripwire that fails until it does
+(link:../adr/workflow-plan/021-the-landing-variant-is-checked-where-the-composition-binds-it.adoc[ADR 021]).
 The bound variant is the nearest level that set it, so a machine default that does not fit the project is refused for that
 project at its start exactly like a project's own choice — the caller resolves the level, and the reason names the
 variant, not the level. The one-argument
