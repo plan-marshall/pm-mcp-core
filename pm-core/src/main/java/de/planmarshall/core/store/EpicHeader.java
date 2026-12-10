@@ -56,13 +56,13 @@ int overlapMaxFiles, Lifecycle lifecycle, @Nullable TerminalReason terminalReaso
     public static final int FORMAT_VERSION = 1;
 
     /** The grammar of the epic id, the schema file's pattern. */
-    private static final Pattern EPIC_ID = Pattern.compile("[a-z0-9][a-z0-9-]{1,62}[a-z0-9]");
+    static final Pattern EPIC_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
 
     /** The grammar of a workstream id, the schema file's pattern. */
-    private static final Pattern WORKSTREAM_ID = Pattern.compile("[a-z0-9][a-z0-9-]{0,62}[a-z0-9]");
+    static final Pattern WORKSTREAM_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$");
 
     /** The grammar of a source digest, the schema file's pattern. */
-    private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
+    static final Pattern DIGEST = Pattern.compile("^[0-9a-f]{64}$");
 
     /**
      * @throws IllegalArgumentException if a member is out of its bound, or {@code terminal_reason} is set on a

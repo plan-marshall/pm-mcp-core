@@ -1801,10 +1801,11 @@ queue-row, inbox and register halves extend this section.
 `overlap_max_files`, `lifecycle`, `terminal_reason` and `archived_at`. Its nested types are `Source` with `SourceKind`,
 `Workstream`, `Lifecycle` and `TerminalReason`.
 
-The record's bounds and patterns are the file's, and `EpicHeaderSchemaParityTest` derives them from the file: it asserts
-that the codec's members and required members are the file's in order, that every enumeration equals the file's closed
-set, and that the record accepts each boundary the file names and refuses one past it. `EpicIntentCodec` reads and
-writes the intent block of `epic-intent-v1.schema.json`; `EpicIntent`'s bounds are that file's
+The record's bounds and patterns are the files', and `EpicHeaderSchemaParityTest` derives them from the files: it
+asserts that the codecs' members and required members are the files' in order, that every enumeration equals the header
+file's closed set, that the record accepts each length and numeric bound at the file's boundary and refuses one past it,
+and that the three patterns are the header file's character for character. `EpicIntentCodec` reads and writes the intent
+block of `epic-intent-v1.schema.json`; `EpicIntent`'s bounds are that file's
 (link:../adr/core-store/096-the-epic-intent-follows-the-schema-file.adoc[ADR core-store/096]).
 
 The one invariant is the file's "Set iff": `terminal_reason` is set exactly when `lifecycle` is `terminal`. The record

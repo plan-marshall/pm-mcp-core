@@ -28,7 +28,7 @@ import de.planmarshall.core.service.LockManager;
  * ({@link AtomicStoreFile}): {@link #create(EpicHeader)} only when the file is absent, {@link #replace(EpicHeader)} only
  * when it exists and parses. The ledger is git-tracked in the shared worktree, so the store touches no journal, no
  * digest sidecar and no git; its integrity is its git history (ADR
- * {@code doc/adr/core-store/095-the-epic-ledger-stores-take-a-directory-and-the-epic-lock.adoc}).
+ * {@code doc/adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc}).
  *
  * @since 0.1
  */
@@ -73,12 +73,14 @@ public final class EpicHeaderStore {
      * Creates the header when it does not exist yet, in one transaction on the epic lock.
      *
      * @param header the header to create
+     * @throws IllegalArgumentException if the header's {@code epic_id} is not the epic lock's id
      * @throws IllegalStateException  if the document already exists; nothing is written then
      * @throws UncheckedIOException   if the document cannot be read or written
      * @throws InternalFaultException if the lock of the document must not be acquired by the transaction
      */
     public void create(EpicHeader header) {
         Objects.requireNonNull(header, "header");
+        requireIdentity(header);
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(storeFile.lockKey());
             if (storeFile.read(transaction).isPresent()) {
@@ -94,12 +96,14 @@ public final class EpicHeaderStore {
      *
      * @param header the header to write
      * @throws StoreRefusal           if the document is absent or unreadable, or declares another format version
-     * @throws IllegalArgumentException if the header's {@code epic_id} differs from the stored one
+     * @throws IllegalArgumentException if the header's {@code epic_id} is not the epic lock's id or differs from the
+     *                                  stored one
      * @throws UncheckedIOException   if the document cannot be read or written
      * @throws InternalFaultException if the lock of the document must not be acquired by the transaction
      */
     public void replace(EpicHeader header) {
         Objects.requireNonNull(header, "header");
+        requireIdentity(header);
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(storeFile.lockKey());
             var document = storeFile.read(transaction)
@@ -117,5 +121,18 @@ public final class EpicHeaderStore {
     /** @return the header document, absolute and normalized */
     public Path store() {
         return storeFile.store();
+    }
+
+    /**
+     * The ledger directory and the lock are the epic's, so the document's identity is theirs as well; a header of
+     * another epic would write one epic's identity into another epic's ledger.
+     *
+     * @throws IllegalArgumentException if the header's {@code epic_id} is not the epic lock's id
+     */
+    private void requireIdentity(EpicHeader header) {
+        if (!header.epicId().equals(storeFile.lockKey().id())) {
+            throw new IllegalArgumentException("The header's epic_id is the epic lock's: %s, not %s".formatted(
+                    storeFile.lockKey().id(), header.epicId()));
+        }
     }
 }

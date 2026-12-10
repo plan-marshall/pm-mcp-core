@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.networknt.schema.Schema;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -57,6 +58,14 @@ class EpicHeaderSchemaParityTest {
 
     private static Map<?, ?> itemSchema(String member) {
         return SchemaParity.object(SchemaParity.member(schema(), member).get("items"));
+    }
+
+    private static Map<?, ?> intentSchema() {
+        return SchemaParity.load(INTENT);
+    }
+
+    private static List<String> items(int count, int length) {
+        return Collections.nCopies(count, "x".repeat(length));
     }
 
     private static EpicHeader header() {
@@ -150,9 +159,11 @@ class EpicHeaderSchemaParityTest {
         var parallelizationScope = SchemaParity.member(schema(), "parallelization_scope");
         var overlapMaxFiles = SchemaParity.member(schema(), "overlap_max_files");
         var reference = SchemaParity.member(itemSchema("sources"), "reference");
+        var sourceId = SchemaParity.member(itemSchema("sources"), "source_id");
         var workstream = header.workstreams().getFirst();
         var source = header.sources().getFirst();
         var referenceLength = SchemaParity.bound(reference, "maxLength");
+        var sourceIdLength = SchemaParity.bound(sourceId, "minLength");
 
         assertAll("the bounds",
                 () -> assertDoesNotThrow(() -> copyOf(header)
@@ -174,6 +185,15 @@ class EpicHeaderSchemaParityTest {
                                 workstream.title(), SchemaParity.bound(order, "maximum") + 1))).build(),
                         "a workstream order above the file's ceiling is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
+                        () -> copyOf(header).workstreams(List.of(new EpicHeader.Workstream(workstream.workstreamId(),
+                                "x".repeat(SchemaParity.bound(workstreamTitle, "minLength") - 1),
+                                workstream.order()))).build(),
+                        "a workstream title below the file's floor is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copyOf(header).workstreams(List.of(new EpicHeader.Workstream(workstream.workstreamId(),
+                                workstream.title(), SchemaParity.bound(order, "minimum") - 1))).build(),
+                        "a workstream order below the file's floor is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
                         () -> copyOf(header).parallelizationScope(
                                 SchemaParity.bound(parallelizationScope, "minimum") - 1).build(),
                         "a scope below the file's floor is refused"),
@@ -187,30 +207,36 @@ class EpicHeaderSchemaParityTest {
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new EpicHeader.Source(source.sourceId(), source.kind(),
                                 "x".repeat(referenceLength + 1), source.digest()),
-                        "a reference above the file's ceiling is refused"));
+                        "a reference above the file's ceiling is refused"),
+                () -> assertDoesNotThrow(() -> new EpicHeader.Source("s".repeat(sourceIdLength), source.kind(),
+                                null, source.digest()),
+                        "a source_id at the file's floor is accepted"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicHeader.Source("s".repeat(sourceIdLength - 1), source.kind(), null,
+                                source.digest()),
+                        "a source_id below the file's floor is refused"));
     }
 
     @Test
-    @DisplayName("the identifier and digest patterns are the file's")
+    @DisplayName("the identifier and digest patterns are the file's, character for character")
     void patterns() {
         var header = header();
         var source = header.sources().getFirst();
         var workstream = header.workstreams().getFirst();
-        var epicIdPattern = pattern(schema(), "epic_id");
-        var workstreamIdPattern = pattern(itemSchema("workstreams"), "workstream_id");
-        var digestPattern = pattern(itemSchema("sources"), "digest");
 
         assertAll("the patterns",
-                () -> assertTrue(epicIdPattern.matcher(header.epicId()).matches(),
-                        "the generated epic_id matches the file's pattern"),
-                () -> assertFalse(epicIdPattern.matcher("Epic Id").matches(),
-                        "a value outside the file's epic_id pattern is refused"),
-                () -> assertTrue(workstreamIdPattern.matcher(workstream.workstreamId()).matches(),
-                        "the generated workstream_id matches the file's pattern"),
-                () -> assertTrue(digestPattern.matcher(source.digest()).matches(),
-                        "the generated digest matches the file's pattern"),
-                () -> assertFalse(digestPattern.matcher("A".repeat(64)).matches(),
-                        "an upper-case digest is outside the pattern"));
+                () -> assertEquals(pattern(schema(), "epic_id").pattern(), EpicHeader.EPIC_ID.pattern(),
+                        "the record's epic_id pattern is the file's"),
+                () -> assertEquals(pattern(itemSchema("workstreams"), "workstream_id").pattern(),
+                        EpicHeader.WORKSTREAM_ID.pattern(), "the record's workstream_id pattern is the file's"),
+                () -> assertEquals(pattern(itemSchema("sources"), "digest").pattern(), EpicHeader.DIGEST.pattern(),
+                        "the record's digest pattern is the file's"),
+                () -> assertTrue(EpicHeader.EPIC_ID.matcher(header.epicId()).matches(),
+                        "the generated epic_id matches the record's pattern"),
+                () -> assertTrue(EpicHeader.WORKSTREAM_ID.matcher(workstream.workstreamId()).matches(),
+                        "the generated workstream_id matches the record's pattern"),
+                () -> assertTrue(EpicHeader.DIGEST.matcher(source.digest()).matches(),
+                        "the generated digest matches the record's pattern"));
     }
 
     @Test
@@ -221,6 +247,101 @@ class EpicHeaderSchemaParityTest {
 
         assertEquals(SchemaParity.load(INTENT).get("$id"),
                 SchemaParity.object(reference).get("$ref"), "the intent reference is the intent file's id");
+    }
+
+    @Test
+    @DisplayName("the intent codec's members and required members are the intent file's")
+    void intentMembers() {
+        var schema = intentSchema();
+
+        assertAll("the intent members",
+                () -> assertEquals(EpicIntentCodec.MEMBERS, SchemaParity.properties(schema),
+                        "the intent members are the file's in order"),
+                () -> assertEquals(EpicIntentCodec.REQUIRED, SchemaParity.required(schema),
+                        "the intent required members are the file's in order"));
+    }
+
+    @Test
+    @DisplayName("the intent's length and numeric bounds are the intent file's")
+    void intentBounds() {
+        var schema = intentSchema();
+        var destination = SchemaParity.member(schema, "destination");
+        var doneWhen = SchemaParity.member(schema, "done_when");
+        var nonGoals = SchemaParity.member(schema, "non_goals");
+        var notYetSpecified = SchemaParity.member(schema, "not_yet_specified");
+        var doneWhenItem = SchemaParity.object(doneWhen.get("items"));
+        var nonGoalItem = SchemaParity.object(nonGoals.get("items"));
+        var notYetItem = SchemaParity.object(notYetSpecified.get("items"));
+        var validDoneWhen = items(SchemaParity.bound(doneWhen, "minItems"),
+                SchemaParity.bound(doneWhenItem, "minLength"));
+        var validNonGoals = items(SchemaParity.bound(nonGoals, "minItems"),
+                SchemaParity.bound(nonGoalItem, "minLength"));
+        var destinationFloor = SchemaParity.bound(destination, "minLength");
+        var destinationCeiling = SchemaParity.bound(destination, "maxLength");
+        var doneWhenFloor = SchemaParity.bound(doneWhen, "minItems");
+        var doneWhenCeiling = SchemaParity.bound(doneWhen, "maxItems");
+        var nonGoalFloor = SchemaParity.bound(nonGoals, "minItems");
+        var nonGoalCeiling = SchemaParity.bound(nonGoals, "maxItems");
+        var notYetCeiling = SchemaParity.bound(notYetSpecified, "maxItems");
+
+        assertAll("the intent's bounds",
+                () -> assertDoesNotThrow(() -> new EpicIntent("d".repeat(destinationFloor), validDoneWhen,
+                        validNonGoals, List.of()), "a destination at the floor is accepted"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicIntent("d".repeat(destinationFloor - 1), validDoneWhen, validNonGoals,
+                                List.of()), "a destination below the floor is refused"),
+                () -> assertDoesNotThrow(() -> new EpicIntent("d".repeat(destinationCeiling), validDoneWhen,
+                        validNonGoals, List.of()), "a destination at the ceiling is accepted"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicIntent("d".repeat(destinationCeiling + 1), validDoneWhen, validNonGoals,
+                                List.of()), "a destination above the ceiling is refused"),
+                () -> assertDoesNotThrow(() -> new EpicIntent("d".repeat(destinationFloor),
+                        items(doneWhenFloor, SchemaParity.bound(doneWhenItem, "minLength")), validNonGoals,
+                        List.of()), "the fewest done-when checks are accepted"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicIntent("d".repeat(destinationFloor),
+                                items(doneWhenFloor - 1, SchemaParity.bound(doneWhenItem, "minLength")),
+                                validNonGoals, List.of()), "fewer done-when checks are refused"),
+                () -> assertDoesNotThrow(() -> new EpicIntent("d".repeat(destinationFloor),
+                        items(doneWhenCeiling, SchemaParity.bound(doneWhenItem, "maxLength")), validNonGoals,
+                        List.of()), "the most done-when checks are accepted"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicIntent("d".repeat(destinationFloor),
+                                items(doneWhenCeiling + 1, SchemaParity.bound(doneWhenItem, "minLength")),
+                                validNonGoals, List.of()), "more done-when checks are refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicIntent("d".repeat(destinationFloor),
+                                items(doneWhenFloor, SchemaParity.bound(doneWhenItem, "minLength") - 1),
+                                validNonGoals, List.of()), "a done-when check below the floor is refused"),
+                () -> assertDoesNotThrow(() -> new EpicIntent("d".repeat(destinationFloor), validDoneWhen,
+                                items(nonGoalFloor, SchemaParity.bound(nonGoalItem, "minLength")), List.of()),
+                        "the fewest non-goals are accepted"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicIntent("d".repeat(destinationFloor), validDoneWhen,
+                                items(nonGoalFloor - 1, SchemaParity.bound(nonGoalItem, "minLength")), List.of()),
+                        "fewer non-goals than the file allows are refused"),
+                () -> assertDoesNotThrow(() -> new EpicIntent("d".repeat(destinationFloor), validDoneWhen,
+                                items(nonGoalCeiling, SchemaParity.bound(nonGoalItem, "maxLength")), List.of()),
+                        "the most non-goals are accepted"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicIntent("d".repeat(destinationFloor), validDoneWhen,
+                                items(nonGoalCeiling + 1, SchemaParity.bound(nonGoalItem, "minLength")), List.of()),
+                        "more non-goals than the file allows are refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicIntent("d".repeat(destinationFloor), validDoneWhen,
+                                items(nonGoalFloor, SchemaParity.bound(nonGoalItem, "minLength") - 1), List.of()),
+                        "a non-goal below the floor is refused"),
+                () -> assertDoesNotThrow(() -> new EpicIntent("d".repeat(destinationFloor), validDoneWhen,
+                                validNonGoals, items(notYetCeiling, SchemaParity.bound(notYetItem, "maxLength"))),
+                        "the most not-yet-specified items are accepted"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicIntent("d".repeat(destinationFloor), validDoneWhen, validNonGoals,
+                                items(notYetCeiling + 1, SchemaParity.bound(notYetItem, "minLength"))),
+                        "more not-yet-specified items are refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicIntent("d".repeat(destinationFloor), validDoneWhen, validNonGoals,
+                                items(1, SchemaParity.bound(notYetItem, "minLength") - 1)),
+                        "a not-yet-specified item below the floor is refused"));
     }
 
     @Test

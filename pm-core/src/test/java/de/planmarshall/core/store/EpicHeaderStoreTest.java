@@ -99,7 +99,7 @@ class EpicHeaderStoreTest {
         store.create(first);
         var before = Files.readAllBytes(store.store());
 
-        var second = header().terminated(TerminalReason.COMPLETED, AT);
+        var second = first.terminated(TerminalReason.COMPLETED, AT);
         var refusal = assertThrows(IllegalStateException.class, () -> store.create(second),
                 "a second create is refused");
 
@@ -182,6 +182,28 @@ class EpicHeaderStoreTest {
                         "the fault names the missing store lock"),
                 () -> assertFalse(Files.exists(store.store()), "the store was never written"));
         verify(manager, transaction);
+    }
+
+    @Test
+    @DisplayName("a header of another epic is refused and writes nothing")
+    void refusesAHeaderOfAnotherEpic() {
+        var generated = header();
+        var other = new EpicHeader(generated.formatVersion(), "epic-" + CoreGenerators.lowerCaseWords(4, 12).next(),
+                generated.title(), generated.createdAt(), generated.sources(), generated.intent(),
+                generated.workstreams(), generated.parallelizationScope(), generated.autoStart(),
+                generated.overlapMaxFiles(), generated.lifecycle(), generated.terminalReason(),
+                generated.archivedAt());
+
+        var create = assertThrows(IllegalArgumentException.class, () -> store.create(other),
+                "a create of another epic's header is refused");
+        store.create(header());
+        var replace = assertThrows(IllegalArgumentException.class, () -> store.replace(other),
+                "a replace of another epic's header is refused");
+
+        assertAll("another epic's header",
+                () -> assertTrue(create.getMessage().contains(epicId), "the refusal names the lock's epic_id"),
+                () -> assertTrue(replace.getMessage().contains(epicId), "the refusal names the lock's epic_id"),
+                () -> assertEquals(1, store.read().stream().count(), "one header is stored"));
     }
 
     @Test
