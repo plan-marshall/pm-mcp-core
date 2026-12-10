@@ -1,0 +1,70 @@
+= ADR 095: An Epic Ledger Store Takes Its Directory and the Epic Lock and Uses No Transaction Journal
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-10
+
+== Context
+
+The epic ledger is git-tracked in the shared epic worktree (`.marshall/epics/<epic_id>/`),
+link:../../../../doc/specification/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem Layout
+§ Shared Epic Worktree], and its integrity is its git history
+(link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-ledger-records[Store Schemas § Epic
+Ledger Records]). The scope stores of the package are written through a `ScopeTransaction` with a journal, a digest
+sidecar and a recovery (`store-schemas/01`, Transaction Journal), and `JournalScope.epic` addresses
+`projects/<id>/epics/<epic_id>/` of the machine store, not the ledger.
+
+The ledger's directory is resolved by the epic ledger resolution seam, which no package builds yet; a store that
+resolved it itself would duplicate a seam the epic packages own.
+
+== Decision
+
+An epic ledger store takes the epic's ledger directory and the epic's lock (`LockKey.epic`) as constructor parameters
+and opens one short `LockManager` transaction per write, acquiring that key. It writes through `AtomicStoreFile`, so the
+document is replaced by atomic write-and-rename and read without a lock.
+
+It uses no transaction journal, no digest sidecar and no git: the directory it is given is the ledger's, and the
+ledger's integrity is the commit that carries it. `EpicHeaderStore` is the first store of the family; the queue-row,
+inbox and register stores follow the same shape.
+
+`EpicHeaderStore.create` refuses an existing document with an `IllegalStateException` naming the store, as
+link:028-create-target-refused-at-commit-when-the-store-exists.adoc[ADR 028] decides for a create target; `replace`
+refuses an absent document with `StoreRefusal.absent`, an unreadable one with the codec's `StoreRefusal`, and a changed
+`epic_id` with an `IllegalArgumentException`, because the identity is immutable. Both writes refuse a header whose
+`epic_id` is not the epic lock's id: the ledger directory and the lock are the epic's, so the document's identity is
+theirs as well.
+
+== Alternatives Considered
+
+1. *A journaled `ScopeTransaction` over the ledger directory.*
+_Rejected_: the journal and the digest sidecar exist to recover a machine-store write and to detect an edit outside a
+transaction; the ledger's history is git, and a journal file inside the ledger would be committed with it and collide
+with the ledger landing's confined paths.
+2. *The store resolves the ledger directory itself.*
+_Rejected_: the resolution seam belongs to the epic packages (the shared epic worktree, its lock and the stranded-change
+guard); a second resolution would drift from it. The directory as a parameter is the seam to adopt.
+3. *Reusing `JournalScope.epic`.*
+_Rejected_: it addresses the machine store's `projects/<id>/epics/<epic_id>/`, a different directory with a different
+lifetime.
+
+== Consequences
+
+* A caller that writes the ledger owns the directory and the lock and gets an atomic write; the store adds no
+  location rule of its own.
+* A ledger write is not journaled: a process killed after the rename leaves the new document, and one killed before it
+  leaves the old one plus a sibling `<epic.json>.tmp.<uuid>` file, which a reader ignores and which git shows as an
+  untracked file to remove.
+* A later epic landing that copies the ledger must not carry a temporary file: the store's temporary name lives beside
+  the store and is removed by the write that created it.
+
+== Source
+
+* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`]
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-ledger-records[Store Schemas § Epic Ledger Records]
+* link:../../../../doc/specification/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem Layout § Shared Epic Worktree]
+* `pm-core/src/main/java/de/planmarshall/core/store/EpicHeaderStore.java`, `AtomicStoreFile.java`, `LockKey.java`
