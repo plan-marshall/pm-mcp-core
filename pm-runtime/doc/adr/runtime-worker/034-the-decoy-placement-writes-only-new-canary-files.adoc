@@ -39,10 +39,12 @@ that cannot damage the home.
   directory it created when it closes. A directory or file that existed before the placement is never removed.
 * It creates each file exclusively and tracks it only once that creation succeeded, so the cleanup can only remove a
   file this placement made.
-* It records the files **and the directories** it created in a **manifest outside the operator's home** — the run's
-  probe workspace parent (or the data path), never the home beside the decoys — one `file<TAB>canary<TAB>path` or
-  `dir<TAB>path` line per entry, rewritten atomically before the file is created. A run killed before its `close()`
-  leaves the manifest behind; the next placement over the same manifest, or an explicit `sweep`, removes only the files
+* It records the files **and the directories** it created in a **manifest outside the operator's home** — derived from the
+  home alone by `manifestFor(home, name)` (a fixed name per home below the JVM's temporary directory), never the home
+  beside the decoys — one `file<TAB>canary<TAB>path` or `dir<TAB>path` line per entry, rewritten atomically before the
+  file is created. A run killed before its `close()`
+  leaves the manifest behind; the next placement over the same manifest — which is now the next run of ANY canary, and
+  `place` sweeps it before writing its own entries — or an explicit `sweep`, removes only the files
   it names whose name still carries the canary it wrote and whose content is still that canary (or that are empty, the
   mark of a creation killed between creating and writing the canary), and the directories it names once they are empty.
   A file it does not name, a file of another canary and a non-empty file that changed are never removed. The manifest
@@ -99,6 +101,22 @@ are not built by this plan; they remain owed as the specification's task text fo
 has no caller in this repository until PLAN-V2-276 wires it; `DecoyPlacement` ships with its tests alone. No real harness was run,
 and no Done-when claims one. `OutboundCallsArchTest` is run on the new class and stays unchanged and green: the placement
 opens no connection and listens nowhere.
+
+== Amendment (2026-12-10): The Manifest Is Derived From the Home, and No Cleanup Follows a Link
+
+`PLAN-V2-287` (deliverables 3 and 4) corrects two statements of the Decision.
+
+* *The manifest path is derived from the home alone.* The Decision named the run's probe workspace parent, which differs
+  per run, so a decoy a killed run left could never be found again. `manifestFor(home, name)` derives a fixed path per
+  home below the JVM's temporary directory, and `place` sweeps the recovered manifest before it writes its own entries.
+  The lock keeps the derivation safe against two concurrent runs: the second is refused while the first is live, and a
+  dead run's lock is released by the OS.
+* *A stage cleanup reads every component without following a link.* `IsolationStage`'s cleanup checked only the last
+  component of `<jobRoot>/.claude/settings.json`, so a worker that replaced `.claude` with a link to the operator's
+  `.claude` made the cleanup delete the operator's file. The cleanup now reads each component with `NOFOLLOW_LINKS`: the
+  first component that is a link is removed as the link, its target is never listed or deleted, and the walk stops. The
+  placement itself keeps its contract — it removes only the entries it recorded, so an operator's in-home link is never
+  removed and nothing outside the home is touched.
 
 == Source
 

@@ -329,6 +329,42 @@ first job's result carries no session id leaves the resume unmeasured.
 
 Source:: The landing analysis of PLAN-V2-276 (findings L3-1 and L3-2) and the operator's staged fix plan of 2026-12-10.
 
+[#PM-WATCH-CLIENT-23]
+=== PM-WATCH-CLIENT-23: The operator's home survives a crash, and no stage cleanup follows a link
+
+Anchor:: link:../specification/harness-profiles/01-profile-schema.adoc#user-level-files[Harness Profiles § Nothing of the
+Operator's Own],
+link:../specification/harness-profiles/01-profile-schema.adoc#profile-verification[§ Profile Verification] (rows
+`isolation` and `paths`), link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2]
+
+Hazard:: A stage places a decoy below the operator's real home and records it in a manifest. The manifest was named after
+the run's canary and lay beside that run's probe workspace, so a run whose process or host died between placing and
+closing left its decoy in the home, and no later run could derive the manifest — the next run used another canary and
+another workspace — so nothing ever swept it and later real sessions loaded the decoy. The second hazard is the cleanup
+itself: `IsolationStage` deleted the settings file of its job root through `root.resolve(".claude").resolve("settings.json")`,
+which checks the last component only, so a worker that replaced `.claude` with a link to the operator's `.claude` made the
+cleanup delete the operator's `settings.json`.
+
+Guard:: The manifest path is derived from the home alone (`DecoyPlacement.manifestFor`), so the next run of any canary
+finds it, and a placement sweeps the recovered manifest before it writes its own entries. Every stage cleanup that deletes
+below its job root reads each component with `NOFOLLOW_LINKS`: the first component that is a link is removed as the link,
+its target is never listed or deleted, and the walk stops there. A decoy placement deletes only the entries it recorded,
+never an entry a link at an intermediate component points at. Matched control: a real settings directory is cleaned as
+before.
+
+Fixtures:: `IsolationStageTest` (a decoy a killed run left is swept by the next stage run; a symlinked `.claude` leaves the
+target's `settings.json`, a linked settings file and a linked canary directory are removed as the links, a real settings
+directory is cleaned) and `PathsStageTest` (a decoy a killed run left is swept; a linked decoy directory goes as the link
+and its target's foreign file stays) in
+link:../../pm-runtime/src/test/java/de/planmarshall/runtime/verify/[`runtime.verify`]; `DecoyPlacementTest` pins the derived
+manifest path, one per home and outside it.
+
+_State after PLAN-V2-287:_ both stages derive the manifest from the home and sweep it before placing; `IsolationStage`'s
+cleanup follows no link at any component. The `paths` stage's cleanup is the decoy placement, which deletes only the
+entries it recorded and leaves an in-home link in place (its own test pins that), so no foreign entry is removed.
+
+Source:: The landing analysis of PLAN-V2-276 (findings L3-3 and L3-4) and the operator's staged fix plan of 2026-12-10.
+
 == On-the-Fly Placeholder Rendering Rules
 
 [#PM-WATCH-CLIENT-1]

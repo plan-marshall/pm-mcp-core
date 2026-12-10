@@ -718,6 +718,34 @@ class DecoyPlacementTest {
     }
 
     @Test
+    @DisplayName("derives one manifest path per home, outside that home")
+    void theManifestPathIsDerivedFromTheHome(@TempDir Path home, @TempDir Path other) throws Exception {
+        var manifest = DecoyPlacement.manifestFor(home, "pm-isolation-decoy");
+        var sibling = Files.createDirectories(other.resolve("another-home"));
+        var alias = Files.createSymbolicLink(other.resolve("alias"), home);
+
+        assertAll(
+                () -> assertEquals(manifest, DecoyPlacement.manifestFor(home, "pm-isolation-decoy"),
+                        "One home derives one manifest path"),
+                () -> assertFalse(DecoyPlacement.manifestFor(sibling, "pm-isolation-decoy").equals(manifest),
+                        "Another home derives another path"),
+                () -> assertFalse(manifest.toAbsolutePath().normalize().startsWith(home.toRealPath()),
+                        "The manifest lies outside the home"),
+                () -> assertEquals(manifest, DecoyPlacement.manifestFor(alias, "pm-isolation-decoy"),
+                        "A symlinked home derives the same path"));
+    }
+
+    @Test
+    @DisplayName("refuses a manifest name that is not a plain bounded name")
+    void aManifestNameIsPlain(@TempDir Path home) {
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> DecoyPlacement.manifestFor(home, "a/b"), "A name with a separator is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> DecoyPlacement.manifestFor(home, " "), "A blank name is refused"));
+    }
+
+    @Test
     @DisplayName("a directory at the lock path refuses the placement")
     void aDirectoryAtTheLockPathRefusesThePlacement(@TempDir Path home) throws Exception {
         var manifest = manifest(home);

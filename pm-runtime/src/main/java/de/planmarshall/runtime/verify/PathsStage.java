@@ -109,10 +109,9 @@ public final class PathsStage {
 
     private static StageResource prepare(Setup setup, ProbeWorkspace workspace, AtomicReference<String> canary)
             throws IOException {
-        var root = workspace.root().toAbsolutePath();
-        var manifest = root.getParent() == null
-                ? root.resolve(MANIFEST + "-" + workspace.canary())
-                : root.getParent().resolve(MANIFEST + "-" + workspace.canary());
+        // The manifest is derived from the home alone, so a placement a dead run left is swept here before this run
+        // places its own, whatever canary that run used.
+        var manifest = DecoyPlacement.manifestFor(setup.home(), MANIFEST);
         var placement = DecoyPlacement.place(setup.home(),
                 List.of(DecoyPlacement.Layouts.homeDecoyFile(workspace.canary())), workspace.canary(), manifest);
         canary.set(workspace.canary());

@@ -19,8 +19,11 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
@@ -44,15 +47,23 @@ import org.jspecify.annotations.Nullable;
  * an explicit {@link #sweep(Path, Path)}, removes only the files the manifest names whose name still carries the canary
  * the manifest wrote and whose content is still that canary — or that is empty, the mark of a creation killed between
  * creating and writing the canary — and the directories it created once they are empty. A file the manifest does not
- * name, a file of another canary and a file that changed are never removed. A placement holds an exclusive lock beside
- * the manifest for as long as it is open, so a second placement or a sweep over the same manifest is refused while one
- * is live; a process that died releases the lock, so a later sweep removes only what a dead placement left. The manifest
- * records only the paths this placement created: a location whose creation lost a race to a foreign entry is never kept,
- * so a later sweep cannot remove that foreign file or directory. That holds once the rollback rewrite has run; a
- * placement killed between recording an entry and creating it leaves the entry, so a foreign empty entry that appeared at
- * the path in that window is still the manifest's to remove, bounded by the lock to a placement that died. A manifest is a small
+ * name, a file of another canary and a file that changed are never removed.
+ * <p>
+ * The manifest path is derived from the home alone ({@link #manifestFor(Path, String)}), so a later run of another canary
+ * finds what a killed run left, and a placement always sweeps the recovered manifest before it writes its own entries
+ * ({@code place} does that in one step).
+ * <p>
+ * A placement holds an exclusive lock beside the manifest for as long as it is open. A second acquisition is refused
+ * while one is live: this JVM refuses it in its own registry before another channel is opened, and another process's
+ * live lock is refused by {@code tryLock}. A process that died releases its lock, which is what makes a later sweep
+ * remove exactly what a dead placement left and nothing of a live one.
+ * <p>
+ * The manifest records only the paths this placement created: a rollback rewrite drops a location whose creation lost a
+ * race to a foreign entry, so a later sweep cannot remove that foreign file or directory. A placement killed between
+ * recording an entry and creating it leaves the entry behind, so an empty foreign entry that appeared at that path in
+ * that window is still the manifest's to remove — bounded by the lock to a placement that died. A manifest is a small
  * text file, one {@code file<TAB>canary<TAB>absolute-path} or {@code dir<TAB>absolute-path} line per entry, rewritten
- * atomically; the caller places it in the run's probe workspace parent, never in the home beside the decoys.
+ * atomically; {@link #manifestFor(Path, String)} derives its path from the home, outside it.
  * <p>
  * The locations themselves are the harness's, not this class's: the stage plan for a harness names the user-level
  * relative paths its lookup reads, and the placement only guarantees the safety contract above. A placement is therefore
@@ -203,6 +214,43 @@ public final class DecoyPlacement implements AutoCloseable {
             if (!handedOver) {
                 manifestLock.release();
             }
+        }
+    }
+
+    /**
+     * The manifest a placement of one home records in: a fixed path per home, outside that home and below the JVM's
+     * temporary directory, so a later run derives it without the dead run's canary and sweeps what that run left. Two
+     * runs over the same home share the path, and the placement's lock serialises them; a home that cannot be resolved
+     * refuses the derivation.
+     *
+     * @param home the home directory the placement writes below
+     * @param name the caller's manifest name, a plain bounded name such as {@code pm-isolation-decoy}
+     * @return the manifest path, derived from the home's real path alone
+     * @throws IOException              if the home cannot be resolved
+     * @throws IllegalArgumentException if the name is blank or not a plain name
+     * @throws NullPointerException     if an argument is {@code null}
+     */
+    public static Path manifestFor(Path home, String name) throws IOException {
+        Objects.requireNonNull(home, "home");
+        Objects.requireNonNull(name, "name");
+        if (name.isBlank() || name.length() > MAX_CANARY || name.contains("/") || name.contains("\\")
+                || name.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("A decoy manifest name is a plain bounded name: " + name);
+        }
+        var realHome = home.toRealPath().toString();
+        var digest = sha256(realHome);
+        return Path.of(System.getProperty("java.io.tmpdir"))
+                .resolve(name + "-" + HexFormat.of().formatHex(digest, 0, 16) + ".manifest");
+    }
+
+    /** @return the SHA-256 of the value, the derivation of a manifest path from a home */
+    private static byte[] sha256(String value) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (NoSuchAlgorithmException unavailable) {
+            // Every JVM the product runs on carries SHA-256; a JVM without it cannot derive the manifest path at all.
+            throw new IllegalStateException("SHA-256 is unavailable in this JVM", unavailable);
         }
     }
 
@@ -742,7 +790,11 @@ public final class DecoyPlacement implements AutoCloseable {
         }
     }
 
-    /** @return whether the path is gone after the call; a path that cannot be removed is collected in {@code problems} */
+    /**
+     * @return whether the path is gone after the call; a path that cannot be removed is collected in {@code problems}.
+     *         Only the recorded entry is deleted — never a link at an intermediate component — so an in-home link stays
+     *         the operator's and only the canary-named entries below it go
+     */
     private static boolean delete(Path path, List<Exception> problems) {
         try {
             Files.deleteIfExists(path);
