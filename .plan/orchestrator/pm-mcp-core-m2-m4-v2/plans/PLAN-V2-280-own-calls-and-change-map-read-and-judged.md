@@ -51,11 +51,11 @@ None beyond the standing rules named in the First Instruction above.
 All points are those of PLAN-V2-78 before its cut (2026-12-08); the outline re-reads each at the head of `main`.
 
 - OBSERVED: no `ChangeMap` or `change_map` type exists at the head and the facts of `review-requirement` carry neither the map nor the own calls (the re-ground of PLAN-V2-78 at `4e0ee0cfb`).
-  - verdict: corroborated | checked_at: 1ea533998b57c7a88f93682f6e90cd9a59e1c9ff | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: no ChangeMap/change_map type in Java; no class produces review-requirement facts; spec 05:259 states both, not implemented
+  - verdict: corroborated | checked_at: 1b9e4e91f8ea8264c4d152a247f99ca61340462a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: No ChangeMap/change_map/ReviewRequirement in pm-*/src; phase-workflows/05-finalize-review-metrics-descriptor.adoc:259 states the review-requirement facts and its own calls, :325 the map as review context.
 - OBSERVED: the server-owned sections `## Own Calls` and `## Change Map` are specified in `doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc` (`:313`).
-  - verdict: corroborated | checked_at: 1ea533998b57c7a88f93682f6e90cd9a59e1c9ff | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: spec 05 names Change Map at :350 and Own Calls at :358; :259 and :313 mention them
+  - verdict: corroborated | checked_at: 1b9e4e91f8ea8264c4d152a247f99ca61340462a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: 05-finalize-review-metrics-descriptor.adoc:313 == Change Map; :350 ## Change Map, :358 ## Own Calls (server-owned sections table).
 - HYPOTHESIS: the sections of Deliverable 1 read the result record that PLAN-V2-78 builds and the own calls that PLAN-V2-77 records; verify-first: both are parked, so the outline reads their specs and states what it assumes.
-  - verdict: unverifiable | checked_at: 1ea533998b57c7a88f93682f6e90cd9a59e1c9ff | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: hypothesis about the result records of PLAN-V2-78 and PLAN-V2-77; both unbuilt, 77 parked, own-calls blocked at README:222-225
+  - verdict: unverifiable | checked_at: 1b9e4e91f8ea8264c4d152a247f99ca61340462a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: A hypothesis about the unbuilt result records of PLAN-V2-78 and PLAN-V2-77; the package rows own-calls (README.adoc:222-226) and change-map (:228-232) are both blocked.
 
 ## Expected Surface
 
@@ -84,3 +84,9 @@ and edits NO file under `.plan/orchestrator/` other than its own
 its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
 sole sanctioned write mechanism are stated in
 `persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
+
+## Re-Ground Record of 2026-12-10 (cleanup, forty-first pass, at `1b9e4e91`, BINDING over any contradicting older text of this spec)
+
+Read by a read-only leaf (R21) from the head of `origin/main`; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head. The executing plan re-reads each point at its outline.
+
+- Claims 0 and 1 hold at the head (no ChangeMap or review-requirement code; `05-finalize-review-metrics-descriptor.adoc:259,313,350,358`). The spec stays blocked behind PLAN-V2-78 and PLAN-V2-77, both unbuilt and themselves blocked on unbuilt packages. Two deliverables stand, none built; premise ok.

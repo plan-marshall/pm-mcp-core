@@ -76,7 +76,8 @@ Plan-specific constraints (the epic-wide rules are in `standing-rules.md`, named
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-V2-30 (`architecture-merges`) (the Axis C contract) and PLAN-V2-14 (`module-discovery`) (the import scan and the dependency coordinates).
+- Depends on: PLAN-V2-14, PLAN-V2-30, PLAN-V2-83
+- Dependency notes (cleanup 2026-12-10, the previous wording of the bullet above, moved because the bullet is machine-read; plans of the earlier epic and packages without a ledger row are named here only): PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-V2-30 (`architecture-merges`) (the Axis C contract) and PLAN-V2-14 (`module-discovery`) (the import scan and the dependency coordinates).
 - Overlaps with: code-disjoint from every plan except the two it follows; none with PLAN-46, PLAN-105, PLAN-V2-39, PLAN-V2-43 or the parked PLAN-V2-78.
 - Adjacent to: PLAN-V2-80 (`architecture-queries`) (the graph the resolvers feed); `plan-marshall-mcp` (registration of the resolvers).
 
@@ -110,4 +111,4 @@ sole sanctioned write mechanism are stated in
 
 Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
 
-- Claim 0: package file has == Tasks (seven, :15-21), == Trace (:25), == Done When (:33, two bullets); no What section; README.adoc:240-244 open, depends on nothing. Claim 1: core.architecture holds EnrichmentOffer.java (PLAN-V2-17 #496) besides package-info.java; package-info.java are 18/20/18 lines; core.domain and core.discovery still only package-info. Claim 2: the watch items are EXT-3 (domain-extensions.adoc:45) and EXT-4 (:56); the sealed EdgeDerivationAxis permits EIGHT resolver classes at 01-four-axis-architecture.adoc:133-137 (no PythonImportEdgeResolver, removed by #607), not nine at :127-131.
+- Claim 0: package file has == Tasks (seven, :15-21), == Trace (:25), == Done When (:33, two bullets); no What section; README.adoc:240-244 open, waits on nothing. Claim 1: core.architecture holds EnrichmentOffer.java (PLAN-V2-17 #496) besides package-info.java; package-info.java are 18/20/18 lines; core.domain and core.discovery still only package-info. Claim 2: the watch items are EXT-3 (domain-extensions.adoc:45) and EXT-4 (:56); the sealed EdgeDerivationAxis permits EIGHT resolver classes at 01-four-axis-architecture.adoc:133-137 (no PythonImportEdgeResolver, removed by #607), not nine at :127-131.

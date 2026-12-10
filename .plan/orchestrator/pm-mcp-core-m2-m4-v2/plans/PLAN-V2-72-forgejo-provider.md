@@ -28,9 +28,9 @@ Plan parameters (the values the rules ask for):
 
 Implement the work package `forgejo-provider` of `doc/plans/forgejo-provider.adoc`: codeberg and Forgejo as a provider. Serves: roadmap Milestone 6 (the native `pm-provider-forgejo` for Codeberg and every Forgejo or Gitea forge); Use Cases, UC-STA-4; issues of Codeberg in both clients of `pm-mcp-clients`. Where: pm-providers (the module `pm-provider-forgejo`, listed in the Module Structure Specification); pm-core (the value `forgejo` in every closed list of providers). The package file is the brief; this spec adds what the orchestrator observed and the constraints of the epic.
 
-**Parked (cleanup 2026-10-21):** the index gives the package the status `blocked`; its open dependency is PLAN-V2-12 (`ci-contract-module`) (the CI contract is the module `pm-provider-ci`, re-added by the operator's decision 2 of 18; this plan stays parked until it has landed and its index row is `open`). The HTTP base it depends on is the module `pm-provider-http`, which PLAN-86 builds. Unpark when the index row is `open`. Re-ground this spec before emitting it.
+**Parked (cleanup 2026-10-21):** the index gives the package the status `blocked`; its open dependency is PLAN-V2-12 (`ci-contract-module`) (the CI contract is the module `pm-provider-ci`, re-added by the operator's decision 2 of 18; this plan stays parked until it has landed and its index row is `open`). The HTTP base it waits on is the module `pm-provider-http`, which PLAN-86 builds. Unpark when the index row is `open`. Re-ground this spec before emitting it.
 
-**The HTTP base moves to its own module (plan-marshall-documentation #94, `273171d`, 2026-10-18).** The Module Structure Specification now has the module `pm-provider-http` (`de.planmarshall.provider.http.*`, the shared origin-pinned HTTP base over `cui-http`, depends on `pm-core`), on which `pm-provider-ci` and every provider adapter depend; `pm-provider-forgejo` depends on `pm-provider-ci`, `pm-provider-http` and `pm-core`. "The shared HTTP base" in deliverable 2 below is that module, not a package of `pm-provider-ci`. The move itself is PLAN-86 `provider-http-module` (staged 2026-10-19); until it is done this spec builds on the HTTP base where it is today, and it is re-grounded after PLAN-86 lands. PLAN-86 deletes the empty `pm-provider-ci` (operator decision, 2026-10-19), so until the package that builds the CI contract recreates that module, `pm-provider-forgejo` depends on `pm-provider-http` and `pm-core` alone, and the Module Structure Specification is corrected for it in a pull request of PLAN-86.
+**The HTTP base moves to its own module (plan-marshall-documentation #94, `273171d`, 2026-10-18).** The Module Structure Specification now has the module `pm-provider-http` (`de.planmarshall.provider.http.*`, the shared origin-pinned HTTP base over `cui-http`, waits on `pm-core`), on which `pm-provider-ci` and every provider adapter depend; `pm-provider-forgejo` waits on `pm-provider-ci`, `pm-provider-http` and `pm-core`. "The shared HTTP base" in deliverable 2 below is that module, not a package of `pm-provider-ci`. The move itself is PLAN-86 `provider-http-module` (staged 2026-10-19); until it is done this spec builds on the HTTP base where it is today, and it is re-grounded after PLAN-86 lands. PLAN-86 deletes the empty `pm-provider-ci` (operator decision, 2026-10-19), so until the package that builds the CI contract recreates that module, `pm-provider-forgejo` waits on `pm-provider-http` and `pm-core` alone, and the Module Structure Specification is corrected for it in a pull request of PLAN-86.
 
 ## Deliverables
 
@@ -55,15 +55,15 @@ None beyond the standing rules named in the First Instruction above.
 ## Claim Labels
 
 - OBSERVED: the Objective, Deliverables, Done when and Trace above are the package file's own — read at `doc/plans/forgejo-provider.adoc` § What, Trace, Done When on `origin/main` at `4617865` (3 bullets; the spec is regenerated from it by cleanup on 2026-10-22)
-  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: forgejo-provider.adoc has == Tasks :11 (4 numbered :15-18), == Trace :22, == Done When :30 (2 bullets :32-33); no What section and no three bullets.
+  - verdict: contradicted | checked_at: 1b9e4e91f8ea8264c4d152a247f99ca61340462a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/forgejo-provider.adoc has Tasks with 4 numbered tasks, Trace and Done When; no What and no 3 bullets. Correction: cite the four Tasks (CI contract with the behind mapping, host detection, closed lists, credential key forgejo).
 - OBSERVED: the package file and its index row (`blocked`; depends on the CI contract of `pm-provider-ci` (no work package)) — read at `doc/plans/forgejo-provider.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
-  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc:102-106 forgejo-provider is open (not blocked), depends on ci-contract-finalize-operations (the behind member of ci.pr-observe), Milestone 6; pm-provider-ci exists (CiProvider.java:30-31).
+  - verdict: contradicted | checked_at: 1b9e4e91f8ea8264c4d152a247f99ca61340462a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc:102-106 forgejo-provider is open (not blocked) and depends on ci-contract-finalize-operations (the behind member of ci.pr-observe), Milestone 6; that package is open, README.adoc:282-286. Correction: the row is open.
 - HYPOTHESIS: the Expected Surface below is inferred from the `Where` line only — confirm/refute at the trace matrix (verify-at-outline)
-  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: The package file has four Tasks (:15-18) naming specification sections, and the surface already lists spec files the Where line (:8) does not name, so it is no longer inferred from the Where line only.
+  - verdict: contradicted | checked_at: 1b9e4e91f8ea8264c4d152a247f99ca61340462a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: The package file lists four Tasks (:15-18) naming specification sections, so the surface is no longer inferred from the Where line only. Correction: derive the Expected Surface from the four Tasks and the Where line.
 - OBSERVED: the Module Structure Specification at plan-marshall-documentation `b8c61b3` lists `pm-provider-forgejo` as depending on `pm-provider-ci`, `pm-provider-http` and `pm-core`, and `pm-provider-http` as the shared HTTP base module — `doc/specification/module-structure.adoc` § module tree, § `pm-provider-forgejo`, § Dependency Rules
-  - verdict: corroborated | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Sibling documentation local ref origin/main (6661b0d, not fetched) module-structure.adoc:119,181-183,581 lists pm-provider-forgejo depending on pm-provider-ci, pm-provider-http and pm-core.
+  - verdict: unverifiable | checked_at: 1b9e4e91f8ea8264c4d152a247f99ca61340462a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: module-structure.adoc lives in plan-marshall-documentation, not readable at pm-mcp-core origin/main.
 - Verify-first clause: before scoping, check that the index no longer says `blocked`, that the use cases are agreed, and which of the packages this one restructures have shipped since; a refutation loops back to re-scope.
-  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Procedural clause: use cases agreed and which restructured packages shipped are run-time checks; not settleable by reading.
+  - verdict: unverifiable | checked_at: 1b9e4e91f8ea8264c4d152a247f99ca61340462a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: A procedural verify-first clause (use cases agreed, which restructured packages shipped).
 
 ## Expected Surface
 
@@ -137,7 +137,7 @@ Written by `pm-mcp-core-m2-m4/cleanup`, measured against `main` at `88ec9c70` (t
 
 ### Shipped or superseded since the last grounding
 
-- superseded in part by shipped PLAN-86: #156 3672829a created pm-provider-http (Endpoint, HttpClient, Response, Result, PagedResult, TokenSource, Json; pom depends on pm-core and cui-http) and deleted pm-provider-ci; github, gitlab and sonar depend on pm-provider-http and pm-core: the spec's parked note 'builds on the HTTP base where it is today' is resolved, only the CI contract blocker remains
+- superseded in part by shipped PLAN-86: #156 3672829a created pm-provider-http (Endpoint, HttpClient, Response, Result, PagedResult, TokenSource, Json; pom waits on pm-core and cui-http) and deleted pm-provider-ci; github, gitlab and sonar depend on pm-provider-http and pm-core: the spec's parked note 'builds on the HTTP base where it is today' is resolved, only the CI contract blocker remains
 
 ### Open questions for the outline
 
@@ -145,8 +145,8 @@ Written by `pm-mcp-core-m2-m4/cleanup`, measured against `main` at `88ec9c70` (t
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: the CI contract of `pm-provider-ci` (no work package); PLAN-V2-05 (`derived-facts-store-operations`) (the Derived Facts Store: records, kind registry, derivation and staleness rules; operator decision 12 of 18)
-
+- Depends on: PLAN-V2-05, PLAN-V2-83
+- Dependency notes (cleanup 2026-12-10, the previous wording of the bullet above, moved because the bullet is machine-read; plans of the earlier epic and packages without a ledger row are named here only): PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: the CI contract of `pm-provider-ci` (no work package); PLAN-V2-05 (`derived-facts-store-operations`) (the Derived Facts Store: records, kind registry, derivation and staleness rules; operator decision 12 of 18)
 ## Re-ground record (cleanup 2026-11-15, BINDING over any contradicting older text of this spec)
 
 Written by the `cleanup` verb after a read-only leaf compared every claim of this spec with `origin/main` `393b0210`. The leaf's statements below are not re-read by the orchestrator; the executing plan re-reads each at its outline before relying on it. A claim not named here was corroborated or could not be checked by reading (`corpus verdicts` carries each).
@@ -189,3 +189,11 @@ sole sanctioned write mechanism are stated in
 Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
 
 - Claim 0: forgejo-provider.adoc holds == Tasks (4 numbered :15-18), == Trace :22, == Done When :30 (2 bullets), no What. Claim 1: README.adoc:102-106 row is open (not blocked) and depends on ci-contract-finalize-operations (the behind member of ci.pr-observe); the CI contract module pm-provider-ci exists (CiProvider.java:30-58, GitHubCiProvider, GitLabCiProvider). Claim 2: the surface is derivable from the four Tasks, which name the specification sections, not the Where line alone; a lane must outline from the Tasks and the sections they name.
+
+## Re-Ground Record of 2026-12-10 (cleanup, forty-first pass, at `1b9e4e91`, BINDING over any contradicting older text of this spec)
+
+Read by a read-only leaf (R21) from the head of `origin/main`; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head. The executing plan re-reads each point at its outline.
+
+- Package: `doc/plans/forgejo-provider.adoc` has four numbered Tasks (the CI contract with the `behind` mapping, host detection, closed lists, credential key `forgejo`), Trace and Done When; index row `open` (not `blocked`), README.adoc:102-106, and it WAITS ON `ci-contract-finalize-operations` (the `behind` member of `ci.pr-observe`, README.adoc:282-286, `open`, unbuilt): not startable.
+- `pm-provider-ci` EXISTS (`pm-providers/pom.xml:21`), so "pm-provider-ci absent, forgejo must not depend on it" is stale. No `pm-provider-forgejo` directory and no `forgejo` in any `pm-*/src` or pom. Derive the Expected Surface from the four Tasks. The hand-off line of the package is `/plan-marshall`, the epic's rule is the runbook lane.
+- Dependencies PLAN-V2-83, 05 shipped. Three deliverables stand, none built.
