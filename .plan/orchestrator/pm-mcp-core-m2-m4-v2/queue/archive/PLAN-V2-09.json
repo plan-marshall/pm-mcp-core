@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-09",
+  "slug": "domain-axes-and-descriptors",
+  "workstream": "WS-08",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-v2-09-domain-axes-and-descriptors",
+  "pr": "#830",
+  "landing": "landings/PLAN-V2-09.md",
+  "seq": 9
+}
