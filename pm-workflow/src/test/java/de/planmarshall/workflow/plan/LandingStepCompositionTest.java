@@ -299,8 +299,10 @@ class LandingStepCompositionTest {
      * The scan reads the module's {@code src/main/java} from the surefire working directory, the idiom of
      * {@code HandWrittenDoubleScanTest}. A production reference to the merge is one of {@code LandingStepComposition.merge}
      * (the qualified call or the single-member static import), {@code LandingStepComposition.*} (the wildcard static
-     * import) or {@code LandingStepComposition::merge} (the method reference); prose names the method as
-     * {@code {@link LandingStepComposition#merge}} so it is not read as a caller.
+     * import) or {@code LandingStepComposition::merge} (the method reference); those are every legal form, because a
+     * static method of another class is not in scope by package membership, so a bare {@code merge(...)} in this package
+     * does not compile. Prose names the method as {@code {@link LandingStepComposition#merge}} so it is not read as a
+     * caller.
      */
     @Test
     @DisplayName("no production caller wires the merge yet, the tripwire of PLAN-V2-288")

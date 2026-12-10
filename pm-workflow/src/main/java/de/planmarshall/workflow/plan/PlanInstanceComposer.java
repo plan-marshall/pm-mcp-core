@@ -74,7 +74,8 @@ import org.jspecify.annotations.Nullable;
  * the previous version read one, and {@code start}, {@code outline}, {@code plan} and {@code replan} mask it, so the
  * prunes that read the plan's change hold from {@code realized} on only. The header's {@code plan_facts_digest} and
  * {@code realized_footprint_digest} are computed from the facts the composition read, after the landing axis of an
- * immune event has been pinned (so the digest covers the pinned variant, not the caller's).
+ * immune event has been pinned where the pin reads a variant (so the digest covers the pinned variant, not the
+ * caller's; where it reads none, as for a plan on the shipped default with no landing call, the caller's facts stand).
  * <p>
  * A caller that names what the project provides has the bound landing variant validated before anything is composed
  * ({@link LandingVariantValidation}), and a variant that does not fit the project is refused with the reason; a caller
@@ -160,7 +161,8 @@ public final class PlanInstanceComposer {
      * and adopt no configuration that could. Every other event runs the landing check, so an {@code override} or
      * {@code config_adopted} that binds a variant onto a protected base branch is refused.
      * <p>
-     * The composer pins the landing axis of every event of this set to the variant the previous version binds
+     * The composer pins the landing axis of every event of this set to the variant the previous version binds where it
+     * can read one
      * ({@link #previousLandingVariant(PlanInstance, List)}), so a caller whose facts carry a changed project- or machine-level
      * variant cannot rebind it ({@link #landingImmuneFacts(CompositionRequest, PlanFacts)}). The landing check is
      * skipped for them because the kept variant is the one the plan was admitted with, and a base branch that became
