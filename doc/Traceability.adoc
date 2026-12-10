@@ -1023,8 +1023,9 @@ Implementation (the composition side of bullets 1 to 3, as far as the library mo
 axis pinned to the variant the previous version binds at every event that cannot change it (`outline`, `realized`, `plan`,
 `replan`, `waiver`, `empty_harvest`, `fallback`), so a caller whose facts carry a changed project- or machine-level
 variant cannot rebind it and a version that binds no landing variant has none to keep — a version bound to the shipped
-default with no landing call stays unpinned until the merge has a production caller, which the tripwire of PLAN-V2-288
-guards (`PlanInstanceComposer`, ADR workflow-plan/021 as amended 2026-12-10); the realized footprint the event `realized` reads and the later carrying
+default with no landing call stays unpinned until the merge has a production caller and the pin reads the variant the
+composition bound from a recorded signal; the tripwire of PLAN-V2-288 fails when a production caller appears in this
+module (`PlanInstanceComposer`, ADR workflow-plan/021 as amended 2026-12-10); the realized footprint the event `realized` reads and the later carrying
 events carry, absent where it could not be read and masked at `start`, `outline`, `plan` and `replan`, with the request
 refusing a carrying event that supplies none or another one; the reading and writing of the plan's own values,
 `overrides.json`, under the

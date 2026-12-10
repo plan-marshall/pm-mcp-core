@@ -166,7 +166,9 @@ public final class PlanInstanceComposer {
      * protected since the start would otherwise refuse the plan work it was admitted to do. The pin covers all seven
      * events: {@code outline} and {@code realized} from the operator decision of 2026-12-03, the other five from the
      * operator's answer (A) of 2026-12-04 (PLAN-V2-264, question 1). A version that binds no landing variant has none to
-     * keep, and the composition uses the facts' variant unchanged.
+     * keep, and the composition uses the facts' variant unchanged; so does a version bound to the shipped default, which
+     * {@link #mergedLandingVariant(ComposedUnit, List)} does not read, so its immunity does not hold until the merge has
+     * a production caller and that method reads the bound variant from a recorded signal (PLAN-V2-288).
      */
     static final Set<CompositionEvent> LANDING_IMMUNE = Set.of(CompositionEvent.WAIVER,
             CompositionEvent.REPLAN, CompositionEvent.PLAN, CompositionEvent.EMPTY_HARVEST, CompositionEvent.FALLBACK,
@@ -537,9 +539,10 @@ public final class PlanInstanceComposer {
      * immune event whose facts carry another variant rebinds the landing axis mid-plan. The gap is inert only while
      * {@link LandingStepComposition#merge} has no production caller, because the merge is the one composition that
      * records the bound variant in a {@code plan_default} prune record this method could read; it becomes live when such
-     * a caller appears, and until then the pin must read the variant the composition bound from a signal recorded where
-     * it binds. {@code LandingStepCompositionTest} carries the tripwire of PLAN-V2-288 that fails when the caller
-     * appears.
+     * a caller appears, and from then on the pin must read the variant the composition bound from a signal recorded
+     * where it binds. {@code LandingStepCompositionTest} carries the tripwire of PLAN-V2-288 that fails when a
+     * production class of this module appears as such a caller; the assembly that owns the wiring is outside the
+     * test's reach and owes the recorded signal.
      */
     private static Optional<String> mergedLandingVariant(ComposedUnit composed,
             List<CompositionRequest.SubUnit> subUnits) {
