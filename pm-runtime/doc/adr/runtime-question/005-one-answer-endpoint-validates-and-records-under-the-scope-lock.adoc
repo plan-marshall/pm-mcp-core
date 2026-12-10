@@ -1,0 +1,57 @@
+= ADR 005: One Answer Endpoint Validates and Records under the Scope Lock
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-10
+
+== Context
+
+Both clients of the operator answer a decision through the same scope-qualified answer endpoint of the local API, and
+the first valid answer of either channel wins, also when two answers arrive at once. The store holds two invariants of
+an answer: a question is closed by exactly one line (`already_answered`) and an answer names the current revision
+(`conflict` with the current revision). Whether an answer fits its part is a check of the engine, not of the store, and
+the specification names `invalid_answer` and `dependency_unanswered` beside the store's two codes. The decision-log
+record of the decision taken is written in the transaction that takes the decision.
+
+== Decision
+
+`DecisionAnswerEndpoint.answer(scope, transaction, request)` validates the answer and appends its answered lines to the
+caller's `ScopeTransaction` — the transaction that holds the lock of the decision's scope. The read of the log and the
+append happen under that one lock, so the check-then-append is atomic against a second answer from the other channel.
+The validation reads the current revision and each part's persisted envelope: an older revision is `conflict` with the
+current revision, a closed decision `already_answered`, a part the part does not allow `invalid_answer`, and a part whose
+dependency is unanswered or answered with an option the dependency does not name `dependency_unanswered`. Every part the
+answer offers must be answered and a part it does not offer must be omitted. A refusal returns before anything is added,
+so the record does not change. The caller commits, and appends the decision-log record of the answer to the same
+transaction.
+
+The scope is resolved once, by `QuestionScope.resolve`: the workspace for an empty id, a pending entry for an entry id,
+else the plan or the epic whose store directory exists; an id that names a plan and an epic is refused rather than
+guessed, as the reader of ADR 001 refuses it.
+
+== Alternatives Considered
+
+An endpoint that opens its own lock and commits its own transaction was rejected: the decision-log record must be part
+of the same write, and only the caller's transaction can carry both stores of one decision. Validating in the client was
+rejected: both clients would have to repeat the check, and a check outside the lock could pass twice. Treating the
+store's two refusals as exceptions was rejected: everything the specification names is a value of the answer, and the
+clients map the codes directly.
+
+== Consequences
+
+The answer cannot race: exactly one answer of either channel is recorded, and the other receives `already_answered`. A
+caller that wants to answer must already hold the scope lock, which the transaction it opens guarantees. The endpoint
+stays in `pm-runtime`; the routes that expose it on the local API are the assembly's, and the decision-log record stays
+with the plan that writes it.
+
+== Source
+
+Pull request of `PLAN-V2-23-decision-engine` (work package `doc/plans/decision-engine.adoc`);
+`doc/specification/model-work/06-envelopes-questions-deadlines.adoc` § Answers & Amendments;
+`doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc` § Question Record, § Answers from the Terminal
+Client.

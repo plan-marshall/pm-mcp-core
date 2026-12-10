@@ -19,6 +19,15 @@ not at all (fallback). Which one it is, and how long it lasts, is decided here a
 * `QuestionBound` — the `ask` link's bound: three questions per entry of a state, re-entries through
   `<state>.asked` continuing the entry, and three per plan task over all its envelope tasks. `count(stateEntry,
   planTask)` counts on both axes or on neither, so a spent axis withholds the link without counting a question.
+* `DecisionEnvelopeReader` — reads the decision envelope a worker supplies and refuses a payload that carries a
+  server-owned field with `invalid_link_args`
+  (link:../adr/workflow-question/003-the-worker-envelope-refuses-a-server-owned-field.adoc[ADR 003]). The server owns the
+  question id, the class, the origin, the source entity, the asking role and the phase, the question set, the plan task,
+  the revision and the decision id — and what the decision blocks, which is no stored field at all but derived on every
+  read. `read(document)` answers an `EnvelopeRead`: the `DecisionEnvelope` (title, header, description, evidence,
+  reversibility, the decision it revisits and its parts), or a `Refused(code, detail)` naming the offending field. The
+  parts are read through `DecisionPartReader` of `core.store`, so a part the worker supplied is the same shape the store
+  reads once the server persisted it.
 
 == How to use it
 
@@ -26,9 +35,10 @@ The package is the contract the engine and the receipt layers call: the engine a
 task follows its `ask` link and records the outcome through `TaskProtocol.hold`, `TaskProtocol.suspend` or
 `TaskProtocol.fallback`; the layer that composes a task representation asks `QuestionBound.mayOffer` before it offers the
 link and calls `QuestionBound.count` when the question was filed. Neither caller exists in this repository yet: the
-engine's `<state>.asked` wiring and the envelope's `ask:TASK-NNN` path are the remaining work of the package, and this
-guide states the contract they must keep. The entry identity is the caller's: pass the same value on a re-entry through
-`<state>.asked`, and a new value for a new entry of the state.
+engine's `<state>.asked` wiring, the envelope's `ask:TASK-NNN` path and the wiring of `DecisionEnvelopeReader` into the
+`submit` of a refine or outline task are the remaining work of the package, and this guide states the contract they must
+keep. The entry identity is the caller's: pass the same value on a re-entry through `<state>.asked`, and a new value for
+a new entry of the state.
 
 == Invariants and failure modes
 
@@ -48,9 +58,12 @@ guide states the contract they must keep. The entry identity is the caller's: pa
   from the state, the role and the harness.
 * link:../adr/workflow-question/002-the-question-bound-counts-two-axes.adoc[ADR 002]: the question bound counts two axes,
   keyed by the caller's entry identity.
+* link:../adr/workflow-question/003-the-worker-envelope-refuses-a-server-owned-field.adoc[ADR 003]: the worker's decision
+  envelope refuses a server-owned field, `blocks` among them.
 
 == Specification
 
-* `doc/specification/model-work/06-envelopes-questions-deadlines.adoc` § Continuing after a Question, § Question Bound
+* `doc/specification/model-work/06-envelopes-questions-deadlines.adoc` § Continuing after a Question, § Question Bound,
+  § The Decision Structure
 * `doc/specification/timeouts/01-job-budgets-and-waits.adoc` § Question hold, § Question resume window, § Question bound
 * `doc/specification/harness-profiles/01-profile-schema.adoc` § Resumability
