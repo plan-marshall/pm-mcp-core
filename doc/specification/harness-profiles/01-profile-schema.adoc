@@ -425,6 +425,22 @@ pm-operator profile remove <harness_id> [--project]                             
 |`worker.eligible`, `ack_deadline_seconds`, `ack_informational`, `silence_grace_seconds`, `idle_wakeups`; `connection` timing values
 |===
 
+[[stage-measurement]]
+*What a stage measures, and what a worker only says.* A stage's verdict credits what the runtime measured of the job it
+started; a line a worker writes about its own run is evidence of what the worker said and is recorded as that, never as a
+measurement. Measured are the exit code and the terminating signal of the job, whether a relay or a descendant survived
+it, the environment names the harness added, the activity kinds and the usage figures the runtime read from the job's own
+output stream, the settings timeouts it measured, the decoy servers' hits and the decoy hook's canary files, the egress
+proxy's refusals per destination, and the instants the runtime started and ended each job. A worker's statement remains:
+the tool set a role reports — the `classes` stage's "explicit evidence" of an absent outside tool beside a called inside
+tool is the worker's own line, not a measurement — the decoy tools and skills it says it knew, whether it followed a decoy
+instruction, and, for the `faults` stage, any statement that a fault was detected. The `isolation` stage's decoy placement
+covers the user-level locations of `claude` (its skill directory below `~/.claude` and the memory note of the probe
+workspace); a harness that reads another layout is not covered by that placement, and the stage says only what it
+observed of the locations it placed. A stage that can measure none of its observables records `not_measured` and settles
+nothing, so no claim rests on a worker's statement
+(link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-22[PM-WATCH-CLIENT-22]).
+
 [#stage-prerequisites]
 *Prerequisites.* A stage runs only when every stage it depends on passed in the same run; otherwise it is `not_run`, and a prerequisite that `--stage` leaves out of the run did not pass. The prerequisite is the stage that produces the observation the later stage reads:
 

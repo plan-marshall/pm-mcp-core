@@ -326,6 +326,12 @@ _State after PLAN-V2-287:_ the `faults` stage no longer reads the answer; no ada
 the matrix observables, so every run is `not_measured` and the live measurement stays owed on an operator host. The
 session id and the resume argv are carried by `StageHarness` and `StageFacts`, which the assembly fills; a harness whose
 first job's result carries no session id leaves the resume unmeasured.
+The specification states which observables a stage measures and which stay a worker's statement
+(link:../specification/harness-profiles/01-profile-schema.adoc#stage-measurement[Harness Profiles § What a Stage
+Measures]); the `egress` stage's refusal is measured per destination by the caller's proxy, the `classes` stage's
+"explicit evidence" of an absent outside tool beside a called inside tool is the worker's own line, and the `isolation`
+placement covers the `claude` user-level layout alone, so a harness that reads another layout is not covered by it. Those
+three statements are the residue of the same hollowness this item closes for `faults` and `resumability`.
 
 Source:: The landing analysis of PLAN-V2-276 (findings L3-1 and L3-2) and the operator's staged fix plan of 2026-12-10.
 

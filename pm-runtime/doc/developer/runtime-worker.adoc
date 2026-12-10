@@ -645,6 +645,17 @@ instruction file and the decoy memory note of PM-WATCH-CLIENT-16 stay owed. A st
 `privateJobDirectories` gives every job its own `work` directory below the workspace, which is how `isolation` runs its
 three instruction-file launches in three directory states.
 
+The specification states which observables a stage measures and which stay a worker's statement
+(link:{spec}/harness-profiles/01-profile-schema.adoc#stage-measurement[Harness Profiles § What a Stage
+Measures]). Measured here: the job's exit code and signal, its relay, the environment names the harness added, the stream
+facts (activity kinds, usage figures, settings timeouts), the decoy servers' hits and the decoy hook's canary files, the
+egress proxy's refusals per destination, and the runtime's own start and end instants of every job. A worker's statement
+stays a statement: the tool set a role reports (the `classes` stage's "explicit evidence" of an absent outside tool beside
+a called inside tool is that line), the decoys it says it knew, the instruction it says it followed, and — until an
+adapter measures the matrix — that a fault was detected. The `isolation` placement covers the `claude` user-level layout
+alone; a harness that reads another layout is not covered by it. A stage that measures none of its observables is
+`not_measured` and settles nothing (PM-WATCH-CLIENT-22).
+
 == Ports and the Assembly Adapter
 
 _Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-8[PM-ARCH-8], link:{req}/16-model-work.adoc#PM-WORK-3[PM-WORK-3],

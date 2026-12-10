@@ -90,6 +90,14 @@ The stage model carries a **job group** and a **preparation**:
 
 == Consequences
 
+The specification states which observables a stage measures and which stay a worker's statement
+(link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#stage-measurement[Harness
+Profiles § What a Stage Measures], implemented by this repository): the exit, the signal, the relay, the environment
+names, the stream facts, the decoy hits and canary files, the egress proxy's refusals per destination and the runtime's own
+job instants are measurements; a tool set a role reports, a decoy a worker says it knew, an instruction it says it
+followed and a fault it says it detected are statements, reported as such. A stage that can measure none of its
+observables is `not_measured` and settles nothing.
+
 The five process stages and the settings stage behave exactly as before: one job, one observation, one evaluation, and
 their tests pass without edit. The seven new stages declare their jobs as a list, and the two that need a resource
 declare a preparation.
