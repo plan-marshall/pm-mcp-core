@@ -48,7 +48,7 @@ Fifth part of the work package `domain-extensions-and-architecture`: the file-to
 
 Plan-specific constraints (the epic-wide rules are in `standing-rules.md`, named in the First Instruction above):
 
-- The classification of a Maven `*IT` path to `verify` is the one rule that depends on the build system; keep it in the Axis B implementation of PLAN-V2-09 (`domain-axes-and-descriptors`), not in the map.
+- The classification of a Maven `*IT` path to `verify` is the one rule that waits on the build system; keep it in the Axis B implementation of PLAN-V2-09 (`domain-axes-and-descriptors`), not in the map.
 - Re-verify the originals (`manage-config/scripts/_cmd_build_map.py`, `manage-architecture/scripts/_architecture_core.py` `classify_changed_path`) at the head of `plan-marshall`, as the specification asks (it pins `1d4a1da37`).
 
 ## Claim Labels
@@ -75,7 +75,8 @@ Plan-specific constraints (the epic-wide rules are in `standing-rules.md`, named
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-V2-09 (`domain-axes-and-descriptors`) (Axis B), PLAN-V2-30 (`architecture-merges`) (path attribution) and PLAN-V2-14 (`module-discovery`) (module roots).
+- Depends on: PLAN-V2-09, PLAN-V2-14, PLAN-V2-30, PLAN-V2-83
+- Dependency notes (cleanup 2026-12-10, the previous wording of the bullet above, moved because the bullet is machine-read; plans of the earlier epic and packages without a ledger row are named here only): PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-V2-09 (`domain-axes-and-descriptors`) (Axis B), PLAN-V2-30 (`architecture-merges`) (path attribution) and PLAN-V2-14 (`module-discovery`) (module roots).
 - Overlaps with: the parked PLAN-V2-78 declares the `core/discovery/` directory (1 shared entry, it follows this package); none with PLAN-46, PLAN-105, PLAN-V2-39, PLAN-V2-43; `core.config` is not touched, so PLAN-V2-17/PLAN-46/PLAN-V2-74 are not overlapped.
 - Adjacent to: `project-onboarding-unit` PLAN-V2-17 (seeds and reseeds the map; owns `local-config.json`); `change-map` (reads the classification).
 
