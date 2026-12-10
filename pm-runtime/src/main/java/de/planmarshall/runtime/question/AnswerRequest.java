@@ -17,6 +17,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.QuestionChannel;
+import de.planmarshall.core.store.QuestionRecord.ChatTranscript;
 
 /**
  * One answer of either client, sent through the one scope-qualified answer endpoint (Model Work Specification, Answers
@@ -36,12 +37,13 @@ import de.planmarshall.core.store.QuestionChannel;
  * @param deviceId    the paired device of a web answer, {@code dev-} and 12 hex digits; {@code null} otherwise
  * @param decisionId the decision-log record the answered line names, {@code D-} and 4 to 7 digits
  * @param afterChat   whether the answer followed a chat in the decision
+ * @param transcript  the transcript of that chat; {@code null} when the answer followed none
  * @since 0.1
  */
 @Builder
 public record AnswerRequest(@Nullable String scopeId, String questionId, int revision,
 Map<String, PartAnswer> parts, QuestionChannel channel, @Nullable String deviceId, String decisionId,
-boolean afterChat) {
+boolean afterChat, @Nullable ChatTranscript transcript) {
 
     private static final Pattern QUESTION_ID = Pattern.compile("Q-\\d{3,6}");
     private static final Pattern DECISION_ID = Pattern.compile("D-\\d{4,7}");

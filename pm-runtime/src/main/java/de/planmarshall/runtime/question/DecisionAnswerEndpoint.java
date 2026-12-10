@@ -322,7 +322,7 @@ public final class DecisionAnswerEndpoint {
 
     private QuestionRecord answeredLine(AnswerRequest request, String questionId, PartAnswer partAnswer) {
         var answer = new Answer(partAnswer.kind(), partAnswer.branchKeys(), partAnswer.value(), partAnswer.ownWords(),
-                partAnswer.note(), partAnswer.interpretation(), request.afterChat());
+                partAnswer.note(), partAnswer.interpretation(), request.afterChat(), request.transcript());
         var builder = QuestionRecord.builder()
                 .event(QuestionEvent.ANSWERED)
                 .questionId(questionId)

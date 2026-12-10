@@ -220,7 +220,7 @@ class QuestionRecordCodecTest {
         requireSeeded();
         return QuestionRecord.builder().event(QuestionEvent.ANSWERED).questionId(questionId).revision(revision)
                 .decisionId(ANSWER_DECISION_ID).answer(new Answer(AnswerKind.CHOSEN, List.of(BRANCH_KEY), null, null,
-                null, null, false))
+                null, null, false, null))
                 .channel(QuestionChannel.CLI).at(AT).build();
     }
 
@@ -355,7 +355,7 @@ class QuestionRecordCodecTest {
                     .answer(interpretedAnswer()).build();
             case ANSWERED_QUORUM -> answered("Q-001", 1).toBuilder()
                     .channel(QuestionChannel.QUORUM).answer(new Answer(AnswerKind.CHOSEN, List.of(),
-                    new AnswerValue.Text(text(2)), null, null, null, false)).build();
+                    new AnswerValue.Text(text(2)), null, null, null, false, null)).build();
             case WITHDRAWN_WITHOUT_REASON -> withdrawn("Q-001").toBuilder().reason(null).build();
             case CANCELLED -> cancelled("Q-001");
         };
@@ -369,7 +369,7 @@ class QuestionRecordCodecTest {
                 new Interpretation(InterpretationResult.OPTION_WITH_CONDITION, text(3),
                         List.of(Generators.letterStrings(1, 40).next()),
                         "qt-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next())),
-                true);
+                true, null);
     }
 
     @Test

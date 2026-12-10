@@ -259,6 +259,26 @@ class DecisionAnswerEndpointTest {
     }
 
     @Test
+    @DisplayName("an answer that followed a chat records its transcript")
+    void answerAfterChatRecordsItsTranscript() {
+        askTwoParts(true);
+        var transcript = new QuestionRecord.ChatTranscript("chat-7", "turn-3",
+                List.of(new QuestionRecord.ChatTurn(QuestionRecord.Speaker.OPERATOR, "Why the light lane?")));
+        var request = AnswerRequest.builder().scopeId(PLAN).questionId(SET).revision(1)
+                .parts(Map.of(SET, chosen("light"), SECOND, chosen("narrow"))).channel(QuestionChannel.CLI)
+                .decisionId("D-0001").afterChat(true).transcript(transcript).build();
+
+        var outcome = answer(request);
+
+        assertAll("The chat rides with the answer",
+                () -> assertTrue(outcome.accepted(), "the answer should be accepted"),
+                () -> assertTrue(log().read().current(SET).orElseThrow().answer().afterChat(),
+                        "the answered line should say it followed a chat"),
+                () -> assertEquals("chat-7", log().read().current(SET).orElseThrow().answer().transcript().chatId(),
+                        "the transcript should be kept with the decision"));
+    }
+
+    @Test
     @DisplayName("one of two answers that arrive at once wins")
     void oneOfTwoConcurrentAnswersWins() throws Exception {
         askTwoParts(true);

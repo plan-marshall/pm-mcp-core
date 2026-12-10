@@ -43,6 +43,8 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.store.QuestionRecord.Answer;
 import de.planmarshall.core.store.QuestionRecord.AnswerKind;
 import de.planmarshall.core.store.QuestionRecord.AnswerValue;
+import de.planmarshall.core.store.QuestionRecord.ChatTranscript;
+import de.planmarshall.core.store.QuestionRecord.ChatTurn;
 import de.planmarshall.core.store.QuestionRecord.Decision;
 import de.planmarshall.core.store.QuestionRecord.Evidence;
 import de.planmarshall.core.store.QuestionRecord.EvidenceKind;
@@ -51,6 +53,7 @@ import de.planmarshall.core.store.QuestionRecord.InterpretationResult;
 import de.planmarshall.core.store.QuestionRecord.Origin;
 import de.planmarshall.core.store.QuestionRecord.QuestionClass;
 import de.planmarshall.core.store.QuestionRecord.Reversibility;
+import de.planmarshall.core.store.QuestionRecord.Speaker;
 import de.planmarshall.core.store.QuestionRecord.WireName;
 
 /**
@@ -111,6 +114,12 @@ public class QuestionRecordCodec {
     private static final String FIELD_NOTE = "note";
     private static final String FIELD_INTERPRETATION = "interpretation";
     private static final String FIELD_AFTER_CHAT = "after_chat";
+    private static final String FIELD_TRANSCRIPT = "transcript";
+    private static final String FIELD_CHAT_ID = "chat_id";
+    private static final String FIELD_TURN_ID = "turn_id";
+    private static final String FIELD_TURNS = "turns";
+    private static final String FIELD_SPEAKER = "speaker";
+    private static final String FIELD_TEXT = "text";
     private static final String FIELD_RESULT = "result";
     private static final String FIELD_CONDITION = "condition";
     private static final String FIELD_PASSAGES = "passages";
@@ -254,6 +263,28 @@ public class QuestionRecordCodec {
             generator.writeEndObject();
         }
         generator.writeBooleanField(FIELD_AFTER_CHAT, answer.afterChat());
+        if (answer.transcript() != null) {
+            writeTranscript(generator, answer.transcript());
+        }
+        generator.writeEndObject();
+    }
+
+    private static void writeTranscript(JsonGenerator generator, ChatTranscript transcript) throws IOException {
+        generator.writeObjectFieldStart(FIELD_TRANSCRIPT);
+        generator.writeStringField(FIELD_CHAT_ID, transcript.chatId());
+        if (transcript.turnId() == null) {
+            generator.writeNullField(FIELD_TURN_ID);
+        } else {
+            generator.writeStringField(FIELD_TURN_ID, transcript.turnId());
+        }
+        generator.writeArrayFieldStart(FIELD_TURNS);
+        for (var turn : transcript.turns()) {
+            generator.writeStartObject();
+            generator.writeStringField(FIELD_SPEAKER, turn.speaker().wireName());
+            generator.writeStringField(FIELD_TEXT, turn.text());
+            generator.writeEndObject();
+        }
+        generator.writeEndArray();
         generator.writeEndObject();
     }
 
@@ -388,6 +419,7 @@ public class QuestionRecordCodec {
         @Nullable String note = null;
         @Nullable Interpretation interpretation = null;
         var afterChat = false;
+        @Nullable ChatTranscript transcript = null;
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
@@ -400,15 +432,60 @@ public class QuestionRecordCodec {
                 case FIELD_INTERPRETATION -> interpretation = parser.currentToken() == JsonToken.VALUE_NULL ? null
                         : readInterpretation(parser);
                 case FIELD_AFTER_CHAT -> afterChat = bool(parser, field);
+                case FIELD_TRANSCRIPT -> transcript = readTranscript(parser);
                 default -> throw undeclared(field);
             }
         }
         requireFields(seen, FIELD_ANSWER, FIELD_KIND, FIELD_BRANCH_KEYS, FIELD_VALUE, FIELD_OWN_WORDS, FIELD_NOTE,
                 FIELD_INTERPRETATION, FIELD_AFTER_CHAT);
         try {
-            return new Answer(kind, branchKeys, value, ownWords, note, interpretation, afterChat);
+            return new Answer(kind, branchKeys, value, ownWords, note, interpretation, afterChat, transcript);
         } catch (IllegalArgumentException e) {
             throw unreadable(REFUSED_VALUE.formatted(FIELD_ANSWER, e.getMessage()), e);
+        }
+    }
+
+    private static ChatTranscript readTranscript(JsonParser parser) throws IOException {
+        requireObject(parser, FIELD_TRANSCRIPT);
+        @Nullable String chatId = null;
+        @Nullable String turnId = null;
+        @Nullable List<ChatTurn> turns = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case FIELD_CHAT_ID -> chatId = string(parser, field);
+                case FIELD_TURN_ID -> turnId = nullableString(parser, field).orElse(null);
+                case FIELD_TURNS -> turns = StrictJson.array(parser, field, QuestionRecordCodec::readTurn);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, FIELD_TRANSCRIPT, FIELD_CHAT_ID, FIELD_TURNS);
+        try {
+            return new ChatTranscript(chatId, turnId, turns);
+        } catch (IllegalArgumentException e) {
+            throw unreadable(REFUSED_VALUE.formatted(FIELD_TRANSCRIPT, e.getMessage()), e);
+        }
+    }
+
+    private static ChatTurn readTurn(JsonParser parser, String name) throws IOException {
+        requireObject(parser, name);
+        @Nullable Speaker speaker = null;
+        @Nullable String text = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case FIELD_SPEAKER -> speaker = closed(parser, field, Speaker.class);
+                case FIELD_TEXT -> text = string(parser, field);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, name, FIELD_SPEAKER, FIELD_TEXT);
+        try {
+            return new ChatTurn(speaker, text);
+        } catch (IllegalArgumentException e) {
+            throw unreadable(REFUSED_VALUE.formatted(name, e.getMessage()), e);
         }
     }
 
