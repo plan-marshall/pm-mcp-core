@@ -40,6 +40,7 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 /**
@@ -50,7 +51,9 @@ import org.junit.jupiter.api.TestFactory;
  * hand-written builder that has no per-component setter, is outside this check and keeps its own test.
  * <p>
  * The check is one class per module instead of one class per record (ADR 025 F1, ADR 034). The values it passes are
- * placeholders: a primitive zero, the first enum constant, an empty container, and for an interface a dynamic proxy.
+ * placeholders, one distinct value per component: a primitive from its position, a distinct enum constant, string and
+ * number, an empty container, and for an interface a dynamic proxy. The distinctness is what makes a dropped or a
+ * crossed setter visible — two components of the same type receive different values.
  * When the constructor accepts the placeholders the check asserts equality; when it refuses them the check asserts that
  * the builder refuses the same value with the same message, which is the null-refusal parity the hand-written classes
  * asserted. A record whose constructor refuses the placeholders is therefore covered for the refusal, not for the
@@ -73,7 +76,7 @@ class GeneratedBuilderContractTest {
     private static void assertBuilderContract(Class<?> record) {
         var components = record.getRecordComponents();
         var builderFactory = staticBuilder(record);
-        assertTrue(builderFactory.isPresent(), "a record of four components needs a builder");
+        assertTrue(builderFactory.isPresent(), "the enumerated record carries a builder");
         var builderType = builderFactory.get().getReturnType();
         var build = buildMethod(builderType, record);
         assertNotNull(build, "the builder must build the record type");
@@ -84,7 +87,7 @@ class GeneratedBuilderContractTest {
 
         var arguments = new Object[components.length];
         for (var index = 0; index < components.length; index++) {
-            arguments[index] = placeholder(components[index].getType(), 0);
+            arguments[index] = placeholder(components[index].getType(), index, 0);
         }
         var constructor = canonicalConstructor(record);
         var fromConstructor = new Invocation();
@@ -122,6 +125,24 @@ class GeneratedBuilderContractTest {
         }
     }
 
+    /** The records of four or more components this module knows to carry no Lombok builder. */
+    private static final Set<String> WITHOUT_LOMBOK_BUILDER = Set.of(
+            "de.planmarshall.workflow.plan.PlanFacts",
+            "de.planmarshall.workflow.verify.UnitGraph$CycleScope");
+
+    @Test
+    @DisplayName("every record of four or more components outside the check is a named exception")
+    void exclusionsAreNamed() {
+        var unexpected = mainRecords().stream()
+                .filter(type -> type.getRecordComponents().length >= 4)
+                .filter(type -> !isLombokBuiltRecord(type))
+                .map(Class::getName)
+                .filter(name -> !WITHOUT_LOMBOK_BUILDER.contains(name))
+                .sorted()
+                .toList();
+        assertTrue(unexpected.isEmpty(), "an unnamed record without a builder was found");
+    }
+
     private static boolean isLombokBuiltRecord(Class<?> type) {
         if (type.getRecordComponents().length < 4) {
             return false;
@@ -143,7 +164,7 @@ class GeneratedBuilderContractTest {
         var components = record.getRecordComponents();
         var arguments = new Object[components.length];
         for (var index = 0; index < components.length; index++) {
-            arguments[index] = placeholder(components[index].getType(), 0);
+            arguments[index] = placeholder(components[index].getType(), index, 0);
         }
         try {
             canonicalConstructor(record).newInstance(arguments);
@@ -200,58 +221,58 @@ class GeneratedBuilderContractTest {
         }
     }
 
-    private static Object placeholder(Class<?> type, int depth) {
+    private static Object placeholder(Class<?> type, int index, int depth) {
         if (type == boolean.class || type == Boolean.class) {
-            return false;
+            return true;
         }
         if (type == byte.class || type == Byte.class) {
-            return (byte) 0;
+            return (byte) (index + 1);
         }
         if (type == short.class || type == Short.class) {
-            return (short) 0;
+            return (short) (index + 1);
         }
         if (type == int.class || type == Integer.class) {
-            return 0;
+            return index + 1;
         }
         if (type == long.class || type == Long.class) {
-            return 0L;
+            return (long) (index + 1);
         }
         if (type == float.class || type == Float.class) {
-            return 0.0f;
+            return (float) (index + 1);
         }
         if (type == double.class || type == Double.class) {
-            return 0.0d;
+            return (double) (index + 1);
         }
         if (type == char.class || type == Character.class) {
-            return 'a';
+            return (char) ('a' + index);
         }
         if (type.isEnum()) {
             var constants = type.getEnumConstants();
-            return constants.length == 0 ? null : constants[0];
+            return constants.length == 0 ? null : constants[index % constants.length];
         }
         if (type == String.class) {
-            return "x";
+            return "s" + index;
         }
         if (type == Instant.class) {
-            return Instant.EPOCH;
+            return Instant.EPOCH.plusSeconds(index);
         }
         if (type == Duration.class) {
-            return Duration.ZERO;
+            return Duration.ofSeconds(index);
         }
         if (type == LocalDate.class) {
-            return LocalDate.EPOCH;
+            return LocalDate.EPOCH.plusDays(index);
         }
         if (type == Path.class) {
-            return Path.of("x");
+            return Path.of("p" + index);
         }
         if (type == URI.class) {
-            return URI.create("x");
+            return URI.create("u" + index);
         }
         if (type == UUID.class) {
-            return new UUID(0L, 0L);
+            return new UUID(0L, index);
         }
         if (type == BigDecimal.class) {
-            return BigDecimal.ZERO;
+            return BigDecimal.valueOf(index);
         }
         if (type == Optional.class) {
             return Optional.empty();
@@ -266,27 +287,26 @@ class GeneratedBuilderContractTest {
             return Map.of();
         }
         if (type.isArray()) {
-            return Array.newInstance(type.getComponentType(), 0);
+            return Array.newInstance(type.getComponentType(), 1);
         }
         if (type.isRecord() && depth < 4) {
-            return nestedRecord(type, depth + 1);
+            return nestedRecord(type, index, depth + 1);
         }
         if (type.isInterface()) {
             if (type.isSealed()) {
                 var permitted = type.getPermittedSubclasses();
-                return permitted.length == 0 || depth >= 4 ? null
-                        : placeholder(permitted[0], depth + 1);
+                return permitted.length == 0 ? null : placeholder(permitted[0], index, depth + 1);
             }
-            return proxy(type);
+            return proxy(type, index, depth);
         }
         return null;
     }
 
-    private static Object nestedRecord(Class<?> type, int depth) {
+    private static Object nestedRecord(Class<?> type, int index, int depth) {
         var components = type.getRecordComponents();
         var arguments = new Object[components.length];
-        for (var index = 0; index < components.length; index++) {
-            arguments[index] = placeholder(components[index].getType(), depth);
+        for (var position = 0; position < components.length; position++) {
+            arguments[position] = placeholder(components[position].getType(), index, depth);
         }
         try {
             return canonicalConstructor(type).newInstance(arguments);
@@ -295,13 +315,13 @@ class GeneratedBuilderContractTest {
         }
     }
 
-    private static Object proxy(Class<?> type) {
+    private static Object proxy(Class<?> type, int index, int depth) {
         return Proxy.newProxyInstance(GeneratedBuilderContractTest.class.getClassLoader(), new Class<?>[]{type},
                 (instance, method, arguments) -> switch (method.getName()) {
                     case "equals" -> instance == arguments[0];
                     case "hashCode" -> System.identityHashCode(instance);
                     case "toString" -> type.getSimpleName() + " placeholder";
-                    default -> placeholder(method.getReturnType(), 0);
+                    default -> placeholder(method.getReturnType(), index, depth);
                 });
     }
 

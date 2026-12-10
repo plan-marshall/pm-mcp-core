@@ -2405,8 +2405,8 @@ one under the project's lock, and the audit intent of the operator writes.
 `ProviderVerification`, `ProjectScript`, `Binding`, `ArgumentSchema`, `LanguageServer`) and enums (`WrapperName`,
 `HostToolName`, `Interpreter`, `BuildSystem`, `Provider`, `WorkerKind`, `ContainerEngine`, `SchemaType`) carry the
 patterns, closed name sets and bounds, so an instance that exists is one the schema admits. The record carries
-`@Builder(toBuilder = true)`: a copy that changes one component is made through `toBuilder()`, which re-runs the same
-commentary validations as the canonical constructor. The compact constructors
+`@Builder(toBuilder = true)`: a copy that changes one component is made through `toBuilder()`, and `build()` re-runs
+the compact constructor's validations. The compact constructors
 enforce, among others: `project_root` is a normalized absolute path; an argument vector has at least one element and at
 most one module-argument group, and a module-argument group at least one argument; a wrapper `pw` is run by `python3`
 and every other wrapper by none; a project script is run by `python3` and has a budget of at least ten seconds; a

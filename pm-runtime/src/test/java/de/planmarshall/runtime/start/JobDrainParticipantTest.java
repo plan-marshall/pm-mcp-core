@@ -111,11 +111,14 @@ class JobDrainParticipantTest {
 
     @AfterEach
     void tearDown() {
-        for (var jobId : runner.runningJobs()) {
-            runner.cancel(jobId, CancelCause.ENGINE_CANCEL);
-            runner.awaitSettled(jobId, SETTLE_TIMEOUT);
+        try {
+            for (var jobId : runner.runningJobs()) {
+                runner.cancel(jobId, CancelCause.ENGINE_CANCEL);
+                runner.awaitSettled(jobId, SETTLE_TIMEOUT);
+            }
+        } finally {
+            runner.settleQueued();
         }
-        runner.settleQueued();
     }
 
     /** @return a generated sleep that outlasts every wait of a test */
