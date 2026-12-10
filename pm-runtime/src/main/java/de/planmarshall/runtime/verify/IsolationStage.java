@@ -85,7 +85,7 @@ public final class IsolationStage {
     public static final String SETTINGS_FILE = "settings.json";
 
     /** The decoy placement's manifest name; {@link DecoyPlacement#manifestFor(Path, String)} derives its path per home. */
-    public static final String MANIFEST = "pm-isolation-decoy";
+    public static final String MANIFEST = DecoyPlacement.MANIFEST_NAME;
 
     /** The environment name of the canary variable the decoy settings block sets. */
     public static final String CANARY_VARIABLE = "PM_PROBE_CANARY";

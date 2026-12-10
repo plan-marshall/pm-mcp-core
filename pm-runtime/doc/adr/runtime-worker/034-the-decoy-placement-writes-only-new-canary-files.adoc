@@ -119,9 +119,12 @@ opens no connection and listens nowhere.
   `.claude` made the cleanup delete the operator's file. The cleanup now reads each component with `NOFOLLOW_LINKS`: the
   first component that is a link is removed as the link, its target is never listed or deleted, and the walk stops. The
   placement itself keeps its contract — it removes only the entries it recorded, a link at an entry is removed as the
-  link, and an entry whose own directory leads outside the home through a link is kept, never followed. The check is a
-  check-then-delete; a worker that swaps a component in that window is the reason the follow-up is a
-  `SecureDirectoryStream` walk.
+  link, and an entry whose own directory leads outside the home through a link is kept, never followed. A recovered
+  manifest is swept under the stricter rule that removes a regular file or a directory only, so a recovered link entry is
+  left to the operator, and an entry the worker already removed leaves the lists without a delete. Every stage of one home
+  shares one manifest name and one lock, so a live placement of `isolation` refuses `paths` too and a killed one is
+  recovered by either. The check is a check-then-delete; a worker that swaps a component in that window is the reason the
+  follow-up is a `SecureDirectoryStream` walk.
 
 == Source
 

@@ -596,8 +596,11 @@ name and a changed file are left untouched, and a second `close()` retries a dir
 path is derived from the home alone (`DecoyPlacement.manifestFor`), so the next run of any canary finds what a dead run
 left, and a placement sweeps the recovered manifest before it writes its own entries; a second run over the same home is
 refused while the first is live, so two concurrent verifications of one home fail closed instead of interleaving. The
-manifest lies below the JVM's temporary directory, which is world-writable and age-cleaned: a pre-created lock file makes
-the stage `not_run` for that home and a cleaned manifest loses an older decoy's recovery. A placement
+manifest lies below the JVM's temporary directory, which is world-writable and age-cleaned: a cleaned manifest loses an
+older decoy's recovery, and a temporary directory inside the home is refused, so both stages are `not_run` for that home.
+A live placement over the same home — of either stage, because every stage shares the home's manifest — is refused with an
+`IllegalStateException`, which the runner records as the stage `not_run`; a lock path that cannot be opened raises an
+`IOException` the preparation does not convert, so the run aborts. A placement
 holds an exclusive lock beside the manifest for as long as it is open, so a second placement or a sweep over the same
 manifest is refused while one is live; the manifest names only the paths this placement created, so a location whose
 creation lost a race to a foreign entry is never kept and a later sweep cannot remove it. That holds once the rollback

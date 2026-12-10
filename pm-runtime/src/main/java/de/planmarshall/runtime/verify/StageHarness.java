@@ -98,9 +98,18 @@ Set<String> declaredEvents, Set<String> usageFigures, Map<RoleClass, List<String
         classArguments = classArguments == null ? Map.of() : Map.copyOf(classArguments);
         resumeArguments = resumeArguments == null ? null : List.copyOf(resumeArguments);
         if (resumeArguments != null && resumeArguments.stream()
-                .filter(argument -> argument.contains(SESSION_ID_PLACEHOLDER)).count() != 1) {
+                .mapToLong(argument -> occurrences(argument, SESSION_ID_PLACEHOLDER)).sum() != 1) {
             throw new IllegalArgumentException("A resume form names the session id exactly once: " + resumeArguments);
         }
+    }
+
+    /** @return how often the token occurs in the argument, so one argument cannot carry it twice */
+    private static long occurrences(String argument, String token) {
+        var count = 0L;
+        for (var index = argument.indexOf(token); index >= 0; index = argument.indexOf(token, index + token.length())) {
+            count++;
+        }
+        return count;
     }
 
     /**

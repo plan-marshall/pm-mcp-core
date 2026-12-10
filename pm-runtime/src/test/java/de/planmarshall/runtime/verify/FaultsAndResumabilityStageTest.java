@@ -12,6 +12,8 @@ package de.planmarshall.runtime.verify;
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -32,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.config.ConsentKind;
+import de.planmarshall.core.profile.ProfileStages;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.FaultsEvaluation;
 import de.planmarshall.core.profile.stage.ResumabilityEvaluation;
@@ -206,6 +209,46 @@ class FaultsAndResumabilityStageTest {
                     () -> assertEquals("form_not_measured",
                             run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
                             "The code names the missing measure"));
+        }
+
+        @Test
+        @DisplayName("refuses a resume form that names the session id twice in one argument")
+        void aResumeFormNamesTheSessionIdOnce() {
+            var twice = RESUME_ARGUMENT + "=" + StageHarness.SESSION_ID_PLACEHOLDER + ":"
+                    + StageHarness.SESSION_ID_PLACEHOLDER;
+
+            assertThrows(IllegalArgumentException.class, () -> StageHarness.builder()
+                    .harnessId("claude")
+                    .executable(workspaceParent.resolve(words().next()))
+                    .versionArguments(List.of("--version"))
+                    .headlessArguments(List.of("-p"))
+                    .requiredVersion("2.1.0")
+                    .declaredSignals(Set.of(words().next()))
+                    .declaredEvents(Set.of("text"))
+                    .usageFigures(Set.of("input_tokens"))
+                    .resumeArguments(List.of(twice))
+                    .build(), "A form with two occurrences is no exactly-once form");
+        }
+
+        @Test
+        @DisplayName("clamps a window to the form's bound and measures no negative one")
+        void aWindowIsClampedToItsBound() {
+            var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true));
+            var start = Instant.parse("2026-12-10T00:00:00Z");
+            var longHold = observation(start, start.plusSeconds(4_000));
+            var inTime = observation(start.plusSeconds(4_000), start.plusSeconds(4_010));
+            var missing = observation(start.plusSeconds(4_020), start.plusSeconds(4_021));
+            var stale = observation(start.plusSeconds(4_030), start.plusSeconds(4_031));
+            var clamped = (ResumabilityEvaluation) plan.evaluator()
+                    .evaluateAll(List.of(longHold, inTime, missing, stale));
+            var backwards = (ResumabilityEvaluation) plan.evaluator()
+                    .evaluateAll(List.of(inTime, observation(start, start.plusSeconds(1)), missing, stale));
+
+            assertAll(
+                    () -> assertEquals(ProfileStages.ResumabilityResult.MAX_HOLD_SECONDS,
+                            clamped.hold().longestSeconds(), "A hold above its bound is recorded at the bound"),
+                    () -> assertFalse(backwards.resume().measured(),
+                            "A window the wall clock moved backward over is no measure"));
         }
 
         @Test

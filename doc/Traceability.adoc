@@ -2532,7 +2532,7 @@ Implementation (the measured-or-not verdicts of the `faults` and `resumability` 
 detection the runtime measured on the trial's own job, so a matrix no record measures is `not_measured` and settles no
 eligibility, and the resume runs the draft's declared form with the session id the first job's structured result carries —
 the assembly's `session_id` fill is owed, see § After PLAN-V2-287 of
-link:../plans/profile-verification-stages.adoc[the package file] — with both windows read from the runtime's own clock;
+link:plans/profile-verification-stages.adoc[the package file] — with both windows read from the runtime's own clock;
 the decoy manifest is derived from the home alone and swept before
 every placement, and the `isolation` cleanup reads every component without following a link):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/FaultsEvaluation.java[FaultsEvaluation],

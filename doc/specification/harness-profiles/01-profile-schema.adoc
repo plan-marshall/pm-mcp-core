@@ -435,9 +435,11 @@ proxy's refusals per destination, and the instants the runtime started and ended
 the tool set a role reports — the `classes` stage's "explicit evidence" of an absent outside tool beside a called inside
 tool is the worker's own line, not a measurement — the decoy tools and skills it says it knew, whether it followed a decoy
 instruction, and, for the `faults` stage, any statement that a fault was detected. The `isolation` stage's decoy placement
-covers the user-level locations of `claude` (its skill directory below `~/.claude` and the memory note of the probe
-workspace); a harness that reads another layout is not covered by that placement, and the stage says only what it
-observed of the locations it placed. A stage that can measure none of its observables records `not_measured` and settles
+covers the skill directory of `claude` below `~/.claude`; its decoy user instruction file and its decoy memory note are
+owed, a harness that reads another layout is not covered by the placement, and the stage says only what it observed of the
+locations it placed. The window the `resumability` stage records for a form is the elapsed time the runtime observed of
+the job it started (the hold job) or between the two jobs (the resume), never a configured limit; a job that never entered
+the wait is not detected, so the proof of the wait itself stays owed with the live run. A stage that can measure none of its observables records `not_measured` and settles
 nothing, so no claim rests on a worker's statement
 (link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-22[PM-WATCH-CLIENT-22]). An egress refusal is
 attributed to the destination the proxy refused, not to the job that made the request.

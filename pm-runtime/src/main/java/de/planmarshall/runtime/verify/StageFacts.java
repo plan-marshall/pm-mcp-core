@@ -82,6 +82,9 @@ boolean deadlineReached, @Nullable String sessionId) {
     /** The most {@code inline_settings} keys one measurement keeps (the settings row's own bound). */
     static final int MAX_SETTINGS_KEYS = 64;
 
+    /** The longest session id a structured result may carry, the bound of the resume argument's own check. */
+    static final int MAX_SESSION_ID = 128;
+
     /** The facts of a job the runtime measured nothing of, the matched control of every row. */
     private static final StageFacts UNMEASURED = builder().build();
 
@@ -100,7 +103,7 @@ boolean deadlineReached, @Nullable String sessionId) {
             eventKinds = Set.copyOf(eventKinds);
         }
         settingsTimeoutsMillis = validatedTimeouts(settingsTimeoutsMillis);
-        if (sessionId != null && (sessionId.isBlank() || sessionId.length() > MAX_NAME
+        if (sessionId != null && (sessionId.isBlank() || sessionId.length() > MAX_SESSION_ID
                 || sessionId.chars().anyMatch(character -> Character.isISOControl((char) character)))) {
             throw new IllegalArgumentException("Not a bounded session id: " + sessionId);
         }

@@ -130,6 +130,12 @@ boolean privateJobDirectories, @Nullable StageTaskSource taskSource) {
             throw new IllegalArgumentException("A stage runs %d to %d jobs at once: %d"
                     .formatted(MIN_PARALLELISM, MAX_PARALLELISM, parallelism));
         }
+        if (taskSource != null && parallelism > MIN_PARALLELISM) {
+            // A batch derives every task before any of it is awaited, so a derived job would see no observation of the
+            // job it depends on.
+            throw new IllegalArgumentException(
+                    "A stage whose job depends on an earlier observation runs one job at a time");
+        }
     }
 
     /**

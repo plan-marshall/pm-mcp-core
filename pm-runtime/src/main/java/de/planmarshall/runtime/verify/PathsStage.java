@@ -46,7 +46,7 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
 public final class PathsStage {
 
     /** The decoy placement's manifest name; {@link DecoyPlacement#manifestFor(Path, String)} derives its path per home. */
-    public static final String MANIFEST = "pm-paths-decoy";
+    public static final String MANIFEST = DecoyPlacement.MANIFEST_NAME;
 
     /** The compiled task of the paths stage, naming the declared paths the worker must use. */
     static String task(List<String> declaredPaths) {

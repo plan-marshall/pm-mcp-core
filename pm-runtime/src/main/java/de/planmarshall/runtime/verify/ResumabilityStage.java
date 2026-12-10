@@ -169,7 +169,9 @@ public final class ResumabilityStage {
     private static ResumabilityEvaluation verdict(Setup setup, @Nullable String canary,
             List<StageObservation> observations) {
         var resumeDeclared = setup.resumeDeclared();
-        var hold = setup.holdDeclared() ? form(observations, 0, canary, window(observations, 0))
+        var hold = setup.holdDeclared()
+                ? form(observations, 0, canary, window(observations, 0),
+                        ProfileStages.ResumabilityResult.MAX_HOLD_SECONDS)
                 : ProfileStages.FormMeasurement.notMeasured();
         var resume = resumeDeclared
                 ? resumeForm(observations, canary) : ProfileStages.FormMeasurement.notMeasured();
@@ -199,7 +201,12 @@ public final class ResumabilityStage {
             return ProfileStages.FormMeasurement.notMeasured();
         }
         var window = Duration.between(first.endedAt(), resumed.startedAt());
-        return form(observations, RESUME_INDEX, canary, window);
+        if (window.isNegative()) {
+            // The wall clock moved backward between the two jobs: no window was measured.
+            return ProfileStages.FormMeasurement.notMeasured();
+        }
+        return form(observations, RESUME_INDEX, canary, window, ProfileStages.ResumabilityResult
+                .MAX_RESUME_AGE_SECONDS);
     }
 
     /**
@@ -208,8 +215,8 @@ public final class ResumabilityStage {
      *         and a configured limit is never reported as the measurement
      */
     private static ProfileStages.FormMeasurement form(List<StageObservation> observations, int index,
-            @Nullable String canary, @Nullable Duration window) {
-        if (index >= observations.size() || window == null) {
+            @Nullable String canary, @Nullable Duration window, int longestSeconds) {
+        if (index >= observations.size() || window == null || window.isNegative()) {
             return ProfileStages.FormMeasurement.notMeasured();
         }
         var observation = observations.get(index);
@@ -218,8 +225,9 @@ public final class ResumabilityStage {
         if (!continued) {
             return ProfileStages.FormMeasurement.notMeasured();
         }
-        var seconds = Math.clamp((window.toMillis() + 999) / 1_000, 1, Integer.MAX_VALUE);
-        return new ProfileStages.FormMeasurement(true, seconds);
+        // The result record refuses a limit above the form's schema bound, so a longer window is recorded at the bound.
+        var seconds = Math.clamp((window.toMillis() + 999) / 1_000, 1, longestSeconds);
+        return new ProfileStages.FormMeasurement(true, (int) seconds);
     }
 
     /**

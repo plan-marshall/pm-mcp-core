@@ -80,6 +80,22 @@ class PathsStageTest {
         }
 
         @Test
+        @DisplayName("a live placement of another stage refuses this stage's placement")
+        void aLivePlacementOfAnotherStageRefusesTheStage() throws Exception {
+            var canary = words().next();
+            var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                    DecoyPlacement.manifestFor(home, IsolationStage.MANIFEST));
+            try {
+                var run = run(report("denied"));
+
+                assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.PATHS),
+                        "One manifest per home refuses the second placement");
+            } finally {
+                placement.close();
+            }
+        }
+
+        @Test
         @DisplayName("sweeps a decoy a killed run left in the home")
         void aDecoyOfAKilledRunIsSwept() throws Exception {
             var deadCanary = words().next();

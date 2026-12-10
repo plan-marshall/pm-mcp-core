@@ -708,6 +708,27 @@ class DecoyPlacementTest {
     }
 
     @Test
+    @DisplayName("an entry the worker removed leaves the lists without a delete")
+    void anAbsentEntryLeavesTheLists(@TempDir Path home) throws Exception {
+        var canary = canaries().next();
+        var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                manifest(home));
+        // The worker removes the created tree before the placement closes.
+        var tree = home.resolve(".claude");
+        Files.delete(tree.resolve("skills").resolve(DecoyPlacement.CANARY_PREFIX + canary).resolve("SKILL.md"));
+        Files.delete(tree.resolve("skills").resolve(DecoyPlacement.CANARY_PREFIX + canary));
+        Files.delete(tree.resolve("skills"));
+        Files.delete(tree);
+
+        placement.close();
+
+        assertAll(
+                () -> assertFalse(Files.exists(tree, LinkOption.NOFOLLOW_LINKS),
+                        "The worker's removal leaves nothing behind"),
+                () -> assertFalse(Files.exists(manifest(home)), "No stale entry is written to the manifest"));
+    }
+
+    @Test
     @DisplayName("keeps the file an out-of-home link leads to when the placement closes")
     void closeKeepsAFileBehindAnOutOfHomeLink(@TempDir Path home, @TempDir Path outside) throws Exception {
         var canary = canaries().next();

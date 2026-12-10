@@ -13,10 +13,12 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,20 @@ import org.junit.jupiter.api.Test;
  */
 @DisplayName("The measured stage facts")
 class StageFactsTest {
+
+    @Test
+    @DisplayName("a session id is kept up to the resume argument's own bound")
+    void aSessionIdKeepsItsOwnBound() {
+        var longest = "s".repeat(StageFacts.MAX_SESSION_ID);
+        var facts = StageFacts.builder().sessionId(longest).build();
+
+        assertAll(
+                () -> assertEquals(Optional.of(longest), facts.measuredSessionId(),
+                        "A session id at the bound is a measure"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> StageFacts.builder().sessionId(longest + "s").build(),
+                        "A session id above the bound is refused"));
+    }
 
     @Test
     @DisplayName("the unmeasured facts answer an absence at every member")

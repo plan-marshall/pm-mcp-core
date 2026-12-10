@@ -361,7 +361,10 @@ finds it, and a placement sweeps the recovered manifest before it writes its own
 below its job root reads each component with `NOFOLLOW_LINKS`: the first component that is a link is removed as the link,
 its target is never listed or deleted, and the walk stops there. A decoy placement deletes only the entries it recorded,
 and an entry whose own directory leads outside the home through a link is kept, never followed; a link at the entry
-itself is removed as the link. Matched control: a real settings directory is cleaned as before.
+itself is removed as the link by the live `close()`, while a recovered manifest is swept under the stricter rule of
+`removableFile` — a regular file or a directory, never a link — so a recovered link entry is left to the operator. An entry
+the worker removed leaves the lists without a delete, so a path that reappears later is never deleted on a stale record.
+Matched control: a real settings directory is cleaned as before.
 
 Fixtures:: `IsolationStageTest` (a decoy a killed run left is swept by the next stage run; a symlinked `.claude` leaves the
 target's `settings.json`, a linked settings file, a linked canary directory and a linked entry of it are removed as the
@@ -374,12 +377,17 @@ link itself.
 _State after PLAN-V2-287:_ both stages derive the manifest from the home and sweep it before placing; `IsolationStage`'s
 cleanup follows no link at any component; the placement keeps an entry whose directory leads outside the home. Known
 limits, stated rather than hidden: the manifest lies below the JVM's temporary directory, which is world-writable and
-age-cleaned, so another local user can pre-create its `.lock` and make those stages `not_run` for that home (fail-closed),
-and a cleaned manifest loses the recovery of an older decoy; one zero-byte `.lock` file per home remains, because deleting
-a lock file while another process holds it would let a third acquire a second lock; and a worker that swaps a checked
-component for a link in the window between the check and the delete is not caught by the check (the deletion variants that
-follow no link at all need a `SecureDirectoryStream` walk, owed as a follow-up). Two concurrent verifications of one home
-are refused by the lock, not serialised, so the later run's `isolation` and `paths` are `not_run`.
+age-cleaned, so a cleaned manifest loses the recovery of an older decoy; a temporary directory that lies inside the home
+is refused (fail-closed) and makes both stages `not_run`; one zero-byte `.lock` file per home remains, because deleting a
+lock file while another process holds it would let a third acquire a second lock. The lock's outcomes are the code's, not
+a hope: a live placement over the same home is refused with an `IllegalStateException`, which the runner records as the
+stage `not_run`; a lock path that cannot be opened (a pre-created directory, or a file the operator cannot write) raises an
+`IOException` that the preparation does not convert, so the run aborts with an `UncheckedIOException`; and a stale lock
+left by a process that died is released by the OS, so the next placement acquires it. A worker that swaps a checked
+component for a link in the window between the check and the delete is not caught by the check (the variants that follow no
+link at all need a `SecureDirectoryStream` walk, owed as a follow-up). Two concurrent verifications of one home are refused
+by the lock, not serialised, so the later run's `isolation` and `paths` are `not_run`. All stages of one home share one
+manifest and one lock, so a live placement of `isolation` also refuses `paths` and a killed one is recovered by either.
 
 Source:: The landing analysis of PLAN-V2-276 (findings L3-3 and L3-4) and the operator's staged fix plan of 2026-12-10.
 

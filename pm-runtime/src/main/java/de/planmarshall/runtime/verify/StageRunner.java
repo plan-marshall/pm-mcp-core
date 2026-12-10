@@ -228,6 +228,9 @@ public final class StageRunner {
                         var job = started.job();
                         var name = pending.name(index + offset);
                         var outcome = job.await(request.cancellation());
+                        // The wait's return is the job's end; the workspace observation and the facts are read after it
+                        // and must not count towards a window a stage measures.
+                        var endedAt = Instant.now();
                         if (request.cancellation().cancelled()) {
                             return Optional.empty();
                         }
@@ -238,7 +241,7 @@ public final class StageRunner {
                             state.noteUnsettled(stage, name);
                             return Optional.empty();
                         }
-                        observations.add(observation(stage, outcome, started, workspace));
+                        observations.add(observation(stage, outcome, started, endedAt, workspace));
                         pending.settled(index + offset);
                     }
                     index += batch.size();
@@ -344,7 +347,7 @@ public final class StageRunner {
     }
 
     private static StageObservation observation(String stage, StageJobOutcome outcome, Started started,
-            ProbeWorkspace workspace) throws IOException {
+            Instant endedAt, ProbeWorkspace workspace) throws IOException {
         var job = started.job();
         var output = job.output();
         return StageObservation.builder()
@@ -356,7 +359,7 @@ public final class StageRunner {
                 .workspace(workspace.observe(output))
                 .facts(job.facts())
                 .startedAt(started.startedAt())
-                .endedAt(Instant.now())
+                .endedAt(endedAt)
                 .build();
     }
 

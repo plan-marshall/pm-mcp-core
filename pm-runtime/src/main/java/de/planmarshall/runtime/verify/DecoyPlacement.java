@@ -79,6 +79,12 @@ public final class DecoyPlacement implements AutoCloseable {
     /** The longest canary a placement writes (the stage model's bounded-name rule). */
     static final int MAX_CANARY = 64;
 
+    /**
+     * The manifest name every stage's placement of one home shares, so a live placement of one stage refuses another and
+     * a killed placement is recovered by the next run of any stage.
+     */
+    public static final String MANIFEST_NAME = "pm-decoy";
+
     private final List<Path> files;
 
     private final List<Path> directories;
@@ -804,6 +810,11 @@ public final class DecoyPlacement implements AutoCloseable {
      *         path that cannot be removed is collected in {@code problems}
      */
     private static boolean delete(Path path, Path realHome, List<Exception> problems) {
+        if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
+            // The entry is provably gone, so it leaves the lists without a delete: a path that reappears before another
+            // close is a foreign entry the placement never recorded as still standing.
+            return true;
+        }
         if (!directoryInside(path, realHome)) {
             // The entry's own directory resolves outside the home through a link the worker made: keep the entry, so the
             // delete never reaches the tree the link points at.
