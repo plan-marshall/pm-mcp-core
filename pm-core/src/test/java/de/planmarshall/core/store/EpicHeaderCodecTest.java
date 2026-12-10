@@ -103,7 +103,8 @@ class EpicHeaderCodecTest {
     @Test
     @DisplayName("an unknown member is refused with the member named")
     void unknownMember() {
-        var refusal = refused(document().replace("{", "{\"unknown\":1,"));
+        // The member is inserted into the outer object only, so the refusal is the header's own.
+        var refusal = refused("{\"unknown\":1," + document().substring(1));
 
         assertTrue(refusal.getMessage().contains("unknown"), "the refusal names the member unknown");
     }
