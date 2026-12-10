@@ -368,7 +368,8 @@ target's `settings.json`, a linked settings file, a linked canary directory and 
 links, a real settings directory is cleaned) and `PathsStageTest` (a decoy a killed run left is swept; a linked decoy
 directory goes as the link and a same-named file behind it survives) in
 link:../../pm-runtime/src/test/java/de/planmarshall/runtime/verify/[`runtime.verify`]; `DecoyPlacementTest` pins the derived
-manifest path, one per home and outside it, and that the placement never follows a link out of the home.
+manifest path, one per home and outside it, and that `close` keeps a file an out-of-home link leads to while removing the
+link itself.
 
 _State after PLAN-V2-287:_ both stages derive the manifest from the home and sweep it before placing; `IsolationStage`'s
 cleanup follows no link at any component; the placement keeps an entry whose directory leads outside the home. Known

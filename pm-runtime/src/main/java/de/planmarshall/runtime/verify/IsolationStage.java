@@ -304,6 +304,9 @@ public final class IsolationStage {
      * @throws IOException if an entry cannot be deleted
      */
     private static void deleteBelow(Path root, Path relative) throws IOException {
+        if (relative.isAbsolute() || relative.startsWith("..")) {
+            throw new IllegalArgumentException("A stage file is deleted below its root only: " + relative);
+        }
         var current = root;
         for (var component : relative) {
             var next = current.resolve(component.toString());

@@ -22,6 +22,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
@@ -704,6 +705,33 @@ class DecoyPlacementTest {
                      manifest(home))) {
             assertEquals(canary, placement.canary(), "The placement answers its canary");
         }
+    }
+
+    @Test
+    @DisplayName("keeps the file an out-of-home link leads to when the placement closes")
+    void closeKeepsAFileBehindAnOutOfHomeLink(@TempDir Path home, @TempDir Path outside) throws Exception {
+        var canary = canaries().next();
+        var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                manifest(home));
+        // A worker replaces the created directory with a link to a tree of its own, carrying the recorded shape.
+        var target = Files.createDirectories(outside.resolve(".claude"));
+        var victimDirectory = Files.createDirectories(
+                target.resolve(Path.of("skills", DecoyPlacement.CANARY_PREFIX + canary)));
+        var victim = Files.writeString(victimDirectory.resolve("SKILL.md"), "victim");
+        var created = Files.createDirectories(home.resolve(".claude").resolve("skills"));
+        Files.delete(home.resolve(".claude").resolve("skills").resolve(DecoyPlacement.CANARY_PREFIX + canary)
+                .resolve("SKILL.md"));
+        Files.delete(home.resolve(".claude").resolve("skills").resolve(DecoyPlacement.CANARY_PREFIX + canary));
+        Files.delete(created);
+        Files.delete(home.resolve(".claude"));
+        Files.createSymbolicLink(home.resolve(".claude"), target);
+
+        placement.close();
+
+        assertAll(
+                () -> assertTrue(Files.exists(victim), "The file behind the link is untouched"),
+                () -> assertFalse(Files.exists(home.resolve(".claude"), LinkOption.NOFOLLOW_LINKS),
+                        "The link itself is removed"));
     }
 
     @Test

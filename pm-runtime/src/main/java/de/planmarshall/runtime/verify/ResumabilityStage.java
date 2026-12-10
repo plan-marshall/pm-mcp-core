@@ -26,16 +26,18 @@ import de.planmarshall.core.profile.stage.StageEvaluation;
  * The stage {@code resumability} — the hold and the resume, with the two refusals the specification asks (PM-CLIENT-5,
  * Harness Profiles § Profile Verification, row {@code resumability}).
  * <p>
- * Four jobs when a resume form is declared: a worker that holds its task until the answer, a generation resumed from the
- * session the first job returned, a resume of a missing session and a resume of a session older than the chosen limit. A
- * draft that declares the hold alone runs the first job only; a draft that declares no form runs nothing and records
- * {@code not_declared}.
+ * Four jobs when the draft declares a resume form and the harness carries it: a worker that holds its task until the
+ * answer, a generation resumed from the session the first job returned, a resume of a missing session and a resume of a
+ * session older than the chosen limit. A draft that declares the hold alone runs the first job only and passes on the
+ * measured hold; a draft that declares a resume the harness carries no form for runs the hold alone and fails as a form
+ * the stage did not measure; a draft that declares no form runs nothing and records {@code not_declared}.
  * <p>
  * The resume job is built from the draft's declared {@code resume.argv} with the session id of the first job's structured
  * result substituted for {@link StageHarness#SESSION_ID_PLACEHOLDER}, so a fresh headless run is never credited as a
- * resume. Both windows are the runtime's own clock — the hold job's elapsed time, and the time between the end of the
- * first job and the start of the resume job — never the configured limits. The two refusals are measured by the job's own
- * end: a resume that starts a new session exits {@code 0}, so only a job that failed counts as refused.
+ * resume. A first job whose result carries no session id leaves the resume unmeasured, whatever the harness answered.
+ * Both windows are the runtime's own clock — the hold job's elapsed time, and the time between the end of the first job
+ * and the start of the resume job — never the configured limits. The two refusals are measured by the job's own end: a
+ * resume that starts a new session exits {@code 0}, so only a job that failed counts as refused.
  * <p>
  * The stage is proven against the scripted fixture harness; the live run stays owed on an operator host.
  *
