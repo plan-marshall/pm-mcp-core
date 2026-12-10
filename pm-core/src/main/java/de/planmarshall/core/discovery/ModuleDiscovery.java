@@ -10,6 +10,7 @@
 package de.planmarshall.core.discovery;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -93,12 +94,19 @@ public final class ModuleDiscovery {
         var descriptors = new TreeMap<String, byte[]>();
         var modules = new LinkedHashMap<String, Facts>();
         var diagnostics = new ArrayList<DiscoveryDiagnostic>();
-        for (var descriptor : descriptorFiles(root)) {
+        List<Path> descriptorFiles;
+        try {
+            descriptorFiles = descriptorFiles(root);
+        } catch (DescriptorParseException e) {
+            diagnostics.add(new DiscoveryDiagnostic(ROOT, e.getMessage()));
+            descriptorFiles = List.of();
+        }
+        for (var descriptor : descriptorFiles) {
             var path = repositoryPath(root, descriptor);
-            var content = read(descriptor);
-            descriptors.put(path, content);
             var name = descriptor.getFileName().toString();
             try {
+                var content = read(descriptor);
+                descriptors.put(path, content);
                 switch (name) {
                     case POM -> maven(root, descriptor, path, content, modules);
                     case SETTINGS_GRADLE, SETTINGS_GRADLE_KTS ->
@@ -115,7 +123,11 @@ public final class ModuleDiscovery {
             }
         }
         documentation(root, modules, diagnostics);
-        marshallPlugins(root, descriptors, modules);
+        try {
+            marshallPlugins(root, descriptors, modules);
+        } catch (DescriptorParseException e) {
+            diagnostics.add(new DiscoveryDiagnostic(MARKETPLACE_JSON, e.getMessage()));
+        }
         return new ModuleDiscoverySnapshot(digest(descriptors), values(modules), diagnostics);
     }
 
@@ -142,9 +154,11 @@ public final class ModuleDiscovery {
                 List.of(SETTINGS_GRADLE, SETTINGS_GRADLE_KTS, GRADLE_BUILD, GRADLE_BUILD_KTS)));
         for (var included : settings.includedProjects()) {
             var projectDirectory = directory.resolve(included);
-            merge(modules, repositoryPath(root, projectDirectory), moduleName(included), null, "gradle", List.of(),
-                    Files.isDirectory(projectDirectory.resolve("src/test")), regularFiles(projectDirectory,
-                    List.of(GRADLE_BUILD, GRADLE_BUILD_KTS)));
+            if (Files.isDirectory(projectDirectory)) {
+                merge(modules, repositoryPath(root, projectDirectory), moduleName(included), null, "gradle", List.of(),
+                        Files.isDirectory(projectDirectory.resolve("src/test")), regularFiles(projectDirectory,
+                        List.of(GRADLE_BUILD, GRADLE_BUILD_KTS)));
+            }
         }
     }
 
@@ -153,17 +167,7 @@ public final class ModuleDiscovery {
         var files = regularFiles(directory, List.of(PACKAGE_JSON, TSCONFIG));
         merge(modules, repositoryPath(root, directory), npm.name() == null
                         ? moduleName(repositoryPath(root, directory)) : npm.name(), null, "npm",
-                npm.declaredDependencies(), files.contains(TSCONFIG), files);
-        for (var member : workspaceMembers(directory, npm.workspaces())) {
-            if (Files.isRegularFile(member.resolve(PACKAGE_JSON))) {
-                var memberPath = repositoryPath(root, member.resolve(PACKAGE_JSON));
-                var memberDescriptor = PackageJsonParser.parse(read(member.resolve(PACKAGE_JSON)), memberPath);
-                merge(modules, repositoryPath(root, member), memberDescriptor.name() == null
-                                ? moduleName(repositoryPath(root, member)) : memberDescriptor.name(), null, "npm",
-                        memberDescriptor.declaredDependencies(), Files.isRegularFile(member.resolve(TSCONFIG)),
-                        regularFiles(member, List.of(PACKAGE_JSON, TSCONFIG)));
-            }
-        }
+                npm.declaredDependencies(), hasTestDirectory(directory), files);
     }
 
     private static void pyproject(Path root, Path directory, String path, byte[] content,
@@ -186,7 +190,11 @@ public final class ModuleDiscovery {
     }
 
     private static void documentation(DocumentedModule module, Map<String, Facts> modules) {
-        var files = new TreeSet<>(module.componentRefs());
+        var prefix = ROOT.equals(module.documentationRoot()) ? "" : module.documentationRoot() + "/";
+        var files = new TreeSet<String>();
+        for (var reference : module.componentRefs()) {
+            files.add(reference.startsWith(prefix) ? reference.substring(prefix.length()) : reference);
+        }
         merge(modules, module.documentationRoot(), "documentation", null, "documentation", List.of(), false, files);
     }
 
@@ -204,8 +212,7 @@ public final class ModuleDiscovery {
             bundle.skills().forEach(skill -> files.add("skills/" + skill.name()));
             bundle.agents().forEach(agent -> files.add("agents/" + agent.name()));
             bundle.commands().forEach(command -> files.add("commands/" + command.name()));
-            merge(modules, bundle.path(), bundle.bundleId(), null, "marshall-plugin", bundle.componentRefs(), false,
-                    files);
+            merge(modules, bundle.path(), bundle.bundleId(), null, "marshall-plugin", List.of(), false, files);
         }
     }
 
@@ -216,7 +223,7 @@ public final class ModuleDiscovery {
                     .filter(ModuleDiscovery::isDescriptor)
                     .sorted()
                     .toList();
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException e) {
             throw new DescriptorParseException("%s: the project tree is not readable: %s"
                     .formatted(root, e.getMessage()), e);
         }
@@ -252,28 +259,13 @@ public final class ModuleDiscovery {
         merge(modules, path, moduleName(path), null, buildSystem, List.of(), false, new TreeSet<>());
     }
 
-    private static List<Path> workspaceMembers(Path directory, List<String> workspaces) {
-        var members = new ArrayList<Path>();
-        for (var workspace : workspaces) {
-            var cleaned = workspace.endsWith("/") ? workspace.substring(0, workspace.length() - 1) : workspace;
-            if (cleaned.endsWith("/*")) {
-                members.addAll(children(directory.resolve(cleaned.substring(0, cleaned.length() - 2))));
-            } else if (!cleaned.isBlank()) {
-                members.add(directory.resolve(cleaned).normalize());
+    private static boolean hasTestDirectory(Path directory) {
+        for (var name : List.of("test", "tests", "__tests__", TEST_JAVA)) {
+            if (Files.isDirectory(directory.resolve(name))) {
+                return true;
             }
         }
-        return members;
-    }
-
-    private static List<Path> children(Path directory) {
-        if (!Files.isDirectory(directory)) {
-            return List.of();
-        }
-        try (Stream<Path> children = Files.list(directory)) {
-            return children.filter(Files::isDirectory).sorted().toList();
-        } catch (IOException _) {
-            return List.of();
-        }
+        return false;
     }
 
     private static TreeSet<String> regularFiles(Path directory, List<String> names) {

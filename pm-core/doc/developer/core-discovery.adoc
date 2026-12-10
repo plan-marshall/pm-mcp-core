@@ -96,7 +96,9 @@ module-relative paths that exist in it. A diagnostic names the descriptor path a
 2000 characters the schema admits.
 
 The snapshot is a value. Writing it through `DerivedFactStore` — mapping the module records into the persisted `facts`
-object — is the caller's (ADR core-discovery/004).
+object — is the caller's (ADR core-discovery/004). `DiscoveredModuleFacts` is the Axis A projection and does not carry
+the Maven reactor parent or the declared coordinates; the Maven parser exposes them to a caller that reads it directly,
+and mapping them into the persisted module record is the store writer's task when a caller needs them.
 
 == Invariants and Failure Modes
 

@@ -23,13 +23,14 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.store.ConfinementOutcome;
 import de.planmarshall.core.store.WorkspaceRoots;
 
 /**
  * The live crawl discovers the modules of a fixture repository of each build system, reports a malformed descriptor for
  * its module without aborting the rest, honours the live tree over a snapshot, keys the snapshot by the live descriptor
  * tree hash, starts no child process and refuses a path outside the project root through the confinement check (Domain
- * Extensions § Live Crawl, Snapshot as Cache; PM-WATCH-EXT-7). The fixture trees are the contract.
+ * Extensions § Live Crawl, Snapshot as Cache). The fixture trees are the contract.
  */
 @DisplayName("Module discovery crawl")
 class ModuleDiscoveryTest {
@@ -222,8 +223,51 @@ class ModuleDiscoveryTest {
 
             var refused = assertInstanceOf(DiscoveryOutcome.Refused.class, outcome,
                     "A path outside the root is refused");
-            assertEquals("path_traversal_rejected", refused.code(),
-                    "The refusal carries the confinement outcome code");
+            assertAll(
+                    () -> assertEquals("path_traversal_rejected", refused.code(),
+                            "The refusal carries the confinement outcome code"),
+                    () -> assertEquals(ConfinementOutcome.Reason.OUTSIDE_WORKSPACE, refused.refusal().reason(),
+                            "The refusal names the outside-workspace reason"));
+        }
+
+        @Test
+        @DisplayName("reports a malformed npm member and discovers the rest")
+        void reportsMalformedNpmMember(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "package.json", "{ \"name\": \"fixture\", \"workspaces\": [\"packages/*\"] }");
+            DiscoveryFixtures.file(root, "packages/a/package.json", "{ \"name\": ");
+            DiscoveryFixtures.file(root, "packages/b/package.json", "{ \"name\": \"pkg-b\" }");
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertEquals(1, snapshot.diagnostics().size(), "One npm descriptor is reported"),
+                    () -> assertTrue(snapshot.diagnostics().getFirst().path().endsWith("packages/a/package.json"),
+                            "The diagnostic names the malformed member"),
+                    () -> assertTrue(snapshot.module("pkg-b").isPresent(), "The healthy member is discovered"));
+        }
+
+        @Test
+        @DisplayName("reports a malformed marketplace manifest and continues")
+        void reportsMalformedMarketplace(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", mavenPom("reactor", "pom"));
+            DiscoveryFixtures.file(root, "marketplace/.claude-plugin/marketplace.json", "{");
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertEquals(1, snapshot.diagnostics().size(), "The manifest is reported as a diagnostic"),
+                    () -> assertTrue(snapshot.module("reactor").isPresent(), "The rest of the crawl continues"));
+        }
+
+        @Test
+        @DisplayName("does not invent a missing Gradle subproject")
+        void doesNotInventAMissingGradleSubproject(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "settings.gradle", "include 'missing'\n");
+
+            var snapshot = discover(root);
+
+            assertTrue(snapshot.module("missing").isEmpty(),
+                    "An include without a directory yields no module");
         }
     }
 }

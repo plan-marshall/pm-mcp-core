@@ -136,10 +136,18 @@ public final class TomlSubsetReader {
             return inlineTable(text, fileName, line);
         }
         if (INTEGER.matcher(text).matches()) {
-            return new TomlValue.TomlInteger(Long.parseLong(text.replace("_", "")));
+            try {
+                return new TomlValue.TomlInteger(Long.parseLong(text.replace("_", "")));
+            } catch (NumberFormatException _) {
+                throw unsupported(fileName, line, "an integer outside the range of a long");
+            }
         }
         if (FLOAT.matcher(text).matches()) {
-            return new TomlValue.TomlFloat(Double.parseDouble(text.replace("_", "")));
+            var value = Double.parseDouble(text.replace("_", ""));
+            if (Double.isInfinite(value) || Double.isNaN(value)) {
+                throw unsupported(fileName, line, "a float outside the range of a double");
+            }
+            return new TomlValue.TomlFloat(value);
         }
         throw unsupported(fileName, line, "'%s'".formatted(text));
     }

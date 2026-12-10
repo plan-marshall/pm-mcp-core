@@ -115,6 +115,7 @@ class TomlSubsetReaderTest {
                     Arguments.of("text = \"\"\"a\nb\"\"\"\n", "a multi-line string"),
                     Arguments.of("released = 2026-12-10\n", "2026-12-10"),
                     Arguments.of("mask = 0xff\n", "0xff"),
+                    Arguments.of("big = 9223372036854775808\n", "outside the range of a long"),
                     Arguments.of("name = \"a\"\nname = \"b\"\n", "declared twice"));
         }
 

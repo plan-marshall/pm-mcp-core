@@ -119,11 +119,15 @@ public final class PomDescriptorParser {
         String parentGroupId = null;
         String parentArtifactId = null;
         StringBuilder module = null;
+        var projectModules = false;
         while (reader.hasNext()) {
             switch (reader.next()) {
                 case XMLStreamConstants.START_ELEMENT -> {
                     stack.push(reader.getLocalName());
-                    if (MODULE.equals(reader.getLocalName()) && MODULES.equals(parent(stack))) {
+                    if (MODULES.equals(reader.getLocalName())) {
+                        projectModules = PROJECT.equals(parent(stack));
+                    } else if (MODULE.equals(reader.getLocalName()) && projectModules
+                            && MODULES.equals(parent(stack))) {
                         module = new StringBuilder();
                     }
                 }
@@ -167,6 +171,9 @@ public final class PomDescriptorParser {
                     }
                 }
                 case XMLStreamConstants.END_ELEMENT -> {
+                    if (MODULES.equals(reader.getLocalName())) {
+                        projectModules = false;
+                    }
                     if (MODULE.equals(reader.getLocalName()) && module != null) {
                         modules.add(module.toString().strip());
                         module = null;
@@ -185,7 +192,7 @@ public final class PomDescriptorParser {
                 parentGroupId, parentArtifactId, modules);
     }
 
-    private static String parent(Deque<String> stack) {
+    private static @Nullable String parent(Deque<String> stack) {
         var iterator = stack.iterator();
         if (iterator.hasNext()) {
             iterator.next();

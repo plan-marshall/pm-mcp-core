@@ -40,5 +40,5 @@ its parity test in the same commit.
 == Source
 
 PLAN-V2-14 of the epic `pm-mcp-core-m2-m4-v2`; work package
-link:../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]; specification
-link:../../../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#derived-fact-kinds-discovery-calibration[Store Schemas § Derived Fact Kinds].
+link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]; specification
+link:../../../../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#derived-fact-kinds-discovery-calibration[Store Schemas § Derived Fact Kinds].

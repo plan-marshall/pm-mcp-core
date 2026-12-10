@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Reads an untrusted JSON document into the bounded tree of maps, lists and scalars the discovery parsers extract from
@@ -49,7 +50,7 @@ final class JsonTreeReader {
      *         {@link BigDecimal}, {@link Boolean} or {@code null} for a scalar
      * @throws DescriptorParseException if the document is too large, is not JSON, or breaks a bound of the reader
      */
-    static Object read(byte[] content, String fileName) {
+    static @Nullable Object read(byte[] content, String fileName) {
         if (content.length > MAX_BYTES) {
             throw new DescriptorParseException("%s: the document has %d bytes, more than the %d of a descriptor"
                     .formatted(fileName, content.length, MAX_BYTES));
@@ -70,7 +71,7 @@ final class JsonTreeReader {
         }
     }
 
-    private static Object readValue(JsonParser parser, int depth, String fileName) throws IOException {
+    private static @Nullable Object readValue(JsonParser parser, int depth, String fileName) throws IOException {
         if (depth > MAX_DEPTH) {
             throw new DescriptorParseException("%s: nested deeper than the %d of a descriptor"
                     .formatted(fileName, MAX_DEPTH));

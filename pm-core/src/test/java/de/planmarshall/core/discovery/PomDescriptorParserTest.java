@@ -89,6 +89,25 @@ class PomDescriptorParserTest {
     }
 
     @Test
+    @DisplayName("ignores a modules block inside a profile")
+    void ignoresProfileModules() {
+        var pom = """
+                <project>
+                  <artifactId>reactor</artifactId>
+                  <profiles>
+                    <profile>
+                      <modules><module>profiled</module></modules>
+                    </profile>
+                  </profiles>
+                </project>
+                """;
+
+        var descriptor = parse(pom);
+
+        assertEquals(List.of(), descriptor.modules(), "A profile modules block is no reactor module");
+    }
+
+    @Test
     @DisplayName("refuses a POM without an artifact id")
     void refusesMissingArtifactId() {
         var pom = "<project><groupId>de.planmarshall</groupId></project>";

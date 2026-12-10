@@ -41,6 +41,9 @@ public final class DocumentationScan {
     /** The largest number of documentation files a scan reads. */
     static final int MAX_FILES = 2048;
 
+    /** The largest documentation file a scan reads, in bytes. */
+    static final long MAX_FILE_BYTES = 1024 * 1024;
+
     private static final Pattern AS_CIIDOC_LINK = Pattern.compile("(?:link|xref):([^\\[\\s]+)\\[");
     private static final Pattern MARKDOWN_LINK = Pattern.compile("\\]\\(([^)\\s]+)\\)");
     private static final Pattern SCHEME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*:.*");
@@ -139,6 +142,10 @@ public final class DocumentationScan {
 
     private static String read(Path file) {
         try {
+            if (Files.size(file) > MAX_FILE_BYTES) {
+                throw new DescriptorParseException("%s: the document is larger than the %d bytes of a scanned document"
+                        .formatted(file, MAX_FILE_BYTES));
+            }
             return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new DescriptorParseException("%s: not readable: %s".formatted(file, e.getMessage()), e);
