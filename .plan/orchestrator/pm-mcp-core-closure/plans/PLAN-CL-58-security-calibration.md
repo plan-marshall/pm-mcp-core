@@ -1,0 +1,123 @@
+# PLAN-CL-58: The security audit calibration: severity caps, the threat-model and history facts, and the removed security guards
+
+epic: pm-mcp-core-closure
+workstream: WS-09-finalize-and-merge
+lane: runbook
+package: security-audit-and-code-scanning (Task 3)
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R13, R14, R15, R19, R20. (R10: every claim is proved by a test that fails first; R13: no `format_version` changes; R14: `core.store` change; R15: `pm-workflow` code.)
+
+Plan parameters:
+
+- R06 developer documentation: `pm-workflow/doc/developer/workflow-verify.adoc` (the declaration bounds), `pm-workflow/doc/developer/workflow-finalize.adoc`, `pm-core/doc/developer/core-findings.adoc`; ADR directories `pm-workflow/doc/adr/workflow-verify/`, `workflow-finalize/` and `pm-core/doc/adr/core-findings/` (next free number at outline time, R11).
+- R12 log message holder: `WorkflowLogMessages` or `CoreLogMessages`, next free identifier of its level, and `doc/LogMessages.adoc` [append]; a record only where a deliverable needs one.
+- **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-lombok`, `junit-core` and `cui-testing` of `/home/oliver/git/plan-marshall/marketplace/bundles/{pm-dev-java,pm-dev-java-cui}/skills/`; say in the first progress note which you read.
+
+## Objective
+
+The security audit is a model's review whose findings are never waivable, so an inflated severity costs a loop-back and a finding without a path to it costs a fix of nothing. The server therefore caps each finding's severity from facts it checks, gives the review the team's threat model and the project's own security history, and files a guard that an earlier security fix added and the plan removed as a blocking finding only a restoring `FIX` resolves. At `820d9a5c` none of this exists: the finding record has no security members (`PLAN-CL-51` adds them) and no cap, fact or removal rule is built. This plan builds the calibration as pure, tested logic over the finding members of `PLAN-CL-51`. It builds no security-audit task text, no removed-guard detector and no code-scanning provider.
+
+## Provenance
+
+- `security-audit-and-code-scanning` Task 3 (the security audit calibration): evidence level and severity caps (deliverable 1), threat model (deliverable 2), security history (deliverable 3), removed security guards (deliverable 4). Tasks 1 and 2 (the record's security members, located grounding) are `PLAN-CL-51`'s; Task 4 (the `github-code-scanning` provider) is `PLAN-PV-06`'s.
+- `PM-WATCH-PHASE-121` (the caps never raise and never reach a tool's severity): deliverable 1.
+- Owed outside: the security-audit task's text and its facts' rendering, the removed-guard detector of the self-review surfacer (`domain-extensions` § Removed Guards: a surfacer of the domain extension, not this repository's engine), the shipped value of `security_severity_caps` in the unit `phase-6-finalize.pmwf`: `plan-marshall-mcp`; the git blame at the plan's base commit, which `GitOperations` does not offer: see Claim Labels, an open question the orchestrator is told.
+
+## Deliverables
+
+Four deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found. A deliverable not built is said so in the landing message and the pull request.
+
+1. **The severity caps and the evidence level at filing (tests first, R10).** (a) Verify first: read Phase Workflows § Security Audit Calibration (items 2 and 3), the finding record with the members of `PLAN-CL-51` (`submitted_severity`, `security` with `attacker_position`, `privileges_required`, `evidence_level`, `cap_rule`; say in the note whether it has landed), `DeclarationBounds` and its declaration kinds, Workflow DSL § Unit Declarations, `PM-WATCH-PHASE-121`. (b) `SecurityCalibration.calibrate(finding, caps, planBuildJobs)`: `test_reproduced` is accepted only when `evidence.ref` names a build job of the plan's run whose failing test reproduces the weakness, otherwise the server records `reasoned`; the severity becomes the lowest of the submitted severity and every cap whose condition holds, `security.cap_rule` carries the rule of the lowest cap, `submitted_severity` keeps the submitted value; the shipped table (`evidence_level: reasoned` and `privileges_required: low` and `attacker_position: adjacent` or `local` at `major`, `privileges_required: high` and `attacker_position: trusted_operator` at `minor`) is a default of the declaration, not code. The declaration `security_severity_caps` of the unit `phase-6-finalize` is added to the declaration bounds with its compiled bounds: a cap never raises a severity, a condition names only fields and values of the `security` object, a cap is a value of the severity enumeration, and a project's unit may lower, raise or remove a cap within them. A finding of a tool's source keeps its mapped severity. (c) The tests: each cap alone and the lowest of several, the submitted value kept, a cap never raising, `test_reproduced` without a build job of the plan recorded `reasoned`, a bound violated by a unit declaration refused, a tool finding untouched; each failing at `820d9a5c`, with a failing run id. The declaration's value kind is a hypothesis (below); the ADR states the shape chosen.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **The threat-model facts (tests first, R10).** (a) Verify first: read Phase Workflows § Security Audit Calibration item 4, Store Schemas § Project Configuration (the team file class of `.marshall/config/`), `ProjectConfigurationStore` or its nearest reader in `core.store` and the task facts' builder of the security audit's task. (b) `ThreatModelFacts.read(checkoutReader)`: when `.marshall/config/threat-model.adoc` is present its content is handed to the task as given (the trust boundaries with entry points, the exposure of each component `exposed`, `internal` or `privileged`, the assets with availability tier `critical`, `standard` or `low`), read from the plan's worktree at `HEAD` through a port and size-bounded; when it is absent the facts state `threat_model: absent`, and a file that is present and cannot be read is named unreadable, never rendered as absent. The server parses nothing of the document. (c) The tests: present, absent, unreadable and oversized, each failing at `820d9a5c` (no class), with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **The security history (tests first, R10).** (a) Verify first: read Phase Workflows § Security Audit Calibration item 5, the archive layout and the end-of-plan port of `PLAN-CL-15` (`archive/<plan_id>/`, say in the note where an archived plan's findings are read), the finding record's `resolution`, `file`, `line`, the plan's realized footprint and the fix commit field of a finding. (b) `SecurityHistory.read(footprintFiles, archiveReader)`: without a model, from the archived plans' `security_audit` findings resolved `fixed` on the files of the plan footprint, each entry carrying summary, file, line, plan and fix commit, newest first, at most `20` with the remainder counted; an archive that cannot be read is named in the facts and never rendered as no history. (c) The tests: more than twenty entries counted, newest first, only `fixed` on footprint files, an unreadable archive named, an empty history stated as empty; each failing at `820d9a5c`, with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+4. **The removed security guards file a blocking finding (tests first, R10) and the statements.** (a) Verify first: read Phase Workflows § Security Audit Calibration item 6, Domain Extensions § Removed Guards, Store Schemas § Findings (type, `blocking`, `resolution`), the disposition seam of `PLAN-CL-51` (a `security_guard_removed` finding takes only `FIX`; say in the note how a refused disposition shows) and `GitOperations`; say in the note that the git contract has no blame operation (HYPOTHESIS below). (b) `SecurityGuardRemoved.file(candidate, blame)`: when the removed lines of a surfacer's removed-guard candidate were added by the fix commit of an earlier security finding (blame at the plan's base commit, read through a port), the server files a blocking `self_review` finding of type `security_guard_removed` instead, naming the earlier finding and its plan, with the earlier finding's severity; it is triaged like a security finding, never waivable and never suppressed, and only `FIX`, which restores the guard, resolves it. Detection of the removed guard itself stays the surfacer's. `core-findings.adoc`, `workflow-finalize.adoc`, the ADRs of the decisions taken, `doc/Traceability.adoc` and `doc/plans/security-audit-and-code-scanning.adoc` state what is built. (c) The tests: a removal of a guard a fix commit added files the finding with the earlier severity, a removal of any other guard files none, a waiver and a `SUPPRESS` refused, `FIX` resolving it, an unreadable blame leaving the candidate unchanged and reported; each failing at `820d9a5c`, with a failing run id. The blame adapter is owed until a git contract operation exists.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:javadoc, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when:**
+- Re-read first at the head of `main` (the drafting read `d9f4aa11`, which is `820d9a5c` plus #847; #847 touches only the epic-header files of `core.store`; drop what a merge since then settled and name the commit).
+- D1 to D4: each behaviour of the Deliverables' part (c) is shown by a test that fails at `820d9a5c` with a failing run id; a row the code already holds is reported as held.
+- Watch: `PM-WATCH-PHASE-121` is deleted where a named test covers its guard, otherwise rewritten to its remainder.
+- **No claim that outruns the evidence:** a Done-when met by form is reported as met by form; the removed-guard detector, the blame adapter, the shipped caps in the unit and the task text are listed as owed.
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+
+## Standing Constraints
+
+- Out of scope: the finding record's security members and the located grounding (`PLAN-CL-51`), the `github-code-scanning` provider (`PLAN-PV-06`), the surfacer and its removed-guard detector, the archive writer (`PLAN-CL-15`), the barrier's treatment of a security finding as never waivable (`PLAN-CL-56`; this plan only marks the type).
+- Owed outside: see Provenance (`plan-marshall-mcp`).
+- Operator decisions still owed (R07): none expected; if no git contract operation for blame is planned anywhere, whether this plan or a provider plan adds it is asked, not assumed.
+- ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
+- A cap never raises a severity; a tool's severity is never calibrated. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. No `catch` of `Exception` or `RuntimeException` in production code.
+- Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
+
+## Claim Labels
+
+Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820d9a5c`.
+
+- OBSERVED: the finding record has no `submitted_severity`, `security` or `reading` member at `820d9a5c` (`Finding.java:80-119`); `PLAN-CL-51` adds them, which is why this plan relies on it.
+- OBSERVED: the declaration `security_severity_caps` is not in the declaration bounds' schema map (`DeclarationBounds.java`, the `SCHEMAS` map holds the adjudication, replan and method units' declarations).
+- OBSERVED: the cap table, the compiled bounds, the threat-model file name and the history's limit of twenty are in `phase-workflows/05-finalize-review-metrics-descriptor.adoc:415-441`.
+- OBSERVED: `GitOperations` offers no blame operation (the contract of `PLAN-PV-01` adds status, merge-base and tree listing only); no code of the calibration exists in `pm-*/src/main`.
+- HYPOTHESIS: a cap table is a list of condition-and-severity rows, which the declaration kinds of `DeclarationBounds` (integer ranges, enumerations) cannot hold as a value; verify first, and if so a table value kind is added to the bounds within their closed shape and stated in the ADR.
+- HYPOTHESIS: the archived findings of a plan are readable through the layout `PLAN-CL-15` fixes; verify first, and if that plan leaves the findings out of the archive the history reads a port and the adapter is owed.
+- HYPOTHESIS: the blame at the plan's base commit has no owner in any plan of the three epics; verify first, and tell the orchestrator before building the adapter; the port and the rule stand without it.
+
+## Expected Surface
+
+- `pm-workflow/src/main/java/de/planmarshall/workflow/verify/SecurityCalibration.java` (new)
+- `pm-workflow/src/main/java/de/planmarshall/workflow/verify/DeclarationBounds.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ThreatModelFacts.java` (new)
+- `pm-workflow/src/main/java/de/planmarshall/workflow/finalize/SecurityHistory.java` (new)
+- `pm-workflow/src/main/java/de/planmarshall/workflow/finalize/SecurityGuardRemoved.java` (new)
+- `pm-workflow/src/test/java/de/planmarshall/workflow/verify/SecurityCalibrationTest.java` (new)
+- `pm-workflow/src/test/java/de/planmarshall/workflow/verify/DeclarationBoundsTest.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ThreatModelFactsTest.java` (new)
+- `pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SecurityHistoryTest.java` (new)
+- `pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SecurityGuardRemovedTest.java` (new)
+- `pm-workflow/src/test/java/de/planmarshall/workflow/testing/generators/WorkflowGenerators.java`
+- `pm-workflow/doc/developer/workflow-verify.adoc`
+- `pm-workflow/doc/developer/workflow-finalize.adoc`
+- `pm-core/doc/developer/core-findings.adoc`
+- `pm-workflow/doc/adr/workflow-verify/NNN-the-security-caps-are-a-declaration-table.adoc` (new; number at outline, R11)
+- `pm-workflow/doc/adr/workflow-finalize/NNN-the-removed-guard-finding-reads-a-blame-port.adoc` (new; number at outline, R11)
+- `doc/implementation-watch/phase-workflows.adoc`
+- `doc/plans/security-audit-and-code-scanning.adoc`
+- `doc/plans/README.adoc` [append]
+- `doc/Traceability.adoc` [append]
+- `doc/LogMessages.adoc` [append]
+- Read only: `doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc`, `doc/specification/domain-extensions/05-recipes-and-extension-points.adoc`, `doc/specification/store-schemas/03-findings-and-review-records.adoc`.
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-CL-51, PLAN-CL-54, PLAN-CL-15
+- Waits outside this epic: PLAN-PV-01 (deliverable 4, `git.blame` at the base commit, for the removed-guard rule).
+- Sequencing: deliverable 1 first (the finding members of `PLAN-CL-51` are consumed there); 2 and 3 are independent of each other; 4 last, because it needs the disposition seam of `PLAN-CL-51` and the barrier's never-waivable rule of `PLAN-CL-56`'s predicates (a type marker here, evaluation there).
+- Overlaps: `DeclarationBounds` with `PLAN-CL-40` and `-44` (declaration bounds of other units); `core-findings.adoc` with `PLAN-CL-51`, `-54`, `-56`; `workflow-finalize.adoc` with `PLAN-CL-54` to `-57`. The gate decides at emit; the later plan merges `main` first.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-58-security-calibration.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

@@ -1,0 +1,130 @@
+# PLAN-CL-47: The Task Diff Record: the snapshot, the boundary check, the independent re-run and the unplanned changes
+
+epic: pm-mcp-core-closure
+workstream: WS-08-task-path-own-calls-change-map
+lane: runbook
+package: task-diff-record (created by PLAN-CL-45)
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R13, R14, R15, R19, R20. (R10: every claim is proved by a test that fails first; R13: format versions stay 1; R14: `core.store`, the change ledger; R15: `pm-workflow` code.)
+
+Plan parameters:
+
+- R06 developer documentation: `pm-workflow/doc/developer/workflow-task.adoc` or `workflow-envelope.adoc` (the home is decided at outline), `pm-core/doc/developer/core-store.adoc`; ADR directories `pm-workflow/doc/adr/workflow-task/` (last `005`) and `pm-core/doc/adr/core-store/` (next free number of each at outline time, R11).
+- R12 log message holder: `WorkflowLogMessages` or `CoreLogMessages`, next free identifier of its level, and `doc/LogMessages.adoc` [append].
+- **Read the skills first (R20).** `java-core`, `java-lombok`, `java-null-safety`, `javadoc`, `junit-core` and `cui-testing` of `/home/oliver/git/plan-marshall/marketplace/bundles/{pm-dev-java,pm-dev-java-cui}/skills/`; say in the first progress note which you read.
+
+## Objective
+
+A task's `submit` is accepted on the server's own observation of the worktree, never on the worker's word: the task's change is measured against the previous task's snapshot, an empty diff and a breach of the boundary are refused, the declared verification is run again by the server, and the accepted change is recorded as a Task Diff Record in the transaction that accepts the submit. At `820d9a5c` the ledger row `task_diff` is a record kind that nothing produces, and `ProtectedPaths` has no caller. This plan builds the snapshot, the checks, the re-run's port, the record with the derived `change_attribution` and the unplanned changes. It builds no own-call check (`PLAN-CL-48`) and no unit text.
+
+## Provenance
+
+- `PLAN-V2-294 D2`, the five tasks of `task-diff-record` (the package file is written by `PLAN-CL-45`): task 1 is deliverable 1, task 2 deliverable 2, task 3 deliverable 3, task 4 deliverable 4, task 5 deliverable 5.
+- The specification's open points (what a task snapshot holds, the ordering inside the accepting transaction, the verification re-run's route, a read-only task's exemption) are carried by the package file of `PLAN-CL-45`: a deliverable below builds only what the specification text fixes and reports the rest as waiting.
+- Owed outside: the unit text of `submit:TASK-NNN` and the route; the build job that runs the re-run (the runtime's build runner, reached through a port): `plan-marshall-mcp`, `pm-runtime`; the `## Unplanned Changes` section of the pull-request body and the landing record: `PLAN-CL-50` and the finalize packages.
+
+## Deliverables
+
+Five deliverables, one pull request, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found. A deliverable not built is said so in the landing message.
+
+1. **The snapshot and the paths changed since the previous task (tests first, R10).** (a) Verify first: read the specification (`phase-workflows/03-q-gate-and-execute.adoc` § Task Envelope Execution, item 2 (c); `store-schemas/04-epic-and-change-ledger.adoc` § Change Ledger Record, Per-Task Attribution), `GitOperations` (`readFile` is the one operation that reads the worktree at `:163`; no tree listing, status or merge base exists), `ChangeLedgerRecord` (`changedPaths`, `worktreeSha`) and the working-tree hash of the job runtime (`job-runtime/03-parsers-and-gates.adoc`); the specification does not say what a task snapshot holds: if the text still does not, build the snapshot as the sorted path-and-content digest set of the worktree's changed paths since the base and report the choice in the pull request as the reading, with the other readings listed. (b) A task's snapshot is taken at its start and at its end; `changed_paths` are the paths whose digest differs between the previous task's end snapshot and this task's end (disjoint across tasks, never a shared range); a snapshot that cannot be taken is recorded `unavailable`, never as an empty set. The tree read goes through a port of `pm-core` implemented by the git provider; this plan declares it and tests against a double. (c) The tests: two tasks with disjoint changes giving disjoint `changed_paths`; a task with no change giving an empty list, present; a snapshot failure recorded `unavailable` with its reason; the previous task's snapshot surviving a restart — each fails at `820d9a5c`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **The non-empty diff and the boundary check, `footprint_violation` (tests first, R10).** (a) Verify first: read the specification (item 2 (a); Unplanned Changes, Boundaries Stay Hard; Protected Paths), `ProtectedPaths` (matcher with no caller at `820d9a5c`) and `PLAN-CL-53`, which completes its families and puts the commit-boundary check on it; this plan's check is the task-level counterpart and reads the same matcher, never a second one. (b) A `submit` of a task whose change is empty is refused (a read-only task is exempt only where the specification says so: if it does not, report the point and refuse nothing for a task whose profile is read-only); a change outside the plan worktree, in the main checkout where the platform confines no job, or on a protected path the operator has not accepted raises `footprint_violation` with the breaching paths; a path beyond the declared intents is not a breach. (c) The tests: each of the three breaches raising `footprint_violation` with its paths; a path beyond the declared intents accepted; an empty diff refused with the reason of the closed list; the matched control of a task inside its footprint — each fails at `820d9a5c`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **The independent re-run of the declared verification (tests first, R10).** (a) Verify first: read the specification (item 2 (b)), the job-runtime sections on the build job path, slots and gate honesty, `TaskProtocol` and the runtime's build runner; `pm-workflow` cannot call the runtime build runner (it relies on `pm-core` alone), so the call is a request port that the assembly implements. (b) On `submit`, the server runs the task's declared verification command again through the build-job port, never trusting a worker-reported result; a re-run that fails leaves the task `in_progress`, appends no row and answers `rejected` with the failing verb's result; a verification that cannot run (no build slot, daemon absent) is an indeterminate result, never a pass. The port's request and result types are declared here, the implementation is owed. (c) The tests over a double of the port: a passing re-run accepting; a failing re-run leaving no row; an indeterminate run not accepting; the verb taken from the task's declaration and never from the submit's parameters — each fails at `820d9a5c`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+4. **The Task Diff Record in the accepting transaction and `change_attribution` (tests first, R10, R14).** (a) Verify first: read the specification (item 2 (c); `store-schemas/04-epic-and-change-ledger.adoc` Per-Task Attribution and Attribution State), `ChangeLedgerRecord` (`TASK_DIFF` at `:98`, refused without a `task_id` at `:424-428`), `ChangeLedger` and the change ledger codec. (b) The accepting transaction of a `submit` appends the `task_diff` row (its task, deliverable, `changed_paths`, `worktree_sha`) together with the status change of the task, and the derived `change_attribution` per deliverable and per task: `measured` with the per-task path counts, or `unavailable` where a snapshot could not be taken, the per-task keys absent and never zero. A row is never appended for a refused submit; an interrupted transaction leaves neither or both. (c) The tests: the row and the status change in one transaction; no row for a refused submit; `unavailable` with absent keys; the attribution derived from the rows alone (no second store) — each fails at `820d9a5c` (no producer of the row exists).
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+5. **The unplanned changes with provenance and the statements (tests first, R10).** (a) Verify first: read the specification (`#unplanned-changes`, `PM-WATCH-PHASE-14`), `references.schema.json` (`realized_files`, `declared_files`, the `unplanned` description at `:29`) and the references writer. (b) The server records every path of `realized - declared` (a modified `(read)` entry included) as an unplanned change with its provenance (the task id and deliverable from the Task Diff Records, or the loop-back round from the change ledger), accepted and never blocking, never extending `declared_files`; for an epic plan an overlap with a sibling's declared surface is noted for the landing record only. (c) The tests: a path beyond the declared intents recorded with its task; a modified read entry recorded; a loop-back round's path with its round; the declared files unchanged — each fails at `820d9a5c`. (d) The statements of the five deliverables, written with their code: the developer guides, one ADR per design decision (the snapshot's contents, the build-job port, the transaction's order), `doc/Traceability.adoc` rows of `PM-WF-11` and `PM-IMPL-7`, the watch items `PM-WATCH-STORE-11`, `PM-WATCH-PHASE-14` and `PM-WATCH-PHASE-6` deleted where a named test covers their guard, and the removal of the five tasks from `doc/plans/task-diff-record.adoc`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when:**
+- Re-read first at the head of `main` (the drafting read `d9f4aa11`, which is `820d9a5c` plus #847; #847 touches only the epic-header files of `core.store`; drop what a merge since then settled and name the commit).
+- D1 to D5: each behaviour named in the deliverable is shown by a test that fails at `820d9a5c` with a failing run id.
+- **No claim that outruns the evidence:** a Done-when met by form is reported as met by form; a snapshot or a re-run proved only against a double is reported as such, with the real tree read (`PLAN-PV-01`'s listing and status) and the real build job listed as owed.
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+
+## Standing Constraints
+
+- Out of scope: the own calls and the check of a shortcut's `site` (`PLAN-CL-48`), the envelope entity unit and the return evaluation (`PLAN-CL-46`), the pull-request section and landing record that list the unplanned changes (`PLAN-CL-50`, the finalize packages), the commit, the build, the sweep, the operator's act on a protected diff (`PLAN-CL-53`).
+- Owed outside: see Provenance.
+- Operator decisions still owed (R07): the contents of a task snapshot, if the specification text does not fix them at outline time; the outline reports the reading it builds and asks nothing that changes the file set.
+- ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
+- Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
+
+## Claim Labels
+
+Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820d9a5c`.
+
+- OBSERVED: `ChangeLedgerRecord.Kind.TASK_DIFF` exists (`ChangeLedgerRecord.java:98`) and is refused without a `task_id` (`:424-428`); no class appends a `task_diff` row and no `change_attribution` exists in `pm-*/src/main`.
+- OBSERVED: `GitOperations` offers `readFile` (`:163`) and no tree listing, status or merge base; `ProtectedPaths` (`pm-core/.../core/store/ProtectedPaths.java`) has no caller.
+- OBSERVED: the specification fixes the item list (`03-q-gate-and-execute.adoc:221-227`), the unplanned changes (`:145-156`) and the attribution (`store-schemas/04-epic-and-change-ledger.adoc:141-170`); it does not define the content of a task snapshot.
+- OBSERVED: `references.schema.json:29` describes the unplanned paths and the boundary breaches the guards refuse.
+- HYPOTHESIS: the tree read port (listing and status) is declared by `PLAN-PV-01` in `pm-core`; verify first (Deliverable 1(a)) and, if it is absent, declare the narrow port this plan needs and name the overlap in the progress note.
+- HYPOTHESIS: the accepting transaction can append the ledger row and the status change atomically through the existing scope-store lock; verify first (Deliverable 4(a)).
+
+## Expected Surface
+
+- `pm-core/src/main/java/de/planmarshall/core/store/TaskSnapshot.java` (new, name at outline)
+- `pm-core/src/main/java/de/planmarshall/core/store/ChangeAttribution.java` (new, name at outline)
+- `pm-core/src/main/java/de/planmarshall/core/store/ChangeLedgerRecord.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/ChangeLedger.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/ProtectedPaths.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/WorktreeTreeRead.java` (new, the port; name at outline)
+- `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskSubmitVerification.java` (new, name at outline)
+- `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskBoundaryCheck.java` (new, name at outline)
+- `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/VerificationRerunRequest.java` (new, the build-job port types)
+- `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/UnplannedChanges.java` (new, name at outline)
+- `pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java`
+- `pm-core/src/test/java/de/planmarshall/core/store/ChangeAttributionTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/store/ChangeLedgerTest.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/envelope/TaskSubmitVerificationTest.java` (new)
+- `pm-workflow/src/test/java/de/planmarshall/workflow/envelope/TaskBoundaryCheckTest.java` (new)
+- `pm-workflow/src/test/java/de/planmarshall/workflow/envelope/UnplannedChangesTest.java` (new)
+- `pm-core/doc/developer/core-store.adoc`
+- `pm-workflow/doc/developer/workflow-envelope.adoc`
+- `pm-workflow/doc/developer/workflow-task.adoc`
+- `pm-core/doc/adr/core-store/NNN-a-task-snapshot-is-a-digest-set-of-the-changed-paths.adoc` (new; number at outline, R11)
+- `pm-workflow/doc/adr/workflow-envelope/NNN-the-verification-rerun-is-a-build-job-port.adoc` (new; number at outline, R11)
+- `doc/implementation-watch/store-schemas.adoc`
+- `doc/implementation-watch/phase-workflows.adoc`
+- `doc/plans/task-diff-record.adoc`
+- `doc/plans/README.adoc` [append]
+- `doc/Traceability.adoc` [append]
+- `doc/LogMessages.adoc` [append]
+- Read only: `doc/specification/phase-workflows/03-q-gate-and-execute.adoc`, `doc/specification/store-schemas/04-epic-and-change-ledger.adoc`, `doc/specification/job-runtime/03-parsers-and-gates.adoc`, `pm-core/src/main/resources/de/planmarshall/core/store/references.schema.json`.
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-CL-45
+- Waits outside this epic: `PLAN-PV-01` for the real tree read (listing and status of the worktree): the port is declared here and tested against a double, the implementation is the git provider's; the build-job implementation of the re-run port (`plan-marshall-mcp`, `pm-runtime`).
+- Gate for `PLAN-CL-48` (its own-call check reads the Task Diff Record), and through it `PLAN-CL-49` and `PLAN-CL-50`. The register lists the envelope plan `PLAN-CL-46` as the sibling that offers the `submit` link; the two can run in parallel, the integration of the `submit` is the later plan's.
+- Overlaps: `ProtectedPaths` with `PLAN-CL-53` (it completes the matcher's families and is the first caller: this plan reads the matcher and adds no family); `ChangeLedgerRecord` and `ChangeLedger` with `PLAN-CL-49` (read); `TaskProtocol` with `PLAN-CL-46` and `PLAN-CL-48`; `doc/implementation-watch/phase-workflows.adoc` with several plans. The gate decides at emit.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-47-task-diff-record.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

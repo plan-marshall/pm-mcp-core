@@ -6,6 +6,8 @@ epic: pm-mcp-core-m2-m4-v2
 
 > Archive: shipped-plan narrative, landing reports, run records and the original schedule are in `history.md` (written 2026-11-29, the forty-ninth run). This file holds only what still governs the work: the vision, the standing decisions, the open defects and watches, and the live queue notes.
 
+> **RESTRUCTURED 2026-12-10 — this epic is winding down.** The operator asked: "analyze all remaining plans, create a new epic, create a new plan-structure, so we can close this repo". Every staged and parked plan (43 rows, 236 deliverables) was re-grounded and transferred, then archived here with status `transferred`. 199 deliverables (84 %) carry over into three successor epics, which the operator chose ("Main + providers + architecture"): `pm-mcp-core-closure` (PLAN-CL), `pm-mcp-core-providers` (PLAN-PV) and `pm-mcp-core-architecture` (PLAN-AR). The analysis and the old → new register are in `../pm-mcp-core-closure/restructure/`. Only the running PLAN-V2-03, 14, 23, 44 and 52 remain. Their landings are analyzed here, and their residue is staged in the successor epic that owns the area. When all five are terminal, this epic closes. The sections below are the record up to the restructure; the successors carry the open defects and watches that are still live (`restructure/regr-G.md` has the triage).
+
 ## Vision
 
 Implement the work packages of `doc/plans/` of the staging window (Milestones 2 to 4 plus the groundwork and the conformance family named below; the operator's decision of 2026-11-09 applies the design audit's window rule: plans outside it are parked, not built) in this repository, one plan per shippable unit, each landing as one pull request here with its documentation pull request in `plan-marshall-documentation`. This epic succeeds `pm-mcp-core-m2-m4` (closed after its two running plans, PLAN-46 and PLAN-105, landed): it holds only the plans that were still unfinished (staged or parked) on 2026-10-29, re-cut from the ground up into twelve workstreams and ordered for four concurrent plans (`parallelization_scope` 4), with ids `PLAN-V2-NN` that run in the emit order of the first schedule. The epic is done when every package in the index `doc/plans/README.adoc` that it serves is `done`, or is recorded here as blocked on a decision or a dependency outside this repository.
@@ -37,6 +39,8 @@ Live notes only; the queue itself is `queue-view.md` (generated). The workstream
 ## Decisions
 
 Standing decisions only; the run records of every analyze, land and emit are in `history.md` part 3.
+
+- 2026-12-10 — **Restructure into three successor epics** (operator; structure "Main + providers + architecture"; scope 4/2/2; profile default). The staged and parked rows were transitioned to `transferred` and archived with their specs (archive-plan sweep). The successors' standing rules are s1, derived from r9 here.
 
 - 2026-10-29 — Operator: **restructure from the ground up** (this epic). All unfinished plans of `pm-mcp-core-m2-m4` (69 staged, 8 parked) moved here and renumbered `PLAN-V2-01` to `PLAN-V2-80` in schedule order (PLAN-V2-81 and 82, the residues of the last two landings, were added at the end); the predecessor rows carry the status `transferred`, the superseded and retired plans stay there as history and appear nowhere here. Parallelism 4. Each spec keeps a line `origin:` naming its predecessor id.
 

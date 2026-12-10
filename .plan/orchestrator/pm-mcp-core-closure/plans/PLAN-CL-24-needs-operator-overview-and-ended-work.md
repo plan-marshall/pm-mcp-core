@@ -1,0 +1,123 @@
+# PLAN-CL-24: What needs the operator, the overview of running work, the scope events and the ended work
+
+epic: pm-mcp-core-closure
+workstream: WS-05-operator-surfaces
+lane: runbook
+package: process-and-overview (tasks 3, 4 (the summary), 5, 6 and 7)
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-24-needs-operator-overview-and-ended-work.md` and is queued as one row file, `queue/PLAN-CL-24.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R02, R06, R07, R08, R10, R11, R12, R13, R14, R15, R16, R18, R19, R20. (R10: every claim is proved by a test that fails first; R15: `pm-workflow` code; R16: `pm-runtime` code.)
+
+Plan parameters:
+
+- R06 developer documentation: `pm-workflow/doc/developer/workflow-plan.adoc` and `pm-runtime/doc/developer/runtime-web.adoc`; ADR directories `pm-workflow/doc/adr/workflow-plan/` and `pm-runtime/doc/adr/runtime-web/`; layout: workstream WS-05.
+- **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-lombok`, `javadoc`, `junit-core` and `cui-testing` of `/home/oliver/git/plan-marshall/marketplace/bundles/{pm-dev-java,pm-dev-java-cui}/skills/`; say in the first progress note which you read.
+
+## Objective
+
+Tell the operator, from the stores alone, what needs them. The `needs_operator` summary names, per plan, epic, project and machine, what waits for the operator in the closed order of 15 kinds, and a change event announces it. The overview lists the projects with running work, each with its running plans and epics. The events of a scope carry a closed envelope, resume after a reconnect within the buffer or answer `reset`, and end with a reason. The ended work is read from the archive, a page at a time. Every figure is derived on read; the routes, the transport and the `pm-api` types are the assembly's.
+
+## Provenance
+
+- PLAN-V2-26 D4 (the `needs_operator` summary; package task 3, with the summary half of task 4): deliverable 1. The plan's counters and elapsed time are PLAN-CL-23.
+- PLAN-V2-26 D5 (running work and the overview; package task 5) and D8 (the rest of the plan resource's context, the project detail): deliverable 2.
+- PLAN-V2-26 D6 (events per scope; package task 6): deliverable 3. The `tokens.changed` event is PLAN-CL-23.
+- PLAN-V2-26 D7 (ended work; package task 7): deliverable 4.
+- PLAN-V2-26 D1 (statement): dropped. D2 and D3: PLAN-CL-23. D9: PLAN-CL-22.
+
+## Deliverables
+
+Four deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found. A deliverable not built is said so in the landing message and the pull request.
+
+1. **The `needs_operator` summary (tests first, R10, R15, R16).** A `NeedsOperator` composer and a port in `pm-core` (`NeedsOperatorSource`) that each store owner implements for the kinds it owns, because the stalled kind lives in `pm-runtime` and the plan kinds in `pm-workflow`, neither of which may depend on the other. The summary of a plan, of an epic (its own and its plans'), of a project and of the machine: the closed 15 kinds in their order (`question`, `decision`, `hold`, `condition`, `finalize_pending`, `merge_authorization`, `review`, `overdue`, `credential`, `bundle_drift`, `cleanup_due` and the rest of the spec's list; the outline copies the order from the specification and a test pins it), each with its count and the address of the first. A kind whose store is not yet landed contributes its empty state and is listed as not built. It is derived on read, never stored, and an event `needs_operator.changed` carries the scope and the new summary when it changes. Developer guide section and one ADR for the port go with it. Done when: a fixture with one open item of each landed kind yields the summary in the closed order at each of the four scopes; a count the store cannot give is `unavailable`, never `0`; resolving an item changes the summary and yields exactly one change event; each fails at `820d9a5c`, where `StalledScopeDetector.Activity.needsOperator()` is the only trace.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+2. **Running work and the overview (tests first, R10, R15).** `RunningWork` lists the projects that have running work, in a stable order, each with its running plans (phase, state, activity, `needs_operator`, tokens so far) and running epics; `ProjectDetail` gives the project's plans, epics, onboarding state and `needs_operator`; a plan's `title`, `created_at` and `phase_entered_at` come from the members of PLAN-CL-22. A project with nothing running is absent; nothing reads another project's store through an unenrolled path. Done when: two enrolled projects with running work are listed in stable order with their plans and epics; a project whose plan ended disappears; the answer after a restart is the same; each fails at `820d9a5c`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+3. **The events of a scope (tests first, R10, R16).** `ScopeEventStream` in `pm-runtime/.../web`: the envelope (name, scope, sequence id, instant, data), the closed list of event names of the scope, resume from `Last-Event-ID` within the last 1000 events held per stream (the event buffer), `reset` when the id is no longer held or the runtime started since, `stream.closed` with its reason (`device_revoked`, `device_expired` and the others of the catalogue). It follows the precedent of `ActivityPage` and `ActivityStream` (ADR runtime-web/001). Done when: a client resumes after a reconnect and receives exactly the missed events; an id older than the buffer and an id of a previous runtime each yield `reset`; a closed stream yields its reason; the buffer holds 1000 events and no more; each fails at `820d9a5c`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+4. **Ended work (tests first, R10, R15).** `EndedWork`: the plans and epics that ended, newest first by cursor, read-only from the archive through the port of PLAN-CL-15, each with its outcome, its end instant and its completion address (PLAN-CL-21); a plan or epic deleted by the cleanup answers its tombstone with the date. Done when: a fixture archive pages in order with a stable cursor; a tombstone resolves to "deleted" with its date; nothing is written; the list after a restart is the same; each fails at `820d9a5c`. The documentation of the package ends the deliverable: `doc/plans/process-and-overview.adoc` is narrowed to what is built, and `doc/plans/README.adoc` records the package `done` only if every task is built, else it names the remainder.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when (all):**
+- Re-read first at the head of `main` (the staging read `820d9a5c` on 2026-12-10; drop what a merge since settled and name the commit).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-runtime -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+- **No claim that outruns the evidence:** a Done-when met by form is reported as met by form; a kind of `needs_operator` whose store has not landed is listed as not built.
+
+## Standing Constraints
+
+- **Out of scope:** the process tree, timeline and counters (PLAN-CL-23); the completion report (PLAN-CL-21); the writers of each kind's store (the plans that own the question, decision, hold, condition, merge-authorization, overdue and cleanup stores); the machine-wide `needs-operator` list (see the return: it has no plan in the register and is reported, not built here).
+- **Owed outside:** the routes (`GET /api/v1/overview`, `/projects/{id}`, `/ended`, `/needs-operator` and every `/events` stream), the transport and the event catalogue types (`pm-mcp-server` of `plan-marshall/plan-marshall-mcp`; `pm-api` of `plan-marshall/pm-mcp-clients`); the renderings in both clients.
+- **Operator decisions still owed (R07):** whether the machine-wide list of `needs_operator` belongs to this plan. The summary at machine scope is built here; the list is a route over it and an assembly act. Recommendation: leave the list to the assembly and say so in the landing message.
+- **ADR rule (R11):** the next free number in each ADR directory at outline time, renumbered against `origin/main` before finalize and after every rebase.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin is added; `pom.xml` is not edited. Shipped `.properties` and `.schema.json` files stay byte-stable.
+- Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed with a stated reason recorded as `{issue-key}: {reason}` and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
+
+## Claim Labels
+
+- OBSERVED: the only `needs_operator` code in main is `StalledScopeDetector.java:219-220` (`Activity.needsOperator()`) and the Javadoc at `runtime/start/package-info.java:129`; no summary, overview or ended-work type exists in `pm-core`, `pm-workflow` or `pm-runtime`.
+- OBSERVED: `pm-runtime/.../runtime/web/` holds `ActivityService`, `ActivityPage`, `ActivityStream`, `ActivityLinks`, the cursor-page and pull-stream precedent (ADR `runtime-web/001`).
+- OBSERVED: the Runtime Model sections `needs-operator` (15 kinds in a closed order), `overview`, `ended-work` and `event-streams` (documentation repository, `origin/main`, `01-processes-and-transport.adoc`), and the event buffer of 1000 events (`doc/specification/timeouts/02-runtime-leases-operator-web.adoc:114`), fix the contract.
+- OBSERVED: `ProjectStore.Directory.ARCHIVE` exists, with no archive writer or reader yet (PLAN-CL-15).
+- HYPOTHESIS: the closed order and the exact 15 names are those of the documentation repository's `needs-operator` section — verify-first by copying them from `origin/main` of the documentation repository at outline, and a test pins them.
+- HYPOTHESIS: the kinds whose stores are other plans' (`overdue` PLAN-CL-19, `hold` PLAN-CL-14 and PLAN-CL-17, `cleanup_due` PLAN-CL-31, `credential`, `bundle_drift`) are not landed when this plan outlines — verify-first at the head of `main`.
+- Verify-first clause: the outline reads the specification sections and the landed stores at the head of `main` before it scopes; a refutation loops back to re-scope.
+
+## Expected Surface
+
+Declared by file. Exact names of new types are settled at the outline.
+
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/service/NeedsOperator.java` (new)
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/service/NeedsOperatorSource.java` (new)
+- HYPOTHESIS: `pm-core/src/test/java/de/planmarshall/core/service/NeedsOperatorTest.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanNeedsOperator.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/RunningWork.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProjectDetail.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/EndedWork.java` (new)
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/plan/RunningWorkTest.java` (new)
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/plan/EndedWorkTest.java` (new)
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/start/StalledNeedsOperator.java` (new)
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/web/ScopeEventStream.java` (new)
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/web/ScopeEvent.java` (new)
+- HYPOTHESIS: `pm-runtime/src/test/java/de/planmarshall/runtime/web/ScopeEventStreamTest.java` (new)
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/testing/generators/WorkflowGenerators.java` [append]
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/testing/generators/RuntimeGenerators.java` [append]
+- OBSERVED: `pm-workflow/doc/developer/workflow-plan.adoc`
+- OBSERVED: `pm-runtime/doc/developer/runtime-web.adoc`
+- HYPOTHESIS: `pm-workflow/doc/adr/workflow-plan/NNN-needs-operator-is-a-port-of-the-store-owners.adoc` (new; NNN the next free number at outline)
+- OBSERVED: `doc/plans/process-and-overview.adoc`
+- OBSERVED: `doc/plans/README.adoc` [append]
+- OBSERVED: `doc/Traceability.adoc` [append]
+
+Not surface (R19): `StalledScopeDetector.java` (read through its public API), `ActivityStream.java`, `ActivityPage.java` (precedent, read only), the archive reader of PLAN-CL-15.
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-CL-23, PLAN-CL-15, PLAN-CL-17
+- Waits outside this epic: none.
+- PLAN-CL-23 supplies the context slot of the process; PLAN-CL-15 the archive read; PLAN-CL-17 the hold records that the `hold` kind counts. The kinds of PLAN-CL-14, PLAN-CL-19 and PLAN-CL-31 are added by their plans calling `NeedsOperatorSource`, so this plan does not wait for them.
+- Overlaps with PLAN-CL-23 and PLAN-CL-22 in `workflow-plan.adoc`; this plan follows both. Overlaps with PLAN-CL-27 in `runtime-web` and the `runtime-start` package only by the `StalledNeedsOperator` adapter.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-24-needs-operator-overview-and-ended-work.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

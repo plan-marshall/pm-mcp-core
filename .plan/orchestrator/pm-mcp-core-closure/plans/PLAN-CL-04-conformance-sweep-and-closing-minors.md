@@ -1,0 +1,113 @@
+# PLAN-CL-04: The generic-catch sweep and the closing minors
+
+epic: pm-mcp-core-closure
+workstream: WS-01-closure-and-index-truth
+lane: runbook
+package: none (conformance residue of the old epic; closes its minors with no carrier)
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-04-conformance-sweep-and-closing-minors.md` and is queued as one row file in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R02, R06, R07, R08, R10, R11, R12, R14, R16, R18, R19, R20, R22. (R14: the icon store is a durable store; R16: facts about `pm-runtime`; R22: every minor with no carrier is dispositioned here, and no closeout of this closeout is staged; R20: read `java-core`, `java-security`, `junit-core`, `cui-testing` and `javadoc` first.)
+
+## Objective
+
+The old epic closed with a short list of defects that no package owned: ten generic `catch (RuntimeException …)` sites that `CLAUDE.md` forbids in production code, and six minors of earlier landings. This plan disposes of every one: a site is narrowed to the typed exception or recorded as a named last-resort handler with its reason, and each minor is either fixed with a test that fails first or closed with a stated reason. The sweep is wider than the register that named it: at the head of `main` there are twenty-two such sites in production code, and the plan classifies all of them so that no later plan finds one unclassified.
+
+## Provenance
+
+- The `catch (RuntimeException …)` sweep of the old epic's closing register (regr-G): `JobSettlement:227`, `StageRunner:436,514`, `StageWorkerJobs:445,461`, `SubprocessJobRunner:1546,1615,1865,1874`, `GitConfigurationListing:273` — deliverable 1, together with the twelve further sites found at the head (Claim Labels).
+- Minors of the PLAN-V2-261 landing: `requireDecodable` blind to an ASCII start that names another encoding (`SvgSanitiser.java:152-169`); a transient `UncheckedIOException` on the icon index read quarantines it (`IconStore.java:288`); the sweep deletes a regular `.svg` or `.png` (`IconStore.java:339-342`) — deliverable 2.
+- Minors of the PLAN-V2-278 and PLAN-V2-286 landings: the `~user` include of `GitMetadataDigest` (`:778-783`) — deliverable 3.
+- The watch of the PLAN-V2-260 landing on `JobConfinementComposer.contains()` (a link entry inside the project root) — deliverable 3.
+- The open point of the PLAN-V2-145 landing: the claimed half of `ProfileWorkerEligibilityTest.theRefusalDoesNotDependOnStageOrder` was never shown to fail (`:261`) — deliverable 3.
+- Owed outside: none; the project-level hold of the change sink is the assembly's (E-register, PLAN-CL-01).
+
+## Deliverables
+
+1. **Every generic catch of production code is narrowed or recorded.** The twenty-two sites listed in the Claim Labels are read one by one and each is put in exactly one class: (a) narrowed to the exception the guarded call can throw; (b) forced by an API that declares `throws Throwable` (a `MethodHandle` downcall; the five `Throwable` sites are expected here) and kept with `@SuppressWarnings` carrying the reason; (c) a last-resort handler that a specification names (a cleanup that must not replace the primary failure, the settlement of a job) and kept with `@SuppressWarnings` and the specification section; (d) removable, because nothing needs it. A narrowed or removed site gets a test that fails at `d9f4aa11` where a failure path changes (tests first, R10). One ADR (module `pm-runtime`, directory `pm-runtime/doc/adr/runtime-job/`, or the repository's `doc/adr/` if the outline decides it binds more than one module) records the rule and lists each kept site with its class and reason, so that the next generic catch is a visible deviation. The `cui-rewrite:disable InvalidExceptionUsageRecipe` marker stays only on a kept site.
+   - Skills: pm-dev-java:java-core, pm-dev-java-cui:cui-logging, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **The icon store and the SVG sanitiser: three minors fixed or closed (tests first, R10).** (a) `SvgSanitiser.requireDecodable` also refuses a document whose ASCII start declares an encoding the DOCTYPE scan cannot read (an XML declaration naming UTF-16 or UTF-32 without a byte-order mark). (b) A transient `UncheckedIOException` while the icon index is read (`IconStore.java:283-290`) does not quarantine the index and does not let `recover()` delete every icon: the failure propagates, and only an unreadable index (`IconRefusal.INDEX_UNREADABLE`) is quarantined. (c) The sweep's deletion of a regular `.svg` or `.png` that the index does not name (`:339-342`) is stated in the developer guide and ADR of the package, and kept or narrowed by the outline's decision, with a test. Each fix has a test that fails at `d9f4aa11`; a minor the outline refutes is closed with the reason in the ADR of deliverable 2.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-security, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:javadoc
+   - Persona: implementer
+3. **Three remaining minors are fixed or closed.** (a) `GitMetadataDigest.expandHome` (`:778-783`) expands `~` and `~/…` and leaves `~user/…` as a relative path, where git expands it to that user's home: an include of that form is counted as a failure the digest cannot resolve, or is resolved, by the outline's decision recorded in an ADR; a test fails first. (b) `JobConfinementComposer.contains()` (`:478-484`) keeps an operator-named inside-root `write_paths` entry that is a link into the checkout: a test pins the documented behaviour, or the entry is closed as accepted with the reason (no evidence that a sandbox follows a link entry) in an ADR. (c) The claimed half of `ProfileWorkerEligibilityTest.theRefusalDoesNotDependOnStageOrder` is shown to fail under a scratch mutation that makes the refusal depend on the order of the record's stages; if it cannot fail, the test is strengthened until it does. Every minor of this plan ends in the pull request body as `fixed (test)` or `closed (reason)`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-security, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+
+**Done when:**
+- Re-read first at the head of `main` (the staging read `d9f4aa11`); drop what a merge since settled and name the commit.
+- D1: a content search of `src/main` of `pm-core`, `pm-workflow`, `pm-runtime` and `pm-providers` for a catch of `Exception`, `RuntimeException`, `Error` or `Throwable` finds only sites that carry `@SuppressWarnings` with a reason and are listed in the ADR; each narrowed site's new failure-path test fails at `d9f4aa11` and passes after.
+- D2: the three minors each have a test that fails at `d9f4aa11` and passes after, or a reason in the ADR; the quarantine test shows an index kept in place after a transient read failure and all icons still served.
+- D3: (a) the `~user` include has its decided outcome shown by a test that fails first; (b) the link entry has its test or its recorded closure; (c) the scratch mutation fails the order test (the failing run id is in the pull request body).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-runtime -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- **Sonar:** the open-finding read at the head (issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+
+## Standing Constraints
+
+- **Out of scope:** any behaviour other than the three failure paths above; the profile verification stages; the project-level hold of the change sink; new log records (R12: a failure path that must be logged takes the next free `PM_RUNTIME` identifier of its level and the entry of `doc/LogMessages.adoc`).
+- **Owed outside:** none.
+- **Operator decisions owed (R07):** whether a kept generic catch needs a standing scan test beside the existing guards (the OpenRewrite recipe `InvalidExceptionUsageRecipe` and Sonar rule `java:S1181`) — recommended no, because every site already carries the recipe's disable marker and a scan would be a new file; and the outcome of `~user` (counted as an unresolvable include, recommended, or resolved). The outline asks before it writes the ADR.
+- **ADR rule:** the next free number of the target directory is read at outline time and renumbered against `origin/main` before finalize (R11); the ADRs are `pm-runtime/doc/adr/runtime-job/` for the sweep and the three minors and `pm-runtime/doc/adr/runtime-launch/` for the icon store.
+- No assertion is weakened; no dependency or plugin is added; no new hand-written double.
+
+## Claim Labels
+
+- OBSERVED: generic catches in production code at `d9f4aa11`: `RoleGrader.java:191` (`pm-workflow`); `BootTimeTicker.java:154`, `credentials/Posix.java:38`, `credentials/MacSecurity.java:316`, `worker/SystemProcessExecutables.java:165`, `job/KillBinding.java:72` (all `Throwable`); `JobSettlement.java:227`, `GitConfigurationListing.java:273`, `SubprocessJobRunner.java:1546,1615,1865,1874,1900,2072,2080,2294`, `StageRunner.java:436,514`, `StageWorkerJobs.java:445,461`, `WorkerGradingHarness.java:299,378` (`RuntimeException`); the register of the old epic named ten of the twenty-two.
+- OBSERVED: five sampled sites (`JobSettlement:226`, `RoleGrader:190`, `StageRunner:435,513`, `WorkerGradingHarness:298,377`) carry `cui-rewrite:disable InvalidExceptionUsageRecipe`; `RoleGrader.java:186` carries `@SuppressWarnings("java:S1181")` with its reason.
+- OBSERVED: `IconStore.java:283-290` quarantines on a caught `UncheckedIOException`; `:339-342` deletes a regular file the index does not name; `SvgSanitiser.java:161-169` refuses a UTF-32 mark or an unmarked NUL lead only; `GitMetadataDigest.java:778-783` expands `~` and `~/` only; `JobConfinementComposer.java:478-484` compares normalised and link-resolved paths; `ProfileWorkerEligibilityTest.java:261-285` is the order test.
+- HYPOTHESIS: the five `Throwable` sites are forced by `MethodHandle` downcalls that declare `throws Throwable` — confirm at each site (verify-at-outline); a site that is not forced is class (a) or (d).
+- HYPOTHESIS: `recover()` of the icon store deletes every icon after a quarantine (`IconStore.java`, the method that follows `:283`) — confirm by reading `recover()` before writing the test (verify-at-outline); the behaviour claim of the landing is the lead, not a fact.
+- HYPOTHESIS: git resolves `~user/…` in an include path to that user's home, so the digest follows a different file than git does — confirm in `GitMetadataDigest`'s own test and the git documentation reading before the ADR is written (verify-at-outline).
+- Verify-first clause: the outline re-reads every site at the head of `main`; a site settled or moved by a merge since is dropped or re-addressed with the commit named.
+
+## Expected Surface
+
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/model/RoleGrader.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/start/BootTimeTicker.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/credentials/Posix.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/credentials/MacSecurity.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/worker/SystemProcessExecutables.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerGradingHarness.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageRunner.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageWorkerJobs.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/job/KillBinding.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobSettlement.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/job/SubprocessJobRunner.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/job/GitConfigurationListing.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/job/GitMetadataDigest.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/icon/IconStore.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/icon/SvgSanitiser.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/icon/IconStoreTest.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/worker/ProfileWorkerEligibilityTest.java`
+- HYPOTHESIS: `pm-runtime/src/test/java/de/planmarshall/runtime/icon/SvgSanitiserTest.java` (new; the existing SVG test is `SvgSanitiserAllowListParityTest.java`, a sibling test file is chosen at the outline)
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/job/GitMetadataDigestTest.java`
+- HYPOTHESIS: the test classes of the narrowed sites, one per site, chosen at the outline from the existing test of each class in the test packages `runtime.job`, `runtime.verify` and `runtime.worker` of `pm-runtime` (verify-at-outline; the file names are not asserted here)
+- HYPOTHESIS: `pm-runtime/doc/adr/runtime-job/` and `pm-runtime/doc/adr/runtime-launch/` (new ADR files, next free numbers read at outline time)
+- OBSERVED: `doc/LogMessages.adoc` [append]
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java` [append]
+
+## Dependencies and Sequencing
+
+- Depends on: none
+- Waits outside this epic: none.
+- Overlap: `SubprocessJobRunner`, `StageRunner`, `StageWorkerJobs`, `WorkerGradingHarness`, `JobSettlement` and `JobConfinementComposer` are edited by the plans of worker-and-job-runtime (PLAN-CL-70 to PLAN-CL-73) and by PLAN-CL-73 (build egress in the job record); run this plan before them where the gate allows, or rebase. `ProfileWorkerEligibilityTest` is also touched by PLAN-CL-70. The class files are disjoint from every other plan of WS-01 and WS-02.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-04-conformance-sweep-and-closing-minors.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

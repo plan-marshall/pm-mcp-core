@@ -1,0 +1,132 @@
+# PLAN-AR-09: The build-neutral freshness derivation, the failure evidence per class and the changed lines without coverage
+
+epic: pm-mcp-core-architecture
+workstream: WS-03-gate-honesty-and-build-chain
+lane: runbook
+package: build-parsers-and-gate-honesty (tasks 2, 4 and 5)
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-AR-09-build-parsers-freshness-evidence-uncovered.md` and is queued as one row file in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-architecture/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R01, R02, R05, R06, R07, R08, R10, R11, R12, R13, R14, R19, R20. R12 applies because the failure evidence may log; R14 applies if a deliverable changes `pm-runtime`.
+
+Plan parameters:
+
+- R06 developer documentation: `pm-core/doc/developer/core-build.adoc` (exists, extended) and `pm-core/doc/developer/core-store.adoc` (exists, for the envelope record); ADR directories `pm-core/doc/adr/core-build/` and `pm-core/doc/adr/core-store/` (next free numbers at outline time, R11).
+- R12 log message holder: `CoreLogMessages` (`PM_CORE`), only if a message becomes necessary.
+- **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-lombok`, `javadoc`, `junit-core` and `cui-testing`; say in the first progress note which you read.
+
+## Objective
+
+Build three further pure parts of the gate honesty of a build, on the model PLAN-AR-04 and PLAN-AR-10 establish. First, the build-neutral derivation of the Worktree Freshness Gate: from the latest succeeded build row and the changed paths classified by the build map, a gate is `fresh` on build-neutral changes alone and `stale` with named paths otherwise, plus the derivation of the build row's members. Second, the failure envelope of the evidence directory: its record, codec and the gathering of the `build` class and the generic tail parser. Third, the line records of the coverage parsers and their join with the plan's changed lines into `uncovered_changes` with its causes.
+
+## Provenance
+
+- Package task 2 of `build-parsers-and-gate-honesty` (the build-neutral derivation): deliverable 1. It builds the pure derivations; the row writer and the `baseline_red` acceptance are PLAN-AR-11. The members of `ChangeLedgerRecord` the task names already exist (`head`, `dirty_paths`, `test_files`, `failed_tests`; `ChangeLedgerRecord.java:62`); their consistency with schema and codec is PLAN-AR-11 (old PLAN-V2-290 folded there).
+- Package task 4 (the failure evidence per class): deliverable 2, in-repo scope only (see Standing Constraints).
+- Package task 5 (the changed lines without coverage): deliverable 3.
+- PM-WATCH-JOB-26 (evidence gathering) and PM-WATCH-JOB-49 (the changed lines): covered here where their guards are tested.
+- The removal of the reconcile stamp is left to the change-ledger reconcile, which no package of the index builds (the package states it); it is not carried.
+
+## Deliverables
+
+Three deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found.
+
+1. **The build-neutral freshness derivation (tests first, R10).** A pure rule over the latest succeeded build row of a notation: the changed paths are `git diff --name-only <head>..HEAD`, the paths the status reports as changed now and, when the build ran on a dirty tree, every path dirty then; the build map (`BuildMap` and `RoutePrecedence`, PLAN-AR-02) classifies each; when every path is routed build-neutral the notation is `fresh` with the basis `build_neutral_since_build`, otherwise `stale` with the reason `tree_modified_since_build` naming the paths; the other stale reasons (`last_build_failed`, `no_successful_build`, `missing_module_build`, `unrecognized_build_notation`, `ledger_unreadable`) keep their own causes and are never reported as `tree_modified_since_build`. The derivation of the build row's members from its inputs is pure here too: the `HEAD`, the paths dirty at build time, the test files the plan changed against `base_ref` with the digest of the plan's own diff of each, and the identities of the failed tests of the parsed result. The inputs (the three path lists, the diffs) arrive through seams; no `git` call is made.
+   - Done when: a change of build-neutral paths alone keeps the notation `fresh` with `build_neutral_since_build`; any other change, including a dirty build's own dirty paths, makes it `stale` naming them; each stale reason has its fixture; a `last_build_failed` row is never reported as `tree_modified_since_build`; the derived members are the fixture's. Each fails at `820d9a5c` (no freshness rule) with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **The failure envelope, its record and codec, and the `build` gathering (tests first, R10).** `FailureEnvelope` with a codec over the existing schema `failure-envelope.schema.json` (members `failure_id`, `gather_job_id`, `gather_state_id`, `class`, `kind`, `source`, `file`, `line`, `message`, `fingerprint`, `excerpt_uri`, `baseline`, `gate`, `waivable`, `recorded_at`), proven by a schema parity test; the plan's evidence directory writes `plans/<plan_id>/evidence/failures.jsonl` append-only and the excerpts as untrusted, redacted files. The `build` class gathering reads the failed build's ledger row and parsed diagnostics and yields `compile`, `test`, `quality_gate`, `arch_gate` envelopes, and one `unparsed` envelope with the log tail as excerpt for a `failed_unparsed` build; the generic tail parser yields `unknown`. The `fingerprint` is the value PLAN-AR-04 defines, never a second normalisation. A non-waivable failure is marked `waivable: false`.
+   - Done when: an envelope round-trips through its codec and validates against the schema block (a parity test), a `failed_unparsed` build yields one `unparsed` envelope with its excerpt, each kind of the `build` class is produced from its fixture, the tail parser yields `unknown`, an excerpt passes the ingestion validator before it is stored, and the `fingerprint` equals the verdict engine's for the same failure. Each fails at `820d9a5c` with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **The line records of the coverage parsers, `uncovered_changes` and the documentation of the three parts (tests first, R10).** The coverage parsers keep line records (JaCoCo `sourcefile` lines with no covered instruction, Cobertura and LCOV lines with zero hits) beside the percentages; a pure join maps the report's file names to repository paths through the module's source roots and intersects them with the changed-line set recorded at job start, yielding `uncovered_changes` per file, or `not_derived` with the cause `file_not_reported`, `no_line_data` (the Istanbul summary; the same run's LCOV report is read when it exists) or `stale_report` (a report older than the job); an empty list is recorded only when the report names every changed file and marks every executable changed line as run. `GateFacts` (PLAN-AR-04) and the `gate_facts` block of `job-record.schema.json` gain the member `uncovered_changes` in one commit with `JobRecordSchemaParityTest` (the block is closed, `additionalProperties: false`, and has eight required members at `820d9a5c`). Documentation inside this deliverable (R06, R05): the three sections of `core-build.adoc`, `core-store.adoc` for the envelope, ADRs (the freshness inputs, the evidence directory, the line-record model and the `gate_facts` extension), the condense of `job-runtime/03-parsers-and-gates.adoc` §§ Evidence Gathering and Changed Lines without Coverage and of the Worktree Freshness Gate text, the amendment or deletion of PM-WATCH-JOB-26 and -49 where covered, and the Traceability rows.
+   - Done when: a changed file the report does not name, an Istanbul summary alone and a report older than the job are each `not_derived` with their cause; a covered change gives an empty list and one with two bare ranges gives its two ranges; a file or line the plan did not change never appears; the schema accepts the member and `JobRecordSchemaParityTest` fails when the member is changed in the schema alone. Each fails at `820d9a5c` with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+## Standing Constraints
+
+- Out of scope: the examined population and the side state (PLAN-AR-10); the gate facts and the verdict engine (PLAN-AR-04); the settlement step, the row writer, the `baseline_red` acceptance and the consistency of the build-only members (PLAN-AR-11); the rendering of `uncovered_changes` to the model (only when the line verdict failed for a module of the footprint; routing is the closure epic); the removal of the reconcile stamp.
+- In-repo scope of the evidence task: the `review`, `qgate`, `analysis`, `ci` and `merge_conflict` gatherings overlap the remediation units of the closure epic (PLAN-CL-41) and the provider contracts of the providers epic; this plan builds the envelope, the directory and the `build` class and the generic tail parser only. The split is settled at the outline against what PLAN-CL-41 states, and a gathering this plan does not build is said so in the landing message.
+- Owed outside: PLAN-PV-01 (providers epic) supplies the status, merge-base and diff listing the freshness derivation and the changed-line capture consume; the capture of the changed-line set at job start needs a diff operation that PV-01 does not list, so the capture is a seam declared here and its implementation is owed to the providers epic or the assembly (to be settled at outline). The assembly registers the settlement step that calls these derivations.
+- Operator decisions owed (R07): none expected. If the two readings of the changed-line capture (a seam here, or a provider operation) change the file set, ask at refine.
+- ADR rule (R11): next free numbers of `core-build` and `core-store` at outline time, renumbered against `origin/main` before finalize; never assume a number. Format versions stay 1 (R13), except where the closed `gate_facts` block gains its member (a member of the same format version, stated in the ADR).
+- No dependency or plugin is added; `pom.xml` is not edited; no new hand-written test double; fixtures are plain files derived at a recorded commit of the sibling checkout where an original exists, no test runs Python.
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` and per-module `pm-core` runs, `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` green.
+- Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is `0`, or each remaining finding's key is selected for dismissal by the operator and transmitted with `sonar_rest transition`; `unknown` for a failed read, never `0`.
+
+## Claim Labels
+
+- OBSERVED: no freshness rule exists: `ChangeLedger` only keeps ordered rows and no class of `pm-*/src/main` holds `tree_modified_since_build` or `build_neutral_since_build`; the ledger record carries `head`, `dirty_paths`, `test_files`, `failed_tests` (`pm-core/src/main/java/de/planmarshall/core/store/ChangeLedgerRecord.java:48-62`) and the kind `BASELINE_RED` (`:100`).
+- OBSERVED: the decision that the freshness gate derives from the build row and that the reconcile stamp goes is ADR `pm-core/doc/adr/core-store/093-the-freshness-gate-derives-from-the-build-row-and-the-stamp-goes.adoc` (the last `core-store` ADR at `820d9a5c` is 096); deliverable 1 builds on it and cites it instead of re-deciding.
+- OBSERVED: the freshness text is `doc/specification/phase-workflows/03-q-gate-and-execute.adoc:257-259`: statuses `fresh`, `exempt`, `stale`, `undecidable` and the stale reasons.
+- OBSERVED: `failure-envelope.schema.json` exists in `pm-core/src/main/resources/de/planmarshall/core/store/` with eleven required members and no Java codec or evidence-directory class exists in `pm-*/src/main`; `UnparsedEvidence` exists in `core.build`.
+- OBSERVED: the coverage parsers (`JacocoReportParser`, `CoberturaReportParser`, `LcovReportParser` and `IstanbulSummaryParser` in `core.build`) return `CoverageItem`/`CoverageReport` with percentages only and no line records.
+- OBSERVED: the `gate_facts` object of `job-record.schema.json:124-` is closed with eight required members and has no `uncovered_changes`; `JobRecord.gateFacts` is raw text (`JobRecordCodec` writes it unchanged), so the member is a schema change plus a `GateFacts` member.
+- OBSERVED: `GitOperations` offers no status, no merge-base and no diff operation (`GitOperations.java:35-163`); the specified working-tree hash is `worktree_sha` (`pm-provider-git`'s `WorktreeShaDigest`).
+- HYPOTHESIS: `GateFacts` and the `fingerprint` are defined by PLAN-AR-04, which this plan reuses and extends — the register lists only PLAN-AR-02 as dependency (the orchestrator is told); if PLAN-AR-04 has not merged when this plan starts, deliverables 2 and 3 wait for it.
+- HYPOTHESIS: the generic tail parser and the failure excerpts reuse `UnparsedEvidence` — verify-first at its fields; a mismatch is recorded in the ADR.
+- HYPOTHESIS: the build map classifies a path as build-neutral through the route role (`BuildMapRole`), as PLAN-AR-02's `RoutePrecedence` states it — verify-first once PLAN-AR-02 has merged.
+
+## Expected Surface
+
+- `pm-core/src/main/java/de/planmarshall/core/build/FreshnessGate.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/build/FreshnessVerdict.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/build/BuildRowMembers.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/build/ChangedLineSet.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/build/UncoveredChanges.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/build/CoverageLineRecords.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/build/JacocoReportParser.java`
+- `pm-core/src/main/java/de/planmarshall/core/build/CoberturaReportParser.java`
+- `pm-core/src/main/java/de/planmarshall/core/build/LcovReportParser.java`
+- `pm-core/src/main/java/de/planmarshall/core/build/CoverageReport.java`
+- `pm-core/src/main/java/de/planmarshall/core/build/GateFacts.java`
+- `pm-core/src/main/java/de/planmarshall/core/build/FailureGathering.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/build/TailParser.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/store/FailureEnvelope.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/store/FailureEnvelopeCodec.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/store/EvidenceDirectory.java` (new)
+- `pm-core/src/main/resources/de/planmarshall/core/store/job-record.schema.json`
+- `pm-core/src/test/java/de/planmarshall/core/build/FreshnessGateTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/build/UncoveredChangesTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/build/FailureGatheringTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/store/FailureEnvelopeSchemaParityTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/store/EvidenceDirectoryTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/store/JobRecordSchemaParityTest.java`
+- `pm-core/doc/developer/core-build.adoc` [append]
+- `pm-core/doc/developer/core-store.adoc` [append]
+- `pm-core/doc/adr/core-build/NNN-the-freshness-gate-is-a-pure-rule-over-the-build-row.adoc` (new; number at outline, R11)
+- `pm-core/doc/adr/core-build/NNN-the-coverage-parsers-keep-line-records.adoc` (new; number at outline, R11)
+- `pm-core/doc/adr/core-store/NNN-the-evidence-directory-and-the-failure-envelope.adoc` (new; number at outline, R11)
+- `doc/specification/job-runtime/03-parsers-and-gates.adoc`
+- `doc/specification/phase-workflows/03-q-gate-and-execute.adoc`
+- `doc/implementation-watch/job-runtime.adoc`
+- `doc/plans/build-parsers-and-gate-honesty.adoc`
+- `doc/Traceability.adoc` [append]
+
+Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/store/ChangeLedgerRecord.java`, `ChangeLedgerCodec.java` and `change-ledger.schema.json` (PLAN-AR-11), `pm-core/src/main/java/de/planmarshall/core/build/ParsedBuild.java` (PLAN-AR-04 and PLAN-AR-10), `pm-runtime/` (the ingestion validator is called, not changed), `pm-providers/`, `doc/plans/README.adoc`, `pom.xml`.
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-AR-02, PLAN-AR-04
+- Waits outside this epic: PLAN-PV-01 (providers epic) for the real git answers behind the seams; the landing does not wait on it, the seams are tested with values.
+- Sibling plans (the register lists only PLAN-AR-02 here; the following overlap is reported to the orchestrator): PLAN-AR-04 defines `GateFacts` and the fingerprint that deliverables 2 and 3 reuse, so this plan should also depend on it; PLAN-AR-10 and PLAN-AR-11 edit `core.build` and `core-build.adoc` as well; PLAN-AR-11 reads this plan's `FreshnessGate` and adds the `baseline_red` acceptance for the same `worktree_sha`. The plans touching `core.build`, `GateFacts.java` and `job-record.schema.json` run one after another, never in parallel.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-09-build-parsers-freshness-evidence-uncovered.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

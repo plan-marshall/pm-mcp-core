@@ -1,0 +1,131 @@
+# PLAN-CL-32: The decision log writer and the one set of decider kinds
+
+epic: pm-mcp-core-closure
+workstream: WS-06-decisions-roles-qualification
+lane: runbook
+package: decision-log-renames (Tasks 2 and 3); decision-quorum-and-calibration (the record store its Task 5 writes into)
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R13, R14, R19, R20. (R10: a record, its codec and the parity test change together and each claim is proved by a test that fails first; R13: the schema file is already shipped and stays byte-stable; R14: an append is made in the deciding transaction and survives a crash.)
+
+Plan parameters:
+
+- R06 developer documentation: `pm-core/doc/developer/core-store.adoc`; ADR directory `pm-core/doc/adr/core-store/` (next free number at outline time, R11).
+- **Read the skills first (R20).** `java-core`, `java-lombok`, `java-null-safety`, `javadoc`, `junit-core` and `cui-testing` of `/home/oliver/git/plan-marshall/marketplace/bundles/{pm-dev-java,pm-dev-java-cui}/skills/`; say in the first progress note which you read.
+
+## Objective
+
+Every decision a scope takes at a decision point is one line of the scope's `decision-log.jsonl`, in one format, whoever takes it. The schema of the record has shipped (`decision-record.schema.json`) and the entry's store has a file name for it, but no class writes or reads the log, and three plans wait for one: the decision unit's setup and entry scopes, the quorum's record, and a task's own calls. This plan builds the record and its codec, the log that appends it in the deciding transaction for the plan, the entry, the setup (workspace) and the epic scope, the facts snapshot of a judgment decision, and the one closed set of decider kinds that the log, an intent record's choices and an intent amendment share. It builds no decision point and no decider.
+
+## Provenance
+
+- New work: the owner register of the old epic lists the `decision-log.jsonl` record writer as unowned; it blocks `PLAN-V2-77 D4` and `PLAN-V2-295 D5` (regr-B).
+- Package `decision-log-renames`: Task 2 (the decision log is written with the new names from the start) is deliverable 3; Task 1's code half (the decider kinds of an amendment's `source`) is deliverable 1; its refusal test of an old stored amendment source (`user`, `model`, `refutation`) and the flip of its row are `PLAN-CL-01`'s; Task 3 (`integrity_pause` and `integrity_held` named by the package that builds the hold) is `PLAN-CL-17`'s; Task 4 (module documents name the decider kinds) is deliverable 4.
+- Carried watch: `PM-WATCH-DISP-46` (the decision log: one format, written in the deciding transaction).
+- Owed outside: the decision points themselves, each written by the state that takes the decision (`PLAN-CL-34`, `PLAN-CL-37`, `PLAN-CL-48`, the engine's rules), and the decision export to the corpus (the corpus owner).
+
+## Deliverables
+
+Four deliverables, one pull request, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found. A deliverable not built is said so in the landing message.
+
+1. **The one closed set of decider kinds (tests first, R10).** (a) Verify first: read `IntentRecord.Decider` (four values: `operator`, `quorum`, `role`, `fact`), `IntentCodec`, `ClarifiedRequestRenderer`, `BuilderCheck`, the Decider Kind section of `store-schemas/18-decision-records.adoc`, and the `amendments[].source` enum of `status.schema.json`. (b) One type holds the five kinds `operator`, `quorum`, `role`, `server_rule` and `fact`; each record admits its own subset (the decision log: every kind but `fact`; an intent choice and an amendment: `operator`, `role`, `quorum`, `fact`), and a value outside the subset is refused naming it. The intent record's decider is that type (the outline chooses between replacing `IntentRecord.Decider` and mapping to it, and records the choice in an ADR; the recommendation is one type). The old stored names `user`, `model` and `refutation` are read by no reader (ADR `core-store/081`). (c) Tests that fail at the head: `server_rule` is a kind, `fact` is refused by the log's subset and `server_rule` by the intent's, and the old names are refused with the value named.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **The decision record and its codec (tests first, R10).** The record in its two forms, `decided` and `corrected`, with the members and the conditional requirements of the schema (`decision_point` of the closed form, `subject`, `decision_kind` of the nine kinds, `decider` with the members its kind admits and the operator answer's `channel`, `device_id`, `answer` and `after_chat`, `evidence`, `options`, `confidence`, `measurements` with threshold and source, `choice`, `reason`, `rationale`, `head_sha`, `follows`; and a correction's `cause`, `ref`), a record of four or more components carrying `@Builder`; a strict codec that refuses an unknown member, a member of the other form and a missing required member naming it; a schema parity test that reads `decision-record.schema.json` (the file stays byte-stable) and fails when the record or the codec departs from it. Tests that fail at the head (no record, codec or parity test exists): a round-trip per form and per decider kind, each refusal, the `@Builder` contract test, and the parity test.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **The decision log, appended in the deciding transaction (tests first, R10, R14).** A log of one scope, modelled on `QuestionLog`: an append adds its lines as targets of the caller's `ScopeTransaction`, so a decision that took effect has its record and a rolled-back transaction leaves none. The scope-wide identifier `D-0001` is the next value of the scope's counter, never reused; a `corrected` line names a decision the log holds and carries no identifier of its own; `follows` names a decision the log holds; a log that holds a line refused when read refuses every append (fail closed, as `QuestionLog` does), and a read reports a torn tail and refused lines with their line numbers while the lines around them stay readable. The scopes are the plan (`plans/<plan_id>/`), the epic (`epics/<epic_id>/`), the workspace (the project's setup) and a pending entry (`pending/<entry_id>/decision-log.jsonl`, named `PendingEntryStore.DECISION_LOG`); the entry's log is copied into the plan's scope at creation as `PendingEntryCreation` already does, and the outline says whether the copied ids keep counting in the new scope. Tests that fail at the head: an append per scope, the counter across appends and across a rolled-back transaction, each refusal, the fail-closed read, the crash between the target and the commit, and the entry copy keeping its lines.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+4. **The facts snapshot of a judgment decision, and the statements (tests first, R10).** The facts of a judgment decision are written once per distinct content to `decision-facts/<facts_digest>.toon` of the scope's store, where the digest is the SHA-256 of the canonical TOON text the file holds; the file is immutable, an existing file is never written again, a snapshot of a task that closed without a decision is kept, and the record's `evidence.facts_digest` names it. The developer guide entry of the log and its record, one ADR per design decision (the one decider type, the counter, the entry copy), the `doc/Traceability.adoc` lines of `PM-WF-19`, the disposition of `PM-WATCH-DISP-46` (deleted where a named test covers its guard, otherwise amended to name what is owed) and the removal of the covered tasks from `doc/plans/decision-log-renames.adoc` are written with their code. Tests that fail at the head: the snapshot is written once and a second write of the same content writes nothing, a different content writes another file, and the digest of the record names the file.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when:**
+- Re-read first at the head of `main` (the drafting read `d9f4aa11`; drop what a merge since then settled and name the commit).
+- D1: the five kinds with their subsets and the refusals, shown by tests that fail at `d9f4aa11` (`server_rule` is not a kind there).
+- D2: the record, the codec and the parity test, shown by tests that fail at `d9f4aa11` (none exists); the schema file is byte-identical to its text at `d9f4aa11` (preserved).
+- D3: the append, the counter and the fail-closed read, shown by tests that fail at `d9f4aa11`.
+- D4: the snapshot written once, shown by a test that fails at `d9f4aa11`.
+- **No claim that outruns the evidence:** a Done-when met by form and not by a failing run is reported as met by form; the decision points and their deciders are listed as owed to the plans that build them.
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+
+## Standing Constraints
+
+- Out of scope: every decision point and decider (a rule, a role, the quorum, the operator's answer), the corpus export, the question record's answer transaction (`PLAN-V2-23`, running), the refusal test of an old amendment source and the row flip of `decision-log-renames` (`PLAN-CL-01`), the unit of the decision (`PLAN-CL-33`, `PLAN-CL-34`).
+- Owed outside: none from another repository.
+- Waits outside this epic: `PLAN-V2-23` (the old epic's running plan) edits `QuestionRecord`, `QuestionRecordCodec`, `pm-core/doc/developer/core-store.adoc` and `doc/Traceability.adoc` and adds the answer transaction that names a decision by id; it lands first, and this plan merges `main` before its first commit.
+- Operator decisions still owed (R07): none expected.
+- ADR rule: the next free number of `pm-core/doc/adr/core-store/` at outline time (R11); never assume a number.
+- No backward-compatibility shim before 1.0: a stored old name is refused, not mapped.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
+- Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
+
+## Claim Labels
+
+Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header files of `core.store`); every file cited here is identical at `820d9a5c`.
+
+- OBSERVED: no class `DecisionRecord`, `DecisionRecordCodec` or `DecisionLog` exists in `pm-*/src/main`; `decision-record.schema.json` (110 lines) is read by `RemovedSchemaMembersTest.java:398` only, and `PendingEntryStore.DECISION_LOG = "decision-log.jsonl"` (`PendingEntryStore.java:75`) names the entry's file.
+- OBSERVED: `IntentRecord.Decider` has four values, `operator`, `quorum`, `role`, `fact` (`IntentRecord.java:488-496`) and no `server_rule`; the schema's `decider.kind` enum is `server_rule`, `role`, `quorum`, `operator` (`decision-record.schema.json`, `$defs.decider`).
+- OBSERVED: `status.schema.json` `amendments[].source` is `operator`, `role`, `quorum`, `fact` (`status.schema.json:368`); no code reads an amendment's source (the member is retained text).
+- OBSERVED: `QuestionLog` is the pattern: appends as targets of a `ScopeTransaction`, a fail-closed read, a torn tail and refused lines reported (`QuestionLog.java`); `PendingEntryCreation` copies the entry's decision store at creation (`PendingEntryCreation.java:52`).
+- HYPOTHESIS: the branch `feature/v2-23-decision-engine` adds no decision-log writer (its diff names `DecisionAddress`, `DecisionBlocks`, `DecisionPart`, `DecisionStructure`, `DecisionSupport`, `DecisionVote` and `OptionSupport` only); verify at its landing.
+- HYPOTHESIS: the canonical TOON text for the facts digest is producible with `core.toon`; verify first (deliverable 4).
+
+## Expected Surface
+
+- `pm-core/src/main/java/de/planmarshall/core/store/DeciderKind.java` (new, name at outline)
+- `pm-core/src/main/java/de/planmarshall/core/store/IntentRecord.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/IntentCodec.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/ClarifiedRequestRenderer.java`
+- `pm-core/src/main/java/de/planmarshall/core/spi/validation/BuilderCheck.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/DecisionRecord.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/store/DecisionRecordCodec.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/store/DecisionLog.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/store/DecisionFacts.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/store/PendingEntryCreation.java`
+- `pm-core/src/test/java/de/planmarshall/core/store/DeciderKindTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/store/DecisionRecordCodecTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/store/DecisionRecordSchemaParityTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/store/DecisionRecordBuilderContractTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/store/DecisionLogTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/store/DecisionFactsTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/store/IntentRecordTest.java`
+- `pm-core/src/test/java/de/planmarshall/core/store/IntentFixtures.java`
+- `pm-core/src/test/java/de/planmarshall/core/testing/generators/DecisionRecordGenerator.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/testing/generators/CoreGenerators.java`
+- `pm-core/doc/developer/core-store.adoc`
+- `pm-core/doc/adr/core-store/NNN-one-decider-kind-type-with-subsets-per-record.adoc` (new; number at outline, R11)
+- `pm-core/doc/adr/core-store/NNN-the-decision-log-appends-in-the-deciding-transaction.adoc` (new; number at outline, R11)
+- `doc/implementation-watch/model-work.adoc`
+- `doc/plans/decision-log-renames.adoc`
+- `doc/Traceability.adoc` [append]
+- Read only: `pm-core/src/main/resources/de/planmarshall/core/store/decision-record.schema.json`, `pm-core/src/main/java/de/planmarshall/core/store/QuestionLog.java`, `pm-core/src/main/java/de/planmarshall/core/store/PendingEntryStore.java`.
+
+## Dependencies and Sequencing
+
+- Depends on: none
+- Waits outside this epic: `PLAN-V2-23` (old epic, running): lands first, see Standing Constraints.
+- Overlaps: `pm-core/doc/developer/core-store.adoc`, `doc/Traceability.adoc`, `doc/implementation-watch/model-work.adoc` and the generator factory `CoreGenerators` with the other plans of the epic that extend `pm-core`; `doc/plans/decision-log-renames.adoc` with `PLAN-CL-01`, which flips the row and adds the refusal test (this plan deletes only the tasks it builds); `IntentRecord` with the epic-intent plans (`PLAN-CL-05`, `PLAN-CL-10`).
+- `PLAN-CL-33`, `PLAN-CL-34`, `PLAN-CL-37`, `PLAN-CL-48` and `PLAN-CL-41` (the `decision.blocks` part) read the log this plan builds.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-32-decision-log-writer.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

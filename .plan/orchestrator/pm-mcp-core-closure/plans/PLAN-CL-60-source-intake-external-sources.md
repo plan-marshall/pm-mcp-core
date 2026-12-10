@@ -1,0 +1,123 @@
+# PLAN-CL-60: Source intake of external sources: rate limits, screening once stored, fail closed, the end of a claimed lesson, instruction files of a pull request
+
+epic: pm-mcp-core-closure
+workstream: WS-10-start-sources-units-lessons-grants
+lane: runbook
+package: start-source-intake
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-60-source-intake-external-sources.md` and is queued as one row file, `queue/PLAN-CL-60.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R01, R02, R05, R06, R07, R08, R10, R11, R12, R14, R15, R19, R20, R22. (R10: every claim is proved by a test that fails first; R12: a log record where a deliverable shows a message.)
+
+Plan parameters:
+
+- R06 developer documentation: `pm-workflow/doc/developer/workflow-screening.adoc` (new) and its ADR directory `pm-workflow/doc/adr/workflow-screening/` (new); `pm-core/doc/developer/core-store.adoc` for the lesson-claim ends.
+- **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-security`, `javadoc`, `junit-core` and `cui-testing`; say in the first progress note which you read.
+
+## Objective
+
+Build the intake logic of the external sources of a start that this repository owns: the source-level cause `rate_limited`, the screening of a stored source with the verdict in the manifest, the fail-closed wait when the screener cannot run, the end of a claimed lesson by the plan's landing, and the flag of a pull request that changes an instruction file. Nothing but the screener reads an external source before its verdict is clean or the operator accepted it. The units, routes and the supervision loop that drives the screener are owed to plan-marshall-mcp.
+
+## Provenance
+
+- Old `PLAN-V2-133` D1 (rate limits) = deliverable 1; D2 (screened once stored) = deliverable 2; D3 (fail closed) = deliverable 3; D4 (a claimed lesson ends with the landing) = deliverable 4; D5 (a pull request that changes an instruction file) = deliverable 5. The cut of 2026-12-10 had already reduced 133 to these five.
+- Owner-register Wa89 (the milestones 10 and 12 deliverables carried by the split plan): closed by this plan and PLAN-CL-61, which together hold every deliverable of 133 and 296 (the register row is recorded in PLAN-CL-01's owed-outside register as done).
+- Carried item of 133 "Fail closed maps three closes onto one outcome": folded into deliverable 3 (`role_unqualified`, `role_undefined`, `role_unavailable` close onto `source-<kind>.unscreened`, never `suspicious`).
+- Carried item of 133 "which package carries the lesson remedy into the intent": decided in PLAN-CL-59 deliverable 4 (the source carries it); not repeated here.
+- Carried PM-WATCH-GEN-64 (lease refresh): not a deliverable of this plan; the screener jobs use the shipped lease refresh of the job runtime (owed to nothing).
+- Package `start-source-intake` T5, T8, T9, T10, T11 (T6, T7, T12, T13 are PLAN-CL-61; T1, T2, T3, T14 are shipped, see Claim Labels).
+- Old 133 `by_others` carry (documents marked written by others): moved to PLAN-CL-61 deliverable 1; its scan effect on a plan (the plan counts as having read third-party content) is read here only as an input of deliverable 2's lesson rule.
+
+## Deliverables
+
+1. **The cause `rate_limited` of a fetch (package T5).** A fetch of an issue or a pull request that the forge refuses for its rate limit fails the source with the cause `rate_limited` and `resets_at` from the provider's answer, with or without a credential; the source is not retried by itself, and the operator tries again or adds a credential. The fetch stays in the provider modules (`Result.Outcome.RATE_LIMITED` with `resetAt`); this deliverable maps that result, carried to the engine as data, to the source failure and logs it. Done when: a rate-limited issue fetch and a rate-limited pull request fetch each end the source `failed` with `rate_limited` and the reset instant, and no second fetch is issued (fails at `820d9a5c`: no mapping exists); an ordinary failed fetch keeps its own cause (matched control).
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java-cui:cui-logging
+   - Persona: implementer
+2. **Screened once stored (package T8).** The flow over a stored external source: fetched by a bounded job, cleaned by the level-1 validator, stored in the source directory with the verdict `unscreened`, the screener's batch built from the stored files (schema `batch-v1`), the screener's verdicts written into the source manifest (`clean`, `suspicious`, `accepted` with the operator's reason); the verdict cache of the scope takes only verdicts the screener returned; the operator's own text and the documents on the machine are never screened, and a lesson is screened only when `derived_from_untrusted` (PM-WATCH-STORE-58). Done when: no model but the screener can read a stored external source while its verdict is `unscreened` or `suspicious`, shown by a test that fails the screening and by a flagged source accepted with a reason (fails at `820d9a5c`: no screening class exists); a clean source is readable; a trusted description and a trusted lesson are never put in a batch, a lesson `derived_from_untrusted` is (the matched control).
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-security, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: security-expert
+3. **Fail closed (package T9).** A screener that fails, or a role `screener` with no qualified configuration, leaves the source `unscreened` with the cause, and the source's wait `source-<kind>.unscreened` offers: try again, remove it, or accept it explicitly as untrusted, recorded with its reason like an accepted flagged source and audited `screen_accepted`; the three closes `role_unqualified`, `role_undefined` and `role_unavailable` map to it, never to `suspicious`. Done when: each of the three closes and a failing screener leave the source `unscreened` with that cause (fails at `820d9a5c`), a failure is never recorded `suspicious`, and the three actions each change the manifest and the audit exactly as stated (a retry re-screens only the uncached items).
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-security, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: security-expert
+4. **A claimed lesson ends with the landing (package T11).** The claim of a plan started from a lesson is set in the creation transaction after the plan scope (a lesson already claimed, retired, not `found` or in a breach is refused `lesson_unavailable` naming the state) and ends by what the plan did: retired with the verdict `applied`, `by` the plan, when the plan lands its changes (the merge of `landing.pull-request`, the push of `landing.main`, the write of `landing.files`); released, the lesson staying `active`, on `returned`, `handed_back`, `no_change`, `cancelled`, `abandoned`, `released`, `aborted`; retired by the epic's observation of a merged handed-back pull request only where the head matches the last recorded push. The end is one lesson-store transaction after the plan's terminal one, and the recovery ends a claim whose plan is terminal. Done when: a claimed lesson is retired `applied` on a merge and on a push to the base branch and released on every other end, one case each (fails at `820d9a5c`: nothing calls `claim` or `endClaimApplied` outside `LessonStore`); a repeated end changes nothing and reports the state; the lesson another plan claimed since is left as it is.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+5. **A pull request that changes an instruction file (package T10).** A pull request the operator did not author whose changed files include an instruction file of any harness, at any depth (matched ignoring case after NFC normalisation), is flagged `suspicious` at its screening with those files as its reasons, whatever the screener's verdict on its text, so that no worker runs on its head before the operator accepted it with a reason or removed it (PM-WATCH-DISP-75). Done when: a pull request of another author that changes `CLAUDE.md`, `AGENTS.md` or another harness's file at any depth is flagged with those files and a pull request that changes none is not (matched control); a pull request the operator authored is not flagged (fails at `820d9a5c`: no such rule exists).
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-security, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: security-expert
+
+Documentation inside the deliverables (R06): `workflow-screening.adoc` (new) with its ADR for the flow of deliverables 2 and 3, the lesson-claim section of `core-store.adoc`, the Traceability rows (PM-WF-10, PM-SEC-1), the watch items PM-WATCH-STORE-58 and PM-WATCH-DISP-75 deleted when their guard is a test, the package file `start-source-intake.adoc` trimmed, the index row.
+
+Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite in its own commit), `verify -Pcoverage` per module, the integration tests of the touched modules (targeted `-Dtest`, per-module, with `--timeout`). The Sonar open-finding read at the head is `0` or every remaining key is selected for dismissal by the operator (`unknown` for a failed read, never `0`).
+
+## Standing Constraints
+
+- Out of scope: documents, the epic ledger copy, entries, the loopback restriction (PLAN-CL-61); the sources' stores (PLAN-CL-59); the cross-project grants (PLAN-CL-69).
+- **Owed outside (plan-marshall-mcp):** the units `source-issue.pmwf`, `source-pr.pmwf`, `source-lesson.pmwf` and their waits `.flagged` and `.unscreened`; the screener role's content; the supervision loop that drives a screener job (owner-register D10, Op44/45); the routes. **Owed outside (plan-marshall-documentation):** none. **Owed outside (pm-mcp-clients):** none.
+- Operator decisions still owed (R07): none. The park of milestones 10 and 12 (decision 2026-11-10) is lifted by the closure epic's start and recorded in the epic's decision log.
+- ADR rule (R11): the next free number of the directory at outline time.
+- No dependency or plugin is added; `pm-workflow` relies on `pm-core` alone and never on a provider module.
+- The forge fetches are on the closed list of outbound calls; no class of `pm-workflow` opens a connection.
+- The level-1 validator is `pm-runtime`'s `IngestionValidator`; this plan calls it through a port and does not complete its missing stages (owed to the job-runtime package, reported).
+
+## Claim Labels
+
+- OBSERVED: the screening has no class: `pm-workflow/src/main/java/de/planmarshall/workflow/screening/` holds `package-info.java` and the resources `batch-v1.schema.json` and `screen-verdict-v1.schema.json`; `pm-core/src/main/resources/de/planmarshall/core/store/screen-verdict.schema.json` exists.
+- OBSERVED: `LessonStore.claim` (`:471`), `release` (`:506`), `endClaimApplied` (`:547`) have no caller in the main sources; `Claims` and `claimedBy` serve the recovery.
+- OBSERVED: `SourceManifest.Verdict` has `unscreened`, `clean`, `suspicious`, `accepted` (`SourceManifest.java:266-274`); `Trust` has no `third_party` yet (PLAN-CL-61).
+- OBSERVED: `pm-runtime/.../ingest/IngestionValidator.java` implements stage 2 only; its class comment states the other stages are not part of that slice.
+- OBSERVED: `Result.Outcome.RATE_LIMITED` with `resetAt` is the provider carrier (`pm-provider-http` `Result.java:27, 55`).
+- OBSERVED: `start-source-intake` T1, T2, T3 and T14 are built: the entry directory, no expiry, the move at creation, `PendingEntrySchemaParityTest` not disabled.
+- HYPOTHESIS: the screening classes belong to `pm-workflow/.../screening/` and the fetch result reaches them through a port in `pm-core`. Verify-first: read `core/spi/JobStarter.java` and `CommandSettlement.java` for how a job result crosses to the engine, then the placement of `IngestionValidator` (a `pm-runtime` class that `pm-workflow` cannot call).
+- HYPOTHESIS: the harness instruction-file names come from the profile resources of `pm-core` or from the harness-integration specification of the documentation repository (`doc/specification/harness-integration/01-harness-detection.adoc`). Verify-first: `git -C ../plan-marshall-documentation show origin/main:doc/specification/harness-integration/01-harness-detection.adoc` and `core/profile/harness-profile-v1.schema.json`; if the list lives only in the specification, the list is a table of this plan and its source is cited.
+- HYPOTHESIS: the claim at creation is set by the `start.create-scope` step, whose write sequence has no package task in this repository (a finding for the orchestrator); this plan builds the claim and the end, not the sequence. Verify-first: read `PendingEntryCreation` and the specification's Creation paragraph.
+
+## Expected Surface
+
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/screening/SourceFetchCause.java` (new) — deliverable 1
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/screening/SourceScreening.java` (new) — deliverables 2, 3
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/screening/ScreenerVerdicts.java` (new) — deliverable 2
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/screening/InstructionFiles.java` (new) — deliverable 5
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/store/LessonClaimEnd.java` (new) — deliverable 4
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/LessonStore.java` — read, called
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/SourceManifest.java` — verdict writes through its builder
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/PendingEntryStore.java` — `replaceSources`
+- OBSERVED: `pm-workflow/src/main/resources/de/planmarshall/workflow/screening/batch-v1.schema.json` — read
+- OBSERVED: `pm-workflow/src/main/resources/de/planmarshall/workflow/screening/screen-verdict-v1.schema.json` — read
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/screening/SourceScreeningTest.java` (new)
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/screening/InstructionFilesTest.java` (new)
+- HYPOTHESIS: `pm-core/src/test/java/de/planmarshall/core/store/LessonClaimEndTest.java` (new)
+- HYPOTHESIS: `pm-workflow/doc/developer/workflow-screening.adoc` (new)
+- OBSERVED: `pm-core/doc/developer/core-store.adoc` — the lesson-claim section
+- OBSERVED: `doc/implementation-watch/store-schemas.adoc` — PM-WATCH-STORE-58 deleted when covered
+- OBSERVED: `doc/implementation-watch/model-work.adoc` — PM-WATCH-DISP-75 deleted when covered
+- OBSERVED: `doc/plans/start-source-intake.adoc` — trimmed
+- OBSERVED: `doc/plans/README.adoc` [append]
+- OBSERVED: `doc/Traceability.adoc` [append]
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/log/WorkflowLogMessages.java` [append]
+- OBSERVED: `doc/log-messages/pm-workflow.adoc` [append]
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-CL-59, PLAN-CL-40, PLAN-CL-82
+- Waits outside this epic: none (the provider `ci.issue-view` and `ci.pr-view` are shipped; PLAN-PV-02 adds `ci.pr-observe`, which deliverable 4's epic-observation item reads, and that item is then reported owed, not built, if PLAN-PV-02 has not landed).
+- Sequencing: deliverable 4 reads the landing states of the plan unit built by PLAN-CL-40; deliverables 1 to 3 and 5 need only PLAN-CL-59's stores. PLAN-CL-61 shares `doc/plans/start-source-intake.adoc` and `SourceManifest.java`: append-only edits on both sides, a merge conflict is resolved by keeping both hunks. PLAN-CL-08 (`epic.next-work`) performs the observation of a merged handed-back pull request that deliverable 4 ends the lesson for: it calls the end built here, so deliverable 4 exposes it as a function, not as a step.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-60-source-intake-external-sources.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

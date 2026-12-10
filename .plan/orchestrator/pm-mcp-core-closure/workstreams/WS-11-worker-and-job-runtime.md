@@ -1,0 +1,37 @@
+# WS-11: Worker and Job Runtime
+
+epic: pm-mcp-core-closure
+
+> Charter document for one workstream — a coherent slice of the epic with its own goal
+> and surface. Lives at `workstreams/WS-11-worker-and-job-runtime.md` and is tracked in the
+> `workstreams[]` field of the epic header, `status.json`. See
+> `persona-plan-orchestrator/standards/orchestration-model.md` for the tier contract.
+
+## Charter
+
+This workstream closes what the worker and the job runtime of `pm-runtime` still owe at `820d9a5c`: the verification of a harness profile that follows no link out of its job root and credits a hold only when measured, the calculator of the host-resident surface, the resume of a task after a question and the inline settings of the launch, the build jobs' egress and read set with the worker's egress proxy in production, and the speech role `transcribe`. It closes when each of the five plans has landed and the packages `profile-verification-stages`, `client-profile-rendering`, `question-continuation`, `client-profile-measured-values`, `job-confinement-and-environment` and `transcribe` carry what is built and what stays owed to other repositories, by name.
+
+## Scope
+
+- In scope: the verification stages and the isolation of the job root (`pm-runtime` `verify/`), the profile calculators and validator (`pm-core` `profile/`), the worker supervisor, the resume gate and the launch (`pm-runtime` `worker/` and `launch/`), the build and worker egress and the build read set (`pm-runtime` `job/`, the enrolment and job record of `pm-core`), the speech role (machine value, consents, job kind `speech`, local and provider transcription).
+- Out of scope: the enforcement of confinement and the launch report (`pm-exec` in `pm-mcp-clients`), the measured values of the shipped profiles and the shipped profile documents (`pm-api`), the routes, the `.pmwf` unit text and the onboarding unit (`plan-marshall-mcp`), the microphone and the browser's recognition (`pm-mcp-clients`), the harness-names rename (PLAN-CL-02), the `catch` sweep of `job/` and `verify/` (PLAN-CL-04), and the chat (WS-12).
+
+## Plans
+
+| Plan | Status | Notes |
+|------|--------|-------|
+| PLAN-CL-70-profile-verification-job-root-and-hold | staged | The isolation cleanup follows no link at or above the job root; the hold credited only on a measured cycle; the resume-form residue. |
+| PLAN-CL-71-host-resident-surface-inventory | staged | The calculator of the host-resident surface, derived bounds with their derivation, named runtimes and models; closes `client-profile-rendering` once PLAN-V2-52 has landed. |
+| PLAN-CL-72-question-continuation-resume-gate-and-inline-settings | staged | The resume gate with its six unproduced fallback reasons, the losses of a continuing worker and the restart sweep, the scenario matrix, and `headless.inline_settings` validated and merged. |
+| PLAN-CL-73-build-egress-and-read-set | staged | Enrolment members, the build job's egress proxy, the build read set and the job record's egress, the worker proxy's production caller, and the package's statements; the operator's acceptance of unenforced egress is recorded as blocked outside. |
+| PLAN-CL-74-transcribe | staged | The role's machine value and three consent kinds, the job kind `speech`, local transcription, and the provider's call on the closed outbound list. |
+
+## Sequencing and Surface Notes
+
+- No plan of this workstream depends on another plan of the epic; the five can be emitted in any order from the point of view of dependencies. The overlaps below decide the order of a parallel launch.
+- PLAN-CL-71 and PLAN-CL-72 (deliverable 4) both edit `pm-core` `core.profile` (the new calculator types; `ProfileValidator`), which the running PLAN-V2-52 of the old epic also holds; both wait for that landing or merge the base branch first. They touch different classes of the package and can run in parallel with each other.
+- PLAN-CL-70 (`runtime.verify`, `ProbeWorkspace`), PLAN-CL-72 (`runtime.worker`, `runtime.launch`) and PLAN-CL-73 (`runtime.job`, `runtime.worker.WorkerSupervisor`) touch different classes of `pm-runtime`; PLAN-CL-72 and PLAN-CL-73 both edit `WorkerSupervisor` (a resume session and the `egressProxy(null)` start request): run them one after the other, or merge the base branch before the merge gate.
+- PLAN-CL-73 and PLAN-CL-74 both change `JobRecord`, `JobRecordCodec` and `job-record.schema.json` (egress members, the kind `speech`): run CL-73 first, or merge the base branch.
+- PLAN-CL-02 (the harness-names rename), PLAN-CL-04 (the `catch (RuntimeException ...)` sweep and the `JobConfinementComposer` link entry) and PLAN-CL-70, 72, 73 overlap in `runtime.worker`, `runtime.verify` and `runtime.job`: the orchestrator runs CL-02 first or last, and CL-04 before PLAN-CL-73.
+- Both PLAN-CL-71 and PLAN-CL-70 flip or close a package row in `doc/plans/README.adoc` (appended only); the registers of the packages `profile-verification-stages` (CL-70) and `client-profile-rendering` (CL-71, only after PLAN-V2-52) are flipped by those plans, not by PLAN-CL-01.
+- The measured values of the profiles (package `client-profile-measured-values` T1, T3 to T5) are blocked outside; PLAN-CL-01 records them and PLAN-CL-72 builds only the member `inline_settings`.

@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-40",
+  "slug": "phase-sub-workflows-sanity-phase-and-land-lane",
+  "workstream": "WS-07",
+  "status": "staged",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "",
+  "pr": "",
+  "landing": "",
+  "seq": 40
+}

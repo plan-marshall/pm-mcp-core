@@ -1,0 +1,138 @@
+# PLAN-CL-55: The merge path: the cross-plan merge mutex, the sync decision, the refusal routing, the gate entry and the stall-watched waits
+
+epic: pm-mcp-core-closure
+workstream: WS-09-finalize-and-merge
+lane: runbook
+package: finalize-pipeline-and-merge (Task 3)
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R14, R15, R19, R20. (R10: every claim is proved by a test that fails first; R14: `core.store` change; R15: `pm-workflow` code.)
+
+Plan parameters:
+
+- R06 developer documentation: `pm-workflow/doc/developer/workflow-finalize.adoc`, `pm-core/doc/developer/core-store.adoc` and `pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc`; ADR directories `pm-workflow/doc/adr/workflow-finalize/`, `pm-core/doc/adr/core-store/` and `pm-providers/pm-provider-git/doc/adr/provider-git-primitive/` (next free number at outline time, R11).
+- R12 log message holder: `WorkflowLogMessages`, `CoreLogMessages` or the git provider's holder, next free identifier of its level, and `doc/LogMessages.adoc` [append]; a record only where a deliverable needs one.
+- **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-lombok`, `junit-core` and `cui-testing` of `/home/oliver/git/plan-marshall/marketplace/bundles/{pm-dev-java,pm-dev-java-cui}/skills/`; say in the first progress note which you read.
+
+## Objective
+
+`default:branch-cleanup` at order 70 serialises the plans of one repository through a merge mutex, syncs only when required, observes the pull request before it merges and routes every refusal of the provider to a state. At `820d9a5c` the retry counters of that path exist and nothing else does: no mutex, no sync probe, no routing, no gate entry. This plan builds the decisions of the merge path as pure, tested logic over the git and CI operations the contract plans provide: the mutex with its FIFO admission queue, the branch-sync-state probe with the lease push after a foreign head and the sync decision, the routing of a refusal and the choice of the dispatch with their budgets, the gate entry with the adoption of a pull request, and the stall-watched CI and analysis waits. It builds no barrier (`PLAN-CL-56`), no CI operation and no unit text.
+
+## Provenance
+
+- `finalize-pipeline-and-merge` Task 3 (the merge path as its chain of states, with the cross-plan merge mutex): cut into five deliverables.
+  - The mutex and its FIFO queue: deliverable 1.
+  - `git.branch-sync-state`, the explicit lease after an integrated foreign head and the `merge.sync-base` decision: deliverable 2.
+  - `merge.route-refusal`, `merge.dispatch` and the server-rule retry budget: deliverable 3.
+  - `merge.gate-entry`, `finalize.adopt-pr` and the merged case of `finalize.open-pr`: deliverable 4.
+  - The stall-watched CI and analysis waits: deliverable 5.
+- Its part on the barrier (item 5) and the ADR number at landing: `PLAN-CL-56`; the waits' record and hold are `PLAN-CL-18` and `PLAN-CL-19`.
+- Owed outside: the states and routes of `finalize.merge-*` as unit text, the adapters of the CI operations, the daemon's wiring of the mutex file and its plan-liveness read: `plan-marshall-mcp`; the provider operations `ci.pr-observe`, `ci.merge`, `ci.enqueue`, the refusal class and `ci.checks`: `PLAN-PV-02`, `PLAN-PV-03`, `PLAN-PV-04`.
+
+## Deliverables
+
+Five deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found. A deliverable not built is said so in the landing message and the pull request.
+
+1. **The cross-plan merge mutex and its FIFO admission queue (tests first, R10, R14).** (a) Verify first: read Phase Workflows § Cross-Plan Merge Mutex & FIFO Admission Queue, `LockKey.mergeQueue`, `LeaseStore`, `LeaseRecord`, `JournalScope`, `RuntimeDrain` (merge-queue leases stay in place), `PM-WATCH-PHASE-44`, `-45`, `-78`, `-83` and `plan-marshall:manage-locks` as the model of the semantics (read only); say in the note which of the machine stores this repository already has and that no `MergeMutexManager` exists. (b) `MergeMutex` over the machine-store `state/merge-queue.json` under `locks/merge.lock`: enqueue in FIFO order, acquire the holder slot, release the slot while an asynchronous wait is open and keep the queue position, a lease whose plan is no longer live is reclaimed, every update a short transaction; the lease's interruption outcomes record the job outcome and the FIFO position. (c) The tests: two plans admitted in FIFO order, a release that keeps the position, a dead holder reclaimed, a concurrent update not lost; each failing at `820d9a5c` (no class), with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **The branch-sync-state probe, the explicit lease and the sync decision (tests first, R10).** (a) Verify first: read State Catalogue § `git.check-branch-parity`, `git.push-with-lease`, `git.sync-required`, Workflow DSL § Six-Stage Execution Contract (Stage 6), `GitOperations.push` and `PushInput.expectedRemoteHead`, `SubWorkflowInvariants` and `FinalizeInvariants` (which name the primitives), `PM-WATCH-DSL-47` and `-48`, and Phase Workflows § Merge Path item 3. (b) The probe `git.branch-sync-state` with its closed state list (`synced`, `ahead`, `behind`, `diverged`, `never_pushed`, `remote_absent_unverified`, `remote_absent_landed`, as the specification lists them), the push decision (`first_push`, `rewritten_by_rebase`, `refire`, `sync_required`, `synced`, `landed`, `push_state_unknown`), the lease the push takes (the last recorded push, or the remote head a server rebase integrated, never the remote-tracking ref), and `merge.sync-base`: rebase after a `behind` refusal, after a base change to a path of the realized footprint, after a followed base that is no ancestor of `HEAD` and after `baseline_cleared`; push without a rebase when the local `HEAD` differs from the last recorded push or the remote head; `foreign_head` on a remote head the plan has not pushed; `not_required` otherwise. (c) The tests: one case per state of the probe, the lease after an integrated foreign head, each decision of the sync with the control of a `checks_failed` refusal on a branch the provider does not report behind and whose footprint the base did not change ending `not_required`; each failing at `820d9a5c`, with a failing run id. The merge-base and changed-paths reads wait for the operations of `PLAN-PV-01`; until they have landed the decision takes them as values and the adapter is reported as owed.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **The routing of a refusal and the choice of the dispatch (tests first, R10).** (a) Verify first: read State Catalogue § `finalize.merge-refused` and `finalize.merge-dispatch`, Timeouts § Server-Rule Retry Budget, `RetryCounters.RetryRule` (`merge_refused_re_enter`, `merge_head_moved`, `merge_barrier_indeterminate`) and the closed refusal class of `ci-contract-finalize-operations`. (b) `merge.route-refusal` routes every class of the closed refusal class (`conflict`, `behind`, `queue_required`, `checks_pending`, `checks_failed`, `review_required`, `blocked`, `draft`, `method_not_allowed`, `closed`, `merged`, `unknown`) to its state; `merge.dispatch` chooses `ci.enqueue` when `ci.pr-observe` reports `merge_queue_required: true` or the last dispatch was refused `queue_required`, else `ci.merge`; the first `checks_pending` refusal at a `HEAD` is free and routes to `finalize.merge-evidence-wait` with the lease released, a repeat after `all_green` charges `merge_refused_re_enter`, and a repeat that finds the budget spent hands the plan back with the gap `cause: provider_refused` naming the checks the provider called pending; `checks_failed` keeps its route, and one whose red check carried only a non-blocking finding routes `ci_failed` and makes the finding blocking; a moved head charges `merge_head_moved`; the four hand-back forms and the `returned` end. (c) The tests: every class routed, `queue_required` dispatched again as `ci.enqueue`, the budgets charged and spent as stated; each failing at `820d9a5c`, with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+4. **The gate entry, the adoption of a pull request and the merged case of `finalize.open-pr` (tests first, R10).** (a) Verify first: read Phase Workflows § Merge Path item 1, State Catalogue § `finalize.merge-gate`, `finalize.adopt-pr` and `finalize.open-pr`, `PlanOverrides` (the base branch and its server channel: "no code writes them yet"), `WorkflowStatus` (`main_sha`) and the decision-log writer of `PLAN-CL-32`; say in the note whether that writer has landed. (b) `merge.gate-entry` observes every plan's recorded pull request through `ci.pr-observe`, follows a retargeted base as `finalize.adopt-pr` does and routes `closed` (`pr_closed`), `merged` with the plan's `HEAD` (`pr_merged`), `pr_merged_unlanded` and an observation that cannot be made, which decides neither; `finalize.adopt-pr` puts the worktree on the pull request's head, reads the base with the head, writes a retargeted base as the plan's `base_branch` in the adoption's transaction with a decision-log record naming both bases and re-stamps `main_sha`; `finalize.open-pr` observing a merged pull request routes to `finalize.merge-gate`. (c) The tests: the routes of each observation, a retargeted pull request giving the plan the observed base and a stamped `main_sha`, the control of an unchanged base leaving `overrides.json` as the start wrote it; each failing at `820d9a5c`, with a failing run id. The record naming both bases waits for the writer of `PLAN-CL-32`; if it has not landed that part is reported not built and the rest stands.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+5. **The stall-watched CI and analysis waits (tests first, R10) and the statements.** (a) Verify first: read Timeouts § Bounds of Awaiting Primitives (the row of these constituents), § CI Wait, § `Retry-After` Cap and § Merge-Queue Landing Wait, Runtime Lifecycle § Overdue Waits, the CI-wait record of `PLAN-CL-18`, the hold of `PLAN-CL-19`, `AwaitingBounds`, `StalledScopeDetector` of `pm-runtime` and `PM-WATCH-LIFE-2`. (b) `CiWaitStall` decides over the record: no deadline and an unchanged route, the stall clock restarting on every observed change of the head's check runs (of the provider's analysis for the analysis wait), the hold `overdue` after no change for the overdue factor or after the long-wait factor times the expected duration, a stated `Retry-After` honoured up to the cap `3600` with its deferred time counting toward the clock; the merge-queue landing wait keeps its stall-based deadline and enters `finalize.merge-queue-exit` on `timed_out`. (c) The tests: a CI wait whose runs stay unchanged past the overdue span, one deferred by repeated `Retry-After` and one whose runs keep changing past the long-wait span, each keeping its route and its wait, the clock restarted by a change, with the control of a run that changes within the span and ends within the long-wait span; each failing at `820d9a5c`, with a failing run id. `PM-WATCH-LIFE-2` is rewritten to its remainder; `workflow-finalize.adoc`, `core-store.adoc`, the ADRs, `doc/Traceability.adoc` and `doc/plans/finalize-pipeline-and-merge.adoc` state what is built.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:javadoc, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when:**
+- Re-read first at the head of `main` (the drafting read `d9f4aa11`, which is `820d9a5c` plus #847; #847 touches only the epic-header files of `core.store`; drop what a merge since then settled and name the commit).
+- D1 to D5: each behaviour of the Deliverables' part (c) is shown by a test that fails at `820d9a5c` with a failing run id; a row the code already holds is reported as held.
+- Watch: the items anchored to the sections Task 3 names (`PM-WATCH-PHASE-18`, `-44`, `-45`, `-74`, `-78`, `-79`, `-80`, `-83`, `PM-WATCH-DSL-47`, `-48` and those of Six-Stage Execution Contract Stage 6) are each deleted where a named test covers the guard, kept or rewritten to the remainder.
+- **No claim that outruns the evidence:** a Done-when met by form is reported as met by form; the states and routes as unit text, the CI adapters and the mutex wiring are listed as owed.
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+
+## Standing Constraints
+
+- Out of scope: the barrier and the waivers (`PLAN-CL-56`), the sanity check and its re-run (`PLAN-CL-57`), the CI contract operations and the git contract operations (`PLAN-PV-01` to `-04`), the review-bot rate-window claims (a separate lease of the same family, not this plan's), the landing variants' own states.
+- Owed outside: see Provenance (`plan-marshall-mcp`).
+- Operator decisions still owed (R07): none expected.
+- ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
+- Dependency rules hold: `pm-workflow` relies on `pm-core` alone, no JGit and no `cui-http`; the probe is in `pm-provider-git`. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. No `catch` of `Exception` or `RuntimeException` in production code.
+- Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
+
+## Claim Labels
+
+Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820d9a5c`.
+
+- OBSERVED: no `MergeMutex`, `branch-sync-state`, `merge.route-refusal`, `merge.dispatch`, `merge.gate-entry` or `adopt-pr` code exists in `pm-*/src` (`grep` finds only the invariants' mention of the push primitives, `SubWorkflowInvariants.java:50,69`, `FinalizeInvariants.java:44,97`); `LockKey.mergeQueue` names the lock (`LockKey.java:268-271`).
+- OBSERVED: the push takes an expected remote head (`GitOperations.java:130`, `PushInput.expectedRemoteHead` `:372`).
+- OBSERVED: the merge counters exist (`RetryCounters.java:54-61`: `merge_barrier_indeterminate`, `merge_head_moved`, `merge_refused_re_enter`).
+- OBSERVED: `PlanOverrides` documents that the server's writes of the base ("`finalize.adopt-pr` ... the merge path's gate entry") have no code yet (`PlanOverrides.java:26-31`).
+- OBSERVED: the CI operations, the refusal class and the CI-wait record are other plans' (`ci-contract-finalize-operations.adoc:15-20`; `PLAN-PV-02` to `-04`, `PLAN-CL-18`).
+- HYPOTHESIS: the mutex and its queue belong in `pm-core` (`core.store`) beside `LeaseStore`, with the decision logic in `pm-workflow`; verify first, and record the placement in an ADR.
+- HYPOTHESIS: the probe `git.branch-sync-state` is a primitive of `pm-provider-git` over `GitOperations` (a fetch, the refs and the ancestry) and needs the merge-base read of `PLAN-PV-01`; verify first, and if it needs an operation `GitOperations` lacks beyond that plan's three, the orchestrator is told.
+
+## Expected Surface
+
+- `pm-core/src/main/java/de/planmarshall/core/store/MergeMutex.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/store/MergeQueueCodec.java` (new)
+- `pm-core/src/main/resources/de/planmarshall/core/store/merge-queue.schema.json` (new)
+- `pm-core/src/test/java/de/planmarshall/core/store/MergeMutexTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/testing/generators/CoreGenerators.java`
+- `pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/GitBranchSyncStatePrimitive.java` (new)
+- `pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/GitBranchSyncStatePrimitiveTest.java` (new)
+- `pm-workflow/src/main/java/de/planmarshall/workflow/finalize/MergeSync.java` (new)
+- `pm-workflow/src/main/java/de/planmarshall/workflow/finalize/MergeRefusalRouting.java` (new)
+- `pm-workflow/src/main/java/de/planmarshall/workflow/finalize/MergeGateEntry.java` (new)
+- `pm-workflow/src/main/java/de/planmarshall/workflow/finalize/CiWaitStall.java` (new)
+- `pm-workflow/src/test/java/de/planmarshall/workflow/finalize/MergeSyncTest.java` (new)
+- `pm-workflow/src/test/java/de/planmarshall/workflow/finalize/MergeRefusalRoutingTest.java` (new)
+- `pm-workflow/src/test/java/de/planmarshall/workflow/finalize/MergeGateEntryTest.java` (new)
+- `pm-workflow/src/test/java/de/planmarshall/workflow/finalize/CiWaitStallTest.java` (new)
+- `pm-workflow/doc/developer/workflow-finalize.adoc`
+- `pm-core/doc/developer/core-store.adoc`
+- `pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc`
+- `pm-workflow/doc/adr/workflow-finalize/NNN-the-merge-path-decides-over-observed-values.adoc` (new; number at outline, R11)
+- `pm-core/doc/adr/core-store/NNN-the-merge-mutex-is-a-machine-store.adoc` (new; number at outline, R11)
+- `doc/implementation-watch/phase-workflows.adoc`
+- `doc/implementation-watch/workflow-dsl.adoc`
+- `doc/implementation-watch/runtime-lifecycle.adoc`
+- `doc/plans/finalize-pipeline-and-merge.adoc`
+- `doc/plans/README.adoc` [append]
+- `doc/Traceability.adoc` [append]
+- `doc/LogMessages.adoc` [append]
+- Read only: `doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc`, `doc/specification/state-catalogue/07-plan-finalize-merge-post-run.adoc`, `doc/specification/state-catalogue/05-git-commit-and-push.adoc`, `doc/specification/timeouts/01-job-budgets-and-waits.adoc`.
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-CL-54, PLAN-CL-18, PLAN-CL-19
+- Waits outside this epic: `PLAN-PV-01` (merge-base and the changed paths between refs, for deliverable 2), `PLAN-PV-02` (`ci.pr-observe` and the operation list, for deliverables 3 and 4), `PLAN-PV-03` (`ci.merge`, `ci.enqueue` and the refusal class, for deliverable 3). Each deliverable whose input has not landed takes the value through a port and reports the adapter as owed; none is blocked outright.
+- Soft dependency: the decision-log writer of `PLAN-CL-32` for the base-retarget record of deliverable 4 (the register records no edge; the orchestrator decides whether to add it).
+- Sequencing: deliverable 1 first (the others call the lease); `PLAN-CL-56` evaluates its barrier under the lease of this plan's mutex and `PLAN-CL-58` is independent.
+- Overlaps: `PLAN-CL-56` and `PLAN-CL-57` share `workflow-finalize.adoc`, `doc/plans/finalize-pipeline-and-merge.adoc` and the finalize package; `pm-provider-git` files with `PLAN-PV-01` (`GitOperations` there, a new primitive here). The gate decides at emit; the later plan merges `main` first.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-55-finalize-merge-path.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

@@ -1,0 +1,114 @@
+# PLAN-AR-03: The documentation domain verbs asciidoc.verify-links, asciidoc.format and the asciidoctor diagnostics
+
+epic: pm-mcp-core-architecture
+workstream: WS-02-build-map-and-domain-verbs
+lane: runbook
+package: domain-extensions-and-architecture (task 6)
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-AR-03-documentation-domain-verbs.md` and is queued as one row file in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-architecture/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R01, R02, R05, R06, R07, R08, R10, R11, R13, R19, R20. R12 only if a deliverable needs a log record (none expected).
+
+Plan parameters:
+
+- R06 developer documentation: `pm-core/doc/developer/core-domain.adoc` (exists, extended); ADR directory `pm-core/doc/adr/core-domain/` (next free number at outline time, R11; at `820d9a5c` the next free is 004).
+- **Read the skills first (R20).** `java-core`, `java-null-safety`, `javadoc`, `junit-core` and `cui-testing`; say in the first progress note which you read.
+
+## Objective
+
+Build the in-repository share of the three compiled verbs of the `documentation` domain: `asciidoc.verify-links` and `asciidoc.format` as compiled checkers, and the parts of `asciidoc.validate` (the argument vector of the enrolled `asciidoctor`, the parser of its diagnostics, the `failed_unparsed` and `capability_missing` outcomes). Findings carry `file`, `line`, `severity`, `rule`, `message`. A verb behind an unavailable host tool reports that and never a synthetic pass. The tone and content review is a role task and the registration of the verbs and the job execution belong to the assembly.
+
+## Provenance
+
+- PLAN-V2-61 D1 (`asciidoc.verify-links`): deliverable 1.
+- PLAN-V2-61 D2 (`asciidoc.format`): deliverable 2.
+- PLAN-V2-61 D3 (`asciidoc.validate`'s parts): deliverable 3.
+- PLAN-V2-61 D4 (documentation): folded into deliverables 1 to 3 (R06); not a deliverable.
+- Package task 6 of `domain-extensions-and-architecture`; PM-WATCH-EXT-37 (a missing or silent `asciidoctor` is never a clean document) is covered by deliverable 3.
+- Owed outside, stated in the guide and the landing message: see Standing Constraints.
+
+## Deliverables
+
+Three deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found.
+
+1. **`asciidoc.verify-links` (compiled, line-based, no job; tests first, R10).** Reports four defect classes with the finding shape of the verb: an `xref:` or `<<id>>` whose target document does not exist or whose anchor is not defined there (explicit `[#id]`, `[[id]]`, and the section ids `asciidoctor` derives with its default prefix and separator `_`); a `link:`, `image::` or `include::` target that does not exist inside the project root (the path check goes through the existing `PathConfinement`, never a second check); an attribute reference `{name}` the document neither defines (`:name:`) nor receives as a built-in attribute. External `http` and `https` targets are never fetched. The shape of the verb's finding (a small value of the five members, or a mapping to `ContentViolation` or `Finding`) and the package of the verbs are decided in an ADR written with this deliverable.
+   - Done when: each of the four defect classes is reported with file, line, severity and rule against its fixture; a clean document gives no finding (matched control); an external URL is never opened (a test with a target that would fail if fetched). Each fails at `820d9a5c` (no checker) with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **`asciidoc.format` (compiled house rules; tests first, R10).** The closed list: no trailing whitespace; exactly one newline at the end of a file; a blank line between a paragraph and a following list, table or delimited block; no tab indentation outside literal blocks. A pure function from text to formatted text, and every changed line a finding with rule `format.<rule>`. With `check` it writes nothing and reports.
+   - Done when: each of the four rules reports its changed lines with rule `format.<rule>` against a fixture and the formatted text of a clean file is unchanged; the `check` form returns findings and no formatted text is written. Each fails at `820d9a5c` with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **The parts of `asciidoc.validate`, and the documentation of the three verbs (tests first, R10).** The argument vector per file (`asciidoctor -v --failure-level=WARN -o /dev/null <file>`), started through the enrolled Ruby interpreter with its absolute path and SHA-256 digest and never through the shebang; the parser of the `stderr` forms `asciidoctor: WARNING|ERROR: <file>: line <n>: <message>` into findings with rule `asciidoctor`, and the same form without `line <n>` into a finding without a line; a non-zero exit without a parsable line is `failed_unparsed`, never a pass; with `asciidoctor` or its interpreter not enrolled the outcome is `capability_missing` with a `detail` naming the enrolment command of the specification (`pm-operator project add` with the host tool `asciidoctor` and its Ruby interpreter), while the two compiled verbs still run. Documentation inside this deliverable (R06, R05): the guide section for the three verbs, the ADR of deliverable 1 and the closed finding shape, the condense of `01-four-axis-architecture.adoc` § Documentation Domain Verbs, the amendment or deletion of PM-WATCH-EXT-37 where covered, and the Traceability rows of PM-EXT-1.
+   - Done when: each diagnostic form (`WARNING` and `ERROR`, with and without `line <n>`) yields the finding with file, line and severity; a non-zero exit without a parsable line is `failed_unparsed`; without the enrolment the outcome is `capability_missing` naming the command while `verify-links` and `format` still report on the same file; the vector starts with the enrolled interpreter; a clean document under an enrolled tool ends without findings (matched control). Each fails at `820d9a5c` with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+## Standing Constraints
+
+- Out of scope: the primitive registry registration of the three verbs and the job that executes `asciidoc.validate` (the assembly); the tone and content review role; any change to `AsciiDocValidator` (it validates model-submitted AsciiDoc text and is not a link or format checker).
+- Owed outside: to `plan-marshall/plan-marshall-mcp` (`pm-mcp-server`): the registration of the three verbs as primitives, the job that writes the plan worktree for `asciidoc.format` and runs `asciidoc.validate` under confinement, and the documentation review role with its documentation vocabulary skills.
+- A verb behind an unavailable host tool reports that and never a synthetic pass (Core Architectural Invariant 2).
+- Operator decisions owed (R07): none. If the package decision of deliverable 1 (a new sub-package or `core.domain`) changes the file set after the outline, ask at refine.
+- ADR rule (R11): next free number at outline time, renumbered against `origin/main` before finalize; never assume a number.
+- No dependency or plugin is added; `pom.xml` is not edited; format version 1 stays (R13); no new hand-written test double.
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` and per-module `pm-core` runs, `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` green.
+- Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is `0`, or each remaining finding's key is selected for dismissal by the operator and transmitted with `sonar_rest transition`; `unknown` for a failed read, never `0`.
+
+## Claim Labels
+
+- OBSERVED: the verb table is `doc/specification/domain-extensions/01-four-axis-architecture.adoc:101-128` (`asciidoc.validate` `:113-115`, `verify-links` `:117-119`, `format` `:121-123`); the enrolment command it names is `pm-operator project add` (`:115`).
+- OBSERVED: `ProjectEnrolment` knows the host tool kind `ASCIIDOCTOR` (`pm-core/src/main/java/de/planmarshall/core/store/ProjectEnrolment.java:222`); `AsciiDocValidator` holds only blank, control character, unclosed block, title and section-level rules (`pm-core/src/main/java/de/planmarshall/core/spi/validation/AsciiDocValidator.java`, rule constants from `:34`).
+- OBSERVED: no link checker, no formatter and no `capability_missing` outcome exist in `pm-*/src/main` (search at `820d9a5c`); `PathConfinement.confine(WorkspaceRoots, String)` exists (`pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java:84`).
+- OBSERVED: `core.domain` holds the descriptor, Axes A and B and no verb implementation; `ContentViolation(ruleKey, line, message)` (`core/spi/validation/ContentViolation.java:23`) and `Finding` (`core/findings/Finding.java:81`) are the existing shapes a verb finding may map to.
+- HYPOTHESIS: the verbs live in a new sub-package of `pm-core` (`de.planmarshall.core.domain.documentation`) with its own `package-info.java` — decided in the ADR of deliverable 1; the surface below follows this reading and is re-swept at the outline.
+- HYPOTHESIS: the `capability_missing` outcome has no closed type to reuse yet — verify-first in `core.spi` (`PrimitiveOutcome`, `OutcomeReason`) before adding a type.
+
+## Expected Surface
+
+- `pm-core/src/main/java/de/planmarshall/core/domain/documentation/package-info.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocLinkChecker.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocFormatter.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidoctorInvocation.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidoctorDiagnostics.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/domain/documentation/DocumentFinding.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/domain/documentation/DocumentVerbOutcome.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocFormatterTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidoctorDiagnosticsTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidoctorInvocationTest.java` (new)
+- `pm-core/doc/developer/core-domain.adoc` [append]
+- `pm-core/doc/adr/core-domain/004-the-documentation-verbs-and-their-finding-shape.adoc` (new; number at outline, R11)
+- `doc/specification/domain-extensions/01-four-axis-architecture.adoc`
+- `doc/implementation-watch/domain-extensions.adoc`
+- `doc/plans/domain-extensions-and-architecture.adoc`
+- `doc/Traceability.adoc` [append]
+
+Fixture documents live below `pm-core/src/test/resources/` and are written for the test (the outline lists each file when it creates it; R19 allows a new fixture file beside its test).
+
+Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/spi/validation/AsciiDocValidator.java`, `pm-workflow/src/main/java/de/planmarshall/workflow/primitive/` (no registration here), `doc/plans/README.adoc`, `pom.xml`.
+
+## Dependencies and Sequencing
+
+- Depends on: none
+- Waits outside this epic: none. The ADR directory `pm-core/doc/adr/core-domain/` is shared with PLAN-AR-01; whichever plan merges second renumbers (R11).
+- Sibling plans: PLAN-AR-01 appends to `core-domain.adoc` and the `core-domain` ADR directory (different sections); no code file is shared with any sibling.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-03-documentation-domain-verbs.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

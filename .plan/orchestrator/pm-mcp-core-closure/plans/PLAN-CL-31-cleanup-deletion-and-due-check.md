@@ -1,0 +1,134 @@
+# PLAN-CL-31: The cleanup's due check and the deletion of work history
+
+epic: pm-mcp-core-closure
+workstream: WS-05-operator-surfaces
+lane: runbook
+package: cleanup (tasks 4 check, 5 and 6)
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-31-cleanup-deletion-and-due-check.md` and is queued as one row file, `queue/PLAN-CL-31.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R02, R03, R04, R06, R07, R08, R10, R11, R12, R13, R14, R16, R18, R19, R20. (R10: every claim is proved by a test that fails first; R14: the stores a deletion touches are durable `core.store` protocols; R16: `pm-runtime` code.)
+
+Plan parameters:
+
+- R06 developer documentation: `pm-runtime/doc/developer/runtime-start.adoc` (the check and the deletion engine) and `pm-core/doc/developer/core-store.adoc` (the usage-aggregate row and the journaled rewrite); ADR directories `pm-runtime/doc/adr/runtime-start/` and `pm-core/doc/adr/core-store/`; layout: workstream WS-05.
+- **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-lombok`, `javadoc`, `junit-core`, `cui-logging` and `cui-testing` of `/home/oliver/git/plan-marshall/marketplace/bundles/{pm-dev-java,pm-dev-java-cui}/skills/`; say in the first progress note which you read.
+
+## Objective
+
+Make the cleanup find what is due and delete it on the operator's word. The first pass of the periodic sweep after a start and the first of each UTC day compute the work history that is due and form one job with one report. When the operator decides _delete_, the engine deletes the checked items one by one, each in its own journaled transaction with its audit record: the logs of ended jobs and the store of an unenrolled project, an archived plan replaced by a tombstone after its token figures are kept as a usage aggregate row, an archived epic likewise, and read reports through a journaled rewrite of the report journal. The token figures of the system never change by a deletion, which the plan proves across a deletion and a restart.
+
+## Provenance
+
+- PLAN-V2-74 D4 (the due check and the job formation; package task 4): deliverable 1. The settings it reads are PLAN-CL-29's, the journal and the decisions PLAN-CL-30's.
+- PLAN-V2-74 D7 (the deletion, per kind; package tasks 5 and 6): deliverables 2 to 5, split by the engine and its first two kinds, the plan, the epic and the read reports.
+- PLAN-V2-74 D1, D2, D3, D5, D6, D8, D9, D10: PLAN-CL-29, PLAN-CL-30 or dropped (see those plans).
+
+## Deliverables
+
+Five deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found. A deliverable not built is said so in the landing message and the pull request.
+
+1. **The due check and the job formation (tests first, R10, R16).** A sweep step `CLEANUP_CHECK` after the residue steps: in the first pass after the start and the first of each new UTC day it computes the items due (an item is due when its end, its archiving, its reading, or the unenrolment, is older than its duration, by `CleanupSettings` of PLAN-CL-29) and, when there are items not yet in a job and no job is open or postponed, forms one job fixed from then on, appends its `job` event and writes one report `system.cleanup_due` (`from` the machine) with the counts per kind, whose detail is the job (through `ReportSink` of PLAN-CL-20): one report per job, never one per item. Never due: live work, a pending entry, an unread report, an archived plan with an undischarged owed item, a kept item, an item of an open or postponed job. Items that become due while a job is open wait for the next job. A _remind_ whose `remind_at` has passed reopens as a new job of the same items with a new report. `never` is never due. Done when: each rule above has a test; a job forms once per day at most and one report results; a postponed job reopens after `remind_at` with a new report; a due item of a kept list never forms; each fails at `820d9a5c`, where no check exists.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **The deletion engine, the usage aggregate row, and the first two kinds (tests first, R10, R14, R16).** `CleanupEngine` deletes the checked items of a job `deleting` one by one, each in its own journaled transaction of its scope, appending `deleted` (or `delete_failed` with its reason, and the job continues) and the audit record `cleanup_deleted` (category `store`; kind, id, project, `job_id`, channel, size); an item no longer due when its turn comes is skipped (`no_longer_due`); a stop or crash resumes from the journal and deletes no item twice. `UsageAggregateRow` and its store persist, per plan and per epic, the figures that survive the deletion (`doc/specification/store-schemas/12-machine-stores.adoc:292`), so the system's token windows keep counting a deleted plan. The first two kinds: the logs of ended work (`job_log`: the logs of ended jobs and the worker logs of archived plans; a job record stays with its plan) and the machine store of an unenrolled project, whole. Done when: an item is removed with its journal event and audit record; a failing item records `delete_failed` and the next is processed; a resume after a kill removes the remaining items only; a deletion leaves the aggregate rows and the figures read from them equal before and after, and after a restart; each fails at `820d9a5c`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:junit-core, pm-dev-java-cui:cui-logging, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **Plan deletion (tests first, R10, R14, R16).** An archived plan is deleted after its usage aggregate row is written: its directory `archive/<plan_id>/` (records, history, decisions, transcripts, metrics rows) is replaced by the tombstone `archive/<plan_id>/deleted.json` (`plan_id`, title, outcome, when it ended, `deleted_at`, `job_id`), so its id is never allocated again, ended work leaves it out (PLAN-CL-24) and the detail of its reports resolves to "deleted" with the date. This needs the archive layout of PLAN-CL-15. Done when: the directory holds only the tombstone, which validates; the aggregate row exists before the first file is removed and a kill between them leaves the plan deletable again; a deleted plan's id is refused as a new plan; a plan with an undischarged owed item is never selected; each fails at `820d9a5c`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+4. **Epic deletion (tests first, R10, R14, R16).** An archived epic's machine store `epics/<epic_id>/` is replaced by the tombstone `epics/<epic_id>/deleted.json` likewise, after its usage aggregate row. Done when: the same five properties as for a plan hold for an epic (tombstone valid, aggregate first and resumable, id never reused, reports resolve to "deleted", figures unchanged); each fails at `820d9a5c`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+5. **Read reports through a journaled rewrite (tests first, R10, R14).** `JsonlStoreFile` is never rewritten (`JsonlStoreFile.java:38`), so the deletion of read reports needs a primitive of its own: `ReportJournal.removeRead(job)` writes the surviving events to a new file under the report journal's leaf lock, records the rewrite in a journal so a crash completes or discards it, replaces the journal atomically and appends one `deleted` event carrying `last_report_id`, so the next id follows the highest ever allocated. An unread report is never removed. One ADR records the primitive. Done when: read reports are gone and unread ones remain with their ids; the id after the rewrite follows `last_report_id`; a kill at each step of the rewrite leaves a journal that the next start completes or rolls back with no report lost; a concurrent append waits on the lock; each fails at `820d9a5c`. The documentation of the package goes with it: the guides, the condensed specification sections (One Cleanup, Cleanup Journal, usage-aggregate row), the Traceability rows, the package file closed and its row in `doc/plans/README.adoc` set to `done` only if every task of the package is built.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when (all):**
+- Re-read first at the head of `main` (the staging read `820d9a5c` on 2026-12-10; drop what a merge since settled and name the commit).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` and `verify -Pintegration-tests -pl pm-runtime -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+- **No claim that outruns the evidence:** a Done-when met by form is reported as met by form; a kind of deletion this plan could not build is listed as not built.
+
+## Standing Constraints
+
+- **Out of scope:** the residue sweeps, the settings and the unenrolment record (PLAN-CL-29); the journal and the decisions (PLAN-CL-30); the report record, catalogue and store (PLAN-CL-20); the models' hourly windows that read the rows (PLAN-CL-26); the archive layout and its writer (PLAN-CL-15).
+- **Owed outside:** `GET /api/v1/system/cleanup` and its decision routes; the privilege checks of the writes; the `pm-operator` verbs and the clients' cleanup views (`pm-mcp-server` of `plan-marshall/plan-marshall-mcp`; `pm-mcp-clients`).
+- **Operator decisions still owed (R07):** none. The journaled rewrite is a design decision taken inside the plan and recorded in its ADR.
+- **ADR rule (R11):** the next free number in `pm-core/doc/adr/core-store/` and `pm-runtime/doc/adr/runtime-start/` at outline time, renumbered against `origin/main` before finalize and after every rebase.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin is added; `pom.xml` is not edited. A deletion never follows a link out of the directory it removes.
+- Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed with a stated reason recorded as `{issue-key}: {reason}` and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
+
+## Claim Labels
+
+- OBSERVED: `doc/specification/timeouts/03-retention-harness-config.adoc:43-79` holds the due rules, the never-due list, the check, the journal's events and the deletion and tombstone rules; `doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc:46-57` names the check as the third sweep item.
+- OBSERVED: `JsonlStoreFile.java:38` states a JSONL store is never rewritten; no usage-aggregate row or store exists (`UsageAggregate` is never persisted, ADR 030) and no archive writer exists (`ProjectStore.Directory.ARCHIVE` only).
+- OBSERVED: `doc/specification/store-schemas/12-machine-stores.adoc:292` specifies the usage-aggregate row that survives a deletion.
+- OBSERVED: the machine-scope precedent for a journaled removal is `OwedAuditEvents` and the transaction journal of `core.store`.
+- HYPOTHESIS: the usage-aggregate row has no schema file at `820d9a5c` and the plan writes one with its parity test (a file of the module that implements it, ADR 016) — verify-first by listing `core/store` schemas; if the specification names a schema, the plan uses it.
+- HYPOTHESIS: the archived plan's records are enumerable through the PLAN-CL-15 layout, and their metrics rows give the aggregate's figures through `PlanTokens` — verify-first at PLAN-CL-15's landing.
+- Verify-first clause: the outline reads the specification, the journal of PLAN-CL-30 and the archive of PLAN-CL-15 at the head of `main` before it scopes; a refutation loops back to re-scope.
+
+## Expected Surface
+
+Declared by file. Exact names of new types are settled at the outline.
+
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupCheck.java` (new)
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupEngine.java` (new)
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupItemKind.java` (new)
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/start/PlanDeletion.java` (new)
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/start/EpicDeletion.java` (new)
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/start/PeriodicSweep.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/start/SweepStep.java`
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/store/UsageAggregateRow.java` (new)
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/store/UsageAggregateRowStore.java` (new)
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/store/ReportJournal.java` (created by PLAN-CL-20; this plan adds the swap)
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/store/ArchiveTombstone.java` (new)
+- HYPOTHESIS: `pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupCheckTest.java` (new)
+- HYPOTHESIS: `pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupEngineTest.java` (new)
+- HYPOTHESIS: `pm-runtime/src/test/java/de/planmarshall/runtime/start/PlanDeletionTest.java` (new)
+- HYPOTHESIS: `pm-runtime/src/test/java/de/planmarshall/runtime/start/EpicDeletionTest.java` (new)
+- HYPOTHESIS: `pm-core/src/test/java/de/planmarshall/core/store/UsageAggregateRowStoreTest.java` (new)
+- HYPOTHESIS: `pm-core/src/test/java/de/planmarshall/core/store/ReportJournalRewriteTest.java` (new)
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/testing/generators/CoreGenerators.java` [append]
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/testing/generators/RuntimeGenerators.java` [append]
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java` [append]
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/log/CoreLogMessages.java` [append]
+- OBSERVED: `pm-runtime/doc/developer/runtime-start.adoc`
+- OBSERVED: `pm-core/doc/developer/core-store.adoc`
+- HYPOTHESIS: `pm-core/doc/adr/core-store/NNN-the-report-journal-is-rewritten-through-a-journaled-swap.adoc` (new; NNN the next free number at outline)
+- HYPOTHESIS: `pm-runtime/doc/adr/runtime-start/NNN-a-deletion-is-journaled-item-by-item.adoc` (new; NNN the next free number at outline)
+- OBSERVED: `doc/specification/timeouts/03-retention-harness-config.adoc`
+- OBSERVED: `doc/specification/store-schemas/12-machine-stores.adoc`
+- OBSERVED: `doc/plans/cleanup.adoc`
+- OBSERVED: `doc/plans/README.adoc` [append]
+- OBSERVED: `doc/LogMessages.adoc` [append]
+- OBSERVED: `doc/Traceability.adoc` [append]
+
+Not surface (R19): `CleanupJournal.java` and `CleanupDecisions.java` (PLAN-CL-30's, called through their API), `CleanupSettings.java` (PLAN-CL-29's), `JsonlStoreFile.java` (never rewritten, the swap is its own primitive), the archive writer of PLAN-CL-15.
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-CL-30, PLAN-CL-20, PLAN-CL-15, PLAN-CL-29
+- Waits outside this epic: none.
+- PLAN-CL-29 (settings, unenrolment record) is read by the check; it is listed in the register as no dependency, but deliverable 1 cannot be built without it: the orchestrator adds the edge or sequences the two by hand (see the return).
+- Overlaps with PLAN-CL-20 in `ReportJournal.java` (this plan adds the swap after it) and with PLAN-CL-20 and PLAN-CL-30 in `LockKey.java`, `CoreGenerators.java`, `core-store.adoc` and `12-machine-stores.adoc`; with PLAN-CL-27, PLAN-CL-29 and PLAN-CL-28 in the `runtime-start` package, `PeriodicSweep.java` (PLAN-CL-29 first) and `RuntimeLogMessages.java` (append-shaped); run this plan last of the cleanup chain.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-31-cleanup-deletion-and-due-check.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
