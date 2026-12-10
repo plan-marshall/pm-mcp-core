@@ -1832,7 +1832,8 @@ runtime. `read()` takes no lock: an absent document is an empty `Optional`, an u
 unreadable file an `UncheckedIOException`. `create(header)` writes only when the document is absent and refuses an
 existing one with an `IllegalStateException`; `replace(header)` writes only when it exists and parses, refuses an absent
 document with `StoreRefusal.absent`, an unreadable one with the codec's refusal, and a changed `epic_id` with an
-`IllegalArgumentException`.
+`IllegalArgumentException`. Both writes first refuse a header whose `epic_id` is not the epic lock's id: the directory
+and the lock are the epic's, so the document's identity is theirs as well.
 
 Both writes are one transaction on the epic lock and replace the document through `AtomicStoreFile`, so a reader sees
 the old or the new header and never a part of one. The store uses no journal, no digest sidecar and no git: the
@@ -1845,6 +1846,8 @@ The records live in `core.store` because the lock-held atomic write needs the pa
 
 * An absent header and an unreadable one are different answers; neither is read as the other, and an absent header is
   never an empty record.
+* A header's `epic_id` is the epic lock's id; a header of another epic is refused before the transaction, and `replace`
+  refuses a changed identity against the stored one as well.
 * A header is written only while the transaction holds the epic lock; a transaction that does not hold it is an
   `InternalFaultException` with reason `STORE_LOCK_NOT_HELD` and nothing is written.
 * A write stopped after the temporary file and before the rename leaves the old header readable and a sibling

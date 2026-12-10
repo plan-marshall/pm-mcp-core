@@ -35,7 +35,9 @@ inbox and register stores follow the same shape.
 `EpicHeaderStore.create` refuses an existing document with an `IllegalStateException` naming the store, as
 link:028-create-target-refused-at-commit-when-the-store-exists.adoc[ADR 028] decides for a create target; `replace`
 refuses an absent document with `StoreRefusal.absent`, an unreadable one with the codec's `StoreRefusal`, and a changed
-`epic_id` with an `IllegalArgumentException`, because the identity is immutable.
+`epic_id` with an `IllegalArgumentException`, because the identity is immutable. Both writes refuse a header whose
+`epic_id` is not the epic lock's id: the ledger directory and the lock are the epic's, so the document's identity is
+theirs as well.
 
 == Alternatives Considered
 

@@ -35,12 +35,13 @@ import de.planmarshall.core.store.EpicHeader.TerminalReason;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
- * The epic header codec and record keep parity with the schema files {@code epic.schema.json} and
- * {@code epic-intent-v1.schema.json} of {@code store-schemas/04}: the codec's members and required members are the
- * header file's in order, the members of a source and a workstream are its items', every enumeration is the file's
- * closed set, the format version is the file's constant, the length and numeric bounds are the file's, and every
- * document the codec writes validates — the intent through the cross-file {@code $ref}, which the registry resolves
- * from the compiled intent schema.
+ * The epic header's record and codecs keep parity with the schema files {@code epic.schema.json} and
+ * {@code epic-intent-v1.schema.json} of {@code store-schemas/04}: both codecs' members and required members are their
+ * files' in order, the members of a source and a workstream are the header file's items', every enumeration is the
+ * header file's closed set, the format version is its constant, every length and numeric bound of both records is
+ * asserted in both directions against the file, the three identifier and digest patterns are the header file's
+ * character for character, and every document the codecs write validates — the intent through the cross-file
+ * {@code $ref}, which the registry resolves from the compiled intent schema.
  */
 @EnableGeneratorController
 @SuppressWarnings("java:S5778")
@@ -313,6 +314,10 @@ class EpicHeaderSchemaParityTest {
                         () -> new EpicIntent("d".repeat(destinationFloor),
                                 items(doneWhenFloor, SchemaParity.bound(doneWhenItem, "minLength") - 1),
                                 validNonGoals, List.of()), "a done-when check below the floor is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicIntent("d".repeat(destinationFloor),
+                                items(doneWhenFloor, SchemaParity.bound(doneWhenItem, "maxLength") + 1),
+                                validNonGoals, List.of()), "a done-when check above the ceiling is refused"),
                 () -> assertDoesNotThrow(() -> new EpicIntent("d".repeat(destinationFloor), validDoneWhen,
                                 items(nonGoalFloor, SchemaParity.bound(nonGoalItem, "minLength")), List.of()),
                         "the fewest non-goals are accepted"),
@@ -331,6 +336,10 @@ class EpicHeaderSchemaParityTest {
                         () -> new EpicIntent("d".repeat(destinationFloor), validDoneWhen,
                                 items(nonGoalFloor, SchemaParity.bound(nonGoalItem, "minLength") - 1), List.of()),
                         "a non-goal below the floor is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicIntent("d".repeat(destinationFloor), validDoneWhen,
+                                items(nonGoalFloor, SchemaParity.bound(nonGoalItem, "maxLength") + 1), List.of()),
+                        "a non-goal above the ceiling is refused"),
                 () -> assertDoesNotThrow(() -> new EpicIntent("d".repeat(destinationFloor), validDoneWhen,
                                 validNonGoals, items(notYetCeiling, SchemaParity.bound(notYetItem, "maxLength"))),
                         "the most not-yet-specified items are accepted"),
@@ -341,7 +350,11 @@ class EpicHeaderSchemaParityTest {
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new EpicIntent("d".repeat(destinationFloor), validDoneWhen, validNonGoals,
                                 items(1, SchemaParity.bound(notYetItem, "minLength") - 1)),
-                        "a not-yet-specified item below the floor is refused"));
+                        "a not-yet-specified item below the floor is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicIntent("d".repeat(destinationFloor), validDoneWhen, validNonGoals,
+                                items(1, SchemaParity.bound(notYetItem, "maxLength") + 1)),
+                        "a not-yet-specified item above the ceiling is refused"));
     }
 
     @Test
