@@ -66,7 +66,7 @@ None beyond the standing rules named in the First Instruction above.
   - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Inferred-surface hypothesis; settled only at the trace matrix; own-calls.adoc:8 Where line names pm-workflow and pm-core
 - HYPOTHESIS: the milestone in the `Serves` line and the edges of the `Dependencies` section are the orchestrator's reading of the roadmap and of the specification, not an operator decision — confirm/refute at `doc/plans/README.adoc` and the roadmap items of `plan-marshall-documentation` (verify-at-outline)
   - verdict: corroborated | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: README.adoc:228-232 states Milestone 9 and the dependency edges; own-calls.adoc:9 says the index is the only place that states them; no operator decision is recorded in the tree
-- Verify-first clause: before scoping, check that PLAN-96 has landed (the package file and the index row exist), that the packages this one depends on are done or in flight, and list the open pull requests for one that names the package; a refutation loops back to re-scope.
+- Verify-first clause: before scoping, check that PLAN-96 has landed (the package file and the index row exist), that the packages this one waits on are done or in flight, and list the open pull requests for one that names the package; a refutation loops back to re-scope.
   - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Procedural (open pull requests, landing state); PLAN-96 shipped as #143 (archived queue PLAN-96.json) and the package file and row exist, but the clause itself is not decidable by reading
 
 ## Expected Surface
@@ -157,8 +157,8 @@ Applicability:
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-96 (`spec-ahead-work-packages`); PLAN-V2-23 (`decision-engine`); PLAN-43 (`phase-sub-workflows`)
-- Parked: the task envelope with its `submit` link and the Task Diff Record have no work package; the index keeps this package `blocked` on them
+- Depends on: PLAN-V2-83, PLAN-V2-23
+- Dependency notes (unparked 2026-12-10 on the operator's word): PLAN-V2-83 (`skills-conformance-foundation`) shipped; PLAN-96 (`spec-ahead-work-packages`) shipped (#143), no row of this ledger; PLAN-V2-23 is the package `decision-engine` (index status `open`, row parked); the package `phase-sub-workflows` (index status `open`) has no row of this ledger; the task envelope with its `submit` link and the Task Diff Record have no work package, and the index keeps `own-calls` `blocked` on them
 - Blocks: PLAN-V2-78
 - Overlaps with: computed by `corpus cross-check` at emit time
 ## Re-ground record (cleanup 2026-11-17, second pass at `d506e818`, BINDING over any contradicting older text of this spec)
@@ -200,4 +200,4 @@ Read by read-only leaves (R21) from the head; each contradicted claim is absorbe
 
 Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
 
-- Claim 0: the package file doc/plans/own-calls.adoc exists and the index row own-calls is at README.adoc:228-232 (status blocked, Milestone 9, depends on decision-engine, phase-sub-workflows, and the task envelope with its submit link and the Task Diff Record which have no work package). Claim 2: PLAN-96 (shipped, PR #143, archived ledger) and PLAN-43 are not rows of this ledger; only PLAN-V2-23 is; the dependencies are the package names in README.adoc:231, and PLAN-96 has landed so nothing waits on it.
+- Claim 0: the package file doc/plans/own-calls.adoc exists and the index row own-calls is at README.adoc:228-232 (status blocked, Milestone 9, waits on decision-engine, phase-sub-workflows, and the task envelope with its submit link and the Task Diff Record which have no work package). Claim 2: PLAN-96 (shipped, PR #143, archived ledger) and PLAN-43 are not rows of this ledger; only PLAN-V2-23 is; the dependencies are the package names in README.adoc:231, and PLAN-96 has landed so nothing waits on it.
