@@ -12,6 +12,7 @@ package de.planmarshall.workflow.task;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
@@ -62,6 +63,19 @@ class TaskProtocolSubmitTest {
 
     private static TaskProtocol protocol(QueueStore queue, TestLocks locks) {
         return TaskProtocol.builder(queue, locks).build();
+    }
+
+    @Test
+    @DisplayName("the fixture hub refuses a read before its reseed")
+    void unseededHubRefused() {
+        TaskFixtures.clearFixtures();
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> TaskFixtures.queued("qt-0000000000000001", "writer"),
+                "an unseeded hub refuses a queue task");
+
+        assertTrue(refusal.getMessage().contains("call TaskFixtures.reseed()"),
+                "the refusal names the missing reseed");
     }
 
     @Test

@@ -196,6 +196,7 @@ class RoleValidationTableTest {
     @Test
     @DisplayName("the provider draws nothing, so the seeded statics survive it")
     void providersDrawNothing() {
+        RoleFixtures.reseed();
         var harness = RoleFixtures.HARNESS;
         var model = RoleFixtures.MODEL;
 
@@ -206,6 +207,18 @@ class RoleValidationTableTest {
                 () -> assertEquals(harness, RoleFixtures.HARNESS, "the provider leaves the harness as the seed drew it"),
                 () -> assertEquals(model, RoleFixtures.MODEL, "the provider leaves the model as the seed drew it"),
                 () -> assertEquals(18, rows.size(), "the provider yields the eighteen rows of the table"));
+    }
+
+    @Test
+    @DisplayName("refuses to read the hub before its reseed")
+    void unseededHubRefused() {
+        RoleFixtures.clearFixtures();
+
+        var refusal = assertThrows(IllegalStateException.class, RoleFixtures::valid,
+                "an unseeded hub refuses a fixture");
+
+        assertTrue(refusal.getMessage().contains("call RoleFixtures.reseed()"),
+                "the refusal names the missing reseed");
     }
 
     @Test

@@ -117,6 +117,45 @@ class QuestionRecordCodecTest {
                 + "\"own_words\":null,\"note\":null,\"interpretation\":null,\"after_chat\":false}";
     }
 
+    /** Drops every drawn fixture value: the guard of the consumers, which must reseed before they read. */
+    static void clearFixtures() {
+        TITLE = null;
+        HEADER = null;
+        AT = null;
+        EVIDENCE_REF = null;
+        SOURCE_ENTITY = null;
+        PLAN_TASK_ID = null;
+        ASKING_ROLE = null;
+        PHASE = null;
+        ADJUDICATION_ID = null;
+        ANSWER_DECISION_ID = null;
+        BRANCH_KEY = null;
+        WITHDRAW_REASON = null;
+        CANCEL_REASON = null;
+        DECISION_JSON = null;
+        CHOSEN_JSON = null;
+    }
+
+    /** Refuses a read from a consumer that read the hub before its reseed, naming the missing call. */
+    private static void requireSeeded() {
+        if (AT == null) {
+            throw new IllegalStateException(
+                    "the question record fixture hub is unseeded: call QuestionRecordCodecTest.reseed() first");
+        }
+    }
+
+    @Test
+    @DisplayName("refuses to read the hub before its reseed")
+    void unseededHubRefused() {
+        clearFixtures();
+
+        var refusal = assertThrows(IllegalStateException.class, () -> QuestionRecordCodecTest.asked("Q-001", "Q-001"),
+                "an unseeded hub refuses a question record");
+
+        assertTrue(refusal.getMessage().contains("call QuestionRecordCodecTest.reseed()"),
+                "the refusal names the missing reseed");
+    }
+
     /** @return the number formatted into the identifier pattern with ASCII digits, whatever the host's locale */
     static String id(String pattern, int number) {
         return String.format(Locale.ROOT, pattern, number);
@@ -142,12 +181,14 @@ class QuestionRecordCodecTest {
     }
 
     static Decision decision() {
+        requireSeeded();
         return new Decision(TITLE, HEADER, "", List.of(new Evidence(EvidenceKind.FILE, EVIDENCE_REF, null)),
                 Reversibility.REVERSIBLE);
     }
 
     /** @return the asked line of a question of the set, asked by a plan task; the decision on the first question */
     static QuestionRecord asked(String questionId, String questionSet) {
+        requireSeeded();
         return QuestionRecord.builder().event(QuestionEvent.ASKED).questionId(questionId)
                 .questionClass(QuestionClass.TASK).origin(Origin.MODEL).sourceEntity(SOURCE_ENTITY)
                 .askingRole(ASKING_ROLE).phase(PHASE).questionSet(questionSet).planTaskId(PLAN_TASK_ID)
@@ -156,22 +197,26 @@ class QuestionRecordCodecTest {
     }
 
     static QuestionRecord revised(String questionId, int revision) {
+        requireSeeded();
         return QuestionRecord.builder().event(QuestionEvent.REVISED).questionId(questionId).revision(revision)
                 .envelope(ENVELOPE).at(AT).build();
     }
 
     static QuestionRecord adjudicated(String questionId, int revision) {
+        requireSeeded();
         return QuestionRecord.builder().event(QuestionEvent.ADJUDICATED).questionId(questionId).revision(revision)
                 .decisionId(ADJUDICATION_ID).at(AT).build();
     }
 
     static QuestionRecord delivered(String questionId, int revision) {
+        requireSeeded();
         return QuestionRecord.builder().event(QuestionEvent.DELIVERED).questionId(questionId).revision(revision)
                 .at(AT).build();
     }
 
     /** @return an answer from the terminal client that took the option {@link #BRANCH_KEY} */
     static QuestionRecord answered(String questionId, int revision) {
+        requireSeeded();
         return QuestionRecord.builder().event(QuestionEvent.ANSWERED).questionId(questionId).revision(revision)
                 .decisionId(ANSWER_DECISION_ID).answer(new Answer(AnswerKind.CHOSEN, List.of(BRANCH_KEY), null, null,
                 null, null, false))
@@ -179,11 +224,13 @@ class QuestionRecordCodecTest {
     }
 
     static QuestionRecord withdrawn(String questionId) {
+        requireSeeded();
         return QuestionRecord.builder().event(QuestionEvent.WITHDRAWN).questionId(questionId).reason(WITHDRAW_REASON)
                 .at(AT).build();
     }
 
     static QuestionRecord cancelled(String questionId) {
+        requireSeeded();
         return QuestionRecord.builder().event(QuestionEvent.CANCELLED).questionId(questionId).reason(CANCEL_REASON)
                 .at(AT).build();
     }

@@ -70,7 +70,33 @@ final class ValidationFixtures {
         DELIVERABLE_CHANGE = Generators.letterStrings(10, 20).next();
     }
 
+    /** Drops every drawn fixture value: the guard of the consumers, which must reseed before they read. */
+    static void clearFixtures() {
+        WHY = null;
+        GOAL = null;
+        NON_GOAL = null;
+        CONSTRAINT = null;
+        DECISION = null;
+        OPTION = null;
+        OTHER_OPTION = null;
+        CLAIM = null;
+        OTHER_CLAIM = null;
+        OUTLINE_TITLE = null;
+        DELIVERABLE_NAME = null;
+        DELIVERABLE_DESCRIPTION = null;
+        DELIVERABLE_CHANGE = null;
+    }
+
+    /** Refuses a read from a consumer that read the hub before its reseed, naming the missing call. */
+    private static void requireSeeded() {
+        if (WHY == null) {
+            throw new IllegalStateException(
+                    "the validation fixture hub is unseeded: call ValidationFixtures.reseed() first");
+        }
+    }
+
     static IntentRecord intent(Criterion... criteria) {
+        requireSeeded();
         return new IntentRecord(
                 WHY,
                 GOAL,
@@ -87,6 +113,7 @@ final class ValidationFixtures {
     }
 
     static IntentRecord intentWithoutConstraints(Criterion... criteria) {
+        requireSeeded();
         return new IntentRecord(
                 WHY,
                 GOAL,
@@ -109,10 +136,12 @@ final class ValidationFixtures {
     }
 
     static OutlineRecord outline(Deliverable... deliverables) {
+        requireSeeded();
         return new OutlineRecord(OUTLINE_TITLE, null, List.of(deliverables));
     }
 
     static Deliverable deliverable(int number, List<Integer> depends, String... satisfies) {
+        requireSeeded();
         return new Deliverable(number, DELIVERABLE_NAME + " " + number, DELIVERABLE_DESCRIPTION + " " + number,
                 ChangeType.FEATURE, ExecutionMode.AUTOMATED, "core", "pm-core", depends, null,
                 List.of(Profile.IMPLEMENTATION),

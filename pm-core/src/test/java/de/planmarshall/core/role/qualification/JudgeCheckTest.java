@@ -227,6 +227,18 @@ class JudgeCheckTest {
     }
 
     @Test
+    @DisplayName("refuses to read the hub before its reseed")
+    void unseededHubRefused() {
+        QualificationFixtures.clearFixtures();
+
+        var refusal = assertThrows(IllegalStateException.class, QualificationFixtures::configuration,
+                "an unseeded hub refuses a fixture");
+
+        assertTrue(refusal.getMessage().contains("call QualificationFixtures.reseed()"),
+                "the refusal names the missing reseed");
+    }
+
+    @Test
     @DisplayName("the provider draws nothing, so the seeded statics survive it")
     void providersDrawNothing() {
         var harness = QualificationFixtures.HARNESS;

@@ -72,8 +72,29 @@ final class RoleFixtures {
         MAX_RESUME_SECONDS = Generators.integers(601, 604_800).next();
     }
 
+    /** Drops every drawn fixture value: the guard of the consumers, which must reseed before they read. */
+    static void clearFixtures() {
+        HARNESS = null;
+        MODEL = null;
+        SKILL_DIGEST = null;
+        FRONTIER_MODEL = null;
+        FAST_MODEL = null;
+        CONTEXT_BUDGET = 0;
+        IDLE_WAKEUPS = 0;
+        MAX_HOLD_SECONDS = 0;
+        MAX_RESUME_SECONDS = 0;
+    }
+
+    /** Refuses a read from a consumer that read the hub before its reseed, naming the missing call. */
+    private static void requireSeeded() {
+        if (HARNESS == null) {
+            throw new IllegalStateException("the role fixture hub is unseeded: call RoleFixtures.reseed() first");
+        }
+    }
+
     /** @return an artifact that passes validation and every validation row */
     static RoleFixture valid() {
+        requireSeeded();
         return new RoleFixture(base());
     }
 
@@ -109,6 +130,7 @@ final class RoleFixtures {
      * @return a profile of that harness that runs every class and allows every model
      */
     static HarnessProfile harness(String harnessId) {
+        requireSeeded();
         return new HarnessProfile(harnessId, true, true, Set.of("*"),
                 Map.of(RoleClass.WRITER, HarnessProfile.ToolSet.ENFORCED,
                         RoleClass.READ_ONLY, HarnessProfile.ToolSet.ADVISORY,
@@ -126,6 +148,7 @@ final class RoleFixtures {
      * @return the enrolled build of that harness
      */
     static EnrolledHarness enrolled(String harnessId, String version) {
+        requireSeeded();
         return new EnrolledHarness(harnessId, version,
                 "sha256:" + "%064x".formatted(Generators.longs().next()));
     }
@@ -137,6 +160,7 @@ final class RoleFixtures {
 
     /** @return a store-backed environment with the base harness, its enrolment and the base catalogue */
     static TestEnvironment environment() {
+        requireSeeded();
         return new TestEnvironment();
     }
 
@@ -146,6 +170,7 @@ final class RoleFixtures {
      * @return the catalogue that allows exactly those models on that harness
      */
     static ModelCatalogue catalogue(String harness, String... models) {
+        requireSeeded();
         return new ModelCatalogue(Map.of(harness, new LinkedHashSet<>(List.of(models))));
     }
 
