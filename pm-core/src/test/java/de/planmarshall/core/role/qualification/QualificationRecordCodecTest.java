@@ -12,6 +12,7 @@ package de.planmarshall.core.role.qualification;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -31,7 +32,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.profile.JsonNode;
@@ -152,9 +152,9 @@ class QualificationRecordCodecTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("unreadableDocuments")
     @DisplayName("an unreadable document is refused with the file named")
-    void unreadable(String description, String document) {
+    void unreadable(Unreadable row) {
         var file = directory.resolve("review-code.json");
-        var bytes = document.getBytes(StandardCharsets.UTF_8);
+        var bytes = row.document().getBytes(StandardCharsets.UTF_8);
 
         var refused = assertThrows(StoreRefusal.class,
                 () -> QualificationRecordCodec.read(file, bytes), "a record outside the one shape is refused");
@@ -162,60 +162,135 @@ class QualificationRecordCodecTest {
         assertEquals(file, refused.file(), "the refusal names the record file");
     }
 
-    /** @return each invalid document by the case it plants; the documents are the wire contract, so they are literals */
-    static Stream<Arguments> unreadableDocuments() {
-        // The provider runs before the test's own setup, so it draws the fixture values itself.
-        QualificationFixtures.reseed();
-        return Stream.of(
-                Arguments.of("no members", "{\"format_version\":1}"),
-                Arguments.of("another version", "{\"format_version\":2}"),
-                Arguments.of("content after", text() + "{}"),
-                Arguments.of("a string agreement", text().replace("\"agreement\":90", "\"agreement\":\"90\"")),
-                Arguments.of("another score word",
-                        text().replace("\"score\":\"ungraded\"", "\"score\":\"lost\"")),
-                Arguments.of("zero tokens",
-                        text().replace("\"total_tokens\":\"unmeasured\"", "\"total_tokens\":0")),
-                Arguments.of("another form", text().replace("\"form\":\"fresh\"", "\"form\":\"lukewarm\"")),
-                Arguments.of("another checkout",
-                        text().replace("\"checkout\":\"current\"", "\"checkout\":\"elsewhere\"")),
-                Arguments.of("a thin mark that contradicts the count",
-                        text().replace("\"thin\":true", "\"thin\":false")),
-                Arguments.of("another judge check result",
-                        text().replace("\"judge_check\":\"passed\"", "\"judge_check\":\"unknown\"")));
+    /** @return each invalid document as a discriminator; the documents are the wire contract, the fixture is drawn */
+    static Stream<Unreadable> unreadableDocuments() {
+        return Stream.of(Unreadable.values());
+    }
+
+    /** One unreadable document: the provider yields it, the test writes the document inside the seed. */
+    private enum Unreadable {
+
+        NO_MEMBERS("no members"),
+        ANOTHER_VERSION("another version"),
+        CONTENT_AFTER("content after"),
+        A_STRING_AGREEMENT("a string agreement"),
+        ANOTHER_SCORE_WORD("another score word"),
+        ZERO_TOKENS("zero tokens"),
+        ANOTHER_FORM("another form"),
+        ANOTHER_CHECKOUT("another checkout"),
+        A_THIN_MARK_THAT_CONTRADICTS_THE_COUNT("a thin mark that contradicts the count"),
+        ANOTHER_JUDGE_CHECK_RESULT("another judge check result");
+
+        private final String label;
+
+        Unreadable(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+
+        /** @return the document, written from the fixture inside the seed the test's {@code @BeforeEach} set */
+        private String document() {
+            return switch (this) {
+                // the format_version literals are the wire contract of the codec
+                case NO_MEMBERS -> "{\"format_version\":1}";
+                case ANOTHER_VERSION -> "{\"format_version\":2}";
+                case CONTENT_AFTER -> text() + "{}";
+                case A_STRING_AGREEMENT -> text().replace("\"agreement\":90", "\"agreement\":\"90\"");
+                case ANOTHER_SCORE_WORD -> text().replace("\"score\":\"ungraded\"", "\"score\":\"lost\"");
+                case ZERO_TOKENS -> text().replace("\"total_tokens\":\"unmeasured\"", "\"total_tokens\":0");
+                case ANOTHER_FORM -> text().replace("\"form\":\"fresh\"", "\"form\":\"lukewarm\"");
+                case ANOTHER_CHECKOUT -> text().replace("\"checkout\":\"current\"", "\"checkout\":\"elsewhere\"");
+                case A_THIN_MARK_THAT_CONTRADICTS_THE_COUNT ->
+                    text().replace("\"thin\":true", "\"thin\":false");
+                case ANOTHER_JUDGE_CHECK_RESULT ->
+                    text().replace("\"judge_check\":\"passed\"", "\"judge_check\":\"unknown\"");
+            };
+        }
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("undeclaredMembers")
     @DisplayName("an undeclared member is refused and the refusal names it")
-    void undeclaredMember(String description, String member, String document) {
+    void undeclaredMember(Undeclared row) {
         var file = directory.resolve("review-code.json");
-        var bytes = document.getBytes(StandardCharsets.UTF_8);
+        var bytes = row.document().getBytes(StandardCharsets.UTF_8);
 
         var refused = assertThrows(StoreRefusal.class,
                 () -> QualificationRecordCodec.read(file, bytes), "a record with an undeclared member is refused");
 
         assertAll(
                 () -> assertEquals(file, refused.file(), "the refusal names the record file"),
-                () -> assertTrue(refused.getMessage().contains(member), "the refusal names the undeclared member"));
+                () -> assertTrue(refused.getMessage().contains(row.member),
+                        "the refusal names the undeclared member"));
     }
 
     /**
-     * @return each planted undeclared member by where it sits; the member names are the wire contract, so they are
+     * @return each planted undeclared member as a discriminator; the member names are the wire contract, so they are
      *         literals
      */
-    static Stream<Arguments> undeclaredMembers() {
-        // The provider runs before the test's own setup, so it draws the fixture values itself.
-        QualificationFixtures.reseed();
-        return Stream.of(
-                Arguments.of("a record member", "role_", text().replace("\"role\"", "\"role_\"")),
-                Arguments.of("tokens_in on a form", "tokens_in",
-                        text().replace("\"total_tokens\":4000", "\"total_tokens\":4000,\"tokens_in\":3000")),
-                Arguments.of("tokens_out on a form", "tokens_out",
-                        text().replace("\"total_tokens\":4000", "\"total_tokens\":4000,\"tokens_out\":1000")),
-                Arguments.of("tokens_in on an item", "tokens_in",
-                        text().replace("\"total_tokens\":1200", "\"total_tokens\":1200,\"tokens_in\":900")),
-                Arguments.of("tokens_out on an item", "tokens_out",
-                        text().replace("\"total_tokens\":1200", "\"total_tokens\":1200,\"tokens_out\":300")));
+    static Stream<Undeclared> undeclaredMembers() {
+        return Stream.of(Undeclared.values());
+    }
+
+    /** One planted undeclared member: the provider yields it, the test writes the document inside the seed. */
+    private enum Undeclared {
+
+        A_RECORD_MEMBER("a record member", "role_"),
+        TOKENS_IN_ON_A_FORM("tokens_in on a form", "tokens_in"),
+        TOKENS_OUT_ON_A_FORM("tokens_out on a form", "tokens_out"),
+        TOKENS_IN_ON_AN_ITEM("tokens_in on an item", "tokens_in"),
+        TOKENS_OUT_ON_AN_ITEM("tokens_out on an item", "tokens_out");
+
+        private final String label;
+        private final String member;
+
+        Undeclared(String label, String member) {
+            this.label = label;
+            this.member = member;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+
+        /** @return the document, written from the fixture inside the seed the test's {@code @BeforeEach} set */
+        private String document() {
+            return switch (this) {
+                case A_RECORD_MEMBER -> text().replace("\"role\"", "\"role_\"");
+                case TOKENS_IN_ON_A_FORM ->
+                    text().replace("\"total_tokens\":4000", "\"total_tokens\":4000,\"tokens_in\":3000");
+                case TOKENS_OUT_ON_A_FORM ->
+                    text().replace("\"total_tokens\":4000", "\"total_tokens\":4000,\"tokens_out\":1000");
+                case TOKENS_IN_ON_AN_ITEM ->
+                    text().replace("\"total_tokens\":1200", "\"total_tokens\":1200,\"tokens_in\":900");
+                case TOKENS_OUT_ON_AN_ITEM ->
+                    text().replace("\"total_tokens\":1200", "\"total_tokens\":1200,\"tokens_out\":300");
+            };
+        }
+    }
+
+    @Test
+    @DisplayName("the providers draw nothing, so the seeded statics survive them")
+    void providersDrawNothing() {
+        var harness = QualificationFixtures.HARNESS;
+        var digest = QualificationFixtures.DIGEST;
+
+        var unreadable = QualificationRecordCodecTest.unreadableDocuments().toList();
+        var undeclared = QualificationRecordCodecTest.undeclaredMembers().toList();
+
+        assertAll(
+                () -> assertNotNull(harness, "the premise holds: the seed set the harness"),
+                () -> assertEquals(harness, QualificationFixtures.HARNESS,
+                        "the providers leave the harness as the seed drew it"),
+                () -> assertEquals(digest, QualificationFixtures.DIGEST,
+                        "the providers leave the digest as the seed drew it"),
+                () -> assertEquals(10, unreadable.size(), "the unreadable provider yields ten documents"),
+                () -> assertEquals(5, undeclared.size(), "the undeclared provider yields five rows"));
     }
 
     @Test

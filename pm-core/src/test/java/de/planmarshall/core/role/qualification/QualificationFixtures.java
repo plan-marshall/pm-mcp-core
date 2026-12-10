@@ -47,9 +47,8 @@ final class QualificationFixtures {
 
     static final String ROLE = "review-code";
     static final String GENERIC_ROLE = "worker";
-    // The drawn fixture values are assigned by reseed(), which every test class that reads them (and every
-    // @MethodSource provider that builds a fixture) calls, so they are drawn inside the seed of the running test and a
-    // replay reproduces them.
+    // The drawn fixture values are assigned by reseed(), which every test class that reads them calls from its
+    // @BeforeEach, so they are drawn inside the seed of the running test and a replay reproduces them.
     static String HARNESS;
     static String MODEL;
     static String JUDGE_MODEL;
@@ -99,6 +98,38 @@ final class QualificationFixtures {
         CORPUS_ANSWER = "a" + CoreGenerators.lowerCaseWords(3, 10).next();
     }
 
+    /** Drops every drawn fixture value: the guard of the consumers, which must reseed before they read. */
+    static void clearFixtures() {
+        HARNESS = null;
+        MODEL = null;
+        JUDGE_MODEL = null;
+        DIGEST = null;
+        CORPUS_REVISION = null;
+        REPOSITORY = null;
+        DATASET = null;
+        GRADED_AT = null;
+        FRONTIER_MODEL = null;
+        FAST_MODEL = null;
+        CONTEXT_BUDGET = 0;
+        IDLE_WAKEUPS = 0;
+        MAX_HOLD_SECONDS = 0;
+        MAX_RESUME_SECONDS = 0;
+        ITEM_COUNT = 0;
+        TOTAL_TOKENS = 0;
+        DURATION_MILLIS = 0;
+        OWN_TOPIC = null;
+        GENERIC_TOPIC = null;
+        CORPUS_ANSWER = null;
+    }
+
+    /** Refuses a read from a consumer that read the hub before its reseed, naming the missing call. */
+    private static void requireSeeded() {
+        if (HARNESS == null) {
+            throw new IllegalStateException(
+                    "the qualification fixture hub is unseeded: call QualificationFixtures.reseed() first");
+        }
+    }
+
     /** @return a lock manager that records nothing and takes no lock */
     static LockManager locks() {
         return () -> new LockTransaction() {
@@ -123,6 +154,7 @@ final class QualificationFixtures {
      * @return an item the fixture harness answers with the reference, so it is always right
      */
     static Item item(String id, String role, String answer) {
+        requireSeeded();
         return new Item(id, role, null, answer);
     }
 
@@ -240,6 +272,7 @@ final class QualificationFixtures {
      */
     static QualificationRecord qualification(Map<Topic, BigDecimal> freshAgreements,
             Map<Topic, BigDecimal> warmAgreements, BigDecimal gap) {
+        requireSeeded();
         var forms = new LinkedHashMap<RoleForm, QualificationRecord.FormResult>();
         forms.put(RoleForm.FRESH, form(freshAgreements, ITEM_COUNT));
         if (!warmAgreements.isEmpty()) {
@@ -255,6 +288,7 @@ final class QualificationFixtures {
      * @return the record with that baseline and no item results
      */
     static QualificationRecord recordWithBaseline(Map<Topic, BigDecimal> agreements, BigDecimal baseline) {
+        requireSeeded();
         var form = new QualificationRecord.FormResult(
                 topics(agreements, baseline, ITEM_COUNT), ITEM_COUNT, TokenTotal.measured(TOTAL_TOKENS),
                 DURATION_MILLIS);
@@ -263,6 +297,7 @@ final class QualificationFixtures {
     }
 
     static QualificationRecord.FormResult form(Map<Topic, BigDecimal> agreements, int items) {
+        requireSeeded();
         return new QualificationRecord.FormResult(topics(agreements, BigDecimal.ZERO, items), items,
                 TokenTotal.measured(TOTAL_TOKENS), DURATION_MILLIS);
     }
@@ -277,6 +312,7 @@ final class QualificationFixtures {
 
     /** @return the graded members of the fixture role */
     static GradedConfiguration configuration() {
+        requireSeeded();
         return new GradedConfiguration(HARNESS, VERSION, MODEL, null,
                 List.of("pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file"), RoleClass.READ_ONLY,
                 Map.of("skill://pm/role/review-code/SKILL.md", DIGEST));
@@ -294,6 +330,7 @@ final class QualificationFixtures {
 
     /** @return the items of a corpus with one own and one generic item */
     static List<ImportedItem> corpus() {
+        requireSeeded();
         return List.of(item(OWN_TOPIC + "/" + CoreGenerators.lowerCaseWords(3, 10).next(), ROLE,
                         CORPUS_ANSWER).build(),
                 item(GENERIC_TOPIC + "/" + CoreGenerators.lowerCaseWords(3, 10).next(),
@@ -308,6 +345,7 @@ final class QualificationFixtures {
      */
     static EffectiveRole role(String name, RoleClass roleClass,
             RoleForm form) {
+        requireSeeded();
         var tools = roleClass == RoleClass.ZERO_TOOL
                 ? "[]"
                 : "[\"pm_wait\",\"pm_state\",\"pm_do\",\"pm_skill\",\"pm_skill_file\"]";

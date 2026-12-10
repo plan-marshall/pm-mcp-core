@@ -14,6 +14,7 @@ import static de.planmarshall.core.spi.validation.ValidationFixtures.intent;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -46,6 +47,18 @@ class SelfReviewSubmissionTest {
 
     // static: arbitrary non-blank evidence, only checked for presence.
     private static final String EVIDENCE = Generators.letterStrings(5, 30).next();
+
+    @Test
+    @DisplayName("the fixture hub refuses a read before its reseed")
+    void unseededHubRefused() {
+        ValidationFixtures.clearFixtures();
+
+        var refusal = assertThrows(IllegalStateException.class, ValidationFixtures::intent,
+                "an unseeded hub refuses an intent record");
+
+        assertTrue(refusal.getMessage().contains("call ValidationFixtures.reseed()"),
+                "the refusal names the missing reseed");
+    }
 
     @DisplayName("A clean round judges every criterion, constraint, non-goal and decision")
     @Test
