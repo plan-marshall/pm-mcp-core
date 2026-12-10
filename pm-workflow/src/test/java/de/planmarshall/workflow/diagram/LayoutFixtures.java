@@ -50,8 +50,11 @@ final class LayoutFixtures {
     /** A graph with a label that wraps and a single word that is cut with an ellipsis. */
     static final String WIDE_LABEL = "wide-label";
 
+    /** A graph declared in an order other than the order of its layers. */
+    static final String LAYER_ORDER = "layer-order";
+
     /** The fixtures every golden file and the determinism guard cover. */
-    static final List<String> NAMES = List.of(UNIT, BACK_EDGE, TIE, RIGHT, WIDE_LABEL);
+    static final List<String> NAMES = List.of(UNIT, BACK_EDGE, TIE, RIGHT, WIDE_LABEL, LAYER_ORDER);
 
     /** The system property that rewrites the golden files instead of comparing them. */
     static final String REGENERATE = "planmarshall.diagram.layout.regenerate";
@@ -70,6 +73,7 @@ final class LayoutFixtures {
             case TIE -> tie();
             case RIGHT -> right();
             case WIDE_LABEL -> wideLabel();
+            case LAYER_ORDER -> layerOrder();
             default -> throw new IllegalArgumentException("unknown layout fixture '%s'".formatted(name));
         };
     }
@@ -210,6 +214,16 @@ final class LayoutFixtures {
                                 "SupercalifragilisticexpialidociousAndEvenLongerStillToOverflowTheBox")),
                 List.of(new LayoutGraph.Edge("narrow", "long", "done", null),
                         new LayoutGraph.Edge("wide", "word", "done", null)),
+                LayoutDirection.DOWN);
+    }
+
+    private static LayoutGraph layerOrder() {
+        return new LayoutGraph(
+                List.of(new LayoutGraph.Node("p", "entry", "the parent"),
+                        new LayoutGraph.Node("deep", "terminal", "declared second, layered third"),
+                        new LayoutGraph.Node("mid", "auto", "declared third, layered second")),
+                List.of(new LayoutGraph.Edge("p", "mid", "next", null),
+                        new LayoutGraph.Edge("mid", "deep", "done", null)),
                 LayoutDirection.DOWN);
     }
 }

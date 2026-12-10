@@ -110,6 +110,15 @@ class PositionedLayoutTest {
             assertEquals(List.of("p", "zeta", "alpha", "y-two", "b-two"), order,
                     "the boxes follow the layout order of the layers");
         }
+
+        @Test
+        @DisplayName("emits the boxes in layout order, not in declaration order")
+        void emitsLayoutOrderNotDeclarationOrder() {
+            var order = nodeOrder(LayoutFixtures.LAYER_ORDER);
+
+            assertEquals(List.of("p", "mid", "deep"), order,
+                    "the boxes follow the layers, not the declaration");
+        }
     }
 
     @Nested
