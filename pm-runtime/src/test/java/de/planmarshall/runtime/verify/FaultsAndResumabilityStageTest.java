@@ -217,17 +217,11 @@ class FaultsAndResumabilityStageTest {
             var twice = RESUME_ARGUMENT + "=" + StageHarness.SESSION_ID_PLACEHOLDER + ":"
                     + StageHarness.SESSION_ID_PLACEHOLDER;
 
-            assertThrows(IllegalArgumentException.class, () -> StageHarness.builder()
-                    .harnessId("claude")
-                    .executable(workspaceParent.resolve(words().next()))
-                    .versionArguments(List.of("--version"))
-                    .headlessArguments(List.of("-p"))
-                    .requiredVersion("2.1.0")
-                    .declaredSignals(Set.of(words().next()))
-                    .declaredEvents(Set.of("text"))
-                    .usageFigures(Set.of("input_tokens"))
-                    .resumeArguments(List.of(twice))
-                    .build(), "A form with two occurrences is no exactly-once form");
+            var form = List.of(twice);
+            assertThrows(IllegalArgumentException.class, () -> new StageHarness("claude",
+                    workspaceParent.resolve(words().next()), List.of("--version"), List.of("-p"), "2.1.0",
+                    Set.of("SIGINT"), Set.of("text"), Set.of("input_tokens"), Map.of(), form),
+                    "A form names the id once");
         }
 
         @Test

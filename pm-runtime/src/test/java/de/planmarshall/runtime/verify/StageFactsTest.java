@@ -39,12 +39,10 @@ class StageFactsTest {
         var longest = "s".repeat(StageFacts.MAX_SESSION_ID);
         var facts = StageFacts.builder().sessionId(longest).build();
 
-        assertAll(
-                () -> assertEquals(Optional.of(longest), facts.measuredSessionId(),
-                        "A session id at the bound is a measure"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> StageFacts.builder().sessionId(longest + "s").build(),
-                        "A session id above the bound is refused"));
+        assertEquals(Optional.of(longest), facts.measuredSessionId(), "A session id at the bound is a measure");
+        assertThrows(IllegalArgumentException.class,
+                () -> StageFacts.builder().sessionId(longest + "s").build(),
+                "A session id above the bound is refused");
     }
 
     @Test

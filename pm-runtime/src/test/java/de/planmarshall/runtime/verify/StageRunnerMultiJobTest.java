@@ -255,15 +255,15 @@ class StageRunnerMultiJobTest {
                             "A group above two jobs at once is refused"),
                     () -> assertTrue(new StageJobGroup(List.of(), 1, null, false, null).runsNothing(),
                             "A stage that declares no job runs nothing"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> new StageJobGroup(List.of(), 1, null),
-                            "A convenience group without a job is refused"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> StageJobGroup.builder().jobs(one).parallelism(2)
-                                    .taskSource((index, previous) -> one.getFirst()).build(),
-                            "A group with a derived job runs one job at a time"),
                     () -> assertFalse(StageJobGroup.single(task()).several(),
                             "The single-job group declares one job"));
+
+            assertThrows(IllegalArgumentException.class, () -> new StageJobGroup(List.of(), 1, null),
+                    "A convenience group without a job is refused");
+            assertThrows(IllegalArgumentException.class,
+                    () -> StageJobGroup.builder().jobs(one).parallelism(2)
+                            .taskSource((index, previous) -> one.getFirst()).build(),
+                    "A group with a derived job runs one job at a time");
         }
 
         @Test

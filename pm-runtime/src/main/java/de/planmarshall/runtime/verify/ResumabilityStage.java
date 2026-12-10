@@ -227,7 +227,7 @@ public final class ResumabilityStage {
         }
         // The result record refuses a limit above the form's schema bound, so a longer window is recorded at the bound.
         var seconds = Math.clamp((window.toMillis() + 999) / 1_000, 1, longestSeconds);
-        return new ProfileStages.FormMeasurement(true, (int) seconds);
+        return new ProfileStages.FormMeasurement(true, seconds);
     }
 
     /**
