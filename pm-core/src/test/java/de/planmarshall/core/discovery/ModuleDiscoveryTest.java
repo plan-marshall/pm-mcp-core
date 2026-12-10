@@ -319,6 +319,19 @@ class ModuleDiscoveryTest {
         }
 
         @Test
+        @DisplayName("keeps two colliding module ids distinct")
+        void keepsCollidingIdsDistinct(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "package.json", "{ \"name\": \"@scope/pkg\" }");
+            DiscoveryFixtures.file(root, "scope-pkg/package.json", "{ \"name\": \"scope-pkg\" }");
+
+            var modules = discover(root).modules().stream().map(module -> module.moduleId()).toList();
+
+            assertAll(
+                    () -> assertEquals(2, modules.size(), "Both colliding modules are discovered"),
+                    () -> assertEquals(2, modules.stream().distinct().count(), "The module ids are distinct"));
+        }
+
+        @Test
         @DisplayName("does not invent a missing Gradle subproject")
         void doesNotInventAMissingGradleSubproject(@TempDir Path root) throws Exception {
             DiscoveryFixtures.file(root, "settings.gradle", "include 'missing'\n");

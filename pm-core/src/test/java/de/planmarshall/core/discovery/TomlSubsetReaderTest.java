@@ -100,6 +100,20 @@ class TomlSubsetReaderTest {
         }
 
         @Test
+        @DisplayName("reads an array declared across lines")
+        void readsMultiLineArray() {
+            var table = parse("""
+                    dependencies = [
+                      "one",
+                      "two",
+                    ]
+                    """);
+
+            assertEquals(new TomlArray(List.of(new TomlString("one"), new TomlString("two"))),
+                    table.member("dependencies").orElseThrow(), "The multi-line array is read");
+        }
+
+        @Test
         @DisplayName("reads arrays and inline tables")
         void readsArraysAndInlineTables() {
             var table = parse("""
@@ -128,6 +142,8 @@ class TomlSubsetReaderTest {
                     Arguments.of("mask = 0xff\n", "0xff"),
                     Arguments.of("big = 9223372036854775808\n", "outside the range of a long"),
                     Arguments.of("huge = 1e999\n", "outside the range of a double"),
+                    Arguments.of("d = [\"a\",,\"b\"]\n", "an empty array element"),
+                    Arguments.of("invalid key = 1\n", "the bare key"),
                     Arguments.of("name = \"a\"\nname = \"b\"\n", "declared twice"));
         }
 

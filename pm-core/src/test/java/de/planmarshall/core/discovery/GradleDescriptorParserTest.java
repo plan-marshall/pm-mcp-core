@@ -59,6 +59,15 @@ class GradleDescriptorParserTest {
     }
 
     @Test
+    @DisplayName("reads a multi-line include call")
+    void readsMultiLineInclude() {
+        var settings = parse("include(\n  \":api\",\n  \":lib\"\n)\n");
+
+        assertEquals(List.of("api", "lib"), settings.includedProjects(),
+                "The multi-line include list is read in order");
+    }
+
+    @Test
     @DisplayName("leaves a settings file without a root name empty")
     void leavesMissingRootNameEmpty() {
         var settings = parse("include 'app'\n");

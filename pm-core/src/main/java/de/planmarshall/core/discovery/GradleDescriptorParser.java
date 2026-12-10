@@ -62,8 +62,8 @@ public final class GradleDescriptorParser {
         var text = new String(content, StandardCharsets.UTF_8);
         var included = new ArrayList<String>();
         String rootProjectName = null;
-        for (var line : text.split("\\R")) {
-            var statement = stripComment(line).strip();
+        for (var raw : logicalLines(text)) {
+            var statement = raw.strip();
             if (statement.isEmpty()) {
                 continue;
             }
@@ -75,6 +75,50 @@ public final class GradleDescriptorParser {
             }
         }
         return new GradleSettings(rootProjectName, included);
+    }
+
+    /**
+     * Joins the lines of one statement while a bracket or a quoted string is still open, so an {@code include(} call
+     * that spans lines is read as one statement.
+     *
+     * @param text the settings file
+     * @return the logical statements
+     */
+    private static List<String> logicalLines(String text) {
+        var statements = new ArrayList<String>();
+        var current = new StringBuilder();
+        var depth = 0;
+        var quote = 0;
+        for (var line : text.split("\\R", -1)) {
+            var stripped = stripComment(line);
+            current.append(stripped).append(' ');
+            var index = 0;
+            while (index < stripped.length()) {
+                var character = stripped.charAt(index);
+                if (quote == 0) {
+                    if (character == '\'' || character == '"') {
+                        quote = character;
+                    } else if (character == '(' || character == '[' || character == '{') {
+                        depth++;
+                    } else if (character == ')' || character == ']' || character == '}') {
+                        depth--;
+                    }
+                } else if (character == '\\' && quote == '"') {
+                    index++;
+                } else if (character == quote) {
+                    quote = 0;
+                }
+                index++;
+            }
+            if (depth <= 0 && quote == 0) {
+                statements.add(current.toString());
+                current.setLength(0);
+            }
+        }
+        if (!current.isEmpty()) {
+            statements.add(current.toString());
+        }
+        return statements;
     }
 
     private static List<String> projectPaths(String arguments, String descriptorPath) {

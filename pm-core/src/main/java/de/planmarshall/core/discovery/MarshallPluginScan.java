@@ -163,8 +163,10 @@ public final class MarshallPluginScan {
         if (source == null) {
             return MARKETPLACE_DESCRIPTOR;
         }
-        var bundleDir = marketplaceRoot.resolve(source).normalize();
-        return repositoryPath(projectRoot, bundleDir.resolve(CLAUDE_PLUGIN).resolve(PLUGIN_MANIFEST));
+        return ConfinedFiles.canonicalUnder(projectRoot, marketplaceRoot, source)
+                .map(directory -> repositoryPath(projectRoot,
+                        directory.resolve(CLAUDE_PLUGIN).resolve(PLUGIN_MANIFEST)))
+                .orElse(MARKETPLACE_DESCRIPTOR);
     }
 
     private static Optional<PluginBundle> skeleton(Path projectRoot, Path marketplaceRoot, Map<?, ?> plugin) {
@@ -173,13 +175,13 @@ public final class MarshallPluginScan {
         if (name == null || source == null) {
             return Optional.empty();
         }
-        var bundleDir = marketplaceRoot.resolve(source).normalize();
-        if (!bundleDir.startsWith(marketplaceRoot) || !Files.isDirectory(bundleDir)) {
+        var bundleDir = ConfinedFiles.canonicalUnder(projectRoot, marketplaceRoot, source);
+        if (bundleDir.isEmpty() || !Files.isDirectory(bundleDir.get())) {
             return Optional.empty();
         }
         return Optional.of(PluginBundle.builder()
                 .bundleId(name)
-                .path(repositoryPath(projectRoot, bundleDir))
+                .path(repositoryPath(projectRoot, bundleDir.get()))
                 .description(text(plugin.get(DESCRIPTION)))
                 .skills(List.of())
                 .agents(List.of())
@@ -195,18 +197,21 @@ public final class MarshallPluginScan {
         if (name == null || source == null) {
             return Optional.empty();
         }
-        var bundleDir = marketplaceRoot.resolve(source).normalize();
-        if (!bundleDir.startsWith(marketplaceRoot) || !Files.isDirectory(bundleDir)) {
-            return Optional.empty();
+        var bundleDir = ConfinedFiles.canonicalUnder(projectRoot, marketplaceRoot, source);
+        if (bundleDir.isEmpty() || !Files.isDirectory(bundleDir.get())) {
+            throw new DescriptorParseException(
+                    "%s: the bundle source is not a directory inside the project root".formatted(source));
         }
-        var pluginJson = bundleDir.resolve(CLAUDE_PLUGIN).resolve(PLUGIN_MANIFEST);
+        var directory = bundleDir.get();
+        var pluginJson = ConfinedFiles.canonicalUnder(projectRoot,
+                directory.resolve(CLAUDE_PLUGIN).resolve(PLUGIN_MANIFEST));
         var description = text(plugin.get(DESCRIPTION));
         var componentRefs = new TreeSet<String>();
-        if (Files.isRegularFile(pluginJson)) {
-            if (!(JsonTreeReader.read(bytes(pluginJson), repositoryPath(projectRoot, pluginJson))
+        if (pluginJson.isPresent() && Files.isRegularFile(pluginJson.get())) {
+            if (!(JsonTreeReader.read(bytes(pluginJson.get()), repositoryPath(projectRoot, pluginJson.get()))
                     instanceof Map<?, ?> manifest)) {
                 throw new DescriptorParseException(NOT_A_JSON_OBJECT
-                        .formatted(repositoryPath(projectRoot, pluginJson)));
+                        .formatted(repositoryPath(projectRoot, pluginJson.get())));
             }
             description = firstNonNull(text(manifest.get(DESCRIPTION)), description);
             componentRefs.addAll(strings(manifest.get("dependencies")));
@@ -215,37 +220,44 @@ public final class MarshallPluginScan {
         }
         return Optional.of(PluginBundle.builder()
                 .bundleId(name)
-                .path(repositoryPath(projectRoot, bundleDir))
+                .path(repositoryPath(projectRoot, directory))
                 .description(description)
-                .skills(nestedPackages(bundleDir.resolve("skills")))
-                .agents(markdownPackages(bundleDir.resolve("agents")))
-                .commands(markdownPackages(bundleDir.resolve("commands")))
+                .skills(nestedPackages(projectRoot, directory.resolve("skills")))
+                .agents(markdownPackages(projectRoot, directory.resolve("agents")))
+                .commands(markdownPackages(projectRoot, directory.resolve("commands")))
                 .componentRefs(List.copyOf(componentRefs))
                 .build());
     }
 
-    private static List<PluginPackage> nestedPackages(Path directory) {
+    private static List<PluginPackage> nestedPackages(Path root, Path directory) {
         if (!Files.isDirectory(directory)) {
             return List.of();
         }
         try (Stream<Path> children = Files.list(directory)) {
             return children.filter(Files::isDirectory)
+                    .map(child -> ConfinedFiles.canonicalUnder(root, child))
+                    .flatMap(Optional::stream)
                     .sorted()
                     .map(child -> new PluginPackage(child.getFileName().toString(),
-                            frontmatter(child.resolve(SKILL))))
+                            ConfinedFiles.canonicalUnder(root, child.resolve(SKILL))
+                                    .filter(Files::isRegularFile)
+                                    .map(MarshallPluginScan::frontmatter)
+                                    .orElse(null)))
                     .toList();
         } catch (IOException | UncheckedIOException e) {
             throw new DescriptorParseException(NOT_READABLE.formatted(directory, e.getMessage()), e);
         }
     }
 
-    private static List<PluginPackage> markdownPackages(Path directory) {
+    private static List<PluginPackage> markdownPackages(Path root, Path directory) {
         if (!Files.isDirectory(directory)) {
             return List.of();
         }
         try (Stream<Path> children = Files.list(directory)) {
             return children.filter(Files::isRegularFile)
                     .filter(child -> child.getFileName().toString().endsWith(MARKDOWN))
+                    .map(child -> ConfinedFiles.canonicalUnder(root, child))
+                    .flatMap(Optional::stream)
                     .sorted()
                     .map(child -> new PluginPackage(stripMarkdown(child.getFileName().toString()),
                             frontmatter(child)))

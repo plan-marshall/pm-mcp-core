@@ -13,7 +13,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.TreeSet;
@@ -26,9 +28,10 @@ import lombok.experimental.UtilityClass;
  * Documentation row; mirrors {@code pm-documents} {@code discover_modules}): a {@code doc/} or {@code docs/} directory
  * holding {@code .adoc} or {@code .md} files at any depth, or a root {@code README.adoc}.
  * <p>
- * The scan reads the file tree only and issues no child process. Its outbound {@code component_refs} are the
- * cross-document references materialized at discovery time: every relative {@code link:}, {@code xref:} or Markdown
- * link target that names an existing file inside the project root.
+ * The scan reads the file tree only and issues no child process. Each file and each reference target is confined to the
+ * project root through its canonical path, so a symbolic link that points outside the root is not read. Its outbound
+ * {@code component_refs} are the cross-document references materialized at discovery time: every relative
+ * {@code link:}, {@code xref:} or Markdown link target that names an existing file inside the project root.
  *
  * @since 0.1
  */
@@ -38,6 +41,9 @@ public final class DocumentationScan {
     private static final String AS_CIIDOC = ".adoc";
     private static final String MARKDOWN = ".md";
     private static final String README = "README.adoc";
+    private static final String LINK = "link:";
+    private static final String XREF = "xref:";
+    private static final String MARKDOWN_LINK = "](";
 
     /** The largest number of documentation files a scan reads. */
     static final int MAX_FILES = 2048;
@@ -45,8 +51,6 @@ public final class DocumentationScan {
     /** The largest documentation file a scan reads, in bytes. */
     static final long MAX_FILE_BYTES = 1024L * 1024;
 
-    private static final Pattern AS_CIIDOC_LINK = Pattern.compile("(?:link|xref):([^\\[\\s]+)\\[");
-    private static final Pattern MARKDOWN_LINK = Pattern.compile("\\]\\(([^)\\s]+)\\)");
     private static final Pattern SCHEME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*:.*");
 
     /**
@@ -78,23 +82,25 @@ public final class DocumentationScan {
         for (var name : List.of("doc", "docs")) {
             var directory = projectRoot.resolve(name);
             if (Files.isDirectory(directory)) {
-                var files = documents(directory);
+                var files = documents(projectRoot, directory);
                 if (!files.isEmpty()) {
                     return Optional.of(new DocumentedModule(name, references(projectRoot, files)));
                 }
             }
         }
-        var readme = projectRoot.resolve(README);
-        if (Files.isRegularFile(readme)) {
-            return Optional.of(new DocumentedModule(".", references(projectRoot, List.of(readme))));
+        var readme = ConfinedFiles.canonicalUnder(projectRoot, projectRoot.resolve(README));
+        if (readme.isPresent() && Files.isRegularFile(readme.get())) {
+            return Optional.of(new DocumentedModule(".", references(projectRoot, List.of(readme.get()))));
         }
         return Optional.empty();
     }
 
-    private static List<Path> documents(Path directory) {
+    private static List<Path> documents(Path root, Path directory) {
         try (Stream<Path> walk = Files.walk(directory)) {
             return walk.filter(Files::isRegularFile)
                     .filter(DocumentationScan::isDocument)
+                    .map(file -> ConfinedFiles.canonicalUnder(root, file))
+                    .flatMap(Optional::stream)
                     .sorted()
                     .limit(MAX_FILES)
                     .toList();
@@ -115,11 +121,74 @@ public final class DocumentationScan {
             if (oversized(file)) {
                 continue;
             }
-            var text = read(file);
-            collect(file, projectRoot, text, AS_CIIDOC_LINK, references);
-            collect(file, projectRoot, text, MARKDOWN_LINK, references);
+            for (var target : linkTargets(read(file))) {
+                var cut = target.length();
+                var hash = target.indexOf('#');
+                var query = target.indexOf('?');
+                if (hash >= 0) {
+                    cut = Math.min(cut, hash);
+                }
+                if (query >= 0) {
+                    cut = Math.min(cut, query);
+                }
+                add(projectRoot, file, target.substring(0, cut), references);
+            }
         }
         return List.copyOf(references);
+    }
+
+    private static void add(Path root, Path file, String path, TreeSet<String> references) {
+        if (path.isEmpty() || path.startsWith("/") || SCHEME.matcher(path).matches()) {
+            return;
+        }
+        try {
+            var resolved = ConfinedFiles.canonicalUnder(root, file.getParent().resolve(path).normalize());
+            if (resolved.isPresent() && Files.isRegularFile(resolved.get())) {
+                references.add(root.relativize(resolved.get()).toString().replace('\\', '/'));
+            }
+        } catch (InvalidPathException _) {
+            // A target that is no path of the platform names no document.
+        }
+    }
+
+    /**
+     * Reads the link targets in one forward pass. A delimiter whose closing character does not occur again is not
+     * searched again, so a text of repeated incomplete links stays linear.
+     *
+     * @param text the document text
+     * @return the raw targets
+     */
+    static List<String> linkTargets(String text) {
+        var targets = new ArrayList<String>();
+        var index = 0;
+        var asciidocOpen = true;
+        var markdownOpen = true;
+        while (index < text.length()) {
+            if (asciidocOpen && (text.startsWith(LINK, index) || text.startsWith(XREF, index))) {
+                var start = index + LINK.length();
+                var end = text.indexOf('[', start);
+                if (end < 0) {
+                    asciidocOpen = false;
+                } else if (end > start) {
+                    targets.add(text.substring(start, end));
+                    index = end;
+                    continue;
+                }
+            }
+            if (markdownOpen && text.startsWith(MARKDOWN_LINK, index)) {
+                var start = index + MARKDOWN_LINK.length();
+                var end = text.indexOf(')', start);
+                if (end < 0) {
+                    markdownOpen = false;
+                } else if (end > start) {
+                    targets.add(text.substring(start, end));
+                    index = end;
+                    continue;
+                }
+            }
+            index++;
+        }
+        return targets;
     }
 
     private static boolean oversized(Path file) {
@@ -127,28 +196,6 @@ public final class DocumentationScan {
             return Files.size(file) > MAX_FILE_BYTES;
         } catch (IOException _) {
             return true;
-        }
-    }
-
-    private static void collect(Path file, Path projectRoot, String text, Pattern pattern,
-            TreeSet<String> references) {
-        var matcher = pattern.matcher(text);
-        while (matcher.find()) {
-            var target = matcher.group(1);
-            var anchor = target.indexOf('#');
-            var query = target.indexOf('?');
-            var cut = anchor < 0 ? target.length() : anchor;
-            if (query >= 0 && query < cut) {
-                cut = query;
-            }
-            var path = target.substring(0, cut);
-            if (path.isEmpty() || path.startsWith("/") || SCHEME.matcher(path).matches()) {
-                continue;
-            }
-            var resolved = file.getParent().resolve(path).normalize();
-            if (resolved.startsWith(projectRoot) && Files.isRegularFile(resolved)) {
-                references.add(projectRoot.relativize(resolved).toString().replace('\\', '/'));
-            }
         }
     }
 

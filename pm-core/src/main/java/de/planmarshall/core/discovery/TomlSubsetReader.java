@@ -11,9 +11,11 @@ package de.planmarshall.core.discovery;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -21,9 +23,10 @@ import lombok.experimental.UtilityClass;
  * 2026-10-29, decision 11B: a strict subset reader in {@code pm-core}, no library and no new dependency).
  * <p>
  * The supported constructs are tables ({@code [a.b]}), dotted keys, basic and literal strings, integers, floats,
- * booleans, arrays and inline tables. Everything else — an array of tables ({@code [[a]]}), a multi-line string, a
- * date or time, hexadecimal, octal or binary integers, {@code inf} or {@code nan} — is an unsupported construct:
- * the reader reports {@code unsupported TOML construct} for the file and reads nothing from it, never a guess.
+ * booleans, arrays (also across lines) and inline tables. Everything else — an array of tables ({@code [[a]]}), a
+ * multi-line string, a date or time, hexadecimal, octal or binary integers, {@code inf} or {@code nan} — is an
+ * unsupported construct: the reader reports {@code unsupported TOML construct} for the file and reads nothing from it,
+ * never a guess. Container nesting is bounded so a hostile document cannot exhaust the stack.
  *
  * @since 0.1
  */
@@ -36,6 +39,7 @@ public final class TomlSubsetReader {
     private static final byte NONE = 0;
     private static final byte INTEGER = 1;
     private static final byte FLOAT = 2;
+    private static final int MAX_DEPTH = 32;
 
     /**
      * Parses a TOML document.
@@ -49,54 +53,106 @@ public final class TomlSubsetReader {
         var text = new String(content, StandardCharsets.UTF_8);
         var root = new LinkedHashMap<String, Object>();
         Map<String, Object> current = root;
-        var lines = text.split("\\R", -1);
-        for (var index = 0; index < lines.length; index++) {
-            var statement = stripComment(lines[index]).strip();
+        var declared = new HashSet<String>();
+        for (var raw : logicalLines(text, fileName)) {
+            var statement = raw.strip();
             if (!statement.isEmpty()) {
-                current = line(root, current, statement, fileName, index);
+                current = line(root, current, statement, fileName, declared);
             }
         }
         return (TomlValue.TomlTable) convert(root);
     }
 
+    /**
+     * Joins the lines of one statement while a bracket or a quoted string is still open, so an array or an inline table
+     * whose declaration spans lines is read as one statement.
+     *
+     * @param text     the document
+     * @param fileName the file, as a refusal names it
+     * @return the logical statements
+     */
+    private static List<String> logicalLines(String text, String fileName) {
+        var statements = new ArrayList<String>();
+        var current = new StringBuilder();
+        var depth = 0;
+        var quote = 0;
+        for (var line : text.split("\\R", -1)) {
+            var stripped = stripComment(line);
+            current.append(stripped).append('\n');
+            var index = 0;
+            while (index < stripped.length()) {
+                var character = stripped.charAt(index);
+                if (quote == 0) {
+                    if (character == '[' || character == '{') {
+                        depth++;
+                    } else if (character == ']' || character == '}') {
+                        depth--;
+                    } else if (character == '"' || character == '\'') {
+                        quote = character;
+                    }
+                } else if (character == '\\' && quote == '"') {
+                    index++;
+                } else if (character == quote) {
+                    quote = 0;
+                }
+                index++;
+            }
+            if (depth <= 0 && quote == 0) {
+                statements.add(current.toString());
+                current.setLength(0);
+            }
+        }
+        if (quote != 0) {
+            throw unsupported(fileName, 0, "an unterminated string");
+        }
+        if (!current.isEmpty()) {
+            statements.add(current.toString());
+        }
+        return statements;
+    }
+
     private static Map<String, Object> line(Map<String, Object> root, Map<String, Object> current,
-            String statement, String fileName, int line) {
+            String statement, String fileName, Set<String> declared) {
         if (statement.startsWith("[[")) {
-            throw unsupported(fileName, line, "an array of tables");
+            throw unsupported(fileName, 0, "an array of tables");
         }
         if (statement.startsWith("[")) {
-            return header(root, statement, fileName, line);
+            return header(root, statement, fileName, declared);
         }
-        pair(current, statement, fileName, line);
+        pair(current, statement, fileName);
         return current;
     }
 
     private static Map<String, Object> header(Map<String, Object> root, String statement, String fileName,
-            int line) {
+            Set<String> declared) {
         if (!statement.endsWith("]")) {
-            throw unsupported(fileName, line, "an unterminated table header");
+            throw unsupported(fileName, 0, "an unterminated table header");
         }
         var header = statement.substring(1, statement.length() - 1).strip();
-        return navigate(root, keys(header, fileName), fileName);
+        var keys = keys(header, fileName);
+        if (!declared.add(String.join(".", keys))) {
+            throw unsupported(fileName, 0, "the table '%s' declared twice".formatted(header));
+        }
+        return navigate(root, keys, fileName);
     }
 
-    private static void pair(Map<String, Object> current, String statement, String fileName, int line) {
+    private static void pair(Map<String, Object> current, String statement, String fileName) {
         var equals = indexOutsideQuotes(statement, EQUALS);
         if (equals < 0) {
-            throw unsupported(fileName, line, "a line that is neither a table nor a key/value pair");
+            throw unsupported(fileName, 0, "a line that is neither a table nor a key/value pair");
         }
         var declaredKey = keys(statement.substring(0, equals).strip(), fileName);
         var valueText = statement.substring(equals + 1).strip();
         if (valueText.isEmpty()) {
-            throw unsupported(fileName, line, "a key without a value");
+            throw unsupported(fileName, 0, "a key without a value");
         }
         var parent = declaredKey.size() == 1 ? current
                 : navigate(current, declaredKey.subList(0, declaredKey.size() - 1), fileName);
         var leaf = declaredKey.getLast();
         if (parent.containsKey(leaf)) {
-            throw unsupported(fileName, line, "the key '%s' declared twice".formatted(leaf));
+            throw unsupported(fileName, 0, "the key '%s' declared twice".formatted(leaf));
         }
-        parent.put(leaf, value(valueText, fileName, line));
+        parent.put(leaf, value(valueText, fileName, 0));
     }
 
     private static Map<String, Object> navigate(Map<String, Object> root, List<String> keys, String fileName) {
@@ -130,29 +186,32 @@ public final class TomlSubsetReader {
         return (TomlValue) value;
     }
 
-    private static TomlValue value(String text, String fileName, int line) {
+    private static TomlValue value(String text, String fileName, int depth) {
+        if (depth > MAX_DEPTH) {
+            throw unsupported(fileName, 0, "nested deeper than the %d of a document".formatted(MAX_DEPTH));
+        }
         if (text.startsWith("\"\"\"") || text.startsWith("'''")) {
-            throw unsupported(fileName, line, "a multi-line string");
+            throw unsupported(fileName, 0, "a multi-line string");
         }
-        if (text.length() >= 2 && text.startsWith("\"")) {
-            return new TomlValue.TomlString(basicString(text, fileName, line));
+        if (text.startsWith("\"")) {
+            return new TomlValue.TomlString(string(text, '"', fileName, true));
         }
-        if (text.length() >= 2 && text.startsWith("'")) {
-            return new TomlValue.TomlString(literalString(text, fileName, line));
+        if (text.startsWith("'")) {
+            return new TomlValue.TomlString(string(text, '\'', fileName, false));
         }
         if ("true".equals(text) || "false".equals(text)) {
             return new TomlValue.TomlBoolean(Boolean.parseBoolean(text));
         }
         if (text.startsWith("[")) {
-            return array(text, fileName, line);
+            return array(text, fileName, depth);
         }
         if (text.startsWith("{")) {
-            return inlineTable(text, fileName, line);
+            return inlineTable(text, fileName, depth);
         }
-        return number(text, fileName, line);
+        return number(text, fileName);
     }
 
-    private static TomlValue number(String text, String fileName, int line) {
+    private static TomlValue number(String text, String fileName) {
         var kind = numberKind(text);
         try {
             if (kind == INTEGER) {
@@ -161,14 +220,14 @@ public final class TomlSubsetReader {
             if (kind == FLOAT) {
                 var value = Double.parseDouble(text.replace("_", ""));
                 if (Double.isInfinite(value) || Double.isNaN(value)) {
-                    throw unsupported(fileName, line, "a float outside the range of a double");
+                    throw unsupported(fileName, 0, "a float outside the range of a double");
                 }
                 return new TomlValue.TomlFloat(value);
             }
         } catch (NumberFormatException _) {
-            throw unsupported(fileName, line, "a number outside the range of a long");
+            throw unsupported(fileName, 0, "a number outside the range of a long");
         }
-        throw unsupported(fileName, line, "'%s'".formatted(text));
+        throw unsupported(fileName, 0, "'%s'".formatted(text));
     }
 
     private static byte numberKind(String text) {
@@ -226,57 +285,69 @@ public final class TomlSubsetReader {
         return any ? index : from;
     }
 
-    private static TomlValue.TomlArray array(String text, String fileName, int line) {
+    private static TomlValue.TomlArray array(String text, String fileName, int depth) {
         if (!text.endsWith("]")) {
-            throw unsupported(fileName, line, "an unterminated array");
+            throw unsupported(fileName, 0, "an unterminated array");
         }
         var elements = new ArrayList<TomlValue>();
-        for (var element : split(text.substring(1, text.length() - 1), COMMA, fileName, line)) {
-            var trimmed = element.strip();
-            if (!trimmed.isEmpty()) {
-                elements.add(value(trimmed, fileName, line));
+        var parts = split(text.substring(1, text.length() - 1), COMMA, fileName);
+        for (var index = 0; index < parts.size(); index++) {
+            var trimmed = parts.get(index).strip();
+            if (trimmed.isEmpty()) {
+                if (index != parts.size() - 1) {
+                    throw unsupported(fileName, 0, "an empty array element");
+                }
+            } else {
+                elements.add(value(trimmed, fileName, depth + 1));
             }
         }
         return new TomlValue.TomlArray(elements);
     }
 
-    private static TomlValue.TomlTable inlineTable(String text, String fileName, int line) {
+    private static TomlValue.TomlTable inlineTable(String text, String fileName, int depth) {
         if (!text.endsWith("}")) {
-            throw unsupported(fileName, line, "an unterminated inline table");
+            throw unsupported(fileName, 0, "an unterminated inline table");
         }
         var members = new LinkedHashMap<String, TomlValue>();
-        for (var part : split(text.substring(1, text.length() - 1), COMMA, fileName, line)) {
+        for (var part : split(text.substring(1, text.length() - 1), COMMA, fileName)) {
             var trimmed = part.strip();
             if (!trimmed.isEmpty()) {
                 var equals = indexOutsideQuotes(trimmed, EQUALS);
                 if (equals < 0) {
-                    throw unsupported(fileName, line, "an inline table member without a value");
+                    throw unsupported(fileName, 0, "an inline table member without a value");
                 }
                 var member = keys(trimmed.substring(0, equals).strip(), fileName);
                 if (member.size() != 1) {
-                    throw unsupported(fileName, line, "a dotted key in an inline table");
+                    throw unsupported(fileName, 0, "a dotted key in an inline table");
+                }
+                if (members.containsKey(member.getFirst())) {
+                    throw unsupported(fileName, 0, "the inline key '%s' declared twice".formatted(member.getFirst()));
                 }
                 members.put(member.getFirst(),
-                        value(trimmed.substring(equals + 1).strip(), fileName, line));
+                        value(trimmed.substring(equals + 1).strip(), fileName, depth + 1));
             }
         }
         return new TomlValue.TomlTable(members);
     }
 
-    private static String basicString(String text, String fileName, int line) {
-        if (text.length() < 2 || !text.endsWith("\"") || !isClosed(text, '"')) {
-            throw unsupported(fileName, line, "an unterminated string");
+    private static String string(String text, char quote, String fileName, boolean escapes) {
+        var closing = closing(text, quote);
+        if (closing < 0 || closing != text.length() - 1) {
+            throw unsupported(fileName, 0, "an unterminated string or content after it");
         }
-        var body = text.substring(1, text.length() - 1);
+        var body = text.substring(1, closing);
+        if (!escapes) {
+            return body;
+        }
         var result = new StringBuilder();
         var index = 0;
         while (index < body.length()) {
             var character = body.charAt(index);
             if (character == '\\') {
                 if (index + 1 >= body.length()) {
-                    throw unsupported(fileName, line, "an unterminated escape");
+                    throw unsupported(fileName, 0, "an unterminated escape");
                 }
-                index = escape(body, index, result, fileName, line);
+                index = escape(body, index, result, fileName);
             } else {
                 result.append(character);
                 index++;
@@ -285,14 +356,22 @@ public final class TomlSubsetReader {
         return result.toString();
     }
 
-    private static String literalString(String text, String fileName, int line) {
-        if (text.length() < 2 || !text.endsWith("'") || !isClosed(text, '\'')) {
-            throw unsupported(fileName, line, "an unterminated literal string");
+    private static int closing(String text, char quote) {
+        var index = 1;
+        while (index < text.length()) {
+            var character = text.charAt(index);
+            if (character == '\\' && quote == '"') {
+                index += 2;
+            } else if (character == quote) {
+                return index;
+            } else {
+                index++;
+            }
         }
-        return text.substring(1, text.length() - 1);
+        return -1;
     }
 
-    private static int escape(String body, int backslash, StringBuilder result, String fileName, int line) {
+    private static int escape(String body, int backslash, StringBuilder result, String fileName) {
         var marker = body.charAt(backslash + 1);
         switch (marker) {
             case '"' -> result.append('"');
@@ -302,9 +381,9 @@ public final class TomlSubsetReader {
             case 'n' -> result.append('\n');
             case 'f' -> result.append('\f');
             case 'r' -> result.append('\r');
-            case 'u' -> result.append(unicode(body, backslash + 2, 4, fileName, line));
-            case 'U' -> result.append(unicode(body, backslash + 2, 8, fileName, line));
-            default -> throw unsupported(fileName, line, "the escape '\\%s'".formatted(marker));
+            case 'u' -> result.append(unicode(body, backslash + 2, 4, fileName));
+            case 'U' -> result.append(unicode(body, backslash + 2, 8, fileName));
+            default -> throw unsupported(fileName, 0, "the escape '\\%s'".formatted(marker));
         }
         if (marker == 'u') {
             return backslash + 6;
@@ -315,31 +394,16 @@ public final class TomlSubsetReader {
         return backslash + 2;
     }
 
-    private static String unicode(String body, int from, int length, String fileName, int line) {
+    private static String unicode(String body, int from, int length, String fileName) {
         if (from + length > body.length()) {
-            throw unsupported(fileName, line, "a truncated unicode escape");
+            throw unsupported(fileName, 0, "a truncated unicode escape");
         }
         try {
             var codePoint = Integer.parseInt(body.substring(from, from + length), 16);
             return new String(Character.toChars(codePoint));
         } catch (IllegalArgumentException _) {
-            throw unsupported(fileName, line, "a unicode escape outside the code point range");
+            throw unsupported(fileName, 0, "a unicode escape outside the code point range");
         }
-    }
-
-    private static boolean isClosed(String text, char quote) {
-        var count = 0;
-        var index = 0;
-        while (index < text.length()) {
-            var character = text.charAt(index);
-            if (character == '\\' && quote == '"') {
-                index += 2;
-            } else {
-                count = character == quote ? count + 1 : count;
-                index++;
-            }
-        }
-        return count % 2 == 0;
     }
 
     private static String stripComment(String line) {
@@ -384,7 +448,7 @@ public final class TomlSubsetReader {
 
     // One single-pass lexer keeps the quote and bracket state; splitting it would obscure the state machine.
     @SuppressWarnings("java:S3776")
-    private static List<String> split(String body, char separator, String fileName, int line) {
+    private static List<String> split(String body, char separator, String fileName) {
         var parts = new ArrayList<String>();
         var from = 0;
         var depth = 0;
@@ -409,7 +473,7 @@ public final class TomlSubsetReader {
             index++;
         }
         if (quote != 0) {
-            throw unsupported(fileName, line, "an unterminated string");
+            throw unsupported(fileName, 0, "an unterminated string");
         }
         parts.add(body.substring(from));
         return parts;
@@ -420,7 +484,7 @@ public final class TomlSubsetReader {
             throw unsupported(fileName, 0, "an empty key");
         }
         var parts = new ArrayList<String>();
-        for (var part : split(declared, SEPARATOR, fileName, 0)) {
+        for (var part : split(declared, SEPARATOR, fileName)) {
             var trimmed = part.strip();
             if (trimmed.isEmpty()) {
                 throw unsupported(fileName, 0, "an empty key segment");
@@ -432,12 +496,22 @@ public final class TomlSubsetReader {
 
     private static String key(String text, String fileName) {
         if (text.startsWith("\"")) {
-            return basicString(text, fileName, 0);
+            return string(text, '"', fileName, true);
         }
         if (text.startsWith("'")) {
-            return literalString(text, fileName, 0);
+            return string(text, '\'', fileName, false);
+        }
+        for (var index = 0; index < text.length(); index++) {
+            if (!isBareKeyCharacter(text.charAt(index))) {
+                throw unsupported(fileName, 0, "the bare key '%s'".formatted(text));
+            }
         }
         return text;
+    }
+
+    private static boolean isBareKeyCharacter(char character) {
+        return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z'
+                || character >= '0' && character <= '9' || character == '_' || character == '-';
     }
 
     private static DescriptorParseException unsupported(String fileName, int line, String construct) {
