@@ -164,6 +164,17 @@ final class UnitFixtures {
     }
 
     /**
+     * Draws the hub again and returns its author: an author that does not change across two reseeds is a constant,
+     * not a draw.
+     *
+     * @return the project author of the new reseed
+     */
+    static String redrawnAuthor() {
+        reseed();
+        return PROJECT_AUTHOR;
+    }
+
+    /**
      * @param unit the text of a written unit
      * @return the author its frontmatter declares, read from the text alone
      */

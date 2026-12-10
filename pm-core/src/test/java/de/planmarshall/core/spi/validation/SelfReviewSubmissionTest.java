@@ -48,8 +48,8 @@ class SelfReviewSubmissionTest {
     // static: arbitrary non-blank evidence, only checked for presence.
     private static final String EVIDENCE = Generators.letterStrings(5, 30).next();
 
-    @DisplayName("the fixture hub refuses a read before its reseed")
     @Test
+    @DisplayName("the fixture hub refuses a read before its reseed")
     void unseededHubRefused() {
         ValidationFixtures.clearFixtures();
 

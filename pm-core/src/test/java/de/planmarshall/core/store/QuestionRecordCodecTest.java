@@ -76,8 +76,8 @@ class QuestionRecordCodecTest {
     /** The envelope of a part, kept as the exact text of one object; the space shows it is written back verbatim. */
     static final String ENVELOPE = "{\"part\": 1,\"options\":[\"keep\",\"drop\"]}";
 
-    // The drawn fixture values are assigned by reseed(), which this class and its three sibling test classes call
-    // from @BeforeEach, so they are drawn inside the seed of the running test and a replay reproduces them.
+    // The drawn fixture values are assigned by reseed(), which every test class that shares this hub calls from its
+    // @BeforeEach, so they are drawn inside the seed of the running test and a replay reproduces them.
     /** The decision title, with punctuation, a quote and a backslash, so the round trip keeps its escapes. */
     static String TITLE;
     static String HEADER;
@@ -176,6 +176,7 @@ class QuestionRecordCodecTest {
 
     /** @return the decision as it is written, with the given JSON value as its title */
     static String decisionJson(String title) {
+        requireSeeded();
         return "{\"title\":" + title + ",\"header\":" + json(HEADER) + ",\"description\":\"\",\"evidence\":[{\"kind\":"
                 + "\"file\",\"ref\":" + json(EVIDENCE_REF) + "}],\"reversibility\":\"reversible\"}";
     }
@@ -237,6 +238,7 @@ class QuestionRecordCodecTest {
 
     /** @return the members of the asked line of {@code Q-001}, each with its JSON value, in the order of the schema */
     static Map<String, String> askedMembers() {
+        requireSeeded();
         var members = new LinkedHashMap<String, String>();
         members.put("format_version", "1");
         members.put("event", "\"asked\"");
@@ -257,6 +259,7 @@ class QuestionRecordCodecTest {
 
     /** @return the members of the answered line of {@code Q-001} at revision 1, in the order of the schema */
     static Map<String, String> answeredMembers() {
+        requireSeeded();
         var members = new LinkedHashMap<String, String>();
         members.put("format_version", "1");
         members.put("event", "\"answered\"");
@@ -271,6 +274,7 @@ class QuestionRecordCodecTest {
     }
 
     static Map<String, String> deliveredMembers() {
+        requireSeeded();
         var members = new LinkedHashMap<String, String>();
         members.put("format_version", "1");
         members.put("event", "\"delivered\"");
@@ -359,6 +363,7 @@ class QuestionRecordCodecTest {
 
     /** @return the interpreted answer of the number variant, drawn inside the consumer's seed */
     private static Answer interpretedAnswer() {
+        requireSeeded();
         return new Answer(AnswerKind.INTERPRETED, List.of(BRANCH_KEY), new AnswerValue.Numeric(
                         BigDecimal.valueOf(Generators.integers(0, 100_000).next(), 2)), text(4), text(2),
                 new Interpretation(InterpretationResult.OPTION_WITH_CONDITION, text(3),

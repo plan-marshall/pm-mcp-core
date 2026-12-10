@@ -75,6 +75,7 @@ final class TaskFixtures {
             throw new IllegalStateException("the task fixture hub is unseeded: call TaskFixtures.reseed() first");
         }
     }
+
     static final Instant AT = Instant.parse("2026-10-23T10:00:00Z");
 
     private TaskFixtures() {

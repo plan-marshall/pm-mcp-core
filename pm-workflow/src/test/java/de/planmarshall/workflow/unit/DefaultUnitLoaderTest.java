@@ -12,6 +12,7 @@ package de.planmarshall.workflow.unit;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -165,7 +166,10 @@ class DefaultUnitLoaderTest {
                             "the units carry the author the reseed drew"),
                     () -> assertEquals(UnitFixtures.authorOf(written),
                             result.units().get(Phase.PLAN_UNIT).frontmatter().author(),
-                            "the loaded unit carries the author of its text"));
+                            "the loaded unit carries the author of its text"),
+                    () -> assertNotEquals(UnitFixtures.redrawnAuthor(),
+                            result.units().get(Phase.PLAN_UNIT).frontmatter().author(),
+                            "a constant author would repeat across two seeds"));
         }
     }
 

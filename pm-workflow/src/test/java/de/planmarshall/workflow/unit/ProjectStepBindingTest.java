@@ -14,6 +14,7 @@ import static de.planmarshall.workflow.unit.UnitFixtures.PROJECT_STEP;
 import static de.planmarshall.workflow.unit.UnitFixtures.configPath;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -127,7 +128,10 @@ class ProjectStepBindingTest {
                 () -> assertEquals(written, UnitFixtures.projectAuthor(seed),
                         "the units carry the author the reseed drew"),
                 () -> assertEquals(written, result.units().get(Phase.PLAN_UNIT).frontmatter().author(),
-                        "the loaded unit carries the author of its text"));
+                        "the loaded unit carries the author of its text"),
+                () -> assertNotEquals(UnitFixtures.redrawnAuthor(),
+                        result.units().get(Phase.PLAN_UNIT).frontmatter().author(),
+                        "a constant author would repeat across two seeds"));
     }
 
     @Test

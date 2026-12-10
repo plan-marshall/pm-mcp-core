@@ -154,6 +154,7 @@ final class QualificationFixtures {
      * @return an item the fixture harness answers with the reference, so it is always right
      */
     static Item item(String id, String role, String answer) {
+        requireSeeded();
         return new Item(id, role, null, answer);
     }
 

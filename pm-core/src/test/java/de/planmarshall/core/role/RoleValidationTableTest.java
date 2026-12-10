@@ -23,6 +23,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
+import lombok.Builder;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,10 +41,14 @@ import de.planmarshall.core.profile.EnrolledHarness;
 @DisplayName("Validation against the client profile")
 class RoleValidationTableTest {
 
+    @BeforeEach
+    void reseedFixtures() {
+        RoleFixtures.reseed();
+    }
+
     @Test
     @DisplayName("the valid artifact passes every row")
     void validArtifactPasses() {
-        RoleFixtures.reseed();
         var skills = check(RoleFixtures.valid().artifact(), RoleFixtures.harness(), RoleFixtures.catalogue(),
                 new EffortValue(null), RoleFixtures.environment(), false);
 
@@ -53,7 +59,6 @@ class RoleValidationTableTest {
     @Test
     @DisplayName("a zero_tool role passes on a harness that runs zero_tool")
     void zeroToolRolePasses() {
-        RoleFixtures.reseed();
         check(zeroTool(List.of()).artifact(), RoleFixtures.harness(), RoleFixtures.catalogue(), new EffortValue(null),
                 RoleFixtures.environment(), false);
     }
@@ -61,7 +66,6 @@ class RoleValidationTableTest {
     @Test
     @DisplayName("the steward passes although the catalogue does not allow its model")
     void stewardSkipsTheModelCatalogue() {
-        RoleFixtures.reseed();
         check(RoleFixtures.valid().artifact(), RoleFixtures.harness(),
                 RoleFixtures.catalogue(RoleFixtures.HARNESS, "n" + Generators.letterStrings(3, 12).next()),
                 new EffortValue(null), RoleFixtures.environment(), true);
@@ -129,18 +133,20 @@ class RoleValidationTableTest {
                         environment);
                 case WRITER_NOT_RUNNABLE -> row(RoleFixtures.valid().set("/class", "writer").artifact(),
                         Optional.of(withoutClass(RoleClass.WRITER)), environment);
-                case HARNESS_NOT_ENROLLED -> new Row(RoleFixtures.valid().artifact(),
-                        Optional.of(RoleFixtures.harness()), Optional.empty(), Optional.of(RoleFixtures.catalogue()),
-                        environment, false);
+                case HARNESS_NOT_ENROLLED -> Row.builder().artifact(RoleFixtures.valid().artifact())
+                        .profile(Optional.of(RoleFixtures.harness())).enrolled(Optional.empty())
+                        .catalogue(Optional.of(RoleFixtures.catalogue())).environment(environment).steward(false)
+                        .build();
                 case MODEL_RESTRICTED_TOOL_SET -> row(RoleFixtures.valid().set("/class", "writer").artifact(),
                         Optional.of(restricted(restrictedModel)), environment);
                 case EFFORT_BELOW_ACCEPTED -> row(RoleFixtures.valid().set("/effort", "low").artifact(),
                         Optional.of(RoleFixtures.harness()), environment);
                 case MODEL_TAKES_NO_EFFORT -> row(RoleFixtures.valid().set("/effort", "medium").artifact(),
                         Optional.of(noEfforts()), environment);
-                case MODEL_NOT_IN_CATALOGUE -> new Row(RoleFixtures.valid().artifact(),
-                        Optional.of(RoleFixtures.harness()), Optional.of(RoleFixtures.enrolled()),
-                        Optional.of(RoleFixtures.catalogue(RoleFixtures.HARNESS, notAllowedModel)), environment, false);
+                case MODEL_NOT_IN_CATALOGUE -> Row.builder().artifact(RoleFixtures.valid().artifact())
+                        .profile(Optional.of(RoleFixtures.harness())).enrolled(Optional.of(RoleFixtures.enrolled()))
+                        .catalogue(Optional.of(RoleFixtures.catalogue(RoleFixtures.HARNESS, notAllowedModel)))
+                        .environment(environment).steward(false).build();
                 case TOOL_MISSING_PM_DO -> row(tools(List.of("pm_state", "pm_do", "pm_skill", "pm_skill_file"))
                         .artifact(), Optional.of(RoleFixtures.harness()), environment);
                 case TOOL_AGENT -> row(tools(List.of("pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file",
@@ -170,10 +176,11 @@ class RoleValidationTableTest {
      * @return the row with the base enrolment and catalogue and no steward flag
      */
     private static Row row(RoleArtifact artifact, Optional<HarnessProfile> profile, RoleEnvironment environment) {
-        return new Row(artifact, profile, Optional.of(RoleFixtures.enrolled()), Optional.of(RoleFixtures.catalogue()),
-                environment, false);
+        return Row.builder().artifact(artifact).profile(profile).enrolled(Optional.of(RoleFixtures.enrolled()))
+                .catalogue(Optional.of(RoleFixtures.catalogue())).environment(environment).steward(false).build();
     }
 
+    @Builder
     private record Row(RoleArtifact artifact, Optional<HarnessProfile> profile, Optional<EnrolledHarness> enrolled,
     Optional<ModelCatalogue> catalogue, RoleEnvironment environment, boolean steward) {
     }
@@ -196,7 +203,6 @@ class RoleValidationTableTest {
     @Test
     @DisplayName("the provider draws nothing, so the seeded statics survive it")
     void providersDrawNothing() {
-        RoleFixtures.reseed();
         var harness = RoleFixtures.HARNESS;
         var model = RoleFixtures.MODEL;
 
