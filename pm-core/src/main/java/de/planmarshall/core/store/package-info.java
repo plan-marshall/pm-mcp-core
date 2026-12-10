@@ -137,6 +137,14 @@
  * release and its end. {@link de.planmarshall.core.store.LessonStore} reads without a lock for a listing and under the
  * lock of the lesson scope for every decision, and writes only as a target of the caller's
  * {@link de.planmarshall.core.store.ScopeTransaction}.</li>
+ * <li><em>The epic ledger's header</em> (PM-WF-15): {@code epic.json} of the git-tracked directory
+ * {@code .marshall/epics/<epic_id>/} of the shared epic worktree
+ * ({@link de.planmarshall.core.store.EpicHeader}, read and written by
+ * {@link de.planmarshall.core.store.EpicHeaderCodec}; the intent block by
+ * {@link de.planmarshall.core.store.EpicIntentCodec}). {@link de.planmarshall.core.store.EpicHeaderStore} reads the
+ * document without a lock and writes it under the epic lock, with no journal, sidecar or git: the ledger's integrity is
+ * its git history, and the directory is a parameter because the epic ledger resolution seam belongs to the epic
+ * packages.</li>
  * </ul>
  * <p>
  * The package also holds the path confinement to the workspace root and its worktrees (PM-SEC-2): a project path is
