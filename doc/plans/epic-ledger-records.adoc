@@ -1,0 +1,35 @@
+= The epic ledger's records
+:nofooter:
+
+link:README.adoc[Work packages of `pm-mcp-core`] » `epic-ledger-records`
+
+[horizontal]
+Roadmap item:: the epic ledger the packages of the epic write and read: its header, its queue rows, its inbox and its registers, built once so that every consumer adopts one record per file (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap], Milestone 12)
+Where:: pm-core (the records and their stores in `core.store`); the consumers in pm-workflow, pm-runtime and the clients name the writers of their members, never a second type
+Status, milestone and dependencies:: in the link:README.adoc#packages[index], the only place that states them
+
+== Tasks
+
+The specification sections named are the single statement of what each task builds; the members a consumer package adds are named beside it, because the record carries them from the start.
+
+. *The epic header* `epic.json`: link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-header[Store Schemas § Epic Header] with its intent block, link:../specification/model-work/08-epic-coordination.adoc#epic-intent[Model Work § Epic Intent]. The members the consumer packages add are written, not added to the type: `intent`, `workstreams` and `lifecycle` `active` (`epic-decomposition`); `auto_start` and `overlap_max_files` (`epic-auto`); `terminal_reason`, `archived_at` and `lifecycle` `terminal` (`epic-resource-and-release`); the settings taken from the project (`start-from-clients`) and the `sources` (`start-source-intake`).
+. *The queue row* `queue/<plan_id>.json`: link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-queue-row[Store Schemas § Queue Row]. The members the consumer packages add are written, not added to the type: the status transitions, `replace`d by `plan-and-epic-control`; `prerequisites`, `declared_surface` and `held` at staging and admission (`epic-decomposition`, `epic-auto`); the intake and disposition members of a row moved between epics (`epic-review`).
+. *The epic inbox and the plan mailbox* `inbox.jsonl` and `mcp/mailbox.jsonl`: link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-inbox-record[Store Schemas § Epic Inbox & Plan Mailbox Records]. The events are appended by the plan-scope outbox link, `default:emit-landing`, the server's operator acts (`plan-and-epic-control`), the claim and processing transitions of the owning epic and the messages of another epic.
+. *The findings and watches registers* `register.jsonl`: link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[Store Schemas § Findings and Watches Registers]. The items are written by the epic's own tasks and the operator's dispositions, and read by `epic-review`.
+
+Left out: `landings.jsonl` and the kept landing envelope (they wrap the landing envelope, which link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`] builds), the plan mailbox's outbox link, `resume_anchor.md` and `spec.md`, the shared epic worktree with its resolution seam and the epic landing, and the project's `epic` values in `local-config.json` (link:../specification/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem Layout § Shared Epic Worktree]).
+
+== Trace
+
+The starting set of the trace matrix of the project skill `traced-implementation` (link:../../../plan-marshall-documentation/doc/developer/project-setup.adoc#_planning_the_work[Planning the Work]).
+
+* Requirements: link:../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-15[PM-WF-15]
+* Specification: link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-header[Store Schemas § Epic Header], link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-queue-row[§ Queue Row], link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-inbox-record[§ Epic Inbox & Plan Mailbox Records], link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[§ Findings and Watches Registers]; link:../specification/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work § Git-Distributed Epic Ledger]; link:../specification/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem Layout § Shared Epic Worktree]; link:../specification/identifiers/01-general-rules-and-registry.adoc#id-epic-id[Identifiers § `epic_id`] and link:../specification/identifiers/01-general-rules-and-registry.adoc#id-plan-id[§ `plan_id`]
+* Watch: link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-53[PM-WATCH-STORE-53] and link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-55[PM-WATCH-STORE-55] (the spec's `PM-WATCH-STORE-54` is no longer in the watch file); link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-13[PM-WATCH-DISP-13] and link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-37[PM-WATCH-DISP-37] (their guards belong to the writers)
+
+== Done When
+
+* The epic header: a header with every member of `epic.schema.json` round-trips through its codec and its store, the record refuses `terminal_reason` on a non-terminal header and a terminal header without one, and the parity test holds the codec to the schema file.
+* The queue row: a row with every member of `queue-row.schema.json` round-trips through its codec and its store, a create is refused when the row exists, and the parity test holds the codec to the status vocabulary of the schema file.
+* The inbox and the mailbox: an append-only event log whose fold answers the empty states distinctly from an unreadable line, and whose writer refuses an event for an unknown or folded-terminal message.
+* The registers: one versioned JSONL store whose item is the last readable line with its `item_id`, and whose allocation never reuses an id.
