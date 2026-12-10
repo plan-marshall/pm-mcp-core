@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: Restart prep done: inbox drained, 285 entry relocated, compact clean. Running: 287 only. OPEN OPERATOR QUESTIONS, one per turn: (a) stage one small plan binding the qualification digest to the harness profile (from the ingestion finding, now a Watch; recommend yes, ~85%); (b) unpark 07 and 21 (recommend no, ~80%). Registry pins 0.1.2268, executor 0.1.2266: regenerate the executor (marshall-steward upgrade, operator). Emittable staged: 297, 298, 30, 52 or 70, 61, 03, 290, 14, 44, 23, 293, 294. Blocked: 291, 77, 78, 280, 292, 295. Next after restart: analyze 287 when it lands.
+**Resume anchor**: Forty-third pass: emitted PLAN-V2-03, 14, 23 (runbook lane), awaiting the operator's confirmation of their launch (transition to launched/running on their word). Running: 287 (analyze when it lands). Ledger PR #846 (bound) still open: retry ci pr merge-queue --pr-number 846, then land resync; the merge-queue call was refused by this session's permission check. OPEN OPERATOR QUESTIONS, one per turn: (a) stage one small plan binding the qualification digest to the harness profile (Watch in epic.md; recommend yes, ~85%); (b) unpark 07 and 21 (recommend no, ~80%). Executor 0.1.2266 vs registry 0.1.2268: operator runs marshall-steward upgrade. Still emittable staged: 30, 44, 61, 290, 293, 294, 297, 298, 52 or 70 (52/70 share two profile/stage files with 287: overlap prompt). Blocked: 280, 291, 292, 295, 77, 78. epic.md 111827 bytes above the 80000 knob: cleanup advised.
 **Phase**: orchestrating
 **Archived**: 251 rows in queue/archive/, 251 files in plans/archive/ and 3 charters in workstreams/archive/
 **Running**:
