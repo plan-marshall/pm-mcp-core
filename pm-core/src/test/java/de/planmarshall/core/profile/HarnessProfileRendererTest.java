@@ -259,7 +259,7 @@ class HarnessProfileRendererTest {
                 .bytes(bytes).state(LoadedProfile.State.VERIFIED_ON_OTHER_BUILD).build();
 
         assertEquals(rendered(HarnessProfileRenderer.render(TEMPLATE, "{{tool:read_file}}", same,
-                TechniqueStates.none())).digest(),
+                        TechniqueStates.none())).digest(),
                 rendered(HarnessProfileRenderer.render(TEMPLATE, "{{tool:read_file}}", other,
                         TechniqueStates.none())).digest(),
                 "the digest covers the rendered bytes alone");

@@ -134,7 +134,7 @@ public final class HarnessProfileRenderer {
                 return Optional.of(refusal(templateName, token,
                         RenderOutcome.RenderRefusal.Reason.NESTED_TOKEN));
             }
-            if (body.equals(TECHNIQUE_CLOSE)) {
+            if (TECHNIQUE_CLOSE.equals(body)) {
                 segments.add(new Segment.TechniqueClose(token));
             } else if (body.startsWith(TECHNIQUE_OPEN_PREFIX)) {
                 var technique = body.substring(TECHNIQUE_OPEN_PREFIX.length());
