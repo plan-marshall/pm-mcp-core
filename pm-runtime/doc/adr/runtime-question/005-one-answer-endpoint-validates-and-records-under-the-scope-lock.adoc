@@ -44,10 +44,12 @@ clients map the codes directly.
 
 == Consequences
 
-The answer cannot race: exactly one answer of either channel is recorded, and the other receives `already_answered`. A
-caller that wants to answer must already hold the scope lock, which the transaction it opens guarantees. The endpoint
-stays in `pm-runtime`; the routes that expose it on the local API are the assembly's, and the decision-log record stays
-with the plan that writes it.
+The answer cannot race: exactly one answer of either channel is recorded, and the other receives `already_answered`.
+A caller that wants to answer must already hold the scope lock, which the transaction it opens guarantees. A part whose
+dependency the answer does not take is not offered and stays open in the log; the decision closes on the parts that
+apply, and how the decision unit closes such a part is left to the plan that builds its states (`PLAN-V2-295`). The
+endpoint stays in `pm-runtime`; the routes that expose it on the local API are the assembly's, and the decision-log
+record stays with the plan that writes it.
 
 == Source
 

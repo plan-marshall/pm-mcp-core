@@ -12,9 +12,7 @@ package de.planmarshall.core.store;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -46,16 +44,8 @@ class DecisionAddressTest {
     @Test
     @DisplayName("a part of a decision resolves the decision its set names")
     void ofPart() {
-        assertEquals(Optional.of(new DecisionAddress("workspace", "Q-001")),
-                DecisionAddress.ofPart("workspace", Optional.of("Q-001")),
+        assertEquals("workspace/Q-001", DecisionAddress.ofPart("workspace", "Q-001").toString(),
                 "the part should resolve the decision of its set");
-    }
-
-    @Test
-    @DisplayName("a part without a set resolves no decision")
-    void ofPartWithoutSet() {
-        assertTrue(DecisionAddress.ofPart("workspace", Optional.empty()).isEmpty(),
-                "a part without a set should resolve no decision");
     }
 
     @ParameterizedTest(name = "[{index}] {0}")

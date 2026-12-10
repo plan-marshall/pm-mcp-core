@@ -135,18 +135,22 @@ lines are one write.
 [horizontal]
 `AnswerRequest`:: The decision (`scopeId`, the first question id, the revision answered), the answer per question id
 (`PartAnswer`), the channel the runtime recorded from the transport (`web` with the paired `deviceId`, `cli`, or
-`quorum`), the decision-log record the answered lines name, whether the answer followed a chat and its transcript.
+`quorum`), the decision-log record the answered lines name, whether the answer followed a chat and the chat it took, and
+whether the decision offers _none fits_ — raised by the runtime from the declaration, never sent by a client.
 `PartAnswer`:: The chosen options or the value, the operator's own words, a note, and the confirmed interpretation.
 `AnswerOutcome`:: `Accepted(lines)`, or `Refused(reason, currentRevision, detail)` with the code the clients receive:
 `conflict`, `already_answered`, `invalid_answer`, `dependency_unanswered` or `unreadable`. A refusal adds nothing to the
 transaction, so the record does not change.
 
-The validation reads the current revision of every part and each part's persisted envelope (`DecisionPartReader`): an
-answer to an older revision is `conflict` with the current revision, a closed decision `already_answered`, an unknown
-option or a value outside the part's `value_schema`, an answer against the part's answer type, and own words, a note, a
-delegation or none-fits where the part does not allow them `invalid_answer`, and a part whose dependency is unanswered
-or answered with an option the dependency does not name `dependency_unanswered`. Every part the answer offers must be
-answered, and a part it does not offer must be omitted.
+The validation reads the current revision of every part each supplied answer names and each part's persisted envelope
+(`DecisionPartReader`): an answer to an older revision is `conflict` with the current revision, a closed part
+`already_answered`, an unknown option, a value outside the part's `value_schema`, an answer against the part's answer
+type, a confirmed interpretation that names an option the part does not offer, and own words, a note, a delegation or
+none-fits where the part does not allow them `invalid_answer`, and a part whose dependency is unanswered or answered with
+an option the dependency does not name `dependency_unanswered`. Every part the answer offers must be answered, and a part
+it does not offer must be omitted; a part whose dependency is not taken stays open in the log, so the decision closes on
+the parts that apply (an open question the specification's dependency rule leaves for the decision unit of
+`PLAN-V2-295`).
 
 == Testing
 
@@ -178,10 +182,11 @@ link:{test}/QuestionFixtures.java[`QuestionFixtures`]:: the shared record builde
 line endings.
 link:{test}/DecisionAnswerEndpointTest.java[`DecisionAnswerEndpointTest`]:: one accepted answer with a line per part and
 the recorded channel; the `conflict` with the current revision; the second answer as `already_answered`; an unknown
-option, a value outside the schema and own words where they are not allowed as `invalid_answer`; a part whose
-dependency is unanswered or names another option as `dependency_unanswered`; a web answer with its device; an answer
-that followed a chat with its transcript; two answers that arrive at once, of which exactly one wins. Every refusal is
-asserted not to change the log's size.
+option, a value outside the schema, own words where they are not allowed and an interpretation of an unoffered option as
+`invalid_answer`; a part whose dependency is unanswered or names another option as `dependency_unanswered`; none fits
+offered on the asking role's word and on the runtime's declaration; a quorum answer; a web answer with its device; an
+answer that followed a chat with the chat it took; a part the answer does not open staying open; two answers that arrive
+at once, of which exactly one wins. Every refusal is asserted not to change the log's size.
 link:{test}/OpenDecisionsTest.java[`OpenDecisionsTest`]:: the plans, the epic, the entry and the workspace listed, the
 earliest first; an undelivered and a closed decision not listed; what a decision blocks derived from the scope's work
 and from a declared value.

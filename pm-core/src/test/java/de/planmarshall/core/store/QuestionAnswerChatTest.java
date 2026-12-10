@@ -23,14 +23,13 @@ import org.junit.jupiter.api.Test;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.QuestionRecord.Answer;
 import de.planmarshall.core.store.QuestionRecord.AnswerKind;
-import de.planmarshall.core.store.QuestionRecord.ChatTranscript;
-import de.planmarshall.core.store.QuestionRecord.ChatTurn;
-import de.planmarshall.core.store.QuestionRecord.Speaker;
+import de.planmarshall.core.store.QuestionRecord.ChatReference;
 
 /**
- * The record leaves room for the choice Chat (Model Work Specification, Answers &amp; Amendments; the chat itself is the
- * package {@code chat}): an answer says whether it followed a chat, keeps the chat's transcript with the decision, and a
- * decision closed as withdrawn keeps the reason of its closure. The written members are the contract of the schema.
+ * The record leaves room for the choice Chat (Model Work Specification, Answers &amp; Amendments; Store Schemas
+ * Specification, Leases, Integrity &amp; Testing: the transcript is display data of the chat store): an answer says
+ * whether it followed a chat and names the chat and the turn it took, and a decision closed as withdrawn keeps the
+ * reason of its closure. The written members are the contract of the schema.
  */
 @EnableGeneratorController
 @DisplayName("Question answer chat")
@@ -39,13 +38,8 @@ class QuestionAnswerChatTest {
     private static final Path FILE = Path.of("questions.jsonl");
     private static final Instant AT = Instant.parse("2026-10-19T09:00:00Z");
 
-    private static ChatTranscript transcript() {
-        return new ChatTranscript("chat-7", "turn-3", List.of(new ChatTurn(Speaker.OPERATOR, "Why the deep lane?"),
-                new ChatTurn(Speaker.CHAT, "The domain set is wide, so the plan narrows it first.")));
-    }
-
-    private static Answer answer(boolean afterChat, ChatTranscript transcript) {
-        return new Answer(AnswerKind.CHOSEN, List.of("deep"), null, null, null, null, afterChat, transcript);
+    private static Answer answer(boolean afterChat, ChatReference chat) {
+        return new Answer(AnswerKind.CHOSEN, List.of("deep"), null, null, null, null, afterChat, chat);
     }
 
     private static QuestionRecord answered(Answer answer) {
@@ -54,33 +48,32 @@ class QuestionAnswerChatTest {
     }
 
     @Test
-    @DisplayName("an answer that followed a chat keeps the transcript with the decision")
-    void transcriptRoundTrips() {
-        var record = answered(answer(true, transcript()));
+    @DisplayName("an answer that followed a chat names the chat and the turn it took")
+    void chatRoundTrips() {
+        var record = answered(answer(true, new ChatReference("chat-7", "turn-3")));
 
         var read = QuestionRecordCodec.read(FILE, QuestionRecordCodec.write(record));
 
-        assertAll("The transcript survives the record",
+        assertAll("The chat survives the record",
                 () -> assertEquals(record, read, "the record should read back unchanged"),
                 () -> assertTrue(read.answer().afterChat(), "the answer should say it followed a chat"),
-                () -> assertEquals(2, read.answer().transcript().turns().size(),
-                        "the transcript should keep its turns"),
-                () -> assertEquals("turn-3", read.answer().transcript().turnId(),
-                        "the transcript should name the turn it took"));
+                () -> assertEquals("chat-7", read.answer().chat().chatId(), "the answer should name its chat"),
+                () -> assertEquals("turn-3", read.answer().chat().turnId(),
+                        "the answer should name the turn it took"));
     }
 
     @Test
-    @DisplayName("a transcript without a chat is refused")
-    void transcriptWithoutChatIsRefused() {
-        assertThrows(IllegalArgumentException.class, () -> answer(false, transcript()),
-                "a transcript needs an answer that followed a chat");
+    @DisplayName("a chat without an answer that followed one is refused")
+    void chatWithoutAfterChatIsRefused() {
+        assertThrows(IllegalArgumentException.class, () -> answer(false, new ChatReference("chat-7", null)),
+                "a chat needs an answer that followed one");
     }
 
     @Test
-    @DisplayName("a transcript without a turn is refused")
-    void transcriptWithoutTurnIsRefused() {
-        assertThrows(IllegalArgumentException.class, () -> new ChatTranscript("chat-7", null, List.of()),
-                "a transcript needs at least one turn");
+    @DisplayName("a chat id outside its form is refused")
+    void chatIdOutsideItsForm() {
+        assertThrows(IllegalArgumentException.class, () -> new ChatReference("chat 7", "turn-3"),
+                "a chat id with a space should be refused");
     }
 
     @Test

@@ -11,6 +11,7 @@ package de.planmarshall.runtime.question;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -188,48 +189,136 @@ class DecisionAnswerEndpointTest {
                                 List.of(), QuestionRecord.Reversibility.COSTLY))
                         .envelope(DecisionStore.CAP_PART).at(DecisionStore.AT).build(),
                 DecisionStore.delivered(SET, 1));
+        var before = DecisionStore.size(log());
         var value = PartAnswer.builder().kind(AnswerKind.CHOSEN).branchKeys(List.of())
                 .value(new AnswerValue.Numeric(new java.math.BigDecimal(9))).build();
 
         var outcome = answer(request(1, Map.of(SET, value)));
 
-        assertEquals(Reason.INVALID_ANSWER, outcome.refusal().orElseThrow().reason(),
-                "a value above the maximum should be refused");
+        assertAll("A value above the maximum is refused",
+                () -> assertEquals(Reason.INVALID_ANSWER, outcome.refusal().orElseThrow().reason(),
+                        "the value should be refused invalid_answer"),
+                () -> assertEquals(before, DecisionStore.size(log()), "the record should not change"));
     }
 
     @Test
     @DisplayName("own words where the part does not allow them are refused invalid_answer")
     void ownWordsWhereNotAllowed() {
         askTwoParts(true);
+        var before = DecisionStore.size(log());
         var answer = PartAnswer.builder().kind(AnswerKind.CHOSEN).branchKeys(List.of("light"))
                 .ownWords("I think light is better").build();
 
         var outcome = answer(request(1, Map.of(SET, answer, SECOND, chosen("narrow"))));
 
-        assertEquals(Reason.INVALID_ANSWER, outcome.refusal().orElseThrow().reason(),
-                "own words where not allowed should be refused");
+        assertAll("Own words where not allowed are refused",
+                () -> assertEquals(Reason.INVALID_ANSWER, outcome.refusal().orElseThrow().reason(),
+                        "the own words should be refused invalid_answer"),
+                () -> assertEquals(before, DecisionStore.size(log()), "the record should not change"));
+    }
+
+    @Test
+    @DisplayName("an interpretation that names an option the part does not offer is refused")
+    void interpretedOptionNotOffered() {
+        askTwoParts(true);
+        var before = DecisionStore.size(log());
+        var interpretation = new QuestionRecord.Interpretation(QuestionRecord.InterpretationResult.OPTION,
+                null, List.of("I prefer the deep lane"), "qt-0123456789abcdef");
+        var answer = PartAnswer.builder().kind(AnswerKind.INTERPRETED).branchKeys(List.of("maybe"))
+                .ownWords("I prefer the deep lane").interpretation(interpretation).build();
+
+        var outcome = answer(request(1, Map.of(SET, answer, SECOND, chosen("narrow"))));
+
+        assertAll("An interpretation of an unoffered option is refused",
+                () -> assertEquals(Reason.INVALID_ANSWER, outcome.refusal().orElseThrow().reason(),
+                        "the interpretation should be refused invalid_answer"),
+                () -> assertEquals(before, DecisionStore.size(log()), "the record should not change"));
+    }
+
+    @Test
+    @DisplayName("a decision whose asking role waits offers none fits")
+    void noneFitsWhereTheAskingRoleWaits() {
+        askTwoParts(false);
+        var noneFits = PartAnswer.builder().kind(AnswerKind.NONE_FITS).branchKeys(List.of()).build();
+
+        var outcome = answer(request(1, Map.of(SET, noneFits, SECOND, chosen("narrow"))));
+
+        assertTrue(outcome.accepted(), "none fits should be accepted where it is offered");
+    }
+
+    @Test
+    @DisplayName("a server-raised decision offers none fits only on the runtime's word")
+    void noneFitsOnTheRuntimesWord() {
+        askTwoParts(true);
+        var noneFits = PartAnswer.builder().kind(AnswerKind.NONE_FITS).branchKeys(List.of()).build();
+        var refused = answer(request(1, Map.of(SET, noneFits, SECOND, chosen("narrow"))));
+        var allowed = answer(AnswerRequest.builder().scopeId(PLAN).questionId(SET).revision(1)
+                .parts(Map.of(SET, noneFits, SECOND, chosen("narrow"))).channel(QuestionChannel.CLI)
+                .decisionId("D-0001").noneFitsOffered(true).build());
+
+        assertAll("The runtime raises whether none fits is offered",
+                () -> assertEquals(Reason.INVALID_ANSWER, refused.refusal().orElseThrow().reason(),
+                        "none fits should be refused without the declaration"),
+                () -> assertTrue(allowed.accepted(), "none fits should be accepted with the declaration"));
+    }
+
+    @Test
+    @DisplayName("a quorum answers through the same endpoint")
+    void quorumAnswersThroughTheEndpoint() {
+        askTwoParts(true);
+        var request = AnswerRequest.builder().scopeId(PLAN).questionId(SET).revision(1)
+                .parts(Map.of(SET, chosen("light"), SECOND, chosen("narrow"))).channel(QuestionChannel.QUORUM)
+                .decisionId("D-0001").build();
+
+        var outcome = answer(request);
+
+        assertAll("A quorum answer is recorded with its channel",
+                () -> assertTrue(outcome.accepted(), "the quorum answer should be accepted"),
+                () -> assertEquals(QuestionChannel.QUORUM, log().read().current(SET).orElseThrow().channel(),
+                        "the answered line should carry the quorum channel"));
     }
 
     @Test
     @DisplayName("a part whose dependency is unanswered is refused dependency_unanswered")
     void dependencyUnanswered() {
         askDependentPart();
+        var before = DecisionStore.size(log());
 
         var outcome = answer(request(1, Map.of(SECOND, chosen("narrow"))));
 
-        assertEquals(Reason.DEPENDENCY_UNANSWERED, outcome.refusal().orElseThrow().reason(),
-                "a part without its dependency should be refused");
+        assertAll("A part without its dependency is refused",
+                () -> assertEquals(Reason.DEPENDENCY_UNANSWERED, outcome.refusal().orElseThrow().reason(),
+                        "the part should be refused dependency_unanswered"),
+                () -> assertEquals(before, DecisionStore.size(log()), "the record should not change"));
     }
 
     @Test
     @DisplayName("a part whose dependency names another option is refused dependency_unanswered")
     void dependencyOptionNotNamed() {
         askDependentPart();
+        var before = DecisionStore.size(log());
 
         var outcome = answer(request(1, Map.of(SET, chosen("light"), SECOND, chosen("narrow"))));
 
-        assertEquals(Reason.DEPENDENCY_UNANSWERED, outcome.refusal().orElseThrow().reason(),
-                "a dependency on deep should exclude the light option");
+        assertAll("A dependency on deep excludes the light option",
+                () -> assertEquals(Reason.DEPENDENCY_UNANSWERED, outcome.refusal().orElseThrow().reason(),
+                        "the part should be refused dependency_unanswered"),
+                () -> assertEquals(before, DecisionStore.size(log()), "the record should not change"));
+    }
+
+    @Test
+    @DisplayName("a part the answer does not open stays open for a later answer")
+    void unopenedPartStaysOpen() {
+        askDependentPart();
+
+        var outcome = answer(request(1, Map.of(SET, chosen("light"))));
+
+        assertAll("The inapplicable part is not answered",
+                () -> assertTrue(outcome.accepted(), "the opened part should be answered"),
+                () -> assertEquals(QuestionEvent.ANSWERED, log().read().current(SET).orElseThrow().event(),
+                        "the opened part should be closed"),
+                () -> assertFalse(log().read().isClosed(SECOND),
+                        "the unopened part should stay open"));
     }
 
     @Test
@@ -259,14 +348,13 @@ class DecisionAnswerEndpointTest {
     }
 
     @Test
-    @DisplayName("an answer that followed a chat records its transcript")
-    void answerAfterChatRecordsItsTranscript() {
+    @DisplayName("an answer that followed a chat records the chat it took")
+    void answerAfterChatRecordsItsChat() {
         askTwoParts(true);
-        var transcript = new QuestionRecord.ChatTranscript("chat-7", "turn-3",
-                List.of(new QuestionRecord.ChatTurn(QuestionRecord.Speaker.OPERATOR, "Why the light lane?")));
+        var chat = new QuestionRecord.ChatReference("chat-7", "turn-3");
         var request = AnswerRequest.builder().scopeId(PLAN).questionId(SET).revision(1)
                 .parts(Map.of(SET, chosen("light"), SECOND, chosen("narrow"))).channel(QuestionChannel.CLI)
-                .decisionId("D-0001").afterChat(true).transcript(transcript).build();
+                .decisionId("D-0001").afterChat(true).chat(chat).build();
 
         var outcome = answer(request);
 
@@ -274,8 +362,8 @@ class DecisionAnswerEndpointTest {
                 () -> assertTrue(outcome.accepted(), "the answer should be accepted"),
                 () -> assertTrue(log().read().current(SET).orElseThrow().answer().afterChat(),
                         "the answered line should say it followed a chat"),
-                () -> assertEquals("chat-7", log().read().current(SET).orElseThrow().answer().transcript().chatId(),
-                        "the transcript should be kept with the decision"));
+                () -> assertEquals("chat-7", log().read().current(SET).orElseThrow().answer().chat().chatId(),
+                        "the answered line should name its chat"));
     }
 
     @Test

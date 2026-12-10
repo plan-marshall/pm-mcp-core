@@ -356,74 +356,35 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
     }
 
     /**
-     * One turn of the chat an answer followed.
+     * The chat an answer followed (Model Work Specification, Answers &amp; Amendments; the decision record's
+     * {@code after_chat}). The transcript itself is the chat store's under {@code chat/} of the decision's scope
+     * (Store Schemas Specification, Leases, Integrity &amp; Testing: the chat transcripts are display data written
+     * outside the transaction journal); the answered line says that the answer followed a chat and names the chat and
+     * the turn whose proposal the answer took.
      *
-     * @param speaker who spoke
-     * @param text    what was said, at most 4000 characters
-     * @since 0.1
-     */
-    public record ChatTurn(Speaker speaker, String text) {
-
-        /** The most characters of one turn. */
-        public static final int MAX_TEXT = 4000;
-
-        /**
-         * @throws NullPointerException     if a component is {@code null}
-         * @throws IllegalArgumentException if the text breaks its length
-         */
-        public ChatTurn {
-            Objects.requireNonNull(speaker, "speaker");
-            Objects.requireNonNull(text, "text");
-            if (text.isEmpty() || text.codePointCount(0, text.length()) > MAX_TEXT) {
-                throw new IllegalArgumentException("A chat turn has 1 to %d characters".formatted(MAX_TEXT));
-            }
-        }
-    }
-
-    /**
-     * Who spoke one turn of a chat.
-     *
-     * @since 0.1
-     */
-    public enum Speaker implements WireName {
-        /** The operator. */
-        OPERATOR,
-        /** The chat, which is the server's own worker of the decision (State Catalogue, Chat). */
-        CHAT
-    }
-
-    /**
-     * The transcript of the chat an answer followed, kept with the decision (Model Work Specification, Answers &amp;
-     * Amendments; the chat itself is the package {@code chat}). An answer that followed a chat carries its transcript
-     * here, so the record of the answer keeps what the operator asked back and what the chat answered; a decision that is
-     * closed as withdrawn carries its reason ({@link QuestionRecord#reason()}).
-     *
-     * @param chatId the chat, at most 64 characters
+     * @param chatId the chat, 1 to 64 characters
      * @param turnId the turn whose proposal the answer took; {@code null} where the operator answered in words of their
      *               own
-     * @param turns  the turns of the chat, in order
      * @since 0.1
      */
-    public record ChatTranscript(String chatId, @Nullable String turnId, List<ChatTurn> turns) {
+    public record ChatReference(String chatId, @Nullable String turnId) {
 
         private static final int MAX_CHAT_ID = 64;
+        private static final Pattern CHAT_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
         private static final Pattern TURN_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
 
         /**
-         * @throws NullPointerException     if the chat id or the turns are {@code null}
-         * @throws IllegalArgumentException if the id breaks its form, the turn id its form, or no turn is given
+         * @throws NullPointerException     if the chat id is {@code null}
+         * @throws IllegalArgumentException if the id breaks its form or the turn id its form
          */
-        public ChatTranscript {
+        public ChatReference {
             Objects.requireNonNull(chatId, "chatId");
-            turns = List.copyOf(turns);
-            if (chatId.isBlank() || chatId.codePointCount(0, chatId.length()) > MAX_CHAT_ID) {
-                throw new IllegalArgumentException("A chat id has 1 to %d characters".formatted(MAX_CHAT_ID));
+            if (!CHAT_ID.matcher(chatId).matches()
+                    || chatId.codePointCount(0, chatId.length()) > MAX_CHAT_ID) {
+                throw new IllegalArgumentException("Not a chat id: " + chatId);
             }
             if (turnId != null && !TURN_ID.matcher(turnId).matches()) {
                 throw new IllegalArgumentException("Not a turn id: " + turnId);
-            }
-            if (turns.isEmpty()) {
-                throw new IllegalArgumentException("A transcript holds at least one turn");
             }
         }
     }
@@ -439,13 +400,13 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
      * @param interpretation the confirmed interpretation of an interpreted, own-option or delegated answer;
      *                       {@code null} for any other kind
      * @param afterChat      whether the answer followed a chat in the decision
-     * @param transcript     the transcript of that chat; {@code null} when the answer followed no chat
+     * @param chat           the chat and the turn the answer followed; {@code null} when it followed none
      * @since 0.1
      */
     @Builder
     public record Answer(AnswerKind kind, List<String> branchKeys, @Nullable AnswerValue value,
     @Nullable String ownWords, @Nullable String note, @Nullable Interpretation interpretation,
-    boolean afterChat, @Nullable ChatTranscript transcript) {
+    boolean afterChat, @Nullable ChatReference chat) {
 
         private static final Set<AnswerKind> INTERPRETED = EnumSet.of(AnswerKind.INTERPRETED, AnswerKind.OWN_OPTION,
                 AnswerKind.DELEGATED);
@@ -468,8 +429,8 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
                 throw new IllegalArgumentException("An answer of the kind %s %s an interpretation".formatted(
                         kind.wireName(), INTERPRETED.contains(kind) ? "carries" : "carries no"));
             }
-            if (!afterChat && transcript != null) {
-                throw new IllegalArgumentException("A transcript belongs to an answer that followed a chat");
+            if (!afterChat && chat != null) {
+                throw new IllegalArgumentException("A chat belongs to an answer that followed one");
             }
         }
     }

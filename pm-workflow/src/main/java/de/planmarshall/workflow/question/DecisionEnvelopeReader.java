@@ -192,18 +192,24 @@ public class DecisionEnvelopeReader {
                 }
                 parser.nextToken();
                 switch (field) {
-                    case FIELD_TITLE -> title = parser.getText();
-                    case FIELD_HEADER -> header = parser.getText();
-                    case FIELD_DESCRIPTION -> description = parser.getText();
+                    case FIELD_TITLE -> title = text(parser, field, 3, 80);
+                    case FIELD_HEADER -> header = text(parser, field, 3, 200);
+                    case FIELD_DESCRIPTION -> description = text(parser, field, 10, 4000);
                     case FIELD_EVIDENCE -> evidence = new ArrayList<>(stringList(parser, field));
-                    case FIELD_REVERSIBILITY -> reversibility = reversibility(parser.getText());
+                    case FIELD_REVERSIBILITY -> reversibility = reversibility(text(parser, field, 1,
+                            Integer.MAX_VALUE));
                     case FIELD_REVISITS -> revisits = parser.currentToken() == JsonToken.VALUE_NULL ? null
-                            : parser.getText();
+                            : text(parser, field, 1, 64);
                     case FIELD_PARTS -> parts = new ArrayList<>(readParts(parser));
-                    default -> parser.skipChildren();
+                    default -> throw new IllegalArgumentException("the payload carries no field '%s'".formatted(field));
                 }
             }
             requireSeen(seen);
+            for (var uri : evidence) {
+                if (!uri.startsWith("pm://")) {
+                    throw new IllegalArgumentException("evidence is a pm:// URI, not " + uri);
+                }
+            }
             return new Read(new DecisionEnvelope(title, header, description, evidence, reversibility, revisits, parts));
         } catch (IOException | IllegalArgumentException | NullPointerException e) {
             return refused(e.getMessage() == null ? ENVELOPE + " cannot be read" : e.getMessage());
@@ -230,9 +236,25 @@ public class DecisionEnvelopeReader {
         }
         var values = new ArrayList<String>();
         while (parser.nextToken() != JsonToken.END_ARRAY) {
+            if (parser.currentToken() != JsonToken.VALUE_STRING) {
+                throw new IllegalArgumentException("'%s' holds texts".formatted(field));
+            }
             values.add(parser.getText());
         }
         return values;
+    }
+
+    private static String text(JsonParser parser, String field, int min, int max) throws IOException {
+        if (parser.currentToken() != JsonToken.VALUE_STRING) {
+            throw new IllegalArgumentException("'%s' is a text".formatted(field));
+        }
+        var value = parser.getText();
+        var length = value.codePointCount(0, value.length());
+        if (length < min || length > max) {
+            throw new IllegalArgumentException(
+                    "'%s' has %d to %d characters, not %d".formatted(field, min, max, length));
+        }
+        return value;
     }
 
     private static Reversibility reversibility(String wireName) {

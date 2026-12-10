@@ -98,7 +98,12 @@ public final class DecisionAnswerEndpoint {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(request, "request");
         var log = scope.log();
-        var lines = log.read();
+        QuestionLog.Lines lines;
+        try {
+            lines = log.read();
+        } catch (java.io.UncheckedIOException _) {
+            return AnswerOutcome.refused(Reason.UNREADABLE, "the question log cannot be read");
+        }
         var refusedLine = lines.refused().stream().findFirst();
         if (refusedLine.isPresent()) {
             return AnswerOutcome.refused(Reason.UNREADABLE,
@@ -116,14 +121,21 @@ public final class DecisionAnswerEndpoint {
             return AnswerOutcome.refused(Reason.INVALID_ANSWER,
                     "the question %s is no first question of a decision".formatted(request.questionId()));
         }
-        if (ids.stream().anyMatch(lines::isClosed)) {
-            return AnswerOutcome.refused(Reason.ALREADY_ANSWERED, "the decision is closed");
+        for (var key : request.parts().keySet()) {
+            if (ids.contains(key) && lines.isClosed(key)) {
+                return AnswerOutcome.refused(Reason.ALREADY_ANSWERED, "the part %s is closed".formatted(key));
+            }
         }
-        var current = ids.stream().map(lines::currentRevision).filter(OptionalInt::isPresent)
-                .mapToInt(OptionalInt::getAsInt).max().orElse(1);
-        if (request.revision() != current) {
-            return AnswerOutcome.conflict(current,
-                    "the answer names revision %d, the current one is %d".formatted(request.revision(), current));
+        for (var key : request.parts().keySet()) {
+            if (!ids.contains(key)) {
+                continue;
+            }
+            var current = lines.currentRevision(key);
+            if (current.isPresent() && current.getAsInt() != request.revision()) {
+                return AnswerOutcome.conflict(current.getAsInt(),
+                        "the part %s is at revision %d, not %d".formatted(key, current.getAsInt(),
+                                request.revision()));
+            }
         }
         var partsRead = partsOf(records, ids);
         if (partsRead instanceof PartsRead.PartsUnreadable(var reason)) {
@@ -141,7 +153,7 @@ public final class DecisionAnswerEndpoint {
                 continue;
             }
             var partAnswer = request.parts().get(entry.getKey());
-            var noneFitsOffered = first.get().askingRole() != null;
+            var noneFitsOffered = request.noneFitsOffered() || first.get().askingRole() != null;
             var violation = validate(entry.getValue(), partAnswer, noneFitsOffered);
             if (violation.isPresent()) {
                 return AnswerOutcome.refused(Reason.INVALID_ANSWER, violation.get());
@@ -254,19 +266,54 @@ public final class DecisionAnswerEndpoint {
         if (answer.ownWords() != null && !part.ownWords()) {
             return violation(part, "own words where the part allows them");
         }
+        if (part.answerType() == AnswerType.VALUE && !answer.branchKeys().isEmpty()) {
+            return violation(part, "a value and no option");
+        }
         return switch (answer.kind()) {
             case CHOSEN -> chosen(part, answer);
-            case OWN_OPTION -> part.ownWords() ? Optional.empty() : violation(part, "an own option where it is allowed");
+            case OWN_OPTION -> ownOption(part);
             case DELEGATED -> part.delegation() ? Optional.empty() : violation(part, "a delegation where it is allowed");
-            case INTERPRETED -> part.ownWords() ? Optional.empty() : violation(part, "own words where they are allowed");
+            case INTERPRETED -> interpreted(part, answer);
             case NONE_FITS -> noneFitsOffered ? Optional.empty() : violation(part, "none fits where it is offered");
+        };
+    }
+
+    private static Optional<String> ownOption(DecisionPart part) {
+        if (!part.ownWords()) {
+            return violation(part, "an own option where it is allowed");
+        }
+        return part.answerType() == AnswerType.VALUE
+                ? violation(part, "an own option on a part of the answer type value")
+                : Optional.empty();
+    }
+
+    /** The confirmed interpretation is checked like the answer: its option exists, its own option is allowed. */
+    private static Optional<String> interpreted(DecisionPart part, PartAnswer answer) {
+        var interpretation = answer.interpretation();
+        if (interpretation == null) {
+            return violation(part, "an interpretation");
+        }
+        return switch (interpretation.result()) {
+            case OPTION, OPTION_WITH_CONDITION -> {
+                if (part.answerType() != AnswerType.ONE && part.answerType() != AnswerType.SEVERAL) {
+                    yield violation(part, "an interpreted option on a part of the answer type value");
+                }
+                if (answer.branchKeys().size() != 1) {
+                    yield violation(part, "one interpreted option");
+                }
+                var key = answer.branchKeys().getFirst();
+                yield part.offers(key) ? Optional.empty() : violation(part, "an offered option, not " + key);
+            }
+            case OWN_OPTION -> ownOption(part);
+            case DELEGATION -> part.delegation() ? Optional.empty()
+                    : violation(part, "a delegation where it is allowed");
         };
     }
 
     private static Optional<String> chosen(DecisionPart part, PartAnswer answer) {
         if (part.answerType() == AnswerType.VALUE) {
-            if (!answer.branchKeys().isEmpty() || answer.value() == null) {
-                return violation(part, "a value and no option");
+            if (answer.value() == null) {
+                return violation(part, "a value");
             }
             return value(part, answer.value());
         }
@@ -322,7 +369,7 @@ public final class DecisionAnswerEndpoint {
 
     private QuestionRecord answeredLine(AnswerRequest request, String questionId, PartAnswer partAnswer) {
         var answer = new Answer(partAnswer.kind(), partAnswer.branchKeys(), partAnswer.value(), partAnswer.ownWords(),
-                partAnswer.note(), partAnswer.interpretation(), request.afterChat(), request.transcript());
+                partAnswer.note(), partAnswer.interpretation(), request.afterChat(), request.chat());
         var builder = QuestionRecord.builder()
                 .event(QuestionEvent.ANSWERED)
                 .questionId(questionId)
@@ -351,7 +398,7 @@ public final class DecisionAnswerEndpoint {
         record PartsOk(Map<String, DecisionPart> parts) implements PartsRead {
 
             public PartsOk {
-                parts = Map.copyOf(parts);
+                parts = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(parts));
             }
         }
 

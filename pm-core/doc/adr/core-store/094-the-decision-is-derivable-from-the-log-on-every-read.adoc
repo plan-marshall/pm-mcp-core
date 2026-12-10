@@ -26,7 +26,7 @@ The decision as the operator meets it is a read model of `core.store`, built fro
 optionKeys)` derives the support from the votes; a vote without a valid answer counts for no option and is no dissent.
 `DecisionPartReader` reads one part from the envelope text the record keeps verbatim, so the answer endpoint validates
 against the shape the store persisted. The chat an answer followed is kept in the answered line itself
-(`QuestionRecord.Answer.afterChat` and `ChatTranscript`), and a decision closed as withdrawn keeps its `reason`.
+(`QuestionRecord.Answer.afterChat` and `ChatReference`), and a decision closed as withdrawn keeps its `reason`.
 
 == Alternatives Considered
 

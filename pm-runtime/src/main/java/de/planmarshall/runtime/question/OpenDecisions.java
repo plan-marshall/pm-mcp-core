@@ -88,16 +88,33 @@ public final class OpenDecisions {
         var scopes = new ArrayList<QuestionScope>();
         scopes.add(new QuestionScope(JournalScope.workspace(base, projectId), null));
         for (var planId : directories(projectStore.resolve("plans"))) {
-            scopes.add(new QuestionScope(JournalScope.plan(base, projectId, planId), null));
+            addPlan(planId, scopes);
         }
         for (var epicId : directories(projectStore.resolve("epics"))) {
-            scopes.add(new QuestionScope(JournalScope.epic(base, projectId, epicId), null));
+            addEpic(epicId, scopes);
         }
         for (var name : directories(projectStore.resolve("pending"))) {
             var entryId = EntryId.parse(name);
             entryId.ifPresent(id -> scopes.add(new QuestionScope(JournalScope.workspace(base, projectId), id)));
         }
         return scopes;
+    }
+
+    /** A directory whose name is no plan id is no scope: a stray directory is skipped, never failing the listing. */
+    private void addPlan(String planId, List<QuestionScope> scopes) {
+        try {
+            scopes.add(new QuestionScope(JournalScope.plan(base, projectId, planId), null));
+        } catch (IllegalArgumentException _) {
+            // a directory of plans/ that names no plan
+        }
+    }
+
+    private void addEpic(String epicId, List<QuestionScope> scopes) {
+        try {
+            scopes.add(new QuestionScope(JournalScope.epic(base, projectId, epicId), null));
+        } catch (IllegalArgumentException _) {
+            // a directory of epics/ that names no epic
+        }
     }
 
     private static List<String> directories(Path parent) {

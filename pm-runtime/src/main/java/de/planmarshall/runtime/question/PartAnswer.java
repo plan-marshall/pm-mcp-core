@@ -66,6 +66,10 @@ public record PartAnswer(AnswerKind kind, List<String> branchKeys, @Nullable Ans
             throw new IllegalArgumentException("An answer of the kind %s %s an interpretation".formatted(
                     kind.wireName(), interpreted ? "carries" : "carries no"));
         }
+        if ((kind == AnswerKind.OWN_OPTION || kind == AnswerKind.INTERPRETED) && ownWords == null) {
+            throw new IllegalArgumentException("An answer of the kind %s carries the operator's own words".formatted(
+                    kind.wireName()));
+        }
     }
 
     private static void requireLength(@Nullable String value, String name, int max) {

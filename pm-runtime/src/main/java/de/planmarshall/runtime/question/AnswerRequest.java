@@ -17,7 +17,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.QuestionChannel;
-import de.planmarshall.core.store.QuestionRecord.ChatTranscript;
+import de.planmarshall.core.store.QuestionRecord.ChatReference;
 
 /**
  * One answer of either client, sent through the one scope-qualified answer endpoint (Model Work Specification, Answers
@@ -37,13 +37,15 @@ import de.planmarshall.core.store.QuestionRecord.ChatTranscript;
  * @param deviceId    the paired device of a web answer, {@code dev-} and 12 hex digits; {@code null} otherwise
  * @param decisionId the decision-log record the answered line names, {@code D-} and 4 to 7 digits
  * @param afterChat   whether the answer followed a chat in the decision
- * @param transcript  the transcript of that chat; {@code null} when the answer followed none
+ * @param chat        the chat and the turn the answer followed; {@code null} when it followed none
+ * @param noneFitsOffered whether _none fits_ is offered by the decision: a part may be answered _none fits_ where it
+ *                    is, and the runtime raises it from the decision's declaration, never a client
  * @since 0.1
  */
 @Builder
 public record AnswerRequest(@Nullable String scopeId, String questionId, int revision,
 Map<String, PartAnswer> parts, QuestionChannel channel, @Nullable String deviceId, String decisionId,
-boolean afterChat, @Nullable ChatTranscript transcript) {
+boolean afterChat, @Nullable ChatReference chat, boolean noneFitsOffered) {
 
     private static final Pattern QUESTION_ID = Pattern.compile("Q-\\d{3,6}");
     private static final Pattern DECISION_ID = Pattern.compile("D-\\d{4,7}");
@@ -59,7 +61,7 @@ boolean afterChat, @Nullable ChatTranscript transcript) {
         Objects.requireNonNull(parts, "parts");
         Objects.requireNonNull(channel, "channel");
         Objects.requireNonNull(decisionId, "decisionId");
-        parts = Map.copyOf(parts);
+        parts = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(parts));
         if (!QUESTION_ID.matcher(questionId).matches()) {
             throw new IllegalArgumentException("Not a question id (Q- and 3 to 6 digits): " + questionId);
         }
@@ -78,10 +80,13 @@ boolean afterChat, @Nullable ChatTranscript transcript) {
         if (parts.isEmpty()) {
             throw new IllegalArgumentException("An answer answers at least one part");
         }
+        if (!afterChat && chat != null) {
+            throw new IllegalArgumentException("A chat belongs to an answer that followed one");
+        }
     }
 
-    /** @return the question ids the request answers, in the order of its map */
+    /** @return the question ids the request answers */
     public List<String> answeredParts() {
-        return List.copyOf(parts.keySet());
+        return parts.keySet().stream().toList();
     }
 }

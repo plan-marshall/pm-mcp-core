@@ -96,6 +96,43 @@ class DecisionEnvelopeReaderTest {
     }
 
     @Test
+    @DisplayName("a part carrying a server-owned member is refused")
+    void refusesServerOwnedPartMember() {
+        var read = DecisionEnvelopeReader.read("""
+                {"title":"Which lane","header":"The lane of the plan","description":"The work is bounded",
+                 "evidence":[],"reversibility":"reversible","parts":[
+                 {"part_key":"lane","question_text":"Which planning lane does this take?","answer_type":"one",
+                  "options":[{"branch_key":"light","label":"Light"}],"own_words":false,"note":false,
+                  "delegation":false,"blocks":"plan"}]}""");
+
+        assertAll("A server-owned member of a part refuses the payload",
+                () -> assertTrue(read.envelope().isEmpty(), "the payload should be refused"),
+                () -> assertEquals(DecisionEnvelopeReader.INVALID_LINK_ARGS, read.code().orElseThrow(),
+                        "the payload should be refused invalid_link_args"));
+    }
+
+    @Test
+    @DisplayName("a title of the wrong type or length is refused")
+    void refusesATitleOutsideItsShape() {
+        var shortTitle = DecisionEnvelopeReader.read("""
+                {"title":"ab","header":"The lane of the plan","description":"The work is bounded",
+                 "evidence":[],"reversibility":"reversible","parts":[
+                 {"part_key":"lane","question_text":"Which planning lane does this take?","answer_type":"one",
+                  "options":[{"branch_key":"light","label":"Light"}],"own_words":false,"note":false,
+                  "delegation":false}]}""");
+        var objectTitle = DecisionEnvelopeReader.read("""
+                {"title":{"x":1},"header":"The lane of the plan","description":"The work is bounded",
+                 "evidence":[],"reversibility":"reversible","parts":[
+                 {"part_key":"lane","question_text":"Which planning lane does this take?","answer_type":"one",
+                  "options":[{"branch_key":"light","label":"Light"}],"own_words":false,"note":false,
+                  "delegation":false}]}""");
+
+        assertAll("A title outside its shape refuses the payload",
+                () -> assertTrue(shortTitle.envelope().isEmpty(), "a short title should be refused"),
+                () -> assertTrue(objectTitle.envelope().isEmpty(), "an object title should be refused"));
+    }
+
+    @Test
     @DisplayName("a part that is no question envelope is refused")
     void refusesABadPart() {
         var read = DecisionEnvelopeReader.read("""

@@ -1095,8 +1095,8 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-12[PM-WF-12], link:{docs}/Req
 `QuestionRecord`:: One event of a question (`QuestionEvent`: `asked`, `revised`, `adjudicated`, `delivered`,
 `answered`, `withdrawn`, `cancelled`) with the question id (`Q-` and 3 to 6 digits), the set it belongs to (named by
 its first question), the revision of the decision, and the members of its event, the channel of an answer
-(`QuestionChannel`) among them. An `answered` line says whether the answer followed a chat (`afterChat`) and keeps the
-chat's `ChatTranscript` (`chatId`, the `turnId` whose proposal was taken, and the turns) with the decision; a
+(`QuestionChannel`) among them. An `answered` line says whether the answer followed a chat (`afterChat`) and names the
+chat and the turn it took (`ChatReference`), while the transcript stays in the chat store under `chat/`; a
 `withdrawn` line keeps the `reason` of its closure. `closes()` is true for `answered`, `withdrawn` and `cancelled`.
 `QuestionRecordCodec`:: Reads and writes one line strictly against the closed record schema.
 `QuestionLog`:: `questions.jsonl` of a plan, an epic or the machine scope, `workspace/questions.jsonl` of the workspace,
@@ -1197,8 +1197,10 @@ the part's. A self-reported confidence stays a detail of each vote.
 `partKey`, the question, the answer type (`one`, `several`, `value`), the options, the value schema, the dependency and
 whether own words, a note and a delegation are allowed. `read(questionId, envelope)` answers a `PartRead` — the part, or
 why the text is none — never an exception.
-`ChatTranscript`:: Of an `answered` line whose answer followed a chat: the chat id, the turn id and the turns. A
-transcript without `afterChat` is refused by the answer's constructor.
+`ChatReference`:: Of an `answered` line whose answer followed a chat: the chat id and the turn whose proposal the
+answer took. The transcript itself is the chat store's under `chat/` of the decision's scope — display data outside the
+transaction journal (Store Schemas Specification, Leases, Integrity & Testing); the record says that the answer followed
+a chat and points at it. A reference without `afterChat` is refused by the answer's constructor.
 
 [#_project_store]
 === The Per-Project Machine Store

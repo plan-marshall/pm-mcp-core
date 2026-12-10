@@ -128,6 +128,19 @@ class OpenDecisionsTest {
     }
 
     @Test
+    @DisplayName("a directory that names no plan is skipped, not failing the listing")
+    void skipsAStrayDirectory() throws IOException {
+        askAndDeliver(plan(PLAN));
+        java.nio.file.Files.createDirectories(
+                de.planmarshall.core.store.LockKey.projectStore(base, DecisionStore.PROJECT).resolve("plans")
+                        .resolve("not a plan id"));
+
+        var decisions = new OpenDecisions(base, DecisionStore.PROJECT).list(DecisionStore.quiet());
+
+        assertEquals(1, decisions.size(), "the stray directory should not fail the listing");
+    }
+
+    @Test
     @DisplayName("the scope's work decides what the decision blocks")
     void derivesWhatTheDecisionBlocks() {
         askAndDeliver(plan(PLAN));

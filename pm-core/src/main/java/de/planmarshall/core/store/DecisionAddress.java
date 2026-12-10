@@ -68,11 +68,12 @@ public record DecisionAddress(String scopeId, String questionId) {
     }
 
     /**
-     * @param scopeId    the scope the decision belongs to
+     * @param scopeId     the scope the decision belongs to
      * @param questionSet the {@code question_set} of a part of the decision
-     * @return the address of the decision the part belongs to; empty if the part names no set
+     * @return the address of the decision the part belongs to
+     * @throws IllegalArgumentException if the set is no question id
      */
-    public static Optional<DecisionAddress> ofPart(String scopeId, Optional<String> questionSet) {
-        return questionSet.map(set -> new DecisionAddress(scopeId, set));
+    public static DecisionAddress ofPart(String scopeId, String questionSet) {
+        return new DecisionAddress(scopeId, questionSet);
     }
 }

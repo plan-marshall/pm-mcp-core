@@ -569,9 +569,9 @@ scope's transaction and moved into the scope an entry creates; the record's inva
 lock: exactly one closing line per question, an answer, an adjudication and a delivery naming the current revision, a set
 asked whole and revised as a whole, and every append refused `Unreadable` while the log holds a refused line, with
 `already_answered` and `conflict` returned as refusal values and nothing appended; an answer names its channel and, for
-the web channel, its paired device, says whether it followed a chat and keeps the chat's transcript with the decision,
-and a decision closed as withdrawn keeps its reason; the decision as the operator meets it derived from the log on every
-read — its address `<scope_id>/<question_id>`, its current revision, what it blocks and the parts' option keys — with the
+the web channel, its paired device, says whether it followed a chat and names the chat and the turn it took, while the
+transcript itself stays in the chat store, and a decision closed as withdrawn keeps its reason; the decision as the
+operator meets it derived from the log on every read — its address `<scope_id>/<question_id>`, its current revision, what it blocks and the parts' option keys — with the
 one answer endpoint of `pm-runtime` validating an answer against the current revision and the parts' envelopes and
 recording it in the transaction of the decision's scope (`conflict`, `already_answered`, `invalid_answer`,
 `dependency_unanswered`). The adjudication by quorum, the engine's wiring of the envelope reader into a submit, and the
@@ -596,7 +596,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordRoundTrip
 link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordRefusalsTest.java[QuestionRecordRefusalsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordMembersOnTheirEventsTest.java[QuestionRecordMembersOnTheirEventsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogStoreTest.java[QuestionLogStoreTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionAnswerChatTest.java[QuestionAnswerChatTest] (a transcript with its chat and the reason of a withdrawal round trip, a transcript without a chat refused),
+link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionAnswerChatTest.java[QuestionAnswerChatTest] (a chat reference with its turn and the reason of a withdrawal round trip, a chat without an answer that followed one refused),
 link:../pm-core/src/test/java/de/planmarshall/core/store/EntryQuestionMoveTest.java[EntryQuestionMoveTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionStructureTest.java[DecisionStructureTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionAddressTest.java[DecisionAddressTest],

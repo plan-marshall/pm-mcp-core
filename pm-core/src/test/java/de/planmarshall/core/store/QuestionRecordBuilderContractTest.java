@@ -140,17 +140,17 @@ class QuestionRecordBuilderContractTest {
         var built = Answer.builder().kind(canonical.kind()).branchKeys(canonical.branchKeys())
                 .value(canonical.value()).ownWords(canonical.ownWords()).note(canonical.note())
                 .interpretation(canonical.interpretation()).afterChat(canonical.afterChat())
-                .transcript(canonical.transcript()).build();
+                .chat(canonical.chat()).build();
 
         var fromConstructor = assertThrows(NullPointerException.class,
                 () -> new Answer(null, canonical.branchKeys(), canonical.value(), canonical.ownWords(),
                         canonical.note(), canonical.interpretation(), canonical.afterChat(),
-                        canonical.transcript()),
+                        canonical.chat()),
                 "the constructor refuses an absent kind");
         var incomplete = Answer.builder().branchKeys(canonical.branchKeys()).value(canonical.value())
                 .ownWords(canonical.ownWords()).note(canonical.note())
                 .interpretation(canonical.interpretation()).afterChat(canonical.afterChat())
-                .transcript(canonical.transcript());
+                .chat(canonical.chat());
         var fromBuilder = assertThrows(NullPointerException.class, incomplete::build,
                 "the builder refuses an absent kind");
 

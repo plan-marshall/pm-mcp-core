@@ -51,8 +51,12 @@ public class DecisionPartReader {
     private static final String FIELD_OWN_WORDS = "own_words";
     private static final String FIELD_NOTE = "note";
     private static final String FIELD_DELEGATION = "delegation";
+    private static final String FIELD_RECOMMENDATION = "recommendation";
     private static final String FIELD_BRANCH_KEY = "branch_key";
     private static final String FIELD_LABEL = "label";
+    private static final String FIELD_DESCRIPTION = "description";
+    private static final String FIELD_CONSEQUENCES = "consequences";
+    private static final String FIELD_PREVIEW = "preview";
     private static final String FIELD_TYPE = "type";
     private static final String FIELD_MAX_LENGTH = "max_length";
     private static final String FIELD_MINIMUM = "minimum";
@@ -175,7 +179,8 @@ public class DecisionPartReader {
                 case FIELD_OWN_WORDS -> ownWords = StrictJson.bool(parser, field);
                 case FIELD_NOTE -> note = StrictJson.bool(parser, field);
                 case FIELD_DELEGATION -> delegation = StrictJson.bool(parser, field);
-                default -> parser.skipChildren();
+                case FIELD_RECOMMENDATION -> parser.skipChildren();
+                default -> throw StrictJson.undeclared(field);
             }
         }
         StrictJson.requireFields(seen, PART, FIELD_QUESTION_TEXT, FIELD_ANSWER_TYPE, FIELD_OPTIONS, FIELD_OWN_WORDS,
@@ -220,7 +225,9 @@ public class DecisionPartReader {
             switch (field) {
                 case FIELD_BRANCH_KEY -> branchKey = StrictJson.string(parser, field);
                 case FIELD_LABEL -> label = StrictJson.string(parser, field);
-                default -> parser.skipChildren();
+                case FIELD_DESCRIPTION, FIELD_CONSEQUENCES -> parser.skipChildren();
+                case FIELD_PREVIEW -> parser.skipChildren();
+                default -> throw StrictJson.undeclared(field);
             }
         }
         StrictJson.requireFields(seen, name, FIELD_BRANCH_KEY, FIELD_LABEL);
@@ -244,7 +251,7 @@ public class DecisionPartReader {
                 case FIELD_MINIMUM -> minimum = StrictJson.integer(parser, field);
                 case FIELD_MAXIMUM -> maximum = StrictJson.integer(parser, field);
                 case FIELD_KEYS -> keys = StrictJson.stringList(parser, field);
-                default -> parser.skipChildren();
+                default -> throw StrictJson.undeclared(field);
             }
         }
         StrictJson.requireFields(seen, FIELD_VALUE_SCHEMA, FIELD_TYPE);
@@ -267,7 +274,7 @@ public class DecisionPartReader {
             switch (field) {
                 case FIELD_PART_KEY -> partKey = StrictJson.string(parser, field);
                 case FIELD_OPTIONS -> options = StrictJson.stringList(parser, field);
-                default -> parser.skipChildren();
+                default -> throw StrictJson.undeclared(field);
             }
         }
         StrictJson.requireFields(seen, FIELD_DEPENDS_ON, FIELD_PART_KEY, FIELD_OPTIONS);
