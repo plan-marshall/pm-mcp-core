@@ -259,9 +259,10 @@ before anything is composed and refuses the version with that reason. The compos
 change the variant (`outline`, `realized`, `plan`, `waiver`, `replan`, `empty_harvest`, `fallback`) skip it
 and keep the variant the plan admitted, so a base branch that became protected after the plan began does not refuse a
 waiver, a replan, the plan's own outline or its realized change. All seven make that keeping true in the
-code: `PlanInstanceComposer.previousLandingVariant` reads the variant the version in force binds — from a call in the
-plan unit or a composed file, else from a variant merged into the finalize phase without a call — and pins the landing
-axis to it before anything is composed, so a caller whose facts carry a
+code where the version binds a landing variant the pin can read (a plan on the shipped default with no landing call is
+the exception stated below): `PlanInstanceComposer.previousLandingVariant` reads the variant the version in force binds —
+from a call in the plan unit or a composed file, else from a variant merged into the finalize phase without a call —
+and pins the landing axis to it before anything is composed, so a caller whose facts carry a
 changed project- or machine-level variant cannot rebind it (a version that binds no landing variant has none to keep, so
 the caller's facts stand and the digest covers them)
 (link:../adr/workflow-plan/021-the-landing-variant-is-checked-where-the-composition-binds-it.adoc[ADR 021]).
@@ -276,8 +277,20 @@ The pin reads a landing variant from a call of the plan unit or a composed file,
 every step state the composed finalize phase carries, because the merge carries them without a call and refuses two
 variants that declare one state. Only a non-shipped variant is read that way: the shipped variant's step states are the
 finalize phase's own, so an unmerged phase would otherwise look like a merge of it, and the pin keeps the facts'
-variant. The merge's wiring into the assembly is still owed; the pin holds for the merged shape once that wiring
-composes it.
+variant. The merge's wiring into the assembly is still owed; the pin holds for the merged non-shipped shape once that
+wiring composes it, and while the variant's step states are the ones the previous phase carries: a definition that has
+since gained a step state is not read, and the facts' variant stands.
+The skip leaves a gap that is not refuted (PLAN-V2-288, the landing of PLAN-V2-286, finding L3-1): a plan bound to the
+shipped default `landing.pull-request`, whose plan unit and composed files carry no landing call, is unpinned, and an
+immune event whose facts carry `landing.main` rebinds the landing axis mid-plan. The gap is inert only while
+`LandingStepComposition.merge` has no production caller in this module or the assembly: the merge carries a non-shipped
+bound variant's step states into the phase and writes the axis's prunes, but it records no bound variant id and refuses
+the shipped variant's steps. A plan that wires it must first make the pin read a recorded signal; that wiring is the
+moment the gap becomes live.
+`LandingStepCompositionTest.noProductionCallerWiresTheMergeYet` is the tripwire that fails as soon as a production class
+of `pm-workflow` calls the merge, whether or not the pin is adapted; the assembly that owns the wiring is outside the
+test's reach and owes the recorded signal
+(link:../adr/workflow-plan/021-the-landing-variant-is-checked-where-the-composition-binds-it.adoc[ADR 021]).
 The bound variant is the nearest level that set it, so a machine default that does not fit the project is refused for that
 project at its start exactly like a project's own choice — the caller resolves the level, and the reason names the
 variant, not the level. The one-argument

@@ -74,7 +74,8 @@ import org.jspecify.annotations.Nullable;
  * the previous version read one, and {@code start}, {@code outline}, {@code plan} and {@code replan} mask it, so the
  * prunes that read the plan's change hold from {@code realized} on only. The header's {@code plan_facts_digest} and
  * {@code realized_footprint_digest} are computed from the facts the composition read, after the landing axis of an
- * immune event has been pinned (so the digest covers the pinned variant, not the caller's).
+ * immune event has been pinned where the pin reads a variant (so the digest covers the pinned variant, not the
+ * caller's; where it reads none, as for a plan on the shipped default with no landing call, the caller's facts stand).
  * <p>
  * A caller that names what the project provides has the bound landing variant validated before anything is composed
  * ({@link LandingVariantValidation}), and a variant that does not fit the project is refused with the reason; a caller
@@ -83,10 +84,11 @@ import org.jspecify.annotations.Nullable;
  * change it ({@code waiver}, {@code replan}, {@code plan}, {@code empty_harvest}, {@code fallback}, {@code outline} and
  * {@code realized}), so an override or an adopted configuration that binds a variant onto a protected base branch is
  * refused while a running plan's own compositions are not (ADR {@code workflow-plan/021}); every one of those seven
- * events instead pins the landing axis to the variant the previous version binds, so a caller's changed variant cannot
- * rebind it ({@link #previousLandingVariant(PlanInstance, List)}). The pin sets the axis at the plan level, which is visible
- * in the header's {@code source_fact} of a {@code plan_default} prune record and in the facts digest; ADR 021 and the
- * guide state both.
+ * events instead pins the landing axis to the variant the previous version binds where it can read one, so a caller's
+ * changed variant cannot rebind it ({@link #previousLandingVariant(PlanInstance, List)}); a plan on the shipped default
+ * with no landing call has none to read and stays unpinned ({@link #mergedLandingVariant(ComposedUnit, List)}). The pin
+ * sets the axis at the plan level, which is visible in the header's {@code source_fact} of a {@code plan_default} prune
+ * record and in the facts digest; ADR 021 and the guide state both.
  * <p>
  * The version is kept only if it passes every check, and is otherwise refused as a {@link CompositionResult.Refused}
  * value, the version in force staying:
@@ -159,14 +161,17 @@ public final class PlanInstanceComposer {
      * and adopt no configuration that could. Every other event runs the landing check, so an {@code override} or
      * {@code config_adopted} that binds a variant onto a protected base branch is refused.
      * <p>
-     * The composer pins the landing axis of every event of this set to the variant the previous version binds
-     * ({@link #previousLandingVariant(PlanInstance, List)}), so a caller whose facts carry a changed project- or machine-level
-     * variant cannot rebind it ({@link #landingImmuneFacts(CompositionRequest, PlanFacts)}). The landing check is
+     * The composer pins the landing axis of every event of this set, where it can read one, to the variant the previous
+     * version binds ({@link #previousLandingVariant(PlanInstance, List)}), so a caller whose facts carry a changed
+     * project- or machine-level variant cannot rebind it
+     * ({@link #landingImmuneFacts(CompositionRequest, PlanFacts)}). The landing check is
      * skipped for them because the kept variant is the one the plan was admitted with, and a base branch that became
      * protected since the start would otherwise refuse the plan work it was admitted to do. The pin covers all seven
      * events: {@code outline} and {@code realized} from the operator decision of 2026-12-03, the other five from the
      * operator's answer (A) of 2026-12-04 (PLAN-V2-264, question 1). A version that binds no landing variant has none to
-     * keep, and the composition uses the facts' variant unchanged.
+     * keep, and the composition uses the facts' variant unchanged; so does a version bound to the shipped default, which
+     * {@link #mergedLandingVariant(ComposedUnit, List)} does not read, so its immunity does not hold until the merge has
+     * a production caller and that method reads the bound variant from a recorded signal (PLAN-V2-288).
      */
     static final Set<CompositionEvent> LANDING_IMMUNE = Set.of(CompositionEvent.WAIVER,
             CompositionEvent.REPLAN, CompositionEvent.PLAN, CompositionEvent.EMPTY_HARVEST, CompositionEvent.FALLBACK,
@@ -527,10 +532,21 @@ public final class PlanInstanceComposer {
      * The merge of {@link LandingStepComposition} carries the bound variant's step states into the finalize phase
      * without a call, so the variant is read from the steps the phase declares: a landing variant whose every step
      * state the composed phase carries is the bound one, and the merge refuses two variants that declare one state.
-     * The shipped variant is not read: the specification declares its step state (`finalize.push-barrier`) a state of
-     * the finalize phase itself, so an unmerged phase carries it and would look like a merge of it, and the pin keeps
+     * The shipped variant is not read: the specification declares its step state ({@code finalize.push-barrier}) a state
+     * of the finalize phase itself, so an unmerged phase carries it and would look like a merge of it, and the pin keeps
      * the facts' variant instead. Reading the shipped variant would pin it for every unmerged plan. Only a non-shipped
      * variant's states prove a merge.
+     * <p>
+     * The skip is required by the specification, but the gap it leaves is not refuted: a plan bound to the shipped
+     * default ({@code landing.pull-request}) whose plan unit and composed files carry no landing call is unpinned, so an
+     * immune event whose facts carry another variant rebinds the landing axis mid-plan. The gap is inert only while
+     * {@link LandingStepComposition#merge} has no production caller (in this module or in the assembly that owns the
+     * wiring): the merge carries a non-shipped bound variant's step states into the phase and writes the axis's prunes
+     * with the binding level as source fact, but it records no bound variant id and refuses the shipped variant's steps.
+     * It becomes live when such a caller appears, and from then on the pin must read the variant the composition bound
+     * from a signal recorded where it binds. {@code LandingStepCompositionTest} carries the tripwire of PLAN-V2-288 that
+     * fails when a production class of this module appears as such a caller; the assembly that owns the wiring is
+     * outside the test's reach and owes the recorded signal.
      */
     private static Optional<String> mergedLandingVariant(ComposedUnit composed,
             List<CompositionRequest.SubUnit> subUnits) {
