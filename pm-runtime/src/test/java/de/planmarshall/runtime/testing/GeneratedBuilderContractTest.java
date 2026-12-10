@@ -294,7 +294,7 @@ class GeneratedBuilderContractTest {
     }
 
     private static Object proxy(Class<?> type) {
-        return Proxy.newProxyInstance(GeneratedBuilderContractTest.class.getClassLoader(), new Class<?>[] {type},
+        return Proxy.newProxyInstance(GeneratedBuilderContractTest.class.getClassLoader(), new Class<?>[]{type},
                 (instance, method, arguments) -> switch (method.getName()) {
                     case "equals" -> instance == arguments[0];
                     case "hashCode" -> System.identityHashCode(instance);

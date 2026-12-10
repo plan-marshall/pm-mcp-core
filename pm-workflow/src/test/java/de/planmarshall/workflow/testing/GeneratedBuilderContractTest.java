@@ -36,6 +36,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
@@ -294,7 +296,7 @@ class GeneratedBuilderContractTest {
     }
 
     private static Object proxy(Class<?> type) {
-        return Proxy.newProxyInstance(GeneratedBuilderContractTest.class.getClassLoader(), new Class<?>[] {type},
+        return Proxy.newProxyInstance(GeneratedBuilderContractTest.class.getClassLoader(), new Class<?>[]{type},
                 (instance, method, arguments) -> switch (method.getName()) {
                     case "equals" -> instance == arguments[0];
                     case "hashCode" -> System.identityHashCode(instance);
