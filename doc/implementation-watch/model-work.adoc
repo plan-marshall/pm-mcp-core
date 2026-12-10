@@ -81,6 +81,27 @@ Guard:: The plan implementing this anchor decides the point with the operator wh
 result in the specification and requirement, and deletes this item.
 Source:: `model-work/01-roles-and-configuration.adoc` § The Model Caller (*Qualify*), § Default Role Set, § Steward Role, § Grading.
 
+[#PM-WATCH-DISP-88]
+=== PM-WATCH-DISP-88: The qualification digest binds the profile the graded workers loaded
+
+Anchor:: link:../specification/model-work/01-roles-and-configuration.adoc#role-artifact[Model Work § Role Artifact Schema],
+link:../specification/model-work/01-roles-and-configuration.adoc#qualification-records[Model Work § Qualification Records],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-6[PM-WORK-6]
+Hazard:: The profile digest is computed from another document than the one a worker loads (the compiled resource
+while a machine or project profile replaces it, or the profile with the connection overrides merged in), so a record
+stays valid after an operator installed a profile with another endpoint or launch, or every record goes stale when
+only a wait bound changed; or the grading run binds the digest at the time the record is written, so a profile
+installed while the run went on is recorded as the graded one.
+Guard:: Table test over the qualification digest: the same role resolved under the compiled profile, a machine
+profile and a project profile of the same `harness_id` gives three digests, each equal to the `profile_digest` the job
+record of a worker of that resolution carries; a change of a connection override in `machine-config.json` leaves the
+digest equal, and the record's `configuration` carries the `profile_digest` it was graded under. The grading run reads the digest once, at its start, from the resolution its workers are launched with,
+and a profile installed during the run leaves the written record bound to the digest of the start. Matched control: a
+changed profile of another `harness_id` leaves the digest equal.
+Source:: link:../../../plan-marshall-documentation/doc/articles/best-coding-harness.adoc[the analysis of "So What
+Actually Is the Best Coding Harness?"]: a fixed benchmark setup (a format bridge that dropped tool-call arguments,
+the models' context limits) and a new version moved one harness from 35.5 % to 51.9 %, a large part of it the setup.
+
 == Task Protocol, Supervision & Skill Delivery
 
 [#PM-WATCH-DISP-41]
