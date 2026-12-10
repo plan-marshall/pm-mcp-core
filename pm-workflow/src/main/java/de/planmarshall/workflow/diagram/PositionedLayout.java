@@ -412,15 +412,15 @@ final class PositionedLayout {
             var bottom = y[node] + h[node];
             return down
                     ? List.of(new LayoutForm.Point(right, along),
-                            new LayoutForm.Point(right + SELF_LOOP_PX, along),
-                            new LayoutForm.Point(right + SELF_LOOP_PX, bottom + SELF_LOOP_PX),
-                            new LayoutForm.Point(across, bottom + SELF_LOOP_PX),
-                            new LayoutForm.Point(across, bottom))
+                    new LayoutForm.Point(right + SELF_LOOP_PX, along),
+                    new LayoutForm.Point(right + SELF_LOOP_PX, bottom + SELF_LOOP_PX),
+                    new LayoutForm.Point(across, bottom + SELF_LOOP_PX),
+                    new LayoutForm.Point(across, bottom))
                     : List.of(new LayoutForm.Point(right, across),
-                            new LayoutForm.Point(right + SELF_LOOP_PX, across),
-                            new LayoutForm.Point(right + SELF_LOOP_PX, bottom + SELF_LOOP_PX),
-                            new LayoutForm.Point(along, bottom + SELF_LOOP_PX),
-                            new LayoutForm.Point(along, bottom));
+                    new LayoutForm.Point(right + SELF_LOOP_PX, across),
+                    new LayoutForm.Point(right + SELF_LOOP_PX, bottom + SELF_LOOP_PX),
+                    new LayoutForm.Point(along, bottom + SELF_LOOP_PX),
+                    new LayoutForm.Point(along, bottom));
         }
 
         private int centreAcross(int node) {

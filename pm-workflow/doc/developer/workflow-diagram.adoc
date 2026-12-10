@@ -18,7 +18,7 @@ The default units, the committed diagrams and the drift tests that compare them 
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
 
 [horizontal]
-`WorkflowDiagramGenerator`:: The only public type: three static methods, one per form, each delegating to its renderer. It refuses an active state the unit does not have and checks nothing else of the unit.
+`WorkflowDiagramGenerator`:: The only public type: six static methods, three rendering a unit and three rendering a plan instance version, each delegating to its renderer. It refuses an active state the unit does not have and checks nothing else of the unit.
 `MermaidRenderer`:: Renders `stateDiagram-v2` with one composite state per phase value.
 `AsciiDocTableRenderer`:: Renders, per phase group, the state table with the columns of the State Catalogue, the link table and the outcome table.
 `AsciiTableRenderer`:: Renders the right-border-aligned table drawn with Unicode box-drawing characters.
@@ -189,6 +189,70 @@ stateDiagram-v2
 
 The read-only resource `pm://plan/{plan_id}/diagram` that serves the instance in force is bound in `pm-mcp-server`, not here.
 
+== Positioned layout
+
+_Specification: link:../../../doc/specification/workflow-dsl/07-loop-back-diagrams-verification.adoc#diagram-layout[Workflow DSL § Positioned Layout]_
+
+Beside the text forms the package lays a graph out and returns the result as data, which a client draws in its own
+theme; the server sends no drawing markup, and the layout carries no state of the plan (see
+link:../adr/workflow-diagram/013-positioned-layout.adoc[ADR 013]).
+
+[horizontal]
+`LayoutGraph`:: The neutral input: nodes of `{id, kind, label}` and edges of `{from, to, kind, label}`, in declaration order, and a `LayoutDirection` (`DOWN` for a unit, `RIGHT` for the change map). It is the seam to the two graphs of the specification — the states of a unit, addressed by the `node_id` of the process tree, and the modules of a plan's change map — so the layout knows neither. The first node is the start of the search that finds the back edges.
+`PositionedLayout`:: The layered layout: assigns the nodes to layers along the edge direction, breaks every cycle by reversing each back edge the depth-first search from the first node finds in declaration order, orders each layer by a fixed number of barycentre sweeps, and routes each edge as a polyline from the border of its source box to the border of its target box through one bend point per crossed layer. Its answer is a `LayoutResult`, either the `LayoutForm` or the refusal `TooLarge` with the node count.
+`LayoutForm`:: The positioned form: the extent of the diagram, the direction, the boxes and the routed edges, every coordinate an integer in pixels at a font size of 14 px.
+`TextWidth`:: The advance-width table of the diagram font and the wrapping: Arial (metrically identical to Liberation Sans), regular and bold, the printable ASCII characters in thousandths of an em, a fixed width for any other character and one em for a wide East Asian character.
+`DiagramFormWriter`:: Writes the answer as JSON with the streaming `JsonGenerator` of `jackson-core`, in the field order of the specification.
+
+The layout types are package-private; a caller gets its graph laid out through the facade the unit adapter adds
+(PLAN-V2-292), which reads a verified unit into a `LayoutGraph`.
+
+=== The form
+
+The document is `{width, height, direction, nodes[], edges[]}`: a node `{node_id, kind, label_lines[], x, y, w, h}`,
+an edge `{from, to, kind, label, back, points[]}`. The fields are written in that order, the nodes and the edges in
+layout order, and every coordinate is an integer. A point of a polyline is the array `[x, y]`. A graph of more than
+`200` nodes is not laid out; the answer is then `{status: "too_large", node_count}`.
+
+The excerpt below is copied from the golden file `layout-back-edge.json` of the test fixture graph of the same name;
+`gamma` closes a cycle back to `beta`, so that edge is reversed to layer the graph, drawn in its own direction and
+marked `back`:
+
+[source,json]
+----
+{"width":98,"height":292,"direction":"down","nodes":[
+  {"node_id":"beta","kind":"auto","label_lines":["the first step"],"x":11,"y":68,"w":76,"h":20},
+  {"node_id":"gamma","kind":"auto","label_lines":["the third step"],"x":9,"y":204,"w":80,"h":20}],
+ "edges":[
+  {"from":"gamma","to":"beta","kind":"again","label":"","back":true,"points":[[49,204],[49,112],[49,88]]}]}
+----
+
+=== The layout
+
+A layer is assigned by longest path along the edge direction, so every edge the search did not reverse points from a
+lower layer to a higher one. The depth-first search starts at the first node, the unit's start state, and walks the
+edges in declaration order, so the same graph always reverses the same edges. Within a layer the nodes are ordered by
+`BARYCENTRE_SWEEPS` sweeps, alternating downwards and upwards, each node placed by the mean position of its neighbours
+in the adjacent layer; every tie is broken by declaration order. The boxes are as wide as their widest wrapped line and
+as high as their number of lines, and each layer is centred across the diagram.
+
+An edge between adjacent layers is a straight line from the centre of the source border to the centre of the target
+border; an edge that crosses further layers gets one bend point per crossed layer, at the boundary between the layers,
+its coordinate interpolated from the source centre to the target centre.
+
+=== Determinism
+
+The same graph always gives the same bytes: no map is iterated in hash order, every barycentre is compared as an
+integer ratio instead of a floating-point value, every tie is broken by declaration order, and no number is formatted.
+`PositionedLayoutTest` lays every fixture out twice in one JVM and once in a fresh JVM under the Turkish default locale
+and compares the bytes, and it pins every fixture layout in a golden file beside the existing goldens.
+
+=== The bound
+
+A graph of more than `200` nodes is not laid out: the answer is `too_large` with the node count, and the client shows
+the tree or the text diagram instead. `PositionedLayoutTest` lays a generated graph of exactly `200` nodes out and
+asserts the refusal of one of `201`.
+
 == Extension
 
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
@@ -246,9 +310,11 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 * The same test compares each instance form of the fixture instance with its golden file (`instance-fixture.mmd`, `.adoc`, `.txt`), checks that the three forms name the same pruned elements and waived gates, the active state, the refusal of an unknown or pruned active state, an instance without annotations, annotation identifiers that collide with the unit's, and the quoted front matter title of a plan id with a colon, a double quote and a backslash beside a plain-title control; the unit-form golden files are unaffected.
 * The same test renders a sub-workflow with three entries, two of which bind one state: one labelled start marker per entry and no unlabelled one, and each binding entry named in the *Entered from* cell before the sources. The fixture units open with their frontmatter, which no form renders, so the golden files of the unit forms are unchanged by it.
 * `StateKindTest` maps each variant of `StateBehavior`, a plain and a composite job apart, to its kind label.
-* `DiagramFixtures` parses the fixture unit and verifies it with `WorkflowValidator` before any test renders it, with the primitives, the entity kind `change` and the called sub-workflow `diagram.callee` registered in the test package.
+* `PositionedLayoutTest` compares every fixture layout with its golden file (`layout-*.json`), lays each one out twice in one JVM and once in a fresh JVM under the Turkish default locale, and checks that a tie of equal barycentres and a declaration order other than the alphabetical one are broken by declaration order, that the back edge is marked and drawn in its own direction, that `200` nodes are laid out and `201` are refused with the count, and that a long label wraps and a too-long word is cut with an ellipsis.
+* `TextWidthTest` measures a wide character, a narrow one, a bold one, a wide East Asian one and one outside the table against the advance-width table, and checks the wrapping, the cut word and the box of a label.
+* `DiagramFixtures` parses the fixture unit and verifies it with `WorkflowValidator` before any test renders it, with the primitives, the entity kind `change` and the called sub-workflow `diagram.callee` registered in the test package; `LayoutFixtures` reads that unit into a neutral graph and holds the other layout fixtures.
 
 == Specification Tracing
 
 * Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]
-* Specification: link:../../../doc/specification/workflow-dsl/07-loop-back-diagrams-verification.adoc#_automated_mermaid_asciidoc_table_and_ascii_diagram_generation[Workflow DSL § Automated Mermaid, AsciiDoc Table, and ASCII Diagram Generation]; link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#_display[Workflow DSL § Plan Instance, Display]
+* Specification: link:../../../doc/specification/workflow-dsl/07-loop-back-diagrams-verification.adoc#_automated_mermaid_asciidoc_table_and_ascii_diagram_generation[Workflow DSL § Automated Mermaid, AsciiDoc Table, and ASCII Diagram Generation]; link:../../../doc/specification/workflow-dsl/07-loop-back-diagrams-verification.adoc#diagram-layout[Workflow DSL § Positioned Layout]; link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#_display[Workflow DSL § Plan Instance, Display]

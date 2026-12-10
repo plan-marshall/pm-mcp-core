@@ -1,0 +1,97 @@
+= ADR 013: The positioned layout is computed on the neutral graph
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-10
+
+== Context
+
+Workflow DSL § Positioned Layout requires the generator of `de.planmarshall.workflow.diagram` to lay a graph out and
+serve the result as data — `{width, height, direction, nodes[], edges[]}`, integer pixel coordinates, byte-identical
+for the same input — which a client draws; the server never sends drawing markup. Two graphs of the specification are
+laid out: the states of a unit of the plan instance, addressed by the `node_id` of the process tree, and the modules of
+a plan's change map, whose edges are `kept`, `added` or `removed`. The change map is computed by another plan
+(PLAN-V2-78) and its data does not exist yet, and the process tree and its `node_id` belong to PLAN-V2-26.
+
+The forced choices the specification states are the layered layout, the cycle breaking by a depth-first search from the
+start state, a fixed number of barycentre sweeps with every tie broken by declaration order, integer arithmetic, no
+map iterated in hash order and no number formatted (its watch item `PM-WATCH-DSL-37` is the hazard). What it leaves to
+the implementation is where the constants sit, which width table is compiled in, how a label is cut and what a
+graph too large for the layout is answered with.
+
+== Decision
+
+The layout takes a neutral graph and knows neither a unit nor a change map. `LayoutGraph` holds nodes of
+`{id, kind, label}`, edges of `{from, to, kind, label}` and a `LayoutDirection`; `PositionedLayout` lays it out into a
+`LayoutForm`, `TextWidth` measures the labels, and `DiagramFormWriter` writes the form as JSON. Each adapter — the unit
+of PLAN-V2-292 and the change map of PLAN-V2-78 — reads its own data into a `LayoutGraph`; a node kind, a `node_id` and
+a module name are all opaque strings to the layout.
+
+The constants are `PositionedLayout.BARYCENTRE_SWEEPS` (4), `LAYER_GAP_PX` (48), `NODE_GAP_PX` (32), `SELF_LOOP_PX` (16)
+and `MAX_NODES` (200); `TextWidth.FONT_SIZE_PX` (14), `MAX_BOX_WIDTH_PX` (220) and `LINE_HEIGHT_PX` (20). Layers are
+assigned by longest path over the edges the search did not reverse, so a reversed edge always spans at least one layer
+and is drawn from a higher layer to a lower one. A layer is ordered by alternating downward and upward barycentre
+sweeps; a barycentre is compared as the integer ratio `sum / count` (cross-multiplied in a `long`) and every tie is
+broken by the node's declaration index, which for a graph without a start state is the order its caller supplied — the
+change-map adapter supplies it by node id.
+
+The label is wrapped greedily at spaces to `MAX_BOX_WIDTH_PX`; a single word wider than the box is cut and given
+`…` (U+2026), which the table does not name and which therefore takes the fixed width. The advance widths are the
+printable ASCII characters of Arial, regular and bold, from the font's own metrics in thousandths of an em — the values
+of Helvetica, to which Arial and Liberation Sans are metrically identical. A character outside the table is 556
+thousandths of an em; a wide East Asian character is one em, over the ranges Hangul Jamo initials, CJK radicals and
+symbols, kana and Bopomofo, Hangul compatibility Jamo, the CJK unified ideographs and their extensions A to F, Yi,
+Hangul syllables, CJK compatibility ideographs and forms, fullwidth forms and the three supplementary CJK planes.
+
+A graph of more than `200` nodes is not laid out: the answer is `{status: "too_large", node_count}`. A laid-out graph
+answers `{width, height, direction, nodes[], edges[]}` with a point of a polyline written as the array `[x, y]`.
+
+`PM-WATCH-DSL-38` is split: its server half — a generator test that measures the width table against a wide character, a
+narrow one, a bold one, a wide East Asian one and one outside the table — is covered by `TextWidthTest`, and the item
+stays in the implementation watch reduced to its browser half, which is the web app's in `pm-mcp-clients`.
+`PM-WATCH-DSL-37` is deleted: its guard — the golden files, the twice-in-one-JVM and fresh-JVM-under-another-locale run,
+the non-alphabetical declaration order and the equal barycentres — is covered by `PositionedLayoutTest`, which is the
+condition the standing rule R05 puts on deleting a watch item.
+
+== Alternatives Considered
+
+- *A layout per graph* — one class for a unit and one for the change map, each with its own geometry. Rejected: the
+  specification makes both graphs the same layered layout, and the change map's data does not exist yet, so the second
+  class could only duplicate the first.
+- *Floating-point barycentres*, sorted by `Double.compare`. Rejected: a floating-point value is the hazard
+  `PM-WATCH-DSL-37` names; the integer ratio compares the same ordering without it.
+- *Sorting a layer by node id* when the barycentres tie. Rejected: the specification breaks a tie by declaration order
+  for a unit and by module name for the change map, and a neutral graph expresses both as the order its caller supplied.
+- *A bundled font file* measured at run time. Rejected: the specification compiles the table into the generator and
+  forbids reading a font at run time.
+- *An object mapper for the JSON*. Rejected: the specification names the streaming `JsonGenerator` of `jackson-core`,
+  which the module already waits on, and the field order is the contract.
+- *Refusing every graph above the bound by throwing*. Rejected: the bound is an answer the client shows beside the tree,
+  so it travels as a value.
+
+== Consequences
+
+The unit adapter and the change-map adapter are the only places that know their graph; a change to a graph's data does
+not touch the layout. The form is byte-stable and pinned by golden files, so a change of the geometry or of the table
+changes them and a golden file is reviewed by hand, never edited to make a test pass; it is regenerated with
+`-Dplanmarshall.diagram.layout.regenerate=true` and committed. The layout types are package-private until the facade
+method of the unit adapter exposes them, so a caller outside the package cannot bypass the adapter. The width table is a
+compiled copy of the font's metrics: a change of the shipped diagram font in the web app is a change of this table, and
+the browser half of `PM-WATCH-DSL-38` is what would show the drift. The layout adds no dependency: `jackson-core` and
+JSpecify are already declared, and no font file is read.
+
+== Source
+
+- Pull request of PLAN-V2-44 of the epic `pm-mcp-core-m2-m4-v2`.
+- Workflow DSL § Positioned Layout,
+  link:../../../doc/specification/workflow-dsl/07-loop-back-diagrams-verification.adoc#diagram-layout[Workflow DSL
+  Specification]; link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-5[PM-IMPL-5].
+- Implementation watch `PM-WATCH-DSL-38`,
+  link:../../../../doc/implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-38[Workflow DSL Implementation Watch].
+- The font metrics are those of the PDF specification's standard Helvetica metrics, metrically shared by Arial and
+  Liberation Sans.

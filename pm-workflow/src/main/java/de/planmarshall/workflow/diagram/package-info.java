@@ -33,9 +33,22 @@
  * {@link de.planmarshall.workflow.ast.StateBehavior} alone, and the edges of the unit with their label parts, so the
  * vocabulary and the order of every form are defined once.
  * <p>
+ * Beside the text forms the package lays a graph out as the data a client draws (Workflow DSL Specification, Positioned
+ * Layout): {@link de.planmarshall.workflow.diagram.PositionedLayout} takes the neutral
+ * {@link de.planmarshall.workflow.diagram.LayoutGraph}, assigns its nodes to layers along the edge direction, breaks
+ * every cycle by reversing each back edge a depth-first search finds, orders each layer by a fixed number of barycentre
+ * sweeps and routes each edge as a polyline, and answers the {@link de.planmarshall.workflow.diagram.LayoutForm} that
+ * {@link de.planmarshall.workflow.diagram.DiagramFormWriter} writes as JSON. The neutral graph is the seam to the two
+ * graphs of the specification, the states of a unit addressed by the {@code node_id} of the process tree and the modules
+ * of a plan's change map; the layout knows neither. Every width comes from
+ * {@link de.planmarshall.workflow.diagram.TextWidth}, whose advance-width table is compiled into the generator, so no
+ * font file is read at run time. The server sends no drawing markup.
+ * <p>
  * The output is byte-stable: it follows the declaration order of the unit and sorts nothing, holds no timestamp and
  * nothing of the environment, and ends every line with a line feed; the same unit always renders to the same bytes,
- * which is what lets committed documentation be compared with the units it was rendered from.
+ * which is what lets committed documentation be compared with the units it was rendered from. The layout is
+ * deterministic for the same reason: no map is iterated in hash order, every barycentre is compared as an integer
+ * ratio, and every tie is broken by declaration order.
  */
 @NullMarked
 package de.planmarshall.workflow.diagram;

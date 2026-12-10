@@ -26,8 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -35,10 +34,13 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+
 /**
  * Tests of {@link PositionedLayout} and {@link DiagramFormWriter}: the golden files of the fixture graphs, the
- * determinism guard of {@code PM-WATCH-DSL-37} (twice in one JVM and once in a fresh JVM under another default locale),
- * the tie broken by declaration order, the back edge, the bound of 200 nodes, and the wrapping of a wide label.
+ * determinism guard (twice in one JVM and once in a fresh JVM under another default locale), the tie broken by
+ * declaration order, the back edge, the bound of 200 nodes, and the wrapping of a wide label.
  */
 @EnableGeneratorController
 @DisplayName("Positioned Layout")
@@ -61,7 +63,7 @@ class PositionedLayoutTest {
     @ParameterizedTest
     @MethodSource("fixtures")
     @DisplayName("lays one input out to identical bytes twice and in a fresh JVM")
-    void isDeterministic(String name) throws IOException, InterruptedException {
+    void isDeterministic(String name) throws Exception {
         var first = LayoutFixtures.json(LayoutFixtures.graph(name));
 
         var second = LayoutFixtures.json(LayoutFixtures.graph(name));
