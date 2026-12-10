@@ -289,16 +289,18 @@ class LandingStepCompositionTest {
      * call of the plan unit, a call of a composed file, or a variant merged into the finalize phase, and skips the
      * shipped variant because the specification declares its step state the phase's own. A plan bound to the shipped
      * default {@code landing.pull-request} with no landing call is therefore unpinned, and an immune event whose facts
-     * carry {@code landing.main} rebinds the landing axis mid-plan. That gap is inert only while nothing merges: the
-     * merge is the one composition that records the bound variant in a {@code plan_default} prune record the pin could
-     * read. This test fails as soon as a production class of this module calls the merge, whether or not the pin is
-     * adapted, and the change that wires it must replace this test with the positive test of the recorded signal. The
-     * assembly that owns the wiring is outside this module's reach, so its own plan owes the pin's signal.
+     * carry {@code landing.main} rebinds the landing axis mid-plan. That gap is inert only while nothing wires the merge
+     * anywhere: it composes a non-shipped bound variant's step states and writes the axis's prunes, but records no bound
+     * variant id, and it refuses the shipped variant's steps. This test fails as soon as a production class of this
+     * module calls the merge, whether or not the pin is adapted, and the change that wires it must replace this test
+     * with the positive test of the recorded signal. The assembly that owns the wiring is outside this module's reach,
+     * so its own plan owes the pin's signal.
      * <p>
      * The scan reads the module's {@code src/main/java} from the surefire working directory, the idiom of
-     * {@code HandWrittenDoubleScanTest}. A production reference to the merge is written {@code LandingStepComposition.merge}
-     * (the call or the static import) or {@code LandingStepComposition::merge} (the method reference); prose names the
-     * method as {@code {@link LandingStepComposition#merge}} so it is not read as a caller.
+     * {@code HandWrittenDoubleScanTest}. A production reference to the merge is one of {@code LandingStepComposition.merge}
+     * (the qualified call or the single-member static import), {@code LandingStepComposition.*} (the wildcard static
+     * import) or {@code LandingStepComposition::merge} (the method reference); prose names the method as
+     * {@code {@link LandingStepComposition#merge}} so it is not read as a caller.
      */
     @Test
     @DisplayName("no production caller wires the merge yet, the tripwire of PLAN-V2-288")
@@ -324,9 +326,10 @@ class LandingStepCompositionTest {
         return callers;
     }
 
-    /** @return whether the source calls or imports the merge, or takes it as a method reference */
+    /** @return whether the source calls, imports or references the merge under any of its legal names */
     private static boolean callsTheMerge(String source) {
-        return source.contains("LandingStepComposition.merge") || source.contains("LandingStepComposition::merge");
+        return source.contains("LandingStepComposition.merge") || source.contains("LandingStepComposition.*")
+                || source.contains("LandingStepComposition::merge");
     }
 
     /** @return the text of the file, an unreadable file failing the scan instead of reading as no caller */
