@@ -1,0 +1,58 @@
+= ADR 096: The Epic Intent Follows the Schema File
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-10
+
+== Context
+
+`EpicIntent` held its bounds as compiled literals: a `destination` of 20 to 1000 characters and 0 to 30 `non_goals` of
+10 to 500 characters each. The schema file
+`pm-core/src/main/resources/de/planmarshall/core/store/epic-intent-v1.schema.json` states 10 to 300 for the
+destination and 1 to 20 non-goals of 5 to 500 characters each (Store Schemas § Epic Header, Epic intent). A value the
+record accepted could therefore fail the schema check of the block, and a value the schema admitted the record refused.
+
+The block is the named parameter schema of the `decompose` entity's `submit:intent`
+(link:../../../../doc/specification/model-work/08-epic-coordination.adoc#epic-intent[Model Work § Epic Intent]) and is
+included into the specification by `store-schemas/04`. Since ADR
+link:../../../../doc/adr/016-schemas-are-files-of-the-implementing-module.adoc[016] a schema is a file of the implementing
+module beside the code.
+
+== Decision
+
+The record's bounds are the schema file's: `destination` 10 to 300, `done_when` 3 to 6 items of 10 to 300,
+`non_goals` 1 to 20 items of 5 to 500, `not_yet_specified` at most 30 items of 10 to 500. `EpicHeaderSchemaParityTest`
+derives the bounds from the file and asserts that the record accepts the file's boundary and refuses one past it, so a
+change of the file alone fails the test and a change of the record alone fails it too.
+
+`EpicIntentCodec` reads and writes the block as the file describes it: it has no `format_version` member (its version is
+the `-v1` of the file's name), so the codec checks the object's members strictly and refuses what the file does not
+admit.
+
+== Alternatives Considered
+
+1. *Keep the record's literals and change the schema file to them.*
+_Rejected_: the schema file is the specification's block and is shared with five consumer packages; the record is the
+implementation, and the specification is not narrowed to what an unbuilt record happened to accept.
+2. *Both bounds as duplicated literals in the record and a parity test comparing literals.*
+_Rejected_: the parity test would copy the flaw; deriving the boundary from the file is the assertion that cannot pass
+on a drifted pair.
+
+== Consequences
+
+* A value inside the schema passes the record, and the codec's refusal message names the member.
+* A schema change to a bound fails `EpicHeaderSchemaParityTest` until the record follows.
+* The record refuses an empty `non_goals`, which the schema requires; `IntentRecord` (a plan's intent) keeps its own
+  `non_goals` 0 to 20 and its `submit:refine` rule, which is a different record with a different schema.
+
+== Source
+
+* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`]
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-header[Store Schemas § Epic Header]
+* `pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java`, `EpicIntentCodec.java`
+* `pm-core/src/main/resources/de/planmarshall/core/store/epic-intent-v1.schema.json`

@@ -30,7 +30,9 @@ This guide covers the stores of a scope that `pm-core` adds on top of the store 
   (<<_operator_and_question_stores>>);
 * the store of the machine model slots, the rows of a `metrics.json` with their three-valued usage figures, the learned
   budgets of a project, the change ledger and the writer of the operator's qualification settings
-  (<<_slots_metrics_budgets_ledger>>).
+  (<<_slots_metrics_budgets_ledger>>);
+* the epic ledger's records of the git-tracked shared epic worktree: the header record with its intent and the store
+  that writes it under the epic lock (<<_the_epic_ledger_records>>).
 
 The store substrate these types build on (transaction journal, `ScopeTransaction`, `StoreSnapshot`, `StrictJson`,
 digests, recovery) is described in <<_the_store_substrate>> below, together with the enrolment store and the confinement
@@ -1775,6 +1777,88 @@ case per transition, the reason bound, the kept digest and value and the unchang
 `DerivedFactStoreConcurrencyTest` (two threads on two keys and on one key, and the place of the lock in the order),
 `DerivedFactModelFacingTest` (the projection, the operator view and the exclusion independent of registration) and, in
 `pm-runtime`, `DerivedFactStoreLockTest` (the real lock manager: a plan lock then a refresh, and two keys at once).
+
+[#_the_epic_ledger_records]
+== The Epic Ledger Records (Header)
+
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-15[PM-WF-15]_
+
+The epic ledger is the git-tracked directory `.marshall/epics/<epic_id>/` of the shared epic worktree
+(link:{spec}/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem Layout § Shared Epic
+Worktree],
+link:{spec}/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work § Git-Distributed Epic
+Ledger]). Its records are the header `epic.json`, the queue rows `queue/<plan_id>.json`, the inbox `inbox.jsonl` with the
+plan mailbox, and the registers `register.jsonl`
+(link:{spec}/store-schemas/04-epic-and-change-ledger.adoc#epic-ledger-records[Store Schemas § Epic Ledger Records]).
+This section describes the header half: the record `EpicHeader` with its intent block, and `EpicHeaderStore`. The
+queue-row, inbox and register halves extend this section.
+
+=== The Header Record
+
+`EpicHeader` is the immutable record of `epic.json` with every member of the schema file
+`pm-core/src/main/resources/de/planmarshall/core/store/epic.schema.json` in that file's order: `format_version` (1),
+`epic_id`, `title`, `created_at`, `sources[]`, `intent`, `workstreams[]`, `parallelization_scope`, `auto_start`,
+`overlap_max_files`, `lifecycle`, `terminal_reason` and `archived_at`. Its nested types are `Source` with `SourceKind`,
+`Workstream`, `Lifecycle` and `TerminalReason`.
+
+The record's bounds and patterns are the files', and `EpicHeaderSchemaParityTest` derives them from the files: it
+asserts that the codecs' members and required members are the files' in order, that every enumeration equals the header
+file's closed set, that the record accepts each length and numeric bound at the file's boundary and refuses one past it,
+and that the three patterns are the header file's character for character. `EpicIntentCodec` reads and writes the intent
+block of `epic-intent-v1.schema.json`; `EpicIntent`'s bounds are that file's
+(link:../adr/core-store/096-the-epic-intent-follows-the-schema-file.adoc[ADR core-store/096]).
+
+The one invariant is the file's "Set iff": `terminal_reason` is set exactly when `lifecycle` is `terminal`. The record
+enforces no other coupling: `archived_at` may be unset on a terminal header, because the archive sets it in the same
+transaction and only a consumer's trace matrix decides a stronger rule.
+
+=== A Consumer Changes a Group Through Its Copy Method
+
+The record carries no writer and no rule of the workflow. A consumer copies the group of members it changes:
+
+* `withSettings(parallelizationScope, autoStart, overlapMaxFiles)` for the project values the bootstrap and the epic's
+  settings write;
+* `withDecomposition(intent, workstreams, lifecycle)` for the agreed decomposition;
+* `terminated(terminalReason, archivedAt)` for the archive and the cancel.
+
+Each method re-checks the record's invariants and nothing else. A member a consumer adds to the schema file is a new
+component of the record, a new member of the codec in the file's order, and a column of
+`EpicHeaderSchemaParityTest`; the consumer never declares a second type for the file.
+
+=== The Header Store
+
+`EpicHeaderStore` takes the epic's ledger directory, the epic's lock key (`LockKey.epic`) and the `LockManager` of the
+runtime. `read()` takes no lock: an absent document is an empty `Optional`, an unreadable one a `StoreRefusal`, an
+unreadable file an `UncheckedIOException`. `create(header)` writes only when the document is absent and refuses an
+existing one with an `IllegalStateException`; `replace(header)` writes only when it exists and parses, refuses an absent
+document with `StoreRefusal.absent`, an unreadable one with the codec's refusal, and a changed `epic_id` with an
+`IllegalArgumentException`. Both writes first refuse a header whose `epic_id` is not the epic lock's id: the directory
+and the lock are the epic's, so the document's identity is theirs as well.
+
+Both writes are one transaction on the epic lock and replace the document through `AtomicStoreFile`, so a reader sees
+the old or the new header and never a part of one. The store uses no journal, no digest sidecar and no git: the
+ledger's integrity is the commit that carries it, and the directory is a parameter because the epic ledger resolution
+seam belongs to the epic packages (link:../adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095]).
+The records live in `core.store` because the lock-held atomic write needs the package-private `SyncedFiles` and
+`StoreLockGuard` (link:../adr/core-store/094-the-epic-ledger-records-live-in-core-store-under-the-epic-prefix.adoc[ADR core-store/094]).
+
+=== Invariants and Failure Modes
+
+* An absent header and an unreadable one are different answers; neither is read as the other, and an absent header is
+  never an empty record.
+* A header's `epic_id` is the epic lock's id; a header of another epic is refused before the transaction, and `replace`
+  refuses a changed identity against the stored one as well.
+* A header is written only while the transaction holds the epic lock; a transaction that does not hold it is an
+  `InternalFaultException` with reason `STORE_LOCK_NOT_HELD` and nothing is written.
+* A write stopped after the temporary file and before the rename leaves the old header readable and a sibling
+  `<epic.json>.tmp.<uuid>` file, which a reader ignores. The cleanup of a failed write runs only while the process
+  continues, so an operator removes the leftover under the epic lock before the ledger is copied or committed.
+* A second `create` and a `replace` of an absent document both write nothing; the first header stays byte-identical.
+* A document of another `format_version` is refused before any member is read (`StoreRefusal` with `format_outdated` or
+  `format_newer`), and no reader rewrites a document.
+
+Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHeaderStoreTest` and
+`EpicHeaderSchemaParityTest`.
 
 [#_the_store_substrate]
 == The Store Substrate
