@@ -71,7 +71,9 @@ calls on its own, leaving the composition free to bind a variant no check had se
   every step state the previous version's composed finalize phase carries, the merge refusing two variants that declare
   one state. Only a non-shipped variant is read that way: the shipped variant's step states are the phase's own, so an
   unmerged phase would look like a merge of it and the pin keeps the facts' variant. The merge's wiring into the
-  assembly is still owed; the pin holds for the merged non-shipped shape once that wiring composes it.
+  assembly is still owed; the pin holds for the merged non-shipped shape once that wiring composes it, and while the
+  variant's step states are the ones the previous phase carries: a definition that has since gained a step state is not
+  read, and the facts' variant stands.
 * *The shipped variant's steps are the phase's own, not a merge, 2026-12-09 (PLAN-V2-286):* the skip of the shipped
   variant is required by the specification, not assumed. The specification declares `finalize.push-barrier` a state of
   `phase-6-finalize` itself — a `call` state, pruned with reason `plan_default` for `landing.main` and `landing.files`

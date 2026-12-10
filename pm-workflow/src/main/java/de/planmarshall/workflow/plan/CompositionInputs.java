@@ -32,8 +32,9 @@ import org.jspecify.annotations.Nullable;
  *                                 {@code fallback} the landing axis is pinned to the variant the previous version binds,
  *                                 so the digest covers those pinned facts and not necessarily the facts the caller
  *                                 supplied; a previous version that binds no landing variant, and one bound to the
- *                                 shipped default, which the pin does not read (PLAN-V2-288), use the caller's facts
- *                                 and the check is skipped there
+ *                                 shipped default with no landing call in the plan unit or a composed file, which the
+ *                                 pin does not read (PLAN-V2-288), use the caller's facts and the check is skipped
+ *                                 there
  * @param realizedFootprintDigest  the SHA-256 over the canonical JSON list of the realized footprint the composition
  *                                 read, computed by the composer from that fact
  *                                 ({@link PlanFacts#realizedFootprintDigest()}); {@code null} if it read none
@@ -57,8 +58,9 @@ String compositionRulesRevision, String compositionRulesDigest, String planFacts
      * @param planFactsDigest          the SHA-256 over the plan facts the composition used: at a landing-immune event the
      *                                 landing axis is pinned to the variant the previous version binds, so the digest
      *                                 covers those pinned facts (and a previous version that binds no landing variant, or
-     *                                 one bound to the shipped default, which the pin does not read (PLAN-V2-288), uses
-     *                                 the caller's facts, the check skipped)
+     *                                 one bound to the shipped default with no landing call in the plan unit or a
+     *                                 composed file, which the pin does not read (PLAN-V2-288), uses the caller's facts,
+     *                                 the check skipped)
      * @param realizedFootprintDigest  the SHA-256 over the realized footprint read, {@code null} if none
      * @param providersDigest          the SHA-256 over the provider configuration, {@code null} if none
      */

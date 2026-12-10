@@ -297,12 +297,15 @@ class LandingStepCompositionTest {
      * so its own plan owes the pin's signal.
      * <p>
      * The scan reads the module's {@code src/main/java} from the surefire working directory, the idiom of
-     * {@code HandWrittenDoubleScanTest}. A production reference to the merge is one of {@code LandingStepComposition.merge}
-     * (the qualified call or the single-member static import), {@code LandingStepComposition.*} (the wildcard static
-     * import) or {@code LandingStepComposition::merge} (the method reference); those are every legal form, because a
-     * static method of another class is not in scope by package membership, so a bare {@code merge(...)} in this package
-     * does not compile. Prose names the method as {@code {@link LandingStepComposition#merge}} so it is not read as a
-     * caller.
+     * {@code HandWrittenDoubleScanTest}, and matches over the source with every run of whitespace removed, so a call
+     * split between the type and its member cannot slip through. The shapes are the qualified call
+     * {@code LandingStepComposition.merge(}, the method reference {@code LandingStepComposition::merge} and the static
+     * import, single-member ({@code LandingStepComposition.merge;}) or wildcard ({@code LandingStepComposition.*;});
+     * those are every legal form, because a static method of another class is not in scope by package membership, so a
+     * bare {@code merge(...)} in this package does not compile. A comment that spells the call with its parenthesis does
+     * fail the guard by design: stripping comments with a pattern can hide a real call behind a {@code //} inside a
+     * string literal, and a false failure costs a rephrase while a false pass costs the gap. Prose names the method as
+     * {@code {@link LandingStepComposition#merge}}, which carries no call shape.
      */
     @Test
     @DisplayName("no production caller wires the merge yet, the tripwire of PLAN-V2-288")
@@ -328,10 +331,11 @@ class LandingStepCompositionTest {
         return callers;
     }
 
-    /** @return whether the source calls, imports or references the merge under any of its legal names */
+    /** @return whether the source calls, imports or references the merge under any of its legal shapes */
     private static boolean callsTheMerge(String source) {
-        return source.contains("LandingStepComposition.merge") || source.contains("LandingStepComposition.*")
-                || source.contains("LandingStepComposition::merge");
+        var compact = source.replaceAll("\\s+", "");
+        return compact.contains("LandingStepComposition.merge(") || compact.contains("LandingStepComposition::merge")
+                || compact.contains("LandingStepComposition.merge;") || compact.contains("LandingStepComposition.*;");
     }
 
     /** @return the text of the file, an unreadable file failing the scan instead of reading as no caller */

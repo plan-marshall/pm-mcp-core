@@ -278,7 +278,8 @@ every step state the composed finalize phase carries, because the merge carries 
 variants that declare one state. Only a non-shipped variant is read that way: the shipped variant's step states are the
 finalize phase's own, so an unmerged phase would otherwise look like a merge of it, and the pin keeps the facts'
 variant. The merge's wiring into the assembly is still owed; the pin holds for the merged non-shipped shape once that
-wiring composes it.
+wiring composes it, and while the variant's step states are the ones the previous phase carries: a definition that has
+since gained a step state is not read, and the facts' variant stands.
 The skip leaves a gap that is not refuted (PLAN-V2-288, the landing of PLAN-V2-286, finding L3-1): a plan bound to the
 shipped default `landing.pull-request`, whose plan unit and composed files carry no landing call, is unpinned, and an
 immune event whose facts carry `landing.main` rebinds the landing axis mid-plan. The gap is inert only while
