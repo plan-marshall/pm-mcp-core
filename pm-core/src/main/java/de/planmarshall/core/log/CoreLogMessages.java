@@ -122,9 +122,9 @@ public final class CoreLogMessages {
         /**
          * Logged when a canonical template does not render for a harness profile (Harness Profiles § Rendering
          * Invariants, Zero Unresolved Placeholders): a {@code {{...}}} token outside the placeholder table, a placeholder
-         * whose profile member is absent, an unclosed or nested token, or a malformed technique-guarded section. Names
-         * the template, the offending token and the closed reason code. Nothing is emitted for the template, so no raw
-         * token reaches the model.
+         * whose profile member is absent, an unclosed or nested token, a skill-load directive with no URI or with a
+         * residual placeholder, or a malformed technique-guarded section. Names the template, the offending token and
+         * the closed reason code. Nothing is emitted for the template, so no raw token reaches the model.
          * <p>
          * The component is {@code HarnessProfileRenderer}.
          */

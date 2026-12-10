@@ -88,7 +88,7 @@ public sealed interface RenderOutcome permits RenderOutcome.Rendered, RenderOutc
             UNKNOWN_PLACEHOLDER("unknown_placeholder"),
             /** A known placeholder whose member is absent from the profile, or is not a string. */
             MEMBER_ABSENT("member_absent"),
-            /** A {@code {{} that never closes. */
+            /** An opening brace pair that never closes. */
             UNCLOSED_TOKEN("unclosed_token"),
             /** A token that carries another {@code {{} inside it. */
             NESTED_TOKEN("nested_token"),

@@ -102,6 +102,31 @@ class HarnessProfileRendererTest {
         assertAll(checks);
     }
 
+    @Test
+    @DisplayName("the opencode column matches the table but for the known ask_user drift")
+    void resolvesTheNormativeOpencodeColumn() {
+        // The measured opencode column of Harness Profiles § Normative Placeholder Syntax. The shipped pm-api profile
+        // names `ask` for ask_user where the table (and the ask-user-withheld table) says `question`; that data cell is
+        // owed to pm-mcp-clients/pm-api and is pinned here, so this test flips when the profile is corrected.
+        var normative = Map.of(
+                ToolPlaceholder.READ_FILE, "read",
+                ToolPlaceholder.WRITE_FILE, "write",
+                ToolPlaceholder.EDIT_FILE, "edit",
+                ToolPlaceholder.SEARCH_CODE, "grep",
+                ToolPlaceholder.FIND_FILES, "glob",
+                ToolPlaceholder.RUN_SHELL, "bash");
+        var profile = shipped("opencode");
+        var checks = new ArrayList<Executable>();
+        normative.forEach((placeholder, expected) -> checks.add(() -> assertEquals(expected,
+                text(HarnessProfileRenderer.render(TEMPLATE, "{{tool:" + placeholder.member() + "}}", profile,
+                        TechniqueStates.none())),
+                "the opencode column resolves as the specification states")));
+        var askUser = profile.document().member("tools").flatMap(node -> node.member("ask_user"))
+                .flatMap(JsonNode::text).orElseThrow();
+        checks.add(() -> assertEquals("ask", askUser, "the ask_user cell is the known pm-api drift"));
+        assertAll(checks);
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("fourProfiles")
     @DisplayName("the skill-load directive names the skill it loads")
@@ -309,6 +334,16 @@ class HarnessProfileRendererTest {
         copy[0] = (byte) (before + 1);
 
         assertEquals(before, outcome.bytes()[0], "the record keeps its own copy of the bytes");
+    }
+
+    @Test
+    @DisplayName("a rendered value keeps a copy of the bytes it was built from")
+    void renderedKeepsACopyOfTheConstructorBytes() {
+        var source = "Read".getBytes(UTF_8);
+        var outcome = new RenderOutcome.Rendered(source, "digest");
+        source[0] = 'X';
+
+        assertEquals("Read", new String(outcome.bytes(), UTF_8), "the record copies the constructor bytes");
     }
 
     @Test

@@ -109,7 +109,7 @@ technique-guarded section is written between `{{#technique:<id>}}` and `{{/techn
 identifier of the domain descriptor's `technique_preconditions` (`^[a-z][a-z0-9-]{0,63}$`). When the project satisfies
 the technique's precondition the span renders as it stands; when it does not, the span is replaced by the marker
 "available technique, not adopted in this project" (<<_rendering_invariants>>, item 6). A token that does not resolve,
-and a malformed guarded section, is a refusal that names the template and the token and logs the template defect; no raw
+and a malformed guarded section, are refusals that name the template and the token and log the template defect; no raw
 token reaches the model (<<_rendering_invariants>>, item 1), and the rendered bytes carry their SHA-256 digest (item 2),
 so a technique result is part of the digest.
 

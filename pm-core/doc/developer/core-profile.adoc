@@ -634,7 +634,7 @@ changes exactly when the rendered bytes change; of the inputs, only the template
 the guarded technique results enter it, so no configuration or version input that the template does not render does.
 
 `HarnessProfileRendererTest` covers the whole placeholder table for each of the four built-in profiles of the
-specification, the four refusal causes and their log record, the vocabulary-only comparison of two profiles, the
+specification, every refusal cause and their log record, the vocabulary-only comparison of two profiles, the
 digest's stability and change, and the marker with its digest input; `RenderingCompletenessTest` renders every fixture
 template for every shipped profile `ShippedProfiles.read()` returns and fails on any unresolved or missing form (Rendering
 Invariant 5). The test over the product's own templates, the serving of the rendered bytes with their `_meta` digest, and
