@@ -14,14 +14,16 @@ Package `de.planmarshall.core.profile` of `pm-core` reads, validates and resolve
 harness, and every mechanism the schema declares (a slot, a delivery mode, a role class) is implemented against the
 document's data.
 
-The package owns four things:
+The package owns five things:
 
 * the *loader* of the whole documents of the three sets, shipped, machine and project, as the tree of a bounded
   reader;
 * the *validator*, which refuses a profile as a whole against the harness profile schema and the hardening rules;
 * the *resolution* of the nearest set that counts, with the verification record and the HMAC sidecar of a machine or
   project profile;
-* the *record* of the profile values the stages `isolation`, `egress` and `usage` of the profile verification settle.
+* the *record* of the profile values the stages `isolation`, `egress` and `usage` of the profile verification settle;
+* the *renderer* of the canonical placeholder notation, which translates a template into a profile's vocabulary and the
+  project's technique status and measures the rendered bytes.
 
 The stages themselves, the scan, the login probe, the enrolment and the writing of the sets belong to the assembly
 (`plan-marshall-mcp`) and to the packages `worker-launch` and `job-confinement-and-environment`; see the `PM-CFG`
@@ -628,8 +630,8 @@ refusal is a value, never an exception, so a caller decides what a template defe
 
 The digest is the lower-case hexadecimal SHA-256 of exactly the rendered UTF-8 bytes (Rendering Invariant 2), the value
 the serving path publishes as `_meta["de.planmarshall.mcp/sha256"]`. It is stable while the bytes are unchanged and
-changes exactly when a resolved value or a technique status changes; the renderer has no configuration or version input
-that is not rendered, so nothing else enters it.
+changes exactly when the rendered bytes change; of the inputs, only the template's own text, the profile's vocabulary and
+the guarded technique results enter it, so no configuration or version input that the template does not render does.
 
 `HarnessProfileRendererTest` covers the whole placeholder table for each of the four built-in profiles of the
 specification, the four refusal causes and their log record, the vocabulary-only comparison of two profiles, the

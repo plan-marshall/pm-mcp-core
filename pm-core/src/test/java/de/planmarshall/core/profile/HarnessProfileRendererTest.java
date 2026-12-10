@@ -80,6 +80,28 @@ class HarnessProfileRendererTest {
         assertAll(checks);
     }
 
+    @Test
+    @DisplayName("the claude column resolves to the normative resolution table")
+    void resolvesTheNormativeClaudeColumn() {
+        // The measured claude column of Harness Profiles § Normative Placeholder Syntax, which the shipped document
+        // matches; the antigravity and codex columns are provisional, and the pm-api profiles drift there (see the PR).
+        var normative = Map.of(
+                ToolPlaceholder.READ_FILE, "Read",
+                ToolPlaceholder.WRITE_FILE, "Write",
+                ToolPlaceholder.EDIT_FILE, "Edit",
+                ToolPlaceholder.SEARCH_CODE, "Grep",
+                ToolPlaceholder.FIND_FILES, "Glob",
+                ToolPlaceholder.RUN_SHELL, "Bash",
+                ToolPlaceholder.ASK_USER, "AskUserQuestion");
+        var profile = shipped("claude");
+        var checks = new ArrayList<Executable>();
+        normative.forEach((placeholder, expected) -> checks.add(() -> assertEquals(expected,
+                text(HarnessProfileRenderer.render(TEMPLATE, "{{tool:" + placeholder.member() + "}}", profile,
+                        TechniqueStates.none())),
+                "the claude column resolves as the specification states")));
+        assertAll(checks);
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("fourProfiles")
     @DisplayName("the skill-load directive names the skill it loads")
@@ -170,6 +192,60 @@ class HarnessProfileRendererTest {
     }
 
     @Test
+    @DisplayName("an empty skill URI is a malformed skill-load refusal")
+    void refusesAnEmptySkillUri() {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{skill_load:}}",
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_SKILL_LOAD, refusal.reason(),
+                "an empty skill URI refuses the render");
+    }
+
+    @Test
+    @DisplayName("a directive that keeps another placeholder is a refusal")
+    void refusesADirectiveThatKeepsAPlaceholder() {
+        var profile = loaded(ProfileFixtures.valid()
+                .set("/skill_loading/load_directive_template", "pm_skill(uri=\"{{uri}}\", m=\"{{model}}\")"));
+
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{skill_load:" + SKILL_URI + "}}", profile,
+                TechniqueStates.none()));
+
+        assertEquals(RenderOutcome.RenderRefusal.Reason.UNRESOLVED_DIRECTIVE, refusal.reason(),
+                "a residual directive placeholder is a refusal");
+    }
+
+    @Test
+    @DisplayName("a technique id outside the grammar is a refusal")
+    void refusesAnInvalidTechniqueId() {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{#technique:Bad}}x{{/technique}}",
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_TECHNIQUE_SECTION, refusal.reason(),
+                "an invalid technique id refuses the render");
+    }
+
+    @Test
+    @DisplayName("a stray guarded-section close is a refusal")
+    void refusesAStrayGuardedSectionClose() {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "x{{/technique}}",
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_TECHNIQUE_SECTION, refusal.reason(),
+                "a stray close refuses the render");
+    }
+
+    @Test
+    @DisplayName("a nested guarded section is a refusal")
+    void refusesANestedGuardedSection() {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE,
+                "{{#technique:a}}x{{#technique:b}}y{{/technique}}z{{/technique}}",
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_TECHNIQUE_SECTION, refusal.reason(),
+                "a nested guarded section refuses the render");
+    }
+
+    @Test
     @DisplayName("a completed render carries no raw placeholder")
     void completedRenderCarriesNoRawToken() {
         var template = "{{tool:read_file}} and {{tool:write_file}} and {{skill_load:" + SKILL_URI + "}}";
@@ -203,6 +279,12 @@ class HarnessProfileRendererTest {
 
         var claudeText = text(HarnessProfileRenderer.render(TEMPLATE, template, claude, TechniqueStates.none()));
         var opencodeText = text(HarnessProfileRenderer.render(TEMPLATE, template, opencode, TechniqueStates.none()));
+        var edgeLiterals = List.of("", "", "");
+        var edgeTemplate = "{{tool:read_file}}{{tool:write_file}}";
+        var edgeClaudeText = text(HarnessProfileRenderer.render(TEMPLATE, edgeTemplate, claude,
+                TechniqueStates.none()));
+        var edgeOpencodeText = text(HarnessProfileRenderer.render(TEMPLATE, edgeTemplate, opencode,
+                TechniqueStates.none()));
 
         assertAll(
                 () -> assertEquals(String.join("", literals), strip(claudeText, literals, claudeValues),
@@ -210,7 +292,23 @@ class HarnessProfileRendererTest {
                 () -> assertEquals(String.join("", literals), strip(opencodeText, literals, opencodeValues),
                         "the opencode render varies only the resolved spans"),
                 () -> assertEquals(strip(claudeText, literals, claudeValues),
-                        strip(opencodeText, literals, opencodeValues), "both renders keep the identical literal text"));
+                        strip(opencodeText, literals, opencodeValues), "both renders keep the identical literal text"),
+                () -> assertEquals("", strip(edgeClaudeText, edgeLiterals, claudeValues.subList(0, 2)),
+                        "a start-and-end placeholder keeps no literal text"),
+                () -> assertEquals("", strip(edgeOpencodeText, edgeLiterals, opencodeValues.subList(0, 2)),
+                        "a start-and-end placeholder keeps no literal text"));
+    }
+
+    @Test
+    @DisplayName("the rendered bytes cannot be changed from outside")
+    void renderedBytesAreDefensive() {
+        var outcome = rendered(HarnessProfileRenderer.render(TEMPLATE, "{{tool:read_file}}", shipped("claude"),
+                TechniqueStates.none()));
+        var before = outcome.bytes()[0];
+        var copy = outcome.bytes();
+        copy[0] = (byte) (before + 1);
+
+        assertEquals(before, outcome.bytes()[0], "the record keeps its own copy of the bytes");
     }
 
     @Test

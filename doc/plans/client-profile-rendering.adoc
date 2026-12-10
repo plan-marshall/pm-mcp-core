@@ -26,5 +26,5 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* Watch: link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-1[PM-WATCH-CLIENT-1], link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-2[PM-WATCH-CLIENT-2], link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-3[PM-WATCH-CLIENT-3], link:../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-23[PM-WATCH-EXT-23].
+* Watch: link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-1[PM-WATCH-CLIENT-1], link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-2[PM-WATCH-CLIENT-2], link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-3[PM-WATCH-CLIENT-3], link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-6[PM-WATCH-CLIENT-6], link:../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-23[PM-WATCH-EXT-23].
 * Tests: the inventory per built-in profile against its fixture.

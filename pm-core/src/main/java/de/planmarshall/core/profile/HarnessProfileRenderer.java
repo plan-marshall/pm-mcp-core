@@ -161,7 +161,7 @@ public final class HarnessProfileRenderer {
                 return new Resolution.Unresolvable(RenderOutcome.RenderRefusal.Reason.MALFORMED_SKILL_LOAD);
             }
             return text(document, SKILL_LOADING, LOAD_DIRECTIVE_TEMPLATE)
-                    .<Resolution>map(template -> new Resolution.Resolved(template.replace(SKILL_URI_SLOT, uri)))
+                    .<Resolution>map(template -> directive(template, uri))
                     .orElseGet(() -> new Resolution.Unresolvable(
                             RenderOutcome.RenderRefusal.Reason.MEMBER_ABSENT));
         }
@@ -180,6 +180,19 @@ public final class HarnessProfileRenderer {
 
     private static Optional<String> text(JsonNode document, String block, String member) {
         return document.member(block).flatMap(node -> node.member(member)).flatMap(JsonNode::text);
+    }
+
+    /**
+     * Fills the skill URI into the directive template. A directive that still carries a placeholder after the fill is a
+     * template defect: the validator permits the other slots of a profile string, and only {@code {{uri}}} belongs in
+     * this one, so a residual placeholder would otherwise reach the model.
+     */
+    private static Resolution directive(String template, String uri) {
+        var rendered = template.replace(SKILL_URI_SLOT, uri);
+        if (rendered.contains(OPEN)) {
+            return new Resolution.Unresolvable(RenderOutcome.RenderRefusal.Reason.UNRESOLVED_DIRECTIVE);
+        }
+        return new Resolution.Resolved(rendered);
     }
 
     /** Checks that the guarded-section markers close once, in order, and never nest. */

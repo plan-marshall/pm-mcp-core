@@ -1197,7 +1197,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/TechniqueStates.java[
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererTest.java[HarnessProfileRendererTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/RenderingCompletenessTest.java[RenderingCompletenessTest]
 
-Documentation: link:../pm-core/doc/developer/core-profile.adoc#_placeholder_rendering[Harness Profiles Developer Guide §
+Documentation: link:../pm-core/doc/developer/core-profile.adoc#placeholder-rendering[Harness Profiles Developer Guide §
 Placeholder Rendering], link:../pm-core/doc/adr/core-profile/022-the-renderer-is-a-pure-function-without-a-model-input.adoc[ADR
 core-profile/022]
 
@@ -2441,7 +2441,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendere
 link:../pm-core/src/test/java/de/planmarshall/core/profile/RenderingCompletenessTest.java[RenderingCompletenessTest]
 
 Documentation (the placeholder rendering):
-link:../pm-core/doc/developer/core-profile.adoc#_placeholder_rendering[Harness Profiles Developer Guide § Placeholder
+link:../pm-core/doc/developer/core-profile.adoc#placeholder-rendering[Harness Profiles Developer Guide § Placeholder
 Rendering], link:../pm-core/doc/adr/core-profile/022-the-renderer-is-a-pure-function-without-a-model-input.adoc[ADR
 core-profile/022], link:../pm-core/doc/adr/core-profile/023-a-template-defect-is-a-value-refusal-not-an-exception.adoc[ADR
 core-profile/023], link:../pm-core/doc/adr/core-profile/024-a-guarded-section-is-delimited-by-technique-markers.adoc[ADR

@@ -94,6 +94,8 @@ public sealed interface RenderOutcome permits RenderOutcome.Rendered, RenderOutc
             NESTED_TOKEN("nested_token"),
             /** A {@code {{skill_load:<uri>}}} with no skill URI. */
             MALFORMED_SKILL_LOAD("malformed_skill_load"),
+            /** A directive that still carries a placeholder after its {@code {{uri}}} slot was filled. */
+            UNRESOLVED_DIRECTIVE("unresolved_directive"),
             /** A guarded-section marker that is stray, unclosed, nested, or names no technique id of the grammar. */
             MALFORMED_TECHNIQUE_SECTION("malformed_technique_section");
 

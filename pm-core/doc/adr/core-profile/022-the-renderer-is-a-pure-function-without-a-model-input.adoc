@@ -34,10 +34,14 @@ Whether the content is adequate for a model is what role qualification measures,
 == Consequences
 
 Two renders of one template differ only inside the resolved placeholders. The digest of a rendered variant covers the
-profile's vocabulary and the technique status and nothing else, so a model or version change that leaves the rendered
-bytes unchanged leaves the digest unchanged.
+template's own text, the profile's vocabulary and the guarded technique results, and nothing else, so a model or version
+change that leaves the rendered bytes unchanged leaves the digest unchanged.
 
 == Source
 
-PLAN-V2-52 deliverable 4; Harness Profiles § Calibration Decision and § Rendering Invariants 4; `PM-CLIENT-2`,
-`PM-SKILL-2`.
+PLAN-V2-52 deliverable 4; link:../../../../doc/specification/harness-profiles/02-placeholders.adoc#calibration-decision[Harness
+Profiles § Calibration Decision] and
+link:../../../../doc/specification/harness-profiles/02-placeholders.adoc#_rendering_invariants[§ Rendering Invariants 4];
+link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2] and
+link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-2[PM-SKILL-2];
+link:../../developer/core-profile.adoc#placeholder-rendering[Harness Profiles Developer Guide § Placeholder Rendering].

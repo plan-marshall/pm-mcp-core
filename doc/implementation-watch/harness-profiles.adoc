@@ -445,3 +445,21 @@ bytes (earlier 26,694), mean 174, median 119 (mean/median 1.46, right-skewed), 0
 621, `plugin-security` 587, `arch-gate-java` 519, `oci-standards` 501; they hold 18.4% of the bytes from 5.1% of the
 components. Registered: 154 skills (157 on disk), 2 agents, 2 commands = 158.
 Source:: plan-marshall defect instrumentation-substrate PLAN-05 § Claim Labels claims 1, 3 and 4.
+
+[#PM-WATCH-CLIENT-6]
+=== PM-WATCH-CLIENT-6: Every artifact an emitted instruction references is emitted too
+
+Anchor:: link:../specification/harness-profiles/02-placeholders.adoc#_rendering_invariants[Harness Profiles § Rendering Invariants],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-2[PM-SKILL-2], link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2]
+Hazard:: A target emitter shipped a routing table whose referenced documents were not part of that target's unit.
+Guard:: Build-time test: every template is rendered for every built-in profile and fails on
+any unresolved or missing form (Profile Completeness); a `{{...}}` token that fails to resolve fails the rendering
+closed and logs a template defect, never emitting raw `{{...}}` syntax (Zero Unresolved Placeholders).
+Fixture:: an opencode unit whose routing table referenced 8 `workflow/` documents that were not emitted (also
+`phase-5-execute`).
+Source:: plan-marshall defect process-compliance inbox module-budget-campaign-completion-008.
+
+_State after PLAN-V2-52:_ partly covered. The zero-unresolved-placeholders clause is covered by
+`HarnessProfileRendererTest`, and `RenderingCompletenessTest` renders every fixture template for every shipped profile.
+The clause over every template the product ships is owed to `plan-marshall-mcp` (`worker-surface-tools`), so the item
+stays until that test runs there.

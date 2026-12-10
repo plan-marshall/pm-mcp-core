@@ -14,7 +14,7 @@ import java.util.Optional;
 /**
  * The seven canonical tool placeholders of the placeholder table (Harness Profiles § Normative Placeholder Syntax &
  * Resolution Table). Each is resolved from the member of the same name of a profile's {@code tools} block, so the table
- * is the target of the shipped profiles' {@code tools} and nothing here names a harness.
+ * is the profile's own vocabulary and nothing here names a harness.
  * <p>
  * The table is closed. A {@code {{tool:<member>}}} whose member is not one of the seven is an unknown placeholder and
  * refuses the render; a member that is one of the seven but absent from a profile is a profile defect and refuses the

@@ -41,5 +41,9 @@ does not close, refuses the render instead of binding an unguarded section.
 
 == Source
 
-The operator's selection of 2026-12-10 in the refine of PLAN-V2-52 (R07); Harness Profiles § Rendering Invariant 6;
-Domain Extensions § Core Architectural Invariants, Technique Preconditions.
+The operator's selection of 2026-12-10 in the refine of PLAN-V2-52 (R07);
+link:../../../../doc/specification/harness-profiles/02-placeholders.adoc#_rendering_invariants[Harness Profiles § Rendering
+Invariant 6];
+link:../../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_core_architectural_invariants[Domain
+Extensions § Core Architectural Invariants, Technique Preconditions];
+link:../../developer/core-profile.adoc#placeholder-rendering[Harness Profiles Developer Guide § Placeholder Rendering].

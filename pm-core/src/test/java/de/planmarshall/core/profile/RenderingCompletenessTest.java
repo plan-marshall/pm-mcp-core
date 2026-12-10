@@ -11,9 +11,9 @@ package de.planmarshall.core.profile;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -54,14 +54,18 @@ class RenderingCompletenessTest {
         for (var fixture : fixtures()) {
             var outcome = HarnessProfileRenderer.render(fixture.name(), fixture.text(), profile,
                     fixture.techniques());
+            var guarded = fixture.text().contains("{{#technique:");
+            var met = fixture.techniques().isMet(TECHNIQUE);
             checks.add(() -> {
                 var rendered = rendered(outcome, harnessId, fixture.name());
                 assertAll(
                         () -> assertFalse(rendered.contains("{{"), "no unresolved token remains for " + harnessId),
                         () -> assertFalse(rendered.contains("}}"), "no closing token remains for " + harnessId),
-                        () -> assertTrue(!fixture.expectsMarker() || rendered.contains(
-                                HarnessProfileRenderer.TECHNIQUE_NOT_ADOPTED_MARKER),
-                                "an unmet technique renders the marker for " + harnessId));
+                        () -> assertEquals(guarded && met, rendered.contains("INNER"),
+                                "the guarded span presence matches the status"),
+                        () -> assertEquals(guarded && !met,
+                                rendered.contains(HarnessProfileRenderer.TECHNIQUE_NOT_ADOPTED_MARKER),
+                                "the marker presence matches the technique status"));
             });
         }
         assertAll(checks);
@@ -71,11 +75,11 @@ class RenderingCompletenessTest {
         var everyPlaceholder = everyPlaceholder();
         return List.of(
                 new Fixture("plain", "before " + everyPlaceholder + " after",
-                        TechniqueStates.of(Map.of(TECHNIQUE, true)), false),
-                new Fixture("guarded-met", "A{{#technique:" + TECHNIQUE + "}}" + everyPlaceholder
-                        + "{{/technique}}Z", TechniqueStates.of(Map.of(TECHNIQUE, true)), false),
-                new Fixture("guarded-unmet", "A{{#technique:" + TECHNIQUE + "}}" + everyPlaceholder
-                        + "{{/technique}}Z", TechniqueStates.none(), true));
+                        TechniqueStates.of(Map.of(TECHNIQUE, true))),
+                new Fixture("guarded-met", "A{{#technique:" + TECHNIQUE + "}}INNER " + everyPlaceholder
+                        + "{{/technique}}Z", TechniqueStates.of(Map.of(TECHNIQUE, true))),
+                new Fixture("guarded-unmet", "A{{#technique:" + TECHNIQUE + "}}INNER " + everyPlaceholder
+                        + "{{/technique}}Z", TechniqueStates.none()));
     }
 
     private static String everyPlaceholder() {
@@ -100,7 +104,7 @@ class RenderingCompletenessTest {
         return new String(rendered.bytes(), UTF_8);
     }
 
-    /** One fixture template: its name, its text, the technique status it renders with, and whether it expects the marker. */
-    private record Fixture(String name, String text, TechniqueStates techniques, boolean expectsMarker) {
+    /** One fixture template: its name, its text, and the technique status it renders with. */
+    private record Fixture(String name, String text, TechniqueStates techniques) {
     }
 }
