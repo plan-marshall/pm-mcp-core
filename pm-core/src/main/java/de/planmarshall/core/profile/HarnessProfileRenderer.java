@@ -110,11 +110,18 @@ public final class HarnessProfileRenderer {
         }
         var emitted = emit(segments, resolved, techniques);
         if (emitted.contains(OPEN)) {
-            return refuse(refusal(templateName, emitted.substring(emitted.indexOf(OPEN)),
+            return refuse(refusal(templateName, residualToken(emitted),
                     RenderOutcome.RenderRefusal.Reason.RESIDUAL_PLACEHOLDER));
         }
         var rendered = emitted.getBytes(UTF_8);
         return new RenderOutcome.Rendered(rendered, digest(rendered));
+    }
+
+    /** @return the residual token of the emitted text, bounded at its closing braces when it has them */
+    private static String residualToken(String emitted) {
+        var open = emitted.indexOf(OPEN);
+        var close = emitted.indexOf(CLOSE, open + OPEN.length());
+        return close < 0 ? emitted.substring(open) : emitted.substring(open, close + CLOSE.length());
     }
 
     /** Splits the template into text, placeholder and guarded-section segments. */

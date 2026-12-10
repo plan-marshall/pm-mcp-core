@@ -162,13 +162,15 @@ class HarnessProfileRendererRefusalTest {
     @Test
     @DisplayName("a profile value that carries a raw token is a refusal")
     void refusesAResidualRawToken() {
-        var profile = loaded(ProfileFixtures.valid().set("/tools/read_file", "{{model}}"));
+        var profile = loaded(ProfileFixtures.valid().set("/tools/read_file", "{{model}} tail"));
 
         var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{tool:read_file}}", profile,
                 TechniqueStates.none()));
 
-        assertEquals(RenderOutcome.RenderRefusal.Reason.RESIDUAL_PLACEHOLDER, refusal.reason(),
-                "a raw token in a profile value is a refusal");
+        assertAll(
+                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.RESIDUAL_PLACEHOLDER, refusal.reason(),
+                        "a raw token in a profile value is a refusal"),
+                () -> assertEquals("{{model}}", refusal.token(), "the residual token stops at its closing braces"));
     }
 
     @Test
