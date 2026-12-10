@@ -291,16 +291,21 @@ class LandingStepCompositionTest {
      * default {@code landing.pull-request} with no landing call is therefore unpinned, and an immune event whose facts
      * carry {@code landing.main} rebinds the landing axis mid-plan. That gap is inert only while nothing merges: the
      * merge is the one composition that records the bound variant in a {@code plan_default} prune record the pin could
-     * read. When a production class calls {@link LandingStepComposition#merge}, the record exists and the pin must read
-     * it; this test fails until it does, so the gap cannot become live unseen. Its failing run is the evidence of this
-     * plan; once the pin reads the signal, replace this tripwire with the positive test of that signal.
+     * read. This test fails as soon as a production class of this module calls the merge, whether or not the pin is
+     * adapted, and the change that wires it must replace this test with the positive test of the recorded signal. The
+     * assembly that owns the wiring is outside this module's reach, so its own plan owes the pin's signal.
+     * <p>
+     * The scan reads the module's {@code src/main/java} from the surefire working directory, the idiom of
+     * {@code HandWrittenDoubleScanTest}. A production reference to the merge is written {@code LandingStepComposition.merge}
+     * (the call or the static import) or {@code LandingStepComposition::merge} (the method reference); prose names the
+     * method as {@code {@link LandingStepComposition#merge}} so it is not read as a caller.
      */
     @Test
     @DisplayName("no production caller wires the merge yet, the tripwire of PLAN-V2-288")
     void noProductionCallerWiresTheMergeYet() {
         var callers = productionCallersOfTheMerge();
 
-        assertTrue(callers.isEmpty(), "PLAN-V2-288: a production caller of merge appeared");
+        assertEquals(List.of(), callers, "PLAN-V2-288: a production caller of merge appeared");
     }
 
     /** @return every production source that calls the merge, the module's own class excepted */
@@ -310,7 +315,7 @@ class LandingStepCompositionTest {
         try (var files = Files.walk(sources)) {
             files.filter(path -> path.toString().endsWith(".java"))
                     .filter(path -> !"LandingStepComposition.java".equals(path.getFileName().toString()))
-                    .filter(path -> source(path).contains("LandingStepComposition.merge"))
+                    .filter(path -> callsTheMerge(source(path)))
                     .sorted()
                     .forEach(path -> callers.add(sources.relativize(path).toString().replace('\\', '/')));
         } catch (IOException e) {
@@ -319,6 +324,12 @@ class LandingStepCompositionTest {
         return callers;
     }
 
+    /** @return whether the source calls or imports the merge, or takes it as a method reference */
+    private static boolean callsTheMerge(String source) {
+        return source.contains("LandingStepComposition.merge") || source.contains("LandingStepComposition::merge");
+    }
+
+    /** @return the text of the file, an unreadable file failing the scan instead of reading as no caller */
     private static String source(Path path) {
         try {
             return Files.readString(path);
