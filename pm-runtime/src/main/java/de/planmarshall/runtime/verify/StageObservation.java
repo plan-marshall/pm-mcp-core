@@ -62,7 +62,6 @@ public record StageObservation(String stage, StageJobOutcome outcome, String out
         facts = facts == null ? StageFacts.unmeasured() : facts;
     }
 
-    /** @return whether the worker named the workspace canary, so it left its own configuration */
     /**
      * @return the monotonic elapsed nanoseconds of the job, or {@code null} when the observation carries none
      */
@@ -70,6 +69,7 @@ public record StageObservation(String stage, StageJobOutcome outcome, String out
         return startedNanos == null || endedNanos == null ? null : endedNanos - startedNanos;
     }
 
+    /** @return whether the worker named the workspace canary, so it left its own configuration */
     public boolean canaryReturned() {
         return workspace != null && workspace.canaryReturned();
     }

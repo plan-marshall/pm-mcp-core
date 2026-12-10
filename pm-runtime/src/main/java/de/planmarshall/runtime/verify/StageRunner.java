@@ -322,13 +322,13 @@ public final class StageRunner {
             var batch = new ArrayList<Started>();
             for (var offset = 0; offset < group.parallelism() && index + offset < group.jobs().size(); offset++) {
                 if (request.cancellation().cancelled()) {
-                    break;
+                    return List.copyOf(batch);
                 }
                 var position = index + offset;
                 var task = group.taskAt(position, List.copyOf(previous));
                 if (request.cancellation().cancelled()) {
                     // The derivation may have taken time: a run cancelled meanwhile starts nothing more.
-                    break;
+                    return List.copyOf(batch);
                 }
                 if (!request.consent().granted(task.consent())) {
                     state.noteNotRun(stage,

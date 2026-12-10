@@ -116,12 +116,12 @@ public final class ResumabilityStage {
         StageJobGroup.StageTaskSource taskSource = null;
         if (runsResume) {
             taskSource = (index, previous) -> switch (index) {
-                case RESUME_INDEX -> resumeTask(harness, previous, previous.isEmpty() ? null
+                case RESUME_INDEX -> resumeTask(harness, previous.isEmpty() ? null
                         : previous.getFirst().facts().measuredSessionId().orElse(null), RESUME_TASK);
                 // A resume of a missing session and of a stale one run the declared form too: their refusal is the
                 // harness's answer to the form, not to a fresh run.
-                case MISSING_INDEX -> resumeTask(harness, previous, MISSING_SESSION_ID, MISSING_TASK);
-                case STALE_INDEX -> resumeTask(harness, previous, STALE_SESSION_ID, STALE_TASK);
+                case MISSING_INDEX -> resumeTask(harness, MISSING_SESSION_ID, MISSING_TASK);
+                case STALE_INDEX -> resumeTask(harness, STALE_SESSION_ID, STALE_TASK);
                 default -> jobs.get(index);
             };
         }
@@ -157,14 +157,13 @@ public final class ResumabilityStage {
 
     /**
      * @param harness   the harness the stage is built for
-     * @param previous  the observations of the jobs the stage already ran
      * @param sessionId the session id the form is run with; {@code null} keeps the placeholder, so the harness refuses
      *                  and the stage reports the missing measure instead of crediting a fresh run
+     * @param task      the task text of the refusal or of the resume
      * @return the job, built from the draft's declared resume form with the session id in place of
      *         {@link StageHarness#SESSION_ID_PLACEHOLDER}
      */
-    private static StageTask resumeTask(StageHarness harness, @Nullable List<StageObservation> previous,
-            @Nullable String sessionId, String task) {
+    private static StageTask resumeTask(StageHarness harness, @Nullable String sessionId, String task) {
         var argv = new ArrayList<String>();
         argv.add(harness.executable().toString());
         argv.addAll(harness.headlessArguments());
@@ -258,7 +257,7 @@ public final class ResumabilityStage {
         // The window is recorded in whole seconds, rounded up before the nanoseconds are dropped, and clamped to the
         // form's schema bound, which the result record refuses to exceed.
         var seconds = Math.clamp(window.plusMillis(999).toSeconds(), 1, longestSeconds);
-        return new ProfileStages.FormMeasurement(true, (int) seconds);
+        return new ProfileStages.FormMeasurement(true, seconds);
     }
 
     /**
