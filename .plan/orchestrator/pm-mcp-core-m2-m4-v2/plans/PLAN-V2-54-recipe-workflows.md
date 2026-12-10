@@ -52,7 +52,7 @@ None beyond the standing rules named in the First Instruction above.
 
 - OBSERVED: the Objective, Deliverables, Done when and Trace above are the package file's own — read at `doc/plans/recipe-workflows.adoc` § What, Trace, Done When on `origin/main` at `4617865` (3 bullets; the spec is regenerated from it by cleanup on 2026-10-22)
   - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/recipe-workflows.adoc has Tasks :11 (3 numbered plus a Left out paragraph :19), Trace :21 (3 bullets), Done When :29 (2 bullets); no What section
-- OBSERVED: the package file and its index row (`open`; depends on PLAN-43 (`phase-sub-workflows`); PLAN-V2-24 (`start-from-clients`)) — read at `doc/plans/recipe-workflows.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
+- OBSERVED: the package file and its index row (`open`; waits on PLAN-43 (`phase-sub-workflows`); PLAN-V2-24 (`start-from-clients`)) — read at `doc/plans/recipe-workflows.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
   - verdict: corroborated | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: README.adoc:108-112 row recipe-workflows is open and depends on phase-sub-workflows and start-from-clients
 - HYPOTHESIS: the Expected Surface below is inferred from the `Where` line only — confirm/refute at the trace matrix (verify-at-outline)
   - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Provenance of the plan's own Expected Surface; settled only at the trace matrix
@@ -132,7 +132,8 @@ Applicability:
 
 - **Landing note (2026-10-29):** PLAN-105 landed (#230): the Mermaid instance form lists composed files with digests but has no phase composites.
 - After #150 (`ac34703`, 2026-10-23): `icon` is a required key of every unit's frontmatter, recipes included (a recipe is a unit of type `recipe`; grammar `[a-z][a-z0-9._-]{0,63}`, no `..` segment; `PlanInstanceComposer` keeps the icon of the template it composes). A recipe unit this plan writes, and every fixture or inline unit of its tests, carries an `icon:` line; the recipe descriptor needs no icon of its own unless the specification says so, which this verb did not check. The `workflow-dsl` ADR directory exists (ADRs 001 to 008): the next free number is 009 (R11).
-- Depends on: PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-43 (`phase-sub-workflows`); PLAN-V2-24 (`start-from-clients`)
+- Depends on: PLAN-V2-24, PLAN-V2-83
+- Dependency notes (cleanup 2026-12-10, the previous wording of the bullet above, moved because the bullet is machine-read; plans of the earlier epic and packages without a ledger row are named here only): PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-43 (`phase-sub-workflows`); PLAN-V2-24 (`start-from-clients`)
 - Blocks: PLAN-V2-69 (`process-designer`)
 
 ## Re-ground record (cleanup 2026-11-15, BINDING over any contradicting older text of this spec)
