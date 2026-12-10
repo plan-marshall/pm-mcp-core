@@ -77,15 +77,18 @@ class ProjectUnitLoaderTest {
 
     private String projectId;
 
+    /** The token of this test's reseed: every read of the hub passes it back. */
+    private Object seed;
+
     @BeforeEach
     void project() throws IOException {
-        UnitFixtures.reseed();
+        seed = UnitFixtures.reseed();
         project = Files.createDirectories(temp.toRealPath().resolve("project"));
         projectId = WorkflowGenerators.identifiers(4, 12).next();
     }
 
     private UnitLoadResult load(UnitFixtures.Mutation... mutations) {
-        UnitFixtures.writeProject(project, mutations);
+        UnitFixtures.writeProject(seed, project, mutations);
         return UnitFixtures.load(projectId, project, List.of(), Set.of());
     }
 
@@ -196,7 +199,7 @@ class ProjectUnitLoaderTest {
         @Test
         @DisplayName("a project unit naming the author plan-marshall is refused with author_reserved at its author line")
         void reservedAuthor() {
-            var mutation = UnitFixtures.RESERVED_AUTHOR;
+            var mutation = UnitFixtures.reservedAuthor(seed);
 
             var result = load(mutation);
 
@@ -214,11 +217,11 @@ class ProjectUnitLoaderTest {
         @Test
         @DisplayName("a project unit naming a person as its author loads")
         void personAuthor() {
-            var result = load(UnitFixtures.OTHER_PERSON);
+            var result = load(UnitFixtures.otherPersonMutation(seed));
 
             assertAll(
                     () -> assertTrue(result.isVerified(), "a person as the author loads verified"),
-                    () -> assertEquals(UnitFixtures.OTHER_PERSON_AUTHOR,
+                    () -> assertEquals(UnitFixtures.otherPersonAuthor(seed),
                             result.units().get("replan").frontmatter().author(),
                             "a person as the author is accepted"));
         }
@@ -244,7 +247,7 @@ class ProjectUnitLoaderTest {
         @DisplayName("refuses every form that equals the reserved author after stripping, NFKC and case folding")
         void reservedForm(String name, String author) {
             var mutation = new UnitFixtures.Mutation(name, InvariantFixtures.REPLAN_FILE,
-                    UnitFixtures.PROJECT_AUTHOR_LINE, "author: " + author);
+                    UnitFixtures.projectAuthorLine(seed), "author: " + author);
 
             var result = load(mutation);
 
@@ -268,7 +271,7 @@ class ProjectUnitLoaderTest {
         @DisplayName("loads an author that only resembles the reserved one")
         void nearMiss(String author) {
             var mutation = new UnitFixtures.Mutation("a near miss", InvariantFixtures.REPLAN_FILE,
-                    UnitFixtures.PROJECT_AUTHOR_LINE, "author: " + author);
+                    UnitFixtures.projectAuthorLine(seed), "author: " + author);
 
             var result = load(mutation);
 
@@ -297,7 +300,7 @@ class ProjectUnitLoaderTest {
         @Test
         @DisplayName("reads a unit file at the size cap")
         void acceptsAtCap() throws Exception {
-            UnitFixtures.writeProject(project);
+            UnitFixtures.writeProject(seed, project);
             padTo(ProjectUnitLoader.MAX_UNIT_FILE_BYTES);
 
             var result = UnitFixtures.load(projectId, project, List.of(), Set.of());
@@ -313,7 +316,7 @@ class ProjectUnitLoaderTest {
         @MethodSource("aboveTheCap")
         @DisplayName("refuses a unit file above the size cap before it is read whole")
         void refusesAboveCap(String name, int bytes) throws Exception {
-            UnitFixtures.writeProject(project);
+            UnitFixtures.writeProject(seed, project);
             padTo(bytes);
 
             var result = UnitFixtures.load(projectId, project, List.of(), Set.of());
@@ -336,7 +339,7 @@ class ProjectUnitLoaderTest {
         @Test
         @DisplayName("does not report an author below the frontmatter line cap")
         void authorBelowTheLineCap() throws Exception {
-            UnitFixtures.writeProject(project);
+            UnitFixtures.writeProject(seed, project);
             var source = new StringBuilder("---\n");
             for (var index = 1; index <= UnitFrontmatterReader.MAX_FRONTMATTER_LINES; index++) {
                 source.append("entry: e").append(index).append('\n');
@@ -393,7 +396,7 @@ class ProjectUnitLoaderTest {
             var file = InvariantFixtures.REPLAN_FILE;
             var mutation = new UnitFixtures.Mutation("the re-planning unit declares the type instance", file,
                     "type: subworkflow", "type: instance");
-            UnitFixtures.writeProject(project, mutation);
+            UnitFixtures.writeProject(seed, project, mutation);
             var workflowDefault = new UnitFixtures.Mutation("the default re-planning unit is a workflow", file,
                     "type: subworkflow", "type: workflow");
             var parsed = WorkflowParser.parse(file, workflowDefault.apply(InvariantFixtures.read(file)),
@@ -462,7 +465,7 @@ class ProjectUnitLoaderTest {
                     "        merged -> finalize.land\n            completes default:branch-cleanup as done",
                     "        merged -> finalize.land\n            completes default:branch-cleanup as done\n"
                             + "            completes " + UnitFixtures.PROJECT_STEP + " as done");
-            UnitFixtures.writeProject(project, mutation);
+            UnitFixtures.writeProject(seed, project, mutation);
 
             var result = UnitFixtures.load(projectId, project,
                     List.of(UnitFixtures.projectStep(UnitFixtures.PROJECT_STEP, 70)), Set.of(UnitFixtures.PROJECT_STEP));
@@ -568,7 +571,7 @@ class ProjectUnitLoaderTest {
         @Test
         @DisplayName("a missing unit is refused and never replaced by the default unit")
         void missingUnit() throws Exception {
-            UnitFixtures.writeProject(project);
+            UnitFixtures.writeProject(seed, project);
             Files.delete(project.resolve(configPath(InvariantFixtures.REPLAN_FILE)));
 
             var result = UnitFixtures.load(projectId, project, List.of(), Set.of());
@@ -593,7 +596,7 @@ class ProjectUnitLoaderTest {
         @Test
         @DisplayName("a unit that is not UTF-8 is refused with unit_unreadable")
         void notUtf8() throws Exception {
-            UnitFixtures.writeProject(project);
+            UnitFixtures.writeProject(seed, project);
             Files.write(project.resolve(configPath(InvariantFixtures.REPLAN_FILE)),
                     new byte[]{'-', '-', '-', '\n', (byte) 0xC3, 0x28});
 
@@ -606,7 +609,7 @@ class ProjectUnitLoaderTest {
         @Test
         @DisplayName("does not report the reserved author when the opening delimiter is not exact")
         void authorBehindAnIndentedDelimiter() throws Exception {
-            UnitFixtures.writeProject(project, UnitFixtures.RESERVED_AUTHOR);
+            UnitFixtures.writeProject(seed, project, UnitFixtures.reservedAuthor(seed));
             var path = project.resolve(configPath(InvariantFixtures.REPLAN_FILE));
             Files.writeString(path, " " + Files.readString(path));
 
@@ -625,7 +628,7 @@ class ProjectUnitLoaderTest {
         @DisabledOnOs(value = OS.WINDOWS, disabledReason = "creating a symbolic link needs a privilege there")
         @DisplayName("a unit linked to a file outside the project is refused with path_traversal_rejected")
         void symlinkOutsideRoot() throws Exception {
-            UnitFixtures.writeProject(project);
+            UnitFixtures.writeProject(seed, project);
             var outside = Files.createDirectories(temp.toRealPath().resolve("outside"));
             var target = Files.writeString(outside.resolve(InvariantFixtures.REPLAN_FILE),
                     InvariantFixtures.read(InvariantFixtures.REPLAN_FILE));

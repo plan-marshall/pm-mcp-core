@@ -59,6 +59,23 @@ final class TaskFixtures {
         ENTITY = "envelope-" + Generators.integers(1, 999).next();
         STATE = "state." + CoreGenerators.lowerCaseWords(3, 10).next();
     }
+
+    /** Drops every drawn fixture value: the guard of the consumers, which must reseed before they read. */
+    static void clearFixtures() {
+        ROLE = null;
+        REVIEWER = null;
+        SESSION = null;
+        ENTITY = null;
+        STATE = null;
+    }
+
+    /** Refuses a read from a consumer that read the hub before its reseed, naming the missing call. */
+    private static void requireSeeded() {
+        if (ROLE == null) {
+            throw new IllegalStateException("the task fixture hub is unseeded: call TaskFixtures.reseed() first");
+        }
+    }
+
     static final Instant AT = Instant.parse("2026-10-23T10:00:00Z");
 
     private TaskFixtures() {
@@ -69,6 +86,7 @@ final class TaskFixtures {
     }
 
     static QueueTaskRecord.QueueTaskRecordBuilder queued(String id, String role) {
+        requireSeeded();
         return QueueTaskRecord.builder()
                 .queueTaskId(id)
                 .kind(Kind.WORK)
@@ -93,6 +111,7 @@ final class TaskFixtures {
     }
 
     static QueueTaskRecord consultation(String id, String askingTask) {
+        requireSeeded();
         return queued(id, REVIEWER)
                 .kind(Kind.CONSULTATION)
                 .taskClass(TaskClass.READ_ONLY)
@@ -102,10 +121,12 @@ final class TaskFixtures {
     }
 
     static WaitRequest waitFor(String generation) {
+        requireSeeded();
         return new WaitRequest(generation, ROLE, DIGEST, DIGEST, 3);
     }
 
     static WaitRequest waitFor(String generation, String role) {
+        requireSeeded();
         return new WaitRequest(generation, role, DIGEST, DIGEST, 3);
     }
 
@@ -114,6 +135,7 @@ final class TaskFixtures {
     }
 
     static QueueTaskRecord.Continuation continuation() {
+        requireSeeded();
         return new QueueTaskRecord.Continuation("Q-001", QueueTaskRecord.ContinuationForm.RESUME, null,
                 SESSION, AT, AT.plusSeconds(3600), DIGEST, "c".repeat(40), null);
     }
