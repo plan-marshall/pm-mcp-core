@@ -16,12 +16,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 
 /**
  * Proves that the builder of {@link ComposedUnit} builds the value of its canonical constructor.
  */
-@EnableGeneratorController
 @DisplayName("ComposedUnit builder")
 class ComposedUnitRecordsTest {
 

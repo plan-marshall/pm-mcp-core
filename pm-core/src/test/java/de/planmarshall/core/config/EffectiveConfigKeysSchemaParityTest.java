@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -57,7 +56,6 @@ import de.planmarshall.core.SchemaResource;
  * relative to this module's base directory, because {@code pm-core} depends on no other module of the product and the
  * file is not on this module's class path.
  */
-@EnableGeneratorController
 @DisplayName("Effective configuration key schema parity")
 class EffectiveConfigKeysSchemaParityTest {
 

@@ -24,7 +24,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.config.ConfigValueDomain;
 import de.planmarshall.core.config.EffectiveConfigKey;
 import de.planmarshall.core.config.EffectiveConfigKeys;
@@ -38,7 +37,6 @@ import de.planmarshall.workflow.verify.InvariantFixtures;
  * assemble holds the compiled defaults beside them. The expected sets are derived from the declarations at run time, so a
  * member added to either declaration is visible here without an edit.
  */
-@EnableGeneratorController
 @DisplayName("Product registries")
 class ProductRegistriesTest {
 

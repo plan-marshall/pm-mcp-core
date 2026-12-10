@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -35,9 +36,8 @@ import de.planmarshall.core.queue.SecretRedactor;
 @DisplayName("Diagnostic message redaction")
 class DiagnosticCollectorRedactionTest {
 
-    // The literal is the contract: what matters is the label "password=", which makes any value of four or more
-    // characters a secret the redactor masks; the value only has to be findable in the stored message.
-    private static final String SECRET = "abcd1234";
+    // static: the label "password=" is the contract; the value is drawn, so any credential-shaped text is masked.
+    private static final String SECRET = "abcd" + Generators.integers(1000, 9999).next();
 
     private static final String CREDENTIAL = "password=" + SECRET;
 

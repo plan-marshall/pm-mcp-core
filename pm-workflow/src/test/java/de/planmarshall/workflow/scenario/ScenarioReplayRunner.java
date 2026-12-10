@@ -77,7 +77,7 @@ import org.jspecify.annotations.Nullable;
  * outcome no task took, and a call of the task protocol the script expected accepted. Nothing is skipped silently. One
  * runner replays one script once.
  */
-// Every datum in this class is a contract: the failure-message templates the tests assert exactly.
+// The contract of this class is the failure-message templates it raises and the closed assert_worker_state vocabulary.
 final class ScenarioReplayRunner {
 
     private final ScenarioFixtures fixtures;

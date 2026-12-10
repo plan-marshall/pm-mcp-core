@@ -37,8 +37,9 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * The client profile validator refuses every value that breaks the schema or a hardening rule, as a whole, with the
  * document and the JSON Pointer of the failing value (PM-CLIENT-5).
  * <p>
- * Every literal datum in this class is a contract (a schema name, a rule-triggering value, a bound, a refusal pointer);
- * the credential rule draws the file names below its locations from the generator.
+ * The contract of this class is the schema name, the rule-triggering values, the bounds and the refusal pointers; the
+ * credential rule draws the file names below its locations from the generator, and the valid-value fixtures are chosen
+ * for their shape.
  */
 @EnableGeneratorController
 @DisplayName("Client profile validation")

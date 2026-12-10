@@ -41,7 +41,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * told apart in a log, and an identifier outside the range of its level reads as another level. Its prefix is the
  * prefix of no other holder of the repository.
  */
-// Every datum in this class is a contract: log-message identifiers, templates, prefixes and level ranges.
+// The contract of this class is the log-message identifiers, templates, prefixes and level ranges, the committed
+// listing's file name and format, and the regenerate property.
 @DisplayName("CoreLogMessages")
 class CoreLogMessagesTest {
 

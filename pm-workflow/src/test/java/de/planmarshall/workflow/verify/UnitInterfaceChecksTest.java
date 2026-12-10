@@ -29,7 +29,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.ast.InputType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 
@@ -40,7 +39,6 @@ import de.planmarshall.workflow.ast.WorkflowDefinition;
  * arguments of the verifier, so this class supplies a fixture registry of its own; the default validator carries the
  * empty registries and refuses every declared read (fail closed).
  */
-@EnableGeneratorController
 @DisplayName("The static reads of a unit")
 class UnitInterfaceChecksTest {
 

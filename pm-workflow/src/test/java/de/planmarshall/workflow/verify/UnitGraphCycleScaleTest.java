@@ -29,8 +29,9 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 
-// Every datum in this class is a contract: the generated DSL shapes, the state and edge counts, the cycle counts, the
-// cap, the refusal message and the time limit. The generated units are their own test input; no generator draws them.
+// The contract of this class is the generated DSL shapes, the state and edge counts, the cycle counts, the cap and the
+// refusal message. The generated units are their own test input; no generator draws them. The time limit is the
+// test's own documented bound (ADR 034), not a contract.
 @DisplayName("UnitGraph Cycle Enumeration Scale")
 class UnitGraphCycleScaleTest {
 

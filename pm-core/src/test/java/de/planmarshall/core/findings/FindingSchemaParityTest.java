@@ -43,7 +43,8 @@ import de.planmarshall.core.SchemaResource;
  * every enumeration of the record equals the schema's {@code enum} of its member. The schema is the file
  * {@code de/planmarshall/core/findings/finding-record.schema.json} beside the record, read from the class path.
  */
-// Every datum in this class is a contract: the schema file and its JSON member names.
+// The contract of this class is the schema file, its JSON keywords, its JSON member names and the enumeration values
+// it pins.
 @DisplayName("Finding schema parity")
 class FindingSchemaParityTest {
 

@@ -59,7 +59,8 @@ import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.LaneClass;
  * The tests of the unit loaders in {@code workflow.unit} read the same units and registries, so the members they use
  * are public.
  */
-// Every datum in this class is a contract: fixture file names, DSL sources, enum wire names and mutation anchors.
+// The contract of this class is the fixture file names, the DSL sources, the enum wire names, the mutation anchors and
+// the finalize roster's step ids, orders, artifact tokens and cost size.
 public final class InvariantFixtures {
 
     /** The classpath directory of the passing units. */

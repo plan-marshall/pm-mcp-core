@@ -34,7 +34,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.spi.PrimitiveRegistrationException.Reason;
 
-// Every datum in this class is a contract: the fixture ids, refusal reasons and asserted messages.
+// The contract of this class is the fixture ids, the reason id grammar's 32- and 33-character bound, the refusal
+// reasons and the asserted messages.
 @DisplayName("Registry of primitives")
 class PrimitiveRegistryTest {
 

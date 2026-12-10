@@ -31,7 +31,8 @@ import org.junit.jupiter.params.provider.CsvSource;
  * profile's blocks, names a loopback endpoint of the protocol {@code openai_chat} served by a program with its identity,
  * and every rule the schema cannot express is refused with the member named.
  */
-// Every datum in this class is a contract: the endpoint wire names, the schema member names and the refusal pointers.
+// The contract of this class is the endpoint wire names, the schema member names and the refusal pointers; the
+// fixture document's projected values are pinned by the assertions, not fixed by a specification.
 @DisplayName("Endpoint profile validation")
 class EndpointProfileValidatorTest {
 
