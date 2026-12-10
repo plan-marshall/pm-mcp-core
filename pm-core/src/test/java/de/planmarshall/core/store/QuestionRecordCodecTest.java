@@ -33,7 +33,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.store.QuestionRecord.Answer;
@@ -250,39 +249,75 @@ class QuestionRecordCodecTest {
         return refusal;
     }
 
-    static Stream<Arguments> everyEvent() {
-        // The provider runs before the consumer's @BeforeEach, so it draws the fixture values itself.
-        reseed();
-        var interpreted = new Answer(AnswerKind.INTERPRETED, List.of(BRANCH_KEY), new AnswerValue.Numeric(
+    /** One event of the round trip: the discriminator the provider streams and the test builds the record from. */
+    enum Event {
+        ASKED_FIRST("asked, first question of the set"),
+        ASKED_FURTHER("asked, a further part of the set"),
+        ASKED_BY_SERVER("asked by the server, outside a plan"),
+        REVISED("revised, with the decision"),
+        ADJUDICATED("adjudicated"),
+        DELIVERED("delivered"),
+        ANSWERED_TERMINAL("answered from the terminal client"),
+        ANSWERED_WEB("answered from the web, creating an amendment"),
+        ANSWERED_INTERPRETED("answered by interpretation, with a number"),
+        ANSWERED_QUORUM("answered with a text by the quorum"),
+        WITHDRAWN_WITHOUT_REASON("withdrawn without a reason"),
+        CANCELLED("cancelled");
+
+        private final String label;
+
+        Event(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    static Stream<Event> everyEvent() {
+        return Stream.of(Event.values());
+    }
+
+    /**
+     * @param event the event the provider named
+     * @return the record the event names, built from the statics the consumer's {@code @BeforeEach} seeded
+     */
+    static QuestionRecord event(Event event) {
+        return switch (event) {
+            case ASKED_FIRST -> asked("Q-001", "Q-001");
+            case ASKED_FURTHER -> asked("Q-002", "Q-001");
+            case ASKED_BY_SERVER -> asked("Q-001", "Q-001").toBuilder()
+                    .questionClass(QuestionClass.SETUP).origin(Origin.SERVER)
+                    .sourceEntity(CoreGenerators.lowerCaseWords(3, 20).next())
+                    .askingRole(null).phase(null).planTaskId(null).build();
+            case REVISED -> revised("Q-001", 2).toBuilder().decision(decision()).build();
+            case ADJUDICATED -> adjudicated("Q-001", 1);
+            case DELIVERED -> delivered("Q-001", 3);
+            case ANSWERED_TERMINAL -> answered("Q-001", 1);
+            case ANSWERED_WEB -> answered("Q-001", 1).toBuilder()
+                    .channel(QuestionChannel.WEB)
+                    .deviceId("dev-%012x".formatted(Generators.longs(0, 0xFFFF_FFFF_FFFFL).next()))
+                    .amendmentId("A-" + Generators.integers(1, 9999).next()).build();
+            case ANSWERED_INTERPRETED -> answered("Q-001", 1).toBuilder()
+                    .answer(interpretedAnswer()).build();
+            case ANSWERED_QUORUM -> answered("Q-001", 1).toBuilder()
+                    .channel(QuestionChannel.QUORUM).answer(new Answer(AnswerKind.CHOSEN, List.of(),
+                    new AnswerValue.Text(text(2)), null, null, null, false)).build();
+            case WITHDRAWN_WITHOUT_REASON -> withdrawn("Q-001").toBuilder().reason(null).build();
+            case CANCELLED -> cancelled("Q-001");
+        };
+    }
+
+    /** @return the interpreted answer of the number variant, drawn inside the consumer's seed */
+    private static Answer interpretedAnswer() {
+        return new Answer(AnswerKind.INTERPRETED, List.of(BRANCH_KEY), new AnswerValue.Numeric(
                         BigDecimal.valueOf(Generators.integers(0, 100_000).next(), 2)), text(4), text(2),
                 new Interpretation(InterpretationResult.OPTION_WITH_CONDITION, text(3),
                         List.of(Generators.letterStrings(1, 40).next()),
                         "qt-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next())),
                 true);
-        return Stream.of(
-                Arguments.of("asked, first question of the set", asked("Q-001", "Q-001")),
-                Arguments.of("asked, a further part of the set", asked("Q-002", "Q-001")),
-                Arguments.of("asked by the server, outside a plan", asked("Q-001", "Q-001").toBuilder()
-                        .questionClass(QuestionClass.SETUP).origin(Origin.SERVER)
-                        .sourceEntity(CoreGenerators.lowerCaseWords(3, 20).next())
-                        .askingRole(null).phase(null).planTaskId(null).build()),
-                Arguments.of("revised, with the decision", revised("Q-001", 2).toBuilder().decision(decision())
-                        .build()),
-                Arguments.of("adjudicated", adjudicated("Q-001", 1)),
-                Arguments.of("delivered", delivered("Q-001", 3)),
-                Arguments.of("answered from the terminal client", answered("Q-001", 1)),
-                Arguments.of("answered from the web, creating an amendment", answered("Q-001", 1).toBuilder()
-                        .channel(QuestionChannel.WEB)
-                        .deviceId("dev-%012x".formatted(Generators.longs(0, 0xFFFF_FFFF_FFFFL).next()))
-                        .amendmentId("A-" + Generators.integers(1, 9999).next()).build()),
-                Arguments.of("answered by interpretation, with a number", answered("Q-001", 1).toBuilder()
-                        .answer(interpreted).build()),
-                Arguments.of("answered with a text by the quorum", answered("Q-001", 1).toBuilder()
-                        .channel(QuestionChannel.QUORUM).answer(new Answer(AnswerKind.CHOSEN, List.of(),
-                        new AnswerValue.Text(text(2)), null, null, null, false))
-                        .build()),
-                Arguments.of("withdrawn without a reason", withdrawn("Q-001").toBuilder().reason(null).build()),
-                Arguments.of("cancelled", cancelled("Q-001")));
     }
 
     @Test

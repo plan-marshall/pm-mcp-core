@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.FileVisitResult;
@@ -60,7 +59,6 @@ import de.planmarshall.core.id.RoleName;
  * {@code [a-z][0-9a-z-]{1,31}}) and a copy after a text block's escaped triple quote are not found; they are the
  * review's business, and the guide {@code pm-core/doc/developer/core-id.adoc} states the limit.
  */
-@EnableGeneratorController
 @DisplayName("One definition of the role-name grammar")
 class RoleNameSingleDefinitionTest {
 

@@ -58,8 +58,9 @@ final class UnitFixtures {
     /** The author of a default unit, which the frontmatter of every fixture file names. */
     static final String DEFAULT_AUTHOR = "plan-marshall";
 
-    // The drawn fixture values are assigned by reseed(), which ProjectUnitLoaderTest calls from its @BeforeEach,
-    // so they are drawn inside the seed of the running test and a replay reproduces them.
+    // The drawn fixture values are assigned by reseed(), which every consumer calls from its @BeforeEach, so they are
+    // drawn inside the seed of the running test and a replay reproduces them. A consumer that writes a unit without
+    // reseeding is refused by writeUnits() instead of writing the literal text "null" as the author.
     /** The author of the fixture units written into a project, a person. */
     static String PROJECT_AUTHOR;
 
@@ -84,6 +85,24 @@ final class UnitFixtures {
                 InvariantFixtures.REPLAN_FILE, PROJECT_AUTHOR_LINE, "author: " + DEFAULT_AUTHOR);
         OTHER_PERSON = new Mutation("a project unit names another person",
                 InvariantFixtures.REPLAN_FILE, PROJECT_AUTHOR_LINE, "author: " + OTHER_PERSON_AUTHOR);
+    }
+
+    /**
+     * Drops the drawn fixture values: the guard of the consumers, which must reseed before they write a unit.
+     */
+    static void clearFixtures() {
+        PROJECT_AUTHOR = null;
+        OTHER_PERSON_AUTHOR = null;
+        PROJECT_AUTHOR_LINE = null;
+        RESERVED_AUTHOR = null;
+        OTHER_PERSON = null;
+    }
+
+    /** Refuses a write from a consumer that read the hub before its reseed, naming the missing call. */
+    private static void requireSeeded() {
+        if (PROJECT_AUTHOR == null) {
+            throw new IllegalStateException("the unit fixture hub is unseeded: call UnitFixtures.reseed() first");
+        }
     }
 
     /** The project step of the binding tests. */
@@ -181,6 +200,7 @@ final class UnitFixtures {
      * @return the directory
      */
     static Path writeUnits(Path directory, Mutation... mutations) {
+        requireSeeded();
         var sources = new LinkedHashMap<String, String>();
         UNIT_FILES.forEach(file -> sources.put(file, InvariantFixtures.read(file)
                 .replace("\nauthor: " + DEFAULT_AUTHOR + "\n", "\nauthor: " + PROJECT_AUTHOR + "\n")));

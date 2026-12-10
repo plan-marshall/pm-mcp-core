@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +20,6 @@ import org.junit.jupiter.api.Test;
  * The per-line cut of {@link BuildLogText#boundLines(String)} never splits a surrogate pair: a cut that would keep the
  * high half of a pair stops one character earlier, as {@link UnparsedEvidence} guards its tail cut.
  */
-@EnableGeneratorController
 @DisplayName("BuildLogText per-line surrogate bound")
 class BuildLogTextSurrogateBoundTest {
 

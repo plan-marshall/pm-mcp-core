@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -28,7 +27,6 @@ import org.junit.jupiter.params.provider.ValueSource;
  * The grammar and the lookup of the effective configuration keys. The keys themselves are the contract (Store Schemas
  * 07, Effective Configuration and Sources), so every literal here is the value under test and no generator applies.
  */
-@EnableGeneratorController
 @DisplayName("Effective configuration keys")
 class EffectiveConfigKeysTest {
 

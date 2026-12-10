@@ -21,7 +21,8 @@ import org.junit.jupiter.api.Test;
  * One project value over the machine's (Store Schemas § Project Values over Machine Values): the machine's value is the
  * proposal, accepting it records nothing, and a changed value is the one the project records.
  */
-// Every datum in this class is a contract: two distinct values of the key's type, whose equality is the subject.
+// The contract of this class is the key's type and the proposal's member names; the two values it compares are chosen
+// to be distinct, not fixed by a specification.
 @DisplayName("Project value over the machine's")
 class ProjectValueProposalTest {
 

@@ -29,7 +29,8 @@ import de.planmarshall.core.profile.ProfileSetKind;
  * of a Harness): the entry of a model, no entry for any other model, the empty value of a profile that declares none
  * and of an endpoint profile, and the byte-exact match of the model id.
  */
-// Every datum in this class is a contract: the member names, the model ids and the thresholds of the schema.
+// The contract of this class is the schema's member names and the threshold shape; the model ids and the threshold
+// values it writes are chosen for their ranges.
 @DisplayName("Long-context thresholds")
 class LongContextThresholdsTest {
 

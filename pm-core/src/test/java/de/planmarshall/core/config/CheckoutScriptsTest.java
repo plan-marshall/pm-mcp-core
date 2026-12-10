@@ -56,7 +56,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * the state would run is digested from the checkout at its repository-relative path, and a script that leaves the
  * checkout, repeats another, or is no regular file is refused rather than digested.
  */
-// Every datum in this class is a contract: the script bodies, the relative paths and the checkout layout are the subject.
+// The contract of this class is the script bodies, the relative paths and the checkout layout; the snapshot's project
+// id and grant instant are chosen for their shape.
 @DisplayName("Checkout script digests")
 class CheckoutScriptsTest {
 

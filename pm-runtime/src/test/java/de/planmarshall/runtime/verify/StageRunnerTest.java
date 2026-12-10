@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
@@ -290,6 +291,43 @@ class StageRunnerTest {
                 () -> assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.IDENTITY),
                         "A refused consent records the stage not run"));
         EasyMock.verify(workers);
+    }
+
+    @Test
+    @DisplayName("a consent withdrawn between two jobs stops the next start")
+    void aConsentWithdrawnBetweenJobsStopsTheNextStart() {
+        // The preflight asks once per job and each start asks again: the first three answers are granted, so the first
+        // job starts, and the fourth refuses the second job's start.
+        var grants = new AtomicInteger();
+        StageConsent consent = EasyMock.createMock(StageConsent.class);
+        EasyMock.expect(consent.granted(EasyMock.anyObject(ConsentKind.class)))
+                .andAnswer(() -> grants.getAndIncrement() < 3).anyTimes();
+        EasyMock.replay(consent);
+        var started = new ArrayList<StageTask>();
+        var workers = workers(task -> {
+            started.add(task);
+            return job(StageJobOutcome.SUCCEEDED, words().next());
+        });
+        var task = new StageTask(VerificationStages.IDENTITY, ConsentKind.SCAN_HARNESSES, null, List.of("probe"), null,
+                null);
+        var request = StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY))
+                .consent(consent)
+                .workers(workers)
+                .tasks(Map.of())
+                .jobGroups(Map.of(VerificationStages.IDENTITY, new StageJobGroup(List.of(task, task), 1, null)))
+                .evaluators(evaluators(List.of(VerificationStages.IDENTITY), VerificationStages.PASSED))
+                .workspaceParent(workspaceParent)
+                .cancellation(StageCancellation.none())
+                .build();
+
+        var run = StageRunner.run(request);
+
+        assertAll(
+                () -> assertEquals(1, started.size(), "Only the first job was started"),
+                () -> assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.IDENTITY),
+                        "The stage whose second consent was refused is not run"),
+                () -> assertTrue(run.evaluations().isEmpty(), "A stage with an unstarted job is not evaluated"));
     }
 
     @Test
