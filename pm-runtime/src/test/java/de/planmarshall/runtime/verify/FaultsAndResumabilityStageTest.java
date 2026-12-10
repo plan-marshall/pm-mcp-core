@@ -248,6 +248,33 @@ class FaultsAndResumabilityStageTest {
         }
 
         @Test
+        @DisplayName("does not credit a resume that reports another session")
+        void aFreshSessionIsNoResume() {
+            var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true));
+            var start = Instant.parse("2026-12-10T00:00:00Z");
+            var first = observation(start, start.plusSeconds(7));
+            var fresh = StageObservation.builder()
+                    .stage(VerificationStages.RESUMABILITY)
+                    .outcome(StageJobOutcome.SUCCEEDED)
+                    .output("continued")
+                    .facts(StageFacts.builder().sessionId("another-session").build())
+                    .startedAt(start.plusSeconds(20))
+                    .endedAt(start.plusSeconds(33))
+                    .build();
+            var missing = observation(start.plusSeconds(40), start.plusSeconds(41));
+            var stale = observation(start.plusSeconds(50), start.plusSeconds(51));
+
+            var evaluation = (ResumabilityEvaluation) plan.evaluator()
+                    .evaluateAll(List.of(first, fresh, missing, stale));
+
+            assertAll(
+                    () -> assertFalse(evaluation.resume().measured(),
+                            "A fresh session is no resume"),
+                    () -> assertEquals("form_not_measured", evaluation.code(),
+                            "The declared resume stayed unmeasured"));
+        }
+
+        @Test
         @DisplayName("records not_declared for a draft that declares no form")
         void aDraftWithoutAFormIsNotDeclared() {
             var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(false, false));
@@ -337,7 +364,7 @@ class FaultsAndResumabilityStageTest {
                         return job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID);
                     }
                     if (ResumabilityStage.RESUME_TASK.equals(name)) {
-                        return resumeContinues ? job(StageJobOutcome.SUCCEEDED, "continued " + canary)
+                        return resumeContinues ? job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID)
                                 : job(StageJobOutcome.FAILED, "lost");
                     }
                     return job(refusalOutcome, "refused");

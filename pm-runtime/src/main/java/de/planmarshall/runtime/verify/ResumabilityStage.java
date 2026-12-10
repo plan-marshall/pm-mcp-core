@@ -197,9 +197,10 @@ public final class ResumabilityStage {
     }
 
     /**
-     * @return the resume form's measurement: the first job's structured result carried a session id, the resume job named
-     *         the canary, and the runtime measured the window between the end of the first job and the resume's start. A
-     *         first job that carried no session id leaves the resume unmeasured, whatever the harness answered
+     * @return the resume form's measurement: the first job's structured result carried a session id that the resumed job
+     *         reports again, the resume job named the canary, and the runtime measured the window between the end of the
+     *         first job and the resume's start. A first job without a session id, or a resumed job that reports another
+     *         one, leaves the resume unmeasured whatever the harness answered
      */
     private static ProfileStages.FormMeasurement resumeForm(List<StageObservation> observations,
             @Nullable String canary) {
@@ -208,7 +209,13 @@ public final class ResumabilityStage {
         }
         var first = observations.getFirst();
         var resumed = observations.get(RESUME_INDEX);
-        if (first.facts().measuredSessionId().isEmpty()) {
+        var firstSession = first.facts().measuredSessionId();
+        if (firstSession.isEmpty()) {
+            return ProfileStages.FormMeasurement.notMeasured();
+        }
+        // The resumed job must report the same session id: a fresh session reports another one, and the workspace canary
+        // alone cannot tell the two apart, because a fresh session in that workspace reads it too.
+        if (!firstSession.equals(resumed.facts().measuredSessionId())) {
             return ProfileStages.FormMeasurement.notMeasured();
         }
         var nanos = first.endedNanos() == null || resumed.startedNanos() == null
