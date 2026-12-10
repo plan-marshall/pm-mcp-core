@@ -221,8 +221,8 @@ class FaultsAndResumabilityStageTest {
 
             var form = List.of(twice);
             assertThrows(IllegalArgumentException.class, () -> new StageHarness("claude",
-                    workspaceParent.resolve(words().next()), List.of("--version"), List.of("-p"), "2.1.0",
-                    Set.of("SIGINT"), Set.of("text"), Set.of("input_tokens"), Map.of(), form),
+                            workspaceParent.resolve(words().next()), List.of("--version"), List.of("-p"), "2.1.0",
+                            Set.of("SIGINT"), Set.of("text"), Set.of("input_tokens"), Map.of(), form),
                     "A form names the id once");
         }
 
