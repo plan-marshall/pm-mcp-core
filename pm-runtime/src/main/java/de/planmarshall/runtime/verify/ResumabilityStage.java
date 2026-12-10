@@ -105,8 +105,8 @@ public final class ResumabilityStage {
         }
         var taskSource = declaredResume
                 ? (StageJobGroup.StageTaskSource) (index, previous) -> index == RESUME_INDEX
-                        ? resumeTask(harness, previous)
-                        : jobs.get(index)
+                ? resumeTask(harness, previous)
+                : jobs.get(index)
                 : null;
         var preparation = (StagePreparation) workspace -> {
             canary.set(workspace.canary());

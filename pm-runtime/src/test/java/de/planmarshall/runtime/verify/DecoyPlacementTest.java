@@ -14,6 +14,7 @@ import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -727,8 +728,7 @@ class DecoyPlacementTest {
         assertAll(
                 () -> assertEquals(manifest, DecoyPlacement.manifestFor(home, "pm-isolation-decoy"),
                         "One home derives one manifest path"),
-                () -> assertFalse(DecoyPlacement.manifestFor(sibling, "pm-isolation-decoy").equals(manifest),
-                        "Another home derives another path"),
+                () -> assertNotEquals(DecoyPlacement.manifestFor(sibling, "pm-isolation-decoy"), manifest, "Another home derives another path"),
                 () -> assertFalse(manifest.toAbsolutePath().normalize().startsWith(home.toRealPath()),
                         "The manifest lies outside the home"),
                 () -> assertEquals(manifest, DecoyPlacement.manifestFor(alias, "pm-isolation-decoy"),

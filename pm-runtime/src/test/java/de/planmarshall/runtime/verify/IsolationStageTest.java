@@ -702,7 +702,7 @@ class IsolationStageTest {
     private void killedPlacement(String canary, Path decoy) throws IOException {
         var directories = new ArrayList<Path>();
         for (var current = decoy.getParent(); current != null && !current.equals(home) && current.startsWith(home);
-                current = current.getParent()) {
+             current = current.getParent()) {
             directories.add(0, current);
         }
         var manifest = DecoyPlacement.manifestFor(home, IsolationStage.MANIFEST);
