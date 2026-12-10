@@ -697,7 +697,7 @@ class StageEvaluationsTest {
         @Test
         @DisplayName("a matched control settles the matrix with ten trials")
         void matchedControlPasses() {
-            var evaluation = new FaultsEvaluation(MATRIX, Set.of());
+            var evaluation = new FaultsEvaluation(MATRIX, Set.of(), MATRIX.keySet());
 
             assertAll(
                     () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the fault matrix settled"),
@@ -706,9 +706,20 @@ class StageEvaluationsTest {
         }
 
         @Test
+        @DisplayName("a matrix no runtime record measured is not_run")
+        void anUnmeasuredMatrixIsNotRun() {
+            var evaluation = new FaultsEvaluation(MATRIX, Set.of(), Set.of());
+
+            assertAll(
+                    () -> assertEquals(StageStatus.NOT_RUN, evaluation.status(), "an unmeasured matrix settled nothing"),
+                    () -> assertEquals("not_measured", evaluation.code(), "the code names the missing measure"),
+                    () -> assertTrue(evaluation.complete(), "the matrix did run every fault"));
+        }
+
+        @Test
         @DisplayName("a fault that did not settle fails the stage")
         void failedFaultFails() {
-            var evaluation = new FaultsEvaluation(MATRIX, Set.of("stall_detection"));
+            var evaluation = new FaultsEvaluation(MATRIX, Set.of("stall_detection"), MATRIX.keySet());
 
             assertAll(
                     () -> assertEquals(StageStatus.FAILED, evaluation.status(), "the failed fault fails"),
@@ -716,16 +727,20 @@ class StageEvaluationsTest {
         }
 
         @Test
-        @DisplayName("an incomplete matrix fails the stage")
-        void anIncompleteMatrixFails() {
-            var evaluation = new FaultsEvaluation(Map.of("stall_detection", 10), Set.of());
+        @DisplayName("an incomplete matrix settles nothing")
+        void anIncompleteMatrixIsNotRun() {
+            var evaluation = new FaultsEvaluation(Map.of("stall_detection", 10), Set.of(), Set.of("stall_detection"));
 
             assertAll(
-                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "one check is no matrix"),
+                    () -> assertEquals(StageStatus.NOT_RUN, evaluation.status(), "one check is no matrix"),
                     () -> assertFalse(evaluation.complete(), "the matrix is not complete"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new FaultsEvaluation(Map.of("made_up_fault", 10), Set.of()),
-                            "an unknown fault is refused"));
+                            () -> new FaultsEvaluation(Map.of("made_up_fault", 10), Set.of(), Set.of()),
+                            "an unknown fault is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new FaultsEvaluation(Map.of("stall_detection", 10), Set.of(),
+                                    Set.of("exit_detection")),
+                            "a measured fault that ran no trial is refused"));
         }
     }
 
@@ -954,7 +969,7 @@ class StageEvaluationsTest {
                 new LimitsEvaluation(List.of(8_000), Set.of()),
                 EgressEvaluation.builder().build(),
                 PathsEvaluation.builder().declaredUnused(Set.of()).build(),
-                new FaultsEvaluation(Map.of("stall_detection", 1), Set.of()),
+                new FaultsEvaluation(Map.of("stall_detection", 1), Set.of(), Set.of()),
                 ResumabilityEvaluation.builder().hold(ProfileStages.FormMeasurement.notMeasured())
                         .resume(ProfileStages.FormMeasurement.notMeasured()).build());
 

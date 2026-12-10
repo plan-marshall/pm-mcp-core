@@ -294,6 +294,31 @@ and `recorded/usage-acme-running-total.json`], read by `RecordedOutputsTest`, an
 Source:: Article analysis `symphony` of plan-marshall-documentation: Codex reports the thread's running totals beside
 the increment of the last turn, and Symphony's own accounting notes warn against adding the totals.
 
+[#PM-WATCH-CLIENT-22]
+=== PM-WATCH-CLIENT-22: A stage verdict credits only what the runtime measured, never the model's own report
+
+Anchor:: link:../specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile
+Verification] (rows `resumability` and `faults`),
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-4[PM-TEST-4]
+
+Hazard:: A stage settles a claim on what the worker said about its own run. The `faults` stage read the model's
+`detected=true` line after the marker and credited every fault with it, while nothing injected a fault: a harness that
+answered the line passed the matrix with ten trials and settled `worker.eligible` without one fault ever being
+exercised.
+
+Guard:: The `faults` stage credits a fault only where the runtime measured the detection on the trial's own job; a
+matrix no runtime record measured is `not_run` with `not_measured`, so no eligibility rests on a model line.
+
+Fixtures:: `FaultsAndResumabilityStageTest` in
+link:../../pm-runtime/src/test/java/de/planmarshall/runtime/verify/FaultsAndResumabilityStageTest.java[`runtime.verify`]:
+a scripted harness that answers the marker with `detected=true` is `not_measured`, and a trial whose job did not succeed
+fails its fault. `StageEvaluationsTest` holds the evaluator's codes to the stage model.
+
+_State after PLAN-V2-287:_ the `faults` stage no longer reads the answer; no adapter of this repository measures one of
+the matrix observables, so every run is `not_measured` and the live measurement stays owed on an operator host.
+
+Source:: The landing analysis of PLAN-V2-276 (finding L3-1) and the operator's staged fix plan of 2026-12-10.
+
 == On-the-Fly Placeholder Rendering Rules
 
 [#PM-WATCH-CLIENT-1]

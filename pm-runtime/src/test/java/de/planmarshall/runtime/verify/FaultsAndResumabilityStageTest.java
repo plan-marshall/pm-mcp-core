@@ -58,27 +58,29 @@ class FaultsAndResumabilityStageTest {
     class Faults {
 
         @Test
-        @DisplayName("passes when every fault detected every trial")
-        void everyTrialDetectedPasses() {
+        @DisplayName("does not pass on the model's detected=true line alone")
+        void aModelDetectedLineIsNoMeasurement() {
             var run = runFaults(size -> detectedTrials());
 
             var evaluation = (FaultsEvaluation) run.evaluationOf(VerificationStages.FAULTS).orElseThrow();
             assertAll(
-                    () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.FAULTS),
-                            "The complete matrix passes"),
+                    () -> assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.FAULTS),
+                            "No runtime record measures the fault matrix"),
+                    () -> assertEquals("not_measured", evaluation.code(),
+                            "The code names the missing measurement"),
                     () -> assertEquals(FaultsStage.TRIALS, evaluation.minimumTrials(),
                             "Every fault ran every trial"),
                     () -> assertTrue(evaluation.complete(), "The matrix is complete"));
         }
 
         @Test
-        @DisplayName("fails when one trial did not detect its fault")
-        void anUndetectedTrialFails() {
-            var run = runFaults(size -> undetectedTrial());
+        @DisplayName("fails a trial whose job did not succeed")
+        void aFailedTrialFailsItsFault() {
+            var run = runFaults(size -> oneFailedTrial());
 
             assertAll(
                     () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.FAULTS),
-                            "An undetected trial fails its fault"),
+                            "A trial whose job failed fails its fault"),
                     () -> assertEquals("fault_failed",
                             run.evaluationOf(VerificationStages.FAULTS).orElseThrow().code(),
                             "The code names the failed fault"));
@@ -125,17 +127,17 @@ class FaultsAndResumabilityStageTest {
         }
     }
 
-    private StageRun runFaults(IntFunction<List<String>> outputs) {
+    private StageRun runFaults(IntFunction<List<StageJob>> jobs) {
         var harness = harness();
         var plan = FaultsStage.plan(harness);
-        var queue = new ArrayList<>(outputs.apply(FaultsStage.JOBS));
+        var queue = new ArrayList<>(jobs.apply(FaultsStage.JOBS));
         var evaluators = prerequisites();
         evaluators.put(VerificationStages.FAULTS, plan.evaluator());
         return StageRunner.run(StageRunRequest.builder()
                 .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH, VerificationStages.FAULTS))
                 .consent(StageConsent.all())
                 .workers(workers(task -> VerificationStages.FAULTS.equals(task.stage())
-                        ? job(StageJobOutcome.SUCCEEDED, queue.removeFirst())
+                        ? queue.removeFirst()
                         : job(StageJobOutcome.SUCCEEDED, words().next())))
                 .tasks(tasks())
                 .jobGroups(Map.of(VerificationStages.FAULTS, plan.jobs()))
@@ -191,18 +193,19 @@ class FaultsAndResumabilityStageTest {
         }
     }
 
-    private static List<String> detectedTrials() {
-        var outputs = new ArrayList<String>();
+    private static List<StageJob> detectedTrials() {
+        var jobs = new ArrayList<StageJob>();
         for (var index = 0; index < FaultsStage.JOBS; index++) {
-            outputs.add(FaultsStage.MARKER + "\ndetected=true\n");
+            jobs.add(job(StageJobOutcome.SUCCEEDED, FaultsStage.MARKER + "\ndetected=true\n"));
         }
-        return outputs;
+        return jobs;
     }
 
-    private static List<String> undetectedTrial() {
-        var outputs = detectedTrials();
-        outputs.set(outputs.size() / 2, FaultsStage.MARKER + "\ndetected=false\n");
-        return outputs;
+    /** @return the matrix with one trial whose job failed, so its fault did not settle */
+    private static List<StageJob> oneFailedTrial() {
+        var jobs = detectedTrials();
+        jobs.set(jobs.size() / 2, job(StageJobOutcome.FAILED, "lost"));
+        return jobs;
     }
 
     private static LinkedHashMap<String, StageEvaluator> prerequisites() {

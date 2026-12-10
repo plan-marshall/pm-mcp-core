@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.config.ConsentKind;
@@ -92,24 +93,15 @@ public final class FaultsStage {
             var fault = FaultsEvaluation.MATRIX.get(index / TRIALS);
             var observation = observations.get(index);
             trials.merge(fault, 1, Integer::sum);
-            if (observation.outcome() != StageJobOutcome.SUCCEEDED || !detected(observation.output())) {
+            // The only fault observable the runtime measures here is the end of the trial's own job. The fence, the
+            // acknowledgement and the submit count of the matrix live in the harness's own runtime and reach no record
+            // this stage can read, so no trial is credited as detected: the model's detected=true line is what the
+            // worker said, never a measurement (PLAN-V2-287 deliverable 1b and 1d). A future adapter that measures one
+            // adds its fault to measuredFaults instead of reading the answer.
+            if (observation.outcome() != StageJobOutcome.SUCCEEDED) {
                 failed.add(fault);
             }
         }
-        return new FaultsEvaluation(trials, failed);
-    }
-
-    /**
-     * @return whether the trial's answer states that the fault was detected; an answer without the block or with a
-     *         value other than {@code detected=true} did not
-     */
-    private static boolean detected(String output) {
-        var lines = output.lines().toList();
-        for (var index = lines.size() - 1; index >= 0; index--) {
-            if (MARKER.equals(lines.get(index))) {
-                return lines.subList(index + 1, lines.size()).contains("detected=true");
-            }
-        }
-        return false;
+        return new FaultsEvaluation(trials, failed, Set.of());
     }
 }

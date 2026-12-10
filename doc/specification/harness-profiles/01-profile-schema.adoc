@@ -421,7 +421,7 @@ pm-operator profile remove <harness_id> [--project]                             
 |`headless.resumability`
 
 |`faults`
-|The fault matrix of link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-4[PM-TEST-4] with `--trials` trials per fault (default and minimum for eligibility: `10`), two workers at once: exactly-once submit, exit detection, stall detection by silence, fencing of late calls, and the acknowledgement latency.
+|The fault matrix of link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-4[PM-TEST-4] with `--trials` trials per fault (default and minimum for eligibility: `10`), two workers at once: exactly-once submit, exit detection, stall detection by silence, fencing of late calls, and the acknowledgement latency. The stage credits a fault as detected only where the runtime measured the detection on the trial's own job; the observables of the matrix belong to the harness's own runtime, so a stage whose runtime carries none of them records `not_measured` and settles no `worker.eligible` (link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-22[PM-WATCH-CLIENT-22]).
 |`worker.eligible`, `ack_deadline_seconds`, `ack_informational`, `silence_grace_seconds`, `idle_wakeups`; `connection` timing values
 |===
 

@@ -156,9 +156,21 @@ The developer guide of `runtime.worker` states the exemption as the code reads i
   now writes `added_not_reached`, a new member of the `detection` codes, added under the same operator decision as the
   deliverable-2 codes (Q1, answer A). `reaches_not_measured` stays a member; no member is renamed or removed.
 
+== Amendment (2026-12-10): The `faults` Code of PLAN-V2-287
+
+`PLAN-V2-287` (deliverable 1) adds one code to the closed vocabulary, under the operator's staged word of 2026-12-10:
+the spec names it, so the list stays closed and no member is renamed or removed.
+
+* *`faults` reports `not_measured`.* The matrix's observables — the fence, the acknowledgement and the submit count —
+  live in the harness's own runtime, and no record of this repository carries them. `FaultsEvaluation` therefore credits
+  a fault as detected only where the runtime measured the detection (`measuredFaults`); a matrix no record measured is
+  `not_run` with the code `not_measured`, never `passed` on the model's `detected=true` line. The code is what keeps
+  `worker.eligible` from being settled on a model's statement.
+
 == Source
 
-PLAN-V2-147 deliverables 1 and 2; PLAN-V2-261 deliverables 2, 3, 4 and 5 (the amendments);
+PLAN-V2-147 deliverables 1 and 2; PLAN-V2-261 deliverables 2, 3, 4 and 5 (the amendments); PLAN-V2-287 deliverable 1
+(this amendment);
 `doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification`;
 `pm-core/src/main/resources/de/planmarshall/core/profile/harness-profile-v1.schema.json`;
 `pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java`.
