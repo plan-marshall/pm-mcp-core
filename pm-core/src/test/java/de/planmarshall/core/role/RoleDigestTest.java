@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -161,7 +162,11 @@ class RoleDigestTest {
                 () -> assertEquals(digest, RoleFixtures.SKILL_DIGEST,
                         "the providers leave the skill digest as the seed drew it"),
                 () -> assertEquals(9, edits.size(), "the edits provider yields its nine rows"),
-                () -> assertEquals(5, effective.size(), "the effective edits provider yields its five rows"));
+                () -> assertEquals(5, effective.size(), "the effective edits provider yields its five rows"),
+                () -> assertTrue(edits.stream().allMatch(row -> row.get()[1] instanceof UnaryOperator),
+                        "every edit stays the operator the test applies"),
+                () -> assertTrue(effective.stream().allMatch(row -> row.get()[1] instanceof Supplier),
+                        "every effective edit stays the supplier the test resolves"));
     }
 
     @Test
