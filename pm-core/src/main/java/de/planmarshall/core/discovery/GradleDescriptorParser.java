@@ -1,0 +1,119 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.discovery;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Reads the subset of a Gradle {@code settings.gradle(.kts)} that declares the subproject paths (Domain Extensions §
+ * Server-Owned Module Discovery, Gradle row).
+ * <p>
+ * The reader is line-oriented: it reads the {@code rootProject.name} and every {@code include} line, each quoted
+ * project path normalised from Gradle's {@code :a:b} notation to the repository-relative directory {@code a/b}. Plugins,
+ * source sets, profiles and dependencies are never parsed from a build file (Domain Extensions § What a File Declares,
+ * What the Build Tool Computes). A line the reader does not recognise is not a declared subproject and is ignored.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public final class GradleDescriptorParser {
+
+    private static final String INCLUDE = "include";
+    private static final String ROOT_PROJECT_NAME = "rootProject.name";
+
+    /**
+     * The facts a Gradle settings descriptor declares literally.
+     *
+     * @param rootProjectName   the {@code rootProject.name}, {@code null} where the settings declare none
+     * @param includedProjects  the included subproject directories, in document order
+     * @since 0.1
+     */
+    public record GradleSettings(@Nullable String rootProjectName, List<String> includedProjects) {
+
+        /**
+         * @param rootProjectName  the root project name
+         * @param includedProjects the included subproject directories
+         */
+        public GradleSettings {
+            includedProjects = List.copyOf(includedProjects);
+        }
+    }
+
+    /**
+     * Parses one {@code settings.gradle} or {@code settings.gradle.kts}.
+     *
+     * @param content        the bytes of the settings file
+     * @param descriptorPath the descriptor path, as a diagnostic names it
+     * @return the declared facts
+     * @throws DescriptorParseException if the file carries an unbalanced quoted string
+     */
+    public static GradleSettings parse(byte[] content, String descriptorPath) {
+        var text = new String(content, StandardCharsets.UTF_8);
+        var included = new ArrayList<String>();
+        String rootProjectName = null;
+        for (var line : text.split("\\R")) {
+            var statement = stripComment(line).strip();
+            if (statement.isEmpty()) {
+                continue;
+            }
+            if (statement.startsWith(INCLUDE)) {
+                included.addAll(projectPaths(statement.substring(INCLUDE.length()), descriptorPath));
+            } else if (statement.startsWith(ROOT_PROJECT_NAME)) {
+                var quoted = quotedValues(statement, descriptorPath);
+                rootProjectName = quoted.isEmpty() ? null : quoted.getFirst();
+            }
+        }
+        return new GradleSettings(rootProjectName, included);
+    }
+
+    private static List<String> projectPaths(String arguments, String descriptorPath) {
+        return quotedValues(arguments, descriptorPath).stream().map(GradleDescriptorParser::normalise).toList();
+    }
+
+    private static String normalise(String gradlePath) {
+        var path = gradlePath.startsWith(":") ? gradlePath.substring(1) : gradlePath;
+        return path.replace(':', '/');
+    }
+
+    private static String stripComment(String line) {
+        var single = line.indexOf("//");
+        return single < 0 ? line : line.substring(0, single);
+    }
+
+    private static List<String> quotedValues(String text, String descriptorPath) {
+        var values = new ArrayList<String>();
+        char quote = 0;
+        var value = new StringBuilder();
+        for (int index = 0; index < text.length(); index++) {
+            var character = text.charAt(index);
+            if (quote == 0) {
+                if (character == '\'' || character == '"') {
+                    quote = character;
+                    value.setLength(0);
+                }
+            } else if (character == '\\' && index + 1 < text.length()) {
+                value.append(text.charAt(++index));
+            } else if (character == quote) {
+                values.add(value.toString());
+                quote = 0;
+            } else {
+                value.append(character);
+            }
+        }
+        if (quote != 0) {
+            throw new DescriptorParseException("%s: an unbalanced quoted project path".formatted(descriptorPath));
+        }
+        return values;
+    }
+}
