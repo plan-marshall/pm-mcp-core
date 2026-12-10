@@ -74,12 +74,12 @@ class GeneratedBuilderContractTest {
                         () -> assertBuilderContract(type)));
     }
 
-    private static void assertBuilderContract(Class<?> record) {
-        var components = record.getRecordComponents();
-        var builderFactory = staticBuilder(record);
+    private static void assertBuilderContract(Class<?> candidate) {
+        var components = candidate.getRecordComponents();
+        var builderFactory = staticBuilder(candidate);
         assertTrue(builderFactory.isPresent(), "the enumerated record carries a builder");
         var builderType = builderFactory.get().getReturnType();
-        var build = buildMethod(builderType, record);
+        var build = buildMethod(builderType, candidate);
         assertNotNull(build, "the builder must build the record type");
         for (var component : components) {
             assertNotNull(setter(builderType, component.getName(), component.getType()),
@@ -90,14 +90,14 @@ class GeneratedBuilderContractTest {
         for (var index = 0; index < components.length; index++) {
             arguments[index] = placeholder(components[index].getType(), index, 0);
         }
-        var constructor = canonicalConstructor(record);
+        var constructor = canonicalConstructor(candidate);
         var fromConstructor = new Invocation();
         try {
             fromConstructor.value = constructor.newInstance(arguments);
         } catch (InvocationTargetException failure) {
             fromConstructor.failure = failure.getCause();
         } catch (ReflectiveOperationException failure) {
-            throw new IllegalStateException("%s is not constructible".formatted(record.getName()), failure);
+            throw new IllegalStateException("%s is not constructible".formatted(candidate.getName()), failure);
         }
 
         var fromBuilder = new Invocation();
@@ -111,7 +111,7 @@ class GeneratedBuilderContractTest {
         } catch (InvocationTargetException failure) {
             fromBuilder.failure = failure.getCause();
         } catch (ReflectiveOperationException failure) {
-            throw new IllegalStateException("%s is not buildable".formatted(record.getName()), failure);
+            throw new IllegalStateException("%s is not buildable".formatted(candidate.getName()), failure);
         }
 
         if (fromConstructor.failure != null) {
@@ -161,39 +161,39 @@ class GeneratedBuilderContractTest {
         return true;
     }
 
-    private static String coverage(Class<?> record) {
-        var components = record.getRecordComponents();
+    private static String coverage(Class<?> candidate) {
+        var components = candidate.getRecordComponents();
         var arguments = new Object[components.length];
         for (var index = 0; index < components.length; index++) {
             arguments[index] = placeholder(components[index].getType(), index, 0);
         }
         try {
-            canonicalConstructor(record).newInstance(arguments);
+            canonicalConstructor(candidate).newInstance(arguments);
             return " (equal)";
-        } catch (ReflectiveOperationException refused) {
+        } catch (ReflectiveOperationException _) {
             return " (refused)";
         }
     }
 
-    private static Optional<Method> staticBuilder(Class<?> record) {
+    private static Optional<Method> staticBuilder(Class<?> candidate) {
         try {
-            var builder = record.getDeclaredMethod("builder");
+            var builder = candidate.getDeclaredMethod("builder");
             builder.setAccessible(true);
             if (!Modifier.isStatic(builder.getModifiers()) || builder.getParameterCount() != 0) {
                 return Optional.empty();
             }
-            return buildMethod(builder.getReturnType(), record) == null ? Optional.empty() : Optional.of(builder);
-        } catch (NoSuchMethodException absent) {
+            return buildMethod(builder.getReturnType(), candidate) == null ? Optional.empty() : Optional.of(builder);
+        } catch (NoSuchMethodException _) {
             return Optional.empty();
         }
     }
 
-    private static Method buildMethod(Class<?> builderType, Class<?> record) {
+    private static Method buildMethod(Class<?> builderType, Class<?> candidate) {
         try {
             var build = builderType.getDeclaredMethod("build");
             build.setAccessible(true);
-            return build.getReturnType() == record ? build : null;
-        } catch (NoSuchMethodException absent) {
+            return build.getReturnType() == candidate ? build : null;
+        } catch (NoSuchMethodException _) {
             return null;
         }
     }
@@ -203,22 +203,22 @@ class GeneratedBuilderContractTest {
             var setter = builderType.getDeclaredMethod(name, type);
             setter.setAccessible(true);
             return setter;
-        } catch (NoSuchMethodException absent) {
+        } catch (NoSuchMethodException _) {
             return null;
         }
     }
 
-    private static java.lang.reflect.Constructor<?> canonicalConstructor(Class<?> record) {
+    private static java.lang.reflect.Constructor<?> canonicalConstructor(Class<?> candidate) {
         try {
-            var types = new Class<?>[record.getRecordComponents().length];
+            var types = new Class<?>[candidate.getRecordComponents().length];
             for (var index = 0; index < types.length; index++) {
-                types[index] = record.getRecordComponents()[index].getType();
+                types[index] = candidate.getRecordComponents()[index].getType();
             }
-            var constructor = record.getDeclaredConstructor(types);
+            var constructor = candidate.getDeclaredConstructor(types);
             constructor.setAccessible(true);
             return constructor;
         } catch (NoSuchMethodException absent) {
-            throw new IllegalStateException("%s has no canonical constructor".formatted(record.getName()), absent);
+            throw new IllegalStateException("%s has no canonical constructor".formatted(candidate.getName()), absent);
         }
     }
 
