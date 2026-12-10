@@ -369,7 +369,7 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
      */
     public record ChatReference(String chatId, @Nullable String turnId) {
 
-        private static final Pattern CHAT_ID = Pattern.compile("chat-[0-9a-f]{16}");
+        private static final Pattern CHAT_ID = Pattern.compile("chat-[\\da-f]{16}");
         private static final Pattern TURN_ID = Pattern.compile("t-\\d{4,}");
         private static final int MAX_TURN_ID = 32;
 

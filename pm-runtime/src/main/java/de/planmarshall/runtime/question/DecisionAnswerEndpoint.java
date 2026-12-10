@@ -439,10 +439,10 @@ public final class DecisionAnswerEndpoint {
     }
 
     private static AnswerOutcome fromStore(QuestionRefusal refusal) {
-        if (refusal instanceof QuestionRefusal.Conflict(String questionId, int currentRevision)) {
-            return AnswerOutcome.conflict(currentRevision, questionId);
+        if (refusal instanceof QuestionRefusal.Conflict(_, int currentRevision)) {
+            return AnswerOutcome.conflict(currentRevision, refusal.code());
         }
-        var reason = refusal instanceof QuestionRefusal.AlreadyAnswered(String questionId) ? Reason.ALREADY_ANSWERED
+        var reason = refusal instanceof QuestionRefusal.AlreadyAnswered(_) ? Reason.ALREADY_ANSWERED
                 : Reason.UNREADABLE;
         return AnswerOutcome.refused(reason, refusal.code());
     }

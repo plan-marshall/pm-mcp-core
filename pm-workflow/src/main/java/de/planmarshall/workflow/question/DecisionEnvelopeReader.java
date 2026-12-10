@@ -153,11 +153,11 @@ public class DecisionEnvelopeReader {
          * @throws NullPointerException if a component is {@code null}
          */
         public DecisionEnvelope {
-            Objects.requireNonNull(title, "title");
-            Objects.requireNonNull(header, "header");
-            Objects.requireNonNull(description, "description");
+            Objects.requireNonNull(title, FIELD_TITLE);
+            Objects.requireNonNull(header, FIELD_HEADER);
+            Objects.requireNonNull(description, FIELD_DESCRIPTION);
             evidence = List.copyOf(evidence);
-            Objects.requireNonNull(reversibility, "reversibility");
+            Objects.requireNonNull(reversibility, FIELD_REVERSIBILITY);
             parts = List.copyOf(parts);
             if (parts.isEmpty()) {
                 throw new IllegalArgumentException("A decision has at least one part");
@@ -216,72 +216,15 @@ public class DecisionEnvelopeReader {
         return Optional.empty();
     }
 
-    private static List<DecisionPart> readParts(JsonParser parser) throws IOException {
-        if (parser.currentToken() != JsonToken.START_ARRAY) {
-            throw new IllegalArgumentException("'parts' is an array of question envelopes");
-        }
-        var parts = new ArrayList<DecisionPart>();
-        while (parser.nextToken() != JsonToken.END_ARRAY) {
-            if (parser.currentToken() != JsonToken.START_OBJECT) {
-                throw new IllegalArgumentException("a part of a decision is one JSON object");
-            }
-            parts.add(DecisionPartReader.read(null, parser));
-        }
-        return parts;
-    }
-
-    private static List<String> stringList(JsonParser parser, String field) throws IOException {
-        if (parser.currentToken() != JsonToken.START_ARRAY) {
-            throw new IllegalArgumentException("'%s' is an array of texts".formatted(field));
-        }
-        var values = new ArrayList<String>();
-        while (parser.nextToken() != JsonToken.END_ARRAY) {
-            if (parser.currentToken() != JsonToken.VALUE_STRING) {
-                throw new IllegalArgumentException("'%s' holds texts".formatted(field));
-            }
-            values.add(parser.getText());
-        }
-        return values;
-    }
-
-    private static String text(JsonParser parser, String field, int min, int max) throws IOException {
-        if (parser.currentToken() != JsonToken.VALUE_STRING) {
-            throw new IllegalArgumentException("'%s' is a text".formatted(field));
-        }
-        var value = parser.getText();
-        var length = value.codePointCount(0, value.length());
-        if (length < min || length > max) {
-            throw new IllegalArgumentException(
-                    "'%s' has %d to %d characters, not %d".formatted(field, min, max, length));
-        }
-        return value;
-    }
-
-    /** The standing decision a decision reopens is named by its decision id, {@code D-} and 4 to 7 digits. */
-    private static String revisits(String value) {
-        if (!value.matches("D-\\d{4,7}")) {
-            throw new IllegalArgumentException("Not a decision id (D- and 4 to 7 digits): " + value);
-        }
-        return value;
-    }
-
-    private static Reversibility reversibility(String wireName) {        return switch (wireName) {
-            case "reversible" -> Reversibility.REVERSIBLE;
-            case "costly" -> Reversibility.COSTLY;
-            case "irreversible" -> Reversibility.IRREVERSIBLE;
-            default -> throw new IllegalArgumentException("not a reversibility: " + wireName);
-        };
-    }
-
     /** The members of the envelope as the payload supplies them, and their shape. */
     private static final class Members {
 
-        private String title;
-        private String header;
-        private String description;
+        private @Nullable String title;
+        private @Nullable String header;
+        private @Nullable String description;
         private List<String> evidence = new ArrayList<>();
-        private Reversibility reversibility;
-        private String revisits;
+        private @Nullable Reversibility reversibility;
+        private @Nullable String revisits;
         private final List<DecisionPart> parts = new ArrayList<>();
 
         private void read(JsonParser parser, String field) throws IOException {
@@ -319,6 +262,64 @@ public class DecisionEnvelopeReader {
 
         private DecisionEnvelope envelope() {
             return new DecisionEnvelope(title, header, description, evidence, reversibility, revisits, parts);
+        }
+
+        private static List<DecisionPart> readParts(JsonParser parser) throws IOException {
+            if (parser.currentToken() != JsonToken.START_ARRAY) {
+                throw new IllegalArgumentException("'parts' is an array of question envelopes");
+            }
+            var parts = new ArrayList<DecisionPart>();
+            while (parser.nextToken() != JsonToken.END_ARRAY) {
+                if (parser.currentToken() != JsonToken.START_OBJECT) {
+                    throw new IllegalArgumentException("a part of a decision is one JSON object");
+                }
+                parts.add(DecisionPartReader.read(null, parser));
+            }
+            return parts;
+        }
+
+        private static List<String> stringList(JsonParser parser, String field) throws IOException {
+            if (parser.currentToken() != JsonToken.START_ARRAY) {
+                throw new IllegalArgumentException("'%s' is an array of texts".formatted(field));
+            }
+            var values = new ArrayList<String>();
+            while (parser.nextToken() != JsonToken.END_ARRAY) {
+                if (parser.currentToken() != JsonToken.VALUE_STRING) {
+                    throw new IllegalArgumentException("'%s' holds texts".formatted(field));
+                }
+                values.add(parser.getText());
+            }
+            return values;
+        }
+
+        private static String text(JsonParser parser, String field, int min, int max) throws IOException {
+            if (parser.currentToken() != JsonToken.VALUE_STRING) {
+                throw new IllegalArgumentException("'%s' is a text".formatted(field));
+            }
+            var value = parser.getText();
+            var length = value.codePointCount(0, value.length());
+            if (length < min || length > max) {
+                throw new IllegalArgumentException(
+                        "'%s' has %d to %d characters, not %d".formatted(field, min, max, length));
+            }
+            return value;
+        }
+
+        /** The standing decision a decision reopens is named by its decision id, {@code D-} and 4 to 7 digits. */
+        private static String revisits(String value) {
+            if (!value.matches("D-\\d{4,7}")) {
+                throw new IllegalArgumentException("Not a decision id (D- and 4 to 7 digits): " + value);
+            }
+            return value;
+        }
+
+        private static Reversibility reversibility(String wireName) {
+            return switch (wireName) {
+                case "reversible" -> Reversibility.REVERSIBLE;
+                case "costly" -> Reversibility.COSTLY;
+                case "irreversible" -> Reversibility.IRREVERSIBLE;
+                default -> throw new IllegalArgumentException("not a reversibility: " + wireName);
+            };
         }
 
         private static void requireMember(@Nullable Object value, String field) {
