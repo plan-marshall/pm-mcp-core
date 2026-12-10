@@ -100,7 +100,7 @@
     },
     "applicability_rules": {
       "type": "array",
-      "description": "Axis-A applicability rules (applies_to_module) evaluated against each discovered module; they decide profile activation and gate which build.map routes filed under this domain are seeded. A module matches the domain when at least one rule matches (OR across rules).",
+      "description": "Axis-A applicability rules (applies_to_module) evaluated against each discovered module; they decide profile activation and gate which build.map routes filed under this domain are seeded. A module matches the domain when at least one rule matches (OR across rules). The validator refuses a rule_id that occurs in more than one rule, so a rule's identity names one rule of the descriptor.",
       "items": {
         "type": "object",
         "required": ["rule_id", "when", "activate_profiles"],
@@ -139,6 +139,7 @@
     },
     "edge_resolvers": {
       "type": "array",
+      "uniqueItems": true,
       "items": {
         "type": "string",
         "enum": ["maven", "gradle", "npm", "pyproject", "markdown", "documentation", "lsp", "project-script"]
@@ -158,6 +159,7 @@
     },
     "domain_verbs": {
       "type": "array",
+      "uniqueItems": true,
       "description": "Domain verb IDs: marker-detect (invoked via search-markers), rewrite-log-parse (invoked via parse-rewrite-log), and the documentation verbs asciidoc.validate, asciidoc.verify-links, asciidoc.format (Documentation Domain Verbs).",
       "items": { "type": "string", "enum": ["marker-detect", "rewrite-log-parse", "asciidoc.validate", "asciidoc.verify-links", "asciidoc.format"] }
     }

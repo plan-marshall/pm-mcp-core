@@ -3378,6 +3378,49 @@ link:../pm-core/doc/adr/core-store/056-the-derivation-runs-outside-the-lock.adoc
 
 == link:../../plan-marshall-documentation/doc/requirements/15-extensions-and-recipes.adoc[Extensions and Recipes]
 
+[#PM-EXT-1]
+=== PM-EXT-1: Four-Axis Domain Descriptors (Axes A–D)
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-1[PM-EXT-1]
+
+Implementation (the declarative domain descriptor `classpath:/domains/<domain_id>.json` with its closed schema and fail-closed validation, the discovered module facts Axis A evaluates, Axis A's skill loading, profile mapping, applicability and promotion, and Axis B's file-to-build classification with its canonical and discovery argument templates; Axes C and D — the edge-derivation and path-attribution merges and their resolvers — are PLAN-V2-30 (`architecture-merges`) and PLAN-V2-79 (`architecture-resolvers`), and the shipped descriptors are content of `plan-marshall-mcp`, owed to that repository after the `SNAPSHOT` deploy): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptorValidator.java[DomainDescriptorValidator],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptors.java[DomainDescriptors],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java[DiscoveredModuleFacts],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/SkillLoadingAxis.java[SkillLoadingAxis],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DeclarativeDomainAxisA.java[DeclarativeDomainAxisA],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainCatalog.java[DomainCatalog],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/BuildRoutingAxis.java[BuildRoutingAxis],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DeclarativeBuildSystemAxisB.java[DeclarativeBuildSystemAxisB]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorValidatorTest.java[DomainDescriptorValidatorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorSchemaParityTest.java[DomainDescriptorSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DiscoveredModuleFactsTest.java[DiscoveredModuleFactsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/SkillLoadingAxisTest.java[SkillLoadingAxisTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeBuildSystemAxisBTest.java[DeclarativeBuildSystemAxisBTest]
+
+Documentation: link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide],
+link:../pm-core/doc/adr/core-domain/001-the-module-record-carries-a-build-systems-array.adoc[ADR core-domain/001],
+link:../pm-core/doc/adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
+link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003]
+
+[#PM-EXT-2]
+=== PM-EXT-2: Provenance-Preserving Edge Derivation & Path Attribution Merges
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-2[PM-EXT-2]
+
+Implementation (the declarative carrier of the two axes and the one merge of declarations this package performs: a domain descriptor declares its Axis-C `edge_resolvers` and its Axis-D `claim_paths`, the validator refuses an undeclared resolver id or a malformed claim before any consumer reads it, and the additive chain resolves each link's contribution in order, the parent's skills before the child's, with the promotion of one link moving the parent's optional; the provenance-preserving edge and attribution merges themselves are not implemented here — PLAN-V2-30 (`architecture-merges`) and PLAN-V2-79 (`architecture-resolvers`)): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptorValidator.java[DomainDescriptorValidator],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainCatalog.java[DomainCatalog]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorValidatorTest.java[DomainDescriptorValidatorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorSchemaParityTest.java[DomainDescriptorSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/SkillLoadingAxisTest.java[SkillLoadingAxisTest]
+
+Documentation: link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide],
+link:../pm-core/doc/adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
+link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003]
+
 [#PM-EXT-6]
 === PM-EXT-6: Configuration Split by Owner Class (Team, Operator, Server State)
 

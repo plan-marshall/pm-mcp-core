@@ -30,18 +30,6 @@ discriminator (pure functions and serialization round-trips; "universal contract
 contract"); a content review checks it.
 Source:: plan-marshall instrumentation-substrate PLAN-07 § Claim Labels (HYPOTHESIS: independent scoping discriminator) and Verify-first clause.
 
-[#PM-WATCH-EXT-2]
-=== PM-WATCH-EXT-2: A documentation-only deliverable resolves documentation skills
-
-Anchor:: link:../specification/domain-extensions/01-four-axis-architecture.adoc#_declarative_domain_descriptor_schema_domain_id_json[Domain Extensions § Declarative Domain Descriptor Schema] (`skills_by_profile`)
-Hazard:: A documentation-only deliverable resolved no documentation-profile skills.
-Guard:: A task-derivation test for a documentation-only deliverable resolves the `documentation` profile skills
-(the domain's `core` prepended); a domain that declares `documentation` in `minimal_profiles` renders it as
-minimal, never as an empty or missing profile; a domain that neither lists nor declares it still delivers its
-`core` skills.
-Fixture:: nifi lesson `2026-07-17-17-002`.
-Source:: plan-marshall repository nifi-extensions, `.plan/local/lessons-learned/2026-07-17-17-002.md` (git-ignored consumer lesson store); lessons-routing PLAN-LR-01 D1.
-
 [#PM-WATCH-EXT-3]
 === PM-WATCH-EXT-3: Markdown cross-references resolve both anchor slug forms
 
@@ -76,21 +64,6 @@ section "available technique, not adopted in this project", a project with it re
 Fixture:: "property-based" also appears in `pm-dev-java/skills/java-maintenance/standards/pom-maintenance.md` and
 `pm-dev-python/skills/python-security/SKILL.md`, beyond the two named testing skills.
 Source:: plan-marshall instrumentation-substrate PLAN-07 deliverable 2, § Claim Labels (two carrying skills).
-
-[#PM-WATCH-EXT-36]
-=== PM-WATCH-EXT-36: Open: the build-system predicate against a module record with one build system
-
-Anchor:: link:../specification/domain-extensions/01-four-axis-architecture.adoc#_declarative_domain_descriptor_schema_domain_id_json[Domain Extensions § Declarative Domain Descriptor Schema] (`when.build_system`)
-Hazard:: Undecided: `when.build_system` holds when its value is a member of the module's build systems, and `none` when
-discovery attributes none, but the discovered module record has one required `build_system` and no `none`;
-`plan-marshall` modules carry a list (`pm-dev-frontend-cui` `javascript-cui` needs npm and maven). A multi-system
-module matches only one of its domains, and `none` never holds. Options: (1) a module record `build_systems` array
-(empty means none); (2) one build system per module, multi-system modules split. Recommendation: 1, as in
-`plan-marshall`.
-Guard:: The plan implementing this anchor decides the point (with the operator where it changes scope), records
-the result in the specification and the requirement it touches, and deletes this item.
-Source:: link:../specification/domain-extensions/01-four-axis-architecture.adoc#_declarative_domain_descriptor_schema_domain_id_json[Domain Extensions § Declarative Domain Descriptor Schema] (`when.build_system`),
-link:../specification/store-schemas/09-derived-facts-and-build-timings.adoc#derived-fact-kinds-discovery-calibration[Store Schemas § Derived Fact Kinds: `module_discovery`, `cost_calibration`] (`fact-module-discovery.schema.json`, the module record's `build_system`).
 
 [#PM-WATCH-EXT-37]
 === PM-WATCH-EXT-37: A missing or silent `asciidoctor` is never a clean document

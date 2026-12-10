@@ -77,7 +77,7 @@ The file-to-build contract lives in the team file `.marshall/config/build-map.js
   - Production paths (`role == "production"`, `build_class == "compile"`) resolve `compile` on the owning module.
   - Test paths (`build_class == "module-tests"`) resolve `test-compile` + `module-tests` on the owning module (Maven Failsafe `*IT`/`IT*`/`*ITCase` test paths route to `verify`).
   - Build/lint/packaging config paths (`role == "config"`, `build_class == "verify"`) resolve `verify` for the affected module.
-  - Documentation or non-compiled path claims (`build_class == "none"`) require zero build jobs. They route to the validating domain verbs of the domain whose module owns the path (for the `documentation` domain `asciidoc.validate` and `asciidoc.verify-links`, xref:01-four-axis-architecture.adoc#documentation-domain-verbs[Documentation Domain Verbs]); a path whose owning domain declares no such verb gets no verification command and is returned as unverified, never as passed (xref:01-four-axis-architecture.adoc#_core_architectural_invariants[Core Architectural Invariants], item 2).
+  - Documentation or non-compiled path claims (`build_class == "none"`) require zero build jobs. They route to the validating domain verbs of the domain whose module owns the path (for the `documentation` domain `asciidoc.validate` and `asciidoc.verify-links`, xref:01-four-axis-architecture.adoc#documentation-domain-verbs[Documentation Domain Verbs]); a path whose owning domain declares no such verb gets no verification command and is returned as unverified, never as passed.
 
 === Architecture Query Resources (`pm://architecture/...`)
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TOOL-3[PM-TOOL-3: Read-Only MCP Resource URI Surface]_
