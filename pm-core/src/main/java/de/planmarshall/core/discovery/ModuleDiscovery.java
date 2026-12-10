@@ -390,7 +390,7 @@ public final class ModuleDiscovery {
 
         private final String path;
         private @Nullable String moduleId;
-        private String packaging;
+        private @Nullable String packaging;
         private final Set<String> buildSystems = new TreeSet<>();
         private final Set<String> declaredDependencies = new LinkedHashSet<>();
         private boolean testDirectoryPresent;
