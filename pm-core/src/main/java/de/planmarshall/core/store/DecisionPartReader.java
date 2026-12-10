@@ -182,7 +182,7 @@ public class DecisionPartReader {
                 FIELD_NOTE, FIELD_DELEGATION);
         return DecisionPart.builder()
                 .questionId(questionId)
-                .partKey(questionId == null ? required(partKey, FIELD_PART_KEY) : null)
+                .partKey(partKey)
                 .questionText(required(questionText, FIELD_QUESTION_TEXT))
                 .answerType(required(answerType, FIELD_ANSWER_TYPE))
                 .options(options)

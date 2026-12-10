@@ -1,0 +1,190 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.question;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.DecisionBlocks;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.QuestionEvent;
+import de.planmarshall.core.store.QuestionLog;
+import de.planmarshall.core.store.QuestionRecord;
+import de.planmarshall.core.store.QuestionRecord.Decision;
+import de.planmarshall.core.store.QuestionRecord.Origin;
+import de.planmarshall.core.store.QuestionRecord.QuestionClass;
+import de.planmarshall.core.store.QuestionRecord.Reversibility;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.runtime.lock.FileLockManager;
+
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+
+/**
+ * The decision fixture of the answer endpoint and open-decision tests: the parts' envelopes, the asked and delivered
+ * lines, and the append through the store. The envelopes are the contract of the {@code question-envelope-v1} schema and
+ * the ids the contract of the question and decision ids.
+ */
+@UtilityClass
+final class DecisionStore {
+
+    static final String PROJECT = "project-a";
+    static final Instant AT = Instant.parse("2026-10-19T09:00:00Z");
+    static final Clock CLOCK = Clock.fixed(AT, ZoneOffset.UTC);
+
+    static final String LANE_PART = "{\"part_key\":\"lane\",\"question_text\":\"Which planning lane does this "
+            + "work take?\",\"answer_type\":\"one\",\"options\":[{\"branch_key\":\"light\",\"label\":\"Light\"},"
+            + "{\"branch_key\":\"deep\",\"label\":\"Deep\"}],\"own_words\":false,\"note\":false,\"delegation\":false}";
+
+    static final String DEPTH_PART = "{\"part_key\":\"depth\",\"question_text\":\"How deep does the plan narrow "
+            + "its domains?\",\"answer_type\":\"one\",\"options\":[{\"branch_key\":\"wide\",\"label\":\"Wide\"},"
+            + "{\"branch_key\":\"narrow\",\"label\":\"Narrow\"}],\"own_words\":false,\"note\":false,"
+            + "\"delegation\":false}";
+
+    static final String DEPENDENT_PART = "{\"part_key\":\"depth\",\"question_text\":\"How deep does the plan "
+            + "narrow its domains?\",\"answer_type\":\"one\",\"options\":[{\"branch_key\":\"wide\",\"label\":\"Wide\"},"
+            + "{\"branch_key\":\"narrow\",\"label\":\"Narrow\"}],\"depends_on\":{\"part_key\":\"lane\","
+            + "\"options\":[\"deep\"]},\"own_words\":false,\"note\":false,\"delegation\":false}";
+
+    static final String CAP_PART = "{\"part_key\":\"cap\",\"question_text\":\"Which retry cap does the plan "
+            + "carry?\",\"answer_type\":\"value\",\"value_schema\":{\"type\":\"integer\",\"minimum\":1,"
+            + "\"maximum\":5},\"options\":[],\"own_words\":false,\"note\":true,\"delegation\":false}";
+
+    static final String OWN_WORDS_PART = "{\"part_key\":\"words\",\"question_text\":\"Why is this the right "
+            + "lane?\",\"answer_type\":\"one\",\"options\":[{\"branch_key\":\"light\",\"label\":\"Light\"}],"
+            + "\"own_words\":true,\"note\":false,\"delegation\":false}";
+
+    static void create(JournalScope scope) {
+        try {
+            Files.createDirectories(scope.pathBase());
+            Files.createDirectories(scope.journalFile().getParent());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    static void createEntry(Path base, String entryId) {
+        try {
+            var workspace = JournalScope.workspace(base, PROJECT);
+            Files.createDirectories(workspace.pathBase());
+            Files.createDirectories(workspace.journalFile().getParent());
+            Files.createDirectories(workspace.pathBase().resolve("pending").resolve(entryId));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    static QuestionRecord asked(String questionId, String questionSet, String envelope) {
+        return asked(questionId, questionSet, envelope, true);
+    }
+
+    /**
+     * @param serverRaised whether a server primitive raised the question (no asking role) rather than a task
+     */
+    static QuestionRecord asked(String questionId, String questionSet, String envelope, boolean serverRaised) {
+        var builder = QuestionRecord.builder().event(QuestionEvent.ASKED).questionId(questionId)
+                .questionClass(QuestionClass.CLARIFICATION).origin(serverRaised ? Origin.SERVER : Origin.MODEL)
+                .sourceEntity("decision-store-test")
+                .askingRole(serverRaised ? null : "implement").questionSet(questionSet).revision(1).envelope(envelope)
+                .at(AT);
+        if (questionId.equals(questionSet)) {
+            builder.decision(new Decision("Which lane", "The lane of the plan", "The work is bounded", List.of(),
+                    Reversibility.COSTLY));
+        }
+        return builder.build();
+    }
+
+    static QuestionRecord revised(String questionId, int revision, String envelope) {
+        return QuestionRecord.builder().event(QuestionEvent.REVISED).questionId(questionId).revision(revision)
+                .envelope(envelope).at(AT).build();
+    }
+
+    static QuestionRecord delivered(String questionId, int revision) {
+        return delivered(questionId, revision, AT);
+    }
+
+    static QuestionRecord delivered(String questionId, int revision, Instant at) {
+        return QuestionRecord.builder().event(QuestionEvent.DELIVERED).questionId(questionId).revision(revision)
+                .at(at).build();
+    }
+
+    static void append(FileLockManager locks, JournalScope scope, QuestionRecord... records) {
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(lock, scope, event -> {
+                // these fixtures record nothing
+            }, CLOCK);
+            var refusal = new QuestionLog(scope).append(write, List.of(records));
+            if (refusal.isPresent()) {
+                throw new IllegalStateException("the fixture append should be accepted: " + refusal.get());
+            }
+            write.commit();
+        }
+    }
+
+    static void appendToEntry(FileLockManager locks, JournalScope workspace, String entryId, QuestionRecord... records) {
+        var log = QuestionLog.ofEntry(workspace, de.planmarshall.core.store.EntryId.parse(entryId).orElseThrow());
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(workspace.lockKey());
+            var write = ScopeTransaction.open(lock, workspace, event -> {
+                // these fixtures record nothing
+            }, CLOCK);
+            var refusal = log.append(write, List.of(records));
+            if (refusal.isPresent()) {
+                throw new IllegalStateException("the fixture append should be accepted: " + refusal.get());
+            }
+            write.commit();
+        }
+    }
+
+    static long size(QuestionLog log) {
+        try {
+            return Files.exists(log.store()) ? Files.size(log.store()) : 0L;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * An activity of a quiet project: no scope has other runnable work, no asking task waits, and no class declares what
+     * it blocks.
+     *
+     * @return the mock activity
+     */
+    static ScopeActivity quiet() {
+        return activity(false, false, null);
+    }
+
+    /**
+     * @param otherRunnableWork whether the scope has runnable work beside the decision
+     * @param askingTaskWaits   whether the asking task waits for the answer
+     * @param declared          the value a server-raised class declares; {@code null} for a worker's question
+     * @return a mock activity that answers those facts for every decision
+     */
+    static ScopeActivity activity(boolean otherRunnableWork, boolean askingTaskWaits,
+            @Nullable DecisionBlocks declared) {
+        ScopeActivity activity = createMock(ScopeActivity.class);
+        expect(activity.of(anyObject(JournalScopeType.class), anyObject(), anyObject(QuestionRecord.class)))
+                .andReturn(new ScopeActivity.ScopeWork(otherRunnableWork, askingTaskWaits, declared)).anyTimes();
+        replay(activity);
+        return activity;
+    }
+}

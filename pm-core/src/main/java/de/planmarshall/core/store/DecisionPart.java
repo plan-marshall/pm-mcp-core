@@ -24,8 +24,8 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The part is the store's reading of the envelope text a question record keeps verbatim ({@link DecisionPartReader}).
  * The identity is the server's {@code questionId} of a persisted part, or the model's {@code partKey} of a part a worker
- * supplied; exactly one of the two is present. The support per option is derived beside it ({@link DecisionSupport}) and
- * is no member here.
+ * supplied; a persisted part keeps the {@code partKey} its dependency names beside its question id. The support per
+ * option is derived beside it ({@link DecisionSupport}) and is no member here.
  *
  * @param questionId   the server's question id of a persisted part; {@code null} for a model-supplied part
  * @param partKey      the model's {@code part_key} of a model-supplied part; {@code null} for a persisted part
@@ -49,12 +49,12 @@ AnswerType answerType, List<PartOption> options, @Nullable ValueSchema valueSche
 
     /**
      * @throws NullPointerException     if the question, the answer type or the options are {@code null}
-     * @throws IllegalArgumentException if the part names no identity or both, the question breaks its length, or the
-     *                                  options and the answer type disagree
+     * @throws IllegalArgumentException if the part names neither identity, the question breaks its length, or the options
+     *                                  and the answer type disagree
      */
     public DecisionPart {
-        if ((questionId == null) == (partKey == null)) {
-            throw new IllegalArgumentException("A part names its question id or its part key, and only one of them");
+        if (questionId == null && partKey == null) {
+            throw new IllegalArgumentException("A part names its question id or its part key");
         }
         Objects.requireNonNull(questionText, "questionText");
         var length = questionText.codePointCount(0, questionText.length());

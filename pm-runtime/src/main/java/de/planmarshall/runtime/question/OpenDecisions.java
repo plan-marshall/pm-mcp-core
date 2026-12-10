@@ -1,0 +1,178 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.question;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.DecisionAddress;
+import de.planmarshall.core.store.DecisionBlocks;
+import de.planmarshall.core.store.DecisionBlocks.ScopeKind;
+import de.planmarshall.core.store.DecisionStructure;
+import de.planmarshall.core.store.DecisionVote;
+import de.planmarshall.core.store.EntryId;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.QuestionEvent;
+import de.planmarshall.core.store.QuestionRecord;
+
+/**
+ * Lists the open decisions of every scope of a project (Model Work Specification, Delivery to the Operator: "the open
+ * decisions across all scopes, each with since when it waits, are part of what needs the operator"): the plans, the
+ * epics, the pending entries of the project store, and the workspace scope of a project, whose setup choices are
+ * decisions too.
+ * <p>
+ * A decision is open when the current line of its first question is no closing line. It waits since the moment its
+ * revision in force was delivered; a decision that was asked but never delivered is not among the open decisions the
+ * operator meets, because no client showed it. What each decision blocks is derived per scope from the runtime's answer
+ * ({@link ScopeActivity}), and the support per option is derived from the votes, which this listing reads as none until
+ * the decision log holds them.
+ * <p>
+ * The listing is a read: it takes no lock and writes nothing. A scope whose log cannot be read contributes nothing rather
+ * than failing the whole list, so the operator still sees the other scopes' decisions; a log that holds a line refused
+ * when read marks its decision unknown and is not announced.
+ *
+ * @since 0.1
+ */
+public final class OpenDecisions {
+
+    private final Path base;
+    private final String projectId;
+
+    /**
+     * @param base      the base directory of the runtime
+     * @param projectId the project whose scopes are read
+     * @throws NullPointerException if a component is {@code null}
+     */
+    public OpenDecisions(Path base, String projectId) {
+        this.base = Objects.requireNonNull(base, "base").toAbsolutePath().normalize();
+        this.projectId = Objects.requireNonNull(projectId, "projectId");
+    }
+
+    /**
+     * @param activity the runtime's answer about the scopes' current work
+     * @return the open decisions of every scope, the earliest waiting first
+     */
+    public List<OpenDecision> list(ScopeActivity activity) {
+        Objects.requireNonNull(activity, "activity");
+        var decisions = new ArrayList<OpenDecision>();
+        for (var scope : scopes()) {
+            decisions.addAll(ofScope(scope, activity));
+        }
+        decisions.sort(Comparator.comparing(OpenDecision::since));
+        return List.copyOf(decisions);
+    }
+
+    /** The scopes of the project store: the workspace, every plan, every epic and every pending entry. */
+    private List<QuestionScope> scopes() {
+        var projectStore = LockKey.projectStore(base, projectId);
+        var scopes = new ArrayList<QuestionScope>();
+        scopes.add(new QuestionScope(JournalScope.workspace(base, projectId), null));
+        for (var planId : directories(projectStore.resolve("plans"))) {
+            scopes.add(new QuestionScope(JournalScope.plan(base, projectId, planId), null));
+        }
+        for (var epicId : directories(projectStore.resolve("epics"))) {
+            scopes.add(new QuestionScope(JournalScope.epic(base, projectId, epicId), null));
+        }
+        for (var name : directories(projectStore.resolve("pending"))) {
+            var entryId = EntryId.parse(name);
+            entryId.ifPresent(id -> scopes.add(new QuestionScope(JournalScope.workspace(base, projectId), id)));
+        }
+        return scopes;
+    }
+
+    private static List<String> directories(Path parent) {
+        if (!Files.isDirectory(parent)) {
+            return List.of();
+        }
+        try (Stream<Path> children = Files.list(parent)) {
+            return children.filter(Files::isDirectory).map(path -> path.getFileName().toString()).sorted().toList();
+        } catch (IOException _) {
+            return List.of();
+        }
+    }
+
+    private List<OpenDecision> ofScope(QuestionScope scope, ScopeActivity activity) {
+        List<QuestionRecord> records;
+        try {
+            var lines = scope.log().read();
+            if (!lines.refused().isEmpty()) {
+                return List.of();
+            }
+            records = lines.records();
+        } catch (UncheckedIOException _) {
+            return List.of();
+        }
+        var decisions = new ArrayList<OpenDecision>();
+        for (var entry : sets(records).entrySet()) {
+            var first = entry.getValue().getFirst();
+            if (first.decision() == null || closes(records, first.questionId())) {
+                continue;
+            }
+            var since = deliveredAt(records, first.questionId());
+            if (since.isEmpty()) {
+                continue;
+            }
+            var work = activity.of(scope.scope().type(), scope.scope().scopeId(), first);
+            var blocks = DecisionBlocks.derive(kind(scope), work.otherRunnableWork(), work.askingTaskWaits(),
+                    work.declared());
+            var voteFree = Map.<String, List<DecisionVote>>of();
+            var structure = DecisionStructure.read(new DecisionAddress(scope.scopeId(), first.questionId()), records,
+                    blocks, voteFree);
+            structure.ifPresent(value -> decisions.add(new OpenDecision(value, scope.scope().type(), since.get())));
+        }
+        return decisions;
+    }
+
+    /** The asked lines of every decision of a log, grouped by the set's first question, in the log's order. */
+    private static Map<String, List<QuestionRecord>> sets(List<QuestionRecord> records) {
+        var sets = new LinkedHashMap<String, List<QuestionRecord>>();
+        records.stream().filter(line -> line.event() == QuestionEvent.ASKED)
+                .forEach(line -> sets.computeIfAbsent(Objects.requireNonNull(line.questionSet()), key -> new ArrayList<>())
+                        .add(line));
+        return sets;
+    }
+
+    /** Whether the first question of a decision has a readable closing line. */
+    private static boolean closes(List<QuestionRecord> records, String questionId) {
+        return records.stream().anyMatch(line -> line.questionId().equals(questionId) && line.closes());
+    }
+
+    /** When the revision in force of the first question was delivered; empty if no delivered line is readable. */
+    private static Optional<Instant> deliveredAt(List<QuestionRecord> records, String questionId) {
+        return records.stream().filter(line -> line.questionId().equals(questionId)
+                        && line.event() == QuestionEvent.DELIVERED).map(QuestionRecord::at).reduce((first, second) ->
+                        second);
+    }
+
+    private static ScopeKind kind(QuestionScope scope) {
+        if (scope.entryId() != null) {
+            return ScopeKind.ENTRY;
+        }
+        return switch (scope.scope().type()) {
+            case PLAN -> ScopeKind.PLAN;
+            case EPIC -> ScopeKind.EPIC;
+            case WORKSPACE -> ScopeKind.SETUP;
+            case MACHINE, LESSONS -> throw new IllegalStateException("A question log of no operator scope");
+        };
+    }
+}
