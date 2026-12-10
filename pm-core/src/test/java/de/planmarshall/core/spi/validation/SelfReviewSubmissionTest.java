@@ -53,7 +53,7 @@ class SelfReviewSubmissionTest {
     void unseededHubRefused() {
         ValidationFixtures.clearFixtures();
 
-        var refusal = assertThrows(IllegalStateException.class, () -> ValidationFixtures.intent(),
+        var refusal = assertThrows(IllegalStateException.class, ValidationFixtures::intent,
                 "an unseeded hub refuses an intent record");
 
         assertTrue(refusal.getMessage().contains("call ValidationFixtures.reseed()"),

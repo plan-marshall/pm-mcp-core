@@ -183,7 +183,7 @@ class RoleValidationTableTest {
 
     @Builder
     private record Row(RoleArtifact artifact, Optional<HarnessProfile> profile, Optional<EnrolledHarness> enrolled,
-    Optional<ModelCatalogue> catalogue, RoleEnvironment environment, boolean steward) {
+            Optional<ModelCatalogue> catalogue, RoleEnvironment environment, boolean steward) {
     }
 
     @ParameterizedTest(name = "{0}")
@@ -193,10 +193,14 @@ class RoleValidationTableTest {
         var checked = row.arguments();
         var artifact = checked.artifact();
         var values = new RoleValidation.Values(RoleFixtures.HARNESS, RoleFixtures.MODEL, artifact.effort());
+        var profile = checked.profile().orElse(null);
+        var enrolment = checked.enrolled().orElse(null);
+        var catalogue = checked.catalogue().orElse(null);
+        var environment = checked.environment();
+        var steward = checked.steward();
         var refusal = assertThrows(RoleRefusal.class,
-                () -> RoleValidation.check(artifact, values, checked.profile().orElse(null),
-                        checked.enrolled().orElse(null), checked.catalogue().orElse(null), checked.environment(),
-                        checked.steward()), "the row's combination is refused");
+                () -> RoleValidation.check(artifact, values, profile, enrolment, catalogue, environment, steward),
+                "the row's combination is refused");
 
         assertEquals(row.reason, refusal.reason(), "the refusal reports the reason of the row");
     }
