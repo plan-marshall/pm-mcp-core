@@ -4,13 +4,15 @@
 
 ## START HERE
 
-**Resume anchor**: Forty-third pass: 287 analyzed and archived (landings/PLAN-V2-287.md). Running: 03, 14, 23. Emitted PLAN-V2-44 and 52 (runbook lane), awaiting the operator's confirmation that they run; 30 held back by the operator until 14 lands. OPEN OPERATOR QUESTIONS, one per turn: (1) stage ONE fix plan for the 287 landing's majors (job-root link in the fallback cleanup, hold form credits a fresh run, the layer-2 D2 major and the false D5 statement; the /tmp manifest stays operator-deferred) — recommend yes, ~85%; (a) stage one small plan binding the qualification digest to the harness profile (recommend yes, ~85%); (b) unpark 07 and 21 (recommend no, ~80%). Ledger PR #846 (bound) still open: retry ci pr merge-queue --pr-number 846, then land resync (the call was refused by this session's permission check); three ledger commits wait for the next land. Executor 0.1.2266 vs registry 0.1.2268: operator runs marshall-steward upgrade. epic.md 115477 bytes above the 80000 knob: cleanup advised (2 relocation candidates).
+**Resume anchor**: Forty-third pass: running 03, 14, 23, 44, 52 (5 of 5 slots, operator confirmed). 30 held back until 14 lands. Analyze each landing as it arrives. OPEN OPERATOR QUESTIONS, one per turn: (1) stage ONE fix plan for the 287 landing's majors (job-root link in the fallback cleanup, hold form credits a fresh run, the D2 layer-2 major and the false D5 statement; the /tmp manifest stays operator-deferred) — recommend yes, ~85%; (a) stage one small plan binding the qualification digest to the harness profile (recommend yes, ~85%); (b) unpark 07 and 21 (recommend no, ~80%). Ledger PR #846 (bound) still open: retry ci pr merge-queue --pr-number 846, then land resync (refused by this session's permission check); four ledger commits wait for the next land. Executor 0.1.2266 vs registry 0.1.2268: operator runs marshall-steward upgrade. epic.md 115477 bytes above the 80000 knob: cleanup advised.
 **Phase**: orchestrating
 **Archived**: 252 rows in queue/archive/, 252 files in plans/archive/ and 3 charters in workstreams/archive/
 **Running**:
 - PLAN-V2-03 (WS-05)
 - PLAN-V2-14 (WS-08)
 - PLAN-V2-23 (WS-03)
+- PLAN-V2-44 (WS-02)
+- PLAN-V2-52 (WS-04)
 **Parked**:
 - PLAN-V2-07 (WS-05)
 - PLAN-V2-21 (WS-03)
@@ -41,21 +43,19 @@
 - PLAN-V2-296 (WS-03)
 **Queue** (staged, in order):
 1. PLAN-V2-30 (WS-08)
-2. PLAN-V2-44 (WS-02)
-3. PLAN-V2-52 (WS-04)
-4. PLAN-V2-61 (WS-08)
-5. PLAN-V2-70 (WS-04)
-6. PLAN-V2-77 (WS-03)
-7. PLAN-V2-78 (WS-08)
-8. PLAN-V2-280 (WS-08)
-9. PLAN-V2-290 (WS-07)
-10. PLAN-V2-291 (WS-05)
-11. PLAN-V2-292 (WS-02)
-12. PLAN-V2-293 (WS-09)
-13. PLAN-V2-294 (WS-03)
-14. PLAN-V2-295 (WS-03)
-15. PLAN-V2-297 (WS-11)
-16. PLAN-V2-298 (WS-09)
+2. PLAN-V2-61 (WS-08)
+3. PLAN-V2-70 (WS-04)
+4. PLAN-V2-77 (WS-03)
+5. PLAN-V2-78 (WS-08)
+6. PLAN-V2-280 (WS-08)
+7. PLAN-V2-290 (WS-07)
+8. PLAN-V2-291 (WS-05)
+9. PLAN-V2-292 (WS-02)
+10. PLAN-V2-293 (WS-09)
+11. PLAN-V2-294 (WS-03)
+12. PLAN-V2-295 (WS-03)
+13. PLAN-V2-297 (WS-11)
+14. PLAN-V2-298 (WS-09)
 
 ## Ordered Queue
 
@@ -77,9 +77,9 @@
 | 14 | PLAN-V2-38 | WS-03 | parked | doc/plans/epic-auto.adoc; doc/specification/model-work/08-epic-coordination.adoc; doc/specification/phase-workflows/08-dynamic-re-planning.adoc; doc/specification/state-catalogue/06-setup-epic-other.adoc; doc/specification/store-schemas/04-epic-and-change-ledger.adoc; doc/specification/store-schemas/07-project-configuration.adoc; doc/specification/store-schemas/08-project-configuration-local.adoc; pm-workflow/doc/adr/workflow-epic/; pm-workflow/doc/developer/workflow-epic.adoc; pm-workflow/src/main/java/de/planmarshall/workflow/epic/ | runbook |
 | 15 | PLAN-V2-41 | WS-03 | parked | doc/plans/operator-reports.adoc; doc/specification/filesystem-layout/02-machine-runtime.adoc; doc/specification/filesystem-layout/03-project-store.adoc; doc/specification/harness-profiles/01-profile-schema.adoc; doc/specification/hypermedia-format/01-representation-and-link-forms.adoc; doc/specification/identifiers/02-registry-stores-to-web.adoc; doc/specification/model-work/09-completion-usage-and-spend.adoc; doc/specification/store-schemas/01-format-and-session-log.adoc; doc/specification/store-schemas/12-machine-stores.adoc; pm-core/src/main/java/de/planmarshall/core/store/LockKey.java; pm-core/src/main/java/de/planmarshall/core/store/LockLevel.java; pm-core/src/main/java/de/planmarshall/core/store/LockOrder.java; pm-core/src/test/java/de/planmarshall/core/store/LockKeyTest.java; pm-core/src/test/java/de/planmarshall/core/store/LockOrderTest.java; pm-runtime/src/main/java/de/planmarshall/runtime/start/StalledScopeDetector.java; pm-runtime/src/test/java/de/planmarshall/runtime/start/StalledScopeDetectorTest.java | runbook |
 | 16 | PLAN-V2-42 | WS-06 | parked | doc/implementation-watch/model-work.adoc; doc/plans/runtime-metrics.adoc; doc/specification/filesystem-layout/02-machine-runtime.adoc; doc/specification/harness-profiles/01-profile-schema.adoc; doc/specification/hypermedia-format/01-representation-and-link-forms.adoc; doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc; doc/specification/model-work/09-completion-usage-and-spend.adoc; doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc; doc/specification/runtime-lifecycle/03-runtime-metrics.adoc; doc/specification/store-schemas/05-metrics-and-quality-report.adoc; doc/specification/timeouts/02-runtime-leases-operator-web.adoc; pm-core/doc/adr/core-metrics/; pm-core/doc/developer/core-metrics.adoc; pm-core/src/main/java/de/planmarshall/core/metrics/; pm-core/src/main/java/de/planmarshall/core/queue/QueueStore.java; pm-core/src/main/java/de/planmarshall/core/store/LeaseStore.java; pm-core/src/test/java/de/planmarshall/core/queue/QueueStoreTest.java; pm-core/src/test/java/de/planmarshall/core/store/LeaseStoreTest.java; pm-runtime/pom.xml; pm-runtime/src/main/java/de/planmarshall/runtime/job/SubprocessJobRunner.java; pm-runtime/src/main/java/de/planmarshall/runtime/launch/ModelSlotScheduler.java; pm-runtime/src/main/java/de/planmarshall/runtime/lock/FileLockManager.java; pm-runtime/src/main/java/de/planmarshall/runtime/start/PeriodicSweep.java; pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerSupervisor.java; pm-runtime/src/test/java/de/planmarshall/runtime/job/SubprocessJobRunnerTest.java; pm-runtime/src/test/java/de/planmarshall/runtime/launch/ModelSlotSchedulerTest.java; pm-runtime/src/test/java/de/planmarshall/runtime/lock/FileLockManagerTest.java; pm-runtime/src/test/java/de/planmarshall/runtime/start/PeriodicSweepTest.java; pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java; pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java; pm-workflow/src/test/java/de/planmarshall/workflow/engine/WorkflowEngineTest.java | runbook |
-| 17 | PLAN-V2-44 | WS-02 | staged | doc/LogMessages.adoc; doc/Traceability.adoc; doc/implementation-watch/workflow-dsl.adoc; doc/plans/README.adoc; doc/specification/workflow-dsl/07-loop-back-diagrams-verification.adoc; pm-workflow/doc/adr/workflow-diagram/; pm-workflow/doc/developer/workflow-diagram.adoc; pm-workflow/src/main/java/de/planmarshall/workflow/diagram/PositionedLayout.java; pm-workflow/src/main/java/de/planmarshall/workflow/diagram/TextWidth.java; pm-workflow/src/main/java/de/planmarshall/workflow/diagram/UnitLayoutGraph.java; pm-workflow/src/main/java/de/planmarshall/workflow/diagram/WorkflowDiagramGenerator.java; pm-workflow/src/main/java/de/planmarshall/workflow/diagram/package-info.java; pm-workflow/src/test/java/de/planmarshall/workflow/diagram/DiagramFixtures.java; pm-workflow/src/test/java/de/planmarshall/workflow/diagram/PositionedLayoutTest.java; pm-workflow/src/test/java/de/planmarshall/workflow/diagram/TextWidthTest.java; pm-workflow/src/test/resources/diagram/ | runbook |
+| 17 | PLAN-V2-44 | WS-02 | running | doc/LogMessages.adoc; doc/Traceability.adoc; doc/implementation-watch/workflow-dsl.adoc; doc/plans/README.adoc; doc/specification/workflow-dsl/07-loop-back-diagrams-verification.adoc; pm-workflow/doc/adr/workflow-diagram/; pm-workflow/doc/developer/workflow-diagram.adoc; pm-workflow/src/main/java/de/planmarshall/workflow/diagram/PositionedLayout.java; pm-workflow/src/main/java/de/planmarshall/workflow/diagram/TextWidth.java; pm-workflow/src/main/java/de/planmarshall/workflow/diagram/UnitLayoutGraph.java; pm-workflow/src/main/java/de/planmarshall/workflow/diagram/WorkflowDiagramGenerator.java; pm-workflow/src/main/java/de/planmarshall/workflow/diagram/package-info.java; pm-workflow/src/test/java/de/planmarshall/workflow/diagram/DiagramFixtures.java; pm-workflow/src/test/java/de/planmarshall/workflow/diagram/PositionedLayoutTest.java; pm-workflow/src/test/java/de/planmarshall/workflow/diagram/TextWidthTest.java; pm-workflow/src/test/resources/diagram/ | runbook |
 | 18 | PLAN-V2-51 | WS-07 | parked | doc/implementation-watch/job-runtime.adoc; doc/plans/build-parsers-and-gate-honesty.adoc; doc/specification/job-runtime/03-parsers-and-gates.adoc; pm-core/src/main/java/de/planmarshall/core/store/BuildTimingsStore.java; pm-runtime/doc/developer/runtime-job.adoc; pm-runtime/src/main/java/de/planmarshall/runtime/job/; pm-runtime/src/test/java/de/planmarshall/runtime/job/ | runbook |
-| 19 | PLAN-V2-52 | WS-04 | staged | doc/implementation-watch/client-profiles.adoc; doc/plans/client-profile-rendering.adoc; doc/specification/harness-profiles/02-placeholders.adoc; pm-core/src/main/java/de/planmarshall/core/log/CoreLogMessages.java; pm-core/src/main/java/de/planmarshall/core/profile/; pm-core/src/test/java/de/planmarshall/core/log/CoreLogMessagesTest.java; pm-core/src/test/java/de/planmarshall/core/profile/; pm-core/src/test/resources/ | runbook |
+| 19 | PLAN-V2-52 | WS-04 | running | doc/implementation-watch/client-profiles.adoc; doc/plans/client-profile-rendering.adoc; doc/specification/harness-profiles/02-placeholders.adoc; pm-core/src/main/java/de/planmarshall/core/log/CoreLogMessages.java; pm-core/src/main/java/de/planmarshall/core/profile/; pm-core/src/test/java/de/planmarshall/core/log/CoreLogMessagesTest.java; pm-core/src/test/java/de/planmarshall/core/profile/; pm-core/src/test/resources/ | runbook |
 | 20 | PLAN-V2-54 | WS-02 | parked | doc/plans/recipe-workflows.adoc; doc/specification/domain-extensions/05-recipes-and-extension-points.adoc; doc/specification/phase-workflows/01-planning-phases-1-2.adoc; doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc; doc/specification/workflow-dsl/01-grammar.adoc; doc/specification/workflow-dsl/09-plan-instance.adoc; pm-core/doc/adr/core-recipe/; pm-core/doc/developer/core-recipe.adoc; pm-core/src/main/java/de/planmarshall/core/recipe/RecipeDescriptor.java; pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java; pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLoader.java; pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComposerTest.java; pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProjectUnitLoaderTest.java | runbook |
 | 21 | PLAN-V2-55 | WS-07 | parked | doc/implementation-watch/job-runtime.adoc; doc/plans/README.adoc; doc/plans/build-parsers-and-gate-honesty.adoc; doc/specification/job-runtime/03-parsers-and-gates.adoc; pm-core/src/main/java/de/planmarshall/core/build/; pm-core/src/main/java/de/planmarshall/core/store/ChangeLedger.java; pm-core/src/test/java/de/planmarshall/core/store/ChangeLedgerTest.java; pm-runtime/src/main/java/de/planmarshall/runtime/job/; pm-runtime/src/test/java/de/planmarshall/runtime/job/ | runbook |
 | 22 | PLAN-V2-60 | WS-05 | parked | doc/plans/decision-quorum-and-calibration.adoc; doc/specification/model-work/10-decision-quorum.adoc; doc/specification/store-schemas/16-task-queue.adoc; pm-core/doc/adr/core-role/; pm-core/doc/developer/core-role.adoc; pm-core/src/main/java/de/planmarshall/core/role/qualification/; pm-core/src/main/java/de/planmarshall/core/role/qualification/TokenTotal.java; pm-core/src/test/java/de/planmarshall/core/role/qualification/; pm-core/src/test/java/de/planmarshall/core/role/store-schemas/16 | runbook |
