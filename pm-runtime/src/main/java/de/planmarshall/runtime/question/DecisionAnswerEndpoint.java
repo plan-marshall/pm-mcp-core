@@ -393,14 +393,14 @@ public final class DecisionAnswerEndpoint {
             return violation(part, "a value of the part's schema");
         }
         return switch (schema) {
-            case ValueSchema.Text text -> value instanceof AnswerValue.Text(var words)
-                    && words.codePointCount(0, words.length()) <= text.maxLength() ? Optional.empty()
-                            : violation(part, "a text of at most %d characters".formatted(text.maxLength()));
-            case ValueSchema.IntegerRange range -> integer(value, range.minimum(), range.maximum())
+            case ValueSchema.Text(int maxLength) -> value instanceof AnswerValue.Text(var words)
+                    && words.codePointCount(0, words.length()) <= maxLength ? Optional.empty()
+                            : violation(part, "a text of at most %d characters".formatted(maxLength));
+            case ValueSchema.IntegerRange(int minimum, int maximum) -> integer(value, minimum, maximum)
                     ? Optional.empty()
-                    : violation(part, "an integer between %d and %d".formatted(range.minimum(), range.maximum()));
-            case ValueSchema.ClosedKeys keys -> value instanceof AnswerValue.Text(var words)
-                    && keys.keys().contains(words) ? Optional.empty() : violation(part, "a key of the closed list");
+                    : violation(part, "an integer between %d and %d".formatted(minimum, maximum));
+            case ValueSchema.ClosedKeys(var keys) -> value instanceof AnswerValue.Text(var words)
+                    && keys.contains(words) ? Optional.empty() : violation(part, "a key of the closed list");
         };
     }
 
