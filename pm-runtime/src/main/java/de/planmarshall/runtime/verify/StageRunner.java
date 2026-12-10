@@ -285,6 +285,25 @@ public final class StageRunner {
         }
 
         /**
+         * A worker task runs in the run's probe workspace, which is the worker's project root: the runner binds it there
+         * before the port starts it, so the adapter never composes a working directory of its own. A stage whose jobs
+         * need different directory states gives each job its own directory below that workspace. A probe runs in its own
+         * job-private directory and keeps the task's directory.
+         *
+         * @param task  the stage's task
+         * @param index the job's zero-based position in the stage
+         * @return the task as the port starts it
+         */
+        private StageTask bound(StageTask task, int index) throws IOException {
+            if (task.probe()) {
+                return task;
+            }
+            var directory = group.privateJobDirectories() ? workspace.jobDirectory(task.stage(), index)
+                    : workspace.root().toAbsolutePath();
+            return new StageTask(task.stage(), task.consent(), task.probeKind(), task.argv(), directory, task.input());
+        }
+
+        /**
          * Starts the next batch of the stage's jobs, up to the stage's parallelism. The run's cancel and the job's
          * consent are read immediately before every start, so a cancel raised or a consent withdrawn after an earlier job
          * of the batch started is honoured for the next one instead of being read once for the whole batch.
@@ -313,7 +332,7 @@ public final class StageRunner {
                 StageJob job;
                 try {
                     var startedAt = Instant.now();
-                    job = request.workers().start(bound(task, workspace, group, position));
+                    job = request.workers().start(bound(task, position));
                     batch.add(new Started(job, startedAt));
                 } catch (IOException e) {
                     throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
@@ -538,28 +557,6 @@ public final class StageRunner {
                 workspace.close();
             }
         }
-    }
-
-    /**
-     * A worker task runs in the run's probe workspace, which is the worker's project root: the runner binds it there
-     * before the port starts it, so the adapter never composes a working directory of its own. A stage whose jobs need
-     * different directory states gives each job its own directory below that workspace. A probe runs in its own
-     * job-private directory and keeps the task's directory.
-     *
-     * @param task      the stage's task
-     * @param workspace the run's probe workspace
-     * @param group     the stage's job group, which decides whether every job gets its own directory
-     * @param index     the job's zero-based position in the stage
-     * @return the task as the port starts it
-     */
-    private static StageTask bound(StageTask task, ProbeWorkspace workspace, StageJobGroup group, int index)
-            throws IOException {
-        if (task.probe()) {
-            return task;
-        }
-        var directory = group.privateJobDirectories() ? workspace.jobDirectory(task.stage(), index)
-                : workspace.root().toAbsolutePath();
-        return new StageTask(task.stage(), task.consent(), task.probeKind(), task.argv(), directory, task.input());
     }
 
     /**
