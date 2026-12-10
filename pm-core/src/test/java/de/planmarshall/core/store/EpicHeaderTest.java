@@ -34,6 +34,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * {@code lifecycle} is {@code terminal} — and the copy methods of the groups a consumer changes.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds its value under test in the assertion, by design
 @DisplayName("Epic header record")
 class EpicHeaderTest {
 

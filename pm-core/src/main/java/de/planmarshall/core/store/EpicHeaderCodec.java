@@ -74,6 +74,9 @@ public class EpicHeaderCodec {
     private static final String FIELD_WORKSTREAM_ID = "workstream_id";
     private static final String FIELD_ORDER = "order";
 
+    /** The refusal of an enumeration value the file does not declare; the member and the value are its two holes. */
+    private static final String UNDECLARED_VALUE = "'%s' has the undeclared value '%s'";
+
     /** The members of the header, in the order of the schema. */
     public static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, FIELD_EPIC_ID, FIELD_TITLE, FIELD_CREATED_AT,
             FIELD_SOURCES, FIELD_INTENT, FIELD_WORKSTREAMS, FIELD_PARALLELIZATION_SCOPE, FIELD_AUTO_START,
@@ -252,7 +255,7 @@ public class EpicHeaderCodec {
                 return kind;
             }
         }
-        throw unreadable("'%s' has the undeclared value '%s'".formatted(FIELD_KIND, wireName));
+        throw unreadable(UNDECLARED_VALUE.formatted(FIELD_KIND, wireName));
     }
 
     private static Lifecycle lifecycle(String wireName) {
@@ -261,7 +264,7 @@ public class EpicHeaderCodec {
                 return lifecycle;
             }
         }
-        throw unreadable("'%s' has the undeclared value '%s'".formatted(FIELD_LIFECYCLE, wireName));
+        throw unreadable(UNDECLARED_VALUE.formatted(FIELD_LIFECYCLE, wireName));
     }
 
     private static TerminalReason terminalReason(String wireName) {
@@ -270,7 +273,7 @@ public class EpicHeaderCodec {
                 return reason;
             }
         }
-        throw unreadable("'%s' has the undeclared value '%s'".formatted(FIELD_TERMINAL_REASON, wireName));
+        throw unreadable(UNDECLARED_VALUE.formatted(FIELD_TERMINAL_REASON, wireName));
     }
 
     private static boolean isNull(JsonParser parser) {

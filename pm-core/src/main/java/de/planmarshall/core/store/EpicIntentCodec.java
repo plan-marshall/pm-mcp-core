@@ -114,9 +114,7 @@ public class EpicIntentCodec {
             return intent;
         } catch (StrictJson.Malformed e) {
             throw StoreRefusal.unreadable(file, FORMAT_VERSION, String.valueOf(e.getMessage()), e.getCause());
-        } catch (IllegalArgumentException e) {
-            throw StoreRefusal.unreadable(file, FORMAT_VERSION, String.valueOf(e.getMessage()), e);
-        } catch (IOException e) {
+        } catch (IllegalArgumentException | IOException e) {
             throw StoreRefusal.unreadable(file, FORMAT_VERSION, String.valueOf(e.getMessage()), e);
         }
     }

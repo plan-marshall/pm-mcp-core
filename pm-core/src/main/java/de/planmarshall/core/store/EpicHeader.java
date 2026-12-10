@@ -78,7 +78,7 @@ int overlapMaxFiles, Lifecycle lifecycle, @Nullable TerminalReason terminalReaso
             throw new IllegalArgumentException("'epic_id' is not an identifier: " + epicId);
         }
         Objects.requireNonNull(title, "title");
-        if (title.length() < 1 || title.length() > 200) {
+        if (title.isEmpty() || title.length() > 200) {
             throw new IllegalArgumentException("a title is 1 to 200 characters: " + title.length());
         }
         Objects.requireNonNull(createdAt, "createdAt");

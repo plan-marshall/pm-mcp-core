@@ -30,6 +30,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * block that is not the one shape of the {@code epic-intent} schema file, naming the member.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds its value under test in the assertion, by design
 @DisplayName("Epic intent codec")
 class EpicIntentCodecTest {
 

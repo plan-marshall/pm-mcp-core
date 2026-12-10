@@ -46,6 +46,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * leaving the old header readable.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds its value under test in the assertion, by design
 @DisplayName("Epic header store")
 class EpicHeaderStoreTest {
 
