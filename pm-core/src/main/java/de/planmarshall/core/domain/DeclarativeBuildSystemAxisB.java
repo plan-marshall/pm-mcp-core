@@ -101,9 +101,14 @@ Map<String, ArgumentTemplate> discoveryCommandTemplates) implements BuildRouting
     /**
      * @param path     the repository-relative path
      * @param roleName the role as a representation spells it
-     * @return the build class of the role, or {@link BuildClass#NONE} for a role the build map does not know
+     * @return the build class of the role, the build system's override for that exact path, or
+     *         {@link BuildClass#NONE} for a role the build map does not know
      */
     public BuildClass classifyBuildClass(String path, String roleName) {
+        var override = buildClassOverrides.get(path);
+        if (override != null) {
+            return override;
+        }
         return BuildMapRole.fromWire(roleName)
                 .map(role -> classifyBuildClass(path, role))
                 .orElse(BuildClass.NONE);

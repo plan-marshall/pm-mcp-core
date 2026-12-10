@@ -197,7 +197,11 @@ class DomainDescriptorSchemaParityTest {
                 () -> assertEquals(DomainDescriptorValidator.RULE_ID_PATTERN, member(rule, "pattern"),
                         "The rule-id grammar is the schema's"),
                 () -> assertEquals(DomainDescriptorValidator.TECHNIQUE_PATTERN, member(technique, "pattern"),
-                        "The technique grammar is the schema's"));
+                        "The technique grammar is the schema's"),
+                () -> assertEquals(Boolean.TRUE, member(member(properties(), "edge_resolvers"), "uniqueItems"),
+                        "The resolver ids are unique in the schema"),
+                () -> assertEquals(Boolean.TRUE, member(member(properties(), "domain_verbs"), "uniqueItems"),
+                        "The domain verbs are unique in the schema"));
     }
 
     @Test

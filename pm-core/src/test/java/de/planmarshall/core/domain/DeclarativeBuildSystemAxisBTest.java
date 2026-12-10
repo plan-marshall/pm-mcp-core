@@ -93,6 +93,13 @@ class DeclarativeBuildSystemAxisBTest {
     }
 
     @Test
+    @DisplayName("an unknown role keeps an exact-path override")
+    void unknownRoleKeepsAnExactPathOverride() {
+        assertEquals(BuildClass.VERIFY, maven().classifyBuildClass(IT_PATH, "documentation"),
+                "The exact-path override outranks the unknown role");
+    }
+
+    @Test
     @DisplayName("classifyPaths yields the role, the class and the specificity")
     void classifyPathsYieldsTheRoute() {
         var classified = maven().classifyPaths(List.of(PRODUCTION_PATH, TEST_PATH, "pm-core/pom.xml", "README.adoc"));

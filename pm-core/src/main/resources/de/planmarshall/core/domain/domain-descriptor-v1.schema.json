@@ -139,6 +139,7 @@
     },
     "edge_resolvers": {
       "type": "array",
+      "uniqueItems": true,
       "items": {
         "type": "string",
         "enum": ["maven", "gradle", "npm", "pyproject", "markdown", "documentation", "lsp", "project-script"]
@@ -158,6 +159,7 @@
     },
     "domain_verbs": {
       "type": "array",
+      "uniqueItems": true,
       "description": "Domain verb IDs: marker-detect (invoked via search-markers), rewrite-log-parse (invoked via parse-rewrite-log), and the documentation verbs asciidoc.validate, asciidoc.verify-links, asciidoc.format (Documentation Domain Verbs).",
       "items": { "type": "string", "enum": ["marker-detect", "rewrite-log-parse", "asciidoc.validate", "asciidoc.verify-links", "asciidoc.format"] }
     }

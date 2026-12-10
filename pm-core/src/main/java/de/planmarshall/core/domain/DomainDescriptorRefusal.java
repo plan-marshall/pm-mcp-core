@@ -76,6 +76,16 @@ public final class DomainDescriptorRefusal extends RuntimeException {
 
     /**
      * @param document the descriptor file, as a representation names it
+     * @param pointer  the JSON Pointer of the value that broke a bound; empty where the bound is the file's
+     * @param detail   why it cannot be read
+     * @return the refusal
+     */
+    public static DomainDescriptorRefusal unreadable(String document, String pointer, String detail) {
+        return new DomainDescriptorRefusal(Outcome.DESCRIPTOR_UNREADABLE, document, pointer, detail);
+    }
+
+    /**
+     * @param document the descriptor file, as a representation names it
      * @param pointer  the JSON Pointer of the member that broke a rule
      * @param detail   what is wrong with it
      * @return the refusal

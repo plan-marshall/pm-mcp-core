@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.domain;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -92,9 +93,8 @@ public class DomainDescriptorValidator {
 
     private static final String MSG_UNDECLARED_VALUE = "'%s' has the undeclared value '%s'";
 
-    /** The profile keys {@code skills_by_profile} admits. */
-    static final Set<String> PROFILE_KEYS = Set.of(DomainDescriptor.CORE_PROFILE, "implementation", "module_testing",
-            "integration_testing", "quality", "security", DOCUMENTATION);
+    /** The profile keys {@code skills_by_profile} admits, derived from the activatable profiles. */
+    static final Set<String> PROFILE_KEYS = profileKeys();
 
     /** The {@code when.build_system} values. */
     static final Set<String> BUILD_SYSTEMS = Set.of("maven", "gradle", "npm", "pyproject", DOCUMENTATION,
@@ -157,10 +157,24 @@ public class DomainDescriptorValidator {
     private static final Pattern SKILL_REF = Pattern.compile(SKILL_REF_PATTERN);
     private static final Pattern TRIAGE_SKILL = Pattern.compile(TRIAGE_SKILL_PATTERN);
 
-    private static final Map<String, ArchGateEngine> ARCH_GATE_ENGINES = Map.of(
-            ArchGateEngine.ARCHUNIT.wire(), ArchGateEngine.ARCHUNIT,
-            ArchGateEngine.IMPORT_LINTER.wire(), ArchGateEngine.IMPORT_LINTER,
-            ArchGateEngine.DEPENDENCY_CRUISER.wire(), ArchGateEngine.DEPENDENCY_CRUISER);
+    private static final Map<String, ArchGateEngine> ARCH_GATE_ENGINES = archGateEngines();
+
+    private static Set<String> profileKeys() {
+        var keys = new LinkedHashSet<String>();
+        keys.add(DomainDescriptor.CORE_PROFILE);
+        for (var profile : ActivatableProfile.values()) {
+            keys.add(profile.wire());
+        }
+        return Set.copyOf(keys);
+    }
+
+    private static Map<String, ArchGateEngine> archGateEngines() {
+        var engines = new LinkedHashMap<String, ArchGateEngine>();
+        for (var engine : ArchGateEngine.values()) {
+            engines.put(engine.wire(), engine);
+        }
+        return Map.copyOf(engines);
+    }
 
     private static String unanchoredNameGrammar() {
         var start = NAME_GRAMMAR.startsWith("^") ? 1 : 0;
@@ -388,11 +402,15 @@ public class DomainDescriptorValidator {
                     NAME_CANONICAL_VERB, 32);
             var findingCategory = text(required(node, pointer, NAME_FINDING_CATEGORY),
                     pointer + "/" + NAME_FINDING_CATEGORY, NAME_FINDING_CATEGORY, 32);
-            try {
-                return new ArchGateDeclaration(engine, canonicalVerb, findingCategory);
-            } catch (IllegalArgumentException e) {
-                throw DomainDescriptorRefusal.invalid(document, pointer, e.getMessage());
+            if (!ArchGateDeclaration.CANONICAL_VERB.equals(canonicalVerb)) {
+                throw DomainDescriptorRefusal.invalid(document, pointer + "/" + NAME_CANONICAL_VERB,
+                        "an architectural gate runs as '%s'".formatted(ArchGateDeclaration.CANONICAL_VERB));
             }
+            if (!ArchGateDeclaration.FINDING_CATEGORY.equals(findingCategory)) {
+                throw DomainDescriptorRefusal.invalid(document, pointer + "/" + NAME_FINDING_CATEGORY,
+                        "an architectural gate reports '%s'".formatted(ArchGateDeclaration.FINDING_CATEGORY));
+            }
+            return new ArchGateDeclaration(engine, canonicalVerb, findingCategory);
         }
 
         private List<ApplicabilityRule> applicabilityRules(JsonNode node) {
@@ -534,11 +552,15 @@ public class DomainDescriptorValidator {
                         pointer(elementPointer, NAME_PATH_PREFIX), NAME_PATH_PREFIX, DescriptorReader.MAX_STRING);
                 var targetModule = text(required(element, elementPointer, NAME_TARGET_MODULE),
                         pointer(elementPointer, NAME_TARGET_MODULE), NAME_TARGET_MODULE, 64);
-                try {
-                    claims.add(new PathClaim(pathPrefix, targetModule));
-                } catch (IllegalArgumentException e) {
-                    throw DomainDescriptorRefusal.invalid(document, elementPointer, e.getMessage());
+                if (pathPrefix.isBlank()) {
+                    throw DomainDescriptorRefusal.invalid(document, pointer(elementPointer, NAME_PATH_PREFIX),
+                            "a claim prefix is not blank");
                 }
+                if (targetModule.isBlank()) {
+                    throw DomainDescriptorRefusal.invalid(document, pointer(elementPointer, NAME_TARGET_MODULE),
+                            "a claim target is not blank");
+                }
+                claims.add(new PathClaim(pathPrefix, targetModule));
             }
             return claims;
         }
@@ -692,16 +714,15 @@ public class DomainDescriptorValidator {
             }
             var decimal = node.decimalValue().orElseThrow(() -> DomainDescriptorRefusal.invalid(document, pointer,
                     "'%s' is a JSON integer".formatted(name)));
-            var stripped = decimal.stripTrailingZeros();
-            if (stripped.scale() > 0) {
-                throw DomainDescriptorRefusal.invalid(document, pointer, "'%s' is not an integer: '%s'"
-                        .formatted(name, decimal.toPlainString()));
-            }
-            try {
-                return stripped.longValueExact();
-            } catch (ArithmeticException _) {
+            if (decimal.compareTo(BigDecimal.valueOf(Long.MIN_VALUE)) < 0
+                    || decimal.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) > 0) {
                 throw DomainDescriptorRefusal.invalid(document, pointer, "'%s' is outside the range of a long"
                         .formatted(name));
+            }
+            try {
+                return decimal.longValueExact();
+            } catch (ArithmeticException _) {
+                throw DomainDescriptorRefusal.invalid(document, pointer, "'%s' is not an integer".formatted(name));
             }
         }
 

@@ -44,7 +44,11 @@ public class DomainDescriptors {
         var descriptors = new TreeMap<String, DomainDescriptor>();
         for (var entry : new TreeMap<>(documents).entrySet()) {
             var descriptor = DomainDescriptorValidator.validate(entry.getValue(), entry.getKey());
-            descriptors.put(descriptor.domainId(), descriptor);
+            var earlier = descriptors.put(descriptor.domainId(), descriptor);
+            if (earlier != null) {
+                throw DomainDescriptorRefusal.invalid(entry.getKey(), "/" + DomainDescriptorValidator.NAME_DOMAIN_ID,
+                        "the domain id '%s' occurs in more than one file".formatted(descriptor.domainId()));
+            }
         }
         for (var descriptor : descriptors.values()) {
             resolveParent(descriptor, descriptors);
@@ -65,19 +69,21 @@ public class DomainDescriptors {
         var visited = new LinkedHashSet<String>();
         visited.add(descriptor.domainId());
         chain.add(descriptor.domainId());
+        var previous = descriptor.domainId();
         var cursor = parent;
         while (cursor != null) {
             var link = descriptors.get(cursor);
             if (link == null) {
-                throw DomainDescriptorRefusal.unresolved(descriptor.domainId() + FILE_SUFFIX, POINTER_ADDITIVE_TO,
+                throw DomainDescriptorRefusal.unresolved(previous + FILE_SUFFIX, POINTER_ADDITIVE_TO,
                         "the chain reaches '%s', which no held descriptor names".formatted(cursor));
             }
-            chain.add(cursor);
             if (!visited.add(cursor)) {
                 var cycle = List.copyOf(chain.subList(chain.indexOf(cursor), chain.size()));
-                throw DomainDescriptorRefusal.unresolved(descriptor.domainId() + FILE_SUFFIX, POINTER_ADDITIVE_TO,
+                throw DomainDescriptorRefusal.unresolved(previous + FILE_SUFFIX, POINTER_ADDITIVE_TO,
                         "the additive chain cycles: %s".formatted(String.join(" -> ", cycle)));
             }
+            chain.add(cursor);
+            previous = cursor;
             cursor = link.additiveTo();
         }
     }

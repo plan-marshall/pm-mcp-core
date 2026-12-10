@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.domain.DomainDescriptorRefusal.Outcome;
+import de.planmarshall.core.profile.JsonNode;
 
 /**
  * {@link DomainDescriptorValidator} is hand-written over the streaming reader {@link DescriptorReader}, like
@@ -54,7 +56,7 @@ class DomainDescriptorValidatorTest {
     }
 
     private static String mutated(String resource, String from, String to) {
-        var text = fixture(resource);
+        var text = fixture(resource).replace("\r\n", "\n");
         assertTrue(text.contains(from), "The fixture carries the mutated text");
         return text.replace(from, to);
     }
@@ -68,7 +70,8 @@ class DomainDescriptorValidatorTest {
         assertAll(
                 () -> assertEquals(outcome, refusal.outcome(), "The refusal carries the expected outcome"),
                 () -> assertTrue(refusal.getMessage().contains(fileName), "The refusal names the file"),
-                () -> assertTrue(refusal.getMessage().contains(key), "The refusal names the key"));
+                () -> assertTrue(refusal.getMessage().contains(key), "The refusal names the key"),
+                () -> assertTrue(refusal.pointer().contains("/" + key), "The refusal points at the key"));
     }
 
     @Nested
@@ -371,6 +374,51 @@ class DomainDescriptorValidatorTest {
         }
 
         @Test
+        @DisplayName("an empty document is unreadable")
+        void emptyDocumentUnreadable() {
+            assertEquals(Outcome.DESCRIPTOR_UNREADABLE, refused("", "empty.json").outcome(),
+                    "An empty document is not JSON");
+        }
+
+        @Test
+        @DisplayName("a nested depth bound names its pointer")
+        void nestedDepthBoundCarriesItsPointer() {
+            var depth = 17;
+            var document = "{\"a\":".repeat(depth) + "1" + "}".repeat(depth);
+            var refusal = refused(document, "deep.json");
+
+            assertAll(
+                    () -> assertEquals(Outcome.DESCRIPTOR_UNREADABLE, refusal.outcome(),
+                            "The depth bound is a reader failure"),
+                    () -> assertTrue(refusal.pointer().startsWith("/a"), "The nested bound names its pointer"));
+        }
+
+        @Test
+        @DisplayName("a domain id in two files is refused")
+        void duplicateDomainIdRefused() {
+            var documents = new LinkedHashMap<String, byte[]>();
+            documents.put("java.json", fixture(JAVA).getBytes(UTF_8));
+            documents.put("x/java.json", fixture(JAVA).getBytes(UTF_8));
+
+            var refusal = assertThrows(DomainDescriptorRefusal.class,
+                    () -> DomainDescriptors.validateAll(documents), "The duplicate id is refused");
+            assertRefused(refusal, "x/java.json", "domain_id", Outcome.DESCRIPTOR_INVALID);
+        }
+
+        @Test
+        @DisplayName("a decimal of an unbounded scale is refused without expansion")
+        void unboundedScaleDecimalRefused() {
+            var root = DescriptorReader.parse(fixture(FULL).getBytes(UTF_8), "full.json");
+            var members = new LinkedHashMap<>(root.members());
+            members.put("format_version", JsonNode.decimal(new BigDecimal("1E+2147483647")));
+
+            var refusal = assertThrows(DomainDescriptorRefusal.class,
+                    () -> DomainDescriptorValidator.validate(JsonNode.object(members), "full.json"),
+                    "The unbounded scale is refused");
+            assertRefused(refusal, "full.json", "format_version", Outcome.DESCRIPTOR_INVALID);
+        }
+
+        @Test
         @DisplayName("a chain that reaches an absent grandparent is refused")
         void absentGrandparentRefused() {
             var documents = new LinkedHashMap<String, byte[]>();
@@ -385,7 +433,8 @@ class DomainDescriptorValidatorTest {
             assertAll(
                     () -> assertEquals(Outcome.DESCRIPTOR_UNRESOLVED, refusal.outcome(),
                             "The absent grandparent is an unresolved identity"),
-                    () -> assertTrue(refusal.getMessage().contains("java.json"), "The refusal names the file"),
+                    () -> assertTrue(refusal.getMessage().contains("java-cui.json"),
+                            "The refusal names the file that carries the link"),
                     () -> assertTrue(refusal.getMessage().contains("zz"), "The refusal names the absent domain"));
         }
 
@@ -451,7 +500,8 @@ class DomainDescriptorValidatorTest {
             assertAll(
                     () -> assertEquals(Outcome.DESCRIPTOR_UNRESOLVED, refusal.outcome(),
                             "The cycle is an unresolved identity"),
-                    () -> assertTrue(refusal.getMessage().contains("java.json"), "The refusal names the file"),
+                    () -> assertTrue(refusal.getMessage().contains("java-cui.json"),
+                            "The refusal names a file on the cycle"),
                     () -> assertTrue(refusal.getMessage().contains("additive_to"), "The refusal names the link"),
                     () -> assertTrue(refusal.getMessage().contains("cycles"), "The refusal names the cycle"));
         }
