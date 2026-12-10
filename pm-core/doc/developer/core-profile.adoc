@@ -96,6 +96,11 @@ program and its identity probe, the endpoint block with its request settings, th
 `ProfileValidator` validates the document; the projection never re-states a rule.
 
 |`ShippedProfiles` |The build test's reader of `classpath:/profiles/`.
+
+|`HarnessProfileRenderer` |Renders a canonical template for a `LoadedProfile`: the seven tool placeholders and
+`{{skill_load:<uri>}}` from the profile, a `{{#technique:<id>}}` guarded section by the project's technique status, and
+the SHA-256 of the rendered bytes. `ToolPlaceholder` is the closed tool table, `RenderOutcome` the value (rendered or
+refusal) and `TechniqueStates` the project's technique status. See *Placeholder Rendering* below.
 |===
 
 == Reading and Validation
@@ -578,3 +583,58 @@ projects an endpoint profile as a harness of the class `zero_tool` alone, with t
 The runtime side of an endpoint harness — the request, the owner check, the weights reading, the enrolment and the
 verification stages — is documented in `pm-runtime`
 (link:../../../pm-runtime/doc/developer/runtime-endpoint.adoc[`runtime.endpoint`]).
+
+[[placeholder-rendering]]
+== Placeholder Rendering
+
+_Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2], link:{docs}/Requirements.adoc#PM-SKILL-2[PM-SKILL-2]_
+
+`HarnessProfileRenderer` renders a canonical template for one harness profile and one project, the way vocabulary skill
+templates, worker launch prompts and model-facing guidance strings are authored once and rendered on the fly (Harness
+Profiles § Rendering Invariants). It is a pure function of `(template, profile, project facts)`:
+`render(templateName, template, LoadedProfile, TechniqueStates)` returns a `RenderOutcome`, either the `Rendered` bytes
+with their SHA-256 digest or a `RenderRefusal` naming the template, the token and a closed reason.
+
+The renderer resolves two placeholder dimensions and nothing else:
+
+* the seven tool placeholders `{{tool:<member>}}` of `ToolPlaceholder` (`read_file` … `ask_user`), each read from the
+  profile's `tools.<member>`;
+* `{{skill_load:<uri>}}`, rendered from `skill_loading.load_directive_template` with its `{{uri}}` slot replaced by
+  `<uri>`.
+
+The `tools.idioms` map that Rendering Invariant 4 groups with the tool names has no placeholder form in the normative
+resolution table, so a template cannot reference it: the renderer applies no idiom, and whether it gains a placeholder
+form is a specification question recorded on the plan, not a choice this package makes.
+
+It takes no model and no client id beyond the profile: one template renders the same for every model a harness hosts,
+which is the Calibration Decision (link:../adr/core-profile/022-the-renderer-is-a-pure-function-without-a-model-input.adoc[ADR
+core-profile/022]). Two renders of one template differ only inside the resolved spans, never in emphasis, scaffolding,
+structure or format (Rendering Invariant 4).
+
+A section a technique guards is written between `{{#technique:<id>}}` and `{{/technique}}`, where `<id>` is a technique
+identifier of the domain descriptor's `technique_preconditions` (`^[a-z][a-z0-9-]{0,63}$`). When `TechniqueStates` says
+the project satisfies the technique's precondition the span renders as it stands; when it does not, the span is replaced
+by the marker `available technique, not adopted in this project` (Rendering Invariant 6;
+link:../adr/core-profile/024-a-guarded-section-is-delimited-by-technique-markers.adoc[ADR core-profile/024]). The marker
+is part of the rendered bytes, so the precondition result is part of the digest. The states are fail-closed: a technique
+the map does not name counts as unmet, so a guarded section whose status was never measured renders the marker rather
+than binding guidance.
+
+The render fails closed (Rendering Invariant 1). A token outside the table, a placeholder whose profile member is absent,
+an unclosed or nested token, and a malformed guarded section (stray, unclosed, nested, or an id outside the grammar) each
+return a `RenderRefusal` and log `PM_CORE-201` with the template and the token; no raw token reaches the model. The
+refusal is a value, never an exception, so a caller decides what a template defect means where it renders
+(link:../adr/core-profile/023-a-template-defect-is-a-value-refusal-not-an-exception.adoc[ADR core-profile/023]).
+
+The digest is the lower-case hexadecimal SHA-256 of exactly the rendered UTF-8 bytes (Rendering Invariant 2), the value
+the serving path publishes as `_meta["de.planmarshall.mcp/sha256"]`. It is stable while the bytes are unchanged and
+changes exactly when a resolved value or a technique status changes; the renderer has no configuration or version input
+that is not rendered, so nothing else enters it.
+
+`HarnessProfileRendererTest` covers the whole placeholder table for each of the four built-in profiles of the
+specification, the four refusal causes and their log record, the vocabulary-only comparison of two profiles, the
+digest's stability and change, and the marker with its digest input; `RenderingCompletenessTest` renders every fixture
+template for every shipped profile `ShippedProfiles.read()` returns and fails on any unresolved or missing form (Rendering
+Invariant 5). The test over the product's own templates, the serving of the rendered bytes with their `_meta` digest, and
+the wiring of the renderer into the launch prompt are `plan-marshall-mcp` (`worker-surface-tools`,
+`job-runtime-wiring`).

@@ -99,8 +99,23 @@ Whether a harness's own question tool would be answered in a headless worker is 
 
 `pm_skill` takes no scope argument: the job record of the worker's connection gives the project and its enabled domains (link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc[MCP Tools Specification, Service & Skill Tools]).
 
+=== Placeholder Rendering
+_Implementation: link:../../../pm-core/doc/developer/core-profile.adoc#_placeholder_rendering[Harness Profiles Developer Guide § Placeholder Rendering] (ADRs link:../../../pm-core/doc/adr/core-profile/022-the-renderer-is-a-pure-function-without-a-model-input.adoc[core-profile/022], link:../../../pm-core/doc/adr/core-profile/023-a-template-defect-is-a-value-refusal-not-an-exception.adoc[core-profile/023] and link:../../../pm-core/doc/adr/core-profile/024-a-guarded-section-is-delimited-by-technique-markers.adoc[core-profile/024])._
+
+A canonical template is rendered for the harness profile of the worker's role by a function of the template, the
+profile and the project's facts alone (<<calibration-decision>>): the seven tool placeholders and
+`{{skill_load:<uri>}}` resolve from the profile's `tools` and `skill_loading.load_directive_template`, and a
+technique-guarded section is written between `{{#technique:<id>}}` and `{{/technique}}`, where `<id>` is a technique
+identifier of the domain descriptor's `technique_preconditions` (`^[a-z][a-z0-9-]{0,63}$`). When the project satisfies
+the technique's precondition the span renders as it stands; when it does not, the span is replaced by the marker
+"available technique, not adopted in this project" (<<_rendering_invariants>>, item 6). A token that does not resolve,
+and a malformed guarded section, is a refusal that names the template and the token and logs the template defect; no raw
+token reaches the model (<<_rendering_invariants>>, item 1), and the rendered bytes carry their SHA-256 digest (item 2),
+so a technique result is part of the digest.
+
 === Rendering Invariants
-_Implementation watch: link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-1[PM-WATCH-CLIENT-1], link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-6[PM-WATCH-CLIENT-6], link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-23[PM-WATCH-EXT-23]_
+_Implementation: link:../../../pm-core/doc/developer/core-profile.adoc#_placeholder_rendering[Harness Profiles Developer Guide § Placeholder Rendering]_
+_Implementation watch: link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-1[PM-WATCH-CLIENT-1], link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-23[PM-WATCH-EXT-23]_
 
 1. *Zero Unresolved Placeholders*: If any `{{...}}` token in a skill template fails to resolve against the active `HarnessProfile`, `HarnessProfileRenderer` fails closed and logs a template defect rather than emitting raw `{{...}}` syntax to the model.
 2. *Per-Variant SHA-256 Digest (`PM-SKILL-2`)*: The digest `_meta["de.planmarshall.mcp/sha256"]` published by `pm_skills` / `pm_skill` and `resources/read` is the SHA-256 of the rendered bytes the harness receives (after rendering for `(project_config, harness_id, pm_mcp_version)`); it is stable while those bytes are unchanged, and a configuration or version change that leaves a skill's rendered bytes unchanged leaves its digest unchanged.
@@ -111,6 +126,7 @@ _Implementation watch: link:../../implementation-watch/harness-profiles.adoc#PM-
 
 [#calibration-decision]
 === Calibration Decision
+_Implementation: link:../../../pm-core/doc/developer/core-profile.adoc#_placeholder_rendering[Harness Profiles Developer Guide § Placeholder Rendering], link:../../../pm-core/doc/adr/core-profile/022-the-renderer-is-a-pure-function-without-a-model-input.adoc[ADR core-profile/022]_
 _Implementation watch: link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-1[PM-WATCH-CLIENT-1], link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-2[PM-WATCH-CLIENT-2]_
 
 Model-facing content is written once and rendered vocabulary-only (Rendering Invariant 4), the same for every model a role set names. Whether it is adequate for a model is what role qualification measures: a role whose configuration does not reach the agreement level on its corpus topics with this content is unqualified, and its tasks take the conservative fallback (link:../model-work/01-roles-and-configuration.adoc#qualification[Model Work Specification, Role Qualification]). A calibration axis of the content is keyed by the model of the role artifact, never by the `harness_id`, because one harness hosts several models; such an axis multiplies the rendered digests (`PM-SKILL-2`) and requires per-model content and a qualification of every role on each model it distinguishes before it ships.

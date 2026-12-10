@@ -1,0 +1,45 @@
+= ADR 024: A guarded section is delimited by technique markers
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-10.
+
+== Context
+
+A technique-guarded section renders the marker "available technique, not adopted in this project" in place of binding
+wording when the project does not satisfy the technique's precondition (Harness Profiles § Rendering Invariant 6). The
+domain descriptor's `technique_preconditions` names the skill, the section anchor and the technique id, but the in-skill
+notation that marks the guarded span is not in the specification. The notation was left to the operator (R07) and decided
+in the refine of PLAN-V2-52.
+
+== Decision
+
+A guarded section is written between `{{#technique:<id>}}` and `{{/technique}}`, where `<id>` is the technique identifier
+of the descriptor (`^[a-z][a-z0-9-]{0,63}$`). The open marker names the technique, so the renderer reads the status from
+its `TechniqueStates` without the descriptor: the span between the markers is replaced by the marker when the technique is
+unmet, and rendered as it stands when it is met. A guarded section never nests, and a stray, unclosed or malformed marker
+is a template defect. The renderer recognises the two markers before the placeholder table, so neither is an unknown
+token.
+
+== Alternatives Considered
+
+* *HTML-comment fences* (`<!-- technique:<id> -->` … `<!-- /technique -->`): not taken. Templates are delivered to the
+  model as text, so the markers stay visible to it, and they collide with genuine HTML comments in a template.
+* *A heading attribute* (`## Title {technique=<id>}` guarding the section to the next heading): not taken. It ties the
+  guard to heading parsing and cannot guard part of a section.
+
+== Consequences
+
+A template author marks the exact span the marker replaces. The notation reuses the placeholder vocabulary, so a reader
+of a template sees the guard beside the placeholders; a technique id outside the descriptor grammar, or a marker that
+does not close, refuses the render instead of binding an unguarded section.
+
+== Source
+
+The operator's selection of 2026-12-10 in the refine of PLAN-V2-52 (R07); Harness Profiles § Rendering Invariant 6;
+Domain Extensions § Core Architectural Invariants, Technique Preconditions.

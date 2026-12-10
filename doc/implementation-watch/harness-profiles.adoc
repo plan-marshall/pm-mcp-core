@@ -411,6 +411,9 @@ that. The `PM-TEST-6` baseline of every client includes a TOON representation-pa
 Fixture:: the figures above, marked unverified.
 Source:: plan-marshall defect instrumentation-substrate PLAN-03 deliverable 5 and § Folded finding — `next-level-006`.
 
+_State after PLAN-V2-52:_ kept. The guard is a reading and knowledge rule about the TOON format's measured accuracy, not
+a behaviour of the placeholder renderer, so no named test covers it; it stays until a `PM-TEST-6` measurement replaces it.
+
 [#PM-WATCH-CLIENT-2]
 === PM-WATCH-CLIENT-2: No design rests on "weaker models need more scaffolding"
 
@@ -421,6 +424,10 @@ Hazard:: The claim is plausible but unmeasured; designing against it bakes in re
 Guard:: Reviews of skill content and profile additions reject a rationale citing this claim unless a `PM-TEST-6` verdict
 supports it.
 Source:: plan-marshall defect instrumentation-substrate PLAN-03 § Claim Labels, Verify-first clause.
+
+_State after PLAN-V2-52:_ kept. The guard is a review rule against an unmeasured claim about weaker models, not a
+behaviour of the placeholder renderer, so no named test covers it; it stays until a `PM-TEST-6` verdict supports or
+refutes the claim.
 
 [#PM-WATCH-CLIENT-3]
 === PM-WATCH-CLIENT-3: The `plan-marshall` description surface is a re-derivable baseline
@@ -438,16 +445,3 @@ bytes (earlier 26,694), mean 174, median 119 (mean/median 1.46, right-skewed), 0
 621, `plugin-security` 587, `arch-gate-java` 519, `oci-standards` 501; they hold 18.4% of the bytes from 5.1% of the
 components. Registered: 154 skills (157 on disk), 2 agents, 2 commands = 158.
 Source:: plan-marshall defect instrumentation-substrate PLAN-05 § Claim Labels claims 1, 3 and 4.
-
-[#PM-WATCH-CLIENT-6]
-=== PM-WATCH-CLIENT-6: Every artifact an emitted instruction references is emitted too
-
-Anchor:: link:../specification/harness-profiles/02-placeholders.adoc#_rendering_invariants[Harness Profiles § Rendering Invariants],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-2[PM-SKILL-2], link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2]
-Hazard:: A target emitter shipped a routing table whose referenced documents were not part of that target's unit.
-Guard:: Build-time test: every template is rendered for every built-in profile and fails on
-any unresolved or missing form (Profile Completeness); a `{{...}}` token that fails to resolve fails the rendering
-closed and logs a template defect, never emitting raw `{{...}}` syntax (Zero Unresolved Placeholders).
-Fixture:: an opencode unit whose routing table referenced 8 `workflow/` documents that were not emitted (also
-`phase-5-execute`).
-Source:: plan-marshall defect process-compliance inbox module-budget-campaign-completion-008.
