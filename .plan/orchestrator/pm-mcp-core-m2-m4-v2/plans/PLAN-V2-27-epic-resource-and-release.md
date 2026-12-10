@@ -146,7 +146,7 @@ Written by `pm-mcp-core-m2-m4/cleanup`, measured against `main` at `88ec9c70` (t
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-03, PLAN-V2-07, PLAN-V2-21, PLAN-V2-83
+- Depends on: PLAN-V2-03, PLAN-V2-07, PLAN-V2-21, PLAN-V2-83, PLAN-V2-291
 - Dependency notes (cleanup 2026-12-10, the previous wording of the bullet above, moved because the bullet is machine-read; plans of the earlier epic and packages without a ledger row are named here only): PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-V2-21 (`plan-and-epic-control`) (coupling: the bullet _Holds and their acts_ there offers the epic cancel built here as an integrity pause's resolution _abort_; recorded on this edge, not as a reverse dependency); PLAN-V2-03 (`epic-ledger-header-and-queue`) (the epic header, queue row and their stores; operator decision 3 of 18); PLAN-V2-07 (`epic-ledger-inbox-and-registers`) (the epic inbox and the registers; operator decision 3 of 18)
 - Operator decision 24 (2026-10-29): six pieces around the epic ledger have no package (the shared epic worktree, the ledger resolution seam, the epic landing, the plan mailbox store, the outbox link, `landings.jsonl`); none is cut yet. If this plan's outline needs one, ask the operator at refine (R07) instead of inventing a home; see the Open Defect "The epic ledger's surrounding pieces have no package" in `epic.md`.
 - Operator decision 22 (2026-10-29): the epic queue row has 11 statuses, not 16 (`parked`, `superseded`, `retired`, `resolved`, `split` are cut by PLAN-V2-03); if this plan needs one of them it adds it back with its writer and its own justification in its own pull request.
