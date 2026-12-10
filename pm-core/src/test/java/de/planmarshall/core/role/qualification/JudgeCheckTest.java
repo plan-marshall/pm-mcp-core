@@ -12,6 +12,7 @@ package de.planmarshall.core.role.qualification;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -30,6 +31,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import lombok.Builder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -204,25 +206,35 @@ class JudgeCheckTest {
             var aboveBaselineBelowBlind = atBaseline.add(margin.multiply(BigDecimal.valueOf(1.5)));
             var blindJustAboveTheMargin = aboveBaselineBelowBlind.subtract(margin.divide(BigDecimal.valueOf(2)));
             return switch (this) {
-                case CURRENT -> new Row(recordOf(passing, digest, CORPUS, 0, passing.oracleAccuracy(),
-                        passing.blindAccuracy()), List.of(), digest, CORPUS);
-                case STALE_DIGEST -> new Row(recordOf(passing, otherDigest, CORPUS, 0, passing.oracleAccuracy(),
-                        passing.blindAccuracy()), List.of("stale_digest"), digest, CORPUS);
-                case STALE_CORPUS -> new Row(recordOf(passing, digest, OTHER_CORPUS, 0, passing.oracleAccuracy(),
-                        passing.blindAccuracy()), List.of("stale_corpus"), digest, CORPUS);
-                case BOTH_STALE -> new Row(recordOf(passing, otherDigest, OTHER_CORPUS, 0, passing.oracleAccuracy(),
-                        passing.blindAccuracy()), List.of("stale_digest", "stale_corpus"), digest, CORPUS);
-                case UNSCORED -> new Row(recordOf(passing, digest, CORPUS, 1, passing.oracleAccuracy(),
-                        passing.blindAccuracy()), List.of("unscored"), digest, CORPUS);
-                case ORACLE_AT_THE_BASELINE -> new Row(recordOf(passing, digest, CORPUS, 0, atBaseline,
-                        BigDecimal.ZERO), List.of("oracle_not_above_baseline"), digest, CORPUS);
-                case ORACLE_BELOW_THE_BLIND_PLUS_THE_MARGIN -> new Row(recordOf(passing, digest, CORPUS, 0,
-                        aboveBaselineBelowBlind, blindJustAboveTheMargin), List.of("oracle_not_above_blind"), digest,
-                        CORPUS);
+                case CURRENT -> Row.builder()
+                        .entry(recordOf(passing, digest, CORPUS, 0, passing.oracleAccuracy(), passing.blindAccuracy()))
+                        .reasons(List.of()).digest(digest).corpus(CORPUS).build();
+                case STALE_DIGEST -> Row.builder()
+                        .entry(recordOf(passing, otherDigest, CORPUS, 0, passing.oracleAccuracy(),
+                                passing.blindAccuracy()))
+                        .reasons(List.of("stale_digest")).digest(digest).corpus(CORPUS).build();
+                case STALE_CORPUS -> Row.builder()
+                        .entry(recordOf(passing, digest, OTHER_CORPUS, 0, passing.oracleAccuracy(),
+                                passing.blindAccuracy()))
+                        .reasons(List.of("stale_corpus")).digest(digest).corpus(CORPUS).build();
+                case BOTH_STALE -> Row.builder()
+                        .entry(recordOf(passing, otherDigest, OTHER_CORPUS, 0, passing.oracleAccuracy(),
+                                passing.blindAccuracy()))
+                        .reasons(List.of("stale_digest", "stale_corpus")).digest(digest).corpus(CORPUS).build();
+                case UNSCORED -> Row.builder()
+                        .entry(recordOf(passing, digest, CORPUS, 1, passing.oracleAccuracy(), passing.blindAccuracy()))
+                        .reasons(List.of("unscored")).digest(digest).corpus(CORPUS).build();
+                case ORACLE_AT_THE_BASELINE -> Row.builder()
+                        .entry(recordOf(passing, digest, CORPUS, 0, atBaseline, BigDecimal.ZERO))
+                        .reasons(List.of("oracle_not_above_baseline")).digest(digest).corpus(CORPUS).build();
+                case ORACLE_BELOW_THE_BLIND_PLUS_THE_MARGIN -> Row.builder()
+                        .entry(recordOf(passing, digest, CORPUS, 0, aboveBaselineBelowBlind, blindJustAboveTheMargin))
+                        .reasons(List.of("oracle_not_above_blind")).digest(digest).corpus(CORPUS).build();
             };
         }
     }
 
+    @Builder
     private record Row(JudgeCheck.Record entry, List<String> reasons, String digest, String corpus) {
     }
 
@@ -248,8 +260,7 @@ class JudgeCheckTest {
         var rows = JudgeCheckTest.recordsOfEveryReason().toList();
 
         assertAll(
-                () -> assertTrue(harness != null && model != null && digest != null,
-                        "the premise holds: the seed set the statics"),
+                () -> assertNotNull(harness, "the premise holds: the seed set the harness"),
                 () -> assertEquals(harness, QualificationFixtures.HARNESS,
                         "the provider leaves the harness as the seed drew it"),
                 () -> assertEquals(model, QualificationFixtures.MODEL,

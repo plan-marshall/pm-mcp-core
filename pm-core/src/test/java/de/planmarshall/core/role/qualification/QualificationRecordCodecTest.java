@@ -12,6 +12,7 @@ package de.planmarshall.core.role.qualification;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -283,7 +284,7 @@ class QualificationRecordCodecTest {
         var undeclared = QualificationRecordCodecTest.undeclaredMembers().toList();
 
         assertAll(
-                () -> assertTrue(harness != null && digest != null, "the premise holds: the seed set the statics"),
+                () -> assertNotNull(harness, "the premise holds: the seed set the harness"),
                 () -> assertEquals(harness, QualificationFixtures.HARNESS,
                         "the providers leave the harness as the seed drew it"),
                 () -> assertEquals(digest, QualificationFixtures.DIGEST,

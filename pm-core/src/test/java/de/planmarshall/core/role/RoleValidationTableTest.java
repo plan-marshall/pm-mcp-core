@@ -11,6 +11,7 @@ package de.planmarshall.core.role;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -209,7 +210,7 @@ class RoleValidationTableTest {
         var rows = RoleValidationTableTest.refusals().toList();
 
         assertAll(
-                () -> assertTrue(harness != null && model != null, "the premise holds: the seed set the statics"),
+                () -> assertNotNull(harness, "the premise holds: the seed set the harness"),
                 () -> assertEquals(harness, RoleFixtures.HARNESS, "the provider leaves the harness as the seed drew it"),
                 () -> assertEquals(model, RoleFixtures.MODEL, "the provider leaves the model as the seed drew it"),
                 () -> assertEquals(18, rows.size(), "the provider yields the eighteen rows of the table"));

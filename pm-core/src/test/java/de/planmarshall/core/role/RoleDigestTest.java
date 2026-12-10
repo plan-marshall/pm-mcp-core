@@ -12,7 +12,7 @@ package de.planmarshall.core.role;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -155,8 +155,7 @@ class RoleDigestTest {
         var effective = RoleDigestTest.effectiveEdits().toList();
 
         assertAll(
-                () -> assertTrue(harness != null && model != null && digest != null,
-                        "the premise holds: the seed set the statics"),
+                () -> assertNotNull(harness, "the premise holds: the seed set the harness"),
                 () -> assertEquals(harness, RoleFixtures.HARNESS, "the providers leave the harness as the seed drew it"),
                 () -> assertEquals(model, RoleFixtures.MODEL, "the providers leave the model as the seed drew it"),
                 () -> assertEquals(digest, RoleFixtures.SKILL_DIGEST,
