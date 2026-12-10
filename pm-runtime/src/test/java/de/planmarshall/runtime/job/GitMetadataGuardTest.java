@@ -573,8 +573,8 @@ class GitMetadataGuardTest {
     }
 
     @Test
-    @DisplayName("Should keep a lock hold through an operation that obtains the lock and writes nothing")
-    void shouldKeepALockHoldThroughAnOperationThatWritesNothing() throws Exception {
+    @DisplayName("Should end a lock hold by an operation that obtains the lock and reads a consistent state")
+    void shouldEndALockHoldByAnOperationThatReadsAConsistentState() throws Exception {
         var root = repository();
         var store = store();
         var guard = new GitMetadataGuard();
@@ -589,9 +589,102 @@ class GitMetadataGuardTest {
                 GitMetadataDigest.Configuration.NONE);
         var verdict = guard.verify(root, store);
 
-        var stillHeld = assertInstanceOf(GitMetadataGuard.Changed.class, verdict,
-                "the operation that wrote nothing keeps the hold");
-        assertTrue(stillHeld.parts().contains(GitMetadataDigest.UNREADABLE), "the hold is the fail-closed part");
+        assertEquals(new GitMetadataGuard.Unchanged(), verdict,
+                "an operation that reads a consistent state ends the hold");
+    }
+
+    @Test
+    @DisplayName("Should end a lock hold by the next record that obtains the lock")
+    void shouldEndALockHoldByTheNextRecordThatObtainsTheLock() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        Files.createDirectories(store.lockFile().getParent());
+
+        try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE,
+                     StandardOpenOption.WRITE); var held = channel.tryLock()) {
+            assertNotNull(held, "the fixture holds the store's lock");
+            guard.record(root, store);
+            var waiting = assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                    "the record that saw the lock taken is held");
+            assertTrue(waiting.parts().contains(GitMetadataDigest.UNREADABLE), "the hold is the fail-closed part");
+        }
+        guard.record(root, store);
+        var released = guard.verify(root, store);
+
+        assertEquals(new GitMetadataGuard.Unchanged(), released,
+                "the next record with a free lock ends the hold");
+    }
+
+    @Test
+    @DisplayName("Should keep a lock hold while the lock stays untaken")
+    void shouldKeepALockHoldWhileTheLockStaysUntaken() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        Files.createDirectories(store.lockFile().getParent());
+
+        try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE,
+                     StandardOpenOption.WRITE); var held = channel.tryLock()) {
+            assertNotNull(held, "the fixture holds the store's lock");
+            guard.record(root, store);
+            guard.record(root, store);
+            var verdict = guard.verify(root, store);
+
+            var stillHeld = assertInstanceOf(GitMetadataGuard.Changed.class, verdict,
+                    "a lock that stays untaken keeps the hold");
+            assertTrue(stillHeld.parts().contains(GitMetadataDigest.UNREADABLE), "the hold is the fail-closed part");
+        }
+    }
+
+    @Test
+    @DisplayName("Should keep a lock hold over an unreadable stored baseline")
+    void shouldKeepALockHoldOverAnUnreadableStoredBaseline() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        Files.createDirectories(store.file().getParent());
+        Files.writeString(store.file(), "{\"format_version\": 1, \"parts\": {");
+        Files.createDirectories(store.lockFile().getParent());
+
+        try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE,
+                     StandardOpenOption.WRITE); var held = channel.tryLock()) {
+            assertNotNull(held, "the fixture holds the store's lock");
+            guard.record(root, store);
+        }
+        guard.record(root, store);
+        var verdict = guard.verify(root, store);
+
+        var refused = assertInstanceOf(GitMetadataGuard.Changed.class, verdict,
+                "an unreadable stored baseline keeps the hold");
+        assertEquals(Set.of(GitMetadataDigest.UNREADABLE), refused.parts(),
+                "the refused baseline is the fail-closed part");
+    }
+
+    @Test
+    @DisplayName("Should report a tree that changed while held after the hold ends")
+    void shouldReportATreeThatChangedWhileHeldAfterTheHoldEnds() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        Files.createDirectories(store.lockFile().getParent());
+
+        try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE,
+                     StandardOpenOption.WRITE); var held = channel.tryLock()) {
+            assertNotNull(held, "the fixture holds the store's lock");
+            guard.record(root, store);
+            Files.writeString(root.resolve(".git/config"), "[core]\n\tfsmonitor = attacker\n");
+        }
+        guard.record(root, store);
+        var verdict = guard.verify(root, store);
+
+        var changed = assertInstanceOf(GitMetadataGuard.Changed.class, verdict,
+                "a tree that changed while held is still changed");
+        assertEquals(Set.of(".git/config"), changed.parts(), "the change outlives the hold");
     }
 
     @Test

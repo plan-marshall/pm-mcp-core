@@ -9,7 +9,9 @@ read bounded and typed, and the statements about the second grammar, the snapsho
 refuses are corrected. Amended 2026-12-09 by PLAN-V2-278: the include scan takes the rows git lists of the included
 text too, so no second grammar of the configuration syntax remains; every open of a worker-writable file refuses a link
 itself; the listing applies its row bound while it reads; and a lock that was not taken holds one operation instead of
-the project.
+the project. Amended 2026-12-09 by PLAN-V2-286: the hold of a lock that was not taken ends at the next operation that
+obtains the lock and reads a consistent stored state, not only at one that writes, and an interrupt of the lock wait is
+such a lock not taken and is retried.
 
 == Date
 
@@ -140,7 +142,14 @@ its run at `LISTING_TIMEOUT_SECONDS` each, so one listing can take twice that in
 under the lock lists too, so the claim above is the branch-configuration read's and not the digest's. The store's lock
 wait is 10 seconds, so one advance that holds the lock across a slow digest can outlast the wait of N concurrent advances
 of the same project; each of those answers `LockNotTakenException` and is held for that operation only: the operation does
-not run and the comparison refuses it, and the next operation that obtains the lock and writes clears the hold. A
+not run and the comparison refuses it. The hold ends at the next operation that obtains the lock and reads a consistent
+stored state — a readable, non-withheld baseline or an absent one: while the hold stands the git pre-check refuses every
+`git` job, so the advance that would move the baseline cannot reach that read, and the `record` of an LLM spawn — the
+operation that does run — reads the stored baseline under the lock and ends the hold. A lock that stays untaken, and a
+stored baseline the comparison refuses or withholds, keep it. An interrupt of the wait is such a lock not taken and is
+retried, not a storage fault: the wait raised it before the read-modify-write ran, so the store is unchanged and the next
+operation may take the lock. The 10-second bound is proved at the store level
+(`GitMetadataBaselineLockTest`), because the guard's advance runs under that store's own bound. A
 comparison taken while the hold is set answers `Changed`, so the job that asked is refused with `git_metadata_changed`,
 and the project-level hold — where the assembly wires a sink that raises one — is the operator's `rebaseline` to release,
 as for any difference; the retry keeps the guard's own hold from outliving the contention, not the sink's. A lock FILE

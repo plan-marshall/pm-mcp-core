@@ -117,8 +117,8 @@ public final class GitMetadataBaselineStore {
      * cannot block this runtime without bound.
      *
      * @param action the read-modify-write to run under the lock
-     * @throws UncheckedIOException if the lock file cannot be opened, the lock is not taken inside the bound, or the
-     *                              lock is already held by this runtime
+     * @throws UncheckedIOException if the lock file cannot be opened, the lock is not taken inside the bound, the lock
+     *                              is already held by this runtime, or the wait was interrupted
      */
     public void locked(Runnable action) {
         Objects.requireNonNull(action, "action");
@@ -145,9 +145,10 @@ public final class GitMetadataBaselineStore {
     }
 
     /**
-     * The store's advisory lock was not taken: another process held it for the whole bound, or this runtime holds it
-     * already. The read-modify-write did not run, so the store is unchanged and a later operation may take the lock. A
-     * lock FILE that cannot be opened is a {@link UncheckedIOException} instead, because no later attempt can open it.
+     * The store's advisory lock was not taken: another process held it for the whole bound, this runtime holds it
+     * already, or the wait was interrupted. The read-modify-write did not run, so the store is unchanged and a later
+     * operation may take the lock. A lock FILE that cannot be opened is a {@link UncheckedIOException} instead, because
+     * no later attempt can open it.
      */
     public static final class LockNotTakenException extends UncheckedIOException {
 
@@ -161,8 +162,8 @@ public final class GitMetadataBaselineStore {
     /**
      * @param channel the channel of the lock file
      * @return the lock; empty when another process held it for the whole bound
-     * @throws InterruptedIOException when the wait was interrupted, so the caller reports a fault of its own rather
-     *                                than reading the interruption as a foreign holder
+     * @throws LockNotTakenException when the wait was interrupted, so the caller retries rather than reading the
+     *                               interruption as a foreign holder or as a storage fault
      */
     private Optional<FileLock> awaitLock(FileChannel channel) throws IOException {
         var deadline = System.nanoTime() + lockWait.toNanos();
@@ -178,7 +179,8 @@ public final class GitMetadataBaselineStore {
                 Thread.sleep(LOCK_POLL_MILLIS);
             } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
-                throw new InterruptedIOException("the wait for " + lockFile() + " was interrupted");
+                throw new LockNotTakenException("Git-metadata baseline lock wait was interrupted: " + lockFile(),
+                        new InterruptedIOException("the wait for " + lockFile() + " was interrupted"));
             }
         }
     }

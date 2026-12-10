@@ -4,15 +4,16 @@
 == Status
 
 Accepted; amended 2026-11-21 (PLAN-V2-163, carried item 36(a)), 2026-12-01 (PLAN-V2-161, carried item 80(c)), 2026-12-03
-(PLAN-V2-243, question 1), 2026-12-04 (PLAN-V2-263; PLAN-V2-264, question 1) and 2026-12-08 (PLAN-V2-283): the check
-runs where the composition can bind the variant (`start`, `override`, `config_adopted`); every event that cannot change
-it (`outline`, `realized`, `plan`, `replan`, `waiver`, `empty_harvest`, `fallback`) pins the landing axis to the variant
-the previous version binds, so none can change it, the pin's two side effects are stated, and the pin also reads a
-variant the composition merged into the finalize phase without a call
+(PLAN-V2-243, question 1), 2026-12-04 (PLAN-V2-263; PLAN-V2-264, question 1), 2026-12-08 (PLAN-V2-283) and 2026-12-09
+(PLAN-V2-286): the check runs where the composition can bind the variant (`start`, `override`, `config_adopted`); every
+event that cannot change it (`outline`, `realized`, `plan`, `replan`, `waiver`, `empty_harvest`, `fallback`) pins the
+landing axis to the variant the previous version binds, so none can change it, the pin's two side effects are stated,
+and the pin also reads a variant the composition merged into the finalize phase without a call — the shipped variant
+excepted, because the specification declares its steps the phase's own
 
 == Date
 
-2026-11-16 (amended 2026-11-21, 2026-12-01, 2026-12-03, 2026-12-04 and 2026-12-08)
+2026-11-16 (amended 2026-11-21, 2026-12-01, 2026-12-03, 2026-12-04, 2026-12-08 and 2026-12-09)
 
 == Context
 
@@ -69,6 +70,17 @@ calls on its own, leaving the composition free to bind a variant no check had se
   one state. Only a non-shipped variant is read that way: the shipped variant's step states are the phase's own, so an
   unmerged phase would look like a merge of it and the pin keeps the facts' variant. The merge's wiring into the
   assembly is still owed; the pin holds for the merged shape once that wiring composes it.
+* *The shipped variant's steps are the phase's own, not a merge, 2026-12-09 (PLAN-V2-286):* the skip of the shipped
+  variant is required by the specification, not assumed. The specification declares `finalize.push-barrier` a state of
+  `phase-6-finalize` itself — a `call` state, pruned with reason `plan_default` for `landing.main` and `landing.files`
+  (`doc/specification/state-catalogue/04-plan-finalize-terminal.adoc:160-166`; the excerpt in
+  `doc/specification/workflow-dsl/03-reference-excerpt.adoc:109-117` lists the same state). So the shipped
+  `landing.pull-request`'s one step state is the phase's own declaration and an unmerged phase carries it; the merge
+  would refuse to add it a second time (`LandingStepComposition.merge`, `mergedStates`, and `prunedStates`, the state
+  declared twice). Reading the shipped variant as merged would therefore pin `landing.pull-request` for every unmerged
+  plan whose phase holds `finalize.push-barrier`, which is the opposite of the pin's purpose. The finding that the pin
+  skips a genuinely merged shipped variant is refuted for the specified phase: its step states are the phase's own, and
+  the merge of the shipped variant into a phase that declares them is refused rather than performed.
 * The `Project` value is passed per call, not stored in `CompositionRequest`: the record's facts stay the values the
   composition reads, and a request built by a caller without a project is unchanged.
 * The check does not decide which level set the variant: the reason names the variant, and a machine default that does not
@@ -102,8 +114,10 @@ calls on its own, leaving the composition free to bind a variant no check had se
   and post-run compositions are not refused by a protection that came after its start, and that every event of the
   skipped set keeps the landing variant the previous version binds whatever the facts bind
   (`landingImmuneKeepsTheAdmittedVariant`, one case per event, literal and not derived from the set), including a
-  variant the version binds only from a composed file (`previousLandingVariantReadsComposedFiles`) and one the
-  composition merged without a call (`landingImmunePinsAVariantMergedWithoutACall`).
+  variant the version binds only from a composed file (`previousLandingVariantReadsComposedFiles`), one the
+  composition merged without a call (`landingImmunePinsAVariantMergedWithoutACall`), and the unmerged phase that holds
+  only the shipped variant's own steps, which reads the facts' variant and not a merge of the shipped variant
+  (`landingImmuneKeepsTheFactsWhenThePhaseHoldsOnlyTheShippedSteps`).
 * A caller that compares the facts digest it supplied with the header's compares the pinned facts
   (`PlanFacts.withBoundVariant`), because the pin sets the axis at the plan level; a `plan_default` prune record's
   `source_fact` is `plan.axes.landing` for the same reason.
@@ -111,7 +125,7 @@ calls on its own, leaving the composition free to bind a variant no check had se
 == Source
 
 * Plan PLAN-V2-43, deliverable 11 (Task 12); PLAN-V2-163 (carried item 36(a)); PLAN-V2-161 (carried item 80(c));
-  PLAN-V2-243 and PLAN-V2-263 (question 1); PLAN-V2-264 (question 1, deliverable 1)
+  PLAN-V2-243 and PLAN-V2-263 (question 1); PLAN-V2-264 (question 1, deliverable 1); PLAN-V2-283; PLAN-V2-286
 * link:../../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-axes[Workflow DSL § Plan Behaviour Axes, item
   3]
 * `pm-workflow/src/main/java/de/planmarshall/workflow/plan/LandingVariantValidation.java`,
