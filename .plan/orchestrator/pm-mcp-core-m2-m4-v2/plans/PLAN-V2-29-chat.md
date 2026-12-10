@@ -143,7 +143,7 @@ Written by `pm-mcp-core-m2-m4/cleanup`, measured against `main` at `88ec9c70` (t
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-01, PLAN-V2-22, PLAN-V2-23, PLAN-V2-24, PLAN-V2-26, PLAN-V2-83
+- Depends on: PLAN-V2-01, PLAN-V2-22, PLAN-V2-23, PLAN-V2-24, PLAN-V2-26, PLAN-V2-83, PLAN-V2-295
 - Dependency notes (cleanup 2026-12-10, the previous wording of the bullet above, moved because the bullet is machine-read; plans of the earlier epic and packages without a ledger row are named here only): PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-42 (`operator-wait-and-machine-scope`); PLAN-43 (`phase-sub-workflows`); PLAN-28 (`task-queue-and-protocol`); PLAN-26 (`role-sets-and-model-caller`); PLAN-34 (`role-qualification`); PLAN-V2-23 (`decision-engine`); PLAN-V2-24 (`start-from-clients`) (chat while starting); PLAN-V2-22 (`start-source-intake`) (the entry's `chat/` and its move); PLAN-V2-26 (`process-and-overview`) (ended work); PLAN-V2-01 (`primitive-failure-reasons`) (the `chat.*` state primitives follow the settled SPI, as for PLAN-V2-24)
 - Blocks: PLAN-V2-32 (`epic-decomposition`); PLAN-V2-74 (`cleanup`); PLAN-V2-75 (`chat-plan-revision`); PLAN-V2-64 (`epic-review`)
 

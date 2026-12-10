@@ -5,7 +5,7 @@ workstream: WS-10
 origin: task 3 ("The hold `overdue`") of the work package `doc/plans/stall-clocks-and-overdue-waits.adoc` as merged by #651 (`0a47c6ca`), drafted by the orchestrator on 2026-11-28; the epic called this plan `overdue-waits`. PARKED: staged but not emittable until its prerequisites exist.
 lane: runbook
 
-**PARKED until three prerequisites hold: PLAN-V2-219 (the hold record carries `awaited`), PLAN-V2-220 (the stall clocks on awake time), and the plan that builds the CI-wait record (the record of a CI wait's expected duration and last observed change, and of the `Retry-After` deferral), which is OWED: no plan is staged for it yet and the orchestrator does not stage it in this act. See Dependencies and Sequencing.**
+**PARKED until three prerequisites hold: PLAN-V2-219 (the hold record carries `awaited`), PLAN-V2-220 (the stall clocks on awake time), and PLAN-V2-293 (`the-ci-wait-record`: the record of a CI wait's expected duration and last observed change, and of the `Retry-After` deferral; staged 2026-12-10, the owner the operator asked for). See Dependencies and Sequencing.**
 
 > Staged plan spec — one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off once its prerequisites exist.
 > Lives at `plans/PLAN-V2-221-overdue-hold-and-plan-overdue-record.md` and is queued as one row file, `queue/PLAN-V2-221.json`,
@@ -134,8 +134,8 @@ Not surface (R19): `doc/plans/README.adoc`, `doc/Traceability.adoc`, the ADR dir
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-219, PLAN-V2-220
-- Dependency notes (cleanup 2026-12-10; the third prerequisite, the code plan that builds the CI-wait record, has no ledger row and keeps this plan parked): the three prerequisites that must all hold before this plan is unparked:
+- Depends on: PLAN-V2-219, PLAN-V2-220, PLAN-V2-293
+- Dependency notes (cleanup 2026-12-10; the third prerequisite is PLAN-V2-293, staged on 2026-12-10: it builds the CI-wait record, task 5 of the package `ci-contract-finalize-operations`; the provider tasks 1 to 4 of that package stay unowned and are not this plan's prerequisite): the three prerequisites that must all hold before this plan is unparked:
   1. **PLAN-V2-219** (task 1 of the package: the hold record carries `awaited`, the position and the correlation ids; edits `StalledScopeDetector.java`, `AuditEvent.java` and their tests). Staged by the orchestrator beside this plan; not at the head.
   2. **PLAN-V2-220** (task 2 of the package: the stall clocks on awake time; edits `StalledScopeDetector.java`). Staged beside this plan; not at the head.
   3. **The plan that builds the CI-wait record** (a CI wait's expected duration, last observed change and `Retry-After` deferral). **OWED: no plan is staged for it yet, and the orchestrator does not stage it in this act.** Parked until the plan that builds the CI-wait record has shipped. The head shows: the operator decided on 2026-11-28 that `ci-contract-finalize-operations` owns the record, but that package is `open` and its three tasks do not name it (`doc/plans/ci-contract-finalize-operations.adoc:13-19`), so its text needs a task for the record before a plan can be staged; and the index row of the stall package and the open notes of four packages (`stall-clocks-and-overdue-waits`, `plan-and-epic-control`, `process-and-overview`, `finalize-pipeline-and-merge`) still call the owner undecided (`doc/plans/README.adoc:207`). Both edits are owed to a package-text plan, not this plan's.
