@@ -167,6 +167,11 @@ and the pointer-less line, the extra plugin and the captured expectation are its
 link:../../pm-core/src/test/java/de/planmarshall/core/profile/stage/StageEvaluationsTest.java[`StageEvaluationsTest`];
 a recorded `loaded` line joins
 link:../../pm-core/src/test/resources/de/planmarshall/core/profile/recorded/README.adoc[`recorded/`] when it is recorded.
+_State after PLAN-V2-276:_ `IsolationStage` feeds `loaded` from the launch it runs, and a draft that declares
+`headless.loaded` passes only on a line it could read — a block that otherwise passes but lacks the two observables fails
+the stage with `loaded_pointer_unresolved` (`IsolationStageTest.aDeclaredLoadedLineMustBeRead`). The control launch that
+takes `expected_plugins` from a launch without decoys and fails unless the decoy plugin and MCP server are reported is
+still owed: the stage runs one launch, so the expectation has no second launch to come from.
 Source:: Article analysis `claude-mods` of plan-marshall-documentation (Claude Code's `system` `init` line names the
 loaded plugins, MCP servers, and tools; managed settings add plugins and hooks no launch argument removes).
 
@@ -203,6 +208,18 @@ note) and `memoryFileWritten` (it wrote a file of the harness's memory), each re
 each with its failing fixture and the matched control in `StageEvaluationsTest`. The three-run fallback is driven by the
 fact `instructionFileFallback` from the harness integration table: three runs with a fallback, none without, and a
 fallback harness with fewer than three runs fails.
+_State after PLAN-V2-276:_ the stage exists as `IsolationStage`: it places the decoy user skill below the real home
+through `DecoyPlacement` (new canary-named files only, removed in a `finally`, a pre-existing file never touched), writes
+the decoy MCP server, endpoint, environment block and hook into the probe workspace's own settings, and fails a launch
+that hit a decoy — `IsolationStageTest` proves the hit, its matched control, the removal when the stage throws and the
+untouched pre-existing file, and that no file the stage wrote into the workspace survives into the next stage of the run.
+The three-run fallback is built: a harness whose table declares it runs three launches in three directory states — the
+project instruction file, the fallback file (`AGENTS.md`) alone, and a `CLAUDE.local.md` above the working directory —
+and the stage fails a launch that named a file other than the one the table expects (`IsolationStageTest`
+`aFallbackHarnessRunsThreeLaunches`, `aWrongFileFailsTheStage`). Still owed: a decoy user *instruction file* (only the
+decoy skill is placed today) and the decoy memory note, whose observable the stage reads but nothing places. The
+closed-code list of `IsolationEvaluation` is fed by the stage,
+so a hit on any of them fails the record.
 Source:: Article analysis `claude-code-killer-six-months-goose` of plan-marshall-documentation (goose resolves its global
 skill directories from the home directory, not from its data-home root); article analysis
 `cursor-openai-exit-audit` of plan-marshall-documentation (Claude Code reads `AGENTS.md` only where no `CLAUDE.md` is

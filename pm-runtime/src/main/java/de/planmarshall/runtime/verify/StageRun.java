@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.verify;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,7 +27,8 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
 /**
  * The result of one verification run (PM-CLIENT-5, Harness Profiles § Profile Verification): the status of every stage
  * of the run, in the order the run executed them, with a stage whose prerequisite did not pass recorded {@code not_run},
- * the evaluation of every stage that ran, and the closed observation of every stage that ran.
+ * the evaluation of every stage that ran, and the closed observations of every stage that ran — one per job of the stage
+ * (ADR runtime-worker/036).
  * <p>
  * A stage whose worker the supervisor did not confirm ended keeps the run's probe workspace: the workspace may still be
  * written, so the run removes nothing it may write and hands the workspace to the caller instead
@@ -35,7 +37,8 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
  *
  * @param statuses          the status of every stage of the run, by stage name, in the order of the run
  * @param evaluations       the evaluation of every stage that ran, by stage name
- * @param observations      the closed observation of every stage that ran, by stage name
+ * @param observations      the closed observations of every stage that ran, by stage name, one per job in the order the
+ *                          stage declared them
  * @param notRunReasons     the reason a stage was recorded {@code not_run} although it was selected, by stage name; empty
  *                          for a run whose stages all ran or did not reach their start
  * @param retainedWorkspace the probe workspace the run kept because a worker was not confirmed ended; {@code null} when
@@ -44,20 +47,26 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
  */
 @Builder
 public record StageRun(Map<String, String> statuses, Map<String, StageEvaluation> evaluations,
-Map<String, StageObservation> observations, Map<String, String> notRunReasons,
+Map<String, List<StageObservation>> observations, Map<String, String> notRunReasons,
 @Nullable ProbeWorkspace retainedWorkspace) {
 
     /**
-     * @throws NullPointerException if a map is {@code null}
+     * @throws NullPointerException if a map, a list or an element is {@code null}
      */
     public StageRun {
         statuses = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(statuses, "statuses")));
         evaluations = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(evaluations,
                 "evaluations")));
-        observations = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(observations,
-                "observations")));
+        observations = observed(Objects.requireNonNull(observations, "observations"));
         notRunReasons = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(notRunReasons,
                 "notRunReasons")));
+    }
+
+    private static Map<String, List<StageObservation>> observed(Map<String, List<StageObservation>> observations) {
+        var copied = new LinkedHashMap<String, List<StageObservation>>();
+        observations.forEach((stage, ofStage) -> copied.put(stage,
+                List.copyOf(new ArrayList<>(Objects.requireNonNull(ofStage, stage)))));
+        return Collections.unmodifiableMap(copied);
     }
 
     /**
@@ -84,11 +93,25 @@ Map<String, StageObservation> observations, Map<String, String> notRunReasons,
 
     /**
      * @param stage a stage of the run
-     * @return the closed observation of the stage, whose output carries the measured figures; empty for a stage that
-     *         did not run
+     * @return the closed observation of the stage's only job, whose output carries the measured figures; empty for a
+     *         stage that did not run
+     * @throws IllegalStateException if the stage declares more than one job
      */
     public Optional<StageObservation> observationOf(String stage) {
-        return Optional.ofNullable(observations.get(stage));
+        var ofStage = observationsOf(stage);
+        if (ofStage.size() > 1) {
+            throw new IllegalStateException("A stage with several jobs is read through its observations: " + stage);
+        }
+        return ofStage.stream().findFirst();
+    }
+
+    /**
+     * @param stage a stage of the run
+     * @return the closed observations of the stage, one per job in the order the stage declared them; empty for a stage
+     *         that did not run
+     */
+    public List<StageObservation> observationsOf(String stage) {
+        return observations.getOrDefault(stage, List.of());
     }
 
     /**

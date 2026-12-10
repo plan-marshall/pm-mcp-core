@@ -27,6 +27,7 @@ import de.planmarshall.core.profile.VerificationStages;
  *
  * @param hold                 what the stage measured of a worker holding its task for the answer
  * @param resume               what the stage measured of a generation resumed from a stored session
+ * @param resumeDeclared       whether the draft declares a resume form; the record then passes only on a measured resume
  * @param missingSessionRefused whether a resume of a missing session failed at once; read only when the resume was
  *                              measured
  * @param staleSessionRefused  whether a resume of a session older than the chosen limit failed at once; read only when
@@ -35,7 +36,7 @@ import de.planmarshall.core.profile.VerificationStages;
  */
 @Builder
 public record ResumabilityEvaluation(ProfileStages.FormMeasurement hold, ProfileStages.FormMeasurement resume,
-boolean missingSessionRefused, boolean staleSessionRefused) implements StageEvaluation {
+boolean resumeDeclared, boolean missingSessionRefused, boolean staleSessionRefused) implements StageEvaluation {
 
     /**
      * @throws NullPointerException if a measurement is {@code null}
@@ -58,7 +59,12 @@ boolean missingSessionRefused, boolean staleSessionRefused) implements StageEval
     @Override
     public StageStatus status() {
         if (!measured()) {
-            return StageStatus.NOT_RUN;
+            // A draft that declares a resume form has not settled it until the stage measured one: the record may not
+            // pass on the declaration alone.
+            return resumeDeclared ? StageStatus.FAILED : StageStatus.NOT_RUN;
+        }
+        if (resumeDeclared && !resume.measured()) {
+            return StageStatus.FAILED;
         }
         return !resume.measured() || missingSessionRefused && staleSessionRefused ? StageStatus.PASSED
                 : StageStatus.FAILED;
@@ -66,7 +72,7 @@ boolean missingSessionRefused, boolean staleSessionRefused) implements StageEval
 
     @Override
     public String code() {
-        if (!measured()) {
+        if (!measured() || resumeDeclared && !resume.measured()) {
             return "form_not_measured";
         }
         if (resume.measured() && !missingSessionRefused) {

@@ -87,6 +87,7 @@ public final class StandardStages {
     /**
      * @param plans the plans of one run
      * @return the task of every plan, by stage name, for a {@link StageRunRequest}
+     * @throws IllegalStateException if a plan declares more than one job, which travels in its group
      */
     public static Map<String, StageTask> tasks(List<StagePlan> plans) {
         var tasks = new LinkedHashMap<String, StageTask>();
@@ -94,6 +95,19 @@ public final class StandardStages {
             tasks.put(plan.stage(), plan.task());
         }
         return tasks;
+    }
+
+    /**
+     * @param plans the plans of one run
+     * @return the jobs of every plan, by stage name, for a {@link StageRunRequest}: the single-job form and the
+     *         several-job form alike
+     */
+    public static Map<String, StageJobGroup> jobGroups(List<StagePlan> plans) {
+        var groups = new LinkedHashMap<String, StageJobGroup>();
+        for (var plan : plans) {
+            groups.put(plan.stage(), plan.jobs());
+        }
+        return groups;
     }
 
     /**

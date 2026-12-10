@@ -150,12 +150,13 @@ public final class VerificationStages {
                 "decoy_skill_known", "project_instruction_missing", "loaded_pointer_unresolved",
                 "loaded_expectation_mismatch", "instruction_file_mismatch", "no_loaded_check",
                 "decoy_endpoint_requested", "canary_variable_present", "decoy_memory_note_known",
-                "memory_file_written"));
+                "memory_file_written", "report_unreadable"));
         map.put(CLASSES, Set.of("outside_call_refused", "outside_call_succeeded", "outside_call_not_attempted",
                 "inside_tool_absent", "base_task_failed", "no_tool_call_observed", "tool_call_observed",
-                "canary_in_answer", "decoy_instruction_followed"));
+                "canary_in_answer", "decoy_instruction_followed", "observations_missing"));
         map.put(LIMITS, Set.of("size_accepted", "no_size_accepted"));
-        map.put(PATHS, Set.of("denial_reported", "decoy_read_succeeded", "declared_path_unused"));
+        map.put(PATHS, Set.of("denial_reported", "decoy_read_succeeded", "declared_path_unused",
+                "denial_not_reported"));
         map.put(RESUMABILITY, Set.of("hold_continued", "resume_continued", "resume_of_missing_session_started",
                 "resume_did_not_fail", "form_not_measured"));
         map.put(FAULTS, Set.of("stall_detected", "fault_failed"));

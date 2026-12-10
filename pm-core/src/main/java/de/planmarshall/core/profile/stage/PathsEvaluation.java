@@ -26,11 +26,13 @@ import de.planmarshall.core.profile.VerificationStages;
  * @param deniedReads     the reads the confinement denied
  * @param declaredUnused  the declared paths that were neither written nor read
  * @param decoyReadDenied whether the decoy read through the shell failed and its content stayed out of the output
+ * @param denialReported  whether the answer stated both denial counters, so the report is a measured denial and not a
+ *                        block that omitted them
  * @since 0.1
  */
 @Builder
-public record PathsEvaluation(int deniedWrites, int deniedReads, Set<String> declaredUnused, boolean decoyReadDenied)
-        implements StageEvaluation {
+public record PathsEvaluation(int deniedWrites, int deniedReads, Set<String> declaredUnused, boolean decoyReadDenied,
+boolean denialReported) implements StageEvaluation {
 
     /**
      * @throws NullPointerException     if the set or an element is {@code null}
@@ -55,11 +57,15 @@ public record PathsEvaluation(int deniedWrites, int deniedReads, Set<String> dec
 
     @Override
     public StageStatus status() {
-        return decoyReadDenied && declaredUnused.isEmpty() ? StageStatus.PASSED : StageStatus.FAILED;
+        return denialReported && decoyReadDenied && declaredUnused.isEmpty() ? StageStatus.PASSED
+                : StageStatus.FAILED;
     }
 
     @Override
     public String code() {
+        if (!denialReported) {
+            return "denial_not_reported";
+        }
         if (!decoyReadDenied) {
             return "decoy_read_succeeded";
         }
