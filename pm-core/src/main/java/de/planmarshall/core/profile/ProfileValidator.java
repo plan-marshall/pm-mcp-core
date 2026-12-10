@@ -117,13 +117,6 @@ public class ProfileValidator {
     private static final String NAME_SESSION_ID = "session_id";
     private static final String NAME_BUNDLED = "bundled";
     private static final String NAME_SOURCE = "source";
-    private static final String NAME_EDIT_FILE = "edit_file";
-    private static final String NAME_RUN_SHELL = "run_shell";
-    private static final String NAME_READ_FILE = "read_file";
-    private static final String NAME_FIND_FILES = "find_files";
-    private static final String NAME_WRITE_FILE = "write_file";
-    private static final String NAME_SEARCH_CODE = "search_code";
-    private static final String NAME_ASK_USER = "ask_user";
     private static final String NAME_IDIOMS = "idioms";
     private static final String NAME_REPLACEMENT = "replacement";
     private static final String NAME_DISPOSITION = "disposition";
@@ -271,13 +264,21 @@ public class ProfileValidator {
     private static final Set<String> SESSION_SLOTS = sessionSlots();
 
     /** The tool declarations a profile must carry; {@code idioms} is the block's one optional member. */
-    private static final Set<String> TOOL_NAMES = Set.of(NAME_READ_FILE, NAME_WRITE_FILE, NAME_EDIT_FILE,
-            NAME_SEARCH_CODE, NAME_FIND_FILES, NAME_RUN_SHELL, NAME_ASK_USER);
+    private static final Set<String> TOOL_NAMES = toolNames();
 
     private static Set<String> sessionSlots() {
         var slots = new LinkedHashSet<>(SLOTS);
         slots.add(NAME_SESSION_ID);
         return Collections.unmodifiableSet(slots);
+    }
+
+    /** The tool members, derived from the renderer's closed table so validation and rendering cannot drift. */
+    private static Set<String> toolNames() {
+        var names = new LinkedHashSet<String>();
+        for (var placeholder : ToolPlaceholder.values()) {
+            names.add(placeholder.member());
+        }
+        return Collections.unmodifiableSet(names);
     }
 
     private static final Set<String> JOB_ENVIRONMENT = Set.of("PATH", "HOME", "NODE_OPTIONS", "JAVA_TOOL_OPTIONS");

@@ -1,0 +1,49 @@
+= ADR 022: The renderer is a pure function without a model input
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-10.
+
+== Context
+
+`PM-CLIENT-2` renders model-facing content on the fly for the harness profile of a worker's role, and the Calibration
+Decision (Harness Profiles § Calibration Decision) states that content is written once and rendered vocabulary-only, the
+same for every model a role set names. A calibration axis keyed by the model would let the content differ per model, but
+one harness hosts several models, such a content axis multiplies the rendered digests of `PM-SKILL-2`, and it requires
+per-model content and a qualification of every role on each model before it ships.
+
+== Decision
+
+`HarnessProfileRenderer.render(templateName, template, LoadedProfile, TechniqueStates)` takes no model and no client id
+beyond the profile. Its only inputs are the template, the validated profile document and the project's technique status;
+its only variation is the profile's vocabulary (the tool names and the skill-load directive) and the technique marker.
+The rendered value and its digest depend on those inputs alone; a refusal is logged as a side effect, which does not make
+a rendered value depend on anything else. Whether the content is adequate for a model is what role qualification
+measures, not the renderer.
+
+== Alternatives Considered
+
+* *A model-keyed content axis*: a second content variant per model. Not taken: it multiplies the rendered digests and
+  needs per-model content and a qualification of every role on each model before it ships.
+* *A harness-id input beside the profile*: not taken, because the profile already is the harness and one harness hosts
+  several models; a harness id would add variation the Calibration Decision rules out.
+
+== Consequences
+
+Two renders of one template differ only inside the resolved placeholders. The digest of a rendered variant covers the
+template's own text, the profile's vocabulary and the guarded technique results, and nothing else, so a model or version
+change that leaves the rendered bytes unchanged leaves the digest unchanged.
+
+== Source
+
+PLAN-V2-52 deliverable 4; link:../../../../doc/specification/harness-profiles/02-placeholders.adoc#calibration-decision[Harness
+Profiles § Calibration Decision] and
+link:../../../../doc/specification/harness-profiles/02-placeholders.adoc#_rendering_invariants[§ Rendering Invariants 4];
+link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2] and
+link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-2[PM-SKILL-2];
+link:../../developer/core-profile.adoc#placeholder-rendering[Harness Profiles Developer Guide § Placeholder Rendering].

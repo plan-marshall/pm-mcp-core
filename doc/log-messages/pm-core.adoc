@@ -24,4 +24,5 @@
 |===
 |ID |Message
 |PM_CORE-200 |Corpus source '%s' fails its hash: file '%s' expected %s, found %s
+|PM_CORE-201 |Template '%s' refused at '%s': %s
 |===

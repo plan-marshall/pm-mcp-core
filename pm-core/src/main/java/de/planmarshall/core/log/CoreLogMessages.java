@@ -118,5 +118,21 @@ public final class CoreLogMessages {
                 .identifier(200)
                 .template("Corpus source '%s' fails its hash: file '%s' expected %s, found %s")
                 .build();
+
+        /**
+         * Logged when a canonical template does not render for a harness profile (Harness Profiles § Rendering
+         * Invariants, Zero Unresolved Placeholders): a {@code {{...}}} token outside the placeholder table, a placeholder
+         * whose profile member is absent, an unclosed or nested token, a skill-load directive with no URI or with a
+         * residual placeholder, a resolved value that still carries a raw token, or a malformed technique-guarded
+         * section. Names the template, the offending token and the closed reason code. Nothing is emitted for the
+         * template, so no raw token reaches the model.
+         * <p>
+         * The component is {@code HarnessProfileRenderer}.
+         */
+        public static final LogRecord TEMPLATE_DEFECT = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(201)
+                .template("Template '%s' refused at '%s': %s")
+                .build();
     }
 }

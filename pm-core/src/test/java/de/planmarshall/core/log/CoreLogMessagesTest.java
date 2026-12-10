@@ -126,7 +126,9 @@ class CoreLogMessagesTest {
                 Arguments.of(CoreLogMessages.WARN.CORPUS_SOURCE_MISSED, "PM_CORE-102",
                         "Corpus source '%s' missed, its items are left out: %s"),
                 Arguments.of(CoreLogMessages.ERROR.CORPUS_SOURCE_HASH_MISMATCH, "PM_CORE-200",
-                        "Corpus source '%s' fails its hash: file '%s' expected %s, found %s"));
+                        "Corpus source '%s' fails its hash: file '%s' expected %s, found %s"),
+                Arguments.of(CoreLogMessages.ERROR.TEMPLATE_DEFECT, "PM_CORE-201",
+                        "Template '%s' refused at '%s': %s"));
     }
 
     @ParameterizedTest(name = "{1}")
