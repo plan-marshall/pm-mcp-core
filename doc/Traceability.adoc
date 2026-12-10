@@ -582,13 +582,7 @@ Verified by (the question record and its log): link:../pm-core/src/test/java/de/
 link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordRoundTripTest.java[QuestionRecordRoundTripTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordRefusalsTest.java[QuestionRecordRefusalsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordMembersOnTheirEventsTest.java[QuestionRecordMembersOnTheirEventsTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogTest.java[QuestionLogTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogRevisionTest.java[QuestionLogRevisionTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogClosingTest.java[QuestionLogClosingTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogAnswerRevisionTest.java[QuestionLogAnswerRevisionTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogCurrentLineTest.java[QuestionLogCurrentLineTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogRefusedLineTest.java[QuestionLogRefusedLineTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogMalformedTest.java[QuestionLogMalformedTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogStoreTest.java[QuestionLogStoreTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EntryQuestionMoveTest.java[EntryQuestionMoveTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/QuestionContinuationTest.java[QuestionContinuationTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/QuestionBoundTest.java[QuestionBoundTest]
@@ -1825,14 +1819,7 @@ Implementation (the first bullet as far as the library module `pm-core` carries 
 link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectResolution.java[ProjectResolution],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java[PathConfinement]
 
-Verified by (the project resolution): link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectResolverMainCheckoutTest.java[ProjectResolverMainCheckoutTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectResolverWorktreeTest.java[ProjectResolverWorktreeTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectResolverNestedCheckoutTest.java[ProjectResolverNestedCheckoutTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectResolverMovedCheckoutTest.java[ProjectResolverMovedCheckoutTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectResolverUnenrolledTest.java[ProjectResolverUnenrolledTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectResolverUnrecognisedGitTest.java[ProjectResolverUnrecognisedGitTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectResolverEnrolmentTest.java[ProjectResolverEnrolmentTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectResolverContractTest.java[ProjectResolverContractTest],
+Verified by (the project resolution): link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectResolverTest.java[ProjectResolverTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/LinkedWorktreeConfinementTest.java[LinkedWorktreeConfinementTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PathConfinementTest.java[PathConfinementTest]
 
@@ -2051,7 +2038,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/audit/AuditHeadTest.jav
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/audit/AuditIndexTest.java[AuditIndexTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/audit/AuditRotationTest.java[AuditRotationTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/audit/AuditVerificationTest.java[AuditVerificationTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/audit/AuditVerificationRecordsTest.java[AuditVerificationRecordsTest]
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/testing/GeneratedBuilderContractTest.java[GeneratedBuilderContractTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-audit.adoc[Audit Trail Developer Guide],
 link:../pm-core/doc/developer/core-store.adoc#_audit_log[Scope Stores Developer Guide § The Audit Log],
@@ -3339,13 +3326,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectStore.java[Proje
 
 Verified by (the operator and question stores and the project store): link:../pm-core/src/test/java/de/planmarshall/core/store/WaiverLogTest.java[WaiverLogTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/WaiverConsumptionLogTest.java[WaiverConsumptionLogTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogTest.java[QuestionLogTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogRevisionTest.java[QuestionLogRevisionTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogClosingTest.java[QuestionLogClosingTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogAnswerRevisionTest.java[QuestionLogAnswerRevisionTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogCurrentLineTest.java[QuestionLogCurrentLineTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogRefusedLineTest.java[QuestionLogRefusedLineTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogMalformedTest.java[QuestionLogMalformedTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogStoreTest.java[QuestionLogStoreTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EntryQuestionMoveTest.java[EntryQuestionMoveTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusStoreTest.java[WorkflowStatusStoreTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectStoreTest.java[ProjectStoreTest]

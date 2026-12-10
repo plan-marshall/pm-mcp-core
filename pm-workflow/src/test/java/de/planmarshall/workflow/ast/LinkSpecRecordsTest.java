@@ -23,7 +23,9 @@ import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link LinkSpec} builds the value its canonical constructor builds. Every value is
- * generated, and the guard and the action are real values of their sealed interfaces.
+ * generated, and the guard and the action are real values of their sealed interfaces. Kept beside the generated check:
+ * the free-parameter list is populated here, and the check's empty-list placeholder would not see a setter that drops
+ * it.
  */
 @EnableGeneratorController
 @DisplayName("LinkSpec builder")

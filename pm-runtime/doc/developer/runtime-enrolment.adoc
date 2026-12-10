@@ -449,6 +449,8 @@ The reporting of a project whose recovery failed, on stderr and in `pm-operator 
 
 _Requirements:_ link:{req}/08-security.adoc#PM-SEC-5[PM-SEC-5]
 
+`EnrolmentWiring` (below `src/test/java`) is the one home of the enrolment composition the runtime tests share: the store over a base directory, the integrity key file beside it, the lock manager over the caller's audit sink, the check and the operator writes. `JobEnrolmentFixture` of the job pipeline and `EnrolmentFixture` of the recovery tests each hold one and add only their own size — the project tree with wrappers, pinned files, host tools and a linked worktree for the runners, the switching audit sink for the recovery — so the composition is written once (ADR 025 F8).
+
 [horizontal]
 link:{test}/EnrolmentKeyTest.java[`EnrolmentKeyTest`]:: The supplier asked on every read and every create; a switch of
 the supplier from the file store to a keyring reading the moved key; a key that was not moved absent in the newly
