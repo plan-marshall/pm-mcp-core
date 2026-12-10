@@ -161,10 +161,10 @@ public final class PlanInstanceComposer {
      * and adopt no configuration that could. Every other event runs the landing check, so an {@code override} or
      * {@code config_adopted} that binds a variant onto a protected base branch is refused.
      * <p>
-     * The composer pins the landing axis of every event of this set to the variant the previous version binds where it
-     * can read one
-     * ({@link #previousLandingVariant(PlanInstance, List)}), so a caller whose facts carry a changed project- or machine-level
-     * variant cannot rebind it ({@link #landingImmuneFacts(CompositionRequest, PlanFacts)}). The landing check is
+     * The composer pins the landing axis of every event of this set, where it can read one, to the variant the previous
+     * version binds ({@link #previousLandingVariant(PlanInstance, List)}), so a caller whose facts carry a changed
+     * project- or machine-level variant cannot rebind it
+     * ({@link #landingImmuneFacts(CompositionRequest, PlanFacts)}). The landing check is
      * skipped for them because the kept variant is the one the plan was admitted with, and a base branch that became
      * protected since the start would otherwise refuse the plan work it was admitted to do. The pin covers all seven
      * events: {@code outline} and {@code realized} from the operator decision of 2026-12-03, the other five from the
