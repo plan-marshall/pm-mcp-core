@@ -106,7 +106,12 @@ public final class HarnessProfileRenderer {
         if (refused.isPresent()) {
             return refuse(refused.get());
         }
-        var rendered = emit(segments, resolved, techniques).getBytes(UTF_8);
+        var emitted = emit(segments, resolved, techniques);
+        if (emitted.contains(OPEN)) {
+            return refuse(refusal(templateName, emitted.substring(emitted.indexOf(OPEN)),
+                    RenderOutcome.RenderRefusal.Reason.RESIDUAL_PLACEHOLDER));
+        }
+        var rendered = emitted.getBytes(UTF_8);
         return new RenderOutcome.Rendered(rendered, digest(rendered));
     }
 

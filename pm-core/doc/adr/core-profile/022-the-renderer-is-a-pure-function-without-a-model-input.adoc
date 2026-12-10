@@ -22,7 +22,9 @@ per-model content and a qualification of every role on each model before it ship
 `HarnessProfileRenderer.render(templateName, template, LoadedProfile, TechniqueStates)` takes no model and no client id
 beyond the profile. Its only inputs are the template, the validated profile document and the project's technique status;
 its only variation is the profile's vocabulary (the tool names and the skill-load directive) and the technique marker.
-Whether the content is adequate for a model is what role qualification measures, not the renderer.
+The rendered value and its digest depend on those inputs alone; a refusal is logged as a side effect, which does not make
+a rendered value depend on anything else. Whether the content is adequate for a model is what role qualification
+measures, not the renderer.
 
 == Alternatives Considered
 

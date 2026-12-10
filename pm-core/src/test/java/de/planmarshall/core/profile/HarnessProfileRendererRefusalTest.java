@@ -1,0 +1,185 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.profile;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.log.CoreLogMessages.ERROR;
+
+import static de.planmarshall.core.profile.RendererTestSupport.SKILL_URI;
+import static de.planmarshall.core.profile.RendererTestSupport.TEMPLATE;
+import static de.planmarshall.core.profile.RendererTestSupport.loaded;
+import static de.planmarshall.core.profile.RendererTestSupport.refusal;
+import static de.planmarshall.core.profile.RendererTestSupport.shipped;
+
+/**
+ * The renderer's zero-unresolved-placeholders contract (Harness Profiles § Rendering Invariant 1): every template defect
+ * is a refusal naming the template and the token, the template defect is logged, and no raw token reaches the output.
+ * <p>
+ * The placeholder tokens and the technique markers are the notation's contract; the profile fixture is the test's own.
+ */
+@EnableTestLogger
+@DisplayName("HarnessProfileRenderer refusals")
+class HarnessProfileRendererRefusalTest {
+
+    @Test
+    @DisplayName("a token outside the table is a refusal naming the template and the token")
+    void refusesAnUnknownToken() {
+        var outcome = HarnessProfileRenderer.render(TEMPLATE, "{{tool:teleport}}", loaded(ProfileFixtures.valid()),
+                TechniqueStates.none());
+
+        var refusal = refusal(outcome);
+        assertAll(
+                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
+                () -> assertEquals("{{tool:teleport}}", refusal.token(), "the refusal names the token"),
+                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.UNKNOWN_PLACEHOLDER, refusal.reason(),
+                        "the reason is an unknown placeholder"));
+    }
+
+    @Test
+    @DisplayName("a profile without tools.read_file refuses the tool placeholder")
+    void refusesAnAbsentToolMember() {
+        var profile = loaded(ProfileFixtures.valid().remove("/tools/read_file"));
+
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{tool:read_file}}", profile,
+                TechniqueStates.none()));
+
+        assertEquals(RenderOutcome.RenderRefusal.Reason.MEMBER_ABSENT, refusal.reason(),
+                "an absent profile member is a member-absent refusal");
+    }
+
+    @Test
+    @DisplayName("a profile without the load directive refuses the skill-load placeholder")
+    void refusesAnAbsentDirective() {
+        var profile = loaded(ProfileFixtures.valid().remove("/skill_loading/load_directive_template"));
+
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{skill_load:" + SKILL_URI + "}}", profile,
+                TechniqueStates.none()));
+
+        assertEquals(RenderOutcome.RenderRefusal.Reason.MEMBER_ABSENT, refusal.reason(),
+                "the absent directive is a member-absent refusal");
+    }
+
+    @Test
+    @DisplayName("an unclosed opening pair is a refusal naming the remainder")
+    void refusesAnUnclosedToken() {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "before {{tool:read_file",
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertAll(
+                () -> assertEquals("{{tool:read_file", refusal.token(), "the refusal names the remainder"),
+                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.UNCLOSED_TOKEN, refusal.reason(),
+                        "the reason is an unclosed token"));
+    }
+
+    @Test
+    @DisplayName("a token that carries another token is a nested-token refusal")
+    void refusesANestedToken() {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{tool:{{tool:read_file}}}}",
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertEquals(RenderOutcome.RenderRefusal.Reason.NESTED_TOKEN, refusal.reason(),
+                "the reason is a nested token");
+    }
+
+    @Test
+    @DisplayName("an empty skill URI is a malformed skill-load refusal")
+    void refusesAnEmptySkillUri() {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{skill_load:}}",
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_SKILL_LOAD, refusal.reason(),
+                "an empty skill URI refuses the render");
+    }
+
+    @Test
+    @DisplayName("a directive that keeps another placeholder is a refusal")
+    void refusesADirectiveThatKeepsAPlaceholder() {
+        var profile = loaded(ProfileFixtures.valid()
+                .set("/skill_loading/load_directive_template", "pm_skill(uri=\"{{uri}}\", m=\"{{model}}\")"));
+
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{skill_load:" + SKILL_URI + "}}", profile,
+                TechniqueStates.none()));
+
+        assertEquals(RenderOutcome.RenderRefusal.Reason.UNRESOLVED_DIRECTIVE, refusal.reason(),
+                "a residual directive placeholder is a refusal");
+    }
+
+    @Test
+    @DisplayName("a technique id outside the grammar is a refusal")
+    void refusesAnInvalidTechniqueId() {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{#technique:Bad}}x{{/technique}}",
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_TECHNIQUE_SECTION, refusal.reason(),
+                "an invalid technique id refuses the render");
+    }
+
+    @Test
+    @DisplayName("a stray guarded-section close is a refusal")
+    void refusesAStrayGuardedSectionClose() {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "x{{/technique}}",
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_TECHNIQUE_SECTION, refusal.reason(),
+                "a stray close refuses the render");
+    }
+
+    @Test
+    @DisplayName("a nested guarded section is a refusal")
+    void refusesANestedGuardedSection() {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE,
+                "{{#technique:a}}x{{#technique:b}}y{{/technique}}z{{/technique}}",
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_TECHNIQUE_SECTION, refusal.reason(),
+                "a nested guarded section refuses the render");
+    }
+
+    @Test
+    @DisplayName("an unclosed guarded section is a refusal")
+    void refusesAnUnclosedGuardedSection() {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{#technique:java-25}} text",
+                shipped("claude"), TechniqueStates.none()));
+
+        assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_TECHNIQUE_SECTION, refusal.reason(),
+                "an unclosed guarded section refuses the render");
+    }
+
+    @Test
+    @DisplayName("a profile value that carries a raw token is a refusal")
+    void refusesAResidualRawToken() {
+        var profile = loaded(ProfileFixtures.valid().set("/tools/read_file", "{{model}}"));
+
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{tool:read_file}}", profile,
+                TechniqueStates.none()));
+
+        assertEquals(RenderOutcome.RenderRefusal.Reason.RESIDUAL_PLACEHOLDER, refusal.reason(),
+                "a raw token in a profile value is a refusal");
+    }
+
+    @Test
+    @DisplayName("a template defect is logged as PM_CORE-201 naming the template")
+    void logsTheTemplateDefect() {
+        HarnessProfileRenderer.render(TEMPLATE, "{{tool:teleport}}", loaded(ProfileFixtures.valid()),
+                TechniqueStates.none());
+
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
+                ERROR.TEMPLATE_DEFECT.resolveIdentifierString());
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.ERROR, TEMPLATE);
+    }
+}
