@@ -90,9 +90,9 @@ calls on its own, leaving the composition free to bind a variant no check had se
   decides forbids. No signal tells such a plan from one bound to none: the header names no bound variant, and a
   `plan_default` prune record for the landing axis exists only where a landing call site is pruned or where the merge
   has written one. Recording the variant in the header instead would change the shipped instance-header schema and is
-  out of this ADR's reach. The gap is inert only while `LandingStepComposition.merge` has no production caller; it
-  becomes live when one appears, and from then on the pin must read the variant the composition bound from a signal
-  recorded where it binds. `LandingStepCompositionTest.noProductionCallerWiresTheMergeYet` is the tripwire that names
+  out of this ADR's reach. The gap is inert only while `LandingStepComposition.merge` has no production caller, in this
+  module or in the assembly that owns the wiring; it becomes live when one appears, and from then on the pin must read
+  the variant the composition bound from a signal recorded where it binds. `LandingStepCompositionTest.noProductionCallerWiresTheMergeYet` is the tripwire that names
   PLAN-V2-288 and fails when a production class of `pm-workflow` appears as such a caller, so the gap cannot become live
   unseen inside this repository; the assembly that owns the wiring is outside the test's reach, so the plan that wires
   it owes the pin's recorded signal.
