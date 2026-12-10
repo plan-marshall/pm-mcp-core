@@ -14,6 +14,7 @@ import static de.planmarshall.workflow.unit.UnitFixtures.PROJECT_STEP;
 import static de.planmarshall.workflow.unit.UnitFixtures.configPath;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -62,9 +63,12 @@ class ProjectStepBindingTest {
 
     private String projectId;
 
+    /** The token of this test's reseed: every read of the hub passes it back. */
+    private Object seed;
+
     @BeforeEach
     void project() throws IOException {
-        UnitFixtures.reseed();
+        seed = UnitFixtures.reseed();
         project = Files.createDirectories(temp.toRealPath().resolve("project"));
         projectId = WorkflowGenerators.identifiers(4, 12).next();
     }
@@ -89,8 +93,8 @@ class ProjectStepBindingTest {
     @DisplayName("reports project_step_unbound with the file and the line of the disagreeing node")
     void disagreement(String name, Optional<UnitFixtures.Mutation> mutation, List<FinalizeStepDescriptor> steps,
             Set<String> bound, String file, int line) {
-        mutation.ifPresentOrElse(change -> UnitFixtures.writeProject(project, change),
-                () -> UnitFixtures.writeProject(project));
+        mutation.ifPresentOrElse(change -> UnitFixtures.writeProject(seed, project, change),
+                () -> UnitFixtures.writeProject(seed, project));
 
         var result = UnitFixtures.load(projectId, project, steps, bound);
 
@@ -111,17 +115,23 @@ class ProjectStepBindingTest {
     @Test
     @DisplayName("passes the unit, the declaration and the binding that agree")
     void agreeingTriple() {
-        UnitFixtures.writeProject(project, COMPLETES_PROJECT_STEP);
+        UnitFixtures.writeProject(seed, project, COMPLETES_PROJECT_STEP);
 
         var result = UnitFixtures.load(projectId, project, declared(), Set.of(PROJECT_STEP));
+        var written = UnitFixtures.authorOf(UnitFixtures.readUnitText(
+                project.resolve(ProjectUnitLoader.CONFIG_DIRECTORY), UnitFixtures.PLAN_FILE));
 
         assertAll(
                 () -> assertTrue(result.isVerified(), "the agreeing triple loads verified"),
                 () -> assertTrue(result.units().containsKey(Phase.PLAN_UNIT),
                         "the agreeing triple loads the plan unit"),
-                () -> assertEquals(UnitFixtures.PROJECT_AUTHOR,
+                () -> assertEquals(written, UnitFixtures.projectAuthor(seed),
+                        "the units carry the author the reseed drew"),
+                () -> assertEquals(written, result.units().get(Phase.PLAN_UNIT).frontmatter().author(),
+                        "the loaded unit carries the author of its text"),
+                () -> assertNotEquals(UnitFixtures.redrawnAuthor(),
                         result.units().get(Phase.PLAN_UNIT).frontmatter().author(),
-                        "the written unit carries the drawn project author"));
+                        "a constant author would repeat across two seeds"));
     }
 
     @Test
@@ -131,7 +141,7 @@ class ProjectStepBindingTest {
                 "        completed -> completed\n            completes default:archive-plan as done",
                 "        completed -> completed\n            completes default:archive-plan as done\n"
                         + "            completes " + PROJECT_STEP + " as done");
-        UnitFixtures.writeProject(project, COMPLETES_PROJECT_STEP, twice);
+        UnitFixtures.writeProject(seed, project, COMPLETES_PROJECT_STEP, twice);
 
         var result = UnitFixtures.load(projectId, project, List.of(), Set.of());
 

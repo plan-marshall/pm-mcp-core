@@ -157,7 +157,7 @@ Applicability:
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-83, PLAN-V2-23
+- Depends on: PLAN-V2-83, PLAN-V2-23, PLAN-V2-294
 - Dependency notes (unparked 2026-12-10 on the operator's word): PLAN-V2-83 (`skills-conformance-foundation`) shipped; PLAN-96 (`spec-ahead-work-packages`) shipped (#143), no row of this ledger; PLAN-V2-23 is the package `decision-engine` (index status `open`, row parked); the package `phase-sub-workflows` (index status `open`) has no row of this ledger; the task envelope with its `submit` link and the Task Diff Record have no work package, and the index keeps `own-calls` `blocked` on them
 - Blocks: PLAN-V2-78
 - Overlaps with: computed by `corpus cross-check` at emit time

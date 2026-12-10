@@ -12,6 +12,7 @@ package de.planmarshall.workflow.unit;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -62,9 +63,12 @@ class DefaultUnitLoaderTest {
     @TempDir
     Path temp;
 
+    /** The token of this test's reseed: every read of the hub passes it back. */
+    private Object seed;
+
     @BeforeEach
     void reseedFixtures() {
-        UnitFixtures.reseed();
+        seed = UnitFixtures.reseed();
     }
 
     /**
@@ -72,7 +76,7 @@ class DefaultUnitLoaderTest {
      * that sees only that directory.
      */
     private UnitLoadResult loadWritten(List<String> unitFiles, UnitFixtures.Mutation... mutations) throws IOException {
-        UnitFixtures.writeUnits(temp.resolve(TEMP_ROOT), mutations);
+        UnitFixtures.writeUnits(seed, temp.resolve(TEMP_ROOT), mutations);
         return loadTemp(unitFiles);
     }
 
@@ -151,15 +155,21 @@ class DefaultUnitLoaderTest {
         }
 
         @Test
-        @DisplayName("loads the author the seed wrote into the project units")
+        @DisplayName("loads the author the seed wrote, read back from the units' text")
         void writtenAuthor() throws Exception {
             var result = loadWritten(UnitFixtures.UNIT_FILES);
+            var written = UnitFixtures.readUnitText(temp.resolve(TEMP_ROOT), UnitFixtures.PLAN_FILE);
 
             assertAll(
                     () -> assertTrue(result.isVerified(), "the written units load verified"),
-                    () -> assertEquals(UnitFixtures.PROJECT_AUTHOR,
+                    () -> assertEquals(UnitFixtures.authorOf(written), UnitFixtures.projectAuthor(seed),
+                            "the units carry the author the reseed drew"),
+                    () -> assertEquals(UnitFixtures.authorOf(written),
                             result.units().get(Phase.PLAN_UNIT).frontmatter().author(),
-                            "the written unit carries the drawn project author"));
+                            "the loaded unit carries the author of its text"),
+                    () -> assertNotEquals(UnitFixtures.redrawnAuthor(),
+                            result.units().get(Phase.PLAN_UNIT).frontmatter().author(),
+                            "a constant author would repeat across two seeds"));
         }
     }
 
@@ -287,7 +297,7 @@ class DefaultUnitLoaderTest {
         @Test
         @DisplayName("refuses the plan unit that calls a missing phase file, and verifies no part on its own")
         void missingPhaseFile() throws Exception {
-            UnitFixtures.writeUnits(temp.resolve(TEMP_ROOT));
+            UnitFixtures.writeUnits(seed, temp.resolve(TEMP_ROOT));
             Files.delete(temp.resolve(TEMP_ROOT).resolve("refine.pmwf"));
 
             var result = loadTemp(UnitFixtures.UNIT_FILES);
@@ -308,8 +318,25 @@ class DefaultUnitLoaderTest {
         var directory = temp.resolve(TEMP_ROOT);
         UnitFixtures.clearFixtures();
 
-        assertThrows(IllegalStateException.class, () -> UnitFixtures.writeUnits(directory),
+        var refusal = assertThrows(IllegalStateException.class, () -> UnitFixtures.writeUnits(seed, directory),
                 "an unseeded hub refuses to write a unit");
+
+        assertTrue(refusal.getMessage().contains("call UnitFixtures.reseed()"),
+                "the refusal names the missing reseed");
+    }
+
+    @Test
+    @DisplayName("refuses to write a unit from a consumer whose reseed an earlier one replaced")
+    void staleHubRefused() {
+        var directory = temp.resolve(TEMP_ROOT);
+        var stale = seed;
+        UnitFixtures.reseed();
+
+        var refusal = assertThrows(IllegalStateException.class, () -> UnitFixtures.writeUnits(stale, directory),
+                "a stale reseed token refuses to write a unit");
+
+        assertTrue(refusal.getMessage().contains("call UnitFixtures.reseed()"),
+                "the refusal names the missing reseed");
     }
 
     @Test
