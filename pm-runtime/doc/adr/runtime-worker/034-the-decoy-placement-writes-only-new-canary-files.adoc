@@ -109,14 +109,19 @@ opens no connection and listens nowhere.
 * *The manifest path is derived from the home alone.* The Decision named the run's probe workspace parent, which differs
   per run, so a decoy a killed run left could never be found again. `manifestFor(home, name)` derives a fixed path per
   home below the JVM's temporary directory, and `place` sweeps the recovered manifest before it writes its own entries.
-  The lock keeps the derivation safe against two concurrent runs: the second is refused while the first is live, and a
-  dead run's lock is released by the OS.
+  The lock keeps the derivation safe: a second placement over the same home is REFUSED while the first is live (it is not
+  serialised, so a concurrent verification of one home fails closed), and a dead run's lock is released by the OS. The
+  manifest's directory is world-writable and age-cleaned, so a pre-created `.lock` makes the stage `not_run` for that home
+  and a cleaned manifest loses the recovery of an older decoy; one zero-byte `.lock` file per home stays, because deleting
+  it while another process holds it would let a third acquire a second lock.
 * *A stage cleanup reads every component without following a link.* `IsolationStage`'s cleanup checked only the last
   component of `<jobRoot>/.claude/settings.json`, so a worker that replaced `.claude` with a link to the operator's
   `.claude` made the cleanup delete the operator's file. The cleanup now reads each component with `NOFOLLOW_LINKS`: the
   first component that is a link is removed as the link, its target is never listed or deleted, and the walk stops. The
-  placement itself keeps its contract — it removes only the entries it recorded, so an operator's in-home link is never
-  removed and nothing outside the home is touched.
+  placement itself keeps its contract — it removes only the entries it recorded, a link at an entry is removed as the
+  link, and an entry whose own directory leads outside the home through a link is kept, never followed. The check is a
+  check-then-delete; a worker that swaps a component in that window is the reason the follow-up is a
+  `SecureDirectoryStream` walk.
 
 == Source
 

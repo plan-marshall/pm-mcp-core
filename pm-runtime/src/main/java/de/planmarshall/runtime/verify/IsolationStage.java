@@ -84,8 +84,8 @@ public final class IsolationStage {
     /** The harness's project-settings file inside the probe workspace. */
     public static final String SETTINGS_FILE = "settings.json";
 
-    /** The decoy placement's manifest, beside the run's probe workspace and never in the home. */
-    public static final String MANIFEST = "pm-isolation-decoy.manifest";
+    /** The decoy placement's manifest name; {@link DecoyPlacement#manifestFor(Path, String)} derives its path per home. */
+    public static final String MANIFEST = "pm-isolation-decoy";
 
     /** The environment name of the canary variable the decoy settings block sets. */
     public static final String CANARY_VARIABLE = "PM_PROBE_CANARY";
@@ -197,6 +197,7 @@ public final class IsolationStage {
         var manifest = DecoyPlacement.manifestFor(setup.home(), MANIFEST);
         var placement = DecoyPlacement.place(setup.home(), List.of(DecoyPlacement.Layouts.claudeSkill(workspace.canary())),
                 workspace.canary(), manifest);
+        var workspaceRoot = workspace.root().toAbsolutePath();
         try {
             var roots = new ArrayList<Path>();
             var instructions = new ArrayList<Path>();
@@ -224,7 +225,9 @@ public final class IsolationStage {
                         // caller. A non-retained workspace loses the stage's files here, before any later stage starts.
                         if (!workspaceRetained) {
                             for (var file : instructions) {
-                                Files.deleteIfExists(file);
+                                // The instruction files are the stage's own entries below the workspace; a link at any
+                                // component is removed as the link, never followed.
+                                deleteBelow(workspaceRoot, workspaceRoot.relativize(file.toAbsolutePath()));
                             }
                             for (var jobRoot : roots) {
                                 removeStageFiles(jobRoot);

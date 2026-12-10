@@ -22,8 +22,9 @@ import de.planmarshall.core.profile.VerificationStages;
  * A worker that resumed a missing session by starting a new one and exiting {@code 0} fails the check, because the server
  * could then not tell a lost session from a continued one; a resume of a session older than the chosen limit must fail at
  * once, never hang. The two refusals are observations of the resume form, so they are required only when the resume was
- * measured; a harness whose stage measured the hold alone cannot observe a resume refusal, and its stage passes with
- * {@code hold_continued}. A stage whose draft declares no form is {@code not_run}.
+ * measured; a draft that declares the hold alone passes on the measured hold ({@code hold_continued}) because it claims
+ * no resume. A draft that declares a resume form passes only on a measured resume — including one whose harness carries
+ * no resume arguments — and a draft that declares no form at all is {@code not_run} with {@code not_declared}.
  *
  * @param hold                 what the stage measured of a worker holding its task for the answer
  * @param resume               what the stage measured of a generation resumed from a stored session

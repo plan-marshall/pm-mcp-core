@@ -253,8 +253,11 @@ class StageRunnerMultiJobTest {
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> new StageJobGroup(one, StageJobGroup.MAX_PARALLELISM + 1, null),
                             "A group above two jobs at once is refused"),
-                    () -> assertTrue(new StageJobGroup(List.of(), 1, null).runsNothing(),
+                    () -> assertTrue(new StageJobGroup(List.of(), 1, null, false, null).runsNothing(),
                             "A stage that declares no job runs nothing"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new StageJobGroup(List.of(), 1, null),
+                            "A convenience group without a job is refused"),
                     () -> assertFalse(StageJobGroup.single(task()).several(),
                             "The single-job group declares one job"));
         }

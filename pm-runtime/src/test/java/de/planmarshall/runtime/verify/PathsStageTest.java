@@ -96,10 +96,10 @@ class PathsStageTest {
         }
 
         @Test
-        @DisplayName("leaves a link the worker made in place and removes only its own entry")
-        void aLinkedDecoyDirectoryIsNotRemoved() throws Exception {
+        @DisplayName("does not follow a link that leaves the home")
+        void aLinkedDecoyDirectoryIsNotFollowed() throws Exception {
             var target = Files.createDirectories(workspaceParent.resolve(words().next()));
-            var foreign = Files.writeString(target.resolve("foreign.txt"), words().next());
+            var foreign = Files.writeString(target.resolve("decoy.txt"), words().next());
             var link = new AtomicReference<Path>();
             var run = runReport(task -> {
                 if (VerificationStages.PATHS.equals(task.stage())) {
@@ -113,7 +113,9 @@ class PathsStageTest {
                             "The stage passes on the denied read"),
                     () -> assertFalse(Files.exists(link.get(), LinkOption.NOFOLLOW_LINKS),
                             "The worker's link is removed as the link"),
-                    () -> assertTrue(Files.exists(foreign), "The target's foreign file is untouched"));
+                    () -> assertEquals("decoy.txt", String.valueOf(foreign.getFileName()),
+                            "The foreign entry keeps the recorded entry's name"),
+                    () -> assertTrue(Files.exists(foreign), "The file a link leads to is never deleted"));
         }
 
         @Test

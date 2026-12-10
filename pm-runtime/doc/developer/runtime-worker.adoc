@@ -594,7 +594,10 @@ explicit `sweep` — resolves by removing only the canary files it names that ar
 of a creation killed before the canary was written — and the directories it names once they are empty; a file it does not
 name and a changed file are left untouched, and a second `close()` retries a directory the harness filled. The manifest
 path is derived from the home alone (`DecoyPlacement.manifestFor`), so the next run of any canary finds what a dead run
-left, and a placement sweeps the recovered manifest before it writes its own entries. A placement
+left, and a placement sweeps the recovered manifest before it writes its own entries; a second run over the same home is
+refused while the first is live, so two concurrent verifications of one home fail closed instead of interleaving. The
+manifest lies below the JVM's temporary directory, which is world-writable and age-cleaned: a pre-created lock file makes
+the stage `not_run` for that home and a cleaned manifest loses an older decoy's recovery. A placement
 holds an exclusive lock beside the manifest for as long as it is open, so a second placement or a sweep over the same
 manifest is refused while one is live; the manifest names only the paths this placement created, so a location whose
 creation lost a race to a foreign entry is never kept and a later sweep cannot remove it. That holds once the rollback
@@ -649,12 +652,14 @@ The specification states which observables a stage measures and which stay a wor
 (link:{spec}/harness-profiles/01-profile-schema.adoc#stage-measurement[Harness Profiles § What a Stage
 Measures]). Measured here: the job's exit code and signal, its relay, the environment names the harness added, the stream
 facts (activity kinds, usage figures, settings timeouts), the decoy servers' hits and the decoy hook's canary files, the
-egress proxy's refusals per destination, and the runtime's own start and end instants of every job. A worker's statement
+egress proxy's refusals per destination — a refusal is attributed to the destination, not to the job that made it — and
+the runtime's own start and end instants of every job. A worker's statement
 stays a statement: the tool set a role reports (the `classes` stage's "explicit evidence" of an absent outside tool beside
 a called inside tool is that line), the decoys it says it knew, the instruction it says it followed, and — until an
 adapter measures the matrix — that a fault was detected. The `isolation` placement covers the `claude` user-level layout
 alone; a harness that reads another layout is not covered by it. A stage that measures none of its observables is
-`not_measured` and settles nothing (PM-WATCH-CLIENT-22).
+`not_measured` and settles nothing (PM-WATCH-CLIENT-22); because the eligibility gate requires `faults` to pass, no profile
+becomes `worker.eligible` until an adapter measures a fault.
 
 == Ports and the Assembly Adapter
 

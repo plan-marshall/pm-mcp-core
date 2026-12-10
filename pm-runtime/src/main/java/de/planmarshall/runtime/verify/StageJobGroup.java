@@ -89,6 +89,7 @@ boolean privateJobDirectories, @Nullable StageTaskSource taskSource) {
      */
     public StageJobGroup(List<StageTask> jobs, int parallelism, @Nullable StagePreparation preparation) {
         this(jobs, parallelism, preparation, false, null);
+        refuseEmpty(jobs);
     }
 
     /**
@@ -100,6 +101,18 @@ boolean privateJobDirectories, @Nullable StageTaskSource taskSource) {
     public StageJobGroup(List<StageTask> jobs, int parallelism, @Nullable StagePreparation preparation,
             boolean privateJobDirectories) {
         this(jobs, parallelism, preparation, privateJobDirectories, null);
+        refuseEmpty(jobs);
+    }
+
+    /**
+     * @param jobs the list a convenience constructor was given
+     * @throws IllegalArgumentException if the list is empty; only the builder form declares no job, for a stage that runs
+     *                                  nothing, so no ordinary caller can lose its job by accident
+     */
+    private static void refuseEmpty(List<StageTask> jobs) {
+        if (jobs.isEmpty()) {
+            throw new IllegalArgumentException("A stage declares at least one job");
+        }
     }
 
     /**

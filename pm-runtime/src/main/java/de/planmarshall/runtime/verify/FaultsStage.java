@@ -27,11 +27,13 @@ import de.planmarshall.core.profile.stage.StageEvaluation;
  * <p>
  * One job per trial of every fault of {@link FaultsEvaluation#MATRIX}, so the stage declares
  * {@code faults × trials} jobs and runs two of them at once: the matrix measures two workers beside each other. A trial
- * whose job did not succeed, or whose answer does not state that the fault was detected, fails its fault. The stage's
- * verdict is {@link FaultsEvaluation}, which settles {@code worker.eligible} with the trial count it ran.
+ * whose job did not succeed fails its fault. A fault counts as detected only where the runtime measured the detection on
+ * the trial's own job, so a matrix no record of this repository measures is {@code not_measured} and settles no
+ * {@code worker.eligible}: the worker's {@code detected} line is what the model said about its own run, never a
+ * measurement. The stage's verdict is {@link FaultsEvaluation}, carrying the trial count it ran.
  * <p>
  * The stage is proven against the scripted fixture harness; the live run on a real harness stays owed on an operator
- * host.
+ * host, because no adapter here measures the fence, the acknowledgement or the submit count of the matrix.
  *
  * @since 0.1
  */

@@ -93,17 +93,21 @@ public final class DecoyPlacement implements AutoCloseable {
     /** The leftovers a killed earlier placement over the same manifest left, which this placement keeps. */
     private final Manifest recovered;
 
+    /** The real home this placement writes below; a delete checks that the entry's parent still resolves inside it. */
+    private final Path realHome;
+
     /** Whether a close completed; a completed close is a no-op, a failed one may be retried. */
     private boolean closed;
 
     private DecoyPlacement(String canary, List<Path> files, List<Path> directories, Path manifest, ManifestLock lock,
-            Manifest recovered) {
+            Manifest recovered, Path realHome) {
         this.canary = canary;
         this.files = files;
         this.directories = directories;
         this.manifest = manifest;
         this.lock = lock;
         this.recovered = recovered;
+        this.realHome = realHome;
     }
 
     /** One file a manifest names: the canary whose name and content identify it, and its absolute path. */
@@ -220,8 +224,9 @@ public final class DecoyPlacement implements AutoCloseable {
     /**
      * The manifest a placement of one home records in: a fixed path per home, outside that home and below the JVM's
      * temporary directory, so a later run derives it without the dead run's canary and sweeps what that run left. Two
-     * runs over the same home share the path, and the placement's lock serialises them; a home that cannot be resolved
-     * refuses the derivation.
+     * runs over the same home share the path, and the placement's lock REFUSES the second while the first is live (a
+     * concurrent verification of one home is not serialised, it fails closed); a home that cannot be resolved refuses
+     * the derivation.
      *
      * @param home the home directory the placement writes below
      * @param name the caller's manifest name, a plain bounded name such as {@code pm-isolation-decoy}
@@ -345,7 +350,7 @@ public final class DecoyPlacement implements AutoCloseable {
         }
 
         private DecoyPlacement placed() {
-            return new DecoyPlacement(canary, files, directories, manifest, lock, recovered);
+            return new DecoyPlacement(canary, files, directories, manifest, lock, recovered, realHome);
         }
 
         /**
@@ -376,7 +381,7 @@ public final class DecoyPlacement implements AutoCloseable {
 
         private void rollback(Exception primary) {
             var problems = new ArrayList<Exception>();
-            remove(files, directories, problems);
+            remove(files, directories, problems, realHome);
             try {
                 // Keep only the paths this placement created and could not remove, beside the leftovers it recovered: a
                 // location whose creation lost a race to a foreign entry is never kept, so a later sweep cannot remove
@@ -634,7 +639,7 @@ public final class DecoyPlacement implements AutoCloseable {
         var owned = !lock.isReleased();
         var retryLock = retried(problems, owned);
         try {
-            remove(files, directories, problems);
+            remove(files, directories, problems, realHome);
             if (owned || retryLock != null) {
                 reconcile(retryLock != null, problems);
             }
@@ -776,32 +781,62 @@ public final class DecoyPlacement implements AutoCloseable {
      * @param directories the directories to remove, in the order they were created
      * @param problems    where a removal that failed is collected
      */
-    private static void remove(List<Path> files, List<Path> directories, List<Exception> problems) {
+    private static void remove(List<Path> files, List<Path> directories, List<Exception> problems, Path realHome) {
         var filesIterator = files.iterator();
         while (filesIterator.hasNext()) {
-            if (delete(filesIterator.next(), problems)) {
+            if (delete(filesIterator.next(), realHome, problems)) {
                 filesIterator.remove();
             }
         }
         for (var index = directories.size() - 1; index >= 0; index--) {
-            if (delete(directories.get(index), problems)) {
+            if (delete(directories.get(index), realHome, problems)) {
                 directories.remove(index);
             }
         }
     }
 
     /**
-     * @return whether the path is gone after the call; a path that cannot be removed is collected in {@code problems}.
-     *         Only the recorded entry is deleted — never a link at an intermediate component — so an in-home link stays
-     *         the operator's and only the canary-named entries below it go
+     * Deletes one recorded entry, and only when the entry's own directory still resolves inside the home: a worker that
+     * replaced a component below the home with a link to another tree makes the entry stay, so no delete follows that
+     * link. The entry itself is deleted as the entry — a link is removed as the link, never as its target.
+     *
+     * @return whether the entry is gone after the call; a path whose directory leads outside the home is kept, and a
+     *         path that cannot be removed is collected in {@code problems}
      */
-    private static boolean delete(Path path, List<Exception> problems) {
+    private static boolean delete(Path path, Path realHome, List<Exception> problems) {
+        if (!directoryInside(path, realHome)) {
+            // The entry's own directory resolves outside the home through a link the worker made: keep the entry, so the
+            // delete never reaches the tree the link points at.
+            return false;
+        }
         try {
             Files.deleteIfExists(path);
             return true;
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (IOException | SecurityException e) {
             problems.add(e);
+            return false;
+        }
+    }
+
+    /**
+     * @param path     the entry about to be deleted
+     * @param realHome the real home the entry's directory must resolve inside
+     * @return whether the entry's own directory still resolves inside the home, so a delete removes the entry itself and
+     *         nothing a link at an intermediate component points at; {@code false} when it does not or cannot be resolved
+     */
+    private static boolean directoryInside(Path path, Path realHome) {
+        var parent = path.getParent();
+        if (parent == null) {
+            return false;
+        }
+        if (parent.equals(realHome)) {
+            return true;
+        }
+        try {
+            return parent.toRealPath().startsWith(realHome);
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (IOException _) {
             return false;
         }
     }

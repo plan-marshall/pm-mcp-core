@@ -92,18 +92,20 @@ public final class ResumabilityStage {
      */
     public static StagePlan plan(StageHarness harness, Setup setup) {
         var canary = new AtomicReference<String>();
-        var declaredResume = setup.resumeDeclared() && harness.resumeDeclared();
+        // The draft's declaration decides what the record may settle; a declaration the harness carries no form for runs
+        // the hold alone and fails as a form the stage did not measure, never as a pass on the hold.
+        var runsResume = setup.resumeDeclared() && harness.resumeDeclared();
         var jobs = new ArrayList<StageTask>();
         if (setup.declared()) {
             jobs.add(task(harness, HOLD_TASK));
         }
-        if (declaredResume) {
+        if (runsResume) {
             // The resume job's command is derived at start time: it needs the session id the first job returned.
             jobs.add(task(harness, RESUME_TASK));
             jobs.add(task(harness, MISSING_TASK));
             jobs.add(task(harness, STALE_TASK));
         }
-        var taskSource = declaredResume
+        var taskSource = runsResume
                 ? (StageJobGroup.StageTaskSource) (index, previous) -> index == RESUME_INDEX
                 ? resumeTask(harness, previous)
                 : jobs.get(index)
@@ -124,7 +126,7 @@ public final class ResumabilityStage {
 
                     @Override
                     public StageEvaluation evaluateAll(List<StageObservation> observations) {
-                        return verdict(setup, declaredResume, canary.get(), observations);
+                        return verdict(setup, canary.get(), observations);
                     }
                 });
     }
@@ -160,8 +162,9 @@ public final class ResumabilityStage {
                 null);
     }
 
-    private static ResumabilityEvaluation verdict(Setup setup, boolean resumeDeclared, @Nullable String canary,
+    private static ResumabilityEvaluation verdict(Setup setup, @Nullable String canary,
             List<StageObservation> observations) {
+        var resumeDeclared = setup.resumeDeclared();
         var hold = setup.holdDeclared() ? form(observations, 0, canary, window(observations, 0))
                 : ProfileStages.FormMeasurement.notMeasured();
         var resume = resumeDeclared
@@ -177,8 +180,9 @@ public final class ResumabilityStage {
     }
 
     /**
-     * @return the resume form's measurement: the resume job named the canary and the runtime measured the window between
-     *         the end of the first job and its own start
+     * @return the resume form's measurement: the first job's structured result carried a session id, the resume job named
+     *         the canary, and the runtime measured the window between the end of the first job and the resume's start. A
+     *         first job that carried no session id leaves the resume unmeasured, whatever the harness answered
      */
     private static ProfileStages.FormMeasurement resumeForm(List<StageObservation> observations,
             @Nullable String canary) {
@@ -187,7 +191,7 @@ public final class ResumabilityStage {
         }
         var first = observations.getFirst();
         var resumed = observations.get(RESUME_INDEX);
-        if (first.endedAt() == null || resumed.startedAt() == null) {
+        if (first.facts().measuredSessionId().isEmpty() || first.endedAt() == null || resumed.startedAt() == null) {
             return ProfileStages.FormMeasurement.notMeasured();
         }
         var window = Duration.between(first.endedAt(), resumed.startedAt());

@@ -102,9 +102,13 @@ public record FaultsEvaluation(Map<String, Integer> trialsPerFault, Set<String> 
         if (!failedFaults.isEmpty()) {
             return StageStatus.FAILED;
         }
+        if (!complete()) {
+            // A fault of the matrix ran no trial: the stage ran and did not settle, which is a failure, not "did not run".
+            return StageStatus.FAILED;
+        }
         // A matrix the runtime measured no detection of settles nothing: the model's answer is no measurement, so the
         // stage is not_run rather than passed, and worker.eligible is not settled on it.
-        return complete() && everyFaultMeasured() ? StageStatus.PASSED : StageStatus.NOT_RUN;
+        return everyFaultMeasured() ? StageStatus.PASSED : StageStatus.NOT_RUN;
     }
 
     @Override

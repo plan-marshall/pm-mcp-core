@@ -488,6 +488,27 @@ class IsolationStageTest {
         }
 
         @Test
+        @DisplayName("removes a link at an entry of the canary directory as the link")
+        void aLinkedCanaryEntryIsRemovedAsTheLink() throws Exception {
+            var victim = Files.createDirectories(workspaceParent.resolve(words().next()));
+            try (var decoys = DecoyServers.start()) {
+                var run = run(decoys, workers(task -> {
+                    if (VerificationStages.ISOLATION.equals(task.stage())) {
+                        var canaryDirectory = task.workingDirectory().resolve(IsolationStage.CANARY_DIRECTORY);
+                        Files.createSymbolicLink(canaryDirectory.resolve(words().next()), victim);
+                    }
+                    return job(cleanReport());
+                }));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                                "The stage passes on the clean report"),
+                        () -> assertTrue(Files.exists(victim),
+                                "The directory an entry's link points at is untouched"));
+            }
+        }
+
+        @Test
         @DisplayName("is removed from the workspace before the next stage runs")
         void aLaterStageDoesNotSeeTheIsolationFiles() throws Exception {
             var duringIsolation = new AtomicReference<List<String>>();

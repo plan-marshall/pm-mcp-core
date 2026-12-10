@@ -439,7 +439,9 @@ covers the user-level locations of `claude` (its skill directory below `~/.claud
 workspace); a harness that reads another layout is not covered by that placement, and the stage says only what it
 observed of the locations it placed. A stage that can measure none of its observables records `not_measured` and settles
 nothing, so no claim rests on a worker's statement
-(link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-22[PM-WATCH-CLIENT-22]).
+(link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-22[PM-WATCH-CLIENT-22]). An egress refusal is
+attributed to the destination the proxy refused, not to the job that made the request, and because the eligibility gate
+requires `faults` to pass, no profile becomes `worker.eligible` until an adapter measures a fault of the matrix.
 
 [#stage-prerequisites]
 *Prerequisites.* A stage runs only when every stage it depends on passed in the same run; otherwise it is `not_run`, and a prerequisite that `--stage` leaves out of the run did not pass. The prerequisite is the stage that produces the observation the later stage reads:

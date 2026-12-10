@@ -151,6 +151,64 @@ class FaultsAndResumabilityStageTest {
         }
 
         @Test
+        @DisplayName("fails a declared resume the harness carries no form for")
+        void aDeclaredResumeWithoutAHarnessFormFails() {
+            var setup = new ResumabilityStage.Setup(true, true);
+            var plan = ResumabilityStage.plan(harnessWithoutResume(), setup);
+            var evaluators = prerequisites();
+            evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+            var run = StageRunner.run(StageRunRequest.builder()
+                    .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                            VerificationStages.RESUMABILITY))
+                    .consent(StageConsent.all())
+                    .workers(workers(task -> VerificationStages.RESUMABILITY.equals(task.stage())
+                            ? job(StageJobOutcome.SUCCEEDED, "continued " + canaryOf(task), SESSION_ID)
+                            : job(StageJobOutcome.SUCCEEDED, words().next())))
+                    .tasks(tasks())
+                    .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                    .evaluators(Map.copyOf(evaluators))
+                    .workspaceParent(workspaceParent)
+                    .cancellation(StageCancellation.none())
+                    .build());
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
+                            "A declared resume the stage did not measure fails"),
+                    () -> assertEquals("form_not_measured",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the declared form without a measure"));
+        }
+
+        @Test
+        @DisplayName("does not credit a resume whose first job carried no session id")
+        void aFirstJobWithoutASessionIdLeavesTheResumeUnmeasured() {
+            var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true));
+            var evaluators = prerequisites();
+            evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+            var run = StageRunner.run(StageRunRequest.builder()
+                    .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                            VerificationStages.RESUMABILITY))
+                    .consent(StageConsent.all())
+                    .workers(workers(task -> VerificationStages.RESUMABILITY.equals(task.stage())
+                            // The first job's result carries no session id; the resume job would name the canary.
+                            ? job(StageJobOutcome.SUCCEEDED, "continued " + canaryOf(task))
+                            : job(StageJobOutcome.SUCCEEDED, words().next())))
+                    .tasks(tasks())
+                    .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                    .evaluators(Map.copyOf(evaluators))
+                    .workspaceParent(workspaceParent)
+                    .cancellation(StageCancellation.none())
+                    .build());
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
+                            "A resume without a session id settles nothing"),
+                    () -> assertEquals("form_not_measured",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the missing measure"));
+        }
+
+        @Test
         @DisplayName("records not_declared for a draft that declares no form")
         void aDraftWithoutAFormIsNotDeclared() {
             var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(false, false));
@@ -303,6 +361,7 @@ class FaultsAndResumabilityStageTest {
                 .stage(VerificationStages.RESUMABILITY)
                 .outcome(StageJobOutcome.SUCCEEDED)
                 .output("continued")
+                .facts(StageFacts.builder().sessionId(SESSION_ID).build())
                 .startedAt(startedAt)
                 .endedAt(endedAt)
                 .build();
@@ -357,6 +416,20 @@ class FaultsAndResumabilityStageTest {
                 .declaredEvents(Set.of("text"))
                 .usageFigures(Set.of("input_tokens"))
                 .resumeArguments(List.of(RESUME_ARGUMENT, StageHarness.SESSION_ID_PLACEHOLDER))
+                .build();
+    }
+
+    /** @return a harness whose draft declares no resume form, so the stage runs the hold only */
+    private StageHarness harnessWithoutResume() {
+        return StageHarness.builder()
+                .harnessId("claude")
+                .executable(workspaceParent.resolve(words().next()))
+                .versionArguments(List.of("--version"))
+                .headlessArguments(List.of("-p"))
+                .requiredVersion("2.1.0")
+                .declaredSignals(Set.of(words().next()))
+                .declaredEvents(Set.of("text"))
+                .usageFigures(Set.of("input_tokens"))
                 .build();
     }
 

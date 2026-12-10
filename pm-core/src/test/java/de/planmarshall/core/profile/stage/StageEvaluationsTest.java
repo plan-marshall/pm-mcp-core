@@ -727,12 +727,13 @@ class StageEvaluationsTest {
         }
 
         @Test
-        @DisplayName("an incomplete matrix settles nothing")
-        void anIncompleteMatrixIsNotRun() {
+        @DisplayName("an incomplete matrix fails the stage")
+        void anIncompleteMatrixFails() {
             var evaluation = new FaultsEvaluation(Map.of("stall_detection", 10), Set.of(), Set.of("stall_detection"));
 
             assertAll(
-                    () -> assertEquals(StageStatus.NOT_RUN, evaluation.status(), "one check is no matrix"),
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "one check is no matrix"),
+                    () -> assertEquals("fault_failed", evaluation.code(), "the code names the failed matrix"),
                     () -> assertFalse(evaluation.complete(), "the matrix is not complete"),
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> new FaultsEvaluation(Map.of("made_up_fault", 10), Set.of(), Set.of()),

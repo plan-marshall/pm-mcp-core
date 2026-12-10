@@ -322,20 +322,6 @@ public final class StageRunner {
     private record Started(StageJob job, Instant startedAt) {
     }
 
-    private static StageObservation observation(String stage, StageJobOutcome outcome, StageJob job,
-            ProbeWorkspace workspace) throws IOException {
-        var output = job.output();
-        return StageObservation.builder()
-                .stage(stage)
-                .outcome(outcome)
-                .output(output)
-                .exitCode(job.exitCode())
-                .signal(job.signal())
-                .workspace(workspace.observe(output))
-                .facts(job.facts())
-                .build();
-    }
-
     /** The started jobs of one stage, closed together; an unsettled worker keeps the workspace. */
     private static final class PendingJobs implements AutoCloseable {
 
