@@ -84,7 +84,8 @@ class HarnessProfileRendererTest {
     @DisplayName("the claude column resolves to the normative resolution table")
     void resolvesTheNormativeClaudeColumn() {
         // The measured claude column of Harness Profiles § Normative Placeholder Syntax, which the shipped document
-        // matches; the antigravity and codex columns are provisional, and the pm-api profiles drift there (see the PR).
+        // matches; the antigravity and codex columns are provisional, and opencode.ask_user drifts (pinned by
+        // resolvesTheNormativeOpencodeColumn); see the PR body.
         var normative = Map.of(
                 ToolPlaceholder.READ_FILE, "Read",
                 ToolPlaceholder.WRITE_FILE, "Write",
@@ -340,7 +341,7 @@ class HarnessProfileRendererTest {
     @DisplayName("a rendered value keeps a copy of the bytes it was built from")
     void renderedKeepsACopyOfTheConstructorBytes() {
         var source = "Read".getBytes(UTF_8);
-        var outcome = new RenderOutcome.Rendered(source, "digest");
+        var outcome = new RenderOutcome.Rendered(source, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
         source[0] = 'X';
 
         assertEquals("Read", new String(outcome.bytes(), UTF_8), "the record copies the constructor bytes");
