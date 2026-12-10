@@ -1,0 +1,231 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.service.InternalFaultException;
+import de.planmarshall.core.service.InternalFaultException.Reason;
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.store.EpicHeader.TerminalReason;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+
+/**
+ * The epic header store reads {@code epic.json} without a lock and writes it under the epic lock: a create only when the
+ * document is absent, a replace only when it exists and parses, a crash between the temporary file and the rename
+ * leaving the old header readable.
+ */
+@EnableGeneratorController
+@DisplayName("Epic header store")
+class EpicHeaderStoreTest {
+
+    private static final Instant AT = Instant.parse("2026-12-10T09:00:00Z");
+    private static final String TEMPORARY_SUFFIX = "0192a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6b";
+
+    @TempDir
+    Path base;
+
+    private String project;
+    private String epicId;
+    private Path ledgerDirectory;
+    private LockKey epicLock;
+    private RecordingLockManager locks;
+    private EpicHeaderStore store;
+
+    @BeforeEach
+    void createStore() throws IOException {
+        project = CoreGenerators.lowerCaseWords(4, 12).next();
+        epicId = "epic-" + CoreGenerators.lowerCaseWords(4, 12).next();
+        ledgerDirectory = base.resolve("epics").resolve(epicId);
+        Files.createDirectories(ledgerDirectory);
+        epicLock = LockKey.epic(base, project, epicId);
+        locks = new RecordingLockManager();
+        store = new EpicHeaderStore(ledgerDirectory, epicLock, locks);
+    }
+
+    private EpicHeader header() {
+        var generated = CoreGenerators.epicHeaders().next();
+        return new EpicHeader(generated.formatVersion(), epicId, generated.title(), generated.createdAt(),
+                generated.sources(), generated.intent(), generated.workstreams(),
+                generated.parallelizationScope(), generated.autoStart(), generated.overlapMaxFiles(),
+                generated.lifecycle(), generated.terminalReason(), generated.archivedAt());
+    }
+
+    @Test
+    @DisplayName("an absent header reads as empty and a created one reads back")
+    void roundTripsThroughTheStore() {
+        var header = header();
+        assertEquals(Optional.empty(), store.read(), "an absent header reads as empty");
+
+        store.create(header);
+
+        assertEquals(Optional.of(header), store.read(), "the created header reads back");
+    }
+
+    @Test
+    @DisplayName("a second create is refused and leaves the first header byte-identical")
+    void secondCreateRefused() throws Exception {
+        var first = header();
+        store.create(first);
+        var before = Files.readAllBytes(store.store());
+
+        var second = header().terminated(TerminalReason.COMPLETED, AT);
+        var refusal = assertThrows(IllegalStateException.class, () -> store.create(second),
+                "a second create is refused");
+
+        assertAll("a second create",
+                () -> assertTrue(refusal.getMessage().contains(store.store().toString()),
+                        "the refusal names the store"),
+                () -> assertArrayEquals(before, Files.readAllBytes(store.store()),
+                        "the first header is byte-identical"),
+                () -> assertEquals(Optional.of(first), store.read(), "the first header is the one read"));
+    }
+
+    @Test
+    @DisplayName("a replace writes the header it is given")
+    void replaceWrites() {
+        var header = header();
+        store.create(header);
+        var terminal = header.terminated(TerminalReason.CANCELLED, AT);
+
+        store.replace(terminal);
+
+        assertEquals(Optional.of(terminal), store.read(), "the replaced header reads back");
+    }
+
+    @Test
+    @DisplayName("a replace of an absent header is refused")
+    void replaceRefusesAnAbsentHeader() {
+        var refusal = assertThrows(StoreRefusal.class, () -> store.replace(header()),
+                "a replace of an absent header is refused");
+
+        assertEquals(StoreRefusal.Outcome.ABSENT, refusal.outcome(), "the refusal names the absent document");
+    }
+
+    @Test
+    @DisplayName("a replace of an unreadable header is refused")
+    void replaceRefusesAnUnreadableHeader() throws Exception {
+        Files.writeString(store.store(), "{}", StandardCharsets.UTF_8);
+
+        var refusal = assertThrows(StoreRefusal.class, () -> store.replace(header()),
+                "a replace of an unreadable header is refused");
+
+        assertEquals(StoreRefusal.Outcome.UNREADABLE, refusal.outcome(), "the refusal names the unreadable content");
+    }
+
+    @Test
+    @DisplayName("a replace of a changed epic_id is refused and the stored identity stays")
+    void replaceRefusesAChangedIdentity() {
+        var header = header();
+        store.create(header);
+        var other = new EpicHeader(header.formatVersion(), "epic-" + CoreGenerators.lowerCaseWords(4, 12).next(),
+                header.title(), header.createdAt(), header.sources(), header.intent(), header.workstreams(),
+                header.parallelizationScope(), header.autoStart(), header.overlapMaxFiles(), header.lifecycle(),
+                header.terminalReason(), header.archivedAt());
+
+        var refusal = assertThrows(IllegalArgumentException.class, () -> store.replace(other),
+                "a changed epic_id is refused");
+
+        assertAll("a changed identity",
+                () -> assertTrue(refusal.getMessage().contains(header.epicId()),
+                        "the refusal names the stored epic_id"),
+                () -> assertEquals(Optional.of(header), store.read(), "the stored header is unchanged"));
+    }
+
+    @Test
+    @DisplayName("a write without the epic lock is an internal fault and writes nothing")
+    void writeWithoutTheLockIsAnInternalFault() {
+        LockManager manager = createMock(LockManager.class);
+        LockTransaction transaction = createMock(LockTransaction.class);
+        expect(manager.openTransaction()).andReturn(transaction);
+        transaction.acquire(epicLock);
+        expect(transaction.holds(epicLock)).andReturn(false);
+        transaction.close();
+        replay(manager, transaction);
+        var unlocked = new EpicHeaderStore(ledgerDirectory, epicLock, manager);
+
+        var fault = assertThrows(InternalFaultException.class, () -> unlocked.create(header()),
+                "the create without the epic lock is an internal fault");
+
+        assertAll("a write without the epic lock",
+                () -> assertEquals(Reason.STORE_LOCK_NOT_HELD, fault.reason(),
+                        "the fault names the missing store lock"),
+                () -> assertFalse(Files.exists(store.store()), "the store was never written"));
+        verify(manager, transaction);
+    }
+
+    @Test
+    @DisplayName("a key that is not an epic lock is refused at construction")
+    void nonEpicLockRefused() {
+        var planLock = LockKey.plan(base, project, epicId);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new EpicHeaderStore(ledgerDirectory, planLock, locks),
+                "a non-epic key is refused at construction");
+    }
+
+    @Test
+    @DisplayName("a crash between the temporary file and the rename leaves the old header readable")
+    void crashBeforeTheRenameLeavesTheOldHeader() throws Exception {
+        var header = header();
+        store.create(header);
+        var before = Files.readAllBytes(store.store());
+        var stopped = store.store().resolveSibling(store.store().getFileName() + TransactionId.STAGED_TMP
+                + TEMPORARY_SUFFIX);
+        Files.writeString(stopped, new String(EpicHeaderCodec.write(header().terminated(
+                TerminalReason.COMPLETED, AT)), StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+
+        assertAll("a stopped write",
+                () -> assertEquals(Optional.of(header), store.read(), "the old header is the one read"),
+                () -> assertArrayEquals(before, Files.readAllBytes(store.store()),
+                        "the old header is byte-identical"));
+    }
+
+    @Test
+    @DisplayName("an unreadable document is a refusal on the lock-free read")
+    void unreadableReadRefused() throws Exception {
+        Files.writeString(store.store(), "{}", StandardCharsets.UTF_8);
+
+        var refusal = assertThrows(StoreRefusal.class, store::read, "the unreadable header is refused");
+
+        assertEquals(StoreRefusal.Outcome.UNREADABLE, refusal.outcome(), "the refusal names the unreadable content");
+    }
+
+    @Test
+    @DisplayName("an unreadable store file is an unchecked failure")
+    void unreadableFileIsAnUncheckedFailure() throws Exception {
+        Files.createDirectory(store.store());
+
+        assertThrows(UncheckedIOException.class, store::read, "an unreadable file is an unchecked failure");
+    }
+}

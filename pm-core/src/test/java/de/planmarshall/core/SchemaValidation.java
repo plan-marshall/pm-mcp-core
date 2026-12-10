@@ -15,6 +15,7 @@ import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
 import java.util.List;
+import java.util.Map;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -50,6 +51,19 @@ public class SchemaValidation {
      */
     public static Schema compile(String schemaText) {
         return REGISTRY.getSchema(schemaText);
+    }
+
+    /**
+     * Compiles schema text into a schema in a registry that already holds other schemas under their locations, so that
+     * a cross-file {@code $ref} resolves from them instead of from the network.
+     *
+     * @param schemas    the other schemas by the location their references use, such as their {@code $id}
+     * @param schemaText the schema document as JSON text
+     * @return the compiled schema
+     */
+    public static Schema compileResolving(Map<String, String> schemas, String schemaText) {
+        return SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12,
+                builder -> builder.schemas(schemas)).getSchema(schemaText);
     }
 
     /**
