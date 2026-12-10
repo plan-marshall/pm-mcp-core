@@ -95,12 +95,13 @@ public final class HarnessProfileRenderer {
         var document = profile.document();
         var resolved = new String[segments.size()];
         for (var index = 0; index < segments.size(); index++) {
-            if (segments.get(index) instanceof Segment.Placeholder placeholder) {
-                var resolution = resolve(document, placeholder.body());
-                if (resolution instanceof Resolution.Unresolvable unresolvable) {
-                    return refuse(refusal(templateName, placeholder.token(), unresolvable.reason()));
+            if (segments.get(index) instanceof Segment.Placeholder(String token, String body)) {
+                switch (resolve(document, body)) {
+                    case Resolution.Resolved(String value) -> resolved[index] = value;
+                    case Resolution.Unresolvable(var reason) -> {
+                        return refuse(refusal(templateName, token, reason));
+                    }
                 }
-                resolved[index] = ((Resolution.Resolved) resolution).value();
             }
         }
         refused = structure(templateName, segments);
@@ -131,31 +132,50 @@ public final class HarnessProfileRenderer {
             }
             var close = template.indexOf(CLOSE, open + OPEN.length());
             if (close < 0) {
-                return Optional.of(refusal(templateName, template.substring(open),
-                        RenderOutcome.RenderRefusal.Reason.UNCLOSED_TOKEN));
+                return unclosed(templateName, template, open);
             }
-            var body = template.substring(open + OPEN.length(), close);
-            var token = template.substring(open, close + CLOSE.length());
-            if (body.contains(OPEN)) {
-                return Optional.of(refusal(templateName, token,
-                        RenderOutcome.RenderRefusal.Reason.NESTED_TOKEN));
-            }
-            if (TECHNIQUE_CLOSE.equals(body)) {
-                segments.add(new Segment.TechniqueClose(token));
-            } else if (body.startsWith(TECHNIQUE_OPEN_PREFIX)) {
-                var technique = body.substring(TECHNIQUE_OPEN_PREFIX.length());
-                if (!TECHNIQUE_ID.matcher(technique).matches()) {
-                    return malformedSection(templateName, new Segment.TechniqueOpen(token, technique));
-                }
-                segments.add(new Segment.TechniqueOpen(token, technique));
-            } else if (body.startsWith("#") || body.startsWith("/")) {
-                return Optional.of(refusal(templateName, token,
-                        RenderOutcome.RenderRefusal.Reason.UNKNOWN_PLACEHOLDER));
-            } else {
-                segments.add(new Segment.Placeholder(token, body));
+            var refused = token(templateName, template.substring(open + OPEN.length(), close),
+                    template.substring(open, close + CLOSE.length()), segments);
+            if (refused.isPresent()) {
+                return refused;
             }
             index = close + CLOSE.length();
         }
+        return Optional.empty();
+    }
+
+    private static Optional<RenderOutcome.RenderRefusal> unclosed(String templateName, String template, int open) {
+        return Optional.of(refusal(templateName, template.substring(open),
+                RenderOutcome.RenderRefusal.Reason.UNCLOSED_TOKEN));
+    }
+
+    /** Classifies one token body into a segment, or a refusal when it is no placeholder and no directive. */
+    private static Optional<RenderOutcome.RenderRefusal> token(String templateName, String body, String token,
+            List<Segment> segments) {
+        if (body.contains(OPEN)) {
+            return Optional.of(refusal(templateName, token, RenderOutcome.RenderRefusal.Reason.NESTED_TOKEN));
+        }
+        if (TECHNIQUE_CLOSE.equals(body)) {
+            segments.add(new Segment.TechniqueClose(token));
+            return Optional.empty();
+        }
+        if (body.startsWith(TECHNIQUE_OPEN_PREFIX)) {
+            return techniqueSection(templateName, body, token, segments);
+        }
+        if (body.startsWith("#") || body.startsWith("/")) {
+            return Optional.of(refusal(templateName, token, RenderOutcome.RenderRefusal.Reason.UNKNOWN_PLACEHOLDER));
+        }
+        segments.add(new Segment.Placeholder(token, body));
+        return Optional.empty();
+    }
+
+    private static Optional<RenderOutcome.RenderRefusal> techniqueSection(String templateName, String body,
+            String token, List<Segment> segments) {
+        var technique = body.substring(TECHNIQUE_OPEN_PREFIX.length());
+        if (!TECHNIQUE_ID.matcher(technique).matches()) {
+            return malformedSection(templateName, new Segment.TechniqueOpen(token, technique));
+        }
+        segments.add(new Segment.TechniqueOpen(token, technique));
         return Optional.empty();
     }
 
@@ -234,15 +254,15 @@ public final class HarnessProfileRenderer {
         var suppressed = false;
         for (var index = 0; index < segments.size(); index++) {
             switch (segments.get(index)) {
-                case Segment.Text text -> output.append(suppressed ? "" : text.text());
-                case Segment.Placeholder placeholder -> output.append(suppressed ? "" : resolved[index]);
-                case Segment.TechniqueOpen open -> {
-                    if (!techniques.isMet(open.technique())) {
-                        output.append(TECHNIQUE_NOT_ADOPTED_MARKER);
-                        suppressed = true;
-                    }
+                case Segment.Text(String text) -> output.append(suppressed ? "" : text);
+                case Segment.Placeholder _ -> output.append(suppressed ? "" : resolved[index]);
+                case Segment.TechniqueOpen(_, String technique) when !techniques.isMet(technique) -> {
+                    output.append(TECHNIQUE_NOT_ADOPTED_MARKER);
+                    suppressed = true;
                 }
-                case Segment.TechniqueClose close -> suppressed = false;
+                case Segment.TechniqueOpen _ -> {
+                }
+                case Segment.TechniqueClose _ -> suppressed = false;
             }
         }
         return output.toString();
