@@ -61,6 +61,7 @@ records the leads (fixtures in `pm-core:tests`, `toBuilder` on `ProjectEnrolment
 ** link:031-the-harness-profile-ask-user-tool-is-non-null.adoc[031 The Ask-User Tool of a Harness Profile Is Non-Null]: a profile that names no ask-user tool projects to the empty string, never to `null`.
 ** link:032-a-named-effort-value-is-never-null.adoc[032 A Named Effort Value Is Never Null]: `RoleAssignmentValue` keeps refusing a `VALUE` effort whose value is `null`, because it would be written as `effort: null` and read back as `DEFAULT`.
 ** link:033-the-toon-builder-takes-no-optional-member.adoc[033 The TOON Object Builder Takes No `Optional` Member]: `ToonObject.Builder` omits a field on a `null` argument and has no `add(String, Optional)` overload.
+** link:034-the-test-design-rework-follows-the-retention-table.adoc[034 The Test Design Rework Follows the Retention Table]: the population of ADR 025's findings F1, F5, F7 and rule S7 at the head, the operator's three choices (one fixture class per module, `toBuilder` on `ProjectEnrolment`, the generated builder check replaces a class only where it carries every assertion), and the opened retention table every removal, merge or move is recorded in.
 
 `pm-core`:
 

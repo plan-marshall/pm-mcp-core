@@ -18,6 +18,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigInteger;
 import java.net.InetAddress;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
@@ -30,9 +31,9 @@ import java.util.HexFormat;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.testing.generators.CoreGenerators;
-import de.planmarshall.runtime.test.TestBases;
 
 /**
  * The self-signed certificate of the web listener. The algorithms, object identifiers, subject, permissions, DER
@@ -51,6 +52,9 @@ class WebTlsTest {
 
     /** Contract literal: the loopback name every certificate carries. */
     private static final String LOCALHOST = "localhost";
+
+    @TempDir
+    private Path temp;
 
     /** @return a generated address of the private range 10.0.0.0/8, as an interface of the host carries it */
     private static String interfaceAddress() {
@@ -91,24 +95,19 @@ class WebTlsTest {
     @Test
     @DisplayName("writes key and certificate privately once and reuses them")
     void shouldPersistAndReuse() throws Exception {
-        // A fixture argument, the prefix of the base directory, not test data
-        var base = TestBases.create("pmt");
-        try {
-            // Contract literals: the directory of the TLS material below the base and its POSIX modes
-            var dir = base.resolve("web").resolve("tls");
-            var first = WebTls.loadOrCreate(dir);
-            var second = WebTls.loadOrCreate(dir);
+        var base = temp;
+        // Contract literals: the directory of the TLS material below the base and its POSIX modes
+        var dir = base.resolve("web").resolve("tls");
+        var first = WebTls.loadOrCreate(dir);
+        var second = WebTls.loadOrCreate(dir);
 
-            assertEquals(first.fingerprint(), second.fingerprint(), "the second load must reuse the material");
-            assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(dir)),
-                    "the directory must be private to the owner");
-            assertEquals("rw-------",
-                    PosixFilePermissions.toString(Files.getPosixFilePermissions(dir.resolve(WebTls.KEY_FILE))),
-                    "the key file must be private to the owner");
-            assertTrue(first.names().contains(LOCALHOST), "the certificate must name localhost");
-        } finally {
-            TestBases.delete(base);
-        }
+        assertEquals(first.fingerprint(), second.fingerprint(), "the second load must reuse the material");
+        assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(dir)),
+                "the directory must be private to the owner");
+        assertEquals("rw-------",
+                PosixFilePermissions.toString(Files.getPosixFilePermissions(dir.resolve(WebTls.KEY_FILE))),
+                "the key file must be private to the owner");
+        assertTrue(first.names().contains(LOCALHOST), "the certificate must name localhost");
     }
 
     @Test

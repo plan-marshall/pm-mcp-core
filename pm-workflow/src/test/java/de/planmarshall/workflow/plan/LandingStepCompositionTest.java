@@ -15,6 +15,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 
@@ -277,5 +282,68 @@ class LandingStepCompositionTest {
                 () -> assertTrue(LandingStepComposition.holdsLandingSteps(phase()), "The phase is the landing's home"),
                 () -> assertFalse(LandingStepComposition.holdsLandingSteps(landing("landing.main")),
                         "A landing variant is not the phase"));
+    }
+
+    /**
+     * The tripwire of PLAN-V2-288 (the landing of PLAN-V2-286, finding L3-1). The pin reads the landing variant from a
+     * call of the plan unit, a call of a composed file, or a variant merged into the finalize phase, and skips the
+     * shipped variant because the specification declares its step state the phase's own. A plan bound to the shipped
+     * default {@code landing.pull-request} with no landing call is therefore unpinned, and an immune event whose facts
+     * carry {@code landing.main} rebinds the landing axis mid-plan. That gap is inert only while nothing wires the merge
+     * anywhere: it composes a non-shipped bound variant's step states and writes the axis's prunes, but records no bound
+     * variant id, and it refuses the shipped variant's steps. This test fails as soon as a production class of this
+     * module calls the merge, whether or not the pin is adapted, and the change that wires it must replace this test
+     * with the positive test of the recorded signal. The assembly that owns the wiring is outside this module's reach,
+     * so its own plan owes the pin's signal.
+     * <p>
+     * The scan reads the module's {@code src/main/java} from the surefire working directory, the idiom of
+     * {@code HandWrittenDoubleScanTest}, and matches over the source with every run of whitespace removed, so a call
+     * split between the type and its member cannot slip through. The shapes are the qualified call
+     * {@code LandingStepComposition.merge(}, the method reference {@code LandingStepComposition::merge} and the static
+     * import, single-member ({@code LandingStepComposition.merge;}) or wildcard ({@code LandingStepComposition.*;});
+     * those are every legal form, because a static method of another class is not in scope by package membership, so a
+     * bare {@code merge(...)} in this package does not compile. A comment that spells the call with its parenthesis does
+     * fail the guard by design: stripping comments with a pattern can hide a real call behind a {@code //} inside a
+     * string literal, and a false failure costs a rephrase while a false pass costs the gap. Prose names the method as
+     * {@code {@link LandingStepComposition#merge}}, which carries no call shape.
+     */
+    @Test
+    @DisplayName("no production caller wires the merge yet, the tripwire of PLAN-V2-288")
+    void noProductionCallerWiresTheMergeYet() {
+        var callers = productionCallersOfTheMerge();
+
+        assertEquals(List.of(), callers, "PLAN-V2-288: a production caller of merge appeared");
+    }
+
+    /** @return every production source that calls the merge, the module's own class excepted */
+    private static List<String> productionCallersOfTheMerge() {
+        var sources = Path.of("src/main/java");
+        var callers = new ArrayList<String>();
+        try (var files = Files.walk(sources)) {
+            files.filter(path -> path.toString().endsWith(".java"))
+                    .filter(path -> !"LandingStepComposition.java".equals(path.getFileName().toString()))
+                    .filter(path -> callsTheMerge(source(path)))
+                    .sorted()
+                    .forEach(path -> callers.add(sources.relativize(path).toString().replace('\\', '/')));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return callers;
+    }
+
+    /** @return whether the source calls, imports or references the merge under any of its legal shapes */
+    private static boolean callsTheMerge(String source) {
+        var compact = source.replaceAll("\\s+", "");
+        return compact.contains("LandingStepComposition.merge(") || compact.contains("LandingStepComposition::merge")
+                || compact.contains("LandingStepComposition.merge;") || compact.contains("LandingStepComposition.*;");
+    }
+
+    /** @return the text of the file, an unreadable file failing the scan instead of reading as no caller */
+    private static String source(Path path) {
+        try {
+            return Files.readString(path);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }

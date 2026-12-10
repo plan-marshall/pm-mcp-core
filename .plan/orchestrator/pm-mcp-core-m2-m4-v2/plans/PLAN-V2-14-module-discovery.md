@@ -86,8 +86,9 @@ Plan-specific constraints (the epic-wide rules are in `standing-rules.md`, named
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-V2-09 (`domain-axes-and-descriptors`) (`DiscoveredModuleFacts`).; PLAN-V2-05 (`derived-facts-store-operations`) (the Derived Facts Store: records, kind registry, derivation and staleness rules; operator decision 12 of 18)
-- Overlaps with: PLAN-V2-78 `change-map` (parked) declares the directory `pm-core/src/main/java/de/planmarshall/core/discovery/`: 1 shared entry; it depends on this package by the index, so it follows. None with PLAN-46, PLAN-105, PLAN-V2-39, PLAN-V2-43 (PLAN-V2-17/PLAN-46/PLAN-V2-74 declare `core/config/`, not `core/discovery/`). Documents: `03-module-discovery.adoc` is shared with PLAN-V2-35 (`build-map-and-derive-verification`) and PLAN-V2-80 (`architecture-queries`), in different sections.
+- Depends on: PLAN-V2-05, PLAN-V2-09, PLAN-V2-83
+- Dependency notes (cleanup 2026-12-10, the previous wording of the bullet above, moved because the bullet is machine-read; plans of the earlier epic and packages without a ledger row are named here only): PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-V2-09 (`domain-axes-and-descriptors`) (`DiscoveredModuleFacts`).; PLAN-V2-05 (`derived-facts-store-operations`) (the Derived Facts Store: records, kind registry, derivation and staleness rules; operator decision 12 of 18)
+- Overlaps with: PLAN-V2-78 `change-map` (parked) declares the directory `pm-core/src/main/java/de/planmarshall/core/discovery/`: 1 shared entry; it waits on this package by the index, so it follows. None with PLAN-46, PLAN-105, PLAN-V2-39, PLAN-V2-43 (PLAN-V2-17/PLAN-46/PLAN-V2-74 declare `core/config/`, not `core/discovery/`). Documents: `03-module-discovery.adoc` is shared with PLAN-V2-35 (`build-map-and-derive-verification`) and PLAN-V2-80 (`architecture-queries`), in different sections.
 - Adjacent to: PLAN-V2-79 (`architecture-resolvers`) (uses the import scan and the coordinates); `project-onboarding-unit` PLAN-V2-17 (`setup.discover-modules`).
 
 ## Re-ground record (cleanup 2026-11-17, BINDING over any contradicting older text of this spec)

@@ -67,7 +67,7 @@ None beyond the standing rules named in the First Instruction above.
 
 - OBSERVED: the Objective, Deliverables, Done when and Trace above are the package file's own — read at `doc/plans/decision-engine.adoc` § What, Trace, Done When on `origin/main` at `4617865` (9 bullets; the spec is regenerated from it by cleanup on 2026-10-22)
   - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/decision-engine.adoc has == Tasks :11 (7 numbered :15-21), Trace :25 (4 bullets :29-32), Done When :34 (2 bullets :36-37); no What section, not 9 bullets
-- OBSERVED: the package file and its index row (`open`; depends on PLAN-42 (`operator-wait-and-machine-scope`); PLAN-V2-22 (`start-source-intake`) (the entry's decision stores and their move)) — read at `doc/plans/decision-engine.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
+- OBSERVED: the package file and its index row (`open`; waits on PLAN-42 (`operator-wait-and-machine-scope`); PLAN-V2-22 (`start-source-intake`) (the entry's decision stores and their move)) — read at `doc/plans/decision-engine.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
   - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/README.adoc:66-70 decision-engine row is open and depends only on start-source-intake; PLAN-42 is no longer listed
 - HYPOTHESIS: the Expected Surface below is inferred from the `Where` line only — confirm/refute at the trace matrix (verify-at-outline)
   - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: How the surface was inferred is not readable from git; the package file does have a Where line at :8 (pm-workflow, pm-core, pm-runtime)
@@ -157,7 +157,8 @@ Written by `pm-mcp-core-m2-m4/cleanup`, measured against `main` at `88ec9c70` (t
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-42 (`operator-wait-and-machine-scope`); PLAN-V2-22 (`start-source-intake`) (the entry's decision stores and their move); PLAN-V2-06 (`role-name-single-definition`) (`RoleName` and `ClientId` in `core.id`: the one definition of the role-name pattern, enforced by a guard that fails on a copy)
+- Depends on: PLAN-V2-06, PLAN-V2-22, PLAN-V2-83
+- Dependency notes (cleanup 2026-12-10, the previous wording of the bullet above, moved because the bullet is machine-read; plans of the earlier epic and packages without a ledger row are named here only): PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-42 (`operator-wait-and-machine-scope`); PLAN-V2-22 (`start-source-intake`) (the entry's decision stores and their move); PLAN-V2-06 (`role-name-single-definition`) (`RoleName` and `ClientId` in `core.id`: the one definition of the role-name pattern, enforced by a guard that fails on a copy)
 - Blocks: PLAN-V2-29 (`chat`); PLAN-V2-41 (`operator-reports`)
 
 ## Re-ground record (cleanup 2026-11-15, BINDING over any contradicting older text of this spec)
@@ -215,3 +216,10 @@ Read by read-only leaves (R21) from the head; each contradicted claim is absorbe
 Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
 
 - idx 0: decision-engine.adoc has Tasks :11 (7), Trace :25 (4 bullets), Done When :34 (2 bullets), no What section, no 9 bullets. idx 1: README.adoc:66-70 row is open, dependency start-source-intake only (PLAN-42 gone). idx 4: the vote members rationale_origin and probabilities and the section Judgment Votes exist nowhere in doc/ at the head; store-schemas/18-decision-records.adoc, model-work/10-decision-quorum.adoc and 11-decision-records.adoc do not carry them, so a lane must treat them as to-be-written, not as added content.
+
+## Re-Ground Record of 2026-12-10 (cleanup, forty-first pass, at `1b9e4e91`, BINDING over any contradicting older text of this spec)
+
+Read by a read-only leaf (R21) from the head of `origin/main`; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head. The executing plan re-reads each point at its outline.
+
+- Package: `doc/plans/decision-engine.adoc` has seven Tasks, Trace and Done When (no What); index row `open`, README:66-70, and it WAITS ON `start-source-intake` (`open`, README:90-94; PLAN-V2-133 is its parked spec). PLAN-42 is no longer in the index. PLAN-V2-06 is satisfied (`RoleName`).
+- Stale: the `blocks` lines (`blocks` no longer appears in `QuestionRecord` or its codec), the surface text on `workflow-question` (absent) and `workflow/question` (package-info only; it holds `QuestionBound` and `QuestionContinuation`), the "Specification Added Since The Package File" section (`rationale_origin`, probabilities, Judgment Votes: absent from the specification), the "9 bullets of What". `EndpointOutcome.INVALID_ANSWER` and parts of `QuestionLog`/`QuestionRefusal` back part of deliverable 8. Absent: `DecisionRecord`, `workflow-decision.adoc`, the ADR directory. Nine deliverables (over the cap of five), none whole.

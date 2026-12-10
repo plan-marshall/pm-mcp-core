@@ -664,6 +664,9 @@ and the retained test that failed).
 4+|none
 |===
 
+This table stays empty; the retention table of the test-design rework of PLAN-V2-141 is
+link:034-the-test-design-rework-follows-the-retention-table.adoc#_the_retention_table[ADR 034 § The Retention Table].
+
 [#rebaseline]
 === The Test Counts after the Rebase
 
