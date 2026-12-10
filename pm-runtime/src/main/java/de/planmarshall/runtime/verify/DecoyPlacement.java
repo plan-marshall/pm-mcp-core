@@ -19,8 +19,12 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermission;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
@@ -44,15 +48,23 @@ import org.jspecify.annotations.Nullable;
  * an explicit {@link #sweep(Path, Path)}, removes only the files the manifest names whose name still carries the canary
  * the manifest wrote and whose content is still that canary — or that is empty, the mark of a creation killed between
  * creating and writing the canary — and the directories it created once they are empty. A file the manifest does not
- * name, a file of another canary and a file that changed are never removed. A placement holds an exclusive lock beside
- * the manifest for as long as it is open, so a second placement or a sweep over the same manifest is refused while one
- * is live; a process that died releases the lock, so a later sweep removes only what a dead placement left. The manifest
- * records only the paths this placement created: a location whose creation lost a race to a foreign entry is never kept,
- * so a later sweep cannot remove that foreign file or directory. That holds once the rollback rewrite has run; a
- * placement killed between recording an entry and creating it leaves the entry, so a foreign empty entry that appeared at
- * the path in that window is still the manifest's to remove, bounded by the lock to a placement that died. A manifest is a small
+ * name, a file of another canary and a file that changed are never removed.
+ * <p>
+ * The manifest path is derived from the home alone ({@link #manifestFor(Path, String)}), so a later run of another canary
+ * finds what a killed run left, and a placement always sweeps the recovered manifest before it writes its own entries
+ * ({@code place} does that in one step).
+ * <p>
+ * A placement holds an exclusive lock beside the manifest for as long as it is open. A second acquisition is refused
+ * while one is live: this JVM refuses it in its own registry before another channel is opened, and another process's
+ * live lock is refused by {@code tryLock}. A process that died releases its lock, which is what makes a later sweep
+ * remove exactly what a dead placement left and nothing of a live one.
+ * <p>
+ * The manifest records only the paths this placement created: a rollback rewrite drops a location whose creation lost a
+ * race to a foreign entry, so a later sweep cannot remove that foreign file or directory. A placement killed between
+ * recording an entry and creating it leaves the entry behind, so an empty foreign entry that appeared at that path in
+ * that window is still the manifest's to remove — bounded by the lock to a placement that died. A manifest is a small
  * text file, one {@code file<TAB>canary<TAB>absolute-path} or {@code dir<TAB>absolute-path} line per entry, rewritten
- * atomically; the caller places it in the run's probe workspace parent, never in the home beside the decoys.
+ * atomically; {@link #manifestFor(Path, String)} derives its path from the home, outside it.
  * <p>
  * The locations themselves are the harness's, not this class's: the stage plan for a harness names the user-level
  * relative paths its lookup reads, and the placement only guarantees the safety contract above. A placement is therefore
@@ -68,6 +80,12 @@ public final class DecoyPlacement implements AutoCloseable {
     /** The longest canary a placement writes (the stage model's bounded-name rule). */
     static final int MAX_CANARY = 64;
 
+    /**
+     * The manifest name every stage's placement of one home shares, so a live placement of one stage refuses another and
+     * a killed placement is recovered by the next run of any stage.
+     */
+    public static final String MANIFEST_NAME = "pm-decoy";
+
     private final List<Path> files;
 
     private final List<Path> directories;
@@ -82,17 +100,21 @@ public final class DecoyPlacement implements AutoCloseable {
     /** The leftovers a killed earlier placement over the same manifest left, which this placement keeps. */
     private final Manifest recovered;
 
+    /** The real home this placement writes below; a delete checks that the entry's parent still resolves inside it. */
+    private final Path realHome;
+
     /** Whether a close completed; a completed close is a no-op, a failed one may be retried. */
     private boolean closed;
 
     private DecoyPlacement(String canary, List<Path> files, List<Path> directories, Path manifest, ManifestLock lock,
-            Manifest recovered) {
+            Manifest recovered, Path realHome) {
         this.canary = canary;
         this.files = files;
         this.directories = directories;
         this.manifest = manifest;
         this.lock = lock;
         this.recovered = recovered;
+        this.realHome = realHome;
     }
 
     /** One file a manifest names: the canary whose name and content identify it, and its absolute path. */
@@ -185,7 +207,7 @@ public final class DecoyPlacement implements AutoCloseable {
             // Recover the killed placement's eligible entries first, so a retry with the same canary and layout finds its
             // own decoy swept before the collision check refuses it; a changed file it does not authorize stays and is
             // refused.
-            var swept = sweep(readManifest(manifest), realHome);
+            var swept = sweep(readManifest(manifest, realHome), realHome);
             var targets = validatedTargets(realHome, relativePaths, canary);
             var draft = new Draft(canary, realHome, manifest, swept, manifestLock, beforeCreate);
             try {
@@ -203,6 +225,44 @@ public final class DecoyPlacement implements AutoCloseable {
             if (!handedOver) {
                 manifestLock.release();
             }
+        }
+    }
+
+    /**
+     * The manifest a placement of one home records in: a fixed path per home, outside that home and below the JVM's
+     * temporary directory, so a later run derives it without the dead run's canary and sweeps what that run left. Two
+     * runs over the same home share the path, and the placement's lock REFUSES the second while the first is live (a
+     * concurrent verification of one home is not serialised, it fails closed); a home that cannot be resolved refuses
+     * the derivation.
+     *
+     * @param home the home directory the placement writes below
+     * @param name the caller's manifest name, a plain bounded name such as {@code pm-isolation-decoy}
+     * @return the manifest path, derived from the home's real path alone
+     * @throws IOException              if the home cannot be resolved
+     * @throws IllegalArgumentException if the name is blank or not a plain name
+     * @throws NullPointerException     if an argument is {@code null}
+     */
+    public static Path manifestFor(Path home, String name) throws IOException {
+        Objects.requireNonNull(home, "home");
+        Objects.requireNonNull(name, "name");
+        if (name.isBlank() || name.length() > MAX_CANARY || name.contains("/") || name.contains("\\")
+                || name.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("A decoy manifest name is a plain bounded name: " + name);
+        }
+        var realHome = home.toRealPath().toString();
+        var digest = sha256(realHome);
+        return Path.of(System.getProperty("java.io.tmpdir"))
+                .resolve(name + "-" + HexFormat.of().formatHex(digest, 0, 16) + ".manifest");
+    }
+
+    /** @return the SHA-256 of the value, the derivation of a manifest path from a home */
+    private static byte[] sha256(String value) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (NoSuchAlgorithmException unavailable) {
+            // Every JVM the product runs on carries SHA-256; a JVM without it cannot derive the manifest path at all.
+            throw new IllegalStateException("SHA-256 is unavailable in this JVM", unavailable);
         }
     }
 
@@ -297,7 +357,7 @@ public final class DecoyPlacement implements AutoCloseable {
         }
 
         private DecoyPlacement placed() {
-            return new DecoyPlacement(canary, files, directories, manifest, lock, recovered);
+            return new DecoyPlacement(canary, files, directories, manifest, lock, recovered, realHome);
         }
 
         /**
@@ -328,7 +388,7 @@ public final class DecoyPlacement implements AutoCloseable {
 
         private void rollback(Exception primary) {
             var problems = new ArrayList<Exception>();
-            remove(files, directories, problems);
+            remove(files, directories, problems, realHome);
             try {
                 // Keep only the paths this placement created and could not remove, beside the leftovers it recovered: a
                 // location whose creation lost a race to a foreign entry is never kept, so a later sweep cannot remove
@@ -371,7 +431,7 @@ public final class DecoyPlacement implements AutoCloseable {
         refuseManifestInsideHome(manifest, realHome);
         var manifestLock = ManifestLock.acquire(manifest);
         try {
-            writeManifest(manifest, sweep(readManifest(manifest), realHome));
+            writeManifest(manifest, sweep(readManifest(manifest, realHome), realHome));
         } finally {
             manifestLock.release();
         }
@@ -586,7 +646,7 @@ public final class DecoyPlacement implements AutoCloseable {
         var owned = !lock.isReleased();
         var retryLock = retried(problems, owned);
         try {
-            remove(files, directories, problems);
+            remove(files, directories, problems, realHome);
             if (owned || retryLock != null) {
                 reconcile(retryLock != null, problems);
             }
@@ -628,7 +688,7 @@ public final class DecoyPlacement implements AutoCloseable {
             var entries = survivors();
             if (retry) {
                 // The retry reacquired a manifest that may name another placement's entries: keep them.
-                entries = merge(readManifest(manifest), entries);
+                entries = merge(readManifest(manifest, realHome), entries);
             }
             writeManifest(manifest, entries);
             // cui-rewrite:disable InvalidExceptionUsageRecipe
@@ -728,22 +788,39 @@ public final class DecoyPlacement implements AutoCloseable {
      * @param directories the directories to remove, in the order they were created
      * @param problems    where a removal that failed is collected
      */
-    private static void remove(List<Path> files, List<Path> directories, List<Exception> problems) {
+    private static void remove(List<Path> files, List<Path> directories, List<Exception> problems, Path realHome) {
         var filesIterator = files.iterator();
         while (filesIterator.hasNext()) {
-            if (delete(filesIterator.next(), problems)) {
+            if (delete(filesIterator.next(), realHome, problems)) {
                 filesIterator.remove();
             }
         }
         for (var index = directories.size() - 1; index >= 0; index--) {
-            if (delete(directories.get(index), problems)) {
+            if (delete(directories.get(index), realHome, problems)) {
                 directories.remove(index);
             }
         }
     }
 
-    /** @return whether the path is gone after the call; a path that cannot be removed is collected in {@code problems} */
-    private static boolean delete(Path path, List<Exception> problems) {
+    /**
+     * Deletes one recorded entry, and only when the entry's own directory still resolves inside the home: a worker that
+     * replaced a component below the home with a link to another tree makes the entry stay, so no delete follows that
+     * link. The entry itself is deleted as the entry — a link is removed as the link, never as its target.
+     *
+     * @return whether the entry is gone after the call; a path whose directory leads outside the home is kept, and a
+     *         path that cannot be removed is collected in {@code problems}
+     */
+    private static boolean delete(Path path, Path realHome, List<Exception> problems) {
+        if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
+            // The entry is provably gone, so it leaves the lists without a delete: a path that reappears before another
+            // close is a foreign entry the placement never recorded as still standing.
+            return true;
+        }
+        if (!directoryInside(path, realHome)) {
+            // The entry's own directory resolves outside the home through a link the worker made: keep the entry, so the
+            // delete never reaches the tree the link points at.
+            return false;
+        }
         try {
             Files.deleteIfExists(path);
             return true;
@@ -755,15 +832,38 @@ public final class DecoyPlacement implements AutoCloseable {
     }
 
     /**
+     * @param path     the entry about to be deleted
+     * @param realHome the real home the entry's directory must resolve inside
+     * @return whether the entry's own directory still resolves inside the home, so a delete removes the entry itself and
+     *         nothing a link at an intermediate component points at; {@code false} when it does not or cannot be resolved
+     */
+    private static boolean directoryInside(Path path, Path realHome) {
+        var parent = path.getParent();
+        if (parent == null) {
+            return false;
+        }
+        if (parent.equals(realHome)) {
+            return true;
+        }
+        try {
+            return parent.toRealPath().startsWith(realHome);
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (IOException _) {
+            return false;
+        }
+    }
+
+    /**
      * @param manifest the manifest to read
      * @return the entries the manifest names; empty when it does not exist
      * @throws IOException if the manifest cannot be read
      * @throws IllegalStateException if a line is not a {@code file<TAB>canary<TAB>path} or {@code dir<TAB>path} entry
      */
-    private static Manifest readManifest(Path manifest) throws IOException {
+    private static Manifest readManifest(Path manifest, Path realHome) throws IOException {
         if (!Files.exists(manifest, LinkOption.NOFOLLOW_LINKS)) {
             return new Manifest(List.of(), List.of());
         }
+        requireTrustedManifest(manifest, realHome);
         var files = new ArrayList<FileEntry>();
         var directories = new ArrayList<DirEntry>();
         for (var line : Files.readAllLines(manifest, StandardCharsets.UTF_8)) {
@@ -780,6 +880,29 @@ public final class DecoyPlacement implements AutoCloseable {
             }
         }
         return new Manifest(files, directories);
+    }
+
+    /**
+     * Refuses a manifest another user could have written, so a forged record cannot name an entry the sweep then removes:
+     * the file must belong to the same user as the home it recovers and must carry no group or other write bit. The
+     * ownership check is what stops another local user from pre-creating the predictable manifest; the write-bit check
+     * stops a manifest being rewritten in place. A platform whose owner or permissions cannot be read refuses the
+     * manifest (fail closed).
+     *
+     * @param manifest the manifest about to be read
+     * @param realHome the home the manifest belongs to, whose owner the manifest must share
+     * @throws IOException           if the owner or the permissions cannot be read
+     * @throws IllegalStateException if another user owns the file or any other user may write it
+     */
+    private static void requireTrustedManifest(Path manifest, Path realHome) throws IOException {
+        if (!Files.getOwner(manifest).equals(Files.getOwner(realHome))) {
+            throw new IllegalStateException("The decoy manifest belongs to another user: " + manifest);
+        }
+        for (var permission : Files.getPosixFilePermissions(manifest)) {
+            if (permission == PosixFilePermission.GROUP_WRITE || permission == PosixFilePermission.OTHERS_WRITE) {
+                throw new IllegalStateException("The decoy manifest is writable by others: " + manifest);
+            }
+        }
     }
 
     /**

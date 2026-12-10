@@ -156,9 +156,25 @@ The developer guide of `runtime.worker` states the exemption as the code reads i
   now writes `added_not_reached`, a new member of the `detection` codes, added under the same operator decision as the
   deliverable-2 codes (Q1, answer A). `reaches_not_measured` stays a member; no member is renamed or removed.
 
+== Amendment (2026-12-10): The `faults` and `resumability` Codes of PLAN-V2-287
+
+`PLAN-V2-287` (deliverables 1 and 2) adds two codes to the closed vocabulary, under the operator's staged word of
+2026-12-10: the spec names both, so the list stays closed and no member is renamed or removed.
+
+* *`faults` reports `not_measured`.* The matrix's observables — the fence, the acknowledgement and the submit count —
+  live in the harness's own runtime, and no record of this repository carries them. `FaultsEvaluation` therefore credits
+  a fault as detected only where the runtime measured the detection (`measuredFaults`); a matrix no record measured is
+  `not_run` with the code `not_measured`, never `passed` on the model's `detected=true` line. The code is what keeps
+  `worker.eligible` from being settled on a model's statement.
+* *`resumability` reports `not_declared`.* A draft that declares neither the hold nor a resume form declares nothing the
+  stage runs on; the stage reports `not_declared` and is `not_run`. `form_not_measured` stays the code of a declared form
+  the stage did not measure, which is `failed` — a declaration is not a measurement, and the two situations no longer
+  share one code.
+
 == Source
 
-PLAN-V2-147 deliverables 1 and 2; PLAN-V2-261 deliverables 2, 3, 4 and 5 (the amendments);
+PLAN-V2-147 deliverables 1 and 2; PLAN-V2-261 deliverables 2, 3, 4 and 5 (the amendments); PLAN-V2-287 deliverables 1
+and 2 (this amendment);
 `doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification`;
 `pm-core/src/main/resources/de/planmarshall/core/profile/harness-profile-v1.schema.json`;
 `pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java`.

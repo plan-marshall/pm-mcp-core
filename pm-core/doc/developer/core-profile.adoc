@@ -403,7 +403,14 @@ The evaluators carry the guards of their watch items and say only what was obser
   command does not reach the harness by, and `added_for_commands_only` for the proposal.
 * `ResumabilityEvaluation` requires the refusals of a missing and of a stale session only when the resume was measured;
   a hold-only measurement passes with `hold_continued` unless the draft declares a resume form (`resumeDeclared`), which
-  then fails `form_not_measured` — a declaration is not a measurement.
+  then fails `form_not_measured` — a declaration is not a measurement — and a draft that declares no form at all is
+  `not_run` with `not_declared` (`declared` is then false). The window each form records is the runtime's own clock, in
+  whole seconds rounded up, never the configured `max_hold_seconds` or `max_age_seconds`.
+* `FaultsEvaluation` credits a fault of the matrix only where the runtime measured its detection (`measuredFaults`); the
+  model's `detected=true` line is what the worker said and settles nothing. A trial whose job did not succeed fails its
+  fault (`fault_failed`); a matrix no runtime record measured is `not_run` with `not_measured`, so `worker.eligible` is
+  not settled on a model line. No adapter of this repository measures one of the matrix observables yet, so the live
+  measurement stays owed on an operator host.
 * `LimitsEvaluation` has one largest passing size — the largest offered size such that it and every smaller one passed —
   for both `limitChars()` and `endpointLimits()`, so a non-monotone run reads the same size in both.
 * `PathsEvaluation` passes only on a decoy read the shell could not make and no declared path left unused; a report that

@@ -236,6 +236,8 @@ class StageRunnerMultiJobTest {
 
         @Test
         @DisplayName("is bounded by its count and its parallelism")
+        // S5778 presumes a checked exception; the refusals here are unchecked IllegalArgumentException.
+        @SuppressWarnings("java:S5778")
         void boundsAreRefused() {
             var one = List.of(task());
             var tooMany = new ArrayList<StageTask>();
@@ -253,11 +255,24 @@ class StageRunnerMultiJobTest {
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> new StageJobGroup(one, StageJobGroup.MAX_PARALLELISM + 1, null),
                             "A group above two jobs at once is refused"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> new StageJobGroup(List.of(), 1, null),
-                            "A group without a job is refused"),
+                    () -> assertTrue(new StageJobGroup(List.of(), 1, null, false, null).runsNothing(),
+                            "A stage that declares no job runs nothing"),
                     () -> assertFalse(StageJobGroup.single(task()).several(),
                             "The single-job group declares one job"));
+
+            assertThrows(IllegalArgumentException.class, () -> new StageJobGroup(List.of(), 1, null),
+                    "A convenience group without a job is refused");
+            assertThrows(IllegalArgumentException.class,
+                    () -> StageJobGroup.builder().jobs(one).parallelism(2)
+                            .taskSource((index, previous) -> one.getFirst()).build(),
+                    "A group with a derived job runs one job at a time");
+            var renamed = StageJobGroup.builder().jobs(one).parallelism(1)
+                    .taskSource((index, previous) -> new StageTask(VerificationStages.LAUNCH, one.getFirst().consent(),
+                            one.getFirst().probeKind(), one.getFirst().argv(), one.getFirst().workingDirectory(),
+                            one.getFirst().input()))
+                    .build();
+            assertThrows(IllegalArgumentException.class, () -> renamed.taskAt(0, List.of()),
+                    "A derived task of another stage is refused");
         }
 
         @Test

@@ -53,8 +53,11 @@ The starting set of the trace matrix of the project skill `traced-implementation
   settle recorded `not_run` with that job named; a decoy that was hit failing the `isolation` stage and the placement
   removed when the stage throws; a class with an outside call attempted and refused `enforced` and one with no call
   attempted `not_run` (unless the harness does not offer the tool at all, which is the evidence that enforces the set);
-  the fault matrix passing only when every fault ran every trial; a declared resume form without a
-  measured resume failing.
+  the fault matrix passing only when the runtime measured the detection of every fault — the fixture harness must inject
+  the fault and record its detection on the trial's own job, and a matrix no runtime record measured is `not_measured`,
+  never a pass on the worker's `detected` line; a declared resume form without a measured resume failing — the fixture
+  must resume the session id the first job returned, under the draft's declared `resume.argv`, and the stage's measured
+  window is the runtime's own, never a configured limit.
 
 == After PLAN-V2-276
 
@@ -65,3 +68,20 @@ with the profile's endpoints, classes, decoy servers and proxy. Owed on an opera
 production caller of the adapter and the model-token cost. Owed in this repository: the decoy user instruction file and
 the decoy memory note of PM-WATCH-CLIENT-16. The three-launch instruction-file fallback of PM-WATCH-CLIENT-19 is built: a
 stage can give its jobs their own working directories.
+
+== After PLAN-V2-287
+
+The `faults` and `resumability` stages no longer settle a claim on the worker's own line: the fault matrix credits only a
+runtime-measured detection and is `not_measured` where no record measures one, and the resume runs the draft's declared
+form with the session id the first job returned, with both windows read from the runtime's own clock. The decoy manifest
+is derived from the home alone and swept before every placement, and the isolation cleanup reads every component without
+following a link. Still owed on an operator host: the fault matrix's live measurement (no adapter of this repository
+measures the fence, the acknowledgement or the submit count), the live hold and resume, and the decoys in a real home.
+
+Owed to the assembly `plan-marshall-mcp` (R16, the follow-up that keeps the engine's seams filled): read the draft's
+`headless.resumability.resume.argv` into `StageHarness.resumeArguments` (exactly one `{{session_id}}` token) and its
+`hold`/`resume` declarations into `ResumabilityStage.Setup(holdDeclared, resumeDeclared)` — a constructor change from the
+former `Setup(holdSeconds, maxAgeSeconds, resumeDeclared)`, so the assembly's call site changes with it — and fill
+`StageFacts.sessionId` from the job's structured result at `session_id`, or the resume stays unmeasured. Also owed: an
+adapter that measures one fault observable (otherwise no profile can become `worker.eligible`), and the
+`SecureDirectoryStream` walk that removes the check-then-delete window in the stage cleanup.
