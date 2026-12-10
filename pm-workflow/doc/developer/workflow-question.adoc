@@ -25,9 +25,9 @@ not at all (fallback). Which one it is, and how long it lasts, is decided here a
   question id, the class, the origin, the source entity, the asking role and the phase, the question set, the plan task,
   the revision and the decision id — and what the decision blocks, which is no stored field at all but derived on every
   read. `read(document)` answers an `EnvelopeRead`: the `DecisionEnvelope` (title, header, description, evidence,
-  reversibility, the decision it revisits and its parts), or a `Refused(code, detail)` naming the offending field. The
-  parts are read through `DecisionPartReader` of `core.store`, so a part the worker supplied is the same shape the store
-  reads once the server persisted it.
+  reversibility, the decision it revisits and its parts), or a `Refused` whose `code()` is `invalid_link_args` and whose
+  `detail()` names the offending field. The parts are read through `DecisionPartReader` of `core.store`, so a part the
+  worker supplied is the same shape the store reads once the server persisted it.
 
 == How to use it
 

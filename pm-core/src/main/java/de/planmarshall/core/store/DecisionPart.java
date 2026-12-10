@@ -24,8 +24,8 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The part is the store's reading of the envelope text a question record keeps verbatim ({@link DecisionPartReader}).
  * The identity is the server's {@code questionId} of a persisted part, or the model's {@code partKey} of a part a worker
- * supplied; a persisted part keeps the {@code partKey} its dependency names beside its question id. The support per
- * option is derived beside it ({@link DecisionSupport}) and is no member here.
+ * supplied — a schema-valid model part carries no {@code part_key} and so neither, which the server assigns when it
+ * persists it. The support per option is derived beside it ({@link DecisionSupport}) and is no member here.
  *
  * @param questionId   the server's question id of a persisted part; {@code null} for a model-supplied part
  * @param partKey      the model's {@code part_key} of a model-supplied part; {@code null} for a persisted part
@@ -51,13 +51,12 @@ boolean delegation) {
     private static final int MAX_QUESTION = 500;
 
     /**
-     * @throws NullPointerException     if the question, the answer type or the options are {@code null}
-     * @throws IllegalArgumentException if the part names neither identity, the question breaks its length, or the options
-     *                                  and the answer type disagree
+     * @throws NullPointerException     if the question, the kind or the options are {@code null}
+     * @throws IllegalArgumentException if the question breaks its length, or the options and the answer type disagree
      */
     public DecisionPart {
-        if (questionId == null && partKey == null) {
-            throw new IllegalArgumentException("A part names its question id or its part key");
+        if (questionId != null && partKey != null && questionId.equals(partKey)) {
+            throw new IllegalArgumentException("A part's question id and part key name one value");
         }
         Objects.requireNonNull(questionText, "questionText");
         var length = questionText.codePointCount(0, questionText.length());
@@ -173,13 +172,17 @@ boolean delegation) {
 
         /**
          * @throws NullPointerException     if a component is {@code null}
-         * @throws IllegalArgumentException if the key breaks its form
+         * @throws IllegalArgumentException if the key breaks its form or the label its length
          */
         public PartOption {
             Objects.requireNonNull(branchKey, "branchKey");
             Objects.requireNonNull(label, "label");
             if (!BRANCH_KEY.matcher(branchKey).matches()) {
                 throw new IllegalArgumentException("Not a branch key: " + branchKey);
+            }
+            var length = label.codePointCount(0, label.length());
+            if (length < 2 || length > 80) {
+                throw new IllegalArgumentException("A label has 2 to 80 characters, not " + length);
             }
         }
     }

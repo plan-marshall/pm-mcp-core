@@ -52,28 +52,37 @@ final class DecisionStore {
 
     static final String LANE_PART = "{\"part_key\":\"lane\",\"question_text\":\"Which planning lane does this "
             + "work take?\",\"decision_kind\":\"approach\",\"answer_type\":\"one\",\"options\":[{\"branch_key\":"
-            + "\"light\",\"label\":\"Light\"},{\"branch_key\":\"deep\",\"label\":\"Deep\"}],\"own_words\":false,"
-            + "\"note\":false,\"delegation\":false}";
+            + "\"light\",\"label\":\"Light\",\"description\":\"The light lane\",\"consequences\":\"A short outline\"},"
+            + "{\"branch_key\":\"deep\",\"label\":\"Deep\",\"description\":\"The deep lane\",\"consequences\":\"A "
+            + "narrowed domain set\"}],\"recommendation\":{\"branch_key\":\"light\",\"confidence\":80,\"rationale\":"
+            + "\"few files are touched\"},\"own_words\":false,\"note\":false,\"delegation\":false}";
 
     static final String DEPTH_PART = "{\"part_key\":\"depth\",\"question_text\":\"How deep does the plan narrow "
             + "its domains?\",\"decision_kind\":\"scope\",\"answer_type\":\"one\",\"options\":[{\"branch_key\":"
-            + "\"wide\",\"label\":\"Wide\"},{\"branch_key\":\"narrow\",\"label\":\"Narrow\"}],\"own_words\":false,"
-            + "\"note\":false,\"delegation\":false}";
+            + "\"wide\",\"label\":\"Wide\",\"description\":\"The wide set\",\"consequences\":\"Every domain\"},"
+            + "{\"branch_key\":\"narrow\",\"label\":\"Narrow\",\"description\":\"The narrow set\",\"consequences\":"
+            + "\"The touched domains\"}],\"recommendation\":{\"branch_key\":\"narrow\",\"confidence\":60,"
+            + "\"rationale\":\"only two domains are touched\"},\"own_words\":false,\"note\":false,\"delegation\":"
+            + "false}";
 
     static final String DEPENDENT_PART = "{\"part_key\":\"depth\",\"question_text\":\"How deep does the plan "
             + "narrow its domains?\",\"decision_kind\":\"scope\",\"answer_type\":\"one\",\"options\":[{\"branch_key\":"
-            + "\"wide\",\"label\":\"Wide\"},{\"branch_key\":\"narrow\",\"label\":\"Narrow\"}],\"depends_on\":"
-            + "{\"part_key\":\"lane\",\"options\":[\"deep\"]},\"own_words\":false,\"note\":false,"
-            + "\"delegation\":false}";
+            + "\"wide\",\"label\":\"Wide\",\"description\":\"The wide set\",\"consequences\":\"Every domain\"},"
+            + "{\"branch_key\":\"narrow\",\"label\":\"Narrow\",\"description\":\"The narrow set\",\"consequences\":"
+            + "\"The touched domains\"}],\"depends_on\":{\"part_key\":\"lane\",\"options\":[\"deep\"]},"
+            + "\"recommendation\":{\"branch_key\":\"narrow\",\"confidence\":60,\"rationale\":\"only two domains are "
+            + "touched\"},\"own_words\":false,\"note\":false,\"delegation\":false}";
 
     static final String CAP_PART = "{\"part_key\":\"cap\",\"question_text\":\"Which retry cap does the plan "
             + "carry?\",\"decision_kind\":\"assurance\",\"answer_type\":\"value\",\"value_schema\":{\"type\":"
-            + "\"integer\",\"minimum\":1,\"maximum\":5},\"options\":[],\"own_words\":false,\"note\":true,"
-            + "\"delegation\":false}";
+            + "\"integer\",\"minimum\":1,\"maximum\":5},\"options\":[],\"recommendation\":null,\"own_words\":false,"
+            + "\"note\":true,\"delegation\":false}";
 
     static final String OWN_WORDS_PART = "{\"part_key\":\"words\",\"question_text\":\"Why is this the right "
             + "lane?\",\"decision_kind\":\"interpretation\",\"answer_type\":\"one\",\"options\":[{\"branch_key\":"
-            + "\"light\",\"label\":\"Light\"}],\"own_words\":true,\"note\":false,\"delegation\":false}";
+            + "\"light\",\"label\":\"Light\",\"description\":\"The light lane\",\"consequences\":\"A short outline\"}],"
+            + "\"recommendation\":{\"branch_key\":\"light\",\"confidence\":70,\"rationale\":\"the work is bounded\"},"
+            + "\"own_words\":true,\"note\":false,\"delegation\":false}";
 
     static void create(JournalScope scope) {
         try {

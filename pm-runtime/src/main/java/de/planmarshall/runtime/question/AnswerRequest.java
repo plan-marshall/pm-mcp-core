@@ -79,7 +79,7 @@ boolean afterChat, @Nullable ChatReference chat, boolean noneFitsOffered) {
         if (parts.isEmpty()) {
             throw new IllegalArgumentException("An answer answers at least one part");
         }
-        if (!afterChat && chat != null) {
+        if (afterChat != (chat != null)) {
             throw new IllegalArgumentException("A chat belongs to an answer that followed one");
         }
     }

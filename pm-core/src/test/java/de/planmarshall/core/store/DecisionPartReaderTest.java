@@ -37,7 +37,8 @@ class DecisionPartReaderTest {
     private static final String ONE_PART = """
             {"part_key":"lane","question_text":"Which planning lane does this work take?","decision_kind":"approach",
              "answer_type":"one",
-             "options":[{"branch_key":"light","label":"Light"},{"branch_key":"deep","label":"Deep"}],
+             "options":[{"branch_key":"light","label":"Light","description":"The light lane","consequences":"A short outline"},
+             {"branch_key":"deep","label":"Deep","description":"The deep lane","consequences":"A narrowed domain set"}],
              "recommendation":{"branch_key":"light","confidence":80,"rationale":"few files are touched"},
              "own_words":true,"note":false,"delegation":false}""";
 
@@ -45,19 +46,21 @@ class DecisionPartReaderTest {
             {"part_key":"cap","question_text":"Which retry cap does the plan carry?","decision_kind":"assurance",
              "answer_type":"value",
              "value_schema":{"type":"integer","minimum":1,"maximum":5},
-             "options":[],"own_words":false,"note":true,"delegation":true}""";
+             "options":[],"recommendation":null,"own_words":false,"note":true,"delegation":true}""";
 
     private static final String DEPENDENT_PART = """
             {"part_key":"depth","question_text":"How deep does the deep lane narrow?","decision_kind":"scope",
              "answer_type":"one",
-             "options":[{"branch_key":"wide","label":"Wide"},{"branch_key":"narrow","label":"Narrow"}],
+             "options":[{"branch_key":"wide","label":"Wide","description":"The wide set","consequences":"Every domain"},
+             {"branch_key":"narrow","label":"Narrow","description":"The narrow set","consequences":"The touched domains"}],
              "depends_on":{"part_key":"lane","options":["deep"]},
+             "recommendation":{"branch_key":"narrow","confidence":60,"rationale":"only two domains are touched"},
              "own_words":false,"note":false,"delegation":false}""";
 
     private static final String CLOSED_PART = """
             {"part_key":"posture","question_text":"Which posture does the project run?","decision_kind":"assurance",
              "answer_type":"value","value_schema":{"type":"key","keys":["minimal","standard"]},
-             "options":[],"own_words":false,"note":false,"delegation":false}""";
+             "options":[],"recommendation":null,"own_words":false,"note":false,"delegation":false}""";
 
     private static DecisionPart read(String questionId, String text) {
         PartRead read = DecisionPartReader.read(questionId, text);

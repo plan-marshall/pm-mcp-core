@@ -43,7 +43,7 @@ public record DecisionVote(String role, boolean asker, @Nullable String harness,
 @Nullable Integer confidence, @Nullable String rationale) {
     private static final Pattern BRANCH_KEY = Pattern.compile("[a-z][a-z0-9_]{1,31}");
     private static final Pattern QUEUE_TASK_ID = Pattern.compile("qt-[0-9a-f]{16}");
-    private static final Pattern HARNESS_OR_MODEL = Pattern.compile("[A-Za-z0-9][A-Za-z0-9./_-]*");
+    private static final int MAX_IDENTIFIER = 64;
     private static final int MAX_RATIONALE = 500;
 
     /**
@@ -88,10 +88,10 @@ public record DecisionVote(String role, boolean asker, @Nullable String harness,
         if (!RoleName.PATTERN.matcher(role).matches()) {
             throw new IllegalArgumentException("Not a role: " + role);
         }
-        requireForm(harness, HARNESS_OR_MODEL, "harness");
-        requireForm(model, HARNESS_OR_MODEL, "model");
         requireForm(queueTaskId, QUEUE_TASK_ID, "queue task id (qt- and 16 hex digits)");
         requireForm(branchKey, BRANCH_KEY, "branch key");
+        requireIdentifier(harness, "harness");
+        requireIdentifier(model, "model");
         if ((confidence != null) && (confidence < 0 || confidence > 100)) {
             throw new IllegalArgumentException("A confidence lies between 0 and 100: " + confidence);
         }
@@ -115,6 +115,13 @@ public record DecisionVote(String role, boolean asker, @Nullable String harness,
     private static void requireForm(@Nullable String value, Pattern pattern, String name) {
         if (value != null && !pattern.matcher(value).matches()) {
             throw new IllegalArgumentException("Not a %s: %s".formatted(name, value));
+        }
+    }
+
+    /** A harness or model identifier is a free text of the record's schema; only its length is bounded here. */
+    private static void requireIdentifier(@Nullable String value, String name) {
+        if (value != null && value.codePointCount(0, value.length()) > MAX_IDENTIFIER) {
+            throw new IllegalArgumentException("A %s has at most %d characters".formatted(name, MAX_IDENTIFIER));
         }
     }
 }

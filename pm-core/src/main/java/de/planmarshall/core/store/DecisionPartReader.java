@@ -193,6 +193,12 @@ public class DecisionPartReader {
         }
         StrictJson.requireFields(seen, PART, FIELD_QUESTION_TEXT, FIELD_DECISION_KIND, FIELD_ANSWER_TYPE,
                 FIELD_OPTIONS, FIELD_OWN_WORDS, FIELD_NOTE, FIELD_DELEGATION);
+        var finalOptions = options;
+        var finalRecommendation = recommendation;
+        if (finalRecommendation != null && finalOptions.stream().noneMatch(option -> option.branchKey()
+                .equals(finalRecommendation.branchKey()))) {
+            throw StrictJson.unreadable("the recommendation names an option the part does not offer");
+        }
         return DecisionPart.builder()
                 .questionId(questionId)
                 .partKey(partKey)
@@ -298,7 +304,6 @@ public class DecisionPartReader {
         return new Recommendation(branchKey,
                 Objects.requireNonNull(confidence, FIELD_CONFIDENCE).intValue(), rationale);
     }
-
     private static Dependency readDependency(JsonParser parser) throws IOException {        StrictJson.requireObject(parser, FIELD_DEPENDS_ON);
         String partKey = null;
         List<String> options = null;

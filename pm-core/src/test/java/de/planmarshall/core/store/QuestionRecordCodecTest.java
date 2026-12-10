@@ -369,7 +369,7 @@ class QuestionRecordCodecTest {
                 new Interpretation(InterpretationResult.OPTION_WITH_CONDITION, text(3),
                         List.of(Generators.letterStrings(1, 40).next()),
                         "qt-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next())),
-                true, null);
+                false, null);
     }
 
     @Test

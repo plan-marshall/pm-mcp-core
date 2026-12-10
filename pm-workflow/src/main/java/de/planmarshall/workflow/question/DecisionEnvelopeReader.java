@@ -199,7 +199,7 @@ public class DecisionEnvelopeReader {
                     case FIELD_REVERSIBILITY -> reversibility = reversibility(text(parser, field, 1,
                             Integer.MAX_VALUE));
                     case FIELD_REVISITS -> revisits = parser.currentToken() == JsonToken.VALUE_NULL ? null
-                            : text(parser, field, 1, 64);
+                            : revisits(text(parser, field, 6, 11));
                     case FIELD_PARTS -> parts = new ArrayList<>(readParts(parser));
                     default -> throw new IllegalArgumentException("the payload carries no field '%s'".formatted(field));
                 }
@@ -257,8 +257,15 @@ public class DecisionEnvelopeReader {
         return value;
     }
 
-    private static Reversibility reversibility(String wireName) {
-        return switch (wireName) {
+    /** The standing decision a decision reopens is named by its decision id, {@code D-} and 4 to 7 digits. */
+    private static String revisits(String value) {
+        if (!value.matches("D-[0-9]{4,7}")) {
+            throw new IllegalArgumentException("Not a decision id (D- and 4 to 7 digits): " + value);
+        }
+        return value;
+    }
+
+    private static Reversibility reversibility(String wireName) {        return switch (wireName) {
             case "reversible" -> Reversibility.REVERSIBLE;
             case "costly" -> Reversibility.COSTLY;
             case "irreversible" -> Reversibility.IRREVERSIBLE;

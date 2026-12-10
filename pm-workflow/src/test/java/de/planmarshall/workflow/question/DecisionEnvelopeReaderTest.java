@@ -37,7 +37,8 @@ class DecisionEnvelopeReaderTest {
     private static final String PART = """
             {"part_key":"lane","question_text":"Which planning lane does this work take?","decision_kind":"approach",
              "answer_type":"one",
-             "options":[{"branch_key":"light","label":"Light"},{"branch_key":"deep","label":"Deep"}],
+             "options":[{"branch_key":"light","label":"Light","description":"The light lane","consequences":"A short outline"},
+             {"branch_key":"deep","label":"Deep","description":"The deep lane","consequences":"A narrowed domain set"}],
              "recommendation":{"branch_key":"light","confidence":80,"rationale":"few files are touched"},
              "own_words":true,"note":false,"delegation":false}""";
 

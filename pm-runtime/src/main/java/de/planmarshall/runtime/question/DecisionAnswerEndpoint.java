@@ -141,7 +141,7 @@ public final class DecisionAnswerEndpoint {
             return AnswerOutcome.refused(Reason.UNREADABLE, reason);
         }
         var parts = ((PartsRead.PartsOk) partsRead).parts();
-        var offered = offer(parts, request, records);
+        var offered = offer(parts, request);
         if (offered instanceof OfferRead.NotOffered(var reason, var detail)) {
             return AnswerOutcome.refused(reason, detail);
         }
@@ -159,9 +159,13 @@ public final class DecisionAnswerEndpoint {
             }
             answered.add(answeredLine(request, entry.getKey(), partAnswer));
         }
-        var refusal = log.answer(transaction, answered);
-        if (refusal.isPresent()) {
-            return fromStore(refusal.get());
+        try {
+            var refusal = log.answer(transaction, answered);
+            if (refusal.isPresent()) {
+                return fromStore(refusal.get());
+            }
+        } catch (java.io.UncheckedIOException _) {
+            return AnswerOutcome.refused(Reason.UNREADABLE, "the question log cannot be written");
         }
         return new Accepted(answered);
     }
@@ -204,8 +208,7 @@ public final class DecisionAnswerEndpoint {
      * The parts the answer must answer: every part whose dependency is satisfied by the answer itself (a part without a
      * dependency is always offered), and the refusal of an answer that answers a part it does not offer.
      */
-    private static OfferRead offer(Map<String, DecisionPart> parts, AnswerRequest request,
-            List<QuestionRecord> records) {
+    private static OfferRead offer(Map<String, DecisionPart> parts, AnswerRequest request) {
         var offered = new LinkedHashSet<String>();
         for (var entry : parts.entrySet()) {
             var part = entry.getValue();
@@ -219,9 +222,8 @@ public final class DecisionAnswerEndpoint {
                         "the dependency %s of %s is no part of the decision".formatted(part.dependsOn().part(),
                                 entry.getKey()));
             }
-            var chosen = request.parts().containsKey(dependency) ? request.parts().get(dependency).branchKeys()
-                    : answeredOptions(records, dependency);
-            if (chosen.stream().noneMatch(part.dependsOn().options()::contains)) {
+            var answer = request.parts().get(dependency);
+            if (answer == null || answer.branchKeys().stream().noneMatch(part.dependsOn().options()::contains)) {
                 if (request.parts().containsKey(entry.getKey())) {
                     return new OfferRead.NotOffered(Reason.DEPENDENCY_UNANSWERED,
                             "the part %s waits on the part %s, which the answer leaves unsatisfied".formatted(
@@ -250,15 +252,6 @@ public final class DecisionAnswerEndpoint {
         return new OfferRead.Offered(Set.copyOf(offered));
     }
 
-    /** The options a closed part was answered with, as its answered line recorded them; empty when it is open. */
-    private static List<String> answeredOptions(List<QuestionRecord> records, String questionId) {
-        return records.stream()
-                .filter(line -> line.questionId().equals(questionId) && line.event() == QuestionEvent.ANSWERED)
-                .reduce((first, second) -> second)
-                .map(line -> line.answer().branchKeys())
-                .orElse(List.of());
-    }
-
     private static @Nullable String dependencyPart(Map<String, DecisionPart> parts, String key) {        for (var entry : parts.entrySet()) {
             if (entry.getKey().equals(key) || key.equals(entry.getValue().partKey())) {
                 return entry.getKey();
@@ -270,10 +263,10 @@ public final class DecisionAnswerEndpoint {
     /** @return why the answer does not fit the part; empty when it does */
     private static Optional<String> validate(DecisionPart part, PartAnswer answer, boolean noneFitsOffered) {
         if (answer.note() != null && !part.note()) {
-            return violation(part, "a note where the part allows one");
+            return violation(part, "a note where the part allows none");
         }
         if (answer.ownWords() != null && !part.ownWords()) {
-            return violation(part, "own words where the part allows them");
+            return violation(part, "own words where the part allows none");
         }
         if (part.answerType() == AnswerType.VALUE && !answer.branchKeys().isEmpty()) {
             return violation(part, "a value and no option");
@@ -281,15 +274,17 @@ public final class DecisionAnswerEndpoint {
         return switch (answer.kind()) {
             case CHOSEN -> chosen(part, answer);
             case OWN_OPTION -> ownOption(part);
-            case DELEGATED -> part.delegation() ? Optional.empty() : violation(part, "a delegation where it is allowed");
+            case DELEGATED -> part.delegation() ? Optional.empty()
+                    : violation(part, "a delegation where the part allows none");
             case INTERPRETED -> interpreted(part, answer);
-            case NONE_FITS -> noneFitsOffered ? Optional.empty() : violation(part, "none fits where it is offered");
+            case NONE_FITS -> noneFitsOffered ? Optional.empty()
+                    : violation(part, "none fits where the decision does not offer it");
         };
     }
 
     private static Optional<String> ownOption(DecisionPart part) {
         if (!part.ownWords()) {
-            return violation(part, "an own option where it is allowed");
+            return violation(part, "an own option where the part allows none");
         }
         return part.answerType() == AnswerType.VALUE
                 ? violation(part, "an own option on a part of the answer type value")
@@ -315,7 +310,7 @@ public final class DecisionAnswerEndpoint {
             }
             case OWN_OPTION -> ownOption(part);
             case DELEGATION -> part.delegation() ? Optional.empty()
-                    : violation(part, "a delegation where it is allowed");
+                    : violation(part, "a delegation where the part allows none");
         };
     }
 

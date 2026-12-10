@@ -30,7 +30,8 @@ public interface ScopeActivity {
 
     /**
      * @param scopeType the kind of scope
-     * @param scopeId   the id of the plan, the epic or the entry; {@code null} for the workspace scope
+     * @param scopeId   the id the scope is recorded with: the plan, the epic or the entry id; {@code workspace} for the
+     *                  workspace scope
      * @param asked     the asked line of the decision's first question
      * @return the scope's current work, as the derivation of what the decision blocks reads it
      */

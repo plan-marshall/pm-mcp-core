@@ -369,9 +369,9 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
      */
     public record ChatReference(String chatId, @Nullable String turnId) {
 
-        private static final int MAX_CHAT_ID = 64;
         private static final Pattern CHAT_ID = Pattern.compile("chat-[0-9a-f]{16}");
         private static final Pattern TURN_ID = Pattern.compile("t-[0-9]{4,}");
+        private static final int MAX_TURN_ID = 32;
 
         /**
          * @throws NullPointerException     if the chat id is {@code null}
@@ -379,10 +379,10 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
          */
         public ChatReference {
             Objects.requireNonNull(chatId, "chatId");
-            if (!CHAT_ID.matcher(chatId).matches()
-                    || chatId.codePointCount(0, chatId.length()) > MAX_CHAT_ID) {
+            if (!CHAT_ID.matcher(chatId).matches()) {
                 throw new IllegalArgumentException("Not a chat id: " + chatId);
-            }            if (turnId != null && !TURN_ID.matcher(turnId).matches()) {
+            }
+            if (turnId != null && (!TURN_ID.matcher(turnId).matches() || turnId.length() > MAX_TURN_ID)) {
                 throw new IllegalArgumentException("Not a turn id: " + turnId);
             }
         }
@@ -428,7 +428,7 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
                 throw new IllegalArgumentException("An answer of the kind %s %s an interpretation".formatted(
                         kind.wireName(), INTERPRETED.contains(kind) ? "carries" : "carries no"));
             }
-            if (!afterChat && chat != null) {
+            if (afterChat != (chat != null)) {
                 throw new IllegalArgumentException("A chat belongs to an answer that followed one");
             }
         }

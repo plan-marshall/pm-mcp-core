@@ -42,14 +42,18 @@ class DecisionStructureTest {
 
     private static final String LANE_PART = "{\"part_key\":\"lane\",\"question_text\":\"Which planning lane does "
             + "this work take?\",\"decision_kind\":\"approach\",\"answer_type\":\"one\",\"options\":[{\"branch_key\":"
-            + "\"light\",\"label\":\"Light\"},{\"branch_key\":\"deep\",\"label\":\"Deep\"}],\"recommendation\":"
-            + "{\"branch_key\":\"light\",\"confidence\":80,\"rationale\":\"few files are touched\"},"
-            + "\"own_words\":true,\"note\":false,\"delegation\":false}";
+            + "\"light\",\"label\":\"Light\",\"description\":\"The light lane\",\"consequences\":\"A short outline\"},"
+            + "{\"branch_key\":\"deep\",\"label\":\"Deep\",\"description\":\"The deep lane\",\"consequences\":"
+            + "\"A narrowed domain set\"}],\"recommendation\":{\"branch_key\":\"light\",\"confidence\":80,"
+            + "\"rationale\":\"few files are touched\"},\"own_words\":true,\"note\":false,\"delegation\":false}";
 
     private static final String DEPTH_PART = "{\"part_key\":\"depth\",\"question_text\":\"How deep does the plan "
             + "narrow its domains?\",\"decision_kind\":\"scope\",\"answer_type\":\"one\",\"options\":[{\"branch_key\":"
-            + "\"wide\",\"label\":\"Wide\"},{\"branch_key\":\"narrow\",\"label\":\"Narrow\"}],\"own_words\":false,"
-            + "\"note\":false,\"delegation\":false}";
+            + "\"wide\",\"label\":\"Wide\",\"description\":\"The wide set\",\"consequences\":\"Every domain\"},"
+            + "{\"branch_key\":\"narrow\",\"label\":\"Narrow\",\"description\":\"The narrow set\",\"consequences\":"
+            + "\"The touched domains\"}],\"recommendation\":{\"branch_key\":\"narrow\",\"confidence\":60,"
+            + "\"rationale\":\"only two domains are touched\"},\"own_words\":false,\"note\":false,\"delegation\":"
+            + "false}";
 
     private static QuestionRecord asked(String questionId, String questionSet, Decision decision, String envelope) {
         return QuestionRecord.builder().event(QuestionEvent.ASKED).questionId(questionId)

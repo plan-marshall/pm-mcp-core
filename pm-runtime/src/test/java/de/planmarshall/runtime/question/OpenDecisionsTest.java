@@ -128,6 +128,22 @@ class OpenDecisionsTest {
     }
 
     @Test
+    @DisplayName("a plan directory without its workflow state is no live plan")
+    void skipsAPlanThatIsNoLivePlan() throws IOException {
+        askAndDeliver(plan(PLAN));
+        var orphan = JournalScope.plan(base, DecisionStore.PROJECT, "orphan-plan");
+        java.nio.file.Files.createDirectories(orphan.pathBase());
+        java.nio.file.Files.createDirectories(orphan.journalFile().getParent());
+
+        var decisions = new OpenDecisions(base, DecisionStore.PROJECT).list(DecisionStore.quiet());
+
+        assertAll("A plan without its state is no live plan",
+                () -> assertEquals(1, decisions.size(), "only the live plan should be listed"),
+                () -> assertEquals("fix-relay/Q-001", decisions.getFirst().structure().address().toString(),
+                        "the live plan's decision should be the listed one"));
+    }
+
+    @Test
     @DisplayName("a directory that names no plan is skipped, not failing the listing")
     void skipsAStrayDirectory() throws IOException {
         askAndDeliver(plan(PLAN));
