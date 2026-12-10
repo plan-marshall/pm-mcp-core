@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-289",
+  "slug": "the-seed-order-providers-and-the-hub-guards",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-289-the-seed-order-providers-and-the-hub-guards",
+  "pr": "834",
+  "landing": "landings/PLAN-V2-289.md",
+  "seq": 277
+}
