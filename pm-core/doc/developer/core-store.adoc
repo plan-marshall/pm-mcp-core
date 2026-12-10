@@ -1298,16 +1298,15 @@ Tested by `WaiverRecordCodecTest`, `WaiverLogTest`, `WaiverConsumptionCodecTest`
 `WorkflowStatusCodecTest`, `WorkflowStatusStoreTest` and `WorkflowStatusSchemaParityTest` (the waiver requests),
 `QuestionRecordCodecTest` (the decision's evidence limit, the schema and the wire names), the three classes of the
 question-line codec that share its fixtures (`QuestionRecordRoundTripTest`, `QuestionRecordRefusalsTest`,
-`QuestionRecordMembersOnTheirEventsTest`), the seven classes of the question log (`QuestionLogTest` for its location,
-`QuestionLogRevisionTest`, `QuestionLogClosingTest`, `QuestionLogAnswerRevisionTest`, `QuestionLogCurrentLineTest`,
-`QuestionLogRefusedLineTest` and `QuestionLogMalformedTest` — one closing line, the current revision, a refusal adds
+`QuestionRecordMembersOnTheirEventsTest`), the one question-log test class (`QuestionLogStoreTest`, whose `@Nested`
+classes `Location`, `Revision`, `Closing`, `AnswerRevision`, `CurrentLine`, `RefusedLine` and `Malformed` carry the
+seven groups — one closing line, the current revision, a refusal adds
 nothing, a torn tail, a refused line, an append to a log with a refused line refused `Unreadable`, a set asked whole),
 `EntryQuestionMoveTest` (the move, a repeated move refused, a stop between the two commits),
 `ProjectStoreIdentityCodecTest`, `ProjectStoreTest`, `ProjectStoreNoStateInRepositoryTest` (no file below the
-repository), and the eight classes of the resolution (`ProjectResolverMainCheckoutTest`,
-`ProjectResolverWorktreeTest`, `ProjectResolverNestedCheckoutTest`, `ProjectResolverMovedCheckoutTest`,
-`ProjectResolverUnenrolledTest`, `ProjectResolverUnrecognisedGitTest`, `ProjectResolverEnrolmentTest`,
-`ProjectResolverContractTest` — every row of the table above, beside its resolving counterpart),
+repository), and the one resolution test class (`ProjectResolverTest`, whose `@Nested` classes `Contract`, `Enrolment`,
+`MainCheckoutPaths`, `MovedCheckout`, `NestedCheckout`, `Unenrolled`, `UnrecognisedGit` and `LinkedWorktree` carry
+every row of the table above, beside its resolving counterpart),
 `LinkedWorktreeConfinementTest` and `PathConfinementTest`.
 
 [#_slots_metrics_budgets_ledger]
@@ -2405,7 +2404,9 @@ one under the project's lock, and the audit intent of the operator writes.
 `ProjectEnrolment` is the schema. Its nested records (`Wrapper`, `PinnedFile`, `HostTool`, `Build`, `Argv`,
 `ProviderVerification`, `ProjectScript`, `Binding`, `ArgumentSchema`, `LanguageServer`) and enums (`WrapperName`,
 `HostToolName`, `Interpreter`, `BuildSystem`, `Provider`, `WorkerKind`, `ContainerEngine`, `SchemaType`) carry the
-patterns, closed name sets and bounds, so an instance that exists is one the schema admits. The compact constructors
+patterns, closed name sets and bounds, so an instance that exists is one the schema admits. The record carries
+`@Builder(toBuilder = true)`: a copy that changes one component is made through `toBuilder()`, which re-runs the same
+commentary validations as the canonical constructor. The compact constructors
 enforce, among others: `project_root` is a normalized absolute path; an argument vector has at least one element and at
 most one module-argument group, and a module-argument group at least one argument; a wrapper `pw` is run by `python3`
 and every other wrapper by none; a project script is run by `python3` and has a budget of at least ten seconds; a

@@ -613,6 +613,51 @@ The two `TestBases` users that bind no Unix-domain socket take a `@TempDir`; the
 
 
 
+== The Result
+
+Measured on 2026-12-10 at commit `4b37927e`, through the project's Maven command; the host load is the 1/5/15-minute
+average at the start of each run.
+
+[cols="2,3,2,2",options="header"]
+|===
+|Run |Host load |Wall time |Tests
+
+|`verify -Ppre-commit` 1 |0.54 / 3.55 / 4.46 |432 s |15100
+|`verify -Ppre-commit` 2 |3.32 / 3.70 / 4.32 |481 s |15100
+|`verify -Ppre-commit` 3 |3.10 / 6.06 / 5.77 |397 s |15100
+|`verify -Pcoverage` |— |269 s |15100
+|===
+
+The median of the three gate runs is 432 s. ADR 024 measured about 235 s of an *idle* host; these three started at a
+load of 0.5 to 6.1, and the suite has grown from ADR 024's 10150 tests to 15100. This plan's own change removes 1635
+lines of test code and 30 classes and adds three dynamic checks whose 321 cases cost under a second in `pm-core`, so
+it adds no measurable time. The plan's Done-when "`verify -Ppre-commit` is not slower than about 235 s by more than the
+run-to-run variance" is therefore **not met as written on this host**; the figures are reported as the plan asks, so a
+regression is visible. The coverage lane fell from ADR 024's 1278 s to 269 s, the effect of PLAN-V2-140's fork reuse.
+
+[cols="3,2,2",options="header"]
+|===
+|Module |Instruction coverage (ADR 024) |Branch coverage (ADR 024)
+
+|`pm-core` |93.17 % (92.72 %) |86.72 % (85.73 %)
+|`pm-workflow` |93.92 % (93.27 %) |86.29 % (85.22 %)
+|`pm-runtime` |92.98 % (90.98 %) |84.46 % (82.39 %)
+|`pm-provider-git` |95.35 % (92.69 %) |86.81 % (80.45 %)
+|`pm-provider-http` |96.29 % (96.28 %) |93.89 % (93.89 %)
+|`pm-provider-ci` |97.38 % (97.38 %) |90.22 % (88.89 %)
+|`pm-provider-github` |98.93 % (98.92 %) |89.86 % (89.67 %)
+|`pm-provider-gitlab` |98.22 % (98.22 %) |88.95 % (88.95 %)
+|`pm-provider-sonar` |100.00 % (100.00 %) |94.23 % (94.23 %)
+|===
+
+No module is below its ADR 024 figure, and every module's JaCoCo check passed. The skill and coverage totals are the
+report-level counters of `target/site/jacoco/index.html` of the coverage run.
+
+Test counts: the tree ran 15100 tests in both lanes. ADR 024's rebase ran 10150, and the difference is other plans'
+growth since (the suite is about 1.49 times the size) minus this plan's removals: the 30 removed builder classes ran 30
+tests, and the three generated checks add 321 dynamic cases, so this plan's own net is +291 tests; the two merges move
+34 and 54 test methods without changing either count.
+
 == Source
 
 The plan `PLAN-V2-141` (`test-design-rework`) of the epic `pm-mcp-core-m2-m4-v2`, Deliverable 1; ADR
