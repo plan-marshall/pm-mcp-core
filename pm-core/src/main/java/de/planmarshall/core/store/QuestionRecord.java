@@ -362,9 +362,9 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
      * outside the transaction journal); the answered line says that the answer followed a chat and names the chat and
      * the turn whose proposal the answer took.
      *
-     * @param chatId the chat, 1 to 64 characters
-     * @param turnId the turn whose proposal the answer took; {@code null} where the operator answered in words of their
-     *               own
+     * @param chatId the chat, {@code chat-} and 16 lower-case hex digits
+     * @param turnId the turn whose proposal the answer took, {@code t-} and 4 or more digits; {@code null} where the
+     *               operator answered in words of their own
      * @since 0.1
      */
     public record ChatReference(String chatId, @Nullable String turnId) {

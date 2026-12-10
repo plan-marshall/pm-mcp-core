@@ -10,7 +10,6 @@
 package de.planmarshall.core.store;
 
 import java.util.Objects;
-import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**

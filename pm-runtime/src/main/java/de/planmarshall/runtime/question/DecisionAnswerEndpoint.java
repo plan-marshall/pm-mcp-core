@@ -217,17 +217,17 @@ public final class DecisionAnswerEndpoint {
                 continue;
             }
             var dependency = dependencyPart(parts, part.dependsOn().part());
-            if (dependency == null) {
+            if (dependency.isEmpty()) {
                 return new OfferRead.NotOffered(Reason.DEPENDENCY_UNANSWERED,
                         "the dependency %s of %s is no part of the decision".formatted(part.dependsOn().part(),
                                 entry.getKey()));
             }
-            var answer = request.parts().get(dependency);
+            var answer = request.parts().get(dependency.get());
             if (answer == null || answer.branchKeys().stream().noneMatch(part.dependsOn().options()::contains)) {
                 if (request.parts().containsKey(entry.getKey())) {
                     return new OfferRead.NotOffered(Reason.DEPENDENCY_UNANSWERED,
                             "the part %s waits on the part %s, which the answer leaves unsatisfied".formatted(
-                                    entry.getKey(), dependency));
+                                    entry.getKey(), dependency.get()));
                 }
                 continue;
             }
@@ -252,42 +252,38 @@ public final class DecisionAnswerEndpoint {
         return new OfferRead.Offered(Set.copyOf(offered));
     }
 
-    private static @Nullable String dependencyPart(Map<String, DecisionPart> parts, String key) {        for (var entry : parts.entrySet()) {
-            if (entry.getKey().equals(key) || key.equals(entry.getValue().partKey())) {
-                return entry.getKey();
-            }
-        }
-        return null;
+    private static Optional<String> dependencyPart(Map<String, DecisionPart> parts, String key) {
+        return parts.keySet().stream()
+                .filter(candidate -> candidate.equals(key) || key.equals(parts.get(candidate).partKey()))
+                .findFirst();
     }
 
     /** @return why the answer does not fit the part; empty when it does */
     private static Optional<String> validate(DecisionPart part, PartAnswer answer, boolean noneFitsOffered) {
         if (answer.note() != null && !part.note()) {
-            return violation(part, "a note where the part allows none");
+            return violation(part, "the part allows no note");
         }
         if (answer.ownWords() != null && !part.ownWords()) {
-            return violation(part, "own words where the part allows none");
+            return violation(part, "the part allows no own words");
         }
         if (part.answerType() == AnswerType.VALUE && !answer.branchKeys().isEmpty()) {
-            return violation(part, "a value and no option");
+            return violation(part, "a part of the answer type value takes a value and no option");
         }
         return switch (answer.kind()) {
             case CHOSEN -> chosen(part, answer);
             case OWN_OPTION -> ownOption(part);
-            case DELEGATED -> part.delegation() ? Optional.empty()
-                    : violation(part, "a delegation where the part allows none");
+            case DELEGATED -> part.delegation() ? Optional.empty() : violation(part, "the part allows no delegation");
             case INTERPRETED -> interpreted(part, answer);
-            case NONE_FITS -> noneFitsOffered ? Optional.empty()
-                    : violation(part, "none fits where the decision does not offer it");
+            case NONE_FITS -> noneFitsOffered ? Optional.empty() : violation(part, "the decision offers no none fits");
         };
     }
 
     private static Optional<String> ownOption(DecisionPart part) {
         if (!part.ownWords()) {
-            return violation(part, "an own option where the part allows none");
+            return violation(part, "the part allows no own option");
         }
         return part.answerType() == AnswerType.VALUE
-                ? violation(part, "an own option on a part of the answer type value")
+                ? violation(part, "a part of the answer type value takes no own option")
                 : Optional.empty();
     }
 
@@ -295,12 +291,20 @@ public final class DecisionAnswerEndpoint {
     private static Optional<String> interpreted(DecisionPart part, PartAnswer answer) {
         var interpretation = answer.interpretation();
         if (interpretation == null) {
-            return violation(part, "an interpretation");
+            return violation(part, "an interpreted answer carries its interpretation");
+        }
+        var kind = switch (interpretation.result()) {
+            case OPTION, OPTION_WITH_CONDITION -> AnswerKind.INTERPRETED;
+            case OWN_OPTION -> AnswerKind.OWN_OPTION;
+            case DELEGATION -> AnswerKind.DELEGATED;
+        };
+        if (kind != answer.kind()) {
+            return violation(part, "an interpretation whose result matches the answer kind " + kind.wireName());
         }
         return switch (interpretation.result()) {
             case OPTION, OPTION_WITH_CONDITION -> {
                 if (part.answerType() != AnswerType.ONE && part.answerType() != AnswerType.SEVERAL) {
-                    yield violation(part, "an interpreted option on a part of the answer type value");
+                    yield violation(part, "an option part for an interpreted option");
                 }
                 if (answer.branchKeys().size() != 1) {
                     yield violation(part, "one interpreted option");
@@ -310,7 +314,7 @@ public final class DecisionAnswerEndpoint {
             }
             case OWN_OPTION -> ownOption(part);
             case DELEGATION -> part.delegation() ? Optional.empty()
-                    : violation(part, "a delegation where the part allows none");
+                    : violation(part, "the part allows no delegation");
         };
     }
 
@@ -368,7 +372,7 @@ public final class DecisionAnswerEndpoint {
 
     private static Optional<String> violation(DecisionPart part, String expected) {
         var name = part.questionId() == null ? part.partKey() : part.questionId();
-        return Optional.of("the answer of %s is not %s".formatted(name, expected));
+        return Optional.of("the answer of %s breaks the part: %s".formatted(name, expected));
     }
 
     private QuestionRecord answeredLine(AnswerRequest request, String questionId, PartAnswer partAnswer) {

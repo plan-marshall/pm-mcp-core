@@ -138,7 +138,11 @@ public class DecisionPartReader {
             if (parser.nextToken() != JsonToken.START_OBJECT) {
                 return new Refused(PART + " is one JSON object");
             }
-            return new Read(read(questionId, parser));
+            var part = read(questionId, parser);
+            if (parser.nextToken() != null) {
+                return new Refused(PART + " is one JSON object, nothing after it");
+            }
+            return new Read(part);
         } catch (IOException | StrictJson.Malformed | IllegalArgumentException e) {
             return new Refused(e.getMessage() == null ? PART + " cannot be read" : e.getMessage());
         }

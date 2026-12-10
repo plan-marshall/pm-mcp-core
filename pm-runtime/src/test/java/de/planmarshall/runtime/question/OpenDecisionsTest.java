@@ -95,6 +95,10 @@ class OpenDecisionsTest {
                 () -> assertEquals(4, decisions.size(), "four scopes should have an open decision"),
                 () -> assertEquals(JournalScopeType.WORKSPACE, decisions.getFirst().scopeType(),
                         "the earliest decision should be the workspace's"),
+                () -> assertEquals(Instant.parse("2026-10-19T08:00:00Z"), decisions.getFirst().since(),
+                        "the workspace decision should wait since its delivery"),
+                () -> assertEquals(DecisionStore.AT, decisions.get(1).since(),
+                        "the plan decision should wait since its delivery"),
                 () -> assertEquals(List.of(DecisionBlocks.PLAN, DecisionBlocks.EPIC, DecisionBlocks.ENTRY),
                         decisions.stream().skip(1).map(decision -> decision.structure().blocks()).toList(),
                         "the other decisions should block their scopes"),
@@ -134,6 +138,8 @@ class OpenDecisionsTest {
         var orphan = JournalScope.plan(base, DecisionStore.PROJECT, "orphan-plan");
         java.nio.file.Files.createDirectories(orphan.pathBase());
         java.nio.file.Files.createDirectories(orphan.journalFile().getParent());
+        DecisionStore.append(locks, orphan, DecisionStore.asked(SET, SET, DecisionStore.LANE_PART),
+                DecisionStore.delivered(SET, 1));
 
         var decisions = new OpenDecisions(base, DecisionStore.PROJECT).list(DecisionStore.quiet());
 

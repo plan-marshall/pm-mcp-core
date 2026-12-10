@@ -205,6 +205,9 @@ public class DecisionEnvelopeReader {
                 }
             }
             requireSeen(seen);
+            if (parser.nextToken() != null) {
+                throw new IllegalArgumentException(ENVELOPE + " is one JSON object, nothing after it");
+            }
             for (var uri : evidence) {
                 if (!uri.startsWith("pm://")) {
                     throw new IllegalArgumentException("evidence is a pm:// URI, not " + uri);

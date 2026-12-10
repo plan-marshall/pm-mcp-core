@@ -83,6 +83,13 @@ class DecisionAnswerEndpointTest {
                 DecisionStore.delivered(SET, 1), DecisionStore.delivered(SECOND, 1));
     }
 
+    private void askOwnWordsPart() {
+        DecisionStore.append(locks, plan,
+                DecisionStore.asked(SET, SET, DecisionStore.OWN_WORDS_PART),
+                DecisionStore.asked(SECOND, SET, DecisionStore.DEPTH_PART),
+                DecisionStore.delivered(SET, 1), DecisionStore.delivered(SECOND, 1));
+    }
+
     private PartAnswer chosen(String... branchKeys) {
         return PartAnswer.builder().kind(AnswerKind.CHOSEN).branchKeys(List.of(branchKeys)).build();
     }
@@ -220,7 +227,7 @@ class DecisionAnswerEndpointTest {
     @Test
     @DisplayName("an interpretation that names an option the part does not offer is refused")
     void interpretedOptionNotOffered() {
-        askTwoParts(true);
+        askOwnWordsPart();
         var before = DecisionStore.size(log());
         var interpretation = new QuestionRecord.Interpretation(QuestionRecord.InterpretationResult.OPTION,
                 null, List.of("I prefer the deep lane"), "qt-0123456789abcdef");
@@ -232,6 +239,54 @@ class DecisionAnswerEndpointTest {
         assertAll("An interpretation of an unoffered option is refused",
                 () -> assertEquals(Reason.INVALID_ANSWER, outcome.refusal().orElseThrow().reason(),
                         "the interpretation should be refused invalid_answer"),
+                () -> assertEquals(before, DecisionStore.size(log()), "the record should not change"));
+    }
+
+    @Test
+    @DisplayName("an interpretation of an offered option is recorded")
+    void interpretedOptionOffered() {
+        askOwnWordsPart();
+        var interpretation = new QuestionRecord.Interpretation(QuestionRecord.InterpretationResult.OPTION,
+                null, List.of("the light lane fits"), "qt-0123456789abcdef");
+        var answer = PartAnswer.builder().kind(AnswerKind.INTERPRETED).branchKeys(List.of("light"))
+                .ownWords("the light lane fits").interpretation(interpretation).build();
+
+        var outcome = answer(request(1, Map.of(SET, answer, SECOND, chosen("narrow"))));
+
+        assertTrue(outcome.accepted(), "an interpretation of an offered option is accepted");
+    }
+
+    @Test
+    @DisplayName("a note where the part allows none is refused invalid_answer")
+    void noteWhereNotAllowed() {
+        askTwoParts(true);
+        var before = DecisionStore.size(log());
+        var answer = PartAnswer.builder().kind(AnswerKind.CHOSEN).branchKeys(List.of("light"))
+                .note("we should think twice").build();
+
+        var outcome = answer(request(1, Map.of(SET, answer, SECOND, chosen("narrow"))));
+
+        assertAll("A note where not allowed is refused",
+                () -> assertEquals(Reason.INVALID_ANSWER, outcome.refusal().orElseThrow().reason(),
+                        "the note should be refused invalid_answer"),
+                () -> assertEquals(before, DecisionStore.size(log()), "the record should not change"));
+    }
+
+    @Test
+    @DisplayName("a delegation where the part allows none is refused invalid_answer")
+    void delegationWhereNotAllowed() {
+        askTwoParts(true);
+        var before = DecisionStore.size(log());
+        var interpretation = new QuestionRecord.Interpretation(QuestionRecord.InterpretationResult.DELEGATION,
+                null, List.of("choose for me"), "qt-0123456789abcdef");
+        var answer = PartAnswer.builder().kind(AnswerKind.DELEGATED).branchKeys(List.of())
+                .interpretation(interpretation).build();
+
+        var outcome = answer(request(1, Map.of(SET, answer, SECOND, chosen("narrow"))));
+
+        assertAll("A delegation where not allowed is refused",
+                () -> assertEquals(Reason.INVALID_ANSWER, outcome.refusal().orElseThrow().reason(),
+                        "the delegation should be refused invalid_answer"),
                 () -> assertEquals(before, DecisionStore.size(log()), "the record should not change"));
     }
 

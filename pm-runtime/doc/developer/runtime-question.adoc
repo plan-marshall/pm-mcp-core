@@ -117,7 +117,9 @@ half of the package (`PLAN-V2-295`), and `DecisionStructure` takes them as soon 
 
 The listing takes no lock and writes nothing; a scope whose log cannot be read contributes nothing rather than failing
 the whole list, so the operator still sees the other scopes' decisions. A scope contributes none of its decisions while
-its log holds a line refused when read, and only a live plan (one whose `mcp/status.json` exists) is listed.
+its log holds a line refused when read, and only a live plan (one whose `mcp/status.json` exists) is listed. The choices
+are recorded in
+link:../adr/runtime-question/006-the-open-decisions-are-delivered-only-live-plans-only.adoc[ADR 006].
 
 == The One Answer Endpoint
 

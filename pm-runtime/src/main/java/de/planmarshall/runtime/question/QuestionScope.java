@@ -24,9 +24,10 @@ import de.planmarshall.core.store.QuestionLog;
  * epic, or the pending entry of a start. The entry's log belongs to the workspace scope and lies in
  * {@code pending/<entry_id>/questions.jsonl} ({@link QuestionLog#ofEntry}).
  * <p>
- * The resolution is the one the {@link QuestionLogRecordReader} reads with: an empty id is the workspace, an entry id is
- * a pending entry, else the id names a plan or an epic by the directory its store lies in. An id that names both is
- * refused rather than guessed, because the two id spaces of a plan and an epic are not disjoint.
+ * The resolution applies the rule the {@link QuestionLogRecordReader} reads with — an empty id is the workspace, an entry
+ * id is a pending entry, else the id names a plan or an epic by the directory its store lies in — and resolves the plan
+ * or the epic for the endpoint itself: an id that names both is refused rather than guessed. Unlike the reader, a blank
+ * id is the workspace here, because a client that names no scope answers the workspace's decisions.
  *
  * @param scope   the journal scope whose stores the request writes
  * @param entryId the pending entry whose log the request addresses; {@code null} for the scope's own log
