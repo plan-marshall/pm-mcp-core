@@ -1,0 +1,405 @@
+= ADR 034: The Test Design Rework Follows the Retention Table
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-10, the day the pull request that carries it opens; the decision takes effect with its merge.
+
+== Context
+
+ADR link:025-test-design-layering-base-classes-and-fixtures.adoc[025] recorded the findings F1 to F14 of the test
+design and the target structure S1 to S9, applied one finding (`@TempDir` for the three `QuestionLogRecordReader`
+classes of `pm-runtime`) and kept the rest with reasons and leads. Its retention table is empty
+(`025:461-466`, `4+|none`), and so is the one of ADR link:024-verify-duration-measured-and-cut.adoc[024]
+(`024:660-665`), so the operator's two conditions — *no test duplication* and *quality must not fall* — were never
+exercised on a removal, a merge or a move. PLAN-V2-140 landed three test classes and the `reuseForks` setting; it
+removed nothing.
+
+PLAN-V2-141 takes up F1 (one builder check per record), F5 (one unit split over classes by an abstract fixture), F7
+(`JobEnrolmentFixture`) and the structure rule S7 (`@TempDir` unless a socket needs the short path), and for every
+test it removes, merges or moves it fills the retention table: the removed test, the retained test, the assertions
+that carry the behaviour, and a break-the-code run that shows the retained test fails when the behaviour breaks.
+
+The counts of ADR 025 were taken at `e07bf737` and had moved by the head of this plan (`origin/main`). Re-read at the
+head on 2026-12-10, the population is:
+
+* F1: 81 `*BuilderContractTest` in `pm-core` (ADR 025 says 79), 43 `*RecordsTest` plus
+  `config/ProviderDefaultBuilderContractTest` in `pm-runtime` (ADR 025 says 44 `*RecordsTest`, without the
+  `ProviderDefaultBuilderContractTest`), 57 `*RecordsTest` in `pm-workflow` (ADR 025 says 55). Of the 182 classes, 71,
+  35 and 41 carry a null-refusal (`assertThrows`) beside the equality assertion; 10, 9 and 16 assert only that the
+  builder builds the value the canonical constructor builds.
+* F5: the abstract `QuestionLogFixture` (`store`, 99 lines) has seven subclasses, `ProjectResolverFixture`
+  (`store`, 140 lines) eight, and `ParsedBuildPortedTest` (`build`, 92 lines) eight parser subclasses, not the seven
+  ADR 025 names (`TypeScriptOutputParserTest` is the eighth). No second-level subclass exists.
+* F7: `JobEnrolmentFixture` (`pm-runtime/job`, 336 lines) is referenced by 14 test classes, not the nine ADR 025
+  names, and writes five `with…` helpers (`JobEnrolmentFixture.java:199, 208, 217, 231, 240`), not four.
+* S7/F10: `TestBases` is used by seven `*IT` integration tests (not eight) and by four unit classes
+  (`JobDrainParticipantTest`, `RuntimeDrainTest`, `StartupSequenceTest`, `WebTlsTest`) and by `JobEnrolmentFixture`.
+  Of the four unit classes, `RuntimeDrainTest` creates `MachinePaths.socket()` and `StartupSequenceTest` asserts the
+  socket path and the over-long socket path, so both bind the short path; `JobDrainParticipantTest` and `WebTlsTest`
+  start a process or a TLS web server below the base and bind no Unix socket themselves.
+
+The next free number of `doc/adr/` is 034 (033 is the highest; 020 is a gap and is not filled, per
+`doc/adr/README.adoc` § Numbering).
+
+== Decision
+
+The rework follows ADR 025's target structure, one finding per deliverable, and every removal, merge or move is
+preceded by its retention row. Three choices are the operator's (2026-12-10):
+
+* *Shared fixtures live one class per module.* `pm-core:tests` publishes no fixtures: the enrolment composition, the
+  git layout of a worktree and the recording doubles keep one class in the module that owns the types, so the twins
+  remain one per module. ADR link:012-generator-artifacts.adoc[012] and the `CLAUDE.md` section *Generator Artifacts*
+  are unchanged, and `pom.xml` stays untouched.
+* *`ProjectEnrolment` gains `toBuilder`.* The record already carries `@Builder`; the generated `toBuilder` lets
+  `JobEnrolmentFixture` change one of its fifteen components without repeating the constructor, and it is the one
+  production change this plan makes.
+* *The generated builder check replaces a class only where it carries every assertion.* A generated check that finds
+  the records with a builder by reflection and proves builder-equals-canonical-constructor carries the equality
+  assertion of every class it covers; a class that also asserts a refusal or a compact-constructor validation the
+  check cannot reproduce stays, and its retention row says why.
+
+For the remaining findings, `JobEnrolmentFixture` is sized per stage (S4), the `QuestionLogFixture` and
+`ProjectResolverFixture` subclasses become `@Nested` classes of one test class each (S4/F5), `ParsedBuildPortedTest`
+stays a template over its parsers (ADR 025 F5), and a `TestBases` user that binds no Unix-domain socket takes a
+`@TempDir` (S7).
+
+== Alternatives Considered
+
+* *Fixtures published in `pm-core:tests`:* not taken. It needs the artifact's contents to change (ADR 012), a new
+  `CLAUDE.md` statement and an edit of `pm-core/pom.xml`'s test-jar includes; the operator's decision of 2026-12-10
+  keeps one fixture class per module, because the twins are two classes and the publication is a repository-wide
+  decision for a one-class saving.
+* *`JobEnrolmentFixture` keeps its constructor call:* not taken. The operator decided for `toBuilder`; a hand-written
+  fifteen-argument constructor per changed copy is the duplication S4 removes.
+* *Every builder and records class replaced unconditionally:* not taken. A class that asserts a compact-constructor
+  validation the generated check cannot reproduce would lose an assertion, and the quality floor forbids that.
+* *One shared generated check across modules:* not taken, because a shared home needs either a new published package
+  in `pm-core:tests` (the artifact decision above) or a third copy; the check is written once per module.
+
+== Consequences
+
+* A new record with a builder is covered by the module's generated check; a new hand-written builder test is the
+  defect the operator's decision 3 names.
+* The retention table of this ADR is the record of every removal, merge and move; a later removal adds its row here
+  before the first deletion, not afterwards.
+* `pm-core` gains one public method (`ProjectEnrolment.toBuilder`), generated by Lombok from the existing `@Builder`;
+  the published test surface of `pm-runtime:tests` is unchanged, so the assembly needs no change.
+* The per-module coverage of ADR 024 § The Quality Baseline remains the floor; the test counts of each module are
+  recorded before and after, and every difference is a retention row or is explained.
+
+== The Population at the Head
+
+The classes each finding moves, with their line counts, read at `origin/main` on 2026-12-10. Paths are relative to
+the module's `src/test/java`.
+
+=== F1 — the builder and records population (182 classes)
+
+`pm-core` — 81 `*BuilderContractTest`:
+
+[cols="2",options="header"]
+|===
+|Class |Lines
+
+|`de.planmarshall.core.analysis.AnalysisResultBuilderContractTest` |96
+|`de.planmarshall.core.build.CoverageItemBuilderContractTest` |52
+|`de.planmarshall.core.build.CoverageMetricsBuilderContractTest` |32
+|`de.planmarshall.core.build.CoverageVerdictBuilderContractTest` |33
+|`de.planmarshall.core.build.DiagnosticBuilderContractTest` |55
+|`de.planmarshall.core.build.ParsedBuildBuilderContractTest` |49
+|`de.planmarshall.core.build.RewriteFindingBuilderContractTest` |54
+|`de.planmarshall.core.build.TestCountsBuilderContractTest` |38
+|`de.planmarshall.core.config.ConsentBuilderContractTest` |53
+|`de.planmarshall.core.config.DefaultAssignmentBuilderContractTest` |53
+|`de.planmarshall.core.config.RoleAssignmentProposalBuilderContractTest` |56
+|`de.planmarshall.core.config.RoleAssignmentValueBuilderContractTest` |80
+|`de.planmarshall.core.findings.FindingBuilderContractTest` |116
+|`de.planmarshall.core.profile.EndpointProfileBuilderContractTest` |100
+|`de.planmarshall.core.profile.HarnessVerificationBuilderContractTest` |54
+|`de.planmarshall.core.profile.LoadedProfileBuilderContractTest` |41
+|`de.planmarshall.core.profile.ProfileStagesBuilderContractTest` |92
+|`de.planmarshall.core.profile.SupportedVersionsBuilderContractTest` |32
+|`de.planmarshall.core.profile.VerificationRecordBuilderContractTest` |70
+|`de.planmarshall.core.profile.WorkerParametersBuilderContractTest` |48
+|`de.planmarshall.core.queue.ActivityEntryBuilderContractTest` |67
+|`de.planmarshall.core.queue.ActivityEventMappingBuilderContractTest` |53
+|`de.planmarshall.core.queue.QueueTaskRecordBuilderContractTest` |203
+|`de.planmarshall.core.role.corpus.ImportedItemBuilderContractTest` |156
+|`de.planmarshall.core.role.corpus.ImportResultBuilderContractTest` |53
+|`de.planmarshall.core.role.corpus.SourceManifestBuilderContractTest` |58
+|`de.planmarshall.core.role.corpus.SourceOverlayBuilderContractTest` |92
+|`de.planmarshall.core.role.EffectiveRoleBuilderContractTest` |73
+|`de.planmarshall.core.role.HarnessProfileBuilderContractTest` |62
+|`de.planmarshall.core.role.qualification.GradedConfigurationBuilderContractTest` |62
+|`de.planmarshall.core.role.qualification.GradingHarnessBuilderContractTest` |59
+|`de.planmarshall.core.role.qualification.GradingOfferBuilderContractTest` |54
+|`de.planmarshall.core.role.qualification.GradingPlanBuilderContractTest` |74
+|`de.planmarshall.core.role.qualification.JudgeCheckBuilderContractTest` |122
+|`de.planmarshall.core.role.qualification.JudgeScorerBuilderContractTest` |48
+|`de.planmarshall.core.role.qualification.QualificationRecordBuilderContractTest` |128
+|`de.planmarshall.core.role.RoleArtifactBuilderContractTest` |68
+|`de.planmarshall.core.service.AuditEventBuilderContractTest` |55
+|`de.planmarshall.core.service.JobRunnerBuilderContractTest` |62
+|`de.planmarshall.core.spi.AwaitingBoundsBuilderContractTest` |101
+|`de.planmarshall.core.spi.QueueTaskCreatorBuilderContractTest` |47
+|`de.planmarshall.core.spi.validation.BuilderCheckBuilderContractTest` |49
+|`de.planmarshall.core.store.AuditHeadRecordBuilderContractTest` |54
+|`de.planmarshall.core.store.AuditIndexEntryBuilderContractTest` |52
+|`de.planmarshall.core.store.AuditRecordBuilderContractTest` |62
+|`de.planmarshall.core.store.BuildTimingsBuilderContractTest` |54
+|`de.planmarshall.core.store.ChangeLedgerRecordBuilderContractTest` |139
+|`de.planmarshall.core.store.DerivedFactBuilderContractTest` |60
+|`de.planmarshall.core.store.DerivedFactKindSpecBuilderContractTest` |55
+|`de.planmarshall.core.store.EpicIntentBuilderContractTest` |55
+|`de.planmarshall.core.store.HarnessUsageBuilderContractTest` |61
+|`de.planmarshall.core.store.IntentAcceptanceBuilderContractTest` |52
+|`de.planmarshall.core.store.IntentRecordBuilderContractTest` |165
+|`de.planmarshall.core.store.IntentStoreBuilderContractTest` |52
+|`de.planmarshall.core.store.JobRecordBuilderContractTest` |108
+|`de.planmarshall.core.store.JournalScopeBuilderContractTest` |60
+|`de.planmarshall.core.store.LeaseOwnerBuilderContractTest` |52
+|`de.planmarshall.core.store.LeaseRecordBuilderContractTest` |54
+|`de.planmarshall.core.store.LessonFrontMatterBuilderContractTest` |114
+|`de.planmarshall.core.store.LessonResolutionBuilderContractTest` |124
+|`de.planmarshall.core.store.LessonStoreBuilderContractTest` |60
+|`de.planmarshall.core.store.MetricsRowBuilderContractTest` |98
+|`de.planmarshall.core.store.ModelSlotStoreBuilderContractTest` |86
+|`de.planmarshall.core.store.OutlineRecordBuilderContractTest` |66
+|`de.planmarshall.core.store.OutlineStoreBuilderContractTest` |53
+|`de.planmarshall.core.store.PendingEntryRecordBuilderContractTest` |87
+|`de.planmarshall.core.store.PlanHistoryLineBuilderContractTest` |54
+|`de.planmarshall.core.store.ProjectEnrolmentBuilderContractTest` |169
+|`de.planmarshall.core.store.ProjectStoreIdentityBuilderContractTest` |52
+|`de.planmarshall.core.store.QualificationSettingsBuilderContractTest` |51
+|`de.planmarshall.core.store.QuestionRecordBuilderContractTest` |159
+|`de.planmarshall.core.store.ScopeTransactionBuilderContractTest` |34
+|`de.planmarshall.core.store.TransactionJournalBuilderContractTest` |86
+|`de.planmarshall.core.store.UsageAggregateBuilderContractTest` |58
+|`de.planmarshall.core.store.UsagePointersBuilderContractTest` |33
+|`de.planmarshall.core.store.WaiverConsumptionRecordBuilderContractTest` |50
+|`de.planmarshall.core.store.WaiverRecordBuilderContractTest` |59
+|`de.planmarshall.core.store.WaiverRequestBuilderContractTest` |79
+|`de.planmarshall.core.store.WorkerIdleRowBuilderContractTest` |54
+|`de.planmarshall.core.store.WorkerStateBuilderContractTest` |89
+|`de.planmarshall.core.store.WorkflowStatusBuilderContractTest` |224
+|===
+
+`pm-runtime` — 44 (`43 *RecordsTest` plus `ProviderDefaultBuilderContractTest`):
+
+[cols="2",options="header"]
+|===
+|Class |Lines
+
+|`de.planmarshall.runtime.audit.AuditVerificationRecordsTest` |71
+|`de.planmarshall.runtime.config.ProviderDefaultBuilderContractTest` |56
+|`de.planmarshall.runtime.credentials.CredentialStoreAspectRecordsTest` |87
+|`de.planmarshall.runtime.credentials.CredentialStoreCheckRecordsTest` |64
+|`de.planmarshall.runtime.credentials.CredentialStoreMoveRecordRecordsTest` |78
+|`de.planmarshall.runtime.credentials.dbus.DbusMessageRecordsTest` |78
+|`de.planmarshall.runtime.credentials.ProviderVerificationRecordsTest` |105
+|`de.planmarshall.runtime.endpoint.EndpointClientRecordsTest` |57
+|`de.planmarshall.runtime.endpoint.EndpointEnrolmentRecordsTest` |71
+|`de.planmarshall.runtime.endpoint.EndpointOutcomeRecordsTest` |61
+|`de.planmarshall.runtime.endpoint.EndpointRequestRecordsTest` |64
+|`de.planmarshall.runtime.enrolment.EnrolmentsRecordsTest` |65
+|`de.planmarshall.runtime.job.JobConfinementComposerRecordsTest` |60
+|`de.planmarshall.runtime.job.JobEvidenceRecordsTest` |104
+|`de.planmarshall.runtime.job.JobRequestRecordsTest` |67
+|`de.planmarshall.runtime.job.LaunchReportRecordsTest` |71
+|`de.planmarshall.runtime.job.PmExecLauncherRecordsTest` |72
+|`de.planmarshall.runtime.job.ProbeCandidateRecordsTest` |83
+|`de.planmarshall.runtime.job.SubprocessJobRunnerRecordsTest` |68
+|`de.planmarshall.runtime.job.VerifiedJobRecordsTest` |66
+|`de.planmarshall.runtime.job.WorkerStartRecordsTest` |244
+|`de.planmarshall.runtime.launch.ContractEnvelopeRecordsTest` |67
+|`de.planmarshall.runtime.launch.HarnessEnrolmentRecordsTest` |74
+|`de.planmarshall.runtime.launch.HeadlessBlockRecordsTest` |143
+|`de.planmarshall.runtime.launch.LaunchPromptRecordsTest` |60
+|`de.planmarshall.runtime.launch.LaunchRequestRecordsTest` |98
+|`de.planmarshall.runtime.launch.ModelSlotSchedulerRecordsTest` |70
+|`de.planmarshall.runtime.launch.PromptComposerRecordsTest` |76
+|`de.planmarshall.runtime.launch.WorkerLaunchRecordsTest` |98
+|`de.planmarshall.runtime.lsp.LspClientRecordsTest` |47
+|`de.planmarshall.runtime.start.JobRecoveryStepRecordsTest` |65
+|`de.planmarshall.runtime.start.RuntimeDrainRecordsTest` |46
+|`de.planmarshall.runtime.start.ServiceUnitFileRecordsTest` |59
+|`de.planmarshall.runtime.start.StalledScopeDetectorRecordsTest` |231
+|`de.planmarshall.runtime.start.StartupSequenceRecordsTest` |50
+|`de.planmarshall.runtime.web.WebStateRecordsTest` |45
+|`de.planmarshall.runtime.worker.ActivityEventMapperRecordsTest` |57
+|`de.planmarshall.runtime.worker.ActivitySignalRecordsTest` |59
+|`de.planmarshall.runtime.worker.LossSignalRecordsTest` |61
+|`de.planmarshall.runtime.worker.StartFailureStateRecordsTest` |49
+|`de.planmarshall.runtime.worker.SupervisorEnvironmentRecordsTest` |124
+|`de.planmarshall.runtime.worker.WorkerGenerationRecordsTest` |109
+|`de.planmarshall.runtime.worker.WorkerProtocolRecordsTest` |92
+|`de.planmarshall.runtime.worker.WorkerStartRequestRecordsTest` |86
+|===
+
+`pm-workflow` — 57 `*RecordsTest`:
+
+[cols="2",options="header"]
+|===
+|Class |Lines
+
+|`de.planmarshall.workflow.ast.CallFrameRecordsTest` |74
+|`de.planmarshall.workflow.ast.InstanceHeaderRecordsTest` |58
+|`de.planmarshall.workflow.ast.InstanceInputsRecordsTest` |79
+|`de.planmarshall.workflow.ast.LinkSpecRecordsTest` |62
+|`de.planmarshall.workflow.ast.OutcomeTransitionRecordsTest` |53
+|`de.planmarshall.workflow.ast.ParamSpecRecordsTest` |50
+|`de.planmarshall.workflow.ast.StateBehaviorRecordsTest` |97
+|`de.planmarshall.workflow.ast.StateNodeRecordsTest` |48
+|`de.planmarshall.workflow.ast.UnitFrontmatterRecordsTest` |76
+|`de.planmarshall.workflow.ast.WorkflowDefinitionRecordsTest` |85
+|`de.planmarshall.workflow.consult.ConsultationFactRecordsTest` |63
+|`de.planmarshall.workflow.consult.ConsultationRequestRecordsTest` |81
+|`de.planmarshall.workflow.diagram.InstanceAnnotationsRecordsTest` |95
+|`de.planmarshall.workflow.dsl.DiagnosticRecordsTest` |48
+|`de.planmarshall.workflow.dsl.TokenRecordsTest` |46
+|`de.planmarshall.workflow.engine.ModelWaitRecordsTest` |65
+|`de.planmarshall.workflow.engine.RestingWaitRecordsTest` |64
+|`de.planmarshall.workflow.engine.WorkflowEngineRecordsTest` |119
+|`de.planmarshall.workflow.finalize.CloneCandidateRecordsTest` |63
+|`de.planmarshall.workflow.finalize.FinalizeStepDescriptorRecordsTest` |132
+|`de.planmarshall.workflow.finalize.SimplifyStepRecordsTest` |58
+|`de.planmarshall.workflow.hypermedia.AnswerFactRecordsTest` |65
+|`de.planmarshall.workflow.model.ModelCallResultRecordsTest` |68
+|`de.planmarshall.workflow.model.ModelJobRecordsTest` |73
+|`de.planmarshall.workflow.model.ModelQueueRecordsTest` |127
+|`de.planmarshall.workflow.model.RoleUseRecordsTest` |65
+|`de.planmarshall.workflow.plan.BoundArgumentRecordsTest` |60
+|`de.planmarshall.workflow.plan.ComposedUnitRecordsTest` |61
+|`de.planmarshall.workflow.plan.CompositionCauseRecordsTest` |55
+|`de.planmarshall.workflow.plan.CompositionInputsRecordsTest` |73
+|`de.planmarshall.workflow.plan.CompositionRecordRecordsTest` |68
+|`de.planmarshall.workflow.plan.CompositionRequestRecordsTest` |78
+|`de.planmarshall.workflow.plan.CompositionRuleRecordsTest` |66
+|`de.planmarshall.workflow.plan.DiffSummaryRecordsTest` |93
+|`de.planmarshall.workflow.plan.InstancePrunerRecordsTest` |54
+|`de.planmarshall.workflow.plan.PlanInstanceComposerRecordsTest` |84
+|`de.planmarshall.workflow.plan.PlanInstanceHeaderRecordsTest` |97
+|`de.planmarshall.workflow.plan.PlanInstanceRecordsTest` |74
+|`de.planmarshall.workflow.plan.PlanProcessStatesRecordsTest` |58
+|`de.planmarshall.workflow.plan.PolicyCallRecordsTest` |73
+|`de.planmarshall.workflow.plan.PrunedElementRecordsTest` |60
+|`de.planmarshall.workflow.plan.UnitReferenceRecordsTest` |60
+|`de.planmarshall.workflow.plan.WaiverRecordsTest` |57
+|`de.planmarshall.workflow.question.QuestionContinuationRecordsTest` |56
+|`de.planmarshall.workflow.setup.MachineOnboardingRecordsTest` |60
+|`de.planmarshall.workflow.setup.SetupGateRecordsTest` |61
+|`de.planmarshall.workflow.task.OffTrackSignalRecordsTest` |61
+|`de.planmarshall.workflow.task.SecurityAuditRecordsTest` |68
+|`de.planmarshall.workflow.task.WaitRequestRecordsTest` |65
+|`de.planmarshall.workflow.unit.UnitFindingRecordsTest` |63
+|`de.planmarshall.workflow.unit.UnitLoadResultRecordsTest` |46
+|`de.planmarshall.workflow.unit.VerificationContextRecordsTest` |73
+|`de.planmarshall.workflow.verify.DeadStateRecordsTest` |64
+|`de.planmarshall.workflow.verify.DeclarationBoundsRecordsTest` |59
+|`de.planmarshall.workflow.verify.InvariantViolationRecordsTest` |59
+|`de.planmarshall.workflow.verify.RegistriesAndRecordsTest` |379
+|`de.planmarshall.workflow.verify.ViolationRecordsTest` |59
+|===
+
+=== F5 — the abstract fixtures and their subclasses
+
+[cols="3,2",options="header"]
+|===
+|Class |Lines
+
+|`de.planmarshall.core.store.QuestionLogFixture` (abstract) |99
+|`de.planmarshall.core.store.QuestionLogAnswerRevisionTest` |109
+|`de.planmarshall.core.store.QuestionLogClosingTest` |90
+|`de.planmarshall.core.store.QuestionLogCurrentLineTest` |102
+|`de.planmarshall.core.store.QuestionLogMalformedTest` |186
+|`de.planmarshall.core.store.QuestionLogRefusedLineTest` |140
+|`de.planmarshall.core.store.QuestionLogRevisionTest` |248
+|`de.planmarshall.core.store.QuestionLogTest` |62
+|`de.planmarshall.core.store.ProjectResolverFixture` (abstract) |140
+|`de.planmarshall.core.store.ProjectResolverContractTest` |110
+|`de.planmarshall.core.store.ProjectResolverEnrolmentTest` |198
+|`de.planmarshall.core.store.ProjectResolverMainCheckoutTest` |76
+|`de.planmarshall.core.store.ProjectResolverMovedCheckoutTest` |77
+|`de.planmarshall.core.store.ProjectResolverNestedCheckoutTest` |63
+|`de.planmarshall.core.store.ProjectResolverUnenrolledTest` |60
+|`de.planmarshall.core.store.ProjectResolverUnrecognisedGitTest` |66
+|`de.planmarshall.core.store.ProjectResolverWorktreeTest` |151
+|`de.planmarshall.core.build.ParsedBuildPortedTest` (abstract, stays a template) |92
+|`de.planmarshall.core.build.EslintOutputParserTest` |120
+|`de.planmarshall.core.build.GradleOutputParserTest` |56
+|`de.planmarshall.core.build.JestOutputParserTest` |196
+|`de.planmarshall.core.build.MavenOutputParserTest` |90
+|`de.planmarshall.core.build.NpmErrorParserTest` |251
+|`de.planmarshall.core.build.PyprojectOutputParserTest` |162
+|`de.planmarshall.core.build.TapOutputParserTest` |418
+|`de.planmarshall.core.build.TypeScriptOutputParserTest` |93
+|===
+
+=== F7 — `JobEnrolmentFixture` and its users
+
+[cols="2",options="header"]
+|===
+|Class |Lines
+
+|`de.planmarshall.runtime.job.JobEnrolmentFixture` |336
+|`de.planmarshall.runtime.job.ArgumentCheckTest` |615
+|`de.planmarshall.runtime.job.EgressJobTest` |222
+|`de.planmarshall.runtime.job.ExecutableCheckTest` |331
+|`de.planmarshall.runtime.job.GitMetadataJobTest` |730
+|`de.planmarshall.runtime.job.ProbeJobTest` |501
+|`de.planmarshall.runtime.job.ProbeVerificationTest` |337
+|`de.planmarshall.runtime.job.SubprocessJobRunnerPidReuseTest` |164
+|`de.planmarshall.runtime.job.SubprocessJobRunnerTest` |2268
+|`de.planmarshall.runtime.job.SubprocessProbesTest` |226
+|`de.planmarshall.runtime.job.VerifyNotResolveAdversarialTest` |428
+|`de.planmarshall.runtime.job.VerifyNotResolvePipelineTest` |406
+|`de.planmarshall.runtime.job.WorkerJobTest` |308
+|`de.planmarshall.runtime.job.WrapperVerificationTest` |249
+|`de.planmarshall.runtime.verify.StageWorkerJobsTest` |961
+|===
+
+=== S7/F10 — the `TestBases` users
+
+[cols="3,2",options="header"]
+|===
+|Class |Lines
+
+|`de.planmarshall.runtime.test.TestBases` (definition) |65
+|`de.planmarshall.runtime.start.BoundedVerificationKilledRuntimeIT` |125
+|`de.planmarshall.runtime.start.JobRecoveryKilledRuntimeIT` |258
+|`de.planmarshall.runtime.start.ProjectRecoveryKilledRuntimeIT` |90
+|`de.planmarshall.runtime.start.RecoveryStepsKilledRuntimeIT` |226
+|`de.planmarshall.runtime.start.RelayVersionCheckKilledRuntimeIT` |89
+|`de.planmarshall.runtime.start.RuntimeDrainKilledRuntimeIT` |101
+|`de.planmarshall.runtime.start.StartupColdStartIT` |270
+|`de.planmarshall.runtime.start.JobDrainParticipantTest` |244
+|`de.planmarshall.runtime.start.RuntimeDrainTest` |495
+|`de.planmarshall.runtime.start.StartupSequenceTest` |496
+|`de.planmarshall.runtime.web.WebTlsTest` |217
+|===
+
+== The Retention Table
+
+One row per test this plan removes, merges or moves, added before the first deletion of its deliverable and filled as
+the deliverable lands. A row names the removed test, the retained test that carries its behaviour, the assertions that
+carry it, and the break-the-code evidence (the production line broken and the retained test that failed).
+
+[cols="2,2,3,3",options="header"]
+|===
+|Removed test |Retained test |Assertions carrying the behaviour |Break-the-code evidence
+
+4+|none yet: the table opens empty by design before Deliverable 2's first deletion, as Deliverable 1 requires. Rows
+are appended by Deliverables 2 and 4.
+|===
+
+== Source
+
+The plan `PLAN-V2-141` (`test-design-rework`) of the epic `pm-mcp-core-m2-m4-v2`, Deliverable 1; ADR
+link:025-test-design-layering-base-classes-and-fixtures.adoc[025] (findings F1, F5, F7 and structure rule S7); ADR
+link:024-verify-duration-measured-and-cut.adoc[024] (the coverage and test-count baseline); ADR
+link:012-generator-artifacts.adoc[012] (the published test artifacts); the operator's answers of 2026-12-10 to the
+plan's three carried open items.
