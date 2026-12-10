@@ -1,0 +1,142 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.discovery;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import de.planmarshall.core.discovery.TomlValue.TomlArray;
+import de.planmarshall.core.discovery.TomlValue.TomlBoolean;
+import de.planmarshall.core.discovery.TomlValue.TomlInteger;
+import de.planmarshall.core.discovery.TomlValue.TomlString;
+import de.planmarshall.core.discovery.TomlValue.TomlTable;
+
+/**
+ * The strict TOML subset reader reads the supported constructs and refuses every unsupported one (Domain Extensions §
+ * Server-Owned Module Discovery, Python row; operator decision 2026-10-29, decision 11B). The document texts are the
+ * fixture content, the contract of the reader.
+ */
+@DisplayName("TOML subset reader")
+class TomlSubsetReaderTest {
+
+    private static final String FILE = "pyproject.toml";
+
+    private static TomlTable parse(String document) {
+        return TomlSubsetReader.parse(document.getBytes(StandardCharsets.UTF_8), FILE);
+    }
+
+    @Nested
+    @DisplayName("reads the supported constructs")
+    class Supported {
+
+        @Test
+        @DisplayName("reads a table, its scalar values and a comment")
+        void readsTableAndScalars() {
+            var table = parse("""
+                    # the project table
+                    [project]
+                    name = "fixture"
+                    version = '1.0'
+                    enabled = true
+                    count = 3
+                    ratio = 1.5
+                    """);
+
+            var project = table.table("project").orElseThrow();
+            assertAll(
+                    () -> assertEquals(new TomlString("fixture"), project.member("name").orElseThrow(),
+                            "The basic string is read by the reader"),
+                    () -> assertEquals(new TomlString("1.0"), project.member("version").orElseThrow(),
+                            "The literal string is read by the reader"),
+                    () -> assertEquals(new TomlBoolean(true), project.member("enabled").orElseThrow(),
+                            "The boolean is read by the reader"),
+                    () -> assertEquals(new TomlInteger(3), project.member("count").orElseThrow(),
+                            "The integer is read by the reader"));
+        }
+
+        @Test
+        @DisplayName("reads dotted keys and nested tables")
+        void readsDottedKeys() {
+            var table = parse("""
+                    [tool.pytest.ini_options]
+                    testpaths = ["tests", "unit"]
+                    """);
+
+            var paths = table.table("tool").orElseThrow().table("pytest").orElseThrow()
+                    .table("ini_options").orElseThrow().member("testpaths").orElseThrow();
+
+            assertEquals(new TomlArray(List.of(new TomlString("tests"), new TomlString("unit"))), paths,
+                    "The dotted table header yields the nested array");
+        }
+
+        @Test
+        @DisplayName("reads arrays and inline tables")
+        void readsArraysAndInlineTables() {
+            var table = parse("""
+                    dependencies = ["one", "two"]
+                    owner = { name = "fixture", active = false }
+                    """);
+
+            var owner = table.member("owner").orElseThrow().asTable().orElseThrow();
+            assertAll(
+                    () -> assertEquals(2, table.member("dependencies").orElseThrow().asArray().orElseThrow()
+                            .elements().size(), "The array carries both of its elements"),
+                    () -> assertEquals(new TomlString("fixture"), owner.member("name").orElseThrow(),
+                            "The inline table carries its string member"));
+        }
+    }
+
+    @Nested
+    @DisplayName("refuses every unsupported construct")
+    class Unsupported {
+
+        static Stream<Arguments> refusals() {
+            return Stream.of(
+                    Arguments.of("[[project.authors]]\nname = \"x\"\n", "an array of tables"),
+                    Arguments.of("text = \"\"\"a\nb\"\"\"\n", "a multi-line string"),
+                    Arguments.of("released = 2026-12-10\n", "2026-12-10"),
+                    Arguments.of("mask = 0xff\n", "0xff"),
+                    Arguments.of("name = \"a\"\nname = \"b\"\n", "declared twice"));
+        }
+
+        @ParameterizedTest(name = "{1}")
+        @MethodSource("refusals")
+        @DisplayName("reports the unsupported construct")
+        void refuses(String document, String fragment) {
+            var refusal = assertThrows(DescriptorParseException.class, () -> parse(document),
+                    "The reader must refuse the unsupported construct");
+
+            assertTrue(refusal.getMessage().contains("unsupported TOML construct"),
+                    "The refusal names the unsupported construct");
+            assertTrue(refusal.getMessage().contains(fragment), "The refusal names the offending text");
+        }
+
+        @Test
+        @DisplayName("refuses a table over a scalar key")
+        void refusesTableOverScalar() {
+            var document = "tool = 1\n[tool.pytest]\nx = 1\n";
+
+            assertThrows(DescriptorParseException.class, () -> parse(document),
+                    "A table over a scalar key must be refused");
+        }
+    }
+}
