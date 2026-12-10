@@ -213,6 +213,8 @@ class FaultsAndResumabilityStageTest {
 
         @Test
         @DisplayName("refuses a resume form that names the session id twice in one argument")
+        // S5778 presumes a checked exception; the refusal here is an unchecked IllegalArgumentException.
+        @SuppressWarnings("java:S5778")
         void aResumeFormNamesTheSessionIdOnce() {
             var twice = RESUME_ARGUMENT + "=" + StageHarness.SESSION_ID_PLACEHOLDER + ":"
                     + StageHarness.SESSION_ID_PLACEHOLDER;

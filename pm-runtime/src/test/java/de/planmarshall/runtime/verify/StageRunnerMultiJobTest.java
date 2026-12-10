@@ -236,6 +236,8 @@ class StageRunnerMultiJobTest {
 
         @Test
         @DisplayName("is bounded by its count and its parallelism")
+        // S5778 presumes a checked exception; the refusals here are unchecked IllegalArgumentException.
+        @SuppressWarnings("java:S5778")
         void boundsAreRefused() {
             var one = List.of(task());
             var tooMany = new ArrayList<StageTask>();

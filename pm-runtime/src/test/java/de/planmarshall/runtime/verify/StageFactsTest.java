@@ -35,6 +35,8 @@ class StageFactsTest {
 
     @Test
     @DisplayName("a session id is kept up to the resume argument's own bound")
+    // S5778 presumes a checked exception; the refusal here is an unchecked IllegalArgumentException.
+    @SuppressWarnings("java:S5778")
     void aSessionIdKeepsItsOwnBound() {
         var longest = "s".repeat(StageFacts.MAX_SESSION_ID);
         var facts = StageFacts.builder().sessionId(longest).build();
