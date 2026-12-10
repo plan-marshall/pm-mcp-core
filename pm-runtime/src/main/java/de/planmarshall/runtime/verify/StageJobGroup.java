@@ -148,7 +148,13 @@ boolean privateJobDirectories, @Nullable StageTaskSource taskSource) {
         if (taskSource == null) {
             return jobs.get(index);
         }
-        return Objects.requireNonNull(taskSource.task(index, previous), "the derived stage task");
+        var declared = jobs.get(index);
+        var derived = Objects.requireNonNull(taskSource.task(index, previous), "the derived stage task");
+        if (!declared.stage().equals(derived.stage())) {
+            throw new IllegalArgumentException(
+                    "A derived task keeps its stage: " + declared.stage() + " became " + derived.stage());
+        }
+        return derived;
     }
 
     /**

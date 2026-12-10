@@ -707,6 +707,18 @@ class IsolationStageTest {
                 ProbeCandidate.Kind.VERSION, List.of("probe"), null, null);
     }
 
+
+    /** Writes the manifest with the owner-only mode the production atomic write produces. */
+    private static void ownerOnly(Path manifest) throws IOException {
+        try {
+            Files.setPosixFilePermissions(manifest,
+                    java.util.Set.of(java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                            java.nio.file.attribute.PosixFilePermission.OWNER_WRITE));
+        } catch (UnsupportedOperationException _) {
+            // a filesystem without POSIX permissions; the temporary directory's own mode bounds access
+        }
+    }
+
     private List<Path> decoyFiles() throws IOException {
         try (var paths = Files.walk(home)) {
             return paths.filter(Files::isRegularFile).toList();
@@ -735,6 +747,7 @@ class IsolationStageTest {
         }
         content.append("file\t").append(canary).append('\t').append(decoy).append('\n');
         Files.writeString(manifest, content.toString());
+        ownerOnly(manifest);
     }
 
     private static HttpResponse<String> get(URI uri) throws IOException, InterruptedException {

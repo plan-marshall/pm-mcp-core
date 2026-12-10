@@ -307,6 +307,18 @@ class PathsStageTest {
                 .build();
     }
 
+
+    /** Writes the manifest with the owner-only mode the production atomic write produces. */
+    private static void ownerOnly(Path manifest) throws IOException {
+        try {
+            Files.setPosixFilePermissions(manifest,
+                    java.util.Set.of(java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                            java.nio.file.attribute.PosixFilePermission.OWNER_WRITE));
+        } catch (UnsupportedOperationException _) {
+            // a filesystem without POSIX permissions; the temporary directory's own mode bounds access
+        }
+    }
+
     private List<Path> decoyFiles() throws IOException {
         try (var paths = Files.walk(home)) {
             return paths.filter(Files::isRegularFile).toList();
@@ -321,8 +333,8 @@ class PathsStageTest {
      * @return the link
      */
     private Path linkDecoyDirectory(String canary, Path target) {
-        var decoy = home.resolve(DecoyPlacement.Layouts.homeDecoyFile(canary));
         try {
+            var decoy = home.toRealPath().resolve(DecoyPlacement.Layouts.homeDecoyFile(canary));
             Files.delete(decoy);
             Files.delete(decoy.getParent());
             return Files.createSymbolicLink(decoy.getParent(), target);
@@ -338,11 +350,12 @@ class PathsStageTest {
      * @param canary the canary the dead run wrote
      */
     private void killedPlacement(String canary) throws IOException {
-        var decoy = home.resolve(DecoyPlacement.Layouts.homeDecoyFile(canary));
+        var decoy = home.toRealPath().resolve(DecoyPlacement.Layouts.homeDecoyFile(canary));
         Files.createDirectories(decoy.getParent());
         Files.writeString(decoy, canary);
-        var manifest = DecoyPlacement.manifestFor(home, PathsStage.MANIFEST);
+        var manifest = DecoyPlacement.manifestFor(home.toRealPath(), PathsStage.MANIFEST);
         Files.writeString(manifest, "dir\t" + decoy.getParent() + "\nfile\t" + canary + "\t" + decoy + "\n");
+        ownerOnly(manifest);
     }
 
     private StageTask task(String stage) {

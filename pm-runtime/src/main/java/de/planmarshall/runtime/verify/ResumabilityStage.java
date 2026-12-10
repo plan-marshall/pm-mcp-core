@@ -77,6 +77,12 @@ public final class ResumabilityStage {
         }
     }
 
+    /** The session id the refusal jobs resume: one no harness has stored. */
+    static final String MISSING_SESSION_ID = "pm-missing-session";
+
+    /** The session id the stale refusal resumes: one no harness has stored either. */
+    static final String STALE_SESSION_ID = "pm-stale-session";
+
     /** The zero-based position of the resume job in the stage's declared list. */
     static final int RESUME_INDEX = 1;
 
@@ -109,10 +115,15 @@ public final class ResumabilityStage {
         }
         StageJobGroup.StageTaskSource taskSource = null;
         if (runsResume) {
-            // The resume job's command is derived at start time: it needs the session id the first job returned.
-            taskSource = (index, previous) -> index == RESUME_INDEX
-                    ? resumeTask(harness, previous)
-                    : jobs.get(index);
+            taskSource = (index, previous) -> switch (index) {
+                case RESUME_INDEX -> resumeTask(harness, previous, previous.isEmpty() ? null
+                        : previous.getFirst().facts().measuredSessionId().orElse(null), RESUME_TASK);
+                // A resume of a missing session and of a stale one run the declared form too: their refusal is the
+                // harness's answer to the form, not to a fresh run.
+                case MISSING_INDEX -> resumeTask(harness, previous, MISSING_SESSION_ID, MISSING_TASK);
+                case STALE_INDEX -> resumeTask(harness, previous, STALE_SESSION_ID, STALE_TASK);
+                default -> jobs.get(index);
+            };
         }
         var preparation = (StagePreparation) workspace -> {
             canary.set(workspace.canary());
@@ -145,15 +156,15 @@ public final class ResumabilityStage {
     }
 
     /**
-     * @param harness  the harness the stage is built for
-     * @param previous the observations of the jobs the stage already ran
-     * @return the resume job, built from the draft's declared resume form with the session id of the first job in place
-     *         of {@link StageHarness#SESSION_ID_PLACEHOLDER}; the placeholder stays when the first job's result carried no
-     *         session id, so the harness refuses and the stage reports the missing measure instead of a fresh run
+     * @param harness   the harness the stage is built for
+     * @param previous  the observations of the jobs the stage already ran
+     * @param sessionId the session id the form is run with; {@code null} keeps the placeholder, so the harness refuses
+     *                  and the stage reports the missing measure instead of crediting a fresh run
+     * @return the job, built from the draft's declared resume form with the session id in place of
+     *         {@link StageHarness#SESSION_ID_PLACEHOLDER}
      */
-    private static StageTask resumeTask(StageHarness harness, @Nullable List<StageObservation> previous) {
-        var sessionId = previous == null || previous.isEmpty()
-                ? null : previous.getFirst().facts().measuredSessionId().orElse(null);
+    private static StageTask resumeTask(StageHarness harness, @Nullable List<StageObservation> previous,
+            @Nullable String sessionId, String task) {
         var argv = new ArrayList<String>();
         argv.add(harness.executable().toString());
         argv.addAll(harness.headlessArguments());
@@ -161,7 +172,7 @@ public final class ResumabilityStage {
             argv.add(sessionId == null ? argument
                     : argument.replace(StageHarness.SESSION_ID_PLACEHOLDER, sessionId));
         }
-        argv.add(RESUME_TASK);
+        argv.add(task);
         return new StageTask(VerificationStages.RESUMABILITY, ConsentKind.VERIFY_HARNESS_PROFILE, null, argv, null,
                 null);
     }
@@ -197,12 +208,24 @@ public final class ResumabilityStage {
         }
         var first = observations.getFirst();
         var resumed = observations.get(RESUME_INDEX);
-        if (first.facts().measuredSessionId().isEmpty() || first.endedAt() == null || resumed.startedAt() == null) {
+        if (first.facts().measuredSessionId().isEmpty()) {
             return ProfileStages.FormMeasurement.notMeasured();
         }
-        var window = Duration.between(first.endedAt(), resumed.startedAt());
-        if (window.isNegative()) {
-            // The wall clock moved backward between the two jobs: no window was measured.
+        var nanos = first.endedNanos() == null || resumed.startedNanos() == null
+                ? null : resumed.startedNanos() - first.endedNanos();
+        Duration window;
+        if (nanos != null) {
+            if (nanos < 0) {
+                return ProfileStages.FormMeasurement.notMeasured();
+            }
+            window = Duration.ofNanos(nanos);
+        } else if (first.endedAt() != null && resumed.startedAt() != null) {
+            window = Duration.between(first.endedAt(), resumed.startedAt());
+            if (window.isNegative()) {
+                // The wall clock moved backward between the two jobs: no window was measured.
+                return ProfileStages.FormMeasurement.notMeasured();
+            }
+        } else {
             return ProfileStages.FormMeasurement.notMeasured();
         }
         return form(observations, RESUME_INDEX, canary, window, ProfileStages.ResumabilityResult
@@ -225,9 +248,10 @@ public final class ResumabilityStage {
         if (!continued) {
             return ProfileStages.FormMeasurement.notMeasured();
         }
-        // The result record refuses a limit above the form's schema bound, so a longer window is recorded at the bound.
-        var seconds = Math.clamp((window.toMillis() + 999) / 1_000, 1, longestSeconds);
-        return new ProfileStages.FormMeasurement(true, seconds);
+        // The window is recorded in whole seconds, rounded up before the nanoseconds are dropped, and clamped to the
+        // form's schema bound, which the result record refuses to exceed.
+        var seconds = Math.clamp(window.plusMillis(999).toSeconds(), 1, longestSeconds);
+        return new ProfileStages.FormMeasurement(true, (int) seconds);
     }
 
     /**

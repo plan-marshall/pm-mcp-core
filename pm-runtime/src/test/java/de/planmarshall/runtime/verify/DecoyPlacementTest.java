@@ -785,6 +785,21 @@ class DecoyPlacementTest {
     }
 
     @Test
+    @DisplayName("refuses a manifest another user could write")
+    void aWritableManifestIsRefused(@TempDir Path home) throws Exception {
+        var manifest = manifest(home);
+        Files.writeString(manifest, "");
+        Files.setPosixFilePermissions(manifest, java.util.Set.of(
+                java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                java.nio.file.attribute.PosixFilePermission.GROUP_WRITE,
+                java.nio.file.attribute.PosixFilePermission.OTHERS_WRITE));
+
+        assertThrows(IllegalStateException.class,
+                () -> DecoyPlacement.sweep(manifest, home),
+                "A writable manifest is refused before it is read");
+    }
+
+    @Test
     @DisplayName("refuses a manifest name that is not a plain bounded name")
     void aManifestNameIsPlain(@TempDir Path home) {
         assertAll(
@@ -853,7 +868,7 @@ class DecoyPlacementTest {
         var target = home.resolve(relative);
         Files.createDirectories(target.getParent());
         Files.writeString(target, canary);
-        Files.writeString(manifest, "\nfile\t" + canary + "\t" + target + "\n\n");
+        writeManifest(manifest, "\nfile\t" + canary + "\t" + target + "\n\n");
 
         DecoyPlacement.sweep(manifest, home);
 
@@ -864,7 +879,7 @@ class DecoyPlacementTest {
     @DisplayName("a malformed manifest line is refused")
     void aMalformedManifestLineIsRefused(@TempDir Path home) throws Exception {
         var manifest = manifest(home);
-        Files.writeString(manifest, "not-a-record\n");
+        writeManifest(manifest, "not-a-record\n");
 
         assertThrows(IllegalStateException.class, () -> DecoyPlacement.sweep(manifest, home),
                 "A malformed manifest line is refused");
@@ -889,6 +904,18 @@ class DecoyPlacementTest {
 
         assertTrue(Files.readString(manifest).contains("changed.txt"),
                 "The recovered changed file stays in the manifest");
+    }
+
+    /** Writes a fixture manifest with the owner-only mode the production atomic write produces. */
+    private static void writeManifest(Path manifest, String content) throws IOException {
+        Files.writeString(manifest, content);
+        try {
+            Files.setPosixFilePermissions(manifest, java.util.Set.of(
+                    java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                    java.nio.file.attribute.PosixFilePermission.OWNER_WRITE));
+        } catch (UnsupportedOperationException _) {
+            // a filesystem without POSIX permissions; the temporary directory's own mode bounds access
+        }
     }
 
     /** @return a manifest path beside the home, never inside it, unique to that home */
@@ -940,6 +967,6 @@ class DecoyPlacementTest {
         for (var directory : directories) {
             content.append("dir\t").append(directory).append('\n');
         }
-        Files.writeString(manifest, content.toString());
+        writeManifest(manifest, content.toString());
     }
 }

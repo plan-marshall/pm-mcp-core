@@ -229,8 +229,9 @@ public final class StageRunner {
                         var name = pending.name(index + offset);
                         var outcome = job.await(request.cancellation());
                         // The wait's return is the job's end; the workspace observation and the facts are read after it
-                        // and must not count towards a window a stage measures.
+                        // and must not count towards a window a stage measures. The monotonic instant is the measure.
                         var endedAt = Instant.now();
+                        var endedNanos = System.nanoTime();
                         if (request.cancellation().cancelled()) {
                             return Optional.empty();
                         }
@@ -241,7 +242,7 @@ public final class StageRunner {
                             state.noteUnsettled(stage, name);
                             return Optional.empty();
                         }
-                        observations.add(observation(stage, outcome, started, endedAt, workspace));
+                        observations.add(observation(stage, outcome, started, endedAt, endedNanos, workspace));
                         pending.settled(index + offset);
                     }
                     index += batch.size();
@@ -325,6 +326,10 @@ public final class StageRunner {
                 }
                 var position = index + offset;
                 var task = group.taskAt(position, List.copyOf(previous));
+                if (request.cancellation().cancelled()) {
+                    // The derivation may have taken time: a run cancelled meanwhile starts nothing more.
+                    break;
+                }
                 if (!request.consent().granted(task.consent())) {
                     state.noteNotRun(stage,
                             "the consent for " + task.consent() + " was refused before the job started");
@@ -335,8 +340,9 @@ public final class StageRunner {
                 StageJob job;
                 try {
                     var startedAt = Instant.now();
+                    var startedNanos = System.nanoTime();
                     job = request.workers().start(bound(task, position));
-                    batch.add(new Started(job, startedAt));
+                    batch.add(new Started(job, startedAt, startedNanos));
                 } catch (IOException e) {
                     throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
                 }
@@ -347,7 +353,7 @@ public final class StageRunner {
     }
 
     private static StageObservation observation(String stage, StageJobOutcome outcome, Started started,
-            Instant endedAt, ProbeWorkspace workspace) throws IOException {
+            Instant endedAt, long endedNanos, ProbeWorkspace workspace) throws IOException {
         var job = started.job();
         var output = job.output();
         return StageObservation.builder()
@@ -360,6 +366,8 @@ public final class StageRunner {
                 .facts(job.facts())
                 .startedAt(started.startedAt())
                 .endedAt(endedAt)
+                .startedNanos(started.startedNanos())
+                .endedNanos(endedNanos)
                 .build();
     }
 
@@ -370,7 +378,7 @@ public final class StageRunner {
      * @param job       the started job
      * @param startedAt the instant the runner asked the port to start it
      */
-    private record Started(StageJob job, Instant startedAt) {
+    private record Started(StageJob job, Instant startedAt, long startedNanos) {
     }
 
     /** The started jobs of one stage, closed together; an unsettled worker keeps the workspace. */

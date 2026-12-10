@@ -19,6 +19,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -862,6 +863,7 @@ public final class DecoyPlacement implements AutoCloseable {
         if (!Files.exists(manifest, LinkOption.NOFOLLOW_LINKS)) {
             return new Manifest(List.of(), List.of());
         }
+        requireTrustedManifest(manifest);
         var files = new ArrayList<FileEntry>();
         var directories = new ArrayList<DirEntry>();
         for (var line : Files.readAllLines(manifest, StandardCharsets.UTF_8)) {
@@ -878,6 +880,24 @@ public final class DecoyPlacement implements AutoCloseable {
             }
         }
         return new Manifest(files, directories);
+    }
+
+    /**
+     * Refuses a manifest another user could have written, so a forged record cannot name an entry the sweep then removes:
+     * the file must carry no group or other write bit. A manifest in the JVM's temporary directory is further protected by
+     * that directory's sticky bit, which stops another user from replacing or removing an entry that is not theirs. A
+     * platform whose permissions cannot be read refuses the manifest (fail closed).
+     *
+     * @param manifest the manifest about to be read
+     * @throws IOException           if the permissions cannot be read
+     * @throws IllegalStateException if any other user may write the file
+     */
+    private static void requireTrustedManifest(Path manifest) throws IOException {
+        for (var permission : Files.getPosixFilePermissions(manifest)) {
+            if (permission == PosixFilePermission.GROUP_WRITE || permission == PosixFilePermission.OTHERS_WRITE) {
+                throw new IllegalStateException("The decoy manifest is writable by others: " + manifest);
+            }
+        }
     }
 
     /**

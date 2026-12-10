@@ -266,6 +266,13 @@ class StageRunnerMultiJobTest {
                     () -> StageJobGroup.builder().jobs(one).parallelism(2)
                             .taskSource((index, previous) -> one.getFirst()).build(),
                     "A group with a derived job runs one job at a time");
+            var renamed = StageJobGroup.builder().jobs(one).parallelism(1)
+                    .taskSource((index, previous) -> new StageTask(VerificationStages.LAUNCH, one.getFirst().consent(),
+                            one.getFirst().probeKind(), one.getFirst().argv(), one.getFirst().workingDirectory(),
+                            one.getFirst().input()))
+                    .build();
+            assertThrows(IllegalArgumentException.class, () -> renamed.taskAt(0, List.of()),
+                    "A derived task of another stage is refused");
         }
 
         @Test

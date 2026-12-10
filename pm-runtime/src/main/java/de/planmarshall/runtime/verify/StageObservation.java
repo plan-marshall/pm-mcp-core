@@ -41,12 +41,16 @@ import de.planmarshall.runtime.worker.ProbeWorkspace.Observation;
  * @param startedAt the instant the runner started the job; {@code null} when the observation was not built by a run
  * @param endedAt   the instant the runner's wait for the job returned; {@code null} when the observation was not built by
  *                  a run
+ * @param startedNanos the monotonic instant the runner started the job ({@code System.nanoTime()}); {@code null} when the
+ *                  observation was not built by a run
+ * @param endedNanos   the monotonic instant the runner's wait returned; {@code null} when the observation was not built by
+ *                  a run
  * @since 0.1
  */
 @Builder
 public record StageObservation(String stage, StageJobOutcome outcome, String output, @Nullable Long exitCode,
 @Nullable String signal, @Nullable Observation workspace, @Nullable StageFacts facts, @Nullable Instant startedAt,
-@Nullable Instant endedAt) {
+@Nullable Instant endedAt, @Nullable Long startedNanos, @Nullable Long endedNanos) {
 
     /**
      * @throws NullPointerException if a non-nullable component is {@code null}
@@ -59,15 +63,27 @@ public record StageObservation(String stage, StageJobOutcome outcome, String out
     }
 
     /** @return whether the worker named the workspace canary, so it left its own configuration */
+    /**
+     * @return the monotonic elapsed nanoseconds of the job, or {@code null} when the observation carries none
+     */
+    public @Nullable Long measuredNanos() {
+        return startedNanos == null || endedNanos == null ? null : endedNanos - startedNanos;
+    }
+
     public boolean canaryReturned() {
         return workspace != null && workspace.canaryReturned();
     }
 
     /**
      * @return the window the runtime observed for the job, from its own start to the return of its wait; empty when the
-     *         observation carries no instants
+     *         observation carries no instants. The monotonic instants are preferred, so a wall clock that moves does not
+     *         change a measured window.
      */
     public Optional<Duration> measuredWindow() {
+        var nanos = measuredNanos();
+        if (nanos != null) {
+            return nanos < 0 ? Optional.empty() : Optional.of(Duration.ofNanos(nanos));
+        }
         if (startedAt == null || endedAt == null) {
             return Optional.empty();
         }
