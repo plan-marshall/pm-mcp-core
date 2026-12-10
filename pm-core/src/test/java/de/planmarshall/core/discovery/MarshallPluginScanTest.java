@@ -100,6 +100,18 @@ class MarshallPluginScanTest {
     }
 
     @Test
+    @DisplayName("yields a package without a frontmatter description")
+    void yieldsPackageWithoutFrontmatter(@TempDir Path root) throws Exception {
+        marketplace(root, "plan-marshall");
+        DiscoveryFixtures.file(root, "marketplace/bundles/one/commands/plain.md", "no frontmatter\n");
+
+        var commands = MarshallPluginScan.scan(root).bundles().getFirst().commands();
+
+        assertTrue(commands.contains(new MarshallPluginScan.PluginPackage("plain", null)),
+                "A package without frontmatter carries no description");
+    }
+
+    @Test
     @DisplayName("yields nothing for a project without a marketplace")
     void yieldsNothingWithoutMarketplace(@TempDir Path root) {
         assertTrue(MarshallPluginScan.scan(root).bundles().isEmpty(),

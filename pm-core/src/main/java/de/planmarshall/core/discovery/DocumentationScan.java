@@ -43,7 +43,7 @@ public final class DocumentationScan {
     static final int MAX_FILES = 2048;
 
     /** The largest documentation file a scan reads, in bytes. */
-    static final long MAX_FILE_BYTES = 1024 * 1024;
+    static final long MAX_FILE_BYTES = 1024L * 1024;
 
     private static final Pattern AS_CIIDOC_LINK = Pattern.compile("(?:link|xref):([^\\[\\s]+)\\[");
     private static final Pattern MARKDOWN_LINK = Pattern.compile("\\]\\(([^)\\s]+)\\)");

@@ -47,14 +47,14 @@ public sealed interface TomlValue
      * @return this value as a string, or empty for another kind
      */
     default Optional<String> asString() {
-        return this instanceof TomlString string ? Optional.of(string.value()) : Optional.empty();
+        return this instanceof TomlString(var value) ? Optional.of(value) : Optional.empty();
     }
 
     /**
      * @return this value as a boolean, or empty for another kind
      */
     default Optional<Boolean> asBoolean() {
-        return this instanceof TomlBoolean bool ? Optional.of(bool.value()) : Optional.empty();
+        return this instanceof TomlBoolean(var value) ? Optional.of(value) : Optional.empty();
     }
 
     /**

@@ -89,6 +89,17 @@ class TomlSubsetReaderTest {
         }
 
         @Test
+        @DisplayName("reads escaped strings and quoted keys")
+        void readsEscapesAndQuotedKeys() {
+            var table = parse("""
+                    "a.b" = "line\\n\\t\\"quoted\\" \\u0041"
+                    """);
+
+            assertEquals(new TomlString("line\n\t\"quoted\" A"), table.member("a.b").orElseThrow(),
+                    "The escapes are resolved in the quoted key");
+        }
+
+        @Test
         @DisplayName("reads arrays and inline tables")
         void readsArraysAndInlineTables() {
             var table = parse("""

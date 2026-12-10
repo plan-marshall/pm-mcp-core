@@ -54,18 +54,19 @@ public final class PomDescriptorParser {
     /**
      * The facts a Maven descriptor declares literally.
      *
-     * @param groupId         the module's {@code groupId}, {@code null} where the POM inherits it from its parent
-     * @param artifactId      the module's {@code artifactId}
-     * @param version         the module's {@code version}, {@code null} where the POM inherits it
-     * @param packaging       the effective packaging, {@code pom}, {@code jar}, {@code war} or another declared value
-     * @param parentGroupId   the reactor parent's {@code groupId}, {@code null} for a POM without a {@code <parent>}
+     * @param groupId          the module's {@code groupId}, {@code null} where the POM inherits it from its parent
+     * @param artifactId       the module's {@code artifactId}
+     * @param version          the module's {@code version}, {@code null} where the POM inherits it
+     * @param packaging        the effective packaging, {@code pom}, {@code jar}, {@code war} or another declared value
+     * @param parentGroupId    the reactor parent's {@code groupId}, {@code null} for a POM without a {@code <parent>}
      * @param parentArtifactId the reactor parent's {@code artifactId}, {@code null} without a {@code <parent>}
-     * @param modules         the module directory names the {@code <modules>} block declares, in document order
+     * @param modules          the module directory names the {@code <modules>} block declares, in document order
      * @since 0.1
      */
     @Builder
-    public record MavenDescriptor(@Nullable String groupId, String artifactId, @Nullable String version, String packaging,
-    @Nullable String parentGroupId, @Nullable String parentArtifactId, List<String> modules) {
+    public record MavenDescriptor(@Nullable String groupId, String artifactId, @Nullable String version,
+    String packaging, @Nullable String parentGroupId, @Nullable String parentArtifactId,
+    List<String> modules) {
 
         /**
          * @param groupId          the module's group id
@@ -90,109 +91,116 @@ public final class PomDescriptorParser {
      * @throws DescriptorParseException if the POM is not readable XML or declares no {@code artifactId}
      */
     public static MavenDescriptor parse(byte[] content, String descriptorPath) {
-        XMLStreamReader reader = null;
-        try {
-            reader = factory().createXMLStreamReader(new ByteArrayInputStream(content));
-            return read(reader, descriptorPath);
+        try (var reader = new Reader(factory().createXMLStreamReader(new ByteArrayInputStream(content)))) {
+            return read(reader.stream(), descriptorPath);
         } catch (XMLStreamException e) {
             throw new DescriptorParseException("%s: not readable Maven XML: %s".formatted(descriptorPath,
                     e.getMessage()), e);
-        } finally {
-            if (reader != null) {
-                try {
-                    reader.close();
-                } catch (XMLStreamException _) {
-                    // Closing a reader over an in-memory stream has nothing left to release.
-                }
-            }
         }
     }
 
-    private static MavenDescriptor read(XMLStreamReader reader, String descriptorPath)
-            throws XMLStreamException {
+    private static MavenDescriptor read(XMLStreamReader reader, String descriptorPath) throws XMLStreamException {
+        var pom = new Pom();
         var stack = new ArrayDeque<String>();
-        var modules = new ArrayList<String>();
-        String groupId = null;
-        String artifactId = null;
-        String version = null;
-        String packaging = null;
-        String parentGroupId = null;
-        String parentArtifactId = null;
-        StringBuilder module = null;
-        var projectModules = false;
         while (reader.hasNext()) {
             switch (reader.next()) {
-                case XMLStreamConstants.START_ELEMENT -> {
-                    stack.push(reader.getLocalName());
-                    if (MODULES.equals(reader.getLocalName())) {
-                        projectModules = PROJECT.equals(parent(stack));
-                    } else if (MODULE.equals(reader.getLocalName()) && projectModules
-                            && MODULES.equals(parent(stack))) {
-                        module = new StringBuilder();
-                    }
-                }
-                case XMLStreamConstants.CHARACTERS,
-                    XMLStreamConstants.CDATA -> {
-                    var text = reader.getText();
-                    var element = stack.peek();
-                    if (module != null && MODULE.equals(element)) {
-                        module.append(text);
-                    } else if (element != null) {
-                        var holder = parent(stack);
-                        switch (element) {
-                            case GROUP_ID -> {
-                                if (PROJECT.equals(holder)) {
-                                    groupId = value(groupId, text);
-                                } else if (PARENT.equals(holder)) {
-                                    parentGroupId = value(parentGroupId, text);
-                                }
-                            }
-                            case ARTIFACT_ID -> {
-                                if (PROJECT.equals(holder)) {
-                                    artifactId = value(artifactId, text);
-                                } else if (PARENT.equals(holder)) {
-                                    parentArtifactId = value(parentArtifactId, text);
-                                }
-                            }
-                            case VERSION -> {
-                                if (PROJECT.equals(holder)) {
-                                    version = value(version, text);
-                                }
-                            }
-                            case PACKAGING -> {
-                                if (PROJECT.equals(holder)) {
-                                    packaging = value(packaging, text);
-                                }
-                            }
-                            default -> {
-                                // Every other element of the POM is not a declared module fact.
-                            }
-                        }
-                    }
-                }
-                case XMLStreamConstants.END_ELEMENT -> {
-                    if (MODULES.equals(reader.getLocalName())) {
-                        projectModules = false;
-                    }
-                    if (MODULE.equals(reader.getLocalName()) && module != null) {
-                        modules.add(module.toString().strip());
-                        module = null;
-                    }
-                    stack.pop();
-                }
+                case XMLStreamConstants.START_ELEMENT -> pom.start(reader.getLocalName(), stack);
+                case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA ->
+                    pom.text(stack.peek(), stack, reader.getText());
+                case XMLStreamConstants.END_ELEMENT -> pom.end(reader.getLocalName(), stack);
                 default -> {
                     // Comments, processing instructions and whitespace carry no declared module fact.
                 }
             }
         }
-        if (artifactId == null) {
+        if (pom.artifactId == null) {
             throw new DescriptorParseException("%s: the POM declares no artifactId".formatted(descriptorPath));
         }
-        return new MavenDescriptor(groupId, artifactId, version, packaging == null ? DEFAULT_PACKAGING : packaging,
-                parentGroupId, parentArtifactId, modules);
+        return pom.descriptor();
     }
 
-    private static @Nullable String parent(Deque<String> stack) {
+    /**
+     * The collected facts of one POM. It keeps the element stack's current position because a coordinate is a module
+     * fact only directly below {@code <project>} (or its {@code <parent>}) and a module name only below
+     * {@code <project><modules>}.
+     */
+    private static final class Pom {
+
+        private final List<String> modules = new ArrayList<>();
+        private String groupId;
+        private String artifactId;
+        private String version;
+        private String packaging;
+        private String parentGroupId;
+        private String parentArtifactId;
+        private StringBuilder module;
+        private boolean projectModules;
+
+        private void start(String local, Deque<String> stack) {
+            stack.push(local);
+            if (MODULES.equals(local)) {
+                projectModules = PROJECT.equals(parentOf(stack));
+            } else if (MODULE.equals(local) && projectModules && MODULES.equals(parentOf(stack))) {
+                module = new StringBuilder();
+            }
+        }
+
+        private void text(String local, Deque<String> stack, String text) {
+            if (module != null && MODULE.equals(local)) {
+                module.append(text);
+                return;
+            }
+            if (text.isBlank()) {
+                return;
+            }
+            var holder = parentOf(stack);
+            if (PROJECT.equals(holder)) {
+                project(local, text);
+            } else if (PARENT.equals(holder)) {
+                parent(local, text);
+            }
+        }
+
+        private void project(String local, String text) {
+            switch (local) {
+                case GROUP_ID -> groupId = value(groupId, text);
+                case ARTIFACT_ID -> artifactId = value(artifactId, text);
+                case VERSION -> version = value(version, text);
+                case PACKAGING -> packaging = value(packaging, text);
+                default -> {
+                    // Every other project element is not a declared module fact.
+                }
+            }
+        }
+
+        private void parent(String local, String text) {
+            switch (local) {
+                case GROUP_ID -> parentGroupId = value(parentGroupId, text);
+                case ARTIFACT_ID -> parentArtifactId = value(parentArtifactId, text);
+                default -> {
+                    // Every other parent element is not a declared module fact.
+                }
+            }
+        }
+
+        private void end(String local, Deque<String> stack) {
+            if (MODULES.equals(local)) {
+                projectModules = false;
+            }
+            if (MODULE.equals(local) && module != null) {
+                modules.add(module.toString().strip());
+                module = null;
+            }
+            stack.pop();
+        }
+
+        private MavenDescriptor descriptor() {
+            return new MavenDescriptor(groupId, artifactId, version, packaging == null ? DEFAULT_PACKAGING : packaging,
+                    parentGroupId, parentArtifactId, modules);
+        }
+    }
+
+    private static @Nullable String parentOf(Deque<String> stack) {
         var iterator = stack.iterator();
         if (iterator.hasNext()) {
             iterator.next();
@@ -201,7 +209,7 @@ public final class PomDescriptorParser {
     }
 
     private static String value(String current, String text) {
-        return current != null || text.isBlank() ? current : text.strip();
+        return current != null ? current : text.strip();
     }
 
     private static XMLInputFactory factory() {
@@ -219,6 +227,20 @@ public final class PomDescriptorParser {
             factory.setProperty(property, "");
         } catch (IllegalArgumentException _) {
             // An implementation that does not know the property already rejects external references by the two flags.
+        }
+    }
+
+    /**
+     * A StAX reader that a caller closes with a try-with-resources statement.
+     *
+     * @param stream the underlying reader, never {@code null}
+     * @since 0.1
+     */
+    private record Reader(XMLStreamReader stream) implements AutoCloseable {
+
+        @Override
+        public void close() throws XMLStreamException {
+            stream.close();
         }
     }
 }

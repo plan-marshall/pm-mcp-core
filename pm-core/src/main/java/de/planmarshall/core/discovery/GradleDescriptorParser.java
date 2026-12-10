@@ -95,7 +95,8 @@ public final class GradleDescriptorParser {
         var values = new ArrayList<String>();
         char quote = 0;
         var value = new StringBuilder();
-        for (int index = 0; index < text.length(); index++) {
+        var index = 0;
+        while (index < text.length()) {
             var character = text.charAt(index);
             if (quote == 0) {
                 if (character == '\'' || character == '"') {
@@ -103,13 +104,15 @@ public final class GradleDescriptorParser {
                     value.setLength(0);
                 }
             } else if (character == '\\' && index + 1 < text.length()) {
-                value.append(text.charAt(++index));
+                value.append(text.charAt(index + 1));
+                index++;
             } else if (character == quote) {
                 values.add(value.toString());
                 quote = 0;
             } else {
                 value.append(character);
             }
+            index++;
         }
         if (quote != 0) {
             throw new DescriptorParseException("%s: an unbalanced quoted project path".formatted(descriptorPath));

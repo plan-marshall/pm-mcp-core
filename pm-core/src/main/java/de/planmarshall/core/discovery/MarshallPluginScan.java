@@ -44,7 +44,14 @@ public final class MarshallPluginScan {
     private static final String PLAN_MARSHALL = "plan-marshall";
     private static final String SKILL = "SKILL.md";
     private static final String MARKDOWN = ".md";
-    private static final long MAX_FRONTMATTER_BYTES = 64 * 1024;
+    private static final String SOURCE = "source";
+    private static final String NAME = "name";
+    private static final String DESCRIPTION = "description";
+    private static final String PLUGIN_MANIFEST = "plugin.json";
+    private static final String MARKETPLACE_DESCRIPTOR = "marketplace/.claude-plugin/marketplace.json";
+    private static final String NOT_READABLE = "%s: not readable: %s";
+    private static final String NOT_A_JSON_OBJECT = "%s: the document is not a JSON object";
+    private static final long MAX_FRONTMATTER_BYTES = 64L * 1024;
 
     /**
      * One skill, agent or command package with its frontmatter description.
@@ -121,17 +128,17 @@ public final class MarshallPluginScan {
         if (!Files.isRegularFile(marketplaceJson)) {
             return new ScanResult(List.of(), List.of());
         }
-        var descriptor = "marketplace/.claude-plugin/marketplace.json";
+        var descriptor = MARKETPLACE_DESCRIPTOR;
         Map<?, ?> root;
         try {
             if (!(JsonTreeReader.read(bytes(marketplaceJson), descriptor) instanceof Map<?, ?> read)) {
-                throw new DescriptorParseException("%s: the document is not a JSON object".formatted(descriptor));
+                throw new DescriptorParseException(NOT_A_JSON_OBJECT.formatted(descriptor));
             }
             root = read;
         } catch (DescriptorParseException e) {
             return new ScanResult(List.of(), List.of(new DiscoveryDiagnostic(descriptor, e.getMessage())));
         }
-        if (!PLAN_MARSHALL.equals(text(root.get("name")))
+        if (!PLAN_MARSHALL.equals(text(root.get(NAME)))
                 || !(root.get("plugins") instanceof List<?> plugins)) {
             return new ScanResult(List.of(), List.of());
         }
@@ -152,17 +159,17 @@ public final class MarshallPluginScan {
     }
 
     private static String manifest(Path projectRoot, Path marketplaceRoot, Map<?, ?> plugin) {
-        var source = text(plugin.get("source"));
+        var source = text(plugin.get(SOURCE));
         if (source == null) {
-            return "marketplace/.claude-plugin/marketplace.json";
+            return MARKETPLACE_DESCRIPTOR;
         }
         var bundleDir = marketplaceRoot.resolve(source).normalize();
-        return repositoryPath(projectRoot, bundleDir.resolve(CLAUDE_PLUGIN).resolve("plugin.json"));
+        return repositoryPath(projectRoot, bundleDir.resolve(CLAUDE_PLUGIN).resolve(PLUGIN_MANIFEST));
     }
 
     private static Optional<PluginBundle> skeleton(Path projectRoot, Path marketplaceRoot, Map<?, ?> plugin) {
-        var name = text(plugin.get("name"));
-        var source = text(plugin.get("source"));
+        var name = text(plugin.get(NAME));
+        var source = text(plugin.get(SOURCE));
         if (name == null || source == null) {
             return Optional.empty();
         }
@@ -173,7 +180,7 @@ public final class MarshallPluginScan {
         return Optional.of(PluginBundle.builder()
                 .bundleId(name)
                 .path(repositoryPath(projectRoot, bundleDir))
-                .description(text(plugin.get("description")))
+                .description(text(plugin.get(DESCRIPTION)))
                 .skills(List.of())
                 .agents(List.of())
                 .commands(List.of())
@@ -183,8 +190,8 @@ public final class MarshallPluginScan {
 
     private static Optional<PluginBundle> bundle(Path projectRoot, Path marketplaceRoot,
             Map<?, ?> plugin) {
-        var name = text(plugin.get("name"));
-        var source = text(plugin.get("source"));
+        var name = text(plugin.get(NAME));
+        var source = text(plugin.get(SOURCE));
         if (name == null || source == null) {
             return Optional.empty();
         }
@@ -192,16 +199,16 @@ public final class MarshallPluginScan {
         if (!bundleDir.startsWith(marketplaceRoot) || !Files.isDirectory(bundleDir)) {
             return Optional.empty();
         }
-        var pluginJson = bundleDir.resolve(CLAUDE_PLUGIN).resolve("plugin.json");
-        var description = text(plugin.get("description"));
+        var pluginJson = bundleDir.resolve(CLAUDE_PLUGIN).resolve(PLUGIN_MANIFEST);
+        var description = text(plugin.get(DESCRIPTION));
         var componentRefs = new TreeSet<String>();
         if (Files.isRegularFile(pluginJson)) {
             if (!(JsonTreeReader.read(bytes(pluginJson), repositoryPath(projectRoot, pluginJson))
                     instanceof Map<?, ?> manifest)) {
-                throw new DescriptorParseException("%s: the document is not a JSON object"
+                throw new DescriptorParseException(NOT_A_JSON_OBJECT
                         .formatted(repositoryPath(projectRoot, pluginJson)));
             }
-            description = firstNonNull(text(manifest.get("description")), description);
+            description = firstNonNull(text(manifest.get(DESCRIPTION)), description);
             componentRefs.addAll(strings(manifest.get("dependencies")));
             componentRefs.addAll(strings(manifest.get("component_refs")));
             componentRefs.addAll(strings(manifest.get("componentRefs")));
@@ -228,7 +235,7 @@ public final class MarshallPluginScan {
                             frontmatter(child.resolve(SKILL))))
                     .toList();
         } catch (IOException | UncheckedIOException e) {
-            throw new DescriptorParseException("%s: not readable: %s".formatted(directory, e.getMessage()), e);
+            throw new DescriptorParseException(NOT_READABLE.formatted(directory, e.getMessage()), e);
         }
     }
 
@@ -244,7 +251,7 @@ public final class MarshallPluginScan {
                             frontmatter(child)))
                     .toList();
         } catch (IOException | UncheckedIOException e) {
-            throw new DescriptorParseException("%s: not readable: %s".formatted(directory, e.getMessage()), e);
+            throw new DescriptorParseException(NOT_READABLE.formatted(directory, e.getMessage()), e);
         }
     }
 
@@ -271,7 +278,7 @@ public final class MarshallPluginScan {
             }
             return null;
         } catch (IOException e) {
-            throw new DescriptorParseException("%s: not readable: %s".formatted(file, e.getMessage()), e);
+            throw new DescriptorParseException(NOT_READABLE.formatted(file, e.getMessage()), e);
         }
     }
 
@@ -294,7 +301,7 @@ public final class MarshallPluginScan {
         return list.stream().filter(String.class::isInstance).map(String.class::cast).toList();
     }
 
-    private static @Nullable String firstNonNull(String first, @Nullable String second) {
+    private static @Nullable String firstNonNull(@Nullable String first, @Nullable String second) {
         return first != null ? first : second;
     }
 
@@ -306,7 +313,7 @@ public final class MarshallPluginScan {
         try {
             return Files.readAllBytes(file);
         } catch (IOException e) {
-            throw new DescriptorParseException("%s: not readable: %s".formatted(file, e.getMessage()), e);
+            throw new DescriptorParseException(NOT_READABLE.formatted(file, e.getMessage()), e);
         }
     }
 

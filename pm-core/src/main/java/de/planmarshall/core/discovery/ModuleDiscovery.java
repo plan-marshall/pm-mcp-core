@@ -26,7 +26,9 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.discovery.DocumentationScan.DocumentedModule;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
@@ -67,8 +69,15 @@ public final class ModuleDiscovery {
     private static final String TEST_JAVA = "src/test/java";
     private static final String ROOT = ".";
 
-    private static final Set<String> BUILD_SYSTEMS = Set.of("maven", "gradle", "npm", "pyproject", "documentation",
-            "marshall-plugin");
+    private static final String MAVEN = "maven";
+    private static final String GRADLE = "gradle";
+    private static final String NPM = "npm";
+    private static final String PYPROJECT_SYSTEM = "pyproject";
+    private static final String DOCUMENTATION = "documentation";
+    private static final String MARSHALL_PLUGIN = "marshall-plugin";
+
+    private static final Set<String> BUILD_SYSTEMS = Set.of(MAVEN, GRADLE, NPM, PYPROJECT_SYSTEM, DOCUMENTATION,
+            MARSHALL_PLUGIN);
 
     /** The directories a crawl does not descend into: build output, version-control and plan state. */
     private static final Set<String> SKIPPED_DIRECTORIES = Set.of(".git", ".gradle", ".idea", ".plan", "build",
@@ -83,11 +92,13 @@ public final class ModuleDiscovery {
      */
     public static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot) {
         var confinement = PathConfinement.confine(roots, projectRoot.toString());
+        if (confinement instanceof ConfinementOutcome.Confined confined) {
+            return new DiscoveryOutcome.Discovered(crawl(confined.path()));
+        }
         if (confinement instanceof ConfinementOutcome.Rejected rejected) {
             return new DiscoveryOutcome.Refused(projectRoot.toString(), rejected);
         }
-        var root = ((ConfinementOutcome.Confined) confinement).path();
-        return new DiscoveryOutcome.Discovered(crawl(root));
+        throw new IllegalStateException("The confinement check answered neither outcome");
     }
 
     private static ModuleDiscoverySnapshot crawl(Path root) {
@@ -136,24 +147,26 @@ public final class ModuleDiscovery {
         if (Files.isDirectory(descriptor.getParent().resolve(TEST_JAVA))) {
             files.add(TEST_JAVA);
         }
-        merge(modules, repositoryPath(root, descriptor.getParent()), maven.artifactId(), maven.packaging(), "maven",
-                List.of(), Files.isDirectory(descriptor.getParent().resolve(TEST_JAVA)), files);
+        merge(modules, repositoryPath(root, descriptor.getParent()), new ModuleInput(maven.artifactId(),
+                maven.packaging(), MAVEN, List.of(), Files.isDirectory(descriptor.getParent().resolve(TEST_JAVA)),
+                files));
     }
 
     private static void gradle(Path root, Path settingsDirectory, String path, byte[] content,
             Map<String, Facts> modules) {
         var settings = GradleDescriptorParser.parse(content, path);
         var directory = settingsDirectory;
-        merge(modules, repositoryPath(root, directory), settings.rootProjectName() == null
-                        ? moduleName(repositoryPath(root, directory)) : settings.rootProjectName(), null, "gradle", List.of(),
+        var rootPath = repositoryPath(root, directory);
+        merge(modules, rootPath, new ModuleInput(settings.rootProjectName() == null
+                        ? moduleName(rootPath) : settings.rootProjectName(), null, GRADLE, List.of(),
                 Files.isDirectory(directory.resolve("src/test")), regularFiles(directory,
-                List.of(SETTINGS_GRADLE, SETTINGS_GRADLE_KTS, GRADLE_BUILD, GRADLE_BUILD_KTS)));
+                List.of(SETTINGS_GRADLE, SETTINGS_GRADLE_KTS, GRADLE_BUILD, GRADLE_BUILD_KTS))));
         for (var included : settings.includedProjects()) {
             var projectDirectory = directory.resolve(included);
             if (Files.isDirectory(projectDirectory)) {
-                merge(modules, repositoryPath(root, projectDirectory), moduleName(included), null, "gradle", List.of(),
-                        Files.isDirectory(projectDirectory.resolve("src/test")), regularFiles(projectDirectory,
-                        List.of(GRADLE_BUILD, GRADLE_BUILD_KTS)));
+                merge(modules, repositoryPath(root, projectDirectory), new ModuleInput(moduleName(included), null,
+                        GRADLE, List.of(), Files.isDirectory(projectDirectory.resolve("src/test")),
+                        regularFiles(projectDirectory, List.of(GRADLE_BUILD, GRADLE_BUILD_KTS))));
             }
         }
     }
@@ -161,9 +174,9 @@ public final class ModuleDiscovery {
     private static void npm(Path root, Path directory, String path, byte[] content, Map<String, Facts> modules) {
         var npm = PackageJsonParser.parse(content, path);
         var files = regularFiles(directory, List.of(PACKAGE_JSON, TSCONFIG));
-        merge(modules, repositoryPath(root, directory), npm.name() == null
-                        ? moduleName(repositoryPath(root, directory)) : npm.name(), null, "npm",
-                npm.declaredDependencies(), hasTestDirectory(directory), files);
+        var rootPath = repositoryPath(root, directory);
+        merge(modules, rootPath, new ModuleInput(npm.name() == null ? moduleName(rootPath) : npm.name(), null, NPM,
+                npm.declaredDependencies(), hasTestDirectory(directory), files));
     }
 
     private static void pyproject(Path root, Path directory, String path, byte[] content,
@@ -172,9 +185,10 @@ public final class ModuleDiscovery {
         var files = regularFiles(directory, List.of(PYPROJECT));
         files.addAll(pyproject.packageDirectories());
         files.addAll(pyproject.testRoots());
-        merge(modules, repositoryPath(root, directory), pyproject.projectName() == null
-                        ? moduleName(repositoryPath(root, directory)) : pyproject.projectName(), null, "pyproject",
-                pyproject.dependencies(), !pyproject.testRoots().isEmpty(), files);
+        var rootPath = repositoryPath(root, directory);
+        merge(modules, rootPath, new ModuleInput(pyproject.projectName() == null
+                        ? moduleName(rootPath) : pyproject.projectName(), null, PYPROJECT_SYSTEM, pyproject.dependencies(),
+                !pyproject.testRoots().isEmpty(), files));
     }
 
     private static void documentation(Path root, Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {
@@ -195,7 +209,8 @@ public final class ModuleDiscovery {
                 files.add(reference.substring(prefix.length()));
             }
         }
-        merge(modules, module.documentationRoot(), "documentation", null, "documentation", List.of(), false, files);
+        merge(modules, module.documentationRoot(),
+                new ModuleInput(DOCUMENTATION, null, DOCUMENTATION, List.of(), false, files));
     }
 
     private static void marshallPlugins(Path root, Map<String, byte[]> descriptors, Map<String, Facts> modules,
@@ -224,7 +239,8 @@ public final class ModuleDiscovery {
             bundle.skills().forEach(skill -> files.add("skills/" + skill.name()));
             bundle.agents().forEach(agent -> files.add("agents/" + agent.name()));
             bundle.commands().forEach(command -> files.add("commands/" + command.name()));
-            merge(modules, bundle.path(), bundle.bundleId(), null, "marshall-plugin", List.of(), false, files);
+            merge(modules, bundle.path(), new ModuleInput(bundle.bundleId(), null, MARSHALL_PLUGIN, List.of(), false,
+                    files));
         }
     }
 
@@ -258,17 +274,17 @@ public final class ModuleDiscovery {
 
     private static String buildSystem(String descriptorName) {
         return switch (descriptorName) {
-            case POM -> "maven";
-            case SETTINGS_GRADLE, SETTINGS_GRADLE_KTS -> "gradle";
-            case PACKAGE_JSON -> "npm";
-            case PYPROJECT -> "pyproject";
+            case POM -> MAVEN;
+            case SETTINGS_GRADLE, SETTINGS_GRADLE_KTS -> GRADLE;
+            case PACKAGE_JSON -> NPM;
+            case PYPROJECT -> PYPROJECT_SYSTEM;
             default -> "none";
         };
     }
 
     private static void fallback(Path root, Path directory, Map<String, Facts> modules, String buildSystem) {
         var path = repositoryPath(root, directory);
-        merge(modules, path, moduleName(path), null, buildSystem, List.of(), false, new TreeSet<>());
+        merge(modules, path, new ModuleInput(moduleName(path), null, buildSystem, List.of(), false, new TreeSet<>()));
     }
 
     private static boolean hasTestDirectory(Path directory) {
@@ -290,22 +306,18 @@ public final class ModuleDiscovery {
         return files;
     }
 
-    private static void merge(Map<String, Facts> modules, String path, String moduleId, String packaging,
-            String buildSystem, List<String> declaredDependencies, boolean testDirectoryPresent,
-            Set<String> files) {
-        var facts = modules.computeIfAbsent(path, key -> new Facts(key));
-        if (facts.moduleId == null) {
-            facts.moduleId = sanitize(moduleId == null ? moduleName(path) : moduleId);
-        }
+    private static void merge(Map<String, Facts> modules, String path, ModuleInput input) {
+        var moduleId = sanitize(input.moduleId() == null ? moduleName(path) : input.moduleId());
+        var facts = modules.computeIfAbsent(path, key -> new Facts(key, moduleId));
         if (facts.packaging == null) {
-            facts.packaging = packaging;
+            facts.packaging = input.packaging();
         }
-        if (BUILD_SYSTEMS.contains(buildSystem)) {
-            facts.buildSystems.add(buildSystem);
+        if (BUILD_SYSTEMS.contains(input.buildSystem())) {
+            facts.buildSystems.add(input.buildSystem());
         }
-        facts.declaredDependencies.addAll(declaredDependencies);
-        facts.testDirectoryPresent |= testDirectoryPresent;
-        facts.files.addAll(files);
+        facts.declaredDependencies.addAll(input.declaredDependencies());
+        facts.testDirectoryPresent |= input.testDirectoryPresent();
+        facts.files.addAll(input.files());
     }
 
     private static List<DiscoveredModuleFacts> values(Map<String, Facts> modules) {
@@ -339,11 +351,24 @@ public final class ModuleDiscovery {
     }
 
     private static String sanitize(String moduleId) {
-        var sanitized = moduleId.replaceAll("[^A-Za-z0-9_.-]", "-").replaceAll("^[-]+", "");
+        var builder = new StringBuilder();
+        for (var index = 0; index < moduleId.length(); index++) {
+            var character = moduleId.charAt(index);
+            builder.append(isIdentifier(character) ? character : '-');
+        }
+        var start = 0;
+        while (start < builder.length() && builder.charAt(start) == '-') {
+            start++;
+        }
+        var sanitized = builder.substring(start);
         if (sanitized.isEmpty() || !Character.isLetterOrDigit(sanitized.charAt(0))) {
             sanitized = "module-" + sanitized;
         }
         return sanitized.length() > 57 ? sanitized.substring(0, 57) : sanitized;
+    }
+
+    private static boolean isIdentifier(char character) {
+        return Character.isLetterOrDigit(character) || character == '_' || character == '.' || character == '-';
     }
 
     private static byte[] read(Path file) {
@@ -354,19 +379,26 @@ public final class ModuleDiscovery {
         }
     }
 
+    /** The facts one build system contributes to a module path. */
+    @Builder
+    private record ModuleInput(@Nullable String moduleId, @Nullable String packaging, String buildSystem,
+    List<String> declaredDependencies, boolean testDirectoryPresent, Set<String> files) {
+    }
+
     /** The accumulating facts of one module path, merged across the build systems that attribute it. */
     private static final class Facts {
 
         private final String path;
-        private String moduleId;
+        private final String moduleId;
         private String packaging;
         private final Set<String> buildSystems = new TreeSet<>();
         private final Set<String> declaredDependencies = new LinkedHashSet<>();
         private boolean testDirectoryPresent;
         private final Set<String> files = new TreeSet<>();
 
-        private Facts(String path) {
+        private Facts(String path, String moduleId) {
             this.path = path;
+            this.moduleId = moduleId;
         }
 
         private DiscoveredModuleFacts toFacts() {

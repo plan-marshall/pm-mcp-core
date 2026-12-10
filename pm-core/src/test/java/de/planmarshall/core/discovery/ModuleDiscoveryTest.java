@@ -147,6 +147,18 @@ class ModuleDiscoveryTest {
         }
 
         @Test
+        @DisplayName("keeps only references under the documentation root")
+        void keepsOnlyReferencesUnderTheRoot(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "README.adoc", "the readme\n");
+            DiscoveryFixtures.file(root, "doc/guide.adoc", "see link:../README.adoc[the readme]\n");
+
+            var documentation = discover(root).module("documentation").orElseThrow();
+
+            assertFalse(documentation.files().contains("README.adoc"),
+                    "A reference outside the doc root is dropped");
+        }
+
+        @Test
         @DisplayName("records a npm test directory as the test-directory fact")
         void recordsNpmTestDirectory(@TempDir Path root) throws Exception {
             DiscoveryFixtures.file(root, "package.json", "{ \"name\": \"fixture\" }");
@@ -155,6 +167,16 @@ class ModuleDiscoveryTest {
             var module = discover(root).module("fixture").orElseThrow();
 
             assertTrue(module.testDirectoryPresent(), "The test directory is a module fact");
+        }
+
+        @Test
+        @DisplayName("sanitizes a scoped npm name into a module id")
+        void sanitizesScopedName(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "package.json", "{ \"name\": \"@scope/pkg\" }");
+
+            var module = discover(root).module("scope-pkg").orElseThrow();
+
+            assertTrue(module.hasBuildSystem("npm"), "The sanitized npm module is discovered");
         }
 
         @Test
