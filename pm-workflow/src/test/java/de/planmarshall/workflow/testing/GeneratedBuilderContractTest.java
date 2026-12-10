@@ -51,9 +51,10 @@ import org.junit.jupiter.api.TestFactory;
  * hand-written builder that has no per-component setter, is outside this check and keeps its own test.
  * <p>
  * The check is one class per module instead of one class per record (ADR 025 F1, ADR 034). The values it passes are
- * placeholders, one distinct value per component: a primitive from its position, a distinct enum constant, string and
- * number, an empty container, and for an interface a dynamic proxy. The distinctness is what makes a dropped or a
- * crossed setter visible — two components of the same type receive different values.
+ * placeholders, distinct per component for numbers, characters, strings, time values, UUIDs, BigDecimal and enum
+ * constants, so a dropped setter is visible for every kind and a crossed one for those kinds; booleans, empty containers
+ * and one-element arrays are not distinct. A nested record deeper than four levels yields null and falls into the refusal
+ * case.
  * When the constructor accepts the placeholders the check asserts equality; when it refuses them the check asserts that
  * the builder refuses the same value with the same message, which is the null-refusal parity the hand-written classes
  * asserted. A record whose constructor refuses the placeholders is therefore covered for the refusal, not for the

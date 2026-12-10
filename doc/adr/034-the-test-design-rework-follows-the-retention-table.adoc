@@ -60,10 +60,12 @@ preceded by its retention row. Three choices are the operator's (2026-12-10):
   production change this plan makes.
 * *The generated builder check replaces a class only where it carries every assertion.* A generated check that finds
   the records with a builder by reflection and proves builder-equals-canonical-constructor carries the equality
-  assertion of every class it covers. Its placeholders are distinct per component, so a dropped or a crossed setter is
-  visible, and a record of four or more components outside the check must be a named exception
-  (`WITHOUT_LOMBOK_BUILDER`), so the check cannot shrink silently. A class that also asserts a refusal or a
-  compact-constructor validation the check cannot reproduce stays, and its retention row says why.
+  assertion of every class it covers. Its placeholders are distinct per component for numbers, characters, strings, time
+  values, UUIDs, BigDecimal and enum constants, so a dropped setter is visible for every kind and a crossed one for
+  those kinds (booleans, empty containers and one-element arrays are not distinct); a record of four or more components
+  outside the check must be a named exception (`WITHOUT_LOMBOK_BUILDER`), so the check cannot shrink silently. A class
+  that also asserts a refusal or a compact-constructor validation the check cannot reproduce stays, and its retention
+  row says why.
 
 For the remaining findings, `JobEnrolmentFixture` is sized per stage (S4), the `QuestionLogFixture` and
 `ProjectResolverFixture` subclasses become `@Nested` classes of one test class each (S4/F5), `ParsedBuildPortedTest`
@@ -402,6 +404,11 @@ carry it, and the break-the-code evidence (the production line broken and the re
 |the builder builds the value the canonical constructor builds
 |a hand-written builder whose `line` setter drops the component; the check failed (commit `b450bd17`, `/home/oliver/git/pm-mcp-core/.plan/local/plans/NO_PLAN/build-results/pm-core/maven-2026-12-10-094155.log`)
 
+|`pm-core` `CoverageVerdictBuilderContractTest`
+|`GeneratedBuilderContractTest` (`CoverageVerdict`)
+|the builder builds the value the canonical constructor builds (the distinct placeholders satisfy the passed/threshold relation)
+|as above
+
 |`pm-core` `LoadedProfileBuilderContractTest`
 |`GeneratedBuilderContractTest` (`LoadedProfile`)
 |the builder builds the value the canonical constructor builds, the copied document bytes included
@@ -549,9 +556,6 @@ A class the generated check does *not* carry keeps its file and is named here:
 |===
 |Kept test |The assertion the generated check does not carry
 
-|`pm-core` `CoverageVerdictBuilderContractTest`
-|the record's constructor refuses the placeholder value, so the generated check proves the refusal, not the equality of a valid value
-
 |`pm-core` `TestCountsBuilderContractTest`
 |the record's constructor validates that passed, failed and skipped add up to total; the check's distinct per-component placeholders cannot satisfy that sum, so it proves the refusal, not the equality
 
@@ -619,8 +623,10 @@ The two `TestBases` users that bind no Unix-domain socket take a `@TempDir`; the
 
 == The Result
 
-Measured on 2026-12-10 at commit `4b37927e`, through the project's Maven command; the host load is the 1/5/15-minute
-average at the start of each run.
+Measured on 2026-12-10 through the project's Maven command; the host load is the 1/5/15-minute average at the start of
+each run. The four runs were taken at commit `4b37927e`; the review-fix head `608392eb` reran `verify -Ppre-commit` green
+with 15104 tests (the three `exclusionsAreNamed` guards and the restored `TestCountsBuilderContractTest`), and the
+timing runs were not repeated, so their 15100 is the count of the tree they measured.
 
 [cols="2,3,2,2",options="header"]
 |===
@@ -633,9 +639,9 @@ average at the start of each run.
 |===
 
 The median of the three gate runs is 432 s. ADR 024 measured about 235 s of an *idle* host; these three started at a
-load of 0.5 to 6.1, and the suite has grown from ADR 024's 10150 tests to 15100. This plan's own change removes 29
-classes and 32 tests and about 985 lines of test code net, and adds three dynamic checks whose 321 cases cost under a
-second in `pm-core`, so it adds no measurable time. The plan's Done-when "`verify -Ppre-commit` is not slower than about
+load of 0.5 to 6.1, and the suite has grown from ADR 024's 10150 tests to 15103 at the head. This plan's own change
+removes 30 classes and 33 tests and about 985 lines of test code net, and adds three dynamic checks whose 321 cases and
+three guard tests cost under a second in `pm-core`, so it adds no measurable time. The plan's Done-when "`verify -Ppre-commit` is not slower than about
 235 s by more than the run-to-run variance" is therefore **not met as written on this host**; the figures are reported
 as the plan asks, so a regression is visible. The coverage lane fell from ADR 024's 1278 s to 269 s, the effect of
 PLAN-V2-140's fork reuse.
@@ -658,11 +664,12 @@ PLAN-V2-140's fork reuse.
 No module is below its ADR 024 figure, and every module's JaCoCo check passed. The skill and coverage totals are the
 report-level counters of `target/site/jacoco/index.html` of the coverage run.
 
-Test counts: the tree ran 15100 tests in both lanes. ADR 024's rebase ran 10150, and the difference is other plans'
-growth since (the suite is about 1.49 times the size) minus this plan's removals: the 29 removed builder classes ran 32
-tests, and the three generated checks add 321 dynamic cases, so this plan's own net is +289 tests; the two merges move
-34 and 37 test methods without changing either count. The 15100 split as measured: `pm-core` and `pm-runtime` together
-10402, `pm-workflow` 3389, the six provider modules 1309.
+Test counts: the tree ran 15100 tests in both lanes at `4b37927e` and 15103 at the head (the guard tests and the
+restored and the one further removed class net out). ADR 024's rebase ran 10150; the difference is other plans' growth
+since plus this plan's removals: the 30 removed builder classes ran 33 tests, and the three generated checks add 321
+dynamic cases and three guard tests, so this plan's own net is +291 tests; the two merges move 34 and 37 test methods
+without changing either count. The measured split of the 15100 run: `pm-core` and `pm-runtime` together 10402,
+`pm-workflow` 3389, the six provider modules 1309.
 
 == Source
 
