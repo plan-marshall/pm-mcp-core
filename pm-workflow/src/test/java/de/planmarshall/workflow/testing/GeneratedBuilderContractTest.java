@@ -43,6 +43,9 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+
 /**
  * The one builder check of {@code pm-workflow}: it finds every record of four or more components whose builder is
  * Lombok-generated (a setter per component) in the compiled main classes and proves, per record, that the builder builds
@@ -61,6 +64,7 @@ import org.junit.jupiter.api.TestFactory;
  * equality of a valid value; such a record keeps its hand-written class, and its retention row names the assertion the
  * check does not carry.
  */
+@EnableGeneratorController
 @DisplayName("Every record with a builder builds what its constructor builds")
 class GeneratedBuilderContractTest {
 
@@ -252,7 +256,7 @@ class GeneratedBuilderContractTest {
             return constants.length == 0 ? null : constants[index % constants.length];
         }
         if (type == String.class) {
-            return "s" + index;
+            return Generators.letterStrings(3, 8).next() + index;
         }
         if (type == Instant.class) {
             return Instant.EPOCH.plusSeconds(index);
@@ -336,9 +340,13 @@ class GeneratedBuilderContractTest {
             for (var path : paths.filter(Files::isRegularFile)
                     .filter(candidate -> candidate.toString().endsWith(".class"))
                     .toList()) {
-                var name = classes.relativize(path).toString().replace('/', '.').replaceAll("\\.class$", "");
+                var name = classes.relativize(path).toString().replace('\\', '.').replace('/', '.')
+                        .replaceAll("\\.class$", "");
+                if (name.endsWith("module-info") || name.endsWith("package-info")) {
+                    continue;
+                }
                 var type = load(name);
-                if (type != null && type.isRecord() && type.getRecordComponents() != null) {
+                if (type.isRecord() && type.getRecordComponents() != null) {
                     records.add(type);
                 }
             }
@@ -351,8 +359,8 @@ class GeneratedBuilderContractTest {
     private static Class<?> load(String name) {
         try {
             return Class.forName(name, false, GeneratedBuilderContractTest.class.getClassLoader());
-        } catch (ClassNotFoundException | LinkageError _) {
-            return null;
+        } catch (ClassNotFoundException | LinkageError failure) {
+            throw new IllegalStateException("cannot load the compiled class " + name, failure);
         }
     }
 
