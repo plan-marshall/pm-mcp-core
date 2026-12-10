@@ -75,8 +75,8 @@ final class DiagramFormWriter {
         var out = new ByteArrayOutputStream();
         try (var generator = FACTORY.createGenerator(out, JsonEncoding.UTF8)) {
             switch (result) {
-                case LayoutResult.Laid laid -> writeForm(generator, laid.form());
-                case LayoutResult.TooLarge tooLarge -> writeTooLarge(generator, tooLarge.nodeCount());
+                case LayoutResult.Laid(LayoutForm form) -> writeForm(generator, form);
+                case LayoutResult.TooLarge(int nodeCount) -> writeTooLarge(generator, nodeCount);
             }
         } catch (IOException e) {
             throw new UncheckedIOException("the positioned form could not be written", e);

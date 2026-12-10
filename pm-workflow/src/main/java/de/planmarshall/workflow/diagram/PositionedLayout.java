@@ -305,7 +305,7 @@ final class PositionedLayout {
 
         private static int compare(Key left, Key right) {
             var byBarycentre = Long.compare(left.sum * right.count, right.sum * left.count);
-            return byBarycentre != 0 ? byBarycentre : Integer.compare(left.node, right.node);
+            return byBarycentre == 0 ? Integer.compare(left.node, right.node) : byBarycentre;
         }
 
         void placeBoxes(List<List<Integer>> layers) {

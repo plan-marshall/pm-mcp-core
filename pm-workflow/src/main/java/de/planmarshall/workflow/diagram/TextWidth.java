@@ -169,28 +169,39 @@ final class TextWidth {
     }
 
     /**
-     * Tells whether a code point belongs to the wide East Asian ranges the layout draws one em wide: the Hangul Jamo
-     * initial consonants, the CJK radicals and symbols, the kana and Bopomofo blocks, the Hangul compatibility Jamo, the
-     * CJK unified ideographs with their extensions A to F, the Yi syllables, the Hangul syllables, the CJK
-     * compatibility ideographs and forms, the fullwidth forms and the three supplementary CJK planes.
+     * The wide East Asian ranges the layout draws one em wide: the Hangul Jamo initial consonants, the CJK radicals and
+     * symbols, the kana and Bopomofo blocks, the Hangul compatibility Jamo, the CJK unified ideographs with their
+     * extensions A to F, the Yi syllables, the Hangul syllables, the CJK compatibility ideographs and forms, the
+     * fullwidth forms and the three supplementary CJK planes.
+     */
+    private static final int[][] WIDE_EAST_ASIAN_RANGES = {
+            {0x1100, 0x115F},
+            {0x2E80, 0x303E},
+            {0x3041, 0x33FF},
+            {0x3400, 0x4DBF},
+            {0x4E00, 0x9FFF},
+            {0xA000, 0xA4CF},
+            {0xAC00, 0xD7A3},
+            {0xF900, 0xFAFF},
+            {0xFE30, 0xFE4F},
+            {0xFF00, 0xFF60},
+            {0xFFE0, 0xFFE6},
+            {0x20000, 0x2FFFD},
+            {0x30000, 0x3FFFD}};
+
+    /**
+     * Tells whether a code point belongs to a wide East Asian range, which the layout draws one em wide.
      *
      * @param codePoint the code point to test
      * @return whether the character is a wide East Asian one
      */
     static boolean isWideEastAsian(int codePoint) {
-        return codePoint >= 0x1100 && (codePoint <= 0x115F
-                || codePoint >= 0x2E80 && codePoint <= 0x303E
-                || codePoint >= 0x3041 && codePoint <= 0x33FF
-                || codePoint >= 0x3400 && codePoint <= 0x4DBF
-                || codePoint >= 0x4E00 && codePoint <= 0x9FFF
-                || codePoint >= 0xA000 && codePoint <= 0xA4CF
-                || codePoint >= 0xAC00 && codePoint <= 0xD7A3
-                || codePoint >= 0xF900 && codePoint <= 0xFAFF
-                || codePoint >= 0xFE30 && codePoint <= 0xFE4F
-                || codePoint >= 0xFF00 && codePoint <= 0xFF60
-                || codePoint >= 0xFFE0 && codePoint <= 0xFFE6
-                || codePoint >= 0x20000 && codePoint <= 0x2FFFD
-                || codePoint >= 0x30000 && codePoint <= 0x3FFFD);
+        for (var range : WIDE_EAST_ASIAN_RANGES) {
+            if (codePoint >= range[0] && codePoint <= range[1]) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void set(StringBuilder target, String value) {
