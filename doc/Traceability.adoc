@@ -622,6 +622,41 @@ link:../pm-core/doc/adr/core-store/040-a-question-set-is-asked-whole.adoc[ADR co
 link:../pm-core/doc/adr/core-store/097-the-decision-is-derivable-from-the-log-on-every-read.adoc[ADR core-store/097],
 link:../pm-runtime/doc/adr/runtime-question/005-one-answer-endpoint-validates-and-records-under-the-scope-lock.adoc[ADR runtime-question/005]
 
+[#PM-WF-13]
+=== PM-WF-13: Finalize Step Ordering Bands, Verdict Currency & Pre-Merge Barrier
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-13[PM-WF-13]
+
+Implementation (the CI contract's part of the merge path, as far as the provider modules carry it: the observability
+read `ci.pr-observe` with its closed values — the state, the base branch, the three-valued `behind`, the queue state,
+the three-valued queue requirement, the merge commit, the head commit and the instant of the read — its GitHub mapping
+through the GraphQL observation document and the branch-rules REST read, and its GitLab mapping through the merge
+request, the target project's train setting and the target branch's merge train; `PullRequest.author`, the forge login
+the merge path's operator-authored reads compare against the operator's login; and the closed list of the contract's
+operations with the owner of each name the specification states at the act):
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequestObservation.java[PullRequestObservation],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequest.java[PullRequest],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CiProvider.java[CiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCiProvider.java[GitHubCiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubClient.java[GitHubClient],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabCiProvider.java[GitLabCiProvider],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabClient.java[GitLabClient]
+
+Verified by: link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiOperationListTest.java[CiOperationListTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/PullRequestObservationTest.java[PullRequestObservationTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/PullRequestTest.java[PullRequestTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiProviderTest.java[GitHubCiProviderTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubClientTest.java[GitHubClientTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabClientTest.java[GitLabClientTest]
+
+Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[The CI Provider Contract Developer Guide],
+link:../pm-providers/pm-provider-github/doc/developer/provider-github.adoc[The GitHub Provider Developer Guide],
+link:../pm-providers/pm-provider-gitlab/doc/developer/provider-gitlab.adoc[The GitLab Provider Developer Guide],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/013-the-observation-values-are-closed-types.adoc[ADR provider-ci/013],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[ADR provider-ci/014],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[ADR provider-ci/015]
+
 [#PM-WF-14]
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task
 

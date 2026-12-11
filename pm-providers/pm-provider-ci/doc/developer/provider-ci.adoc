@@ -460,9 +460,10 @@ names of the specification and the table of this guide read against each other, 
 no class, a list-only name without its citation and the suffix of a state name.
 
 The module has no shared abstract contract test and publishes the generator-only test JAR `pm-provider-ci:tests`
-(`CiGenerators`: the valid `RepositoryRef`, the `PullRequestFixture` both adapters read and the forge name)
-(link:../adr/provider-ci/005-no-shared-contract-test.adoc[module ADR 005, amended 2026-11-06]); each adapter tests the
-contract against its own mock web server. The consumers of the artifact are recorded in
+(`CiGenerators`: the valid `RepositoryRef`, the `PullRequestFixture` both adapters read and the forge name, and
+`PullRequestObservationRows`: the shared observation rows of `ci.pr-observe` as data, walked by each adapter's own
+test) (link:../adr/provider-ci/005-no-shared-contract-test.adoc[module ADR 005, amended 2026-11-06 and 2026-12-11]);
+each adapter tests the contract against its own mock web server. The consumers of the artifact are recorded in
 link:../../../../doc/adr/012-generator-artifacts.adoc[repository ADR 012].
 
 == Pitfalls

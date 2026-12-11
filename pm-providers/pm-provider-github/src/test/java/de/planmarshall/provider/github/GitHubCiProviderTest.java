@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
@@ -43,6 +44,7 @@ import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.TokenKind;
 import de.planmarshall.provider.ci.testing.generators.CiGenerators;
 import de.planmarshall.provider.ci.testing.generators.PullRequestFixture;
+import de.planmarshall.provider.ci.testing.generators.PullRequestObservationRows;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Result;
@@ -61,6 +63,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -1503,5 +1506,65 @@ class GitHubCiProviderTest {
         assertAll("the missing author",
                 () -> assertEquals(Result.Outcome.FAILED, result.outcome(), "an absent author is no default"),
                 () -> assertEquals(1, server.getRequestCount(), "nothing is read after the failed read"));
+    }
+
+    /** @return the rows of the shared observation table, as the parameter source of the walk */
+    static Stream<PullRequestObservationRows.Row> observationRows() {
+        return PullRequestObservationRows.rows().stream();
+    }
+
+    /** @return GitHub's merge state of a three-valued behind (its GraphQL wire format) */
+    private static String gitHubMergeState(@Nullable Boolean behind) {
+        if (behind == null) {
+            return "UNKNOWN";
+        }
+        return behind ? "BEHIND" : "CLEAN";
+    }
+
+    /** Primes the branch-rules answer the row's queue requirement needs: a rule, an empty list, or a refusal. */
+    private void primeRulesFor(PullRequestObservationRows.Row row) {
+        if (row.mergeQueueRequired() == null) {
+            rulesResponse.set(json(403, Map.of("message", "Resource not accessible by integration")));
+        } else if (row.mergeQueueRequired()) {
+            rulesResponse.set(json(200, List.of(Map.of("type", "merge_queue"))));
+        } else {
+            rulesResponse.set(json(200, List.of()));
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("prObserve and prView walk a row of the shared observation table")
+    @MethodSource("observationRows")
+    void walksTheSharedObservationTable(PullRequestObservationRows.Row row, MockWebServer server) {
+        primeObservation(row.prState().name(), row.baseBranch(), row.headSha(), gitHubMergeState(row.behind()),
+                row.queueState() == PullRequestObservation.QueueState.QUEUED, row.mergeCommitSha());
+        primeRulesFor(row);
+        var generated = CiGenerators.pullRequests().next();
+        var fixture = PullRequestFixture.builder().title(generated.title()).body(generated.body())
+                .author(row.author()).baseBranch(generated.baseBranch()).headBranch(generated.headBranch())
+                .headSha(generated.headSha()).paths(generated.paths())
+                .targetProjectId(generated.targetProjectId()).build();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
+        repositoryResponse.set(permissions(true));
+        var subject = tokenProvider(server, CLASSIC_TOKEN);
+        Instant before = Instant.now();
+
+        var observation = subject.prObserve(PULL_REQUEST).value();
+        PullRequest pullRequest = subject.prView(PULL_REQUEST).value();
+
+        Instant after = Instant.now();
+        assertAll("the row " + row.name(),
+                () -> assertEquals(row.prState(), observation.prState(), "the row's state is observed"),
+                () -> assertEquals(row.baseBranch(), observation.baseBranch(), "the row's base is observed"),
+                () -> assertEquals(row.queueState(), observation.queueState(), "the row's queue state is observed"),
+                () -> assertEquals(row.behind(), observation.behind(), "the row's behind value is observed"),
+                () -> assertEquals(row.mergeQueueRequired(), observation.mergeQueueRequired(),
+                        "the row's queue requirement is observed"),
+                () -> assertEquals(Optional.ofNullable(row.mergeCommitSha()), observation.mergeCommit(),
+                        "the row's merge commit is observed"),
+                () -> assertEquals(row.headSha(), observation.headSha(), "the row's head commit is observed"),
+                () -> assertFalse(observation.observedAt().isBefore(before), "the read is stamped after it began"),
+                () -> assertFalse(observation.observedAt().isAfter(after), "the read is stamped before it ended"),
+                () -> assertEquals(row.author(), pullRequest.author(), "the row's author is read by the view"));
     }
 }

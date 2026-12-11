@@ -27,6 +27,7 @@ import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
 import de.planmarshall.provider.ci.IssueRef;
 import de.planmarshall.provider.ci.PullRequest;
+import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.TokenKind;
@@ -37,8 +38,15 @@ import de.planmarshall.provider.http.Result;
 import org.jspecify.annotations.Nullable;
 
 /**
- * GitLab as a CI provider: {@code ci.whoami}, {@code ci.issue-view}, {@code ci.issue-comment} and
- * {@code ci.pr-view} on the native variant, over the shared HTTP base and {@link GitLabClient}.
+ * GitLab as a CI provider: {@code ci.whoami}, {@code ci.issue-view}, {@code ci.issue-comment}, {@code ci.pr-view} and
+ * {@code ci.pr-observe} on the native variant, over the shared HTTP base and {@link GitLabClient}.
+ * <p>
+ * {@code ci.pr-observe} reads the merge request (its {@code detailed_merge_status}, its author and, when merged, its
+ * merge commit), the target project (its {@code merge_trains_enabled} is {@code merge_queue_required}) and, on a
+ * project that uses merge trains, the target branch's merge train for this merge request's car. {@code behind} is
+ * {@code detailed_merge_status} three-valued: {@code need_rebase} is {@code true}, an answer without the member is
+ * {@code null}; {@code merge_queue_required} is {@code null} where the project states none, and an unreadable train is
+ * {@code QUEUED} state {@code UNOBSERVABLE}, never {@code NOT_QUEUED}.
  * <p>
  * {@code ci.pr-view} reads the merge request, its diffs and the projects that decide the head, for every state:
  * {@code opened} is {@link PullRequest.State#OPEN}, {@code merged} {@link PullRequest.State#MERGED}, {@code closed}
@@ -182,11 +190,78 @@ public final class GitLabCiProvider implements CiProvider {
         }
         Head resolved = Objects.requireNonNull(head.value());
         return Result.ok(PullRequest.builder().state(payload.state()).title(payload.title()).body(payload.body())
+                .author(payload.author())
                 .baseBranch(payload.baseBranch()).headBranch(payload.headBranch()).headSha(payload.headSha())
                 .headRepositoryRef(resolved.repositoryRef()).headWritable(resolved.writable())
                 .changedPaths(Objects.requireNonNull(diffs.value()))
                 .pathCompleteness(completeness(diffs.complete(), payload.providerResultCap()))
                 .build());
+    }
+
+    @Override
+    public Result<PullRequestObservation> prObserve(PullRequestRef pullRequest) {
+        RepositoryRef repository = pullRequest.repository();
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        GitLabClient client = client(repository);
+        Result<GitLabClient.MergeRequestPayload> read = client.mergeRequest(pullRequest.number());
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        GitLabClient.MergeRequestPayload payload = Objects.requireNonNull(read.value());
+        Result<GitLabClient.Project> project = client.project(payload.targetProjectId());
+        if (!project.isOk()) {
+            return afterMergeRequestRead(project, PROJECT_UNAVAILABLE);
+        }
+        @Nullable Boolean queueRequired = Objects.requireNonNull(project.value()).mergeTrainsEnabled();
+        Result<PullRequestObservation.QueueState> queue = queueState(client, pullRequest.number(), payload,
+                queueRequired);
+        if (!queue.isOk()) {
+            return queue.asFailure();
+        }
+        return Result.ok(PullRequestObservation.builder().prState(payload.state())
+                .baseBranch(payload.baseBranch()).queueState(Objects.requireNonNull(queue.value()))
+                .behind(behindOf(payload.mergeStatus())).mergeQueueRequired(queueRequired)
+                .mergeCommitSha(payload.mergeCommitSha()).headSha(payload.headSha()).observedAt(Instant.now())
+                .build());
+    }
+
+    /**
+     * The queue state GitLab reports: a project without merge trains is {@code NOT_QUEUED}; a project with them is
+     * {@code QUEUED} when the target branch's merge train holds a car of this merge request, {@code NOT_QUEUED} when a
+     * complete read lists none, and {@code UNOBSERVABLE} when the train cannot be read or the page cap cut the list.
+     */
+    private static Result<PullRequestObservation.QueueState> queueState(GitLabClient client, long iid,
+            GitLabClient.MergeRequestPayload payload, @Nullable Boolean queueRequired) {
+        if (!Boolean.TRUE.equals(queueRequired)) {
+            return Result.ok(PullRequestObservation.QueueState.NOT_QUEUED);
+        }
+        Result<Boolean> membership = client.mergeTrainMembership(iid, payload.baseBranch());
+        if (!membership.isOk()) {
+            return membership.outcome() == Result.Outcome.NOT_FOUND
+                    || membership.outcome() == Result.Outcome.PERMISSION_DENIED
+                            ? Result.ok(PullRequestObservation.QueueState.UNOBSERVABLE)
+                            : membership.asFailure();
+        }
+        if (!membership.complete()) {
+            return Result.ok(PullRequestObservation.QueueState.UNOBSERVABLE);
+        }
+        return Result.ok(Boolean.TRUE.equals(membership.value()) ? PullRequestObservation.QueueState.QUEUED
+                : PullRequestObservation.QueueState.NOT_QUEUED);
+    }
+
+    /**
+     * GitLab's detailed merge status as the three-valued {@code behind}: {@code need_rebase} is {@code true}, every
+     * other reported status is {@code false}, and an answer without the member is {@code null}, because it names none
+     * (module ADR {@code provider-ci/014}).
+     */
+    private static @Nullable Boolean behindOf(@Nullable String mergeStatus) {
+        if (mergeStatus == null) {
+            return null;
+        }
+        return "need_rebase".equals(mergeStatus) ? Boolean.TRUE : Boolean.FALSE;
     }
 
     /**
