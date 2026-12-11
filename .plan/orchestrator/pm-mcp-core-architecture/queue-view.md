@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: 2026-12-10: epic created and staged (11 plans). Next: land the ledger; emit AR-01 (axis contracts) and AR-04 (gate coverage facts) first — startable and disjoint. The core.build chain runs serially AR-04 -> AR-10 -> AR-09 -> AR-11. AR-02, AR-06, AR-08 wait on the predecessor's running PLAN-V2-14 (module discovery). Name the plan that closes build-parsers-and-gate-honesty at its emit.
+**Resume anchor**: 2026-12-11: 12 plans; PLAN-AR-12 staged (module discovery: confined reads, the module-set rule, the module_discovery fact) from the PLAN-V2-14 landing; V2-14 has landed (#849), so AR-02, AR-06 and AR-08 are no longer waiting; run AR-12 before AR-06 and AR-08 where the order is free. Ledger land PR #853 is in the merge queue: after it merges, run land resync. Next: emit AR-01 (axis contracts) and AR-04 (gate coverage facts) first; they are startable and disjoint, and AR-12 can pair with them. The core.build chain runs serially AR-04 -> AR-10 -> AR-09 -> AR-11. Name the plan that closes build-parsers-and-gate-honesty at its emit.
 **Phase**: orchestrating
 **Archived**: 0 rows in queue/archive/, 0 files in plans/archive/ and 0 charters in workstreams/archive/
 **Queue** (staged, in order):
