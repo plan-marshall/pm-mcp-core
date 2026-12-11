@@ -74,6 +74,8 @@ Five deliverables, one commit per concern, tests first (R10). Each re-reads its 
 - Where the project analyses its pull requests with Sonar: an open finding is fixed in a pushed commit, or DISMISSED ONLY ON THE OPERATOR'S SELECTION through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
 - Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the claim-section grammar is the one the orchestrator's own spec parser reads today; the plan writes it into the specification as the stated grammar and builds the parser to it (~70 %).
 
+- Operator decision (2026-12-11, open question 3, option A): the admission order is a stored `position`. PLAN-CL-05 adds `position` to `queue-row.schema.json` (a required integer, unique within the epic; a staged row is placed last), PLAN-CL-08 admits in `position` order, and an applied re-cut that re-orders rows (PLAN-CL-10 deliverable 4) rewrites it. The specification's _Staging Order_ sentence stays. The outline does not ask again. Here: the commit of a decomposition stages each row with the next `position`, and an applied `reorder` rewrites the `position` of the rows it moves in the same ledger write.
+
 ## Claim Labels
 
 At HEAD `d9f4aa11` (origin/main; its one change since `820d9a5c` is the epic header record, #847).

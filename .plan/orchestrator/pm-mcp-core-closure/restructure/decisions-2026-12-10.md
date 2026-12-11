@@ -31,3 +31,5 @@ The operator: "yes. DEcide all where you are more than 70% confident" (after the
 
 - PLAN-PV-05 (answer "1" = option A): Forgejo pull-request reviews stay out of the findings contract; accepted in `closing-register.md`. The package is retired by deliverable 4 with the findings half recorded as not built.
 - PLAN-CL-28 (answer "D", 2026-12-11): the registry credential and the form of a release stay open until the runtime's first usage, then are checked again. The plan leaves the closure epic (row transferred and archived) into the project's milestone planning as a separate open issue; the documentation change is owed (closing-register.md, Blocked outside).
+- PLAN-CL-08 / PLAN-CL-05 (answer "A", 2026-12-11): the admission order is a stored `position`; PLAN-CL-05 adds it to `queue-row.schema.json` (required integer, unique per epic, staged last), PLAN-CL-08 admits in `position` order, PLAN-CL-10 writes it at the commit and rewrites it on an applied reorder; the _Staging Order_ sentence of the specification stays.
+- Documentation PR #237 (CL-28 deferral) merged as c7f4686 on the operator's word.

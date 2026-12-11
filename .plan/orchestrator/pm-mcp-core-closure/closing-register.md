@@ -16,7 +16,7 @@ Standing rule R22 point 7: every minor without a carrier is dispositioned here b
 
 ## Blocked outside
 
-- **The runtime's own update (old PLAN-CL-28; package `runtime-control` tasks 6 and 7)** (operator, 2026-12-11): moved out of the epic into the project's milestone planning as a separate open issue. Revisited after the runtime's first usage. Documentation change: plan-marshall-documentation PR #237 (operator-authorized 2026-12-11; link check clean): `roadmap.adoc` moves the Milestone 2 item into the new section "Open Items Outside the Milestones" (`#open-items`), and `open-questions.adoc#registry-credential` gains "Decided when: after the first usage of the runtime". The merge is the operator's (the session's merge call was denied).
+- **The runtime's own update (old PLAN-CL-28; package `runtime-control` tasks 6 and 7)** (operator, 2026-12-11): moved out of the epic into the project's milestone planning as a separate open issue. Revisited after the runtime's first usage. Documentation change: plan-marshall-documentation PR #237 (operator-authorized 2026-12-11; link check clean): `roadmap.adoc` moves the Milestone 2 item into the new section "Open Items Outside the Milestones" (`#open-items`), and `open-questions.adoc#registry-credential` gains "Decided when: after the first usage of the runtime". Merged as `c7f4686` (operator 2026-12-11: "Check and do the merge").
 
 ## Open (to be dispositioned)
 
