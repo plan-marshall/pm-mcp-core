@@ -344,7 +344,7 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13], link:{spec}/sto
 
 `prObserve(PullRequestRef)` is the re-observing read of one pull request (a merge request on GitLab). It re-reads the
 forge on every call: it keeps no cache and no memo, so two calls are two reads, and a value is only what the forge said
-at its own `observedAt` (link:{spec}/workflow-dsl/05-primitives.adoc#primitives[Workflow DSL § Primitives], the
+at its own `observedAt` (link:{spec}/workflow-dsl/05-primitives.adoc#primitive-spi-contract[Workflow DSL § Primitives], the
 re-observing primitives).
 
 [cols="1,3",options="header"]
