@@ -137,8 +137,10 @@ never a mix.
 
 === Adding a Typed Member
 
-The codec knows every member name of the closed schema (`WorkflowStatusCodec.MEMBERS`); the ones the engine owns are
-`TYPED_MEMBERS`, every other one is retained. A later package that needs to read or write a member types it without a
+The codec carries the member names of the closed schema except those a later plan owns (`WorkflowStatusCodec.MEMBERS`);
+the ones the engine owns are `TYPED_MEMBERS`, every other one is retained. A member the codec does not carry at all is
+refused as an undeclared member: the codec is closed, so a document carrying it does not read until the plan that owns
+it adds it. A later package that needs to read or write a member types it without a
 format change:
 
 . add the component to `WorkflowStatus` with its check in the compact constructor;
@@ -146,16 +148,20 @@ format change:
 . remove it from the retained members of existing test documents and extend `WorkflowStatusCodecTest` with its
   round trip and its refusals.
 
-A document written before the change still reads, because the member was declared and kept verbatim all along.
+A document written before the change still reads when the member was declared and kept verbatim before it; a member the
+codec did not declare at all — `created_at` and `phase_entered_at` before PLAN-CL-22 — was refused as undeclared before
+the change, so a document written without it does not read after it. Format version 1 is replaced in place: there is no
+reader of an older document (R13).
 
-Two members of the schema stay retained until the plan that owns them types them: `pause` (PLAN-CL-14, with the pause
-act) and `outline_review_revisions` (PLAN-CL-42, with the outline review). `WorkflowStatusSchemaParityTest` excludes
-exactly a member of those two the codec does not carry yet, so the member is covered by the parity as soon as its plan
+Two members of the schema are not in the codec until the plan that owns them adds them: `pause` (PLAN-CL-14, with the
+pause act) and `outline_review_revisions` (PLAN-CL-42, with the outline review); a document carrying one is refused as
+an undeclared member until then. `WorkflowStatusSchemaParityTest` excludes exactly a member of those two the codec does
+not carry yet, so the member is covered by the parity as soon as its plan
 adds it.
 
 === The Scope's Title, Its Instants and the Epic's Terminal Reason
 
-Four of the members the codec types are scope properties rather than position (PLAN-CL-22):
+Five of the members the codec types are scope properties rather than position (PLAN-CL-22):
 
 * `created_at` — the instant the scope was created. The engine's start writes it once (`WorkflowEngine.initialStatus`)
   and no later write moves it.

@@ -52,7 +52,8 @@ import de.planmarshall.core.id.RoleName;
  * @param scopeType          the type of the scope: plan, epic, workspace or machine
  * @param scopeId            the plan or epic id; {@code null} for the workspace and the machine scope
  * @param title              the plan's title, written at its creation; {@code null} for every other scope and before a
- *                           caller hands one in
+ *                           caller hands one in. The record types the shape only: which scope writes a title is the
+ *                           writer's rule
  * @param phase              the phase of the state
  * @param state              the fully qualified identifier of the current state
  * @param callStack          the active sub-workflow call frames, bottom to top, at most {@value #MAX_CALL_DEPTH}
@@ -645,7 +646,7 @@ Map<String, String> retained) {
     }
 
     /**
-     * A title is one non-blank line of at most {@value #MAX_TITLE_LENGTH} characters, as the schema's
+     * A title is one non-blank line of at most {@value #MAX_TITLE_LENGTH} code points, as the schema's
      * {@code minLength}, {@code maxLength} and pattern declare.
      *
      * @param value the title
@@ -653,7 +654,7 @@ Map<String, String> retained) {
      */
     private static void requireTitle(String value) {
         requireNonBlank(value, "title");
-        if (value.length() > MAX_TITLE_LENGTH) {
+        if (value.codePointCount(0, value.length()) > MAX_TITLE_LENGTH) {
             throw new IllegalArgumentException("'title' is longer than %d characters".formatted(MAX_TITLE_LENGTH));
         }
         if (value.indexOf('\n') >= 0) {

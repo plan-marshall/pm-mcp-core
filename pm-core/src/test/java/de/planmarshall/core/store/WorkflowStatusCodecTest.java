@@ -270,6 +270,21 @@ class WorkflowStatusCodecTest {
         }
 
         @Test
+        @DisplayName("a title of 200 code points with astral characters is the schema's longest title")
+        void titleLengthCountsCodePoints() {
+            // the schema's maxLength is 200 code points; each astral character is two UTF-16 units
+            var title = "\uD83D\uDE00".repeat(WorkflowStatus.MAX_TITLE_LENGTH);
+            var longest = read(DOCUMENT).withTitle(title);
+
+            assertAll(
+                    () -> assertEquals(title, read(written(longest)).title(),
+                            "the longest title should round-trip"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> read(DOCUMENT).withTitle(title + "\uD83D\uDE00"),
+                            "a title of 201 code points should be refused"));
+        }
+
+        @Test
         @DisplayName("the engine-owned members are typed (the values of the golden document)")
         void typedMembers() {
             var status = read(DOCUMENT);

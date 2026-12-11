@@ -11,9 +11,10 @@ Accepted.
 
 == Context
 
-The schema of the workflow state store declares seven members the codec neither read nor wrote, among them the two the
+The schema of the workflow state store declares seven members the codec neither read nor wrote — a document carrying one
+was refused as an undeclared member — among them the two the
 schema requires — `created_at` and `phase_entered_at` — and `terminal_reason`, which the schema reserves to the epic
-scope (Store Schemas § Workflow State Store). The codec kept all seven verbatim, so
+scope (Store Schemas § Workflow State Store). Because the codec did not carry them, so
 `WorkflowStatusSchemaParityTest.membersEqualSchema` was `@Disabled`: a writer could put any text into a required instant
 or an epic's end and no reader would see it, and the process resource and the overview of the two following plans could
 not read a plan's title or the instants at all.
@@ -37,8 +38,11 @@ Two of the seven members belong to other plans: `pause` to PLAN-CL-14 (with the 
 * `setup_aspect` — the workspace's setup aspect, `^[a-z][a-z0-9_]*$`; typed and round-tripped, with no writer in this
   plan.
 
-The format version stays `1` (R13): the members were declared all along, so an old document still reads and the change
-replaces version 1 in place. `WorkflowStatusSchemaParityTest` runs again with exactly those of `pause` and
+The format version stays `1` (R13): the members were declared all along, so this change replaces version 1 in place
+and there is no reader of an older document. A status document written before this change does not carry the two
+required instants — no writer emitted them — so it is refused by the reader after the change, as R13 permits for a
+format that is replaced in place; a document written from now on carries them. `WorkflowStatusSchemaParityTest` runs
+again with exactly those of `pause` and
 `outline_review_revisions` that the codec does not carry yet excluded, each named with its owning plan; a member one of
 those plans has already added stays in the expected list.
 

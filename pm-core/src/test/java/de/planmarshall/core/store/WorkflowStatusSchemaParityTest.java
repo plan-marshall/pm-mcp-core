@@ -88,19 +88,19 @@ class WorkflowStatusSchemaParityTest {
     private static final List<String> OWED_MEMBERS = List.of("pause", "outline_review_revisions");
 
     @Test
-    @DisplayName("the members of the codec are the members of the schema in schema order, minus the two owed members")
+    @DisplayName("the members of the codec are the members of the schema in schema order, minus the only owed members")
     void membersEqualSchema() {
-        var expected = properties.keySet().stream().map(String::valueOf)
+        var schemaMembers = properties.keySet().stream().map(String::valueOf).toList();
+        var expected = schemaMembers.stream()
                 .filter(member -> !OWED_MEMBERS.contains(member) || WorkflowStatusCodec.MEMBERS.contains(member))
                 .toList();
+        var missing = schemaMembers.stream().filter(member -> !WorkflowStatusCodec.MEMBERS.contains(member)).toList();
 
         assertAll(
                 () -> assertFalse(expected.isEmpty(), "the schema declares members"),
                 () -> assertEquals(WorkflowStatusCodec.MEMBERS, expected, "the codec members should equal the schema"),
-                () -> assertFalse(WorkflowStatusCodec.MEMBERS.contains("pause"),
-                        "the pause member is owed to PLAN-CL-14"),
-                () -> assertFalse(WorkflowStatusCodec.MEMBERS.contains("outline_review_revisions"),
-                        "the outline review revisions are owed to PLAN-CL-42"));
+                () -> assertTrue(OWED_MEMBERS.containsAll(missing),
+                        "only the owed members may be missing"));
     }
 
     @Test
