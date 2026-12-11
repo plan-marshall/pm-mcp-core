@@ -1,7 +1,7 @@
 {
   "kind": "orchestrator",
   "title": "pm-mcp-core M2-M4 (restructured: command model, 4 parallel lanes)",
-  "phase": "orchestrating",
+  "phase": "closed",
   "workstreams": [
     "WS-01-command-model-and-unit-contract",
     "WS-02-plan-instance-and-process-views",

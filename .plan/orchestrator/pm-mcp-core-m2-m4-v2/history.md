@@ -17086,3 +17086,53 @@ The live Open Defects and Watches of `epic.md` at the closing preparation, in fu
 - 2026-12-08 (thirty-fifth pass) — Decision: plan size is a hard cap of five deliverables (operator, five taken; R22 point 3 amended, standing rules r9; the fold of residue into plans of eight to twelve and the soft cap are void). PLAN-V2-141 was cut (keeps D1 to D5; closeouts are PLAN-V2-279), PLAN-V2-78 was cut (keeps the map, five; the readers and self-review judgement are PLAN-V2-280, the change-size writer is PLAN-V2-281); 259 and 275 kept their size. Full text `history.md:16724-16725`.
   [keep: open_item — 21 parked specs held more than five deliverables and are cut into parts of at most five when they are staged; cut or re-scoped so far (2026-12-10): 03 (290, 291), 55, 14, 44 (292), 23 (295), 133 (296); still over the cap and uncut: 07 6, 21 7, 24 9, 26 9, 27 7, 29 11, 32 7, 38 9, 41 10, 42 6, 64 6, 69 13, 73 8, 74 10, 77 7]
   ↪ Successor: settled: the restructure of 2026-12-10 cut every successor spec to at most five deliverables (`pm-mcp-core-closure/restructure/decisions-2026-12-10.md`).
+
+
+## Epic Closed (2026-12-11) — Final Freeze
+
+Closed on the operator's word of 2026-12-11 ("is in merge queu, assume merges": the ledger land PR #846 was in the merge queue, and the close goes ahead on the assumption that it merges).
+
+### Vision as pursued
+
+The epic built the work packages of `doc/plans/` of the staging window (Milestones 2 to 4, the groundwork and the skills conformance family) in this repository, one plan per shippable unit. On 2026-12-10, at the operator's request, the remaining staged and parked plans were re-grounded and transferred into three successor epics: `pm-mcp-core-closure`, `pm-mcp-core-providers` and `pm-mcp-core-architecture` (see `epic.md` § the restructure note and `pm-mcp-core-closure/restructure/`). The last five plans in flight here (PLAN-V2-03, -14, -23, -44, -52) landed on 2026-12-11 and were analyzed before the close.
+
+### START HERE at the close (rendered by `resume-summary`)
+
+**Resume anchor**: READY TO CLOSE (2026-12-11). All rows terminal: PLAN-V2-03, -14, -23, -44 and -52 analyzed, shipped and archived; inbox empty. Every live Open Defect and Watch is relocated to history.md § 'Open Defects and Watches: relocated to the successor epics (2026-12-11, closing preparation)', each with its successor in pm-mcp-core-closure / -architecture. Next: on the operator's word, run close, then archive. Before that, land the ledger (pm-mcp-core PR #846 is still to merge through the merge queue).
+**Phase**: orchestrating
+**Plan profile**: default
+**Inbox (derived)**: 0 queued, 384 archived
+**Archived**: 300 rows in queue/archive/, 300 files in plans/archive/ and 12 charters in workstreams/archive/
+**Queue** (staged, in order):
+- (empty)
+
+### Ordered Queue at the close
+
+| # | Plan | Workstream | Status | Surface (expected) | Lane |
+|---|------|------------|--------|--------------------|------|
+| — | (empty) | — | — | — | — |
+
+### Queue outcome
+
+- **Shipped** — 233 rows (228 `shipped`, 5 `landed`: PLAN-V2-90, PLAN-V2-92, PLAN-V2-93, PLAN-V2-98, PLAN-V2-115). Each has its landing record in `landings/` or its digest in this file.
+- **Closed unshipped**: 67 rows.
+  - `transferred`, 43 rows, to the successor epics on 2026-12-10 (PLAN-V2-28x/29x/300 and the old CL-28 included): PLAN-V2-07, PLAN-V2-21, PLAN-V2-24, PLAN-V2-26, PLAN-V2-27, PLAN-V2-29, PLAN-V2-30, PLAN-V2-32, PLAN-V2-35, PLAN-V2-37, PLAN-V2-38, PLAN-V2-41, PLAN-V2-42, PLAN-V2-51, PLAN-V2-54, PLAN-V2-55, PLAN-V2-60, PLAN-V2-61, PLAN-V2-64, PLAN-V2-69, PLAN-V2-70, PLAN-V2-72, PLAN-V2-73, PLAN-V2-74, PLAN-V2-75, PLAN-V2-77, PLAN-V2-78, PLAN-V2-79, PLAN-V2-80, PLAN-V2-133, PLAN-V2-221, PLAN-V2-280, PLAN-V2-290, PLAN-V2-291, PLAN-V2-292, PLAN-V2-293, PLAN-V2-294, PLAN-V2-295, PLAN-V2-296, PLAN-V2-297, PLAN-V2-298, PLAN-V2-299, PLAN-V2-300.
+  - `superseded`, 22 rows, folded into a later plan: PLAN-V2-104, PLAN-V2-139, PLAN-V2-214, PLAN-V2-225, PLAN-V2-229, PLAN-V2-235, PLAN-V2-236, PLAN-V2-238, PLAN-V2-239, PLAN-V2-240, PLAN-V2-241, PLAN-V2-242, PLAN-V2-244, PLAN-V2-245, PLAN-V2-246, PLAN-V2-247, PLAN-V2-249, PLAN-V2-251, PLAN-V2-252, PLAN-V2-255, PLAN-V2-256, PLAN-V2-257.
+  - `retired`, 2 rows: PLAN-V2-45, PLAN-V2-76.
+- **Parked** — 0 rows.
+
+### Decision record
+
+The standing decisions are frozen in `epic.md` § Decisions and in `standing-rules.md`. Every decision of the run is in `logs/decision.log`. The restructure decisions and the operator's answers of 2026-12-10 and 2026-12-11 are in `pm-mcp-core-closure/restructure/decisions-2026-12-10.md`.
+
+### Unresolved defects and watches carried forward as leads
+
+None stays open here. All 34 live Open Defects and Watches were relocated on 2026-12-11 to § "Open Defects and Watches: relocated to the successor epics (2026-12-11, closing preparation)" above, each with its successor:
+- `pm-mcp-core-closure`: the owed-outside list of PLAN-CL-01 deliverable 4, PLAN-CL-03, -04, -05, -25, -33, -35, -53, -55, -70, epic.md § Watches and closing-register.md.
+- `pm-mcp-core-architecture`: PLAN-AR-12.
+
+The findings of the five last landings went to PLAN-CL-05 D4, CL-33 D5, CL-25 D3, CL-02 D4 and AR-12. The standing runbook-lane defect (`total_tokens` and `plugin_version` reported as `unknown`) is carried as a closure watch, and its lesson belongs to plan-marshall.
+
+### What stays on disk
+
+`epic.md`, the landings, the logs, the inbox archive (384 messages) and the queue and plan archives (300 rows, 300 specs, 12 charters) stay untouched as the audit record.
