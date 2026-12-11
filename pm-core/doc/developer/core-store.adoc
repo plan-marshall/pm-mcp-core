@@ -1868,6 +1868,12 @@ document with `StoreRefusal.absent`, an unreadable one with the codec's refusal,
 `IllegalArgumentException`. Both writes first refuse a header whose `epic_id` is not the epic lock's id: the directory
 and the lock are the epic's, so the document's identity is theirs as well.
 
+`update(change)` is the one read-modify-write of the header: it reads the document, applies the caller's change and
+writes the result inside one transaction on the epic lock, with the refusals of `replace`. It is what a settings,
+decomposition or archive writer uses, because a writer that read the header lock-free and then called `replace` would
+overwrite a change another writer made in between; two writers of different members would lose one change without
+either seeing an error. No consumer adds a read-modify-write of its own.
+
 Both writes are one transaction on the epic lock and replace the document through `AtomicStoreFile`, so a reader sees
 the old or the new header and never a part of one. The store uses no journal, no digest sidecar and no git: the
 ledger's integrity is the commit that carries it, and the directory is a parameter because the epic ledger resolution
@@ -1936,6 +1942,8 @@ The store uses no journal, no digest sidecar and no git, as the header store doe
   `<epic.json>.tmp.<uuid>` file, which a reader ignores. The cleanup of a failed write runs only while the process
   continues, so an operator removes the leftover under the epic lock before the ledger is copied or committed.
 * A second `create` and a `replace` of an absent document both write nothing; the first header stays byte-identical.
+* `update` reads and writes in one transaction: two writers that change different members both keep their change, and an
+  update of an absent header is a `StoreRefusal` with the absent outcome.
 * A document of another `format_version` is refused before any member is read (`StoreRefusal` with `format_outdated` or
   `format_newer`), and no reader rewrites a document.
 * A row's `plan_id` is the name of its file; `replace` refuses a stored row whose `plan_id` is another, and a create
