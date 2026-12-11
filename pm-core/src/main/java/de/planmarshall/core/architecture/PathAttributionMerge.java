@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -39,7 +40,9 @@ import de.planmarshall.core.domain.PathOwnershipClaim;
  * spelling-only: it touches no filesystem, resolves no symbolic link, collapses no {@code ..} and strips no leading
  * {@code /}, because whether a prefix is admissible is the claim policy, not a spelling decision. A failing attributor is
  * reported as {@link AttributorStatus#ERROR} with its sanitised note while its siblings still contribute, and every
- * internal map is ordered, so two runs over the same input serialise byte-identically.
+ * internal map is ordered, so two runs over the same input serialise byte-identically while the attributor ids are unique.
+ * A duplicate id keeps the first registration, so which of two colliding registrations survives is the caller's order;
+ * that is the one place the result depends on it.
  *
  * @since 0.1
  */
@@ -48,6 +51,9 @@ public final class PathAttributionMerge {
     private static final String MERGE_NOTE = MergeDiagnostics.NOTE;
 
     private static final Set<String> ROOT_LEVEL_PREFIXES = Set.of("", ".", "..");
+
+    /** The drive-letter form of an absolute prefix; dot-all, so an embedded line terminator cannot hide it. */
+    private static final Pattern DRIVE_LETTER = Pattern.compile("^[A-Za-z]:(/.*)?$", Pattern.DOTALL);
 
     /** The lookup order of the surviving claims: the longest prefix first, ties by prefix. */
     private static final Comparator<ActivePathClaim> CLAIM_ORDER =
@@ -235,9 +241,9 @@ public final class PathAttributionMerge {
      */
     static Optional<String> normalizePrefix(String raw) {
         var prefix = normalizeSpelling(raw);
-        var absolute = prefix.startsWith("/") || prefix.matches("^[A-Za-z]:(/.*)?$");
+        var absolute = prefix.startsWith("/") || DRIVE_LETTER.matcher(prefix).matches();
         var escaping = List.of(prefix.split("/")).contains("..");
-        if (ROOT_LEVEL_PREFIXES.contains(prefix) || absolute || escaping) {
+        if (prefix.isBlank() || ROOT_LEVEL_PREFIXES.contains(prefix) || absolute || escaping) {
             return Optional.empty();
         }
         return Optional.of(prefix);

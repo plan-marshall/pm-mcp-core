@@ -39,7 +39,9 @@ The reporting rules are as the specification states them: a dropped candidate is
 producer's own notes (never mixed into them), a producer that throws becomes an `ERROR` report with zero results and a
 sanitised note (simple class name and message, line breaks collapsed, 200 characters, never a stack trace) that still
 counts as dispatched, and every map is a `TreeMap` with the merged edges sorted by `(from, to)`, the reports by resolver
-or attributor id, and the claims by descending prefix length, so two runs over the same input serialise byte-identically.
+or attributor id, and the claims by descending prefix length, so two runs over the same input serialise byte-identically
+while the producer ids are unique. A duplicate id keeps the first registration, so the caller's order decides which of
+two colliding registrations survives — the one place the result depends on it.
 
 The path collision has no winner: `PathClaimCollision(normalizedPrefix, producersByTargetModule)` records the contested
 prefix with every contending module and its producers, no `ActivePathClaim` is produced for it, and each contending

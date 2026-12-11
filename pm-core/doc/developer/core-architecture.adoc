@@ -56,7 +56,9 @@ from a `ResolverCall` to a result.
 * `invoke` folds a thrown `ResolverException` into `ERROR` with the simple class name, the message, line breaks collapsed,
   bounded to 200 characters and never a stack trace. It counts as dispatched, and the siblings still contribute.
 * Every map is a `TreeMap`, the merged edges are sorted by `(from, to)` and the reports by resolver id, so two runs over
-  the same input serialise byte-identically.
+  the same input serialise byte-identically while every resolver id is unique. A duplicate id is the one exception: the
+  first registration survives, so which of two colliding registrations wins is the caller's order (the same holds for a
+  duplicate attributor id in the path merge).
 * The per-resolver report is `ResolverStatusReport(resolverId, status, nonRunReason, diagnosticMessage,
   contributedEdgeCount, notes)`, with `dispatched()` false only for `NOT_DISPATCHED`; the result is
   `DerivationMergeResult(edges, resolverReports, dispatchedResolverCount)`. The constructor of a merged edge sorts and
@@ -105,7 +107,9 @@ attributors)` answers an `AttributionTable(claimsByDescendingLength, collisions,
   contribute; no producer output ever aborts a merge.
 * *Nothing is chosen by iteration order*: every map is a `TreeMap`, the reports are ordered by resolver or attributor id,
   the merged edges by `(from, to)`, the claims by descending prefix length, and a collision never selects a winner.
-* *Two runs serialise byte-identically*: the same input, whatever order the caller passes it in, renders the same result.
+* *Two runs serialise byte-identically*: the same input, whatever order the caller passes it in, renders the same
+  result — while the producer ids are unique. A duplicate id keeps the first registration, so the caller's order decides
+  which of two colliding registrations survives.
 * *The package reads the domain, never the reverse*: the merges import `core.domain`, and the guard
   `DomainArchitectureDirectionArchTest` fails the build when a class of `core.domain` imports this package.
 

@@ -445,6 +445,8 @@ class DerivationMergeTest {
             var untruncated = "merge: deriveEdges() failed: ResolverException: " + longMessage;
             assertAll("The bound of a long failure",
                     () -> assertTrue(note.endsWith("..."), "A truncated failure ends with an ellipsis"),
+                    () -> assertTrue(note.length() <= "merge: deriveEdges() failed: ".length() + 200,
+                            "The failure stays within the declared 200 character bound"),
                     () -> assertTrue(note.length() < untruncated.length(),
                             "The truncated failure is shorter than the untruncated one"),
                     () -> assertEquals(1L, note.lines().count(), "The failure is one line, never a stack trace"));

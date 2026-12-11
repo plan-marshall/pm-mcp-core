@@ -28,9 +28,13 @@ final class MergeDiagnostics {
     /** The bound of a sanitised producer failure, in characters. */
     static final int MAX_FAILURE_TEXT = 200;
 
+    /** The marker of a truncated failure, counted inside the bound. */
+    private static final String ELLIPSIS = "...";
+
     /**
      * @param failure the failure of a producer
-     * @return the simple class name and the single-line message, bounded to the declared length, never a stack trace
+     * @return the simple class name and the single-line message, never longer than the declared bound, never a stack
+     *         trace
      */
     static String sanitize(Throwable failure) {
         Objects.requireNonNull(failure, "failure");
@@ -38,6 +42,8 @@ final class MergeDiagnostics {
                 ? ""
                 : failure.getMessage().replaceAll("[\\r\\n\\t]+", " ").strip();
         var text = failure.getClass().getSimpleName() + (message.isEmpty() ? "" : ": " + message);
-        return text.length() <= MAX_FAILURE_TEXT ? text : text.substring(0, MAX_FAILURE_TEXT) + "...";
+        return text.length() <= MAX_FAILURE_TEXT
+                ? text
+                : text.substring(0, MAX_FAILURE_TEXT - ELLIPSIS.length()) + ELLIPSIS;
     }
 }

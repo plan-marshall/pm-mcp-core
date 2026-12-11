@@ -38,7 +38,10 @@ import de.planmarshall.core.domain.WorkspaceDiscoveryContext;
  * A resolver that cannot run is never mistaken for a clean scan: {@link ResolverStatus#NOT_RUN} and
  * {@link ResolverStatus#NOT_DISPATCHED} carry their {@link NonRunReason}, {@link ResolverStatus#ERROR} carries the
  * sanitised failure, and every one of them reports zero edges. Two runs over the same input serialise byte-identically:
- * every map is a {@link TreeMap}, the merged edges are sorted by {@code (from, to)} and the reports by resolver id.
+ * every map is a {@link TreeMap}, the merged edges are sorted by {@code (from, to)} and the reports by resolver id, so
+ * two runs over the same input serialise byte-identically while every resolver id is unique. A duplicate id keeps the
+ * first registration, so which of two colliding registrations survives is the caller's order; that is the one place the
+ * result depends on it.
  * <p>
  * The merge itself never throws on a producer's output. {@link #invoke(ResolverCall, WorkspaceDiscoveryContext)} is the
  * one adapter from a resolver call to a result, folding a thrown {@link ResolverException} into an

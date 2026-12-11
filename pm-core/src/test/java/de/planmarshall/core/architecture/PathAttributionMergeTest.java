@@ -224,6 +224,7 @@ class PathAttributionMergeTest {
                 'C:/drive'      | drive letter
                 '../outside'    | leading parent
                 'doc/../../x'   | inner parent
+                './ /'          | blank after normalization
                 """)
         @DisplayName("drops a prefix that bounds no subtree inside the repository")
         void dropsAPrefixOutsideTheRepository(String prefix, String reason) throws Exception {
@@ -251,6 +252,23 @@ class PathAttributionMergeTest {
 
             assertEquals(folder, table.claimsByDescendingLength().getFirst().normalizedPrefix(),
                     "A dot-relative prefix is normalized, not dropped");
+        }
+
+        @Test
+        @DisplayName("drops a drive-letter prefix that carries a line terminator")
+        void dropsADriveLetterPrefixWithALineTerminator() throws Exception {
+            var module = word();
+            var attributorId = word();
+            var prefix = "C:/dir\n" + word();
+
+            var table = merge.buildTable(Set.of(module),
+                    List.of(call(attributorId, claimsOf(claim(prefix, module)))));
+
+            assertAll("A drive-letter prefix with a line terminator",
+                    () -> assertTrue(table.claimsByDescendingLength().isEmpty(), "The claim is dropped"),
+                    () -> assertTrue(report(table, attributorId).notes().stream()
+                                    .anyMatch(note -> note.startsWith("merge: ")),
+                            "The producing report carries the drop note"));
         }
 
         @Test
