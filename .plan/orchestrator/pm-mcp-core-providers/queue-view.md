@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: 2026-12-11: staged, 9 plans. Grilling pass 4 and the providers grilling round 3 (operator Q1 a, Q2 A) are committed in the ledger worktree and audited (all dependency declarations read; PV-01 and PV-06 prose fixed); NOT landed yet: land before an emit. Round 3: PV-06 files the rule id as Finding.ruleId and its emit is held by PLAN-CL-51 D1; PV-08 stays one plan; PV-04 D4 = ci.pr-close/ci.cancel-run, D5(b) = closed unsupported answer. Next (scope 2): emit PV-01 with PV-02 (disjoint; share only doc/Traceability.adoc); then PV-03 with PV-09; then PV-04 alone; then PV-05 and PV-07; PV-06 only after CL-51 D1 has landed; PV-08 last. PV-03 and PV-04 must not pair (shared CiProvider files). Owed in the closure epic: CL-16/CL-19/CL-56 wording (PV-04 deliverable 4), CL-18 retirement line, CL-43/CL-85 waits.
+**Resume anchor**: 2026-12-11: staged, 9 plans. Grilling pass 4 and providers round 3 are committed in the ledger worktree, NOT landed: land before an emit. Round 3: PV-06 files the rule id as Finding.ruleId and its emit is held by PLAN-CL-51 D1; PV-08 stays one plan; PV-04 D4 = ci.pr-close/ci.cancel-run, D5(b) = closed unsupported answer. Next (scope 2): emit PV-01 with PV-02 (disjoint; share only doc/Traceability.adoc); then PV-03 with PV-09; then PV-04 alone; then PV-05 and PV-07; PV-06 only after CL-51 D1 has landed; PV-08 last. PV-03 and PV-04 must not pair (shared CiProvider files). Sibling wording: CL-16/19/56 done; CL-18 retirement line and CL-43/CL-85 PV-09 waits filed to the closure inbox (providers-orchestrator-001).
 **Phase**: orchestrating
 **Archived**: 0 rows in queue/archive/, 0 files in plans/archive/ and 0 charters in workstreams/archive/
 **Queue** (staged, in order):
