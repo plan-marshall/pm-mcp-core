@@ -20,9 +20,11 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.domain.AttributorException;
 import de.planmarshall.core.domain.PathClaimSet;
+import de.planmarshall.core.domain.PathOwnershipClaim;
 
 /**
  * The path attribution merge and its collision rejection (Domain Extensions § Path Attribution Merge &amp; Collision
@@ -52,6 +54,26 @@ public final class PathAttributionMerge {
             Comparator.comparingInt((ActivePathClaim claim) -> claim.normalizedPrefix().length())
                     .reversed()
                     .thenComparing(ActivePathClaim::normalizedPrefix);
+
+    /** The order of every claim-keyed map. */
+    private static final Comparator<ClaimKey> CLAIM_KEY_ORDER =
+            Comparator.comparing(ClaimKey::prefix).thenComparing(ClaimKey::module);
+
+    /** The claimed subtree and the module it is attributed to, the key the merge unions by. */
+    private record ClaimKey(String prefix, String module) {
+    }
+
+    /** The admission of one claim: its key, or the note that states why the merge dropped it. */
+    private record ClaimAdmission(@Nullable ClaimKey key, @Nullable String note) {
+
+        static ClaimAdmission admitted(ClaimKey key) {
+            return new ClaimAdmission(key, null);
+        }
+
+        static ClaimAdmission dropped(String note) {
+            return new ClaimAdmission(null, note);
+        }
+    }
 
     /**
      * The status of one attributor's report (Domain Extensions § Path Attribution Merge, rules 3 and 5).
@@ -232,16 +254,7 @@ public final class PathAttributionMerge {
         Objects.requireNonNull(knownModules, "knownModules");
         Objects.requireNonNull(attributors, "attributors");
 
-        record ClaimKey(String prefix, String module) implements Comparable<ClaimKey> {
-
-            @Override
-            public int compareTo(ClaimKey other) {
-                var byPrefix = prefix.compareTo(other.prefix);
-                return byPrefix != 0 ? byPrefix : module.compareTo(other.module);
-            }
-        }
-
-        Map<ClaimKey, TreeSet<String>> producers = new TreeMap<>();
+        Map<ClaimKey, TreeSet<String>> producers = new TreeMap<>(CLAIM_KEY_ORDER);
         Map<String, AttributorStatus> statusById = new TreeMap<>();
         Map<String, List<String>> notesById = new TreeMap<>();
 
@@ -249,47 +262,87 @@ public final class PathAttributionMerge {
                 .sorted(Comparator.comparing(AttributorCall::attributorId))
                 .toList();
         for (var attributor : registered) {
-            var id = attributor.attributorId();
-            if (statusById.containsKey(id)) {
-                notesById.computeIfAbsent(id, ignored -> new ArrayList<>()).add(MERGE_NOTE
-                        + "dropped duplicate registration of attributor id '" + id + "' - the first registration wins");
-                continue;
+            if (statusById.containsKey(attributor.attributorId())) {
+                notesById.computeIfAbsent(attributor.attributorId(), ignored -> new ArrayList<>())
+                        .add(MERGE_NOTE + "dropped duplicate registration of attributor id '"
+                                + attributor.attributorId() + "' - the first registration wins");
+            } else {
+                register(attributor, knownModules, producers, statusById, notesById);
             }
-            PathClaimSet declared;
-            try {
-                declared = attributor.claimPaths();
-            } catch (AttributorException exception) {
-                statusById.put(id, AttributorStatus.ERROR);
-                notesById.put(id, new ArrayList<>(
-                        List.of(MERGE_NOTE + "claimPaths() failed: " + sanitize(exception))));
-                continue;
-            }
-            statusById.put(id, AttributorStatus.OK);
-            List<String> notes = new ArrayList<>(declared.notes());
-            for (var claim : declared.claims()) {
-                if (claim.pathPrefix() == null || claim.targetModule() == null) {
-                    notes.add(MERGE_NOTE + "dropped malformed claim " + claim
-                            + " - not a (path_prefix, module_name) pair");
-                    continue;
-                }
-                var prefix = normalizePrefix(claim.pathPrefix());
-                if (prefix.isEmpty()) {
-                    notes.add(MERGE_NOTE + "dropped claim ('" + claim.pathPrefix() + "' -> " + claim.targetModule()
-                            + ") - blank, root-level, absolute, or repository-escaping prefix does not bound a subtree"
-                            + " inside the repository");
-                    continue;
-                }
-                if (!knownModules.contains(claim.targetModule())) {
-                    notes.add(MERGE_NOTE + "dropped claim (" + prefix.get() + " -> " + claim.targetModule()
-                            + ") - unknown module name");
-                    continue;
-                }
-                producers.computeIfAbsent(new ClaimKey(prefix.get(), claim.targetModule()),
-                        ignored -> new TreeSet<>()).add(id);
-            }
-            notesById.put(id, notes);
         }
 
+        return assemble(producers, statusById, notesById);
+    }
+
+    /**
+     * Registers one attributor: its claims are folded into the merge's maps, and its report's status and notes are put.
+     *
+     * @param attributor   the attributor call
+     * @param knownModules the discovered module ids
+     * @param producers    the producing attributor ids per claim key, accumulated
+     * @param statusById   the status per attributor id, accumulated
+     * @param notesById    the notes per attributor id, accumulated
+     */
+    private static void register(AttributorCall attributor, Set<String> knownModules,
+            Map<ClaimKey, TreeSet<String>> producers, Map<String, AttributorStatus> statusById,
+            Map<String, List<String>> notesById) {
+        var id = attributor.attributorId();
+        PathClaimSet declared;
+        try {
+            declared = attributor.claimPaths();
+        } catch (AttributorException exception) {
+            statusById.put(id, AttributorStatus.ERROR);
+            notesById.put(id, new ArrayList<>(List.of(MERGE_NOTE + "claimPaths() failed: " + sanitize(exception))));
+            return;
+        }
+        statusById.put(id, AttributorStatus.OK);
+        List<String> notes = new ArrayList<>(declared.notes());
+        for (var claim : declared.claims()) {
+            var admission = admit(claim, knownModules);
+            if (admission.key() == null) {
+                notes.add(admission.note());
+            } else {
+                producers.computeIfAbsent(admission.key(), ignored -> new TreeSet<>()).add(id);
+            }
+        }
+        notesById.put(id, notes);
+    }
+
+    /**
+     * @param claim        the claim the attributor submitted
+     * @param knownModules the discovered module ids
+     * @return the admitted claim key, or the note that states why the claim is dropped
+     */
+    private static ClaimAdmission admit(PathOwnershipClaim claim, Set<String> knownModules) {
+        if (claim.pathPrefix() == null || claim.targetModule() == null) {
+            return ClaimAdmission.dropped(MERGE_NOTE + "dropped malformed claim " + claim
+                    + " - not a (path_prefix, module_name) pair");
+        }
+        var prefix = normalizePrefix(claim.pathPrefix());
+        if (prefix.isEmpty()) {
+            return ClaimAdmission.dropped(MERGE_NOTE + "dropped claim ('" + claim.pathPrefix() + "' -> "
+                    + claim.targetModule()
+                    + ") - blank, root-level, absolute, or repository-escaping prefix does not bound a subtree"
+                    + " inside the repository");
+        }
+        if (!knownModules.contains(claim.targetModule())) {
+            return ClaimAdmission.dropped(MERGE_NOTE + "dropped claim (" + prefix.get() + " -> "
+                    + claim.targetModule() + ") - unknown module name");
+        }
+        return ClaimAdmission.admitted(new ClaimKey(prefix.get(), claim.targetModule()));
+    }
+
+    /**
+     * Builds the table from the accumulated claims and reports: the surviving claims, the suppressed collisions and the
+     * per-attributor reports.
+     *
+     * @param producers  the producing attributor ids per claim key
+     * @param statusById the status per attributor id
+     * @param notesById  the notes per attributor id, completed with the collision notes
+     * @return the attribution table
+     */
+    private static AttributionTable assemble(Map<ClaimKey, TreeSet<String>> producers,
+            Map<String, AttributorStatus> statusById, Map<String, List<String>> notesById) {
         Map<String, TreeMap<String, TreeSet<String>>> byPrefix = new TreeMap<>();
         producers.forEach((key, ids) -> byPrefix.computeIfAbsent(key.prefix(), prefix -> new TreeMap<>())
                 .put(key.module(), ids));
@@ -304,16 +357,8 @@ public final class PathAttributionMerge {
                 active.add(new ActivePathClaim(prefix, single.getKey(), List.copyOf(single.getValue())));
                 single.getValue().forEach(id -> claimCountById.merge(id, 1, Integer::sum));
             } else {
-                var contenders = new TreeMap<String, List<String>>();
-                targets.forEach((module, ids) -> contenders.put(module, List.copyOf(ids)));
-                collisions.add(new PathClaimCollision(prefix, contenders));
-                var note = MERGE_NOTE + "suppressed claim on prefix '" + prefix + "' - contested by more than one module ("
-                        + String.join(", ", targets.keySet()) + ")";
-                targets.values().stream()
-                        .flatMap(Set::stream)
-                        .distinct()
-                        .sorted()
-                        .forEach(id -> notesById.computeIfAbsent(id, ignored -> new ArrayList<>()).add(note));
+                collisions.add(new PathClaimCollision(prefix, contenders(targets)));
+                noteContenders(prefix, targets, notesById);
             }
         });
 
@@ -326,5 +371,33 @@ public final class PathAttributionMerge {
                 .toList();
 
         return new AttributionTable(List.copyOf(active), List.copyOf(collisions), reports);
+    }
+
+    /**
+     * @param targets the contending target modules of one prefix, each with its producing attributor ids
+     * @return the contending modules with their sorted producers, ordered by module id
+     */
+    private static Map<String, List<String>> contenders(TreeMap<String, TreeSet<String>> targets) {
+        var contenders = new TreeMap<String, List<String>>();
+        targets.forEach((module, ids) -> contenders.put(module, List.copyOf(ids)));
+        return contenders;
+    }
+
+    /**
+     * Tells every contending attributor that its claim on the prefix was suppressed.
+     *
+     * @param prefix    the contested prefix
+     * @param targets   the contending target modules of that prefix
+     * @param notesById the notes per attributor id, completed
+     */
+    private static void noteContenders(String prefix, TreeMap<String, TreeSet<String>> targets,
+            Map<String, List<String>> notesById) {
+        var note = MERGE_NOTE + "suppressed claim on prefix '" + prefix
+                + "' - contested by more than one module (" + String.join(", ", targets.keySet()) + ")";
+        targets.values().stream()
+                .flatMap(Set::stream)
+                .distinct()
+                .sorted()
+                .forEach(id -> notesById.computeIfAbsent(id, ignored -> new ArrayList<>()).add(note));
     }
 }

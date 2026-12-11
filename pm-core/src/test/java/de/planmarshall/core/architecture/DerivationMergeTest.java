@@ -57,10 +57,6 @@ class DerivationMergeTest {
     private static final WorkspaceDiscoveryContext CONTEXT =
             new WorkspaceDiscoveryContext(Path.of("."), List.of());
 
-    private static final Comparator<MergedDependencyEdge> BY_FROM_THEN_TO = Comparator
-            .comparing(MergedDependencyEdge::fromModule)
-            .thenComparing(MergedDependencyEdge::toModule);
-
     private final DerivationMerge merge = new DerivationMerge();
 
     private static final AtomicInteger SEQUENCE = new AtomicInteger();

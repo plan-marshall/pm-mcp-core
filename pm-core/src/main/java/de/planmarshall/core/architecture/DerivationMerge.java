@@ -22,6 +22,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.domain.NonRunReason;
+import de.planmarshall.core.domain.RawEdge;
 import de.planmarshall.core.domain.ResolverException;
 import de.planmarshall.core.domain.ResolverExecutionResult;
 import de.planmarshall.core.domain.ResolverStatus;
@@ -49,6 +50,26 @@ public final class DerivationMerge {
 
     private static final String MERGE_NOTE = MergeDiagnostics.NOTE;
 
+    /** The order of the merged edges and of every edge-keyed map. */
+    private static final Comparator<EdgeKey> EDGE_KEY_ORDER =
+            Comparator.comparing(EdgeKey::from).thenComparing(EdgeKey::to);
+
+    /** The direction of one candidate edge, the key the merge unions by. */
+    private record EdgeKey(String from, String to) {
+    }
+
+    /** The admission of one candidate: its key, or the note that states why the merge dropped it. */
+    private record CandidateAdmission(@Nullable EdgeKey key, @Nullable String note) {
+
+        static CandidateAdmission admitted(EdgeKey key) {
+            return new CandidateAdmission(key, null);
+        }
+
+        static CandidateAdmission dropped(String note) {
+            return new CandidateAdmission(null, note);
+        }
+    }
+
     /**
      * One merged directed edge (Domain Extensions § Edge Derivation Merge, rule 2).
      *
@@ -69,6 +90,17 @@ public final class DerivationMerge {
             Objects.requireNonNull(toModule, "toModule");
             resolverIds = List.copyOf(new TreeSet<>(Objects.requireNonNull(resolverIds, "resolverIds")));
             detailsByResolver = orderedDetails(detailsByResolver);
+        }
+
+        /**
+         * @param details the producer details per resolver id, in any order
+         * @return the same details ordered by resolver id, unmodifiable, with each line list unmodifiable
+         */
+        private static Map<String, List<String>> orderedDetails(Map<String, List<String>> details) {
+            var ordered = new TreeMap<String, List<String>>();
+            Objects.requireNonNull(details, "detailsByResolver")
+                    .forEach((resolverId, lines) -> ordered.put(resolverId, List.copyOf(lines)));
+            return Collections.unmodifiableSortedMap(ordered);
         }
     }
 
@@ -176,17 +208,8 @@ public final class DerivationMerge {
         Objects.requireNonNull(knownModules, "knownModules");
         Objects.requireNonNull(results, "results");
 
-        record EdgeKey(String from, String to) implements Comparable<EdgeKey> {
-
-            @Override
-            public int compareTo(EdgeKey other) {
-                var byFrom = from.compareTo(other.from);
-                return byFrom != 0 ? byFrom : to.compareTo(other.to);
-            }
-        }
-
-        Map<EdgeKey, TreeSet<String>> provenance = new TreeMap<>();
-        Map<EdgeKey, Map<String, TreeSet<String>>> details = new TreeMap<>();
+        Map<EdgeKey, TreeSet<String>> provenance = new TreeMap<>(EDGE_KEY_ORDER);
+        Map<EdgeKey, Map<String, TreeSet<String>>> details = new TreeMap<>(EDGE_KEY_ORDER);
         Map<String, ResolverStatusReport> reports = new TreeMap<>();
         Map<String, List<String>> duplicateNotes = new TreeMap<>();
 
@@ -195,86 +218,123 @@ public final class DerivationMerge {
                 duplicateNotes.computeIfAbsent(result.resolverId(), id -> new ArrayList<>())
                         .add(MERGE_NOTE + "dropped duplicate registration of resolver id '" + result.resolverId()
                                 + "' (status " + result.status() + ") - the first registration wins");
-                continue;
+            } else {
+                reports.put(result.resolverId(), register(result, knownModules, provenance, details));
             }
-            List<String> notes = new ArrayList<>(result.notes());
-            if (result.status() != ResolverStatus.RAN) {
-                if (!result.edges().isEmpty()) {
-                    notes.add(MERGE_NOTE + "dropped " + result.edges().size()
-                            + " candidate(s) of a resolver that did not run (status " + result.status() + ")");
-                }
-                reports.put(result.resolverId(), new ResolverStatusReport(result.resolverId(), result.status(),
-                        result.nonRunReason(), result.diagnosticMessage(), 0, List.copyOf(notes)));
-                continue;
-            }
-            Set<EdgeKey> contributed = new TreeSet<>();
-            for (var edge : result.edges()) {
-                if (edge.fromModule() == null || edge.toModule() == null) {
-                    notes.add(MERGE_NOTE + "dropped malformed candidate " + edge
-                            + " - not a (from, to) pair of module names");
-                    continue;
-                }
-                if (edge.fromModule().equals(edge.toModule())) {
-                    notes.add(MERGE_NOTE + "dropped self-edge (" + edge.fromModule() + " -> " + edge.toModule()
-                            + ") - a module does not depend on itself");
-                    continue;
-                }
-                List<String> unknown = new ArrayList<>();
-                if (!knownModules.contains(edge.fromModule())) {
-                    unknown.add(edge.fromModule());
-                }
-                if (!knownModules.contains(edge.toModule())) {
-                    unknown.add(edge.toModule());
-                }
-                if (!unknown.isEmpty()) {
-                    notes.add(MERGE_NOTE + "dropped edge (" + edge.fromModule() + " -> " + edge.toModule()
-                            + ") - unknown module endpoint(s): " + String.join(", ", unknown));
-                    continue;
-                }
-                var key = new EdgeKey(edge.fromModule(), edge.toModule());
-                contributed.add(key);
-                provenance.computeIfAbsent(key, ignored -> new TreeSet<>()).add(result.resolverId());
-                if (edge.detail() != null && !edge.detail().isBlank()) {
-                    details.computeIfAbsent(key, ignored -> new TreeMap<>())
-                            .computeIfAbsent(result.resolverId(), id -> new TreeSet<>())
-                            .add(edge.detail());
-                }
-            }
-            reports.put(result.resolverId(), new ResolverStatusReport(result.resolverId(), ResolverStatus.RAN,
-                    NonRunReason.NONE, result.diagnosticMessage(), contributed.size(), List.copyOf(notes)));
         }
-
-        duplicateNotes.forEach((id, extra) -> reports.computeIfPresent(id, (ignored, report) -> {
-            List<String> notes = new ArrayList<>(report.notes());
-            notes.addAll(extra);
-            return new ResolverStatusReport(report.resolverId(), report.status(), report.nonRunReason(),
-                    report.diagnosticMessage(), report.contributedEdgeCount(), List.copyOf(notes));
-        }));
+        duplicateNotes.forEach((id, extra) -> reports.computeIfPresent(id, (ignored, report) -> withNotes(report, extra)));
 
         List<MergedDependencyEdge> mergedEdges = provenance.entrySet().stream()
-                .map(entry -> {
-                    var key = entry.getKey();
-                    Map<String, List<String>> detailsByResolver = new TreeMap<>();
-                    details.getOrDefault(key, Map.of())
-                            .forEach((resolverId, lines) -> detailsByResolver.put(resolverId, List.copyOf(lines)));
-                    return new MergedDependencyEdge(key.from(), key.to(), List.copyOf(entry.getValue()),
-                            detailsByResolver);
-                })
+                .map(entry -> new MergedDependencyEdge(entry.getKey().from(), entry.getKey().to(),
+                        List.copyOf(entry.getValue()), detailsOf(details.get(entry.getKey()))))
                 .toList();
 
         var dispatched = (int) reports.values().stream().filter(ResolverStatusReport::dispatched).count();
-
         return new DerivationMergeResult(mergedEdges, List.copyOf(reports.values()), dispatched);
     }
 
     /**
-     * @param details the producer details per resolver id, in any order
-     * @return the same details ordered by resolver id, unmodifiable, with each line list unmodifiable
+     * Registers one resolver result: its own report, with the candidates it contributes folded into the merge's maps.
+     *
+     * @param result       the resolver result
+     * @param knownModules the discovered module ids
+     * @param provenance   the contributing resolver ids per edge key, accumulated
+     * @param details      the producer details per edge key and resolver id, accumulated
+     * @return the resolver's report
      */
-    private static Map<String, List<String>> orderedDetails(Map<String, List<String>> details) {
+    private static ResolverStatusReport register(ResolverExecutionResult result, Set<String> knownModules,
+            Map<EdgeKey, TreeSet<String>> provenance, Map<EdgeKey, Map<String, TreeSet<String>>> details) {
+        List<String> notes = new ArrayList<>(result.notes());
+        if (result.status() != ResolverStatus.RAN) {
+            if (!result.edges().isEmpty()) {
+                notes.add(MERGE_NOTE + "dropped " + result.edges().size()
+                        + " candidate(s) of a resolver that did not run (status " + result.status() + ")");
+            }
+            return new ResolverStatusReport(result.resolverId(), result.status(), result.nonRunReason(),
+                    result.diagnosticMessage(), 0, List.copyOf(notes));
+        }
+        Set<EdgeKey> contributed = new TreeSet<>(EDGE_KEY_ORDER);
+        for (var edge : result.edges()) {
+            var admission = admit(edge, knownModules);
+            if (admission.key() == null) {
+                notes.add(admission.note());
+            } else {
+                contributed.add(admission.key());
+                record(admission.key(), result.resolverId(), edge, provenance, details);
+            }
+        }
+        return new ResolverStatusReport(result.resolverId(), ResolverStatus.RAN, NonRunReason.NONE,
+                result.diagnosticMessage(), contributed.size(), List.copyOf(notes));
+    }
+
+    /**
+     * @param edge         the candidate the resolver submitted
+     * @param knownModules the discovered module ids
+     * @return the admitted edge key, or the note that states why the candidate is dropped
+     */
+    private static CandidateAdmission admit(RawEdge edge, Set<String> knownModules) {
+        if (edge.fromModule() == null || edge.toModule() == null) {
+            return CandidateAdmission.dropped(MERGE_NOTE + "dropped malformed candidate " + edge
+                    + " - not a (from, to) pair of module names");
+        }
+        if (edge.fromModule().equals(edge.toModule())) {
+            return CandidateAdmission.dropped(MERGE_NOTE + "dropped self-edge (" + edge.fromModule() + " -> "
+                    + edge.toModule() + ") - a module does not depend on itself");
+        }
+        List<String> unknown = new ArrayList<>();
+        if (!knownModules.contains(edge.fromModule())) {
+            unknown.add(edge.fromModule());
+        }
+        if (!knownModules.contains(edge.toModule())) {
+            unknown.add(edge.toModule());
+        }
+        if (!unknown.isEmpty()) {
+            return CandidateAdmission.dropped(MERGE_NOTE + "dropped edge (" + edge.fromModule() + " -> "
+                    + edge.toModule() + ") - unknown module endpoint(s): " + String.join(", ", unknown));
+        }
+        return CandidateAdmission.admitted(new EdgeKey(edge.fromModule(), edge.toModule()));
+    }
+
+    /**
+     * Folds one admitted candidate into the merge's maps.
+     *
+     * @param key        the admitted edge key
+     * @param resolverId the producing resolver id
+     * @param edge       the candidate, which may carry a producer detail
+     * @param provenance the contributing resolver ids per edge key, accumulated
+     * @param details    the producer details per edge key and resolver id, accumulated
+     */
+    private static void record(EdgeKey key, String resolverId, RawEdge edge, Map<EdgeKey, TreeSet<String>> provenance,
+            Map<EdgeKey, Map<String, TreeSet<String>>> details) {
+        provenance.computeIfAbsent(key, ignored -> new TreeSet<>()).add(resolverId);
+        if (edge.detail() != null && !edge.detail().isBlank()) {
+            details.computeIfAbsent(key, ignored -> new TreeMap<>())
+                    .computeIfAbsent(resolverId, id -> new TreeSet<>())
+                    .add(edge.detail());
+        }
+    }
+
+    /**
+     * @param report the surviving report of a duplicated resolver id
+     * @param extra  the notes that name the dropped duplicate
+     * @return the report with the extra notes appended after its own
+     */
+    private static ResolverStatusReport withNotes(ResolverStatusReport report, List<String> extra) {
+        List<String> notes = new ArrayList<>(report.notes());
+        notes.addAll(extra);
+        return new ResolverStatusReport(report.resolverId(), report.status(), report.nonRunReason(),
+                report.diagnosticMessage(), report.contributedEdgeCount(), List.copyOf(notes));
+    }
+
+    /**
+     * @param perResolver the producer details per resolver id, or {@code null} where the edge carries none
+     * @return the details ordered by resolver id, unmodifiable; empty where the edge carries none
+     */
+    private static Map<String, List<String>> detailsOf(@Nullable Map<String, TreeSet<String>> perResolver) {
         var ordered = new TreeMap<String, List<String>>();
-        Objects.requireNonNull(details, "detailsByResolver")
-                .forEach((resolverId, lines) -> ordered.put(resolverId, List.copyOf(lines)));
+        if (perResolver != null) {
+            perResolver.forEach((resolverId, lines) -> ordered.put(resolverId, List.copyOf(lines)));
+        }
         return Collections.unmodifiableSortedMap(ordered);
     }
 }
