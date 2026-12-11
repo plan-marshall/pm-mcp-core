@@ -120,7 +120,7 @@ public final class PathAttributionMerge {
     public record AttributorReport(String attributorId, AttributorStatus status, int claimCount, List<String> notes) {
 
         /**
-         * @throws NullPointerException     if a member other than the notes is {@code null}
+         * @throws NullPointerException     if a member is {@code null}
          * @throws IllegalArgumentException if the claim count is negative
          */
         public AttributorReport {
@@ -150,8 +150,12 @@ public final class PathAttributionMerge {
         public AttributionTable {
             claimsByDescendingLength = List.copyOf(Objects.requireNonNull(claimsByDescendingLength,
                     "claimsByDescendingLength")).stream().sorted(CLAIM_ORDER).toList();
-            collisions = List.copyOf(Objects.requireNonNull(collisions, "collisions"));
-            attributorReports = List.copyOf(Objects.requireNonNull(attributorReports, "attributorReports"));
+            collisions = List.copyOf(Objects.requireNonNull(collisions, "collisions")).stream()
+                    .sorted(Comparator.comparing(PathClaimCollision::normalizedPrefix))
+                    .toList();
+            attributorReports = List.copyOf(Objects.requireNonNull(attributorReports, "attributorReports")).stream()
+                    .sorted(Comparator.comparing(AttributorReport::attributorId))
+                    .toList();
         }
 
         /**

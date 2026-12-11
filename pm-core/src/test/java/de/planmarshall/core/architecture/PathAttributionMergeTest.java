@@ -445,14 +445,38 @@ class PathAttributionMergeTest {
         @DisplayName("orders the claims of a directly built table by descending prefix length")
         void ordersADirectlyBuiltTable() {
             var module = word();
-            var longPrefix = word() + "/" + word() + "/" + word();
+            var shortPrefix = word();
+            var longPrefix = shortPrefix + "/" + word() + "/" + word();
             var producers = List.of(word());
 
-            var table = new AttributionTable(List.of(new ActivePathClaim(word(), module, producers),
+            var table = new AttributionTable(List.of(new ActivePathClaim(shortPrefix, module, producers),
                     new ActivePathClaim(longPrefix, module, producers)), List.of(), List.of());
 
             assertEquals(longPrefix, table.claimsByDescendingLength().getFirst().normalizedPrefix(),
                     "A directly built table holds its claims longest first");
+        }
+
+        @Test
+        @DisplayName("orders the collisions and reports of a directly built table")
+        void ordersTheCollisionsAndReportsOfADirectlyBuiltTable() {
+            var module = word();
+            var prefixes = new ArrayList<>(List.of(word(), word()));
+            prefixes.sort(Comparator.naturalOrder());
+            var ids = new ArrayList<>(List.of(word(), word()));
+            ids.sort(Comparator.naturalOrder());
+            var collision = new PathClaimCollision(prefixes.getLast(), Map.of(module, List.of(ids.getFirst())));
+            var earlier = new PathClaimCollision(prefixes.getFirst(), Map.of(module, List.of(ids.getLast())));
+            var report = new AttributorReport(ids.getLast(), AttributorStatus.OK, 0, List.of());
+            var earlierReport = new AttributorReport(ids.getFirst(), AttributorStatus.OK, 0, List.of());
+
+            var table = new AttributionTable(List.of(), List.of(collision, earlier),
+                    List.of(report, earlierReport));
+
+            assertAll("The order of a directly built table",
+                    () -> assertEquals(List.of(earlier, collision), table.collisions(),
+                            "The collisions are ordered by prefix"),
+                    () -> assertEquals(List.of(earlierReport, report), table.attributorReports(),
+                            "The reports are ordered by attributor id"));
         }
 
         @Test

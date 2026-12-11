@@ -388,8 +388,10 @@ class DerivationMergeTest {
         @Test
         @DisplayName("orders the edges and reports of a directly built result")
         void ordersADirectlyBuiltResult() {
-            var from = word();
-            var to = word();
+            var endpoints = new ArrayList<>(List.of(word(), word()));
+            endpoints.sort(Comparator.naturalOrder());
+            var lower = endpoints.getFirst();
+            var higher = endpoints.getLast();
             var ids = new ArrayList<>(List.of(word(), word()));
             ids.sort(Comparator.naturalOrder());
             var reports = ids.reversed().stream()
@@ -401,22 +403,19 @@ class DerivationMergeTest {
                             .notes(List.of())
                             .build())
                     .toList();
-            var expected = Stream.of(new MergedDependencyEdge(to, from, List.of(), Map.of()),
-                    new MergedDependencyEdge(from, to, List.of(), Map.of()))
-                    .sorted(Comparator.comparing(MergedDependencyEdge::fromModule)
-                            .thenComparing(MergedDependencyEdge::toModule))
-                    .toList();
 
             var result = new DerivationMergeResult(
-                    List.of(new MergedDependencyEdge(to, from, List.of(), Map.of()),
-                            new MergedDependencyEdge(from, to, List.of(), Map.of())),
+                    List.of(new MergedDependencyEdge(higher, lower, List.of(), Map.of()),
+                            new MergedDependencyEdge(lower, higher, List.of(), Map.of())),
                     reports, 2);
 
             assertAll("The order of a directly built result",
                     () -> assertEquals(ids,
                             result.resolverReports().stream().map(ResolverStatusReport::resolverId).toList(),
                             "The reports are ordered by resolver id"),
-                    () -> assertEquals(expected, result.edges(), "The edges are ordered by (from, to)"));
+                    () -> assertEquals(List.of(new MergedDependencyEdge(lower, higher, List.of(), Map.of()),
+                                    new MergedDependencyEdge(higher, lower, List.of(), Map.of())),
+                            result.edges(), "The edges are ordered by (from, to)"));
         }
     }
 

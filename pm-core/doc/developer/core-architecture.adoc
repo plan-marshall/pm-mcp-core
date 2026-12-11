@@ -88,7 +88,8 @@ attributors)` answers an `AttributionTable(claimsByDescendingLength, collisions,
   (`p.startsWith(c + "/")`), so `.marshalls/x` never resolves through `.marshall`; among the matching claims the longest
   prefix wins.
 * The table's shapes are `AttributionTable(claimsByDescendingLength, collisions, attributorReports)` — whose constructor
-  orders the claims longest-prefix-first —, `ActivePathClaim(normalizedPrefix, targetModule, producers)` and
+  orders the claims longest-prefix-first, the collisions by prefix and the reports by attributor id —,
+  `ActivePathClaim(normalizedPrefix, targetModule, producers)` and
   `PathClaimCollision(normalizedPrefix, producersByTargetModule)`, the last with the contending modules and their sorted
   producing attributor ids by module id.
 
