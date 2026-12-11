@@ -9,24 +9,25 @@ epic: pm-mcp-core-closure
 
 ## Charter
 
-This workstream finishes the records of the epic ledger in `pm-core`'s `core.store`, so that every consumer plan of the epic surface adopts one record per file. The header half is built and merged; this workstream builds the queue row with its store, the inbox and the plan mailbox with their fold, and the findings and watches registers, each with its strict codec, its writer under the epic lock and its schema parity test. It is closed when the package `epic-ledger-records` is done and its file deleted, and every record the schema files describe has a type, a codec and a store.
+This workstream finishes the records of the epic ledger in `pm-core`'s `core.store`, so that every consumer plan of the epic surface adopts one record per file. The header half is built and merged; this workstream builds the queue row with its store, the inbox and the plan mailbox with their fold, the findings and watches registers, and the seams of the package's "Left out" paragraph that stay in `core.store` (the landing envelope and store, the epic linkage, the mailbox delivery and outbox link, the resume anchor), each with its strict codec, its writer under the epic lock and its schema parity test. It is closed when every record the schema files describe has a type, a codec and a store, and the package `epic-ledger-records` is done and its file deleted (the flip is the later of PLAN-CL-81 and PLAN-CL-84, WS-03).
 
 ## Scope
 
-- In scope: `EpicQueueRow`, its codec and `EpicQueueStore`; `MessageEvent`, `MessageLog`, `EpicInbox`, `PlanMailbox` and the allocation of ids; `EpicRegisterItem` and `EpicRegisterStore`; their generators, parity tests, guide section, ADRs, condensed specification sections and Traceability lines; the status-vocabulary decision of the queue row.
-- Out of scope: any consumer of the records (transitions, admission, `coordinate`, `epic.analyze-landing`, the claim by a task); the plan mailbox's outbox link, `landings.jsonl` and the kept landing envelope, the shared epic worktree with its resolution seam, the epic landing, `resume_anchor.md` and `spec.md`, the project's `epic` values (no plan of this epic's register owns these; PLAN-CL-06 names them for the orchestrator).
+- In scope: `EpicQueueRow` with the new stored `position`, its codec and `EpicQueueStore`; `EpicHeaderStore.update(...)`; `MessageEvent`, `MessageLog`, `EpicInbox`, `PlanMailbox` and the allocation of ids; `EpicRegisterItem` and `EpicRegisterStore`; the landing envelope schema, `landings.jsonl` and the kept envelope, the epic linkage and two-root enumeration, the mailbox delivery and plan-scope outbox link with the one hidden-character table (`core/text/`), and `resume_anchor.md` (PLAN-CL-81); their generators, parity tests, guide section, ADRs, condensed specification sections and Traceability lines.
+- Out of scope: any consumer of the records (transitions, admission, `coordinate`, `epic.analyze-landing`, the claim by a task); the shared epic worktree with its resolution seam and the epic landing (PLAN-CL-84, WS-03); `spec.md` (PLAN-CL-10); the project's `epic` values (PLAN-CL-08); unit text, routes and wiring (owed outside).
 
 ## Plans
 
 | Plan | Status | Notes |
 |------|--------|-------|
-| PLAN-CL-05-epic-queue-row-record-store | staged | The queue row record, codec, store over `AtomicStoreFile` and the schema parity test, with the status cut if the operator confirms it |
-| PLAN-CL-06-epic-inbox-and-registers | staged | The message event, the inbox and the mailbox with their fold, the register item and its store; closes the package |
-| PLAN-CL-81-epic-landing-linkage-and-mailbox-seams | staged | The landing envelope schema, the landing store and kept envelope, the epic linkage and two-root enumeration, the mailbox delivery and outbox link with the hidden-character table, the resume anchor |
+| PLAN-CL-05-epic-queue-row-record-store | staged | The queue row record (with the new stored `position`), codec, store over `AtomicStoreFile` (absent-check under the epic lock) and the schema parity test; `EpicHeaderStore.update`; no status cut (reported unlocated) |
+| PLAN-CL-06-epic-inbox-and-registers | staged | The message event, the inbox and the mailbox with their fold, the register item (no `task` member; optional drop reason; `rules` bound 512) and its store; depends on PLAN-CL-05; neither flips the package row nor deletes the file |
+| PLAN-CL-81-epic-landing-linkage-and-mailbox-seams | staged | The landing envelope schema, the landing store and kept envelope, the epic linkage and two-root enumeration, the mailbox delivery and outbox link with the hidden-character table, the resume anchor; depends on PLAN-CL-05 and PLAN-CL-06 |
 
 ## Sequencing and Surface Notes
 
 - PLAN-CL-06 depends on PLAN-CL-05: both extend the same guide section of `core-store.adoc`, the same `store-schemas/04` file, `doc/Traceability.adoc`, `CoreGenerators` and the package file. They are code-disjoint, so the dependency orders the shared documents, not the classes; PLAN-CL-06 rebases on the ADR numbers PLAN-CL-05 takes.
-- PLAN-CL-05 owns one decision the operator must confirm before the outline writes: the status cut of 2026-10-29 (five unwritten statuses leave the 16-value enum), which also touches `model-work/08` and the package `epic-resource-and-release`.
-- The consumer plans of the epic surface (PLAN-CL-07, PLAN-CL-08, PLAN-CL-10 and following) read `EpicQueueRow`, `EpicQueueStore` and the log types; they wait on this workstream. PLAN-CL-08 re-adds `regrounded_at_sha`, `reground_verdict` and `overlap_found` to the row and will change `RemovedSchemaMembersTest`.
+- PLAN-CL-05's open points are settled (decisions of 2026-12-10 and 2026-12-11): no status is cut (the cut of 2026-10-29 is reported as unlocated, the 16 statuses with `parked` and `split` stay); the admission order is a stored `position` that PLAN-CL-05 adds to `queue-row.schema.json`, PLAN-CL-08 admits by and PLAN-CL-10 writes.
+- PLAN-CL-81 depends on PLAN-CL-05 and PLAN-CL-06; it shares `workflow-epic.adoc`, `core-store.adoc`, `doc/Traceability.adoc` and `doc/plans/epic-ledger-records.adoc` with PLAN-CL-84 (WS-03). The `epic-ledger-records` row flip and the file deletion are the later of the two plans'.
+- The consumer plans of the epic surface (PLAN-CL-07, PLAN-CL-08, PLAN-CL-10 and following) read `EpicQueueRow`, `EpicQueueStore` and the log types; they wait on this workstream. PLAN-CL-08 does not re-add `regrounded_at_sha`, `reground_verdict` or `overlap_found` (closed, nothing built); `RemovedSchemaMembersTest` stays as it is.
 - This workstream shares no file with WS-01.

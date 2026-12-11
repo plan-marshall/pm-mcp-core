@@ -15,7 +15,7 @@ Rules that apply to this plan: R01, R02, R05, R06, R07, R08, R10, R11, R13, R19,
 
 Plan parameters:
 
-- R06 developer documentation: `pm-core/doc/developer/core-domain.adoc` (exists, extended); ADR directory `pm-core/doc/adr/core-domain/` (next free number at outline time, R11; at `820d9a5c` the next free is 004).
+- R06 developer documentation: `pm-core/doc/developer/core-domain.adoc` (exists, extended); ADR directory `pm-core/doc/adr/core-domain/` (next free number at outline time, R11; at `5e1cef34` the next free is 004, which PLAN-AR-01 and PLAN-AR-03 also want, so never assume one).
 - **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-lombok`, `javadoc`, `junit-core` and `cui-testing`; say in the first progress note which you read.
 
 ## Objective
@@ -26,7 +26,7 @@ Build the domain detector `domain-detect` of task 7 of the package `domain-exten
 
 - Package task 7 (no old spec carried it; regr-F "owned by no plan"): deliverables 1 to 3. PLAN-V2-80 and PLAN-V2-79 do not touch it.
 - PM-WATCH-PHASE-67 and its inbound reference in `01-planning-phases-1-2.adoc` § Widen-Only Domain Re-Merge: deliverable 3.
-- Callers are not carried: `init.classify`, `refine.analyze` and the light-lane acceptance call the detector from the planning phases (PLAN-CL-42 `initial-lane-router`, task 5 of that package states the caller side); the finalize self-review surfacers and retrospective aspects select domains with it over the realized footprint (PLAN-CL-57 and the assembly).
+- Callers are not carried: `init.classify`, `refine.analyze` and the light-lane acceptance call the detector from the planning phases (PLAN-CL-42 `initial-lane-router`, task 6 of that package states the caller side (`doc/plans/initial-lane-router.adoc:20` at `5e1cef34`); the caller side of the tie rule and the once-only narrowing is PLAN-CL-44 deliverable 5, closure grilling pass 4, E-9); the finalize self-review surfacers and retrospective aspects select domains with it over the realized footprint (PLAN-CL-57 and the assembly).
 
 ## Deliverables
 
@@ -49,20 +49,20 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 
 - Out of scope: the phase calls of the detector (`init.classify`, `refine.analyze`, the light-lane acceptance) and the lane router (PLAN-CL-42); the finalize sanity-check phase that reads the detection (PLAN-CL-57); domain activation per module and profile resolution (Axis A, built); the setup state `setup.detect-domains` and the derived fact `domain_activation` (the setup state machine, `project-onboarding-unit`).
 - Owed outside: to `plan-marshall/plan-marshall-mcp`: the wiring of the detector into the phase units and the compiled descriptors' `provides_file_globs` content.
-- Operator decision or specification word owed (R07): the `narrative` leg has no matching rule in the specification (`01-planning-phases-1-2.adoc:413-414` names the source and the zero-match case only). The default of this plan: the detector takes the narrative matches as an input value (`domain_id`, `matches`) and does not decide what matches; ask at refine whether the specification should state a matching rule, so the file set does not change at implementation.
+- Operator decision or specification word owed (R07): the `narrative` leg has no matching rule in the specification (`01-planning-phases-1-2.adoc:413-414` names the source and the zero-match case only). Settled (grilling pass 6, 2026-12-11, over 70 %): the detector takes the narrative matches as an input value (`domain_id`, `matches`) and decides nothing about what matches; the specification's re-merge runs the detector over file paths alone (`01-planning-phases-1-2.adoc:410`), so the narrative leg is the caller's (PLAN-CL-42, PLAN-CL-44 D5), and this plan states that in the specification. No refine question.
 - ADR rule (R11): next free number at outline time, renumbered against `origin/main` before finalize; never assume a number.
 - No dependency or plugin is added; `pom.xml` is not edited; format version 1 stays (R13); no new hand-written test double.
 - Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` and per-module `pm-core` runs, `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` green.
 - Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is `0`, or each remaining finding's key is selected for dismissal by the operator and transmitted with `sonar_rest transition`; `unknown` for a failed read, never `0`.
-- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the `narrative` leg takes its matches from the caller; the plan builds no matching rule of its own (~70 %).
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the `narrative` leg takes its matches from the caller; the plan builds no matching rule of its own (confirmed over 70 % by the grilling pass 6, 2026-12-11).
 
 ## Claim Labels
 
 - OBSERVED: no detector exists: a search of `pm-*/src` for `domain-detect`, `over_provisioned` and `floor_only` finds only the descriptor schema, `DomainDescriptor`, `WhenPredicate`, `GlobPattern`, `DeclarativeDomainAxisA` and `SkillLoadingAxis` (as descriptor vocabulary, not a detector) at `820d9a5c`.
 - OBSERVED: the inputs exist: `DomainDescriptor.providesFileGlobs()` and `alwaysOn()` (`pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java:59`), `DomainCatalog.of(Iterable<DomainDescriptor>)` and `domains()` (`DomainCatalog.java`), and the detection dialect `GlobPattern.detection(glob, path)`, package-private (`GlobPattern.java:42`), so the detector sits in `core.domain`.
 - OBSERVED: the schema of the override file `pm-core/src/main/resources/de/planmarshall/core/config/config-domains.schema.json` has `enabled`, `always_on`, `file_globs`, `disabled_profiles` per domain id; no Java class reads it (`EffectiveConfigKeys.java:28` records the file stems `domains` and `build-map` as read by no guard).
-- OBSERVED: the specification text is `doc/specification/phase-workflows/01-planning-phases-1-2.adoc:406-414` and the watch item `doc/implementation-watch/phase-workflows.adoc:31-41`; the package Done When names the item (`doc/plans/domain-extensions-and-architecture.adoc:35`).
-- HYPOTHESIS: "all offerable domains" means the catalogue's domains that `domains.json` does not disable and, for an additive domain, whose parent is offered (`DomainCatalog`'s chain rule) — verify-first at `DomainCatalog.applies` and the specification text; a different reading changes deliverable 2.
+- OBSERVED: the specification text is `doc/specification/phase-workflows/01-planning-phases-1-2.adoc:406-414` and the watch item `doc/implementation-watch/phase-workflows.adoc:31-41`; the package Done When names the item (`doc/plans/domain-extensions-and-architecture.adoc:35`) as "task 8's test", but the package has seven tasks; this plan corrects the reference to task 7 in its bookkeeping edit of the package file.
+- Settled (grilling 2026-12-11, ~70 %): "all offerable domains" means the catalogue's domains that `domains.json` does not disable and, for an additive domain, whose parent is offered, read through `DomainCatalog`'s additive chain (`DomainCatalog.java:126-154`); `DomainCatalog.applies` (`:85`) is per-module applicability and not this predicate. The specification states the reading in the same pull request.
 - HYPOTHESIS: the one narrowing after the deliverables are declared is a function of the deliverables' own detected domains, called by Phase 3 — verify-first at `01-planning-phases-1-2.adoc:413`.
 
 ## Expected Surface
@@ -77,7 +77,7 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 - `pm-core/src/test/java/de/planmarshall/core/domain/DomainDetectorTest.java` (new)
 - `pm-core/src/test/java/de/planmarshall/core/domain/DomainNarrowingTest.java` (new)
 - `pm-core/doc/developer/core-domain.adoc` [append]
-- `pm-core/doc/adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc` (new; number at outline, R11)
+- `pm-core/doc/adr/core-domain/NNN-the-detector-takes-narrative-matches-as-an-input.adoc` (new; number at outline, R11)
 - `doc/specification/phase-workflows/01-planning-phases-1-2.adoc`
 - `doc/implementation-watch/phase-workflows.adoc`
 - `doc/plans/domain-extensions-and-architecture.adoc`
@@ -87,9 +87,9 @@ Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/config/` (the sch
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-AR-01
-- Waits outside this epic: none. PLAN-CL-42 and PLAN-CL-57 (closure epic) call the detector and wait on this plan, which the closure epic states on its side.
-- The register edge to PLAN-AR-01 sequences the shared `core.domain` guide and ADR directory; the detector's code is file-disjoint from AR-01. PLAN-AR-03 and PLAN-AR-02 append to `core-domain.adoc` as well (different sections; the plan that merges later merges the base branch first).
+- Depends on: none
+- Waits outside this epic: none. PLAN-CL-44 deliverable 5 (through its port `DomainDetectionPort`; a wait that does not hold its emit, H1) and PLAN-CL-57 (closure epic) call the detector; the closure epic states the waits on its side (closure grilling pass 5, F-13).
+- The edge to PLAN-AR-01 is dropped (grilling pass 6, 2026-12-11, over 70 %): the detector's code is file-disjoint from AR-01 and the shared `core-domain.adoc` and ADR directory are handled like PLAN-AR-03's, by merging the base and renumbering (R11). PLAN-AR-01, PLAN-AR-03 and PLAN-AR-02 append to `core-domain.adoc` as well (different sections; the plan that merges later merges the base branch first).
 
 ## Hand-Off Command
 

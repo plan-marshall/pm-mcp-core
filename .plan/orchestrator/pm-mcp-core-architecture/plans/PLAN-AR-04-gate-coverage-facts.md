@@ -15,7 +15,7 @@ Rules that apply to this plan: R01, R02, R05, R06, R07, R08, R10, R11, R13, R19,
 
 Plan parameters:
 
-- R06 developer documentation: `pm-core/doc/developer/core-build.adoc` (exists, extended); ADR directory `pm-core/doc/adr/core-build/` (next free number at outline time, R11; at `820d9a5c` the next free is 014).
+- R06 developer documentation: `pm-core/doc/developer/core-build.adoc` (exists, extended); ADR directory `pm-core/doc/adr/core-build/` (next free number at outline time, R11; at `5e1cef34` the next free is 014, and PLAN-AR-09, -10 and -11 take numbers there after this plan).
 - **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-lombok`, `javadoc`, `junit-core` and `cui-testing`; say in the first progress note which you read.
 
 ## Objective
@@ -54,7 +54,7 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 - Owed outside: none from this plan. The assembly's registration of a settlement step is PLAN-AR-11's follow-up.
 - Fixtures, not the sibling checkout: expected values are derived from the original at a pinned commit (the specification pins `88fcfc9ef`; re-verify at the head of `../plan-marshall`), committed as plain files, with the commit recorded in the fixture directory; no test runs Python or reads the sibling checkout.
 - The `gate_facts` object is never rendered beyond `gate_coverage`, the degraded dimensions and `uncovered` (Hypermedia Format, Model-Facing Minimality): this plan only produces the facts.
-- Operator decisions owed (R07): none. The normalisation of the fingerprint message is stated in the specification by this plan; if two readings change the file set, ask at refine.
+- Operator decisions owed (R07): none. The normalisation of the fingerprint message is undefined in every source (`03-parsers-and-gates.adoc:141`, `failure-envelope.schema.json`); this plan defines it in its ADR and the specification, and either reading touches the same files, so no refine question is asked (settled, grilling 2026-12-11, over 70 %).
 - ADR rule (R11): next free number at outline time, renumbered against `origin/main` before finalize; never assume a number.
 - Format versions stay 1 (R13); no dependency or plugin added; `pom.xml` and `*.schema.json` files are not edited; no new hand-written test double.
 - Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` and per-module `pm-core` runs, `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` green.
@@ -97,9 +97,9 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 - `pm-core/src/test/resources/ported/gate/test-scope-divergence-cases.json` (new)
 - `pm-core/src/test/resources/ported/gate/baseline-verdict-cases.json` (new)
 - `pm-core/doc/developer/core-build.adoc` [append]
-- `pm-core/doc/adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc` (new; number at outline, R11)
-- `pm-core/doc/adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc` (new; number at outline, R11)
-- `pm-core/doc/adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc` (new; number at outline, R11)
+- `pm-core/doc/adr/core-build/NNN-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc` (new; number at outline, R11)
+- `pm-core/doc/adr/core-build/NNN-the-parsed-build-carries-the-skipped-tests.adoc` (new; number at outline, R11)
+- `pm-core/doc/adr/core-build/NNN-the-failure-fingerprint-normalises-the-message-once.adoc` (new; number at outline, R11)
 - `doc/specification/job-runtime/03-parsers-and-gates.adoc`
 - `doc/implementation-watch/job-runtime.adoc`
 - `doc/plans/build-parsers-and-gate-honesty.adoc`
@@ -111,7 +111,7 @@ Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/store/JobRecord.j
 
 - Depends on: none
 - Waits outside this epic: none.
-- Sibling plans: PLAN-AR-10 (population and side state) extends `GateFacts` and `ParsedBuild` with the module list and produces `side_state`; PLAN-AR-11 reads `GateFacts`, the verdict engine and the fingerprint; PLAN-AR-09 adds `uncovered_changes` to `GateFacts` and the failure envelope reuses the fingerprint. All four edit `core.build` and `core-build.adoc`; this plan lands first (the others must merge the base branch first). The `ParsedBuild` extension of deliverable 2 and the one of PLAN-AR-10 (module list) touch the same record: the second plan merges the base and extends, never replaces.
+- Sibling plans: this plan's `GateFacts` carries all eight required members of `gate_facts`, `side_state` and the population among them; PLAN-AR-10 (population and side state) fills them through the public constructor without editing `GateFacts`, and extends `ParsedBuild` with the module list; PLAN-AR-11 reads `GateFacts`, the verdict engine and the fingerprint; PLAN-AR-09 adds `uncovered_changes` to `GateFacts` and the failure envelope reuses the fingerprint. All four edit `core.build` and `core-build.adoc`; this plan lands first (the others must merge the base branch first). The `ParsedBuild` extension of deliverable 2 and the one of PLAN-AR-10 (module list) touch the same record: the second plan merges the base and extends, never replaces.
 
 ## Hand-Off Command
 

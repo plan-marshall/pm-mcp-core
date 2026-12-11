@@ -15,7 +15,7 @@ Rules that apply to this plan: R01, R02, R05, R06, R07, R08, R10, R11, R13, R19,
 
 Plan parameters:
 
-- R06 developer documentation: `pm-core/doc/developer/core-domain.adoc` (exists, extended); ADR directory `pm-core/doc/adr/core-domain/` (next free number at outline time, R11; at `820d9a5c` the next free is 004).
+- R06 developer documentation: `pm-core/doc/developer/core-domain.adoc` (exists, extended); ADR directory `pm-core/doc/adr/core-domain/` (next free number at outline time, R11; at `5e1cef34` the next free is 004, which PLAN-AR-01 and PLAN-AR-07 also want, so never assume one).
 - **Read the skills first (R20).** `java-core`, `java-null-safety`, `javadoc`, `junit-core` and `cui-testing`; say in the first progress note which you read.
 
 ## Objective
@@ -44,7 +44,7 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 3. **The parts of `asciidoc.validate`, and the documentation of the three verbs (tests first, R10).** The argument vector per file (`asciidoctor -v --failure-level=WARN -o /dev/null <file>`), started through the enrolled Ruby interpreter with its absolute path and SHA-256 digest and never through the shebang; the parser of the `stderr` forms `asciidoctor: WARNING|ERROR: <file>: line <n>: <message>` into findings with rule `asciidoctor`, and the same form without `line <n>` into a finding without a line; a non-zero exit without a parsable line is `failed_unparsed`, never a pass; with `asciidoctor` or its interpreter not enrolled the outcome is `capability_missing` with a `detail` naming the enrolment command of the specification (`pm-operator project add` with the host tool `asciidoctor` and its Ruby interpreter), while the two compiled verbs still run. Documentation inside this deliverable (R06, R05): the guide section for the three verbs, the ADR of deliverable 1 and the closed finding shape, the condense of `01-four-axis-architecture.adoc` § Documentation Domain Verbs, the amendment or deletion of PM-WATCH-EXT-37 where covered, and the Traceability rows of PM-EXT-1.
-   - Done when: each diagnostic form (`WARNING` and `ERROR`, with and without `line <n>`) yields the finding with file, line and severity; a non-zero exit without a parsable line is `failed_unparsed`; without the enrolment the outcome is `capability_missing` naming the command while `verify-links` and `format` still report on the same file; the vector starts with the enrolled interpreter; a clean document under an enrolled tool ends without findings (matched control). Each fails at `820d9a5c` with a failing run id.
+   - Done when: each diagnostic form (`WARNING` and `ERROR`, with and without `line <n>`) yields the finding with file, line and severity; a non-zero exit without a parsable line is `failed_unparsed`; without the enrolment the outcome is `capability_missing` naming the command while `verify-links` and `format` still report on the same file; the vector starts with the enrolled interpreter; a clean document under an enrolled tool ends without findings (matched control, fed an empty `stderr` and exit 0 as fixture output, never a real `asciidoctor` run, so no test depends on the host). Each fails at `820d9a5c` with a failing run id.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 
@@ -65,8 +65,8 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 - OBSERVED: `ProjectEnrolment` knows the host tool kind `ASCIIDOCTOR` (`pm-core/src/main/java/de/planmarshall/core/store/ProjectEnrolment.java:222`); `AsciiDocValidator` holds only blank, control character, unclosed block, title and section-level rules (`pm-core/src/main/java/de/planmarshall/core/spi/validation/AsciiDocValidator.java`, rule constants from `:34`).
 - OBSERVED: no link checker, no formatter and no `capability_missing` outcome exist in `pm-*/src/main` (search at `820d9a5c`); `PathConfinement.confine(WorkspaceRoots, String)` exists (`pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java:84`).
 - OBSERVED: `core.domain` holds the descriptor, Axes A and B and no verb implementation; `ContentViolation(ruleKey, line, message)` (`core/spi/validation/ContentViolation.java:23`) and `Finding` (`core/findings/Finding.java:81`) are the existing shapes a verb finding may map to.
-- HYPOTHESIS: the verbs live in a new sub-package of `pm-core` (`de.planmarshall.core.domain.documentation`) with its own `package-info.java` — decided in the ADR of deliverable 1; the surface below follows this reading and is re-swept at the outline.
-- HYPOTHESIS: the `capability_missing` outcome has no closed type to reuse yet — verify-first in `core.spi` (`PrimitiveOutcome`, `OutcomeReason`) before adding a type.
+- Settled (grilling 2026-12-11, over 70 %): the verbs live in the new sub-package `de.planmarshall.core.domain.documentation` with its own `package-info.java`, recorded in the ADR of deliverable 1. `pm-core` starts no process: it builds the argument vector and parses the diagnostics; the confined job run is the assembly's (`SubprocessJobRunner` of `pm-runtime`). No dependency is added (AsciidoctorJ would need the operator's word).
+- OBSERVED (re-grounding 2026-12-11): no closed type holds `capability_missing` (`PrimitiveOutcome` and `OutcomeReason` of `core.spi` are interfaces each primitive implements with its own enum; `failed_unparsed` exists only as a job fate, `JobRecord.java:218`). Settled (grilling 2026-12-11, over 70 %): `DocumentVerbOutcome` is the verbs' own closed outcome with `capability_missing` and `failed_unparsed`; findings are the new five-member `DocumentFinding`, not `Finding`, which has no rule member (`Finding.java:101-103`).
 
 ## Expected Surface
 
@@ -82,7 +82,7 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 - `pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidoctorDiagnosticsTest.java` (new)
 - `pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidoctorInvocationTest.java` (new)
 - `pm-core/doc/developer/core-domain.adoc` [append]
-- `pm-core/doc/adr/core-domain/004-the-documentation-verbs-and-their-finding-shape.adoc` (new; number at outline, R11)
+- `pm-core/doc/adr/core-domain/NNN-the-documentation-verbs-and-their-finding-shape.adoc` (new; number at outline, R11)
 - `doc/specification/domain-extensions/01-four-axis-architecture.adoc`
 - `doc/implementation-watch/domain-extensions.adoc`
 - `doc/plans/domain-extensions-and-architecture.adoc`

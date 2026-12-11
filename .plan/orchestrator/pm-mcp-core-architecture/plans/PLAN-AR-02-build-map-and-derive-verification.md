@@ -15,7 +15,7 @@ Rules that apply to this plan: R01, R02, R05, R06, R07, R08, R10, R11, R13, R19,
 
 Plan parameters:
 
-- R06 developer documentation: `pm-core/doc/developer/core-discovery.adoc` (created by PLAN-V2-14, running; extended here, created here only if this plan lands first) and `pm-core/doc/developer/core-domain.adoc`; ADR directory `pm-core/doc/adr/core-discovery/` (does not exist at `820d9a5c`; PLAN-V2-14 creates it) and `pm-core/doc/adr/core-domain/` (next free number at outline time, R11).
+- R06 developer documentation: `pm-core/doc/developer/core-discovery.adoc` (created by PLAN-V2-14, landed #849; extended here) and `pm-core/doc/developer/core-domain.adoc`; ADR directories `pm-core/doc/adr/core-discovery/` (001 to 004 exist at `5e1cef34`; PLAN-AR-08 and PLAN-AR-12 take numbers there as well) and `pm-core/doc/adr/core-domain/` (next free number at outline time, R11).
 - **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-lombok`, `javadoc`, `junit-core` and `cui-testing`; say in the first progress note which you read.
 
 ## Objective
@@ -44,20 +44,20 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
    - Done when: absent, malformed, other-version and unknown-role/class files are each refused with the closed code; a valid map reads to its routes; each fails at `820d9a5c` with a failing run id.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-3. **Route precedence and path classification (tests first, R10).** The `fnmatch` dialect, kept separate from the Axis A detection dialect (it reuses `GlobPattern.buildMapRoute`: a path-bearing route matches the whole repository-relative path, a single `*` spans `/`, no `**`, a bare basename matches at any depth); a path matched by several routes across all domains takes the longest glob string, equal lengths break by the glob's alphabetical order, so the result never relies on the order of domains or entries (PM-WATCH-EXT-35); a path matched by no route is unclaimed (the outline gate classifies it `unknown`).
+3. **Route precedence and path classification (tests first, R10).** The `fnmatch` dialect, kept separate from the Axis A detection dialect (it reuses `GlobPattern.buildMapRoute`: a path-bearing route matches the whole repository-relative path, a single `*` spans `/`, no `**`, a bare basename matches at any depth); a path matched by several routes across all domains takes the longest glob string, equal lengths break by the glob's alphabetical order, so the result never relies on the order of domains or entries (PM-WATCH-EXT-35); a path matched by no route is unclaimed (the outline gate classifies it `unknown`). Settled (grilling 2026-12-11, over 70 %): the longest-then-alphabetical rule exists once; it is drawn out of `DeclarativeBuildSystemAxisB.claimingRoute` (`:136-149`) into one public rule of `core.domain` that Axis B and `RoutePrecedence` both call, never copied. `BuildMapEntry` reuses `BuildMapRoute` and `BuildClass` rather than restating them.
    - Done when: shuffled orders of domains and entries give one result; an unclaimed path is reported as unclaimed; an equal-length tie takes the alphabetically first glob. Each fails at `820d9a5c` with a failing run id; `PM-WATCH-EXT-35` is deleted where these tests cover its guard, otherwise amended to its remainder.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-4. **`derive-verification` and the documentation of the build map (tests first, R10).** From ANY list of worktree paths (a task's declared paths plus its `target_files`; an empty list is no error, and a list of both gives one result over the union), the canonical command set of `03-module-discovery.adoc:76-80`: production paths resolve `compile` on the owning module; test paths `test-compile` and `module-tests` (a Maven Failsafe `*IT`, `IT*`, `*ITCase` path routes to `verify`); config paths `verify` for the affected module; `none` requires zero build jobs and routes only to the validating verbs of the owning module's domain, and a path whose domain declares no such verb is returned as unverified, never as passed. The owning module comes from the module roots and the path attribution of PLAN-AR-01. The result is a returned value. Documentation inside this deliverable (R06, R05): the guide sections of deliverables 1 to 4, an ADR for the fail-closed read and one for the precedence and the returned-value decision, the condense of `03-module-discovery.adoc` § Build Map, and the Traceability rows of PM-EXT-3.
-   - Done when: a production, a test, a config, a Failsafe and a `none` path each resolve to the expected set; an unverifiable `none` path is reported unverified; a call with `target_files` and one with declared paths give one result over the union; an empty list is not an error; an absent map refuses instead of returning an empty set. Each fails at `820d9a5c` with a failing run id.
+4. **`derive-verification` and the documentation of the build map (tests first, R10).** From ANY list of worktree paths (a task's declared paths plus its `target_files`; an empty list is no error, and a list of both gives one result over the union), the canonical command set of `03-module-discovery.adoc:76-80`: production paths resolve `compile` on the owning module; test paths `test-compile` and `module-tests`; config paths `verify` for the affected module; a Maven Failsafe path (`*IT`, `IT*`, `*ITCase`) routes to `verify` through its own route's `build_class` (the map's entries each carry one, `config-build-map.schema.json`), so `derive-verification` holds no Failsafe rule and Axis B none either; the seeded Failsafe route must be path-bearing and longer than the test route it competes with, and its seeding is owed to the onboarding work (settled, grilling 2026-12-11, over 70 %); `none` requires zero build jobs and routes only to the validating verbs of the owning module's domain, and a path whose domain declares no such verb is returned as unverified, never as passed. The owning module is one longest-prefix lookup over the union of the module roots and the path claims of PLAN-AR-01's `PathAttributionMerge`, a module root winning a tie of equal prefixes, built as its own public type `OwningModule` of `core.discovery` that PLAN-AR-08's `which-module` and file neighbours call as well (grilling pass 6, 2026-12-11, over 70 %); the specification (`03-module-discovery.adoc:103`) names both sources but not their combination, and this plan states the rule there (grilling 2026-12-11, operator, Q5). When the build system's discovery job cannot run, `derive-verification` widens to the whole tree for the paths that build system claims (`03-module-discovery.adoc:58`); this arrives as an input flag per build system (settled, grilling 2026-12-11, over 70 %). The result is a returned value. Documentation inside this deliverable (R06, R05): the guide sections of deliverables 1 to 4, an ADR for the fail-closed read and one for the precedence and the returned-value decision, the condense of `03-module-discovery.adoc` § Build Map, and the Traceability rows of PM-EXT-3.
+   - Done when: a production, a test, a config, a Failsafe and a `none` path each resolve to the expected set; a path under a module root and a claim prefix takes the longer prefix, a tie the module root; a build system whose discovery job could not run widens its paths to the whole tree; an unverifiable `none` path is reported unverified; a call with `target_files` and one with declared paths give one result over the union; an empty list is not an error; an absent map refuses instead of returning an empty set. Each fails at `820d9a5c` with a failing run id.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 
 ## Standing Constraints
 
 - Out of scope: seeding, write-once and reseed of `build-map.json` (the setup state machine, `project-onboarding-unit`); the whole `local-config.json` document; the `pm://architecture/*` resources (PLAN-AR-08); the `derive-verification` call sites of the planning phases (`phase-sub-workflows`, PLAN-CL-44).
-- Owed outside: the compiled build-system descriptors of `maven`, `gradle`, `npm` and `pyproject` (model-facing content of the assembly, `plan-marshall/plan-marshall-mcp`) carry the Failsafe pattern if deliverable 4 finds that the Axis B override cannot express it; the assembly wires `derive-verification` to the plan phases.
-- Operator decisions owed (R07): none expected. If the Failsafe rule needs a change of `DeclarativeBuildSystemAxisB` against the assembly descriptor, that is two readings with a different file set: ask at refine.
+- Owed outside: the seeding of the Failsafe route of `build-map.json` (the setup state machine, `project-onboarding-unit`); the assembly wires `derive-verification` to the plan phases.
+- Operator decisions owed (R07): none. The Failsafe reading, the shared precedence rule, the owning-module rule and the widening flag are settled (grilling 2026-12-11, deliverables 3 and 4).
 - ADR rule (R11): next free number at outline time, renumbered against `origin/main` before finalize; never assume a number.
 - No dependency or plugin is added; `pom.xml` is not edited; format version 1 stays (R13); no new hand-written test double.
 - Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` and per-module `pm-core` runs, `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` green.
@@ -67,10 +67,10 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
 
 - OBSERVED: no class reads `build-map.json`, or reads or writes the `derivation_resolvers` member; `EffectiveConfigKeys` only registers the keys (`pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKeys.java:178-180`). The schemas exist: `pm-core/src/main/resources/de/planmarshall/core/config/config-build-map.schema.json` (required `format_version`, `routes`) and `local-config.schema.json:170-180` (`derivation_resolvers`, `project-script` excluded).
 - OBSERVED: Axis B exists per build system: `BuildRoutingAxis` (`core/domain/BuildRoutingAxis.java:25`) with `classifyPaths` (one route per claimed path, longest glob within the build system), `BuildMapRoute(glob, role)`, `BuildClass`, `BuildMapRole`, `ClassifiedPathRoute`, `CanonicalBuildVerb` (eight verbs) and `GlobPattern.buildMapRoute`; the override of a build class is keyed by the exact path (`DeclarativeBuildSystemAxisB.java:87-95`). What does not exist is the cross-domain, file-backed map and `derive-verification`.
-- OBSERVED: `core.discovery` holds only `package-info.java`; `pm-core/doc/developer/core-discovery.adoc` and the ADR directory `core-discovery` do not exist yet.
+- OBSERVED: `core.discovery` holds the module discovery of PLAN-V2-14 (#849); `pm-core/doc/developer/core-discovery.adoc` and the ADRs `core-discovery/001` to `004` exist at `5e1cef34`. `GlobPattern` is package-private (`GlobPattern.java:33`), reachable from `core.discovery` through the public `BuildMapRoute.claims` (`BuildMapRoute.java:41`).
 - OBSERVED: the specification text for the map and the rules is `03-module-discovery.adoc:64-80` and for the binding `01-four-axis-architecture.adoc:86`.
-- HYPOTHESIS: the Maven Failsafe `*IT` rule can be expressed by the Axis B implementation without a pattern override, because the override is keyed by exact path — verify-first at `DeclarativeBuildSystemAxisB.classifyBuildClass`; if it cannot, the pattern is the assembly descriptor's (owed outside) or a small widening of that class (add it to the surface and ask at refine).
-- HYPOTHESIS: the owning module of a non-module path is the longest-prefix attribution of PLAN-AR-01 and of a module path its module root — verify-first at `03-module-discovery.adoc:103` and `02-merge-algorithms.adoc:205`.
+- OBSERVED (re-grounding 2026-12-11): the Axis B override is keyed by the exact path (`DeclarativeBuildSystemAxisB.java:90`), so Axis B cannot express a Failsafe pattern; every build-map entry carries its own `build_class`, which can (deliverable 4).
+- Settled (grilling 2026-12-11, operator, Q5): one longest-prefix lookup over module roots and claims, a module root winning a tie (deliverable 4).
 
 ## Expected Surface
 
@@ -81,27 +81,30 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
 - `pm-core/src/main/java/de/planmarshall/core/discovery/BuildMapRefusal.java` (new)
 - `pm-core/src/main/java/de/planmarshall/core/discovery/RoutePrecedence.java` (new)
 - `pm-core/src/main/java/de/planmarshall/core/discovery/DeriveVerification.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/discovery/OwningModule.java` (new; the name is fixed at the outline)
 - `pm-core/src/main/java/de/planmarshall/core/discovery/VerificationPlan.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/domain/DeclarativeBuildSystemAxisB.java` (only the precedence rule drawn out; its classification does not change)
+- `pm-core/src/main/java/de/planmarshall/core/domain/RoutePrecedenceRule.java` (new; the name is fixed at the outline)
 - `pm-core/src/test/java/de/planmarshall/core/architecture/ResolverEnablementTest.java` (new)
 - `pm-core/src/test/java/de/planmarshall/core/discovery/BuildMapReaderTest.java` (new)
 - `pm-core/src/test/java/de/planmarshall/core/discovery/RoutePrecedenceTest.java` (new)
 - `pm-core/src/test/java/de/planmarshall/core/discovery/DeriveVerificationTest.java` (new)
 - `pm-core/doc/developer/core-discovery.adoc` [append]
 - `pm-core/doc/developer/core-domain.adoc` [append]
-- `pm-core/doc/adr/core-discovery/002-the-build-map-is-read-fail-closed.adoc` (new; number at outline, R11)
-- `pm-core/doc/adr/core-discovery/003-route-precedence-and-the-derived-verification-value.adoc` (new; number at outline, R11)
+- `pm-core/doc/adr/core-discovery/NNN-the-build-map-is-read-fail-closed.adoc` (new; number at outline, R11)
+- `pm-core/doc/adr/core-discovery/NNN-route-precedence-and-the-derived-verification-value.adoc` (new; number at outline, R11)
 - `doc/specification/domain-extensions/03-module-discovery.adoc`
 - `doc/implementation-watch/domain-extensions.adoc`
 - `doc/plans/domain-extensions-and-architecture.adoc`
 - `doc/Traceability.adoc` [append]
 
-Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/config/` (read only; the binding reader lives in `core.architecture`), `doc/plans/README.adoc`, `pom.xml`. `DeclarativeBuildSystemAxisB.java` joins the surface only if the Failsafe hypothesis is refuted (then ask at refine).
+Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/config/` (read only; the binding reader lives in `core.architecture`), `doc/plans/README.adoc`, `pom.xml`.
 
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-AR-01
 - Dependency note: only deliverable 4 needs PLAN-AR-01 (for the owning module); deliverables 1 to 3 do not and may be built first.
-- Waits outside this epic: PLAN-V2-14 (module-discovery, running) creates `core.discovery`, `core-discovery.adoc` and the `core-discovery` ADR directory; this plan adds classes to the same package and appends to the same guide, so the plan that merges second merges the base branch first and the ADR numbers are taken after that merge.
+- Waits outside this epic: none. PLAN-V2-14 has landed (#849); PLAN-AR-08 and PLAN-AR-12 add to the same package, guide and ADR directory, so the plan that merges later merges the base branch first and renumbers (R11).
 - Sibling plans: PLAN-AR-08 reads the build map and `DeriveVerification` (its `which-module` and `impact` queries); PLAN-AR-09 and PLAN-AR-10 read the build map to classify build-neutral paths and map a footprint to modules. PLAN-AR-06 reads the binding of deliverable 1.
 
 ## Hand-Off Command

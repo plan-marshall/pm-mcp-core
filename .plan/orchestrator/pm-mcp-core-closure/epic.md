@@ -27,25 +27,68 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - Every emit uses the runbook lane (`/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-NN-<slug>.md`), and a started plan keeps its lane.
   - The ledger is landed before an emit, because the lane reads the spec from the main checkout.
   - `parallelization_scope` is 4.
-- **Waits on the predecessor's running plans** (R23):
-  - PLAN-CL-05 waits on PLAN-V2-03 (epic header and queue).
-  - PLAN-CL-25 waits on PLAN-V2-44 (positioned layout).
-  - PLAN-CL-71 waits on PLAN-V2-52 (client profile renderer).
-  - PLAN-CL-32 waits on PLAN-V2-23 (decision engine).
-  - PLAN-CL-49 waits on PLAN-V2-14 (module discovery).
-- **Parked, blocked outside:**
-  - PLAN-CL-66 (project-level placing of a unit) waits on `git.land-unit` in plan-marshall-mcp.
-- **Waits on the sibling epics** (the main ones):
-  - CL-12 waits on PV `ci.pr-observe`.
-  - CL-44 waits on the AR build map, domain-detect and module graph.
-  - CL-49 waits on the PV tree listing.
-  - CL-55 waits on the PV CI merge operations.
-  - CL-56 waits on the AR baseline separation and PV `ci.checks`.
-  - CL-57 waits on AR domain-detect.
+- **The predecessor's last plans have all landed** (PLAN-V2-03 `d9f4aa11`, -14 #849, -23 #850, -44, -52; 2026-12-11): CL-05, CL-25, CL-32, CL-49 and CL-71 no longer wait on them and re-read at the head of `main`.
+- **No plan is parked.** PLAN-CL-66 was un-parked on 2026-12-11 (grilling G1): it depends on PLAN-CL-82, which builds the short landings; the unit text of `git.land-unit` stays owed to plan-marshall-mcp.
+- **Edge policy** (grilling G4): a plan that only calls a later plan's seam declares a port and tests it with EasyMock; `Depends on:` names only plans whose real behaviour is needed.
+- **Wait policy** (grilling pass 2, H1): a wait on a sibling epic's plan holds an emit only where the plan's own code must call the operation or compile against what that plan builds; otherwise the input comes as a value or through a port, and the wait does not hold the emit. Each spec's `Waits outside this epic` line says which kind it is.
+- **Waits on the sibling epics that hold an emit** (three left):
+  - CL-41 waits on AR-09 D2: deliverable 2 compiles against the `FailureEnvelope`.
+  - CL-55 waits on PV-01's merge-base: `GitBranchSyncStatePrimitive` calls it.
+  - CL-56 waits on AR-11 D2: deliverable 5 compiles against `BaseResultSource` (grilling pass 3, I5).
+- **Waits that do not hold an emit** (value or port; the adapter is reported as owed until the sibling plan lands):
+  - CL-12 (PV `ci.pr-observe`).
+  - CL-16 (PV-04), CL-19 (PV-02, PV-04).
+  - CL-43 (PV-09 trial merge; running it at the checkpoint is owed to plan-marshall-mcp).
+  - CL-44 (AR build map, domain-detect, module graph).
+  - CL-47 (PV-01).
+  - CL-49 (PV-01, AR-06 D1).
+  - CL-54 (AR-09 D1, PV-01).
+  - CL-55's other waits (PV-09 D2, PV-02, PV-03).
+  - CL-56's other wait (PV-04).
+  - CL-57 (AR-07).
+  - CL-58 (PV-01 `git.blame`).
+  - CL-60 (PV-02).
+  - CL-82 (PV-01 to PV-04; PV-09 D4, the capture snapshot commit and its ref, grilling pass 4 G-7).
+  - CL-51 (PV-01 D3, the blob read behind the commit-file adapter, grilling pass 4 F-2).
+  - CL-84 (PV-09 path-limited log; PV-09 D2 per-file diff (snapshot path list); PV-02–PV-04; PV-01 `git status`, through its own port, grilling pass 3 B-9).
+  - CL-59 and CL-60 (PV-02: the pull request's `author`, grilling pass 3 I4; the operator's forge login already ships as `Identity.login`, grilling pass 4).
+  - CL-83 (AR-09 D1 freshness, AR-11 baseline proof, PV-01: values or its own ports, grilling pass 3 E-5).
+  - CL-85 (PV-09 diff hunks).
 
 ## Decisions
 
-- 2026-12-11: PLAN-CL-28 (runtime update: check, fetch, switch, rollback) leaves this epic. The operator left the registry-credential question open until the runtime's first usage and moved the work into the project's milestone planning as a separate open issue. The row is transferred and archived; the package `runtime-control` keeps tasks 6 and 7 as its remainder; the documentation change is owed (see `closing-register.md`).
+- 2026-12-11 — **Runbook lane only; the plan-marshall wave is dismissed** (operator: "Dismiss the plan-marshall plans. We start over again with runbook only"). The earlier idea of running three plans (CL-40, CL-04, CL-26, later PV-01, PV-02, CL-40) through `/plan-marshall` on Claude is withdrawn; no row was changed to that lane and nothing was emitted. Every emit uses the runbook lane (`/plan-marshall-runbook-lane plan=<spec>`), as before. The wave is chosen again at the first emit, after the ledger land, by the gate reads and with the sibling hubs (PV-01, PV-02, AR-04, AR-12, CL-40) weighed first.
+
+- 2026-12-11 — **Grilling pass 5 over all 86 specs** (operator: "all as proposed"; threshold 70 %). Ten reviewers re-read every spec against `origin/main` 5e1cef34e (unchanged): 158 findings; fully clean: CL-02, -36, -64, -86. Eleven editors applied them. Eight questions were answered (M1–M8); the orchestrator settled the rest. The answers and settlements are in `restructure/decisions-2026-12-10.md` § grilling pass 5.
+  - **Operator answers.** M1 revises H28: a chat accept is refused only while another revision is queued (CL-77, CL-80). M2: CL-17 gets a fifth deliverable, the `integrity_breach` raisers and a list of causes in the status schema. M3: `replan.apply` and the re-gate are the only re-derivations of `declared_files` (CL-87, CL-43). M4: the `corrected` records are appended at the closing sites (CL-34, -37, -43). M5: CL-72's resume gate sits in `pm-workflow`. M6: CL-30 gets a third deliverable, the recurring-waiver count; the mirror's append is owed to plan-marshall-mcp. M7: CL-23 slices its wait rows by sleep spans through a port. M8: the sibling-epic findings were first handed over in `restructure/pass5-sibling-handover.md`, then applied in the PV and AR specs on the operator's word the same day.
+  - **Edges.** Added CL-72 → CL-70, CL-17 → CL-26, CL-21 → CL-26, CL-85 → CL-88, CL-68 → CL-29, CL-83 → CL-52 and CL-79 → CL-34. The graph stays acyclic (depth 7). No spec is over five deliverables.
+  - **Standing rules s2** (A-3): every plan may append its own owed-outside lines; the three copies are identical at s2.
+  - **Fact corrections.** The deferred tasks of `runtime-control` are 5 and 6, not 6 and 7. Every `doc/LogMessages.adoc` [append] is replaced by the generated listing `doc/log-messages/pm-*.adoc` (R12).
+
+- 2026-12-11 — **Grilling pass 4 over all 85 specs** (operator: "all as proposed"; threshold 70 %). Seven reviewers re-read every spec against `origin/main` 5e1cef34e (unchanged since pass 3): about 165 findings; seven editors applied them. Five questions were answered (J1–J5); the orchestrator settled the rest. The answers and settlements are in `restructure/decisions-2026-12-10.md` § grilling pass 4.
+  - **New plan.** PLAN-CL-88 (WS-08, Phase 5 remediation routing; J2), following CL-83 and CL-41. The epic now has 86 plans.
+  - **Placed work.** The review-bot rate window → CL-51 D5 (J3); the `source-epic-row` read → CL-08 D5; the `integrity_held` refusal → CL-14 D5; the capture snapshot commit and ref → PLAN-PV-09 D4 (providers epic).
+  - **Shared seams.** One worktree-read port, declared by CL-87 (J4); the footprint resolver in CL-87 D5; one wait-reason enum in `pm-core`; `ReportSink` declare-if-absent clauses in seven more specs.
+  - **Edges.** Added CL-37 → CL-36, CL-79 → CL-32, CL-87 → CL-40, CL-74 → CL-01; dropped CL-83 → CL-47 and CL-48 → CL-42. The graph stays acyclic (depth 7).
+  - **Sibling specs.** PV-01 names CL-55 (holding) and CL-54 as consumers; AR-11 names CL-56 (holding); AR-07 names CL-44 D5 as the tie rule's caller.
+
+- 2026-12-11 — **Grilling pass 3 over all 84 specs** (operator: "I3: 2, I6: 2, the others as proposed"; threshold 70 %). Seven reviewers re-read every spec against `origin/main` 5e1cef34e: 83 findings, 23 specs clean. Eighteen questions were answered (I1–I18); the orchestrator settled the rest. The answers and settlements are in `restructure/decisions-2026-12-10.md` § grilling pass 3.
+  - **Revised operator decisions.** H27 (I1: no consent-kind gap) and H31's soft order (I2: CL-85 follows CL-83 and CL-81); H15 amended (I3: `JobStarter.StartRequest` widened by PLAN-CL-52 D4).
+  - **New plan.** PLAN-CL-87 (WS-08): the Phase 4 remainder and the footprint record (`TaskGraphValidator`, the derivation and dry-run, the logic of `describe-tasks`/`revise-tasks`/`qgate`, `references.json`, the footprint capture and reconciliation). The epic now has 85 plans.
+  - **Module boundaries.** Seven places where `pm-runtime` or `pm-workflow` reached code it may not use now go through ports or values (CL-13, -24, -61, -79, -82, -83, -84).
+  - **Owners and edges.** About 20 duplicate or missing owners are resolved and the edges follow; the graph stays acyclic.
+  - **Providers epic.** PLAN-PV-02 gains the pull request's `author` member and the operator's login (I4).
+
+- 2026-12-11 — **Grilling pass 2 over all 85 specs** (operator: "apply all as proposed"). Thirty-one questions were answered (H1–H31). The orchestrator settled 25 further items, each over 90 %. The answers and settlements are in `restructure/decisions-2026-12-10.md` § grilling pass 2.
+  - **Build boundaries.** The module-boundary errors that would have failed the build are corrected: `UsageRows`, the CL-38 calibration run, the CL-19 ports, the CL-26/CL-29 disk port and the CL-48 schema home.
+  - **Owners.** Duplicate owners are resolved: `decision-log-renames` → CL-32, the `quorum` amendment → CL-37, `settings.epic` → CL-59, the harness table → CL-53.
+  - **Waits.** The wait policy is H1.
+  - **Fold.** PLAN-CL-65 is folded into PLAN-CL-63 and archived as `superseded`. The epic now has 84 plans.
+
+- 2026-12-11 — **Grilling pass over all 83 specs** (operator: "apply all as proposed"). Fifteen questions answered (G1–G15) and the orchestrator's settlements are recorded in `restructure/decisions-2026-12-10.md` § Operator answers of 2026-12-11 (grilling pass). New plans: PLAN-CL-85 (fix balance), PLAN-CL-86 (configuration model) and, in the providers epic, PLAN-PV-09 (trial merge, diff hunks, path-limited log). PLAN-CL-66 un-parked. About 40 stale lines, 14 dependency drifts and 15 duplicated or unowned items were corrected in the specs and in `restructure/plan-register.md`.
+- 2026-12-11 — **The park of milestones 10 and 12 (2026-11-10) is lifted** as of 2026-12-10, by the creation of this epic, which stages their work (grilling G11; cited by PLAN-CL-60).
+
+- 2026-12-11: PLAN-CL-28 (runtime update: check, fetch, switch, rollback) leaves this epic. The operator left the registry-credential question open until the runtime's first usage and moved the work into the project's milestone planning as a separate open issue. The row is transferred and archived; the package `runtime-control` keeps tasks 5 and 6 as its remainder; the documentation change is owed (see `closing-register.md`).
 
 - 2026-12-10 — **Epic created.** The operator asked: "analyze all remaining plans, create a new epic, create a new plan-structure, so we can close this repo. As an alternative, consider extracting certain partial domains, so we can continue in parallel … there must be a new epic with at least 3/4 of the remaining deliverables."
   - **Re-grounding.** Seven read-only passes re-grounded the 43 staged and parked specs (236 deliverables), the 24 open packages without a spec, and the old open defects, watches and standing rules (`restructure/`).
@@ -69,8 +112,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 - **The recovery manifest of `DecoyPlacement` sits in `java.io.tmpdir`** (`DecoyPlacement.java:254`). The operator deferred it on 2026-12-10: "Keep /tmp and record it as owed". Re-check at the PLAN-CL-70 landing.
 - **Operator decisions owed before the plans that need them are emitted:**
   - The Micrometer dependency: none owed here. PLAN-CL-26 builds a seam that names no Micrometer type; the adapter is the server's (E30, 2026-11-30). Reconciled 2026-12-11.
-  - "Its codec" vs "no codec of its own" for the decision-calibration record, and the byte form of the declaration digest (PLAN-CL-36).
-  - The open items of the old PLAN-V2-297 (PLAN-CL-03).
+  - None owed at present: the PLAN-CL-36 codec and digest form (operator "yes", 2026-12-10) and the PLAN-V2-297 items (closing register) are answered.
   [keep: open_item — operator decisions owed; each is asked when its plan is outlined]
 
 - **Carried from the predecessor at its closing preparation (2026-12-11)**; the copies are `restructure/predecessor-open-defects-and-watches.md` and `restructure/predecessor-owner-register.md`:
@@ -78,11 +120,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - A run on a harness other than Claude Code needs the extended verification (R37, old Wa19).
   - `/tmp` inode exhaustion (old Wa6); the assumption of Claude Code (old Wa18) (R65).
   - The recurring `unknown` landing keys `total_tokens` and `plugin_version` of the runbook lane (R09). All five last landings had them (PLAN-V2-03, -14, -23, -44, -52). This is a plan-marshall defect, so its lesson goes to plan-marshall's lessons-routing inbox.
-  - The compiled-defaults table decision (R13). Operator-owned; asked when the plan that compiles the defaults is outlined.
+  - The compiled-defaults table (the predecessor's open defect "Remainder of the commit unit", 2026-10-29; earlier mislabelled R13): its home is PLAN-CL-86 (grilling G15). The operator reviews the table of values at that plan's outline.
   - The symlink lead of the PLAN-V2-260 landing: does a sandbox follow a link entry? Keep watching until there is evidence.
   [keep: open_item — the predecessor's watches, owned here from 2026-12-11]
-- **Operator questions from the PLAN-V2-52 landing** (2026-12-11):
-  - How does a template quote a literal `{{`?
-  - Which placeholder form does `tools.idioms` take?
-  - Which plan owns PM-WATCH-CLIENT-1 and -2 (reading rules that no renderer test covers)?
-  [keep: open_item — operator questions, asked one at a time]
+- **Operator questions from the PLAN-V2-52 landing** (2026-12-11): answered in the grilling pass — a literal `{{` is reserved and refused (G13, PLAN-CL-02 D4); `tools.idioms` takes the span form (G14, PLAN-CL-71); PM-WATCH-CLIENT-1 and -2 stay standing watches, moved out of the package's Done When by PLAN-CL-71, their measurement owed to plan-marshall-mcp `pm-conformance`.

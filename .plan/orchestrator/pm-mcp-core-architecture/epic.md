@@ -18,10 +18,10 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 
 - **Lane and land:** every emit uses the runbook lane (`/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-NN-<slug>.md`). The ledger is landed before an emit. `parallelization_scope` is 2.
 - **Waits outside (R23):**
-  - The predecessor's running PLAN-V2-14 (module discovery) has to land before AR-06, and before the documentation half of AR-02.
-  - PV-01 (git status, merge-base and tree listing) has to land before AR-05's ignored-file count, AR-10 and AR-11.
-  - PV-04 (`ci.checks`) has to land before AR-11.
-- **Startable at once:** AR-01, AR-03 and AR-04.
+  - PLAN-V2-14 (module discovery) has landed (#849); its residue is AR-12.
+  - PV-01 (git status, merge-base and tree listing), PV-09 (`git.diff`) and PV-04 (`ci.checks`) supply the real answers behind the seams of AR-05, AR-08, AR-09, AR-10 and AR-11. No landing waits on them; each plan tests its seam with values and names the gap.
+- **Startable at once:** AR-01, AR-03, AR-04, AR-05, AR-07 and AR-12 (the six specs with no declared dependency; AR-07 since the grilling pass 6).
+- **Edges added by the grilling of 2026-12-11:** AR-06 and AR-08 depend on AR-12; AR-11 depends on AR-05 and closes `build-parsers-and-gate-honesty`. Pass 6: AR-13 is staged on AR-12, and AR-06 depends on it; AR-08 depends also on AR-03, AR-07 and AR-13 and closes `domain-extensions-and-architecture`; the edges AR-07 → AR-01 and AR-10 → AR-02 are dropped.
 - **Gates the closure epic's planning and finalize plans:** AR-02, AR-07 and AR-11 (CL-44, CL-56, CL-57).
 
 ## Decisions
@@ -31,10 +31,32 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   - It adds new work: domain-detect (domain-extensions-and-architecture T7) and build-parsers T2, T4 and T5.
   - The standing rules are s1.
 
+- 2026-12-11 — **Grilling of all twelve plans** (operator: "auto-decide if you are at least 70% confident"; the five questions under 70 % answered "all as proposed"):
+  - Q1: the merges call unsealed `ResolverCall`/`AttributorCall`; AR-06 seals `EdgeDerivationAxis`, AR-01 seals `PathOwnershipAxis`.
+  - Q2: AR-12 widens `DiscoveredModuleFacts` with coordinates, parent and component references; AR-06 reads them through `WorkspaceDiscoveryContext`.
+  - Q3: the module set is the reactor plus independent roots (no ancestor descriptor of the same build system).
+  - Q4: `input_digest` stays the descriptor-tree hash; the fact carries a per-module descriptor hash for AR-08's drift report.
+  - Q5: the owning module is one longest-prefix lookup over module roots and claims, a module root winning a tie.
+  - 24 further points decided over 70 % (stale claims, ADR numbers to `NNN`, Failsafe through the route's `build_class`, one precedence rule, validator port, feed-facts seam, re-parse in AR-11, refusal of build-only members, closers of both packages); each written into its spec's Standing Constraints or Claim Labels.
+
+- 2026-12-11 — **Grilling pass 6 of all twelve plans** (operator: "auto-decide if you are at least 70% confident; do not commit"). Re-read against `47da1a99`; it works the Open Defects of pass 5. Decided over 70 %, written into the specs:
+  - AR-08 is the named closer of `domain-extensions-and-architecture` (edges to AR-03 and AR-07, `doc/plans/README.adoc` in its surface); its package task is 5, not 6.
+  - AR-11's close of `build-parsers-and-gate-honesty` gets `doc/plans/README.adoc` into its surface; the "or describe" branches of deliverable 1 are removed (fail-closed for (a) and (b)).
+  - Q5 is carried into AR-08: the owning-module lookup is AR-02's public `OwningModule`, which `which-module`, the file neighbours and the caller of AR-10 use.
+  - AR-06 widens `WorkspaceDiscoveryContext` with the per-module `job_facts` and the `edge_resolver` outputs (the context is a resolver's only input); AR-01 builds it minimal.
+  - AR-12 names Gradle's `include` list among the reactors and the coordinates per build system.
+  - AR-07: the narrative leg is the caller's input (no refine question); the edge to AR-01 is dropped (file-disjoint, like AR-03).
+  - AR-10: the footprint-to-module mapping is an input value, so the edge to AR-02 is dropped.
+  - AR-05: the stale R07 sentence is removed; an unanswered residue seam stores the run `poisoned`, an unanswered cold-start seam means no event; a review-bot wait gets no expected duration.
+  - AR-09: `uncovered_changes` is a required member; the evidence split follows PLAN-CL-41 D2; the validator port `ExcerptValidator` is in the surface and is wired by the assembly with a lambda over `IngestionValidator`; the schema file name is corrected.
+  - AR-02: the Failsafe routing is stated once; `DeclarativeBuildSystemAxisB` is surface only.
+  - Charters WS-01, WS-02 and WS-03 are brought up to date.
+  - Operator, answer A: package task 3 (the discovery jobs of Maven and Gradle) is the new PLAN-AR-13 (WS-01, three deliverables: templates and cache key, the parse into `DiscoveryJobOutput`, the `job_facts` write with the outcome of a job that could not run). It depends on AR-12; AR-06 and AR-08 depend on it, and AR-06 reads the parsed value instead of the text.
+
 ## Open Defects
 
-- None.
+- **Settlement bullets in Claim Labels** (pass 5): the `- Settled (...)` bullets of AR-02, AR-03, AR-06, AR-07 and AR-08 carry no verdict; the template wants a nested verdict stamped through `corpus set-verdict`. AR-07 says "~70 %" where this file says "over 70 %". Left for the orchestrator's corpus tooling.
 
 ## Watches
 
-- **The Maven/Gradle discovery job's output** (`dependency:tree`) has no producer in this repository. AR-06 builds the resolvers as pure functions over that output, and running the job is owed to the runtime or the assembly (R24).
+- **The Maven/Gradle discovery jobs:** PLAN-AR-13 builds their templates, cache key, output parse and `job_facts` write; starting them under the job runtime is owed to the assembly (R24). Until it does, the `maven` and `gradle` resolvers answer `NOT_RUN` and `derive-verification` widens for their paths.
