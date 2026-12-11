@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -168,27 +169,38 @@ public class DecisionPartReader {
     }
 
     private static DecisionPart readPart(@Nullable String questionId, JsonParser parser) throws IOException {
-        String partKey = null;
-        String questionText = null;
-        DecisionKind decisionKind = null;
-        AnswerType answerType = null;
-        var options = new ArrayList<PartOption>();
-        ValueSchema valueSchema = null;
-        Dependency dependsOn = null;
-        Recommendation recommendation = null;
-        var ownWords = false;
-        var note = false;
-        var delegation = false;
-        var seen = new HashSet<String>();
+        var fields = new PartFields();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
-            var field = StrictJson.nextField(parser, seen);
+            fields.read(parser, StrictJson.nextField(parser, fields.seen));
+        }
+        StrictJson.requireFields(fields.seen, PART, FIELD_QUESTION_TEXT, FIELD_DECISION_KIND, FIELD_ANSWER_TYPE,
+                FIELD_OPTIONS, FIELD_OWN_WORDS, FIELD_NOTE, FIELD_DELEGATION);
+        return fields.toPart(questionId);
+    }
+
+    /** The members of a part as the envelope supplies them. */
+    private static final class PartFields {
+
+        private final Set<String> seen = new HashSet<>();
+        private @Nullable String partKey;
+        private @Nullable String questionText;
+        private @Nullable DecisionKind decisionKind;
+        private @Nullable AnswerType answerType;
+        private List<PartOption> options = List.of();
+        private @Nullable ValueSchema valueSchema;
+        private @Nullable Dependency dependsOn;
+        private @Nullable Recommendation recommendation;
+        private boolean ownWords;
+        private boolean note;
+        private boolean delegation;
+
+        private void read(JsonParser parser, String field) throws IOException {
             switch (field) {
                 case FIELD_PART_KEY -> partKey = StrictJson.string(parser, field);
                 case FIELD_QUESTION_TEXT -> questionText = StrictJson.string(parser, field);
                 case FIELD_DECISION_KIND -> decisionKind = decisionKind(StrictJson.string(parser, field));
                 case FIELD_ANSWER_TYPE -> answerType = answerType(StrictJson.string(parser, field));
-                case FIELD_OPTIONS -> options = new ArrayList<>(StrictJson.array(parser, field,
-                        DecisionPartReader::readOption));
+                case FIELD_OPTIONS -> options = StrictJson.array(parser, field, DecisionPartReader::readOption);
                 case FIELD_VALUE_SCHEMA -> valueSchema = skipNull(parser) ? null : readValueSchema(parser);
                 case FIELD_DEPENDS_ON -> dependsOn = skipNull(parser) ? null : readDependency(parser);
                 case FIELD_RECOMMENDATION -> recommendation = skipNull(parser) ? null : readRecommendation(parser);
@@ -198,31 +210,30 @@ public class DecisionPartReader {
                 default -> throw StrictJson.undeclared(field);
             }
         }
-        StrictJson.requireFields(seen, PART, FIELD_QUESTION_TEXT, FIELD_DECISION_KIND, FIELD_ANSWER_TYPE,
-                FIELD_OPTIONS, FIELD_OWN_WORDS, FIELD_NOTE, FIELD_DELEGATION);
-        if (partKey != null && !PART_KEY.matcher(partKey).matches()) {
-            throw StrictJson.unreadable("Not a part key: " + partKey);
+
+        private DecisionPart toPart(@Nullable String questionId) {
+            if (partKey != null && !PART_KEY.matcher(partKey).matches()) {
+                throw StrictJson.unreadable("Not a part key: " + partKey);
+            }
+            if (recommendation != null && options.stream().noneMatch(option -> option.branchKey()
+                    .equals(recommendation.branchKey()))) {
+                throw StrictJson.unreadable("the recommendation names an option the part does not offer");
+            }
+            return DecisionPart.builder()
+                    .questionId(questionId)
+                    .partKey(partKey)
+                    .questionText(required(questionText, FIELD_QUESTION_TEXT))
+                    .decisionKind(required(decisionKind, FIELD_DECISION_KIND))
+                    .answerType(required(answerType, FIELD_ANSWER_TYPE))
+                    .options(options)
+                    .valueSchema(valueSchema)
+                    .dependsOn(dependsOn)
+                    .recommendation(recommendation)
+                    .ownWords(ownWords)
+                    .note(note)
+                    .delegation(delegation)
+                    .build();
         }
-        var finalOptions = options;
-        var finalRecommendation = recommendation;
-        if (finalRecommendation != null && finalOptions.stream().noneMatch(option -> option.branchKey()
-                .equals(finalRecommendation.branchKey()))) {
-            throw StrictJson.unreadable("the recommendation names an option the part does not offer");
-        }
-        return DecisionPart.builder()
-                .questionId(questionId)
-                .partKey(partKey)
-                .questionText(required(questionText, FIELD_QUESTION_TEXT))
-                .decisionKind(required(decisionKind, FIELD_DECISION_KIND))
-                .answerType(required(answerType, FIELD_ANSWER_TYPE))
-                .options(options)
-                .valueSchema(valueSchema)
-                .dependsOn(dependsOn)
-                .recommendation(recommendation)
-                .ownWords(ownWords)
-                .note(note)
-                .delegation(delegation)
-                .build();
     }
 
     private static DecisionKind decisionKind(String wireName) {
