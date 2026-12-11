@@ -362,10 +362,14 @@ class PathAttributionMergeTest {
             var table = merge.buildTable(Set.of(word()), List.of());
 
             assertAll("The table of a merge without attributors",
-                    () -> assertTrue(table.claimsByDescendingLength().isEmpty(), "No claim exists"),
-                    () -> assertTrue(table.collisions().isEmpty(), "No collision exists"),
-                    () -> assertTrue(table.attributorReports().isEmpty(), "No report exists"),
-                    () -> assertTrue(table.attributePath(word()).isEmpty(), "No path resolves"));
+                    () -> assertTrue(table.claimsByDescendingLength().isEmpty(),
+                            "A merge without attributors holds no claim"),
+                    () -> assertTrue(table.collisions().isEmpty(),
+                            "A merge without attributors records no collision"),
+                    () -> assertTrue(table.attributorReports().isEmpty(),
+                            "A merge without attributors reports none"),
+                    () -> assertTrue(table.attributePath(word()).isEmpty(),
+                            "No path resolves without an attributor"));
         }
     }
 
