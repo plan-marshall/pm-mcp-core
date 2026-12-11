@@ -1181,7 +1181,7 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-12[PM-WF-12], link:{docs}/Req
 A decision is the set of questions one creation asked, addressed by the first question's id across scopes
 (`DecisionAddress`, `<scope_id>/<question_id>`, for example `fix-relay/Q-007`). Nothing of the decision as a whole is
 stored beside the log: the read model derives it from the lines on every read
-(link:../adr/core-store/094-the-decision-is-derivable-from-the-log-on-every-read.adoc[ADR 094]).
+(link:../adr/core-store/097-the-decision-is-derivable-from-the-log-on-every-read.adoc[ADR 097]).
 
 [horizontal]
 `DecisionStructure`:: The decision as the operator meets it: the address, the current revision, the first question's

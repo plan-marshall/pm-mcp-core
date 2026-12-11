@@ -619,7 +619,7 @@ link:../pm-core/doc/adr/core-store/033-question-invariants-held-by-the-store-as-
 link:../pm-core/doc/adr/core-store/036-entry-question-file-moved-by-the-store.adoc[ADR core-store/036],
 link:../pm-core/doc/adr/core-store/039-question-append-refused-while-the-log-holds-a-refused-line.adoc[ADR core-store/039],
 link:../pm-core/doc/adr/core-store/040-a-question-set-is-asked-whole.adoc[ADR core-store/040],
-link:../pm-core/doc/adr/core-store/094-the-decision-is-derivable-from-the-log-on-every-read.adoc[ADR core-store/094],
+link:../pm-core/doc/adr/core-store/097-the-decision-is-derivable-from-the-log-on-every-read.adoc[ADR core-store/097],
 link:../pm-runtime/doc/adr/runtime-question/005-one-answer-endpoint-validates-and-records-under-the-scope-lock.adoc[ADR runtime-question/005]
 
 [#PM-WF-14]
