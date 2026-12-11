@@ -132,14 +132,11 @@ public class PlanArchiveRecovery {
     }
 
     /**
-     * One plan under its lock: a double presence is a fault, never a decision; the writer decides the rest.
+     * One plan under its lock: the writer decides the plan's state and the pass classifies its answer, so a plan that
+     * moved between the listing and the lock is answered as archived already instead of reading as a fault.
      */
     private static PlanArchive.Outcome archiveOne(LockManager lockManager, ProjectStore store, String planId) {
         var scope = store.planScope(planId);
-        var archiveDirectory = store.directory(ProjectStore.Directory.ARCHIVE).resolve(planId);
-        if (Files.exists(archiveDirectory)) {
-            return new PlanArchive.Refused(PlanArchive.Refusal.TARGET_EXISTS);
-        }
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(scope.lockKey());
             return PlanArchive.archive(transaction, store, planId);
@@ -148,14 +145,14 @@ public class PlanArchiveRecovery {
 
     /**
      * A refusal of the writer is either a fault this pass reports or a plan that stays where it is: not-live and
-     * not-ended describe a plan that is not an ended plan under {@code plans/}, so the next pass decides it again.
+     * not-ended describe a plan that is not an ended plan under {@code plans/}, and an already archived one needs
+     * nothing, so the next pass decides only the plans still under {@code plans/}.
      */
     private static void classify(String planId, PlanArchive.Refusal reason, List<String> faults) {
         switch (reason) {
-            case ALREADY_ARCHIVED, TARGET_EXISTS ->
-                faults.add(planId + ": present under plans/ and archive/");
-            case NOT_LIVE, NOT_ENDED -> {
-                // the plan is not an ended plan under plans/: it stays, and the next pass decides it again
+            case TARGET_EXISTS -> faults.add(planId + ": present under plans/ and archive/");
+            case NOT_LIVE, NOT_ENDED, ALREADY_ARCHIVED -> {
+                // not an ended plan under plans/ that still needs a move: it stays, or it is archived already
             }
         }
     }
