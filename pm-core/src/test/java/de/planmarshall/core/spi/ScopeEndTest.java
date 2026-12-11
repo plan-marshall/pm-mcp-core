@@ -169,13 +169,14 @@ class ScopeEndTest {
         @DisplayName("a missing epic id, terminal reason or reason is refused")
         void nullMembers() {
             var epicId = epicId();
+            var reason = reason();
 
             assertAll("the null members",
                     () -> assertThrows(NullPointerException.class,
-                            () -> new EpicEnd(null, TerminalReason.CANCELLED, reason()),
+                            () -> new EpicEnd(null, TerminalReason.CANCELLED, reason),
                             "a null epic id must be refused"),
                     () -> assertThrows(NullPointerException.class,
-                            () -> new EpicEnd(epicId, null, reason()),
+                            () -> new EpicEnd(epicId, null, reason),
                             "a null terminal reason must be refused"),
                     () -> assertThrows(NullPointerException.class,
                             () -> new EpicEnd(epicId, TerminalReason.CANCELLED, null),
@@ -185,12 +186,14 @@ class ScopeEndTest {
         @Test
         @DisplayName("an epic id outside the grammar, and the pending entry's form, are refused")
         void invalidIds() {
+            var reason = reason();
+
             assertAll("the id grammar",
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new EpicEnd("../other", TerminalReason.CANCELLED, reason()),
+                            () -> new EpicEnd("../other", TerminalReason.CANCELLED, reason),
                             "a traversal id must be refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new EpicEnd("ent-12345678abcdef", TerminalReason.CANCELLED, reason()),
+                            () -> new EpicEnd("ent-12345678abcdef", TerminalReason.CANCELLED, reason),
                             "the entry form must be refused"));
         }
 
