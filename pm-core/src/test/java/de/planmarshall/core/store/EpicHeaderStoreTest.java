@@ -375,22 +375,26 @@ class EpicHeaderStoreTest {
     void failedWriteLeavesTheOldHeader() throws Exception {
         var header = header();
         store.create(header);
-        var before = Files.readAllBytes(store.store());
-        var ledgerDirectoryPath = store.store().getParent();
-        Files.setPosixFilePermissions(ledgerDirectoryPath, PosixFilePermissions.fromString("r-x------"));
+        var headerFile = ledgerDirectory.resolve("epic.json");
+        var before = Files.readAllBytes(headerFile);
+        Files.setPosixFilePermissions(ledgerDirectory, PosixFilePermissions.fromString("r-x------"));
         try {
-            assumeFalse(Files.isWritable(ledgerDirectoryPath),
+            assumeFalse(Files.isWritable(ledgerDirectory),
                     "this user writes the directory without the write permission");
 
-            assertThrows(UncheckedIOException.class,
-                    () -> store.replace(header.terminated(TerminalReason.COMPLETED, AT)),
-                    "a write into a directory that cannot be written fails");
+            assertAll("a write into a directory that cannot be written",
+                    () -> assertThrows(UncheckedIOException.class,
+                            () -> store.replace(header.terminated(TerminalReason.COMPLETED, AT)),
+                            "a replace into the directory fails"),
+                    () -> assertThrows(UncheckedIOException.class,
+                            () -> store.update(current -> current.terminated(TerminalReason.COMPLETED, AT)),
+                            "an update into the directory fails"));
         } finally {
-            Files.setPosixFilePermissions(ledgerDirectoryPath, PosixFilePermissions.fromString("rwx------"));
+            Files.setPosixFilePermissions(ledgerDirectory, PosixFilePermissions.fromString("rwx------"));
         }
 
         assertAll("a failed write",
-                () -> assertArrayEquals(before, Files.readAllBytes(store.store()),
+                () -> assertArrayEquals(before, Files.readAllBytes(headerFile),
                         "the old header is byte-identical"),
                 () -> assertEquals(Optional.of(header), store.read(), "the old header is the one read"),
                 () -> assertEquals(List.of("epic.json"), directoryEntries(), "no temporary file is left behind"));
@@ -419,7 +423,7 @@ class EpicHeaderStoreTest {
 
     /** The entries of the ledger directory, sorted; a witness for the temporary-file check. */
     private List<String> directoryEntries() throws IOException {
-        try (var entries = Files.list(store.store().getParent())) {
+        try (var entries = Files.list(ledgerDirectory)) {
             return entries.map(entry -> entry.getFileName().toString()).sorted().toList();
         }
     }

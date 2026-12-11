@@ -83,7 +83,8 @@ public final class EpicQueueStore {
     /**
      * Creates a row when no row of its {@code plan_id} exists, in one transaction on the epic lock. The store assigns
      * the row's position: it passes one past the greatest position of the epic's readable rows to
-     * {@code rowAtPosition}, so the caller never states a position.
+     * {@code rowAtPosition}, and it writes that position whatever the row the function returns states, so the caller
+     * never states a position.
      *
      * @param rowAtPosition builds the row from the position the store assigned
      * @return the row as it was written, with the assigned position
@@ -98,13 +99,14 @@ public final class EpicQueueStore {
             var positions = list().rows().stream().mapToInt(EpicQueueRow::position).max();
             var position = positions.isPresent() ? positions.getAsInt() + 1 : 0;
             var row = Objects.requireNonNull(rowAtPosition.apply(position), "row");
-            var file = fileOf(row.planId());
+            var placed = row.withPosition(position, row.updatedAt());
+            var file = fileOf(placed.planId());
             if (Files.exists(file)) {
                 throw new IllegalStateException("The queue row already exists: " + file);
             }
             ensureDirectory();
-            new AtomicStoreFile(file, epicLock).write(transaction, EpicQueueRowCodec.write(row));
-            return row;
+            new AtomicStoreFile(file, epicLock).write(transaction, EpicQueueRowCodec.write(placed));
+            return placed;
         }
     }
 

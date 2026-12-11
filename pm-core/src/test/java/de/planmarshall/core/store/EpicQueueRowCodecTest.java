@@ -23,10 +23,13 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
 import de.planmarshall.core.store.EpicQueueRow.Disposition;
@@ -109,47 +112,53 @@ class EpicQueueRowCodecTest {
                         "the status is the one written"));
     }
 
-    @Test
-    @DisplayName("a row round-trips with every combination of the optional members")
-    void optionalMembersRoundTrip() {
+    private static EpicQueueRow withOptional(EpicQueueRow base, Intake intake, FollowUp followUp,
+            Disposition disposition) {
+        return EpicQueueRow.builder()
+                .formatVersion(base.formatVersion())
+                .planId(base.planId())
+                .ordinal(base.ordinal())
+                .position(base.position())
+                .workstreamId(base.workstreamId())
+                .status(base.status())
+                .held(base.held())
+                .prerequisites(base.prerequisites())
+                .declaredSurface(base.declaredSurface())
+                .specSection(base.specSection())
+                .doneWhen(base.doneWhen())
+                .intake(intake)
+                .followUp(followUp)
+                .disposition(disposition)
+                .stagedAt(base.stagedAt())
+                .startedAt(base.startedAt())
+                .updatedAt(base.updatedAt())
+                .build();
+    }
+
+    static Stream<Named<EpicQueueRow>> optionalVariants() {
         var base = rowOf(Status.STAGED);
         var intake = new Intake("epic-a", "plan-9", "the epic's queue", "msg-0001");
         var followUp = new FollowUp("plan-8", "FU-1", FollowUp.Kind.PREREQUISITE, null);
         var disposition = new Disposition(Disposition.Kind.RE_SCOPED, "msg-0002", AT);
-        var variants = List.of(base,
-                EpicQueueRow.builder().formatVersion(base.formatVersion()).planId(base.planId())
-                        .ordinal(base.ordinal()).position(base.position()).workstreamId(base.workstreamId())
-                        .status(base.status()).held(base.held()).prerequisites(base.prerequisites())
-                        .declaredSurface(base.declaredSurface()).specSection(base.specSection())
-                        .doneWhen(base.doneWhen()).intake(intake).stagedAt(base.stagedAt())
-                        .updatedAt(base.updatedAt()).build(),
-                EpicQueueRow.builder().formatVersion(base.formatVersion()).planId(base.planId())
-                        .ordinal(base.ordinal()).position(base.position()).workstreamId(base.workstreamId())
-                        .status(base.status()).held(base.held()).prerequisites(base.prerequisites())
-                        .declaredSurface(base.declaredSurface()).specSection(base.specSection())
-                        .doneWhen(base.doneWhen()).followUp(followUp).stagedAt(base.stagedAt())
-                        .updatedAt(base.updatedAt()).build(),
-                EpicQueueRow.builder().formatVersion(base.formatVersion()).planId(base.planId())
-                        .ordinal(base.ordinal()).position(base.position()).workstreamId(base.workstreamId())
-                        .status(base.status()).held(base.held()).prerequisites(base.prerequisites())
-                        .declaredSurface(base.declaredSurface()).specSection(base.specSection())
-                        .doneWhen(base.doneWhen()).disposition(disposition).stagedAt(base.stagedAt())
-                        .updatedAt(base.updatedAt()).build(),
-                EpicQueueRow.builder().formatVersion(base.formatVersion()).planId(base.planId())
-                        .ordinal(base.ordinal()).position(base.position()).workstreamId(base.workstreamId())
-                        .status(base.status()).held(base.held()).prerequisites(base.prerequisites())
-                        .declaredSurface(base.declaredSurface()).specSection(base.specSection())
-                        .doneWhen(base.doneWhen()).intake(intake).followUp(followUp).disposition(disposition)
-                        .stagedAt(base.stagedAt()).updatedAt(base.updatedAt()).build());
+        return Stream.of(
+                Named.of("no optional member", base),
+                Named.of("the intake", withOptional(base, intake, null, null)),
+                Named.of("the follow-up", withOptional(base, null, followUp, null)),
+                Named.of("the disposition", withOptional(base, null, null, disposition)),
+                Named.of("all three optional members", withOptional(base, intake, followUp, disposition)));
+    }
 
-        for (var variant : variants) {
-            var written = EpicQueueRowCodec.write(variant);
-            assertEquals(variant, EpicQueueRowCodec.read(FILE, written), "each variant round-trips");
-        }
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("optionalVariants")
+    @DisplayName("a row round-trips with each combination of the optional members")
+    void optionalMembersRoundTrip(EpicQueueRow variant) {
+        var written = EpicQueueRowCodec.write(variant);
+        var read = EpicQueueRowCodec.read(FILE, written);
+
         assertAll("the optional members",
-                () -> assertNull(read(document()).intake(), "an absent intake reads as null"),
-                () -> assertNull(read(document()).followUp(), "an absent follow-up reads as null"),
-                () -> assertNull(read(document()).disposition(), "an absent disposition reads as null"));
+                () -> assertEquals(variant, read, "the row is the one written"),
+                () -> assertArrayEquals(written, EpicQueueRowCodec.write(read),
+                        "the written document is byte-stable"));
     }
 
     @Test
@@ -157,8 +166,12 @@ class EpicQueueRowCodecTest {
     void fixtureIsTheOneShape() {
         var read = read(document());
 
-        assertEquals(document(), new String(EpicQueueRowCodec.write(read), UTF_8),
-                "the codec writes the fixture back byte for byte");
+        assertAll("the fixture document",
+                () -> assertEquals(document(), new String(EpicQueueRowCodec.write(read), UTF_8),
+                        "the codec writes the fixture back byte for byte"),
+                () -> assertNull(read.intake(), "an absent intake reads as null"),
+                () -> assertNull(read.followUp(), "an absent follow-up reads as null"),
+                () -> assertNull(read.disposition(), "an absent disposition reads as null"));
     }
 
     @Test

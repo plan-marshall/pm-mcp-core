@@ -104,8 +104,9 @@ class EpicQueueStoreTest {
         return store.create(position -> copyOf(template).position(position).build());
     }
 
+    /** The row's path derived from the ledger layout of the specification, never from the store under test. */
     private Path fileOf(String planId) {
-        return store.directory().resolve(planId + EpicQueueStore.FILE_SUFFIX);
+        return ledgerDirectory.resolve("queue").resolve(planId + ".json");
     }
 
     @Test
@@ -137,6 +138,17 @@ class EpicQueueStoreTest {
                 () -> assertEquals(0, first.position(), "the first row takes position 0"),
                 () -> assertEquals(1, second.position(), "the second row takes one past the first"),
                 () -> assertEquals(8, third.position(), "the next row takes one past the greatest"));
+    }
+
+    @Test
+    @DisplayName("create writes the position it assigned, whatever the built row states")
+    void createWritesTheAssignedPosition() {
+        var created = store.create(position -> copyOf(row()).position(position + 100).build());
+
+        assertAll("the assigned position",
+                () -> assertEquals(0, created.position(), "the created row carries the assigned position"),
+                () -> assertEquals(0, store.read(created.planId()).orElseThrow().position(),
+                        "the stored row carries the assigned position"));
     }
 
     @Test
@@ -189,7 +201,7 @@ class EpicQueueStoreTest {
         var created = create(row());
         var before = Files.readAllBytes(fileOf(created.planId()));
         var changed = created.withStatus(Status.MERGED, created.updatedAt());
-        var directory = store.directory();
+        var directory = ledgerDirectory.resolve("queue");
         Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
         try {
             assumeFalse(Files.isWritable(directory), "this user writes the directory without the write permission");
@@ -305,7 +317,7 @@ class EpicQueueStoreTest {
     void listIgnoresTemporaryFiles() throws Exception {
         var template = row();
         create(template);
-        Files.writeString(store.directory().resolve("plan-9999" + EpicQueueStore.FILE_SUFFIX + ".tmp.0192a3b4"),
+        Files.writeString(ledgerDirectory.resolve("queue").resolve("plan-9999.json.tmp.0192a3b4"),
                 "{}", StandardCharsets.UTF_8);
 
         assertEquals(List.of(template.planId()), store.list().rows().stream().map(EpicQueueRow::planId).toList(),
@@ -368,9 +380,9 @@ class EpicQueueStoreTest {
         assertTrue(refusal.getMessage().contains("plan_id"), "the refusal names the plan_id");
     }
 
-    /** The row files of the store's directory, sorted; a witness for the temporary-file check. */
+    /** The row files of the ledger's queue directory, sorted; a witness for the temporary-file check. */
     private List<Path> rowFiles() throws Exception {
-        try (var entries = Files.list(store.directory())) {
+        try (var entries = Files.list(ledgerDirectory.resolve("queue"))) {
             return entries.filter(Files::isRegularFile).sorted().toList();
         }
     }

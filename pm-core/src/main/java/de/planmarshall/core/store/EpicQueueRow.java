@@ -30,8 +30,8 @@ import org.jspecify.annotations.Nullable;
  * The type carries no writer. A consumer changes a group of members through the copy method of that group
  * ({@link #withStatus(Status, Instant)}, {@link #withHeld(Held, Instant)}, {@link #withStaging(List, DeclaredSurface,
  * Instant)}, {@link #withPosition(int, Instant)} and {@link #disposed(Disposition, Instant)}), and
- * {@link EpicQueueStore} writes the result under the epic lock. {@code position} is the store's: a row is built with
- * it by the store's {@code create} alone, and only the re-order of a re-cut changes it.
+ * {@link EpicQueueStore} writes the result under the epic lock. {@code position} is the store's: only the store's
+ * {@code create} assigns it, and only the re-order of a re-cut changes it; the staging caller never states it.
  * <p>
  * What a row waits for (a prerequisite, a lock, the scope, an overlap) is derived on read and never stored; the row
  * carries no wait state. The status partition and the one derived fact the specification states beside it are on
@@ -371,7 +371,10 @@ Instant updatedAt) {
             Objects.requireNonNull(kind, "kind");
         }
 
-        /** Why a re-planning staged the row (Store Schemas § Queue Row, {@code follow_up.kind}). */
+        /** Why a re-planning staged the row (Store Schemas § Queue Row, {@code follow_up.kind}).
+         *
+         * @since 0.1
+         */
         public enum Kind {
             /** The row is one part of a split plan. */
             SPLIT("split"),
@@ -413,7 +416,10 @@ Instant updatedAt) {
             Objects.requireNonNull(at, "at");
         }
 
-        /** What happened to the row's work (Store Schemas § Queue Row, {@code disposition.kind}). */
+        /** What happened to the row's work (Store Schemas § Queue Row, {@code disposition.kind}).
+         *
+         * @since 0.1
+         */
         public enum Kind {
             /** The row moved to another epic. */
             TRANSFERRED("transferred"),

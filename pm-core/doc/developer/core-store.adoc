@@ -1812,7 +1812,7 @@ case per transition, the reason bound, the kept digest and value and the unchang
 `pm-runtime`, `DerivedFactStoreLockTest` (the real lock manager: a plan lock then a refresh, and two keys at once).
 
 [#_the_epic_ledger_records]
-== The Epic Ledger Records (Header)
+== The Epic Ledger Records
 
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-15[PM-WF-15]_
 
@@ -1874,8 +1874,9 @@ decomposition or archive writer uses, because a writer that read the header lock
 overwrite a change another writer made in between; two writers of different members would lose one change without
 either seeing an error. No consumer adds a read-modify-write of its own.
 
-Both writes are one transaction on the epic lock and replace the document through `AtomicStoreFile`, so a reader sees
-the old or the new header and never a part of one. The store uses no journal, no digest sidecar and no git: the
+Every write is one transaction on the epic lock and replaces the document through `AtomicStoreFile`, so a reader sees
+the old or the new header and never a part of one. `update` reads and writes in the same transaction, so two writers of
+different members keep both changes. The store uses no journal, no digest sidecar and no git: the
 ledger's integrity is the commit that carries it, and the directory is a parameter because the epic ledger resolution
 seam belongs to the epic packages (link:../adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095]).
 The records live in `core.store` because the lock-held atomic write needs the package-private `SyncedFiles` and
@@ -1920,8 +1921,8 @@ is an empty `Optional`, an unreadable one a `StoreRefusal`, an unreadable file a
 no lock and returns the readable rows sorted by plan id, the files it could not read and the positions more than one row
 states; a temporary file of a write is not a row. `create(rowAtPosition)` writes only when the row's file is absent and
 refuses an existing one with an `IllegalStateException` naming the file; it computes `position` — one past the greatest
-position of the epic's readable rows, `0` for the first row — inside the same epic-lock transaction and passes it to the
-builder, so the caller never states one. `replace(row)` is the row-local read-modify-write: it refuses an absent row with
+position of the epic's readable rows, `0` for the first row — inside the same epic-lock transaction and writes it
+whatever the built row states, so the caller never states a position. `replace(row)` is the row-local read-modify-write: it refuses an absent row with
 `StoreRefusal.absent`, an unreadable one with the codec's refusal, and a stored `plan_id` that differs from the one
 written, and then replaces that one row, so a re-cut's re-order stays crash-resumable row by row.
 
