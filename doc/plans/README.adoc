@@ -42,13 +42,13 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |link:worker-activity.adoc[`worker-activity`]
 |What a worker does: the activity of a task mapped per harness, the activity journal, the off-track signals and their actions (without the navigation figures, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-40[L-40])
 |`open`
-|nothing
+|`task-envelope-execution` (the `yield` action that ends an envelope and the `yield_reason: off_track` it records)
 |Milestone 4
 
 |link:question-continuation.adoc[`question-continuation`]
 |Continuation after a question: hold, suspend and resume, the answer acknowledgement, the answer in the next task, the question bound, the stage `resumability` of the profile verification
 |`open`
-|`client-profile-measured-values`
+|`client-profile-measured-values`; `task-envelope-execution` (the Early End of an Envelope Task and the answer in the next envelope task)
 |Milestone 4
 
 |link:client-profile-measured-values.adoc[`client-profile-measured-values`]
@@ -225,10 +225,22 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |`operator-reports`; `plan-and-epic-control` (the archives of plans); `epic-resource-and-release` (the archives of epics, the release; the unenrolment); `chat` (ended work, read-only); `runtime-metrics` (the token figures kept); `project-onboarding-unit` (the project's values)
 |Milestone 10; the client work of `pm-mcp-clients`
 
+|link:task-envelope-execution.adoc[`task-envelope-execution`]
+|Serial task envelopes of the writer role `implement`: the plan-task record and its statuses, the envelope entity unit with its states and links, the early ends and the closed `yield_reason`, the return evaluation `execute.evaluate-envelope-return`, and the allocation of the next envelope at `execute.envelope-ready`
+|`open`
+|`phase-sub-workflows` (the execute unit); `decision-engine` (the question record of `ask:TASK-NNN`)
+|Milestone 9
+
+|link:task-diff-record.adoc[`task-diff-record`]
+|The Task Diff Record of a `submit:TASK-NNN`: the task snapshot and the paths changed since the previous task's, the non-empty diff and the boundary check, the independent re-run of the declared verification command, the appended `task_diff` row with the derived `change_attribution`, and the unplanned changes with their provenance
+|`open`
+|`task-envelope-execution` (the `submit:TASK-NNN` link)
+|Milestone 9
+
 |link:own-calls.adoc[`own-calls`]
 |Own calls of a writer: the choices a task settled that the plan left open, submitted with the task, checked by the server, and recorded as decisions
 |`blocked`
-|`decision-engine` (the decision-log records); `phase-sub-workflows` (the Q-Gate and execute parts); the task envelope with its `submit` link and the Task Diff Record (no work package)
+|`decision-engine` (the decision-log records); `phase-sub-workflows` (the Q-Gate and execute parts); `task-envelope-execution`; `task-diff-record`
 |Milestone 9
 
 |link:change-map.adoc[`change-map`]
@@ -270,7 +282,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |link:re-planning.adoc[`re-planning`]
 |The re-planning of a running plan: the record, the server-detected triggers (without `capability_conflict` and `intent_amended`, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36]), the unit `replan` with its actions and guards, and the budgets and fallback
 |`open`
-|`phase-sub-workflows` (the Q-Gate and execute parts)
+|`phase-sub-workflows` (the Q-Gate and execute parts); `task-envelope-execution` (the `execute.evaluate-envelope-return` that raises the `infeasible` trigger)
 |Milestones 9 and 10
 
 |link:access-grants.adoc[`access-grants`]
