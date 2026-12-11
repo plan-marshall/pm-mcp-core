@@ -200,7 +200,7 @@ public class DecisionPartReader {
                 case FIELD_QUESTION_TEXT -> questionText = StrictJson.string(parser, field);
                 case FIELD_DECISION_KIND -> decisionKind = decisionKind(StrictJson.string(parser, field));
                 case FIELD_ANSWER_TYPE -> answerType = answerType(StrictJson.string(parser, field));
-                case FIELD_OPTIONS -> options = StrictJson.array(parser, field, DecisionPartReader::readOption);
+                case FIELD_OPTIONS -> options = StrictJson.array(parser, field, PartFields::readOption);
                 case FIELD_VALUE_SCHEMA -> valueSchema = skipNull(parser) ? null : readValueSchema(parser);
                 case FIELD_DEPENDS_ON -> dependsOn = skipNull(parser) ? null : readDependency(parser);
                 case FIELD_RECOMMENDATION -> recommendation = skipNull(parser) ? null : readRecommendation(parser);
@@ -234,9 +234,8 @@ public class DecisionPartReader {
                     .delegation(delegation)
                     .build();
         }
-    }
 
-    private static DecisionKind decisionKind(String wireName) {
+        private static DecisionKind decisionKind(String wireName) {
         return DecisionKind.fromWireName(wireName)
                 .orElseThrow(() -> StrictJson.unreadable("not a decision kind: " + wireName));
     }
@@ -369,5 +368,6 @@ public class DecisionPartReader {
         StrictJson.requireFields(seen, FIELD_DEPENDS_ON, FIELD_PART_KEY, FIELD_OPTIONS);
         return new Dependency(Objects.requireNonNull(partKey, FIELD_PART_KEY),
                 Objects.requireNonNull(options, FIELD_OPTIONS));
+    }
     }
 }
