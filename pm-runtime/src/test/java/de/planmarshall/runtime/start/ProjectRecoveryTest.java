@@ -218,12 +218,13 @@ class ProjectRecoveryTest {
     }
 
     @Test
-    @DisplayName("the names are the eleven steps of the specification, in its order")
+    @DisplayName("the names are the twelve steps of the specification, in its order")
     void namesInSpecificationOrder() {
         assertEquals(List.of(Name.ENROLMENT_INTEGRITY, Name.OWED_ENROLMENT_AUDIT, Name.JOBS_AND_WORKERS, Name.LEASES,
                         Name.JOURNAL_ROLL_FORWARD, Name.CROSS_SCOPE_RECONCILIATION, Name.WORKTREE_PRESENCE,
-                        Name.ENGINE_DEADLINES, Name.RESUME_DRIVE, Name.PENDING_RECORD_SWEEP, Name.BASELINE_WORKTREE_SWEEP),
-                Arrays.asList(Name.values()), "the names must be the eleven specified steps");
+                        Name.ENGINE_DEADLINES, Name.RESUME_DRIVE, Name.PENDING_RECORD_SWEEP, Name.BASELINE_WORKTREE_SWEEP,
+                        Name.PLAN_ARCHIVE),
+                Arrays.asList(Name.values()), "the names must be the twelve specified steps");
     }
 
     /**
@@ -515,7 +516,7 @@ class ProjectRecoveryTest {
                     () -> assertTrue(outcome.failed(), "the recovery must fail"),
                     () -> assertEquals(Name.values().length + 1, outcome.steps().size(),
                             "the failure must follow every step"),
-                    () -> assertEquals(new StepResult(Name.BASELINE_WORKTREE_SWEEP, new Outcome.Failed(
+                    () -> assertEquals(new StepResult(Name.PLAN_ARCHIVE, new Outcome.Failed(
                                     "the recovery failed after its last step: java.lang.IllegalStateException: "
                                             + reason)),
                             outcome.steps().getLast(), "the failure must be recorded in the last step"));

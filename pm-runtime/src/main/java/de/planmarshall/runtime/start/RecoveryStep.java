@@ -55,7 +55,9 @@ public interface RecoveryStep {
         /** Step 10: the directory of a pending entry whose removal a stop cut off is removed. */
         PENDING_RECORD_SWEEP,
         /** Step 11: baseline scratch worktrees of gone or terminal plans are removed. */
-        BASELINE_WORKTREE_SWEEP
+        BASELINE_WORKTREE_SWEEP,
+        /** Step 12: an ended plan directory still under {@code plans/} is moved into the archive. */
+        PLAN_ARCHIVE
     }
 
     /**

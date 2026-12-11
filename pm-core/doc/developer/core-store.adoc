@@ -1344,6 +1344,62 @@ repository), and the one resolution test class (`ProjectResolverTest`, whose `@N
 every row of the table above, beside its resolving counterpart),
 `LinkedWorktreeConfinementTest` and `PathConfinementTest`.
 
+[#_plan_archive]
+== The Plan Archive
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13], link:{docs}/Requirements.adoc#PM-ARCH-10[PM-ARCH-10]_
+
+Every plan that ends is archived: `plans/<plan_id>/` becomes `archive/<plan_id>/` of the project's machine store, and
+the path carries no date. The archive is one rename inside the store directory, not a scope transaction: a transaction
+stages stores and never directories, and no journal entry kind records a directory move
+(link:../adr/core-store/098-the-plan-archive-is-a-rename-with-its-recovery.adoc[ADR 098]).
+
+[horizontal]
+`ProjectStore.planScope(planId)`:: The journal scope of a plan: path base `plans/<plan_id>/`, journal and sidecar below
+`mcp/`, the plan lock as its key. The writer and the recovery take the directory and the key from it.
+`PlanArchive.archive(transaction, store, planId)`:: Holds the plan lock in the caller's transaction and moves the
+directory with `ATOMIC_MOVE`, forcing both directory entries. It answers `Archived(directory)` or
+`Refused(reason)`, the reasons `not_live`, `not_ended`, `already_archived` and `target_exists`; a status that cannot be
+read is a `StoreRefusal`. It archives only an ended plan: the phase `completed` or `aborted` and an `outcome` that is
+set. The outcome is a retained member of the status schema, so it is read as the raw JSON text it was read with.
+`PlanArchiveRecovery.recover(lockManager, store)`:: Opens a transaction per candidate, acquires the plan lock and calls
+the writer. It answers `Done(archived)` or `Faulted(archived, faults)`. A plan present under both directories, and a
+plan whose status cannot be read, is a fault naming its id; it is never arbitrated. A plan that is not ended stays.
+
+Candidates come from positive evidence only: a directory of `plans/` whose name is an identifier that is not the
+pending-entry form (`ent-` and hex digits) and which holds `mcp/status.json`. A name outside the grammar and a
+directory without a status are not plans.
+
+=== The Crash Window
+
+The rename is the window, and it leaves one directory or the other, never half of each:
+
+[cols="2,3"]
+|===
+|State a crash leaves |What the next start does
+
+|the ended status is written, the directory is still under `plans/`
+|the recovery archives it; the pass runs last in the per-project recovery, after the journal roll-forward, the
+cross-scope reconciliation and the worktree-presence reconciliation
+
+|the directory is already under `archive/`
+|nothing is left under `plans/` and the recovery finds no candidate; a repeated archive of the id is
+`already_archived`
+
+|the directory is under both `plans/` and `archive/`
+|a fault naming the id, and neither directory is touched
+|===
+
+=== Pitfalls
+
+* *An archive written as a transaction*: `ScopeTransaction` stages store files, not directories. Naming the parts one
+  by one creates the half-moved state the crash window forbids.
+* *A tombstone read as a free id*: `archive/<plan_id>/deleted.json` is what the cleanup leaves; it is a target that
+  exists, and the writer refuses the archive rather than renaming over it or deleting it.
+* *An ended plan without its outcome*: the terminal phase alone is not the end. A status in `completed` whose
+  `outcome` is absent is refused `not_ended`, exactly as a running plan is.
+* *A directory name taken for a plan*: the candidate filter applies the identifier grammar and refuses the
+  pending-entry form, so no name that fails to parse and no entry directory is ever swept.
+
 [#_slots_metrics_budgets_ledger]
 == The Model-Slot, Metrics, Learned-Budget and Ledger Stores
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-14[PM-WF-14], link:{docs}/Requirements.adoc#PM-WORK-3[PM-WORK-3], link:{docs}/Requirements.adoc#PM-EXEC-3[PM-EXEC-3], link:{docs}/Requirements.adoc#PM-IMPL-2[PM-IMPL-2], link:{docs}/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]_
