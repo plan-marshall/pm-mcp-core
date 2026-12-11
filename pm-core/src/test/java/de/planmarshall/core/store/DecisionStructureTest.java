@@ -13,13 +13,14 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.DecisionVote.Outcome;
 import de.planmarshall.core.store.QuestionRecord.Decision;
 import de.planmarshall.core.store.QuestionRecord.Origin;
@@ -73,7 +74,7 @@ class DecisionStructureTest {
     }
 
     private static List<DecisionVote> votes(String... branchKeys) {
-        var votes = new java.util.ArrayList<DecisionVote>();
+        var votes = new ArrayList<DecisionVote>();
         for (var index = 0; index < branchKeys.length; index++) {
             votes.add(new DecisionVote(index == 0 ? "implement" : "review", index == 0, index == 0 ? null : "opencode",
                     index == 0 ? null : "deepseek-v4.1-flash", index == 0 ? null : "qt-0123456789abcdef",
