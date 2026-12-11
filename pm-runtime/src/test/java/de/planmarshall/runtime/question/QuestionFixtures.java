@@ -102,7 +102,7 @@ final class QuestionFixtures {
             case ANSWERED -> builder
                     .revision(revision)
                     .decisionId("D-0001")
-                    .answer(new Answer(AnswerKind.CHOSEN, List.of("option_a"), null, null, null, null, false))
+                    .answer(new Answer(AnswerKind.CHOSEN, List.of("option_a"), null, null, null, null, false, null))
                     .channel(QuestionChannel.CLI)
                     .build();
             case WITHDRAWN, CANCELLED -> builder.reason("scope_ended").build();

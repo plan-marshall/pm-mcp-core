@@ -356,6 +356,39 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
     }
 
     /**
+     * The chat an answer followed (Model Work Specification, Answers &amp; Amendments; the decision record's
+     * {@code after_chat}). The transcript itself is the chat store's under {@code chat/} of the decision's scope
+     * (Store Schemas Specification, Leases, Integrity &amp; Testing: the chat transcripts are display data written
+     * outside the transaction journal); the answered line says that the answer followed a chat and names the chat and
+     * the turn whose proposal the answer took.
+     *
+     * @param chatId the chat, {@code chat-} and 16 lower-case hex digits
+     * @param turnId the turn whose proposal the answer took, {@code t-} and 4 or more digits; {@code null} where the
+     *               operator answered in words of their own
+     * @since 0.1
+     */
+    public record ChatReference(String chatId, @Nullable String turnId) {
+
+        private static final Pattern CHAT_ID = Pattern.compile("chat-[\\da-f]{16}");
+        private static final Pattern TURN_ID = Pattern.compile("t-\\d{4,}");
+        private static final int MAX_TURN_ID = 32;
+
+        /**
+         * @throws NullPointerException     if the chat id is {@code null}
+         * @throws IllegalArgumentException if the id breaks its form or the turn id its form
+         */
+        public ChatReference {
+            Objects.requireNonNull(chatId, "chatId");
+            if (!CHAT_ID.matcher(chatId).matches()) {
+                throw new IllegalArgumentException("Not a chat id: " + chatId);
+            }
+            if (turnId != null && (!TURN_ID.matcher(turnId).matches() || turnId.length() > MAX_TURN_ID)) {
+                throw new IllegalArgumentException("Not a turn id: " + turnId);
+            }
+        }
+    }
+
+    /**
      * The answer to one part.
      *
      * @param kind           how the part was answered
@@ -366,12 +399,13 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
      * @param interpretation the confirmed interpretation of an interpreted, own-option or delegated answer;
      *                       {@code null} for any other kind
      * @param afterChat      whether the answer followed a chat in the decision
+     * @param chat           the chat and the turn the answer followed; {@code null} when it followed none
      * @since 0.1
      */
     @Builder
     public record Answer(AnswerKind kind, List<String> branchKeys, @Nullable AnswerValue value,
     @Nullable String ownWords, @Nullable String note, @Nullable Interpretation interpretation,
-    boolean afterChat) {
+    boolean afterChat, @Nullable ChatReference chat) {
 
         private static final Set<AnswerKind> INTERPRETED = EnumSet.of(AnswerKind.INTERPRETED, AnswerKind.OWN_OPTION,
                 AnswerKind.DELEGATED);
@@ -393,6 +427,9 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
             if (INTERPRETED.contains(kind) != (interpretation != null)) {
                 throw new IllegalArgumentException("An answer of the kind %s %s an interpretation".formatted(
                         kind.wireName(), INTERPRETED.contains(kind) ? "carries" : "carries no"));
+            }
+            if (afterChat != (chat != null)) {
+                throw new IllegalArgumentException("A chat belongs to an answer that followed one");
             }
         }
     }
