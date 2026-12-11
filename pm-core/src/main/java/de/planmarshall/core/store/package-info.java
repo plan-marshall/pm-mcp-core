@@ -147,7 +147,8 @@
  * packages.</li>
  * <li><em>The epic ledger's queue row</em> (PM-WF-15): {@code queue/<plan_id>.json} of the same directory, the row
  * {@link de.planmarshall.core.store.EpicQueueRow} with its closed status vocabulary and its partition, read and written
- * by {@link de.planmarshall.core.store.EpicQueueRowCodec}.</li>
+ * by {@link de.planmarshall.core.store.EpicQueueRowCodec} and created and replaced by
+ * {@link de.planmarshall.core.store.EpicQueueStore} under the epic lock, which also assigns the row's position.</li>
  * </ul>
  * <p>
  * The package also holds the path confinement to the workspace root and its worktrees (PM-SEC-2): a project path is

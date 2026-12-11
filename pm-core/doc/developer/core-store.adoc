@@ -1824,7 +1824,7 @@ Ledger]). Its records are the header `epic.json`, the queue rows `queue/<plan_id
 plan mailbox, and the registers `register.jsonl`
 (link:{spec}/store-schemas/04-epic-and-change-ledger.adoc#epic-ledger-records[Store Schemas § Epic Ledger Records]).
 This section describes the header half — the record `EpicHeader` with its intent block, and `EpicHeaderStore` — and the
-queue row with its record and its codec. The inbox and register halves extend this section.
+queue row with its record, its codec and its store. The inbox and register halves extend this section.
 
 === The Header Record
 
@@ -1906,6 +1906,24 @@ A consumer changes a group of members through the row's copy method, as it does 
 * `withPosition(position, updatedAt)` for a re-cut's re-order;
 * `disposed(disposition, updatedAt)` for what the row's work left behind.
 
+=== The Queue Row Store
+
+`EpicQueueStore` owns the `queue/` directory of the epic's ledger directory and takes the ledger directory, the epic's
+lock key (`LockKey.epic`) and the `LockManager`, as `EpicHeaderStore` does. `read(planId)` takes no lock: an absent row
+is an empty `Optional`, an unreadable one a `StoreRefusal`, an unreadable file an `UncheckedIOException`. `list()` takes
+no lock and returns the readable rows sorted by plan id, the files it could not read and the positions more than one row
+states; a temporary file of a write is not a row. `create(rowAtPosition)` writes only when the row's file is absent and
+refuses an existing one with an `IllegalStateException` naming the file; it computes `position` — one past the greatest
+position of the epic's readable rows, `0` for the first row — inside the same epic-lock transaction and passes it to the
+builder, so the caller never states one. `replace(row)` is the row-local read-modify-write: it refuses an absent row with
+`StoreRefusal.absent`, an unreadable one with the codec's refusal, and a stored `plan_id` that differs from the one
+written, and then replaces that one row, so a re-cut's re-order stays crash-resumable row by row.
+
+Both writes are one transaction on the epic lock and replace the row through `AtomicStoreFile`, so a reader sees the old
+or the new row and never a part of one. The create is an absent check under the epic lock, never an exclusive create,
+because the lock decides the absence and the position together (link:../adr/core-store/098-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/098]).
+The store uses no journal, no digest sidecar and no git, as the header store does (link:../adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095]).
+
 === Invariants and Failure Modes
 
 * An absent header and an unreadable one are different answers; neither is read as the other, and an absent header is
@@ -1920,9 +1938,17 @@ A consumer changes a group of members through the row's copy method, as it does 
 * A second `create` and a `replace` of an absent document both write nothing; the first header stays byte-identical.
 * A document of another `format_version` is refused before any member is read (`StoreRefusal` with `format_outdated` or
   `format_newer`), and no reader rewrites a document.
+* A row's `plan_id` is the name of its file; `replace` refuses a stored row whose `plan_id` is another, and a create
+  refuses an existing row with an `IllegalStateException`, leaving the first row byte-identical.
+* A row is written only while the transaction holds the epic lock; a transaction that does not hold it is an
+  `InternalFaultException` with reason `STORE_LOCK_NOT_HELD` and no row is written.
+* A row write stopped after the temporary file and before the rename leaves the old row readable and a sibling
+  `<plan_id>.json.tmp.<id>` file, which a reader and `list()` ignore.
+* `list()` names a row it cannot read and returns the others, and it returns two rows that share a `position` and reports
+  the position; neither row is refused, because uniqueness is a read-side invariant.
 
-Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHeaderStoreTest` and
-`EpicHeaderSchemaParityTest`.
+Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHeaderStoreTest`,
+`EpicHeaderSchemaParityTest`, `EpicQueueRowTest`, `EpicQueueRowCodecTest` and `EpicQueueStoreTest`.
 
 [#_the_store_substrate]
 == The Store Substrate
