@@ -54,7 +54,8 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
 
         assertAll(listing.detail(),
                 () -> assertEquals(GitOutcome.OK, listing.outcome(), "the tree at HEAD is listed"),
-                () -> assertTrue(contains(listing.value(), "src/a.txt", TreeEntryKind.FILE), "a file is a file"),
+                () -> assertTrue(contains(listing.value(), "src/a.txt", TreeEntryKind.FILE),
+                        "a regular file is listed as a file entry"),
                 () -> assertTrue(contains(listing.value(), "src2/b.txt", TreeEntryKind.FILE), "a second file is a file"),
                 () -> assertTrue(contains(listing.value(), state.link(), TreeEntryKind.SYMLINK),
                         "a symbolic link is a link"),
