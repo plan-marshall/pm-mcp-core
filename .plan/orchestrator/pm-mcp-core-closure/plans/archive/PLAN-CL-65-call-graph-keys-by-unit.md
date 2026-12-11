@@ -5,6 +5,8 @@ workstream: WS-10-start-sources-units-lessons-grants
 lane: runbook
 package: process-designer
 
+> **Superseded 2026-12-11 (grilling pass 2, H23):** folded into PLAN-CL-63 as its deliverable 5. Do not emit this spec.
+
 > Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-65-call-graph-keys-by-unit.md` and is queued as one row file, `queue/PLAN-CL-65.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules

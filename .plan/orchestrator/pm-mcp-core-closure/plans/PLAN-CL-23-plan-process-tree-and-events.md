@@ -28,7 +28,7 @@ Give the operator the plan's process as data. The process of a plan is a tree (t
 - PLAN-V2-26 D2 (the process; package task 1): deliverable 1; the `needs_operator` member of its context is supplied by PLAN-CL-24 (this plan leaves the slot).
 - PLAN-V2-26 D3 (the events of the process; package task 2) and the `tokens.changed` event of package task 7: deliverable 2. The tokens figures themselves exist (`PlanTokens`, `EpicTokens`).
 - Package task 9 (the plan's timeline, no old deliverable carried it): deliverable 3.
-- Package task 4's counters with their caps and the elapsed time of a running job against its budget (no old deliverable carried them): deliverable 4. The open CI wait's elapsed time against its expected duration reads the CI-wait record of PLAN-CL-18, which this plan builds on; deliverable 4 builds it.
+- Package task 4's counters with their caps and the elapsed time of a running job against its budget (no old deliverable carried them): deliverable 4. The open CI wait's elapsed time against its expected duration reads the CI-wait record of PLAN-CL-18, which this plan builds on; deliverable 4 reads it (PLAN-CL-18 builds it).
 - PLAN-V2-26 D4 to D8: PLAN-CL-24. D9: PLAN-CL-22.
 
 ## Deliverables

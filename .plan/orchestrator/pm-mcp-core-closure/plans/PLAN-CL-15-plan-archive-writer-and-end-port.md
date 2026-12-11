@@ -57,7 +57,8 @@ Three deliverables, one pull request, one commit per concern, in this order. Eac
 
 - Out of scope: the end acts, their outcomes and the report `plan.ended` (`PLAN-CL-16`), the epic archive and the release (`PLAN-CL-09`, `PLAN-CL-13`), the tombstone writer (`PLAN-CL-31`, the cleanup), the enumeration of live plans (the assembly's reader), the archive of the activity beyond the existing copy.
 - Owed outside: the primitive behind `finalize.archive-plan`, the live-plan enumerator and the wiring of the port: `plan-marshall-mcp`.
-- Operator decisions still owed (R07): none expected. If the outline finds the rename cannot be made recoverable with the existing journal, it asks whether a new journal entry kind is admitted (a recommendation: no, the rename is idempotent and recovery re-checks both directories).
+- Operator decisions still owed (R07): none.
+- Orchestrator (2026-12-11, grilling pass 2): no new journal entry kind is admitted; the rename is idempotent and recovery re-checks both directories. The conditional question is answered and is not asked at the outline.
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
@@ -70,7 +71,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header fil
 - OBSERVED: `scope_not_found` exists only as `AddressResolution.Reason.SCOPE_NOT_FOUND` in the engine (`AddressResolution.java:92`) and a Javadoc of `PendingEntryReader`; no resolver reads `archive/<id>/`.
 - OBSERVED: ports of this kind live in `core.spi` and are implemented one module away (`QueueTaskCreator`: `pm-runtime` implements it, no class of `pm-core` does).
 - OBSERVED: the specification fixes the layout and the order of the location (`filesystem-layout/03-project-store.adoc:211-224`, `:236-243`).
-- HYPOTHESIS: the rename plus the existing roll-forward can be made recoverable without a new journal kind; verify first (deliverable 1(a)).
+- HYPOTHESIS: the rename plus the existing roll-forward is recoverable without a new journal kind (settled: no new kind is admitted, Standing Constraints); deliverable 1(a) shows how.
 - HYPOTHESIS: the tombstone `deleted.json` has no schema at the head; its date is read only after `PLAN-CL-31` fixes its shape, so deliverable 2 answers `deleted` by presence and leaves the date to the caller; verify first.
 
 ## Expected Surface

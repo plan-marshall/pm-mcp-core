@@ -56,6 +56,7 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 - Out of scope: fetch, screening, fail closed, the lesson end, the instruction-file flag (PLAN-CL-60); the source stores (PLAN-CL-59); the grants (PLAN-CL-69, which appends the entry's `grants.jsonl` to the move of deliverable 2).
 - **Owed outside (plan-marshall-mcp):** `source-documents.pmwf` and its states; the unit text of the `git-land-removal` short landing (its logic is `PLAN-CL-82`'s); the `/api/v1/projects/{project_id}/entries` and `/api/v1/entries/{entry_id}` routes and the file-listing route; the machine-settings link of `documents_mode`. **Owed outside (plan-marshall-documentation):** none.
 - Operator decisions still owed (R07): none. The short-landing family (`git.land-removal`, `git.land-unit`, `git.land-setup`) is built by `PLAN-CL-82` (Orchestrator (2026-12-11, grilling pass)); deliverable 1 builds the request only.
+- Operator (2026-12-11, grilling pass 2, H18): `PLAN-CL-40` is dropped from `Depends on:`; the old spec gave no reason for the edge and this spec states no use of it.
 - ADR rule (R11): the next free number of the directory at outline time.
 - `.schema.json` stays byte-stable except for the `trust` enum of the manifest (deliverable 1) and the parity test for it; no dependency or plugin is added.
 - `pm-runtime` opens no connection: the listing and the move are file operations; the loopback admission is a decision over the listener's identity, not a socket.
@@ -70,7 +71,6 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 - VERIFIED at `d9f4aa11` (one commit after `820d9a5c`, only epic header files changed): the epic header record, its store and its schema parity exist; PLAN-CL-05 and PLAN-CL-06 build the queue row and the inbox on them.
 - HYPOTHESIS: the epic's ledger directory for sources is a sibling of `epic.json` inside `epics/<epic_id>/`. Verify-first: read `doc/specification/filesystem-layout/03-project-store.adoc#source-directory` and `doc/specification/store-schemas/04-epic-and-change-ledger.adoc` for the exact path; ADR `core-store/095` fixes the store's directory.
 - HYPOTHESIS: deliverable 3 has little or no logic left (the engine addresses entries already); if the outline finds none, deliverable 3 is reported not built with that evidence and the plan lands with three.
-- HYPOTHESIS: the register's edge to PLAN-CL-40 is needed by the epic creation states; the old spec names no reason. Verify-first: read what `start.create-scope` for an epic composes; report an unneeded edge.
 
 ## Expected Surface
 
@@ -101,7 +101,7 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-CL-59, PLAN-CL-05, PLAN-CL-40, PLAN-CL-82
+- Depends on: PLAN-CL-59, PLAN-CL-05, PLAN-CL-82
 - Waits outside this epic: none to build. PLAN-V2-03 landed (`d9f4aa11`); re-read the epic header and ledger store at the head of `main`. The unit text of the move's short landing is plan-marshall-mcp's.
 - Sequencing: PLAN-CL-69 (access grants) appends the entry's grants to the move of deliverable 2 in `PendingEntryCreation.java` and relies on this plan; land this plan first. PLAN-CL-60 shares `SourceManifest.java` and `doc/plans/start-source-intake.adoc` (both append-style edits).
 - Overlap: `PendingEntryCreation.java` with PLAN-CL-69 only; `RuntimeLogMessages.java` with every plan that logs (append).

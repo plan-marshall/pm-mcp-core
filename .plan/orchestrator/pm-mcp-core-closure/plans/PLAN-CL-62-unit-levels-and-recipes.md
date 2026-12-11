@@ -104,13 +104,13 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 - OBSERVED: `doc/plans/README.adoc` [append]
 - OBSERVED: `doc/Traceability.adoc` [append]
 
-Not surface (R19): `pm-workflow/src/main/java/de/planmarshall/workflow/verify/CallGraphExpansion.java` (PLAN-CL-65).
+Not surface (R19): `pm-workflow/src/main/java/de/planmarshall/workflow/verify/CallGraphExpansion.java` (PLAN-CL-63 deliverable 5, folded from PLAN-CL-65, H23).
 
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-CL-59
 - Waits outside this epic: none for deliverables 1 to 4; the machine unit directory and the recipe `.pmwf` text are plan-marshall-mcp's content.
-- Sequencing: deliverable 5 shares the creation re-check with PLAN-CL-59 deliverable 1 (`StartGate`), which the dependency list makes a prerequisite; deliverable 5 is built last and reads the gate class. PLAN-CL-63 and PLAN-CL-64 build on deliverable 1; PLAN-CL-65 touches `CallGraphExpansion` and `CompiledInvariants` only if its verify-first confirms a change there (this plan's `CompiledInvariants` edit is the recipe invariant of deliverable 4).
+- Sequencing: deliverable 5 shares the creation re-check with PLAN-CL-59 deliverable 1 (`StartGate`), which the dependency list makes a prerequisite; deliverable 5 is built last and reads the gate class. PLAN-CL-63 and PLAN-CL-64 build on deliverable 1; PLAN-CL-63 deliverable 5 (the call-graph keys, folded from PLAN-CL-65, H23) touches `CallGraphExpansion` and `CompiledInvariants` only if its verify-first confirms a change there (this plan's `CompiledInvariants` edit is the recipe invariant of deliverable 4).
 - Overlap: `PlanInstanceComposer.java` and `CompiledInvariants.java` with PLAN-CL-40, CL-42, CL-43, CL-63 (WS-07 and this workstream); the listing of a project's units with the level in force (deliverable 1) with PLAN-CL-86 (the effective-configuration resolver, WS-04), to which the listing is offered as a value; the gate decides at emit.
 
 ## Hand-Off Command

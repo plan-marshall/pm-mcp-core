@@ -40,12 +40,12 @@ Notation:
 - CL-10 epic-decomposition — old 32 D2, D5 and D7, plus pkg epic-decomposition T6 (source_claims) and T7 (redraft keeps edits, PM-WATCH-DISP-86). Carries PM-WATCH-GEN-64. Dep: CL-05, CL-07.
 - CL-11 epic-review — old 64 D2 (engine side only) and 64 D4. Dep: CL-06, CL-10.
 - CL-12 epic-reactions — old 38 D6, D7 and D9, plus the follow-up row of a re-plan. Dep: CL-08, CL-10, CL-43, CL-81. Out: PV ci.pr-observe (PLAN-PV-02).
-- CL-13 project-release — old 27 D7, cut into 3. Dep: CL-09, CL-16, CL-15, CL-82.
+- CL-13 project-release — old 27 D7, cut into 3. Dep: CL-09, CL-16, CL-15, CL-22, CL-82.
 
 ### WS-04 plan-control-and-holds
 - CL-14 plan-activity-pause-and-start — old 21 D2, with D6 merged in. Dep: none.
 - CL-15 plan-archive-writer-and-end-port — new. Contents: the `finalize.archive-plan` writer, the `archive/<plan_id>/` layout, and the pm-core port through which pm-runtime ends a plan or epic. Dep: none.
-- CL-16 plan-ends-and-settings — old 21 D3 and 21 D4. Dep: CL-15.
+- CL-16 plan-ends-and-settings — old 21 D3 and 21 D4. Dep: CL-15, CL-22.
 - CL-17 plan-holds — old 21 D7, without `overdue`. Dep: CL-14, CL-16.
 - CL-18 ci-wait-record — old 293, with D1 and D2 merged. Dep: none.
 - CL-19 overdue-hold — old 221 D1-D5. Carries PM-WATCH-GEN-64 where it applies. Dep: CL-18, CL-17.
@@ -62,7 +62,7 @@ Notation:
 - CL-26 runtime-metrics — old 42 D2-D5 (OpenMetrics dropped, L-86; add `work.waits`). Micrometer: seam only, the adapter is the server's (reconciled 2026-12-11). Dep: none. Its held/paused labels need CL-14.
 - CL-27 runtime-control — old 73 D2, D3 (+ D4), D5 and D8, plus pkg runtime-control T8 (not responding). Dep: none.
 - CL-28 runtime-update — old 73 D6 and D7. Transferred out of the epic 2026-12-11 (project milestone planning; open question `registry-credential`).
-- CL-29 cleanup-residue-sweeps-and-settings — old 74 D2, D3 and D8. Dep: none.
+- CL-29 cleanup-residue-sweeps-and-settings — old 74 D2, D3 and D8. Dep: CL-26.
 - CL-30 cleanup-journal-and-decisions — old 74 D5 and D6. Dep: none.
 - CL-31 cleanup-deletion-and-due-check — old 74 D7 (per kind) and D4. Dep: CL-30, CL-20, CL-15, CL-29, CL-26.
 
@@ -88,29 +88,29 @@ Notation:
 ### WS-08 task-path-own-calls-change-map
 - CL-45 task-envelope-and-diff-packages — old 294 D1-D3 (document only). Dep: none.
 - CL-46 task-envelope-execution — new code package, tasks as 294 D1 defines them. Dep: CL-45.
-- CL-47 task-diff-record — new code package, tasks as 294 D2 defines them. Dep: CL-45.
+- CL-47 task-diff-record — new code package, tasks as 294 D2 defines them. Dep: CL-45, CL-53.
 - CL-48 own-calls — old 77 D2-D4, plus the Wa52 carry. Dep: CL-46, CL-47, CL-32, CL-42.
-- CL-49 change-map — old 78 D2-D5 (D4's placement half goes to CL-50). Dep: CL-48, CL-32, CL-33, CL-57. Out: PV tree listing (PLAN-PV-01), AR-06 D1 (edge resolvers).
+- CL-49 change-map — old 78 D2-D5 (D4's placement half goes to CL-50). Dep: CL-47, CL-32, CL-33, CL-57. Out (ports, no emit hold): PV tree listing (PLAN-PV-01), AR-06 D1 (edge resolvers).
 - CL-50 own-calls-and-change-map-read-and-judged — old 280 D1 and D2. Dep: CL-48, CL-49, CL-21, CL-54, CL-39.
 
 ### WS-09 finalize-and-merge
 - CL-51 findings-seam-and-security-members — pkg remediation-units T6 and security-audit-and-code-scanning T1 and T2 (re-enable FindingSchemaParityTest). Dep: none.
-- CL-52 finalize-prune-and-step-order — pkg finalize-prune-and-land-files T1 and T3. Dep: none.
+- CL-52 finalize-prune-and-step-order — pkg finalize-prune-and-land-files T1 and T3. Dep: CL-51.
 - CL-53 commit-boundary-protected-paths — pkg commit-boundary T1, plus the remaining protected-path families (PM-WATCH-PHASE-130/131) and the W9 carry. Dep: none.
 - CL-54 finalize-pipeline-records — pkg finalize-pipeline-and-merge T1, T2, T6, T7+T8 and T9. Dep: CL-40.
 - CL-55 finalize-merge-path — pkg finalize-pipeline-and-merge T3. Dep: CL-54, CL-18, CL-19. Out: PV CI operations (PLAN-PV-02, PLAN-PV-03).
 - CL-56 finalize-pre-merge-barrier — pkg finalize-pipeline-and-merge T4 and T11. Dep: CL-54. Out: AR baseline separation (PLAN-AR-11), PV ci.checks (PLAN-PV-04).
 - CL-57 finalize-sanity-check-phase — pkg finalize-pipeline-and-merge T5 and T10. Dep: CL-40, CL-54, CL-53, CL-81. Out: AR domain-detect (PLAN-AR-07).
-- CL-58 security-calibration — pkg security-audit-and-code-scanning T3. Dep: CL-51, CL-54, CL-15.
+- CL-58 security-calibration — pkg security-audit-and-code-scanning T3. Dep: CL-51, CL-15.
 
 ### WS-10 start-sources-units-lessons-grants
 - CL-59 start-from-clients — old 24 D3, D4, D5, D6 and D8 (D2's Javadoc fix folds in; D7 is merged with CL-76). Dep: none.
-- CL-60 source-intake-external-sources — old 133 D1-D5, plus the Wa89 carry. Dep: CL-59, CL-40, CL-82.
-- CL-61 source-intake-documents-and-ledger — old 296 (D3 merged into D2; D4 is addressing logic only). Dep: CL-59, CL-05, CL-40, CL-82.
+- CL-60 source-intake-external-sources — old 133 D1-D5, plus the Wa89 carry. Dep: CL-59, CL-40, CL-53, CL-82.
+- CL-61 source-intake-documents-and-ledger — old 296 (D3 merged into D2; D4 is addressing logic only). Dep: CL-59, CL-05, CL-82.
 - CL-62 unit-levels-and-recipes — old 54 D2 and D3, plus 69 D3 (the shared level resolver). Dep: CL-59.
-- CL-63 process-designer-designable-set-and-validation — old 69 D2, D4, D5 (data read) and D10. Dep: CL-62.
+- CL-63 process-designer-designable-set-and-validation — old 69 D2, D4, D5 (data read), D10 and, folded from CL-65 (H23), D13. Dep: CL-62.
 - CL-64 process-designer-catalogue-and-placing — old 69 D6, D7 and D8. Dep: CL-63, CL-23.
-- CL-65 call-graph-keys-by-unit — old 69 D13 (verify-first). Dep: none.
+- CL-65 call-graph-keys-by-unit — superseded 2026-12-11 (grilling pass 2, H23): folded into CL-63 as its D5; row and spec archived.
 - CL-66 process-designer-project-placing — old 69 D9, cut to the in-force rule and the unit glue (grilling G1; the short landing is CL-82's). Dep: CL-64, CL-82. Out: the unit text of `git.land-unit` (plan-marshall-mcp).
 - CL-67 lesson-lifecycle-submit-and-audience — pkg lesson-lifecycle T1-T3. Dep: none.
 - CL-68 lesson-lifecycle-maintenance-and-acts — pkg lesson-lifecycle T4-T7. Dep: CL-67.
@@ -170,3 +170,5 @@ Notation:
 - AR-09 build-parsers-freshness-evidence-uncovered — pkg build-parsers-and-gate-honesty T2, T4 and T5. Dep: AR-02.
 - AR-10 gate-population-and-side-state — old 37 D1 and D4. Dep: AR-02, AR-04. Out: PV-01.
 - AR-11 baseline-separation — old 55 D2-D4, plus 290 D1-D2 folded in. Dep: AR-04, AR-10. Out: PV-01, PV-04 (ci.checks).
+
+Grilling pass 2 (2026-12-11): the `Dep:` lines above follow each spec's `Depends on:` after the answers H1–H31 (`decisions-2026-12-10.md` § grilling pass 2).

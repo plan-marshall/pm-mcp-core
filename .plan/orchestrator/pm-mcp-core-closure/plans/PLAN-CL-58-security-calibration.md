@@ -59,6 +59,8 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
 - Out of scope: the finding record's security members and the located grounding (`PLAN-CL-51`), the `github-code-scanning` provider (`PLAN-PV-06`), the surfacer and its removed-guard detector, the archive writer (`PLAN-CL-15`), the barrier's treatment of a security finding as never waivable (`PLAN-CL-56`; this plan only marks the type).
 - Owed outside: see Provenance (`plan-marshall-mcp`).
 - Operator decisions still owed (R07): none. `git.blame` is built by `PLAN-PV-01` D4 (Orchestrator (2026-12-11, grilling pass)).
+- Operator (2026-12-11, grilling pass 2, H18): `PLAN-CL-54` is dropped from `Depends on:`; this spec states no use of it.
+- Operator (2026-12-11, grilling pass 2, H1): the wait on `PLAN-PV-01` D4 does not hold the emit: deliverable 4 takes the blame as a value through a port, and no code of this plan calls `git.blame` or compiles against a type of that plan.
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
 - A cap never raises a severity; a tool's severity is never calibrated. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. No `catch` of `Exception` or `RuntimeException` in production code.
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
@@ -101,8 +103,8 @@ Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-CL-51, PLAN-CL-54, PLAN-CL-15
-- Waits outside this epic: PLAN-PV-01 D4 (deliverable 4, `git.blame` at the base commit, for the removed-guard rule).
+- Depends on: PLAN-CL-51, PLAN-CL-15
+- Waits outside this epic: PLAN-PV-01 D4 (deliverable 4, `git.blame` at the base commit, for the removed-guard rule); it does not hold the emit (H1): `SecurityGuardRemoved.file(candidate, blame)` takes the blame as a value through a port (`pm-workflow` cannot call `GitOperations`), and the blame adapter is reported as owed until that plan has landed.
 - Sequencing: deliverable 1 first (the finding members of `PLAN-CL-51` are consumed there); 2 and 3 are independent of each other; 4 last, because it needs the disposition seam of `PLAN-CL-51` and the barrier's never-waivable rule of `PLAN-CL-56`'s predicates (a type marker here, evaluation there).
 - Overlaps: `DeclarationBounds` with `PLAN-CL-40` and `-44` (declaration bounds of other units); `core-findings.adoc` with `PLAN-CL-51`, `-54`, `-56`; `workflow-finalize.adoc` with `PLAN-CL-54` to `-57`. The gate decides at emit; the later plan merges `main` first.
 

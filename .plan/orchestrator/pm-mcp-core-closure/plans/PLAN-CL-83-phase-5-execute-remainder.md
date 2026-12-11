@@ -68,6 +68,7 @@ Five deliverables, one pull request, one commit per concern, in this order. Each
 
 - **Out of scope:** the deliverable-build scope and the sweep widening (`PLAN-CL-44`), the envelope task (`PLAN-CL-46`), the task diff record (`PLAN-CL-47`), the protected paths (`PLAN-CL-53`), the freshness derivation itself and the build parsers (`PLAN-AR-09`, `PLAN-AR-04`, `-10`), the baseline-red proof (`PLAN-AR-11`), the remediation allocation and the round records (`PLAN-CL-41`), the commit and the merge path, and the **fix balance** below.
 - **The fix balance is `PLAN-CL-85`'s, not this plan's:** the specification's `fix_balance[]` and the fact `net_worse` (the attribution and size of each fix, whether it introduced more findings than it closed, `PM-WATCH-PHASE-116`) need the mapping of a finding's line forward to `raised_at_head`, a diff-hunk read between two revisions that `PLAN-PV-09` adds to the git contract, and the remediation round records of `PLAN-CL-41`; `PLAN-CL-85` builds it (Operator decision (2026-12-11, grilling G2)). The field `introduced_by` exists in `finding-record.schema.json:85`.
+- Operator (2026-12-11, grilling pass 2, H31(a)): `PLAN-CL-85` deliverable 1 adds the origin `remediation_fix` and the `{class, round}` member at this plan's `ChainTailCommit` (deliverable 2), after this plan lands (soft order: this plan first); deliverable 2 builds neither and keeps the commit's record open to that addition.
 - **Owed outside:** the unit text of the Phase 5 states, the registration of the primitives, the routes and the job wiring, and the execution of the builds a sweep and a bisection run: `plan-marshall/plan-marshall-mcp`; the rendering of the verdict and the culprit: `plan-marshall/pm-mcp-clients`.
 - **Operator decisions still owed (R07):** none (the remainder is this plan, delegated decision of 2026-12-10 on `PLAN-CL-45`; the fix balance is `PLAN-CL-85`, grilling G2).
 - **ADR rule:** the next free number of the ADR directory at outline time and again before finalize (R11); never assume a number.
@@ -119,7 +120,7 @@ Not surface (R19): `pm-core` stores and the build package (`PLAN-AR-09`), `GitOp
 - Depends on: PLAN-CL-44, PLAN-CL-46, PLAN-CL-47
 - Waits outside this epic: `PLAN-AR-09` (deliverable 1, `FreshnessGate`) for deliverable 5; `PLAN-AR-11` (the baseline-red proof) for deliverable 3; `PLAN-PV-01` (status, merge base, worktree reads) for deliverables 1, 4 and 5. None blocks the pure logic, which is tested against ports; the adapters are reported.
 - Overlaps: `workflow-execute.adoc`, `WorkflowLogMessages`, `WorkflowGenerators` and `doc/Traceability.adoc` are shared with `PLAN-CL-44`, `-46` and `-47`; `PLAN-CL-53` (protected paths) reads the same worktree and takes append-only edits.
-- Consumers: `PLAN-CL-54` (the open-ended exception reads the freshness derivation, which is `PLAN-AR-09`'s and which its text calls "Task 1" and should call task 2) should wait on `PLAN-AR-09`; `PLAN-CL-12` and the landing record read the fix balance, which `PLAN-CL-85` builds.
+- Consumers: `PLAN-CL-85` deliverable 1 adds the origin `remediation_fix` and the `{class, round}` member at deliverable 2's `ChainTailCommit` (soft order: this plan first; Operator (2026-12-11, grilling pass 2, H31(a))); `PLAN-CL-12` and the landing record read the fix balance, which `PLAN-CL-85` builds.
 
 ## Hand-Off Command
 

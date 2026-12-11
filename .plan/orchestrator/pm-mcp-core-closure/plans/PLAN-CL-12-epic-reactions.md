@@ -61,6 +61,7 @@ Three deliverables, one commit per concern, tests first (R10). Each re-reads its
 - **Owed outside:** the unit text of `epic.next-work`, `epic.analyze-landing`, `epic.ingest` and the entities `landing` and `coordinate`; the assembly's adapter from `ci.pr-observe` to this module's observation value and its call of the row recovery at the recovery step `RESUME_DRIVE`; the decision the `coordinate` task raises for a plan that ended without landing.
 - **Operator decisions still owed (R07):** none.
 - Orchestrator (2026-12-11, grilling pass): the landing store and the linkage resolver are `PLAN-CL-81` deliverables 2 and 3 (hard edge); the staging of a re-plan's follow-up as an epic row (the waiting half of `PLAN-CL-43` deliverable 4) is this plan's, in deliverable 2.
+- Operator (2026-12-11, grilling pass 2, H1): a wait on a sibling epic's plan holds an emit only where this plan's own code must call the operation or compile against what the sibling plan builds. The emit wait on `PLAN-PV-02` (`ci.pr-observe`) is dropped: the observation is this module's own value, filled by the assembly.
 - **ADR rule:** the next free number in `pm-workflow/doc/adr/workflow-epic/` at outline time and again before finalize (R11); never assume one.
 - No new hand-written double; no dependency or plugin; no `pom.xml` edit; format versions stay 1; pre-1.0, no shim.
 - Where the project analyses its pull requests with Sonar: an open finding is fixed in a pushed commit, or DISMISSED ONLY ON THE OPERATOR'S SELECTION through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
@@ -109,7 +110,7 @@ Not surface (R19): the queue, inbox and register stores, `LessonStore` (called),
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-CL-08, PLAN-CL-10, PLAN-CL-43, PLAN-CL-81
-- Waits outside this epic: PLAN-PV-02 (`ci.pr-observe` in the CI contract): deliverable 1's observation value takes the field set the contract fixes (`pr_state`, `head_sha`, `merge_commit_sha`, `observed_at`); emit this plan after `PLAN-PV-02` has landed, or accept that the assembly's adapter is written against the package `ci-contract-finalize-operations`.
+- Waits outside this epic: none. The pull-request observation is this module's own value (`PullRequestObservation`: `pr_state`, `head_sha`, `merge_commit_sha`, `observed_at`, the field set the specification of `ci.pr-observe` fixes), filled by the assembly; this plan neither calls `ci.pr-observe` (`PLAN-PV-02`) nor compiles against it, so no emit waits on it (H1).
 - Sequencing note (orchestrator, 2026-12-11): the landing store and the epic linkage are PLAN-CL-81 deliverables 2 and 3; this plan needs their real behaviour and runs after that plan (hard edge, G4).
 - Overlaps with: `PLAN-CL-08` and `PLAN-CL-09` (`EpicNextWork`, the guide, the specification part); `PLAN-CL-10` (calls its recut evaluation; shares `doc/implementation-watch/model-work.adoc`).
 - The edge to `PLAN-CL-43` (re-planning) serves the follow-up staging of deliverable 2: its follow-up record must exist before the epic row is staged from it.

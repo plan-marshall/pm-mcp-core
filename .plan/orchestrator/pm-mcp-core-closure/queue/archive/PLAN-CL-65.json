@@ -2,7 +2,7 @@
   "id": "PLAN-CL-65",
   "slug": "call-graph-keys-by-unit",
   "workstream": "WS-10",
-  "status": "staged",
+  "status": "superseded",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",

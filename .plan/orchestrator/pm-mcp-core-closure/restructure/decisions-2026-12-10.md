@@ -65,3 +65,46 @@ Settled by the orchestrator (over 90 %, or placement under the leftovers rule), 
 - Leftovers placed: the mutation step (Milestone 10) → CL-52; `## Unplanned Changes` → CL-50; the `ext-point-sanity-check-step` registry → CL-57 D1; the follow-up row of a re-plan → CL-12; the `EpicPlanFollow` wiring → CL-08 D4 (edges to CL-14 and CL-16); `UsageRows` → CL-31 D2 (edge to CL-26); the needs-operator kinds → CL-14, CL-19, CL-31 (each names its call of `NeedsOperatorSource`), the rest in the owed-outside register; the report kinds `plan.revised` → CL-43, `decision.closed_elsewhere` → CL-37, `source.flagged` → CL-60, `project.onboarded` → the owed-outside register (the onboarding unit `project-onboarding-unit` is no plan of this epic), `task.off_track` → CL-46; the `hidden_characters` refusal of a submit → CL-57; the review ingestion and the participation writer → owed to plan-marshall-mcp; the `epic-ledger-records` row flip → the later of CL-81 and CL-84; the wiring of `EnvelopePacker` into `plan.describe-tasks` → a sub-item of CL-44 D3; the five evidence gatherings (ci, analysis, review, conflict, qgate) → CL-41 D2 (pure logic over the AR-09 envelope; job registration owed to plan-marshall-mcp); PM-WATCH-CLIENT-1/-2 → CL-71 (out of the package's Done When, standing watches, measurement owed to plan-marshall-mcp `pm-conformance`).
 - Facts: `decision.blocks` (decision-engine Task 1) is built by PLAN-V2-23 (#850, `DecisionBlocks.java:71`); CL-33 removes Task 1 from `decision-engine.adoc`. Module edges: the V2-14 crawl yields modules only; CL-49 waits outside on PLAN-AR-06 D1, Maven/Gradle stay `edges_partial` by specification.
 - Defaults: CL-51's ledger stays in `core.store`; CL-04 D3(b) pins the link-entry behaviour with a test and the watch stays open; CL-82 reports missing validator rules as not built.
+
+## Operator answers of 2026-12-11 (grilling pass 2 over all 85 specs; operator: "apply all as proposed")
+
+Questions put to the operator, each answered with the recommendation:
+
+- H1 Wait policy: a wait on a sibling epic's plan holds an emit only where this plan's own code must call the operation or compile against what that plan builds; otherwise the input comes as a value or through a port. PLAN-CL-55 D2 keeps its wait on PV-01's merge-base. CL-12, CL-16, CL-41 (`ci` gathering: a neutral `pm-core` value), CL-43 (trial merge as a value; running PV-09 at the checkpoint owed to plan-marshall-mcp), CL-49, CL-56 and CL-57 drop theirs where the policy allows. The queue annotations of `epic.md` follow the specs.
+- H2 PLAN-CL-38: the calibration run and its validity check live in `pm-workflow/decision` beside `QuorumRule`; the reader and the corpus port stay in `pm-core`.
+- H3 `decision-log-renames`: PLAN-CL-32 D4 owns the refusal test and the close; PLAN-CL-01 drops that deliverable.
+- H4 The amendment of source `quorum` is PLAN-CL-37's; PLAN-CL-34 writes `operator` amendments only.
+- H5 The `runtime.disk.machine_store` port: PLAN-CL-26 declares it, PLAN-CL-29 implements it (`Depends on: PLAN-CL-26`).
+- H6 PLAN-CL-42: `evidence_class` is derived on read, not stored.
+- H7 PLAN-CL-27: the `upgrading` state is left out until the runtime-update work exists.
+- H8 PLAN-CL-03 D4: the CLAUDE.md rule stays (a new hand-written double needs ADR 026 amended); the baseline is frozen debt, accepted in `closing-register.md`; no conversion plan.
+- H9 `terminal_reason`: hard edges PLAN-CL-13 → PLAN-CL-22 and PLAN-CL-16 → PLAN-CL-22.
+- H10 The worker end causes for cancel and release are added by PLAN-CL-13 D2.
+- H11 PLAN-CL-01 D1: `worker-activity` and `supervision-scenarios` become `done`, their tails in the owed-outside register.
+- H12 PLAN-CL-04 D2(c): the icon sweep is kept as written; the ADR states that the icon directory belongs to the store.
+- H13 PLAN-CL-19 D2: equality follows the stalled threshold; `long_running` wins when both hold; a change of cause continues the episode.
+- H14 The plan-task record lives in `pm-core` core.store (PLAN-CL-45, PLAN-CL-46).
+- H15 PLAN-CL-47 D3 and PLAN-CL-52 D3 reuse `core.spi.JobStarter` (`JobKind.BUILD`); no "owed to pm-runtime".
+- H16 Hard edge PLAN-CL-47 → PLAN-CL-53.
+- H17 A task with a read-only profile is exempt from the non-empty-diff refusal; the verification re-run takes the build-job path.
+- H18 PLAN-CL-49 depends on PLAN-CL-47 instead of PLAN-CL-48; PLAN-CL-58 → PLAN-CL-54 and PLAN-CL-61 → PLAN-CL-40 dropped.
+- H19 One compiled harness-integration table in `pm-core`, built by PLAN-CL-53, read by PLAN-CL-60 (`Depends on: PLAN-CL-53`).
+- H20 PLAN-CL-59 D5's `EpicSettingsStore` owns all three members of `settings.epic`; PLAN-CL-08 reads them through a port.
+- H21 The commit of PLAN-CL-56's ADR renumbering is owed to plan-marshall-mcp (owed-outside register).
+- H22 PLAN-CL-52 adds the `surviving_mutant` specification sentence and schema member (`Depends on: PLAN-CL-51`).
+- H23 PLAN-CL-65 is folded into PLAN-CL-63 as its deliverable 5; its row is `superseded` and archived.
+- H24 PLAN-CL-71: an idiom span whose name the profile does not declare renders its canonical text.
+- H25 PLAN-CL-71 moves PM-WATCH-CLIENT-6 and PM-WATCH-EXT-23 out of the package's Done When (standing watches or owed outside).
+- H26 PLAN-CL-72 drops the `resumability` scenario; PLAN-CL-70 owns that stage.
+- H27 PLAN-CL-74 D1 corrects the existing gap between `ConsentKind` (14) and the schema enum (12) before adding its three kinds.
+- H28 A new chat proposal replaces an open one within the same chat; across chats a second proposal is refused as `conflict` at accept (PLAN-CL-77, PLAN-CL-80).
+- H29 PLAN-CL-79 D5: the codec refuses an old `after_chat` boolean (no shim).
+- H30 PLAN-CL-84 D2 creates `.marshall/epics/<epic_id>/` inside the worktree.
+- H31 PLAN-CL-85 D1 writes the `remediation_fix` origin and `{class, round}` at PLAN-CL-83's `ChainTailCommit` (soft order); `findings_cleared` reads a new PLAN-CL-41 D5, the per-round record of carried findings.
+
+Settled by the orchestrator (over 90 %), not asked:
+
+- Module boundaries: `UsageRows` is declared in `pm-core` `core.spi` (CL-26, CL-31); CL-19's `WaitObservation` and `RunCancellation` are adapted by the assembly; CL-14's pause/start port is in `core.spi`; CL-48's `own-call` schema is in `SchemaRegistry`; CL-44 D3 takes `envelope_budget_tokens` as a value.
+- Single owners and wording: CL-47 and CL-49 declare their own git-read ports (PV-01 leaves them to the consumers); CL-55's changed paths come from PV-09 D2 and CL-32 is a port, not a prerequisite; CL-77 → CL-14 is a port; `plan.started` → CL-82 D3; CL-17 D4 also names CL-09's `epic.aborted`; CL-34 owns `question.answer`; CL-32 D1 replaces `IntentRecord.Decider`; CL-15 adds no journal kind; a paused plan adds no `needs_operator` kind (CL-14, CL-24; the runtime model `01-processes-and-transport.adoc:388`); CL-24's kind list follows the specification's 14; CL-29's default source is `default`; CL-85 fills the open fix-balance member of CL-81's landing envelope; CL-77 D3 kept.
+- A deleted plan is left out of ended work (CL-24, CL-31): `timeouts/03-retention-harness-config.adoc:76` and use case `07-system.adoc:234`; the contradicting `roadmap.adoc:706` is a correction owed to plan-marshall-documentation (CL-01 register).
+- Stale text: CL-01's register path and R08 range; CL-04's ADR in `doc/adr/`; CL-18 D2 per R05; CL-23 "reads"; CL-31 D1's conditional clause; CL-45 D2's settled gaps; CL-83's stale note; the integration-test lines and R15/R16 lists of CL-33, CL-34, CL-37 and CL-38; `epic.md`'s CL-84 annotation (CL-84 emits without PV-09).

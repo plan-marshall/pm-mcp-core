@@ -12,6 +12,8 @@ Standing rule R22 point 7: every minor without a carrier is dispositioned here b
   - the `pm-runtime:tests` includes;
   - the seven `*IT` classes, which stay on `TestBases`.
 
+- **The baseline of hand-written test doubles** (operator, 2026-12-11, grilling pass 2, H8): the population the scan baseline of ADR 026 names stays as frozen debt; PLAN-V2-125's conversion is not staged. The rule of `CLAUDE.md` is unchanged: a new hand-written double needs ADR 026 amended. Recorded by PLAN-CL-03 D4.
+
 - **Forgejo pull-request reviews as findings** (operator, 2026-12-11): not built. No `FindingSourceKind` value for Forgejo; the exemption of `ProviderNeutralityArchTest` stays at `GITHUB_PR` and `GITLAB_MR`. Recorded in PLAN-PV-05.
 
 - **The landing-record minors of the predecessor** (orchestrator, 2026-12-11; the default profile keeps minors in their landing record): those of PLAN-V2-276, -278, -286, -287 and the R22 minors (R25); the 141 minors of the conformance family (R32); the residues of the old watches Wa59, Wa61, Wa63 to Wa79, Wa10 and Wa17 (R58). Each stays in its landing record in the predecessor's archive.

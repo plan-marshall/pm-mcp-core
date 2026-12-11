@@ -30,18 +30,34 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 - **The predecessor's last plans have all landed** (PLAN-V2-03 `d9f4aa11`, -14 #849, -23 #850, -44, -52; 2026-12-11): CL-05, CL-25, CL-32, CL-49 and CL-71 no longer wait on them and re-read at the head of `main`.
 - **No plan is parked.** PLAN-CL-66 was un-parked on 2026-12-11 (grilling G1): it depends on PLAN-CL-82, which builds the short landings; the unit text of `git.land-unit` stays owed to plan-marshall-mcp.
 - **Edge policy** (grilling G4): a plan that only calls a later plan's seam declares a port and tests it with EasyMock; `Depends on:` names only plans whose real behaviour is needed.
-- **Waits on the sibling epics** (the main ones):
-  - CL-12 waits on PV `ci.pr-observe`.
-  - CL-16 and CL-19 wait on PV-04 (`ci.pr-close`, cancel-run).
-  - CL-41 waits on AR-09 D2 (the failure envelope) and PV-04 (`ci.checks`).
-  - CL-43, CL-84 and CL-85 wait on PV-09 (trial merge, path-limited log, diff hunks).
-  - CL-44 waits on the AR build map, domain-detect and module graph.
-  - CL-49 waits on the PV tree listing and AR-06 D1 (the edge resolvers).
-  - CL-55 waits on the PV CI merge operations.
-  - CL-56 waits on the AR baseline separation and PV `ci.checks`.
-  - CL-57 waits on AR domain-detect.
+- **Wait policy** (grilling pass 2, H1): a wait on a sibling epic's plan holds an emit only where the plan's own code must call the operation or compile against what that plan builds; otherwise the input comes as a value or through a port, and the wait does not hold the emit. Each spec's `Waits outside this epic` line says which kind it is.
+- **Waits on the sibling epics that hold an emit** (two left):
+  - CL-41 waits on AR-09 D2: deliverable 2 compiles against the `FailureEnvelope`.
+  - CL-55 waits on PV-01's merge-base: `GitBranchSyncStatePrimitive` calls it.
+- **Waits that do not hold an emit** (value or port; the adapter is reported as owed until the sibling plan lands):
+  - CL-12 (PV `ci.pr-observe`).
+  - CL-16 and CL-19 (PV-02, PV-04).
+  - CL-43 (PV-09 trial merge; running it at the checkpoint is owed to plan-marshall-mcp).
+  - CL-44 (AR build map, domain-detect, module graph).
+  - CL-47 (PV-01).
+  - CL-49 (PV-01, AR-06 D1).
+  - CL-54 (AR-09 D1, PV-01).
+  - CL-55's other waits (PV-09 D2, PV-02, PV-03).
+  - CL-56 (PV-04, AR-11).
+  - CL-57 (AR-07).
+  - CL-58 (PV-01 `git.blame`).
+  - CL-60 (PV-02).
+  - CL-82 (PV-01 to PV-04).
+  - CL-84 (PV-09 path-limited log).
+  - CL-85 (PV-09 diff hunks).
 
 ## Decisions
+
+- 2026-12-11 — **Grilling pass 2 over all 85 specs** (operator: "apply all as proposed"). Thirty-one questions were answered (H1–H31). The orchestrator settled 25 further items, each over 90 %. The answers and settlements are in `restructure/decisions-2026-12-10.md` § grilling pass 2.
+  - **Build boundaries.** The module-boundary errors that would have failed the build are corrected: `UsageRows`, the CL-38 calibration run, the CL-19 ports, the CL-26/CL-29 disk port and the CL-48 schema home.
+  - **Owners.** Duplicate owners are resolved: `decision-log-renames` → CL-32, the `quorum` amendment → CL-37, `settings.epic` → CL-59, the harness table → CL-53.
+  - **Waits.** The wait policy is H1.
+  - **Fold.** PLAN-CL-65 is folded into PLAN-CL-63 and archived as `superseded`. The epic now has 84 plans.
 
 - 2026-12-11 — **Grilling pass over all 83 specs** (operator: "apply all as proposed"). Fifteen questions answered (G1–G15) and the orchestrator's settlements are recorded in `restructure/decisions-2026-12-10.md` § Operator answers of 2026-12-11 (grilling pass). New plans: PLAN-CL-85 (fix balance), PLAN-CL-86 (configuration model) and, in the providers epic, PLAN-PV-09 (trial merge, diff hunks, path-limited log). PLAN-CL-66 un-parked. About 40 stale lines, 14 dependency drifts and 15 duplicated or unowned items were corrected in the specs and in `restructure/plan-register.md`.
 - 2026-12-11 — **The park of milestones 10 and 12 (2026-11-10) is lifted** as of 2026-12-10, by the creation of this epic, which stages their work (grilling G11; cited by PLAN-CL-60).

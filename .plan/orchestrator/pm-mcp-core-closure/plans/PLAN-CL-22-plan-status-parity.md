@@ -51,6 +51,7 @@ Two deliverables, one commit per concern, in this order. Each re-reads its point
 - **Format version stays `1` (R13):** the codec change replaces version 1 in place; no reader of an older document.
 - **Owed outside:** the `pm-api` enum of the node states, if it carries `not_in_this_plan`, is `pm-api` in `plan-marshall/pm-mcp-clients`; the specification already says `not_in_plan` (Runtime Model § The Plan's Process as a Structure, documentation repository).
 - **Operator decisions still owed (R07):** none.
+- Operator (2026-12-11, grilling pass 2, H9): PLAN-CL-13 and PLAN-CL-16 take a hard edge on this plan for the status codec member `terminal_reason`; this plan lands before both.
 - **ADR rule (R11):** at most one ADR in `pm-core/doc/adr/core-store/`, at the next free number at outline time, renumbered against `origin/main` before finalize and after every rebase.
 - Quality must not fall; no assertion is weakened to make a merge fit. No new hand-written double (EasyMock); no dependency or plugin is added; `pom.xml` is not edited. `status.schema.json` stays byte-stable.
 - Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed with a stated reason recorded as `{issue-key}: {reason}` and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
@@ -88,7 +89,7 @@ Not surface (R19): `pm-core/src/main/resources/de/planmarshall/core/store/status
 
 - Depends on: none
 - Waits outside this epic: none.
-- PLAN-CL-23 and PLAN-CL-24 read the members this plan adds; they follow it. PLAN-CL-14 adds the member `pause` and PLAN-CL-42 the member `outline_review_revisions` to the codec this plan extends; each removes its member from the parity test's exclusion (or, if the test stayed `@Disabled`, the later of the two re-enables it).
+- PLAN-CL-23 and PLAN-CL-24 read the members this plan adds; they follow it. PLAN-CL-13 (the release) and PLAN-CL-16 (the plan ends) depend on this plan for the member `terminal_reason`, which their ends write (grilling pass 2, H9). PLAN-CL-14 adds the member `pause` and PLAN-CL-42 the member `outline_review_revisions` to the codec this plan extends; each removes its member from the parity test's exclusion (or, if the test stayed `@Disabled`, the later of the two re-enables it).
 - Overlaps with PLAN-CL-23 in `PlanProcessStates.java` and its tests (this plan renames the constant, PLAN-CL-23 reads it) and with every plan that builds a `WorkflowStatus` in a test; run this plan before PLAN-CL-23. A test fixture that builds a status gains the two required members; that edit is a mechanical rewrite of fixtures of other plans' packages.
 
 ## Hand-Off Command

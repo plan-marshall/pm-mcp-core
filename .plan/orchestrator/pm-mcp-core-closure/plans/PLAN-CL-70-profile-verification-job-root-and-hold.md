@@ -57,6 +57,7 @@ The profile-verification stages are built, but two of their measurements say mor
 - **ADR rule (R11):** an ADR only if D1's anchoring or D2's branch is a new design decision; take the next free number of `pm-runtime/doc/adr/runtime-worker/` at outline time and renumber against `origin/main` before finalize.
 - The operator's home is never left changed by a worker: no delete of the stage cleanup enters a link at any component from the workspace root down.
 - A stage verdict credits what the runtime measured; a model's output naming the canary is evidence of what the model read, never of a held or resumed generation.
+- Operator (2026-12-11, grilling pass 2, H26): this plan alone owns the behaviour of the stage `resumability` (`ResumabilityStage`, deliverable 2's hold crediting: unmeasured, never `hold=true`, and deliverable 3's resume form); PLAN-CL-72 no longer tests that stage on a fixture harness.
 - `pm-runtime` opens no connection outside the exemption map; `OutboundCallsArchTest` stays green and no `java.net` import is added under `verify/`.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin added; the pre-commit gate's canonical output is not undone.
 - Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed only on the operator's selection and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
@@ -96,7 +97,7 @@ Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/profile/` (read o
 - Depends on: none
 - Waits outside this epic: none. PLAN-V2-52 (old epic) has landed and touched `pm-core/.../core/profile/`, which this plan only reads; re-read it at the head of `main`.
 - Overlaps with: PLAN-CL-02 (`harness-names-in-code`) edits the same `runtime.worker` and `runtime.verify` files by rename; run CL-02 first or last, never concurrently. PLAN-CL-04 sweeps `catch (RuntimeException ...)` in `StageRunner` only, a different file.
-- Adjacent to: PLAN-CL-72 (`runtime.worker` resume gate) and PLAN-CL-73 (`runtime.job`) touch other classes of the same module.
+- Adjacent to: PLAN-CL-72 (`runtime.worker` resume gate) and PLAN-CL-73 (`runtime.job`) touch other classes of the same module. PLAN-CL-72 has no scenario of the stage `resumability`; that stage's tests are this plan's (Operator (2026-12-11, grilling pass 2, H26)).
 
 ## Hand-Off Command
 

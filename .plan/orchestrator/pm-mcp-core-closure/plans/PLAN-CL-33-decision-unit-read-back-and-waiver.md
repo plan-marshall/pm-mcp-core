@@ -11,7 +11,7 @@ package: decision-engine (Tasks 3, 4 and, in part, 2)
 
 **Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
 
-Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R19, R20. (R10: every claim is proved by a test that fails first; R12: a log record only where a deliverable needs one; `pm-workflow` only, so R13 and R14 do not apply.)
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R13, R14, R15, R16, R19, R20. (R10: every claim is proved by a test that fails first; R12: a log record only where a deliverable needs one; R15: the `pm-workflow` code of deliverables 1 to 5; R14 and R16: deliverable 5 changes `pm-runtime` (`DecisionAnswerEndpoint`) and `core.store` (`DecisionPartReader`).)
 
 Plan parameters:
 
@@ -58,7 +58,7 @@ Five deliverables, one pull request, one commit per concern, in this order. Each
 - D5: a dependent part not taken by an answer is closed with its reason; an envelope without a recommendation, with 1 or 6 options, or with too many parts is refused before the array is read in full; a refusal test fails when the endpoint stages a write; each fails at the head of `main` before this plan.
 - `doc/plans/decision-engine.adoc` no longer lists Task 1.
 - **No claim that outruns the evidence:** a Done-when met by form and not by a failing run is reported as met by form; the unit text, the role content, the routes and the clients are listed as owed.
-- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-workflow -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-runtime -am` and, because deliverable 5 changes `pm-core`, `verify -Pintegration-tests -pl pm-core -am` green (the integration-tests profile exists only for `pm-core` and `pm-runtime`; `pm-workflow` is covered by `verify -Pcoverage`) (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
 - **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
 
 ## Standing Constraints
@@ -67,6 +67,7 @@ Five deliverables, one pull request, one commit per concern, in this order. Each
 - Owed outside: `decision.pmwf`, the role `interpret` and its corpus topic, routes and clients: `plan-marshall-mcp` and `pm-mcp-clients`.
 - `PLAN-V2-23` landed (#850, merge `62684419`) with the decision record and the answer transaction this plan reads; re-read them at the head of `main`.
 - Operator decisions still owed (R07): none.
+- Orchestrator (2026-12-11, grilling pass 2): the plan changes `pm-workflow`, `pm-runtime` and `pm-core` (deliverable 5), so R13 to R16 apply and the integration tests run on `pm-runtime` and `pm-core`, never `-pl pm-workflow`, which has no such profile.
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.

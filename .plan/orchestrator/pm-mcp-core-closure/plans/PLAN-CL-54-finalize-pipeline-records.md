@@ -70,6 +70,7 @@ Five deliverables, one commit per concern, in this order. Each re-reads its poin
 - Out of scope: the merge path, the barrier, the sanity check and the surfacer selection (`PLAN-CL-55` to `-57`); the build-neutral derivation itself (`build-parsers-and-gate-honesty` Task 2, `PLAN-AR-09` D1); the automatic review's ingestion and the participation records' writer (owed to `plan-marshall-mcp`, owed-outside register); the unit text of every state named above.
 - Owed outside: see Provenance (`plan-marshall-mcp`).
 - Operator decisions still owed (R07): none.
+- Operator (2026-12-11, grilling pass 2, H1): a wait on a sibling epic's plan holds the emit only where this plan's own code calls the operation or compiles against a type that plan builds; `PLAN-AR-09` D1 (port) and `PLAN-PV-01`'s merge-base (value) do not hold it.
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
 - The status schema's `format_version` stays; only the codec's typed reading of the existing `steps` member is added. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. No `catch` of `Exception` or `RuntimeException` in production code.
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
@@ -84,7 +85,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820
 - OBSERVED: no review-bot registry record, reader or `coderabbit` data exists in `pm-*/src/main`; only the two schemas (`review-bot-registry.schema.json`, `review-participation.schema.json`).
 - OBSERVED: the `commit_message` input is checked by `ConventionalCommitValidator`, which refuses a `Co-Authored-By:` line (`InputValidator.java:255`, `ConventionalCommitValidator.java` rule `commit.co-authored-by`); `status.schema.json` holds `metadata.pr_title` with `maxLength` 72.
 - OBSERVED (re-grounded 2026-12-11): the build-neutral derivation is Task 2 of `build-parsers-and-gate-honesty` (`build-parsers-and-gate-honesty.adoc:16`), carried by `PLAN-AR-09` D1, and no code of it exists (`grep` for build-neutral finds only package files).
-- HYPOTHESIS: `PLAN-AR-09` D1 lands before this plan's `open_ended` exception can use it; verify first, and if it has not landed the exception is behind a port and reported as owed.
+- HYPOTHESIS: `PLAN-AR-09` D1's derivation fits behind a narrow port of this plan's `open_ended` exception (H1: the exception is behind the port whether or not that plan has landed, tested with EasyMock); verify first.
 - HYPOTHESIS: Task 7's `pr_title` has no code in this repository beyond the status member; verify first, and if none is found the deliverable's title bound is the whole in-repo share and the rest is owed.
 
 ## Expected Surface
@@ -125,7 +126,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-CL-40
-- Waits outside this epic: `PLAN-AR-09` D1 (the build-neutral derivation, `build-parsers-and-gate-honesty` Task 2) for the `open_ended` exception of deliverable 1; the git contract operation merge-base (`PLAN-PV-01`) for the facts of deliverable 5. Neither blocks the rest.
+- Waits outside this epic: `PLAN-AR-09` D1 (the build-neutral derivation, `build-parsers-and-gate-honesty` Task 2) for the `open_ended` exception of deliverable 1; the git contract operation merge-base (`PLAN-PV-01`) for the facts of deliverable 5. Neither holds the emit (H1): the `open_ended` exception reads the derivation through a port tested with EasyMock and the landing message's facts take the base as a value, so no code of this plan calls either operation or compiles against a type of either plan; the adapters are reported as owed until they have landed.
 - Gate for `PLAN-CL-55`, `-56` and `-57` (they read the step records, the currency verdicts and the registry); run it first of the finalize plans after `PLAN-CL-40`.
 - Overlaps: `WorkflowStatus` and `WorkflowStatusCodec` are shared with `PLAN-CL-14`, `-16`, `-22`, `-23` and `-40`; `core-findings.adoc` with `PLAN-CL-51`; `finalize/package-info.java` and `workflow-finalize.adoc` with `PLAN-CL-56`, `-57`. The gate decides at emit; the later plan merges `main` first.
 

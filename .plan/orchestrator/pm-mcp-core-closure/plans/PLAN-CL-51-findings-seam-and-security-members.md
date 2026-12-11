@@ -118,7 +118,8 @@ Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820
 - Depends on: none
 - Waits outside this epic: none. Nothing in the other repositories is needed to build the seam over its ports.
 - Gate for `PLAN-CL-41`, `PLAN-CL-44` and `PLAN-CL-58`: they call into the seam and the record. Run it first of `WS-09`.
-- Overlaps: `finding-record.schema.json`, `FindingPhase` and `FindingSchemaParityTest` are shared with `PLAN-CL-40` (the phase value of the sanity check); `CoreGenerators` with every plan that adds a generator; `doc/plans/remediation-units.adoc` with `PLAN-CL-41`. The gate decides at emit; the later plan merges `main` first.
+- `PLAN-CL-52` depends on this plan (Operator (2026-12-11, grilling pass 2, H22)): both edit the finding schema (`finding-record.schema.json`), `PLAN-CL-52` adding the member for a surviving mutant's producer and class.
+- Overlaps: `finding-record.schema.json`, `FindingPhase` and `FindingSchemaParityTest` are shared with `PLAN-CL-40` (the phase value of the sanity check) and with `PLAN-CL-52` (its dependent, H22); `CoreGenerators` with every plan that adds a generator; `doc/plans/remediation-units.adoc` with `PLAN-CL-41`. The gate decides at emit; the later plan merges `main` first.
 
 ## Hand-Off Command
 

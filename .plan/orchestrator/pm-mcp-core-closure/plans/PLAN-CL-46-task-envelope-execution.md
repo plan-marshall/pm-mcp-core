@@ -11,12 +11,12 @@ package: task-envelope-execution (created by PLAN-CL-45)
 
 **Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
 
-Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R13, R14, R15, R19, R20. (R10: every claim is proved by a test that fails first; R13: format versions stay 1; R14: `core.store` if the plan-task record is added there; R15: `pm-workflow` code.)
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R13, R14, R15, R19, R20. (R10: every claim is proved by a test that fails first; R13: format versions stay 1; R14: `core.store`, the plan-task record and its codec; R15: `pm-workflow` code.)
 
 Plan parameters:
 
-- R06 developer documentation: `pm-workflow/doc/developer/workflow-envelope.adoc`, `workflow-task.adoc` and `workflow-engine.adoc`, `pm-core/doc/developer/core-store.adoc`; ADR directories `pm-workflow/doc/adr/workflow-envelope/` (last `003`), `workflow-task/` (last `005`) and `pm-core/doc/adr/core-store/` (next free number of each at outline time, R11).
-- R12 log message holder: `WorkflowLogMessages`, next free identifier of its level, and `doc/LogMessages.adoc` [append].
+- R06 developer documentation: `pm-workflow/doc/developer/workflow-envelope.adoc`, `workflow-task.adoc` and `workflow-engine.adoc`, `pm-core/doc/developer/core-store.adoc` (the plan-task record and its codec); ADR directories `pm-workflow/doc/adr/workflow-envelope/` (last `003`), `workflow-task/` (last `005`) and `pm-core/doc/adr/core-store/` (the plan-task record's ADR; next free number of each at outline time, R11).
+- R12 log message holder: `WorkflowLogMessages` (the envelope), `CoreLogMessages` (the plan-task record and codec, if they log), next free identifier of its level, and `doc/LogMessages.adoc` [append].
 - **Read the skills first (R20).** `java-core`, `java-lombok`, `java-null-safety`, `javadoc`, `junit-core` and `cui-testing` of `/home/oliver/git/plan-marshall/marketplace/bundles/{pm-dev-java,pm-dev-java-cui}/skills/`; say in the first progress note which you read.
 
 ## Objective
@@ -32,7 +32,7 @@ The serial execution of a plan's tasks inside an envelope is the core of Phase 5
 
 Five deliverables, one pull request, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found. A deliverable not built is said so in the landing message.
 
-1. **The plan-task record and its statuses (tests first, R10, R14).** (a) Verify first: read `task-record.schema.json` (`status`: pending, in_progress, completed, infeasible, removed; the dependency and the verification fields), the specification (`store-schemas/06-task-and-references.adoc`, `phase-workflows/03-q-gate-and-execute.adoc` § Task Envelope Execution, item 4), and `core.queue.QueueTaskRecord`, which is a different record (the queue entry of the task protocol, not the plan's task); the new type takes a name that cannot be confused with it (for example `PlanTaskRecord`) and says so in its Javadoc. (b) A typed, strictly read and schema-ordered writer for the plan-task record, the transitions of its status (`pending` to `in_progress` to `completed`; `infeasible` and `removed` terminal for dependents' ordering), and the dependency-ordered selection of the next runnable task (`TaskGraphValidator`'s cycle guard belongs to `PLAN-CL-43`; this plan reads the graph acyclic and refuses a cycle it meets as a corrupt record). (c) The tests: each record round-tripped against its schema; each status transition and each refused one; the next runnable task by dependency order; an `infeasible` task stopping only its transitive dependents — each fails at `820d9a5c` (no Java reads the schema).
+1. **The plan-task record and its statuses (tests first, R10, R14).** (a) Verify first: read `task-record.schema.json` (`status`: pending, in_progress, completed, infeasible, removed; the dependency and the verification fields), the specification (`store-schemas/06-task-and-references.adoc`, `phase-workflows/03-q-gate-and-execute.adoc` § Task Envelope Execution, item 4), and `core.queue.QueueTaskRecord`, which is a different record (the queue entry of the task protocol, not the plan's task); the new type takes a name that cannot be confused with it (for example `PlanTaskRecord`) and says so in its Javadoc. (b) A typed, strictly read and schema-ordered writer for the plan-task record, record and codec in `pm-core` `core.store` beside `task-record.schema.json` (Operator (2026-12-11, grilling pass 2, H14)), the transitions of its status (`pending` to `in_progress` to `completed`; `infeasible` and `removed` terminal for dependents' ordering), and the dependency-ordered selection of the next runnable task (`TaskGraphValidator`'s cycle guard belongs to `PLAN-CL-43`; this plan reads the graph acyclic and refuses a cycle it meets as a corrupt record). (c) The tests: each record round-tripped against its schema; each status transition and each refused one; the next runnable task by dependency order; an `infeasible` task stopping only its transitive dependents — each fails at `820d9a5c` (no Java reads the schema).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 2. **The envelope entity unit's states and links (tests first, R10).** (a) Verify first: read the specification (`state-catalogue/10-entity-units.adoc:76-98`, `model-work/06-envelopes-questions-deadlines.adoc` § Sequential Task Yield, `hypermedia-format/02-link-grammar.adoc`), `EntityAddress`, `WorkflowEngine`, `TaskProtocol` (the generic `submit`, `:397`, and its refusal of a consultation task, `:61-62`) and the fixture units. (b) The states `envelope.task.active`, `envelope.task.awaiting_answer` and `envelope.completed` with the links of each: `submit:TASK-NNN`, `ask:TASK-NNN`, `infeasible:TASK-NNN` and `yield:envelope-M` offered only where the state offers them (the next plan task enters `envelope.task.active`; `ask` where the task continues enters `awaiting_answer`; the last plan task, a chain tail, `ask` without continuation or `yield` enters `completed`), `facts.task_id` naming the current plan task, and the refusal of a link the state does not offer with the reason of the closed list. The `own_calls` parameter of `submit` is declared and ignored until `PLAN-CL-48` (a non-empty list is refused as unknown). (c) The tests over a fixture entity unit: each transition; a link not offered refused; a `submit` of a task that is not the current one refused; a `facts.task_id` that follows the entity — each fails at `820d9a5c`.
@@ -63,6 +63,7 @@ Five deliverables, one pull request, one commit per concern, in this order. Each
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable (the plan-task schema is read, not changed). No `catch` of `Exception` or `RuntimeException` in production code.
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
+- Operator (2026-12-11, grilling pass 2, H14): the plan-task record (`PlanTaskRecord`) and its codec live in `pm-core` `core.store`, beside `task-record.schema.json`, not in `pm-workflow` `envelope`; `pm-workflow` reads them (it depends on `pm-core`). The ADR on the record's name against the queue record goes to `pm-core/doc/adr/core-store/`.
 
 ## Claim Labels
 
@@ -78,8 +79,8 @@ Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820
 
 ## Expected Surface
 
-- `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/PlanTaskRecord.java` (new, name at outline)
-- `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/PlanTaskCodec.java` (new, name at outline)
+- `pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java` (new, name at outline; H14)
+- `pm-core/src/main/java/de/planmarshall/core/store/PlanTaskCodec.java` (new, name at outline; H14)
 - `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeEntity.java` (new, name at outline)
 - `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeLinks.java` (new, name at outline)
 - `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/YieldReason.java` (new)
@@ -87,14 +88,15 @@ Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820
 - `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java` (new, name at outline)
 - `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopePacker.java`
 - `pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java`
-- `pm-workflow/src/test/java/de/planmarshall/workflow/envelope/PlanTaskRecordTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/store/PlanTaskRecordTest.java` (new)
 - `pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeEntityTest.java` (new)
 - `pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeReturnTest.java` (new)
 - `pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeAllocatorTest.java` (new)
 - `pm-workflow/src/test/resources/unit-fixtures/defaults/execute.pmwf`
 - `pm-workflow/doc/developer/workflow-envelope.adoc`
 - `pm-workflow/doc/developer/workflow-task.adoc`
-- `pm-workflow/doc/adr/workflow-envelope/NNN-the-plan-task-record-is-distinct-from-the-queue-record.adoc` (new; number at outline, R11)
+- `pm-core/doc/developer/core-store.adoc`
+- `pm-core/doc/adr/core-store/NNN-the-plan-task-record-is-distinct-from-the-queue-record.adoc` (new; number at outline, R11)
 - `pm-workflow/doc/adr/workflow-envelope/NNN-the-return-evaluation-is-a-pure-precedence.adoc` (new; number at outline, R11)
 - `doc/implementation-watch/model-work.adoc`
 - `doc/implementation-watch/phase-workflows.adoc`

@@ -25,10 +25,10 @@ The slice is the plan half of `plan-and-epic-control`, the overdue task of `stal
 |------|--------|-------|
 | PLAN-CL-14-plan-activity-pause-and-start | staged | The typed `pause` record (single owner of `pause`), the derived activity, the pause and start acts, the three engine pause points; names its call of `NeedsOperatorSource` (PLAN-CL-24) through a port |
 | PLAN-CL-15-plan-archive-writer-and-end-port | staged | The `PlanArchive` writer with crash recovery, `PlanLocation`, the `ScopeEnd` port (plan and epic halves) |
-| PLAN-CL-16-plan-ends-and-settings | staged | The typed plan outcome, the end transaction through `plan.aborted`, settings read, write, validate and compose; depends on PLAN-CL-15; waits outside on PLAN-PV-04 D5 (`ci.pr-close`) |
+| PLAN-CL-16-plan-ends-and-settings | staged | The typed plan outcome, the end transaction through `plan.aborted`, settings read, write, validate and compose; depends on PLAN-CL-15 and PLAN-CL-22 (`terminal_reason`, H9); no emit wait (H1) |
 | PLAN-CL-17-plan-holds | staged | The hold record with six closed kinds, the acts of `stalled` and `integrity_hold`, the shared act surface, an operator `RecycleCause`; depends on PLAN-CL-14 and PLAN-CL-16 |
 | PLAN-CL-18-ci-wait-record | staged | The `CiWaitRecord` (expected duration, wait began, last observed change, `Retry-After` deferral) and its store |
-| PLAN-CL-19-overdue-hold | staged | The `overdue` hold derived on read by a new detector class (G12), `plan_overdue`, the two factors, the acts `observe_now` and `cancel_run`; names its call of `NeedsOperatorSource` through a port; depends on PLAN-CL-18 and PLAN-CL-17; waits outside on PLAN-PV-02 and PLAN-PV-04 D5 (`ci.cancel-run`) for the acts only |
+| PLAN-CL-19-overdue-hold | staged | The `overdue` hold derived on read by a new detector class (G12), `plan_overdue`, the two factors, the acts `observe_now` and `cancel_run`; names its call of `NeedsOperatorSource` through a port; depends on PLAN-CL-18 and PLAN-CL-17; ports `WaitObservation` and `RunCancellation` adapted by the assembly; no emit wait (H1) |
 | PLAN-CL-86-configuration-model | staged | The compiled default table, the closed readers of the three configuration files, the effective-configuration resolver, `config_hash` and the read model of `pm://project/config`; switches `CleanupSettings` (CL-29) and `EpicSettings` (CL-08) if they landed first (G15) |
 
 ## Sequencing and Surface Notes
