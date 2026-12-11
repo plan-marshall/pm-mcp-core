@@ -1,0 +1,46 @@
+= ADR 023: A template defect is a value refusal, not an exception
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-10.
+
+== Context
+
+Rendering fails closed: a token that does not resolve must not reach the model (Harness Profiles § Rendering Invariant
+1). The renderer is called where a template is served; a thrown exception would abort a whole unit for one defective
+template. The profile package already refuses a document as a whole with `ProfileRefusal`, but that is a different
+subject: a profile that is invalid as a whole, not one bad token of one template.
+
+== Decision
+
+`HarnessProfileRenderer.render` returns a `RenderOutcome`, either a `RenderOutcome.Rendered` (the bytes and the digest of
+exactly those bytes) or a `RenderOutcome.RenderRefusal` naming the template, the token and a closed
+`RenderOutcome.RenderRefusal.Reason`; the codes are the enum's own and are not restated here. A refusal logs
+`PM_CORE-201` with the template and the token and emits nothing, so no raw token reaches the model. The renderer throws
+only for a programmer error (a `null` argument, or a JVM without SHA-256), never for a template defect.
+
+== Alternatives Considered
+
+* *Throw `ProfileRefusal`*: not taken. A profile refusal says a profile document is invalid as a whole; a template
+  defect is about the template and is a local, recoverable condition the caller decides about.
+* *Emit the raw token*: refused by Rendering Invariant 1, which forbids raw placeholder syntax in the output.
+* *Return `Optional`*: not taken, because the outcome must carry either the bytes with their digest or the named defect,
+  not an absence.
+
+== Consequences
+
+A caller that serves a template reads the outcome and decides (fail the skill load, report, or fall back), and the
+template defect is visible in the log with its template and token. The outcome carries the digest with the bytes, so a
+caller cannot serve bytes without the digest they were measured for.
+
+== Source
+
+PLAN-V2-52 deliverable 2;
+link:../../../../doc/specification/harness-profiles/02-placeholders.adoc#_rendering_invariants[Harness Profiles § Rendering
+Invariant 1]; link:../../developer/core-profile.adoc#placeholder-rendering[Harness Profiles Developer Guide § Placeholder
+Rendering].

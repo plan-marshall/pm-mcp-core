@@ -65,6 +65,10 @@ Fixture:: "property-based" also appears in `pm-dev-java/skills/java-maintenance/
 `pm-dev-python/skills/python-security/SKILL.md`, beyond the two named testing skills.
 Source:: plan-marshall instrumentation-substrate PLAN-07 deliverable 2, § Claim Labels (two carrying skills).
 
+_State after PLAN-V2-52:_ partly covered. The matched render test is `HarnessProfileRendererTest` (an unmet technique
+renders the marker, a met one renders binding guidance). The build-time enumeration over the whole ported skill population
+is owed: the product's own templates are served by `plan-marshall-mcp`, so the item stays until that test runs there.
+
 [#PM-WATCH-EXT-37]
 === PM-WATCH-EXT-37: A missing or silent `asciidoctor` is never a clean document
 

@@ -30,7 +30,9 @@ This guide covers the stores of a scope that `pm-core` adds on top of the store 
   (<<_operator_and_question_stores>>);
 * the store of the machine model slots, the rows of a `metrics.json` with their three-valued usage figures, the learned
   budgets of a project, the change ledger and the writer of the operator's qualification settings
-  (<<_slots_metrics_budgets_ledger>>).
+  (<<_slots_metrics_budgets_ledger>>);
+* the epic ledger's records of the git-tracked shared epic worktree: the header record with its intent and the store
+  that writes it under the epic lock (<<_the_epic_ledger_records>>).
 
 The store substrate these types build on (transaction journal, `ScopeTransaction`, `StoreSnapshot`, `StrictJson`,
 digests, recovery) is described in <<_the_store_substrate>> below, together with the enrolment store and the confinement
@@ -1095,7 +1097,9 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-12[PM-WF-12], link:{docs}/Req
 `QuestionRecord`:: One event of a question (`QuestionEvent`: `asked`, `revised`, `adjudicated`, `delivered`,
 `answered`, `withdrawn`, `cancelled`) with the question id (`Q-` and 3 to 6 digits), the set it belongs to (named by
 its first question), the revision of the decision, and the members of its event, the channel of an answer
-(`QuestionChannel`) among them. `closes()` is true for `answered`, `withdrawn` and `cancelled`.
+(`QuestionChannel`) among them. An `answered` line says whether the answer followed a chat (`afterChat`) and names the
+chat and the turn it took (`ChatReference`), while the transcript stays in the chat store under `chat/`; a
+`withdrawn` line keeps the `reason` of its closure. `closes()` is true for `answered`, `withdrawn` and `cancelled`.
 `QuestionRecordCodec`:: Reads and writes one line strictly against the closed record schema.
 `QuestionLog`:: `questions.jsonl` of a plan, an epic or the machine scope, `workspace/questions.jsonl` of the workspace,
 and `pending/<entry_id>/questions.jsonl` of a pending entry, which belongs to the workspace scope (`ofEntry`); the lesson
@@ -1169,6 +1173,37 @@ move is refused by the create target instead of appending the lines twice; a tor
 is refused with the creation's own reason
 (link:../adr/core-store/036-entry-question-file-moved-by-the-store.adoc[ADR 036]). The record is the entry's
 `entry.json` in the same directory (link:../adr/core-store/082-the-pending-entry-is-a-directory.adoc[ADR 082]).
+
+[#_the_decision_as_the_operator_meets_it]
+=== The Decision as the Operator Meets It
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-12[PM-WF-12], link:{docs}/Requirements.adoc#PM-WF-18[PM-WF-18]_
+
+A decision is the set of questions one creation asked, addressed by the first question's id across scopes
+(`DecisionAddress`, `<scope_id>/<question_id>`, for example `fix-relay/Q-007`). Nothing of the decision as a whole is
+stored beside the log: the read model derives it from the lines on every read
+(link:../adr/core-store/097-the-decision-is-derivable-from-the-log-on-every-read.adoc[ADR 097]).
+
+[horizontal]
+`DecisionStructure`:: The decision as the operator meets it: the address, the current revision, the first question's
+`Decision` (title, header, description, evidence, reversibility), what it blocks and the parts with their support.
+`read(address, lines, blocks, votes)` returns the structure, or nothing when the log holds no `asked` line of the first
+question.
+`DecisionBlocks`:: What a decision blocks (`plan`, `epic`, `setup`, `entry`, `task`, `nothing`), derived on every read by
+`derive(scope, scopeHasOtherRunnableWork, askingTaskWaits, declared)`: the scope while it has no other runnable work,
+else the asking task while it waits, else nothing; a server-raised class keeps the value its declaration states.
+`DecisionVote` / `OptionSupport` / `DecisionSupport`:: One vote of a quorum decision, and the support per option derived
+from the votes (`derive(votes, optionKeys)`): the count, the roles and models, the band of the confidences and the
+dissent with its rationale. A vote without a valid answer counts for no option and is no dissent; the option order is
+the part's. A self-reported confidence stays a detail of each vote.
+`DecisionPart` / `DecisionPartReader`:: One part as the persisted envelope holds it: its question id and its model
+`partKey`, the question, the decision kind, the answer type (`one`, `several`, `value`), the options, the value schema,
+the dependency, the recommendation and whether own words, a note and a delegation are allowed. `read(questionId,
+envelope)` answers a `PartRead` — the part, or why the text is none — never an exception.
+`ChatReference`:: Of an `answered` line whose answer followed a chat: the chat id and the turn whose proposal the
+answer took — the turn id is absent where the operator answered in words of their own. The transcript itself is the
+chat store's under `chat/` of the decision's scope — display data outside the transaction journal (Store Schemas
+Specification, Leases, Integrity & Testing); the record says that the answer followed a chat and points at it. A
+reference without `afterChat` is refused by the answer's constructor.
 
 [#_project_store]
 === The Per-Project Machine Store
@@ -1775,6 +1810,88 @@ case per transition, the reason bound, the kept digest and value and the unchang
 `DerivedFactStoreConcurrencyTest` (two threads on two keys and on one key, and the place of the lock in the order),
 `DerivedFactModelFacingTest` (the projection, the operator view and the exclusion independent of registration) and, in
 `pm-runtime`, `DerivedFactStoreLockTest` (the real lock manager: a plan lock then a refresh, and two keys at once).
+
+[#_the_epic_ledger_records]
+== The Epic Ledger Records (Header)
+
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-15[PM-WF-15]_
+
+The epic ledger is the git-tracked directory `.marshall/epics/<epic_id>/` of the shared epic worktree
+(link:{spec}/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem Layout § Shared Epic
+Worktree],
+link:{spec}/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work § Git-Distributed Epic
+Ledger]). Its records are the header `epic.json`, the queue rows `queue/<plan_id>.json`, the inbox `inbox.jsonl` with the
+plan mailbox, and the registers `register.jsonl`
+(link:{spec}/store-schemas/04-epic-and-change-ledger.adoc#epic-ledger-records[Store Schemas § Epic Ledger Records]).
+This section describes the header half: the record `EpicHeader` with its intent block, and `EpicHeaderStore`. The
+queue-row, inbox and register halves extend this section.
+
+=== The Header Record
+
+`EpicHeader` is the immutable record of `epic.json` with every member of the schema file
+`pm-core/src/main/resources/de/planmarshall/core/store/epic.schema.json` in that file's order: `format_version` (1),
+`epic_id`, `title`, `created_at`, `sources[]`, `intent`, `workstreams[]`, `parallelization_scope`, `auto_start`,
+`overlap_max_files`, `lifecycle`, `terminal_reason` and `archived_at`. Its nested types are `Source` with `SourceKind`,
+`Workstream`, `Lifecycle` and `TerminalReason`.
+
+The record's bounds and patterns are the files', and `EpicHeaderSchemaParityTest` derives them from the files: it
+asserts that the codecs' members and required members are the files' in order, that every enumeration equals the header
+file's closed set, that the record accepts each length and numeric bound at the file's boundary and refuses one past it,
+and that the three patterns are the header file's character for character. `EpicIntentCodec` reads and writes the intent
+block of `epic-intent-v1.schema.json`; `EpicIntent`'s bounds are that file's
+(link:../adr/core-store/096-the-epic-intent-follows-the-schema-file.adoc[ADR core-store/096]).
+
+The one invariant is the file's "Set iff": `terminal_reason` is set exactly when `lifecycle` is `terminal`. The record
+enforces no other coupling: `archived_at` may be unset on a terminal header, because the archive sets it in the same
+transaction and only a consumer's trace matrix decides a stronger rule.
+
+=== A Consumer Changes a Group Through Its Copy Method
+
+The record carries no writer and no rule of the workflow. A consumer copies the group of members it changes:
+
+* `withSettings(parallelizationScope, autoStart, overlapMaxFiles)` for the project values the bootstrap and the epic's
+  settings write;
+* `withDecomposition(intent, workstreams, lifecycle)` for the agreed decomposition;
+* `terminated(terminalReason, archivedAt)` for the archive and the cancel.
+
+Each method re-checks the record's invariants and nothing else. A member a consumer adds to the schema file is a new
+component of the record, a new member of the codec in the file's order, and a column of
+`EpicHeaderSchemaParityTest`; the consumer never declares a second type for the file.
+
+=== The Header Store
+
+`EpicHeaderStore` takes the epic's ledger directory, the epic's lock key (`LockKey.epic`) and the `LockManager` of the
+runtime. `read()` takes no lock: an absent document is an empty `Optional`, an unreadable one a `StoreRefusal`, an
+unreadable file an `UncheckedIOException`. `create(header)` writes only when the document is absent and refuses an
+existing one with an `IllegalStateException`; `replace(header)` writes only when it exists and parses, refuses an absent
+document with `StoreRefusal.absent`, an unreadable one with the codec's refusal, and a changed `epic_id` with an
+`IllegalArgumentException`. Both writes first refuse a header whose `epic_id` is not the epic lock's id: the directory
+and the lock are the epic's, so the document's identity is theirs as well.
+
+Both writes are one transaction on the epic lock and replace the document through `AtomicStoreFile`, so a reader sees
+the old or the new header and never a part of one. The store uses no journal, no digest sidecar and no git: the
+ledger's integrity is the commit that carries it, and the directory is a parameter because the epic ledger resolution
+seam belongs to the epic packages (link:../adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095]).
+The records live in `core.store` because the lock-held atomic write needs the package-private `SyncedFiles` and
+`StoreLockGuard` (link:../adr/core-store/094-the-epic-ledger-records-live-in-core-store-under-the-epic-prefix.adoc[ADR core-store/094]).
+
+=== Invariants and Failure Modes
+
+* An absent header and an unreadable one are different answers; neither is read as the other, and an absent header is
+  never an empty record.
+* A header's `epic_id` is the epic lock's id; a header of another epic is refused before the transaction, and `replace`
+  refuses a changed identity against the stored one as well.
+* A header is written only while the transaction holds the epic lock; a transaction that does not hold it is an
+  `InternalFaultException` with reason `STORE_LOCK_NOT_HELD` and nothing is written.
+* A write stopped after the temporary file and before the rename leaves the old header readable and a sibling
+  `<epic.json>.tmp.<uuid>` file, which a reader ignores. The cleanup of a failed write runs only while the process
+  continues, so an operator removes the leftover under the epic lock before the ledger is copied or committed.
+* A second `create` and a `replace` of an absent document both write nothing; the first header stays byte-identical.
+* A document of another `format_version` is refused before any member is read (`StoreRefusal` with `format_outdated` or
+  `format_newer`), and no reader rewrites a document.
+
+Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHeaderStoreTest` and
+`EpicHeaderSchemaParityTest`.
 
 [#_the_store_substrate]
 == The Store Substrate

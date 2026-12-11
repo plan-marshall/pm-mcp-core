@@ -569,34 +569,58 @@ scope's transaction and moved into the scope an entry creates; the record's inva
 lock: exactly one closing line per question, an answer, an adjudication and a delivery naming the current revision, a set
 asked whole and revised as a whole, and every append refused `Unreadable` while the log holds a refused line, with
 `already_answered` and `conflict` returned as refusal values and nothing appended; an answer names its channel and, for
-the web channel, its paired device. The operator waits that deliver a decision, the answer channels and their
-validation, the adjudication by quorum, the engine's check that an answer fits its part, and the representation of the
-open decisions are not traced here): link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionRecord.java[QuestionRecord],
+the web channel, its paired device, says whether it followed a chat and names the chat and the turn it took, while the
+transcript itself stays in the chat store, and a decision closed as withdrawn keeps its reason; the decision as the
+operator meets it derived from the log on every read — its address `<scope_id>/<question_id>`, its current revision, what it blocks and the parts' option keys — with the
+one answer endpoint of `pm-runtime` validating an answer against the current revision and the parts' envelopes and
+recording it in the transaction of the decision's scope (`conflict`, `already_answered`, `invalid_answer`,
+`dependency_unanswered`). The adjudication by quorum, the engine's wiring of the envelope reader into a submit, and the
+representation of the open decisions in the clients are not traced here):
+link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionRecord.java[QuestionRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionRecordCodec.java[QuestionRecordCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionLog.java[QuestionLog],
 link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionRefusal.java[QuestionRefusal],
 link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionEvent.java[QuestionEvent],
-link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionChannel.java[QuestionChannel]
+link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionChannel.java[QuestionChannel],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionStructure.java[DecisionStructure],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionAddress.java[DecisionAddress],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionBlocks.java[DecisionBlocks],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionPart.java[DecisionPart],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionPartReader.java[DecisionPartReader],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswerEndpoint.java[DecisionAnswerEndpoint],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/AnswerRequest.java[AnswerRequest],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/AnswerOutcome.java[AnswerOutcome]
 
 Verified by (the question record and its log): link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordCodecTest.java[QuestionRecordCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordRoundTripTest.java[QuestionRecordRoundTripTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordRefusalsTest.java[QuestionRecordRefusalsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordMembersOnTheirEventsTest.java[QuestionRecordMembersOnTheirEventsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogStoreTest.java[QuestionLogStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionAnswerChatTest.java[QuestionAnswerChatTest] (a chat reference with its turn and the reason of a withdrawal round trip, a chat without an answer that followed one refused),
 link:../pm-core/src/test/java/de/planmarshall/core/store/EntryQuestionMoveTest.java[EntryQuestionMoveTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionStructureTest.java[DecisionStructureTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionAddressTest.java[DecisionAddressTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionBlocksTest.java[DecisionBlocksTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionPartReaderTest.java[DecisionPartReaderTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java[DecisionAnswerEndpointTest] (one answer wins, a test per refusal, none changing the record),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/QuestionContinuationTest.java[QuestionContinuationTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/QuestionBoundTest.java[QuestionBoundTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_question_log[Scope Stores Developer Guide § The Question Log],
+link:../pm-core/doc/developer/core-store.adoc#_the_decision_as_the_operator_meets_it[Scope Stores Developer Guide § The Decision as the Operator Meets It],
+link:../pm-runtime/doc/developer/runtime-question.adoc[The Question Side of the Operator Decisions Developer Guide],
 link:../pm-workflow/doc/developer/workflow-question.adoc[Question Continuation Developer Guide],
 link:../pm-workflow/doc/developer/workflow-dsl.adoc[Workflow DSL Developer Guide § The Asking Axis],
 link:../pm-workflow/doc/adr/workflow-question/001-the-form-is-decided-from-state-role-and-harness.adoc[ADR workflow-question/001],
+link:../pm-workflow/doc/adr/workflow-question/003-the-worker-envelope-refuses-a-server-owned-field.adoc[ADR workflow-question/003],
 link:../pm-workflow/doc/adr/workflow-dsl/010-ask-fresh-as-a-form-of-the-axis.adoc[ADR workflow-dsl/010],
 link:../pm-core/doc/adr/core-store/032-question-store-in-core-store-read-through-a-runtime-adapter.adoc[ADR core-store/032],
 link:../pm-core/doc/adr/core-store/033-question-invariants-held-by-the-store-as-refusal-values.adoc[ADR core-store/033],
 link:../pm-core/doc/adr/core-store/036-entry-question-file-moved-by-the-store.adoc[ADR core-store/036],
 link:../pm-core/doc/adr/core-store/039-question-append-refused-while-the-log-holds-a-refused-line.adoc[ADR core-store/039],
-link:../pm-core/doc/adr/core-store/040-a-question-set-is-asked-whole.adoc[ADR core-store/040]
+link:../pm-core/doc/adr/core-store/040-a-question-set-is-asked-whole.adoc[ADR core-store/040],
+link:../pm-core/doc/adr/core-store/097-the-decision-is-derivable-from-the-log-on-every-read.adoc[ADR core-store/097],
+link:../pm-runtime/doc/adr/runtime-question/005-one-answer-endpoint-validates-and-records-under-the-scope-lock.adoc[ADR runtime-question/005]
 
 [#PM-WF-14]
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task
@@ -708,6 +732,28 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/MetricsSchemaParityTest
 
 Documentation (the served models): link:../pm-core/doc/developer/core-store.adoc[Store Developer Guide],
 link:../pm-core/doc/adr/core-store/090-served-models-is-the-distinct-models-or-unmeasured.adoc[ADR core-store/090]
+
+[#PM-WF-15]
+=== PM-WF-15: Epic Creation, Server-Started Plans & Cross-Plan Merge Mutex
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15]
+
+Implementation (of the header half of the first bullet, the epic's creation with its sources in its git-tracked ledger and its settings taken from the project: the header record with every member of its schema file, its intent block and their strict codecs, and the store that reads the header without a lock and writes it under the epic lock; the creation flow, the decomposition, the queue rows, the inbox, the registers and the merge mutex are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/store/EpicHeader.java[EpicHeader],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicHeaderCodec.java[EpicHeaderCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIntentCodec.java[EpicIntentCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java[EpicIntent],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicHeaderStore.java[EpicHeaderStore]
+
+Verified by (the header half): link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderTest.java[EpicHeaderTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderCodecTest.java[EpicHeaderCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicIntentCodecTest.java[EpicIntentCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderStoreTest.java[EpicHeaderStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderSchemaParityTest.java[EpicHeaderSchemaParityTest]
+
+Documentation (the header half): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records (Header)],
+link:../pm-core/doc/adr/core-store/094-the-epic-ledger-records-live-in-core-store-under-the-epic-prefix.adoc[ADR core-store/094],
+link:../pm-core/doc/adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095],
+link:../pm-core/doc/adr/core-store/096-the-epic-intent-follows-the-schema-file.adoc[ADR core-store/096]
 
 [#PM-WF-16]
 === PM-WF-16: Reusable Compound Sub-Workflows & Config-Driven Git Commit/Push
@@ -966,16 +1012,25 @@ Implementation (the compiled bounds of the second bullet, as far as the library 
 declarations and `decide` lines of a project's adjudication unit — the decision form of each kind with its quorum's
 roles and score, the kind of each server-raised question, the vote wait and the calibration level — checked against
 their compiled bounds, the decision kinds one closed set shared by the parser and the bound, and the unit held to the
-default except its declarations (`INV-ADJ-1`). Not implemented yet: the recommendation of a question, the adjudication,
-the blind quorum, the calibration, the live corrections and the adjudication record): link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/DecisionDeclaration.java[DecisionDeclaration],
+default except its declarations (`INV-ADJ-1`); and the vote as the support per option is derived from it — the role, the
+asker flag, the harness, the model, the queue task and its outcome, the chosen option, the confidence and the rationale
+of one vote, and the support of one option as the count, the roles and models, the confidence band and the dissent with
+its rationale, derived and never stored, together with the option keys the persisted part envelope holds. Not implemented
+yet: the recommendation of a question, the adjudication, the blind quorum, the calibration, the live corrections and the
+adjudication record): link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/DecisionDeclaration.java[DecisionDeclaration],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/DeclarationBounds.java[DeclarationBounds],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/SubWorkflowInvariants.java[SubWorkflowInvariants],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/InvariantId.java[InvariantId]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/InvariantId.java[InvariantId],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionVote.java[DecisionVote],
+link:../pm-core/src/main/java/de/planmarshall/core/store/OptionSupport.java[OptionSupport],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionSupport.java[DecisionSupport]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/DeclarationBoundsTest.java[DeclarationBoundsTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvariantsTest.java[CompiledInvariantsTest] (a vote wait below its bound refused with `INV-ADJ-1`)
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvariantsTest.java[CompiledInvariantsTest] (a vote wait below its bound refused with `INV-ADJ-1`),
+link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionSupportTest.java[DecisionSupportTest] (the count, the roles and models, the band and the dissent of fixture votes; a missing vote counts for no option)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-verify.adoc#_declaration_bounds[Workflow Verification Developer Guide § Declaration Bounds],
+link:../pm-core/doc/developer/core-store.adoc#_the_decision_as_the_operator_meets_it[Scope Stores Developer Guide § The Decision as the Operator Meets It],
 link:../pm-workflow/doc/adr/workflow-verify/020-declaration-bounds-in-workflow-verify.adoc[ADR workflow-verify/020]
 
 [#PM-WF-20]
@@ -989,19 +1044,25 @@ a client gives and has no directive that fires a deadline: a resting link state 
 scope, awaits `OPERATOR_ACT`, holds no task, worker or model slot, and nothing ends it by time; the engine derives the
 wait from the status and accepts no time event for it; the verifier refuses a link clause in a worker unit and a
 question state declares no link; the question classes carry no `assumed` fallback and a waiver request no `expired`
-outcome): link:../pm-core/src/main/java/de/planmarshall/core/spi/AwaitedEvent.java[AwaitedEvent],
+outcome; and the open decisions across the scopes of a project — the plans, the epics, the pending entries and the
+workspace scope, each with since when it waits, the decision it is, and what it blocks, derived from the scope's current
+work): link:../pm-core/src/main/java/de/planmarshall/core/spi/AwaitedEvent.java[AwaitedEvent],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RestingWait.java[RestingWait],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/WorkflowValidator.java[WorkflowValidator],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/VerificationRule.java[VerificationRule],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/QuestionClassRegistry.java[QuestionClassRegistry],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/StateBehavior.java[StateBehavior]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/StateBehavior.java[StateBehavior],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/OpenDecisions.java[OpenDecisions],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/OpenDecision.java[OpenDecision],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/ScopeActivity.java[ScopeActivity]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/OperatorWaitTest.java[OperatorWaitTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/AdditionalRulesTest.java[AdditionalRulesTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/WaiverDeclineTest.java[WaiverDeclineTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/scenario/ScenarioScriptTest.java[ScenarioScriptTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/scenario/ScenarioDeterminismTest.java[ScenarioDeterminismTest]
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/scenario/ScenarioDeterminismTest.java[ScenarioDeterminismTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/OpenDecisionsTest.java[OpenDecisionsTest] (the scopes listed with since when each waits; an undelivered and a closed decision not listed)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc[Workflow Engine Developer Guide],
 link:../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification Developer Guide],
@@ -1181,6 +1242,25 @@ Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[S
 link:../pm-core/doc/adr/core-store/079-the-lesson-store-refuses-a-blank-body-escapes-del-and-trusts-what-it-reads.adoc[ADR core-store/079]
 
 == link:../../plan-marshall-documentation/doc/requirements/03-skills.adoc[Skills]
+
+[#PM-SKILL-2]
+=== PM-SKILL-2: Per-Project Skill Generation & Digest Integrity
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-2[PM-SKILL-2]
+
+Implementation (the digest of a rendered skill variant, as far as `pm-core` carries it: `HarnessProfileRenderer` renders
+a canonical template for the harness profile and the project's technique status and returns the bytes with the SHA-256 of
+exactly those bytes, the value the serving path publishes as `_meta["de.planmarshall.mcp/sha256"]`; the enumeration of
+the served set, the domain filtering and the serving of the bytes and their digest are `plan-marshall-mcp`'s):
+link:../pm-core/src/main/java/de/planmarshall/core/profile/HarnessProfileRenderer.java[HarnessProfileRenderer],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/TechniqueStates.java[TechniqueStates]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererTest.java[HarnessProfileRendererTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/RenderingCompletenessTest.java[RenderingCompletenessTest]
+
+Documentation: link:../pm-core/doc/developer/core-profile.adoc#placeholder-rendering[Harness Profiles Developer Guide §
+Placeholder Rendering], link:../pm-core/doc/adr/core-profile/022-the-renderer-is-a-pure-function-without-a-model-input.adoc[ADR
+core-profile/022]
 
 [#PM-SKILL-4]
 === PM-SKILL-4: Skill Delivery to Workers & State through Representations
@@ -2389,8 +2469,8 @@ the harness's ask-user tool that no role may name — projected from the profile
 cannot run is invalid with `harness_class_not_runnable`, and the steward takes its model from the harness's tier
 `standard`. Also the endpoint profile of the same sets: `profile_kind: "endpoint"`, its closed document of the loopback
 form, and the projection the runtime reads (Harness Profiles § Endpoint Harness; ADRs core-profile/010, /011 and /012).
-Not implemented here: the translation of skills, links and prompts, the composition of a launch from the `headless`
-block, and the calibration of a declaration, which belong to other packages):
+Not implemented here: the composition of a launch from the `headless` block and the calibration of a declaration, which
+belong to other packages; the placeholder rendering is its own block below):
 link:../pm-core/src/main/java/de/planmarshall/core/role/HarnessProfile.java[HarnessProfile],
 link:../pm-core/src/main/java/de/planmarshall/core/role/RoleValidation.java[RoleValidation],
 link:../pm-core/src/main/java/de/planmarshall/core/role/RoleCatalog.java[RoleCatalog],
@@ -2407,6 +2487,26 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessEnrolment
 Implementation (the load directive's one slot: `skill_loading.load_directive_template` carries the literal
 `{{uri}}` exactly once, so the directive rendered for `{{skill_load:<uri>}}` always names the skill it loads):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java[ProfileValidator]
+
+Implementation (the placeholder rendering of a canonical template: the seven tool placeholders and
+`{{skill_load:<uri>}}` resolved from a validated profile, the `{{#technique:<id>}}` guarded section and its marker, the
+value refusal naming the template and the token, and the SHA-256 of the rendered bytes; the test over the product's own
+templates, the serving of the rendered bytes with `_meta` and the launch-prompt wiring are `plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/profile/HarnessProfileRenderer.java[HarnessProfileRenderer],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/ToolPlaceholder.java[ToolPlaceholder],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/RenderOutcome.java[RenderOutcome],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/TechniqueStates.java[TechniqueStates]
+
+Verified by (the placeholder rendering):
+link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererTest.java[HarnessProfileRendererTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/RenderingCompletenessTest.java[RenderingCompletenessTest]
+
+Documentation (the placeholder rendering):
+link:../pm-core/doc/developer/core-profile.adoc#placeholder-rendering[Harness Profiles Developer Guide § Placeholder
+Rendering], link:../pm-core/doc/adr/core-profile/022-the-renderer-is-a-pure-function-without-a-model-input.adoc[ADR
+core-profile/022], link:../pm-core/doc/adr/core-profile/023-a-template-defect-is-a-value-refusal-not-an-exception.adoc[ADR
+core-profile/023], link:../pm-core/doc/adr/core-profile/024-a-guarded-section-is-delimited-by-technique-markers.adoc[ADR
+core-profile/024]
 
 Implementation (the launch contract of the profile's `headless` block: the composed argument vector is parsed back
 against the template and the closed grammar of each typed slot before the worker spawns, each slot value read by its
