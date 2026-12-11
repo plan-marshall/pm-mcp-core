@@ -15,7 +15,7 @@ Rules that apply to this plan: R01, R02, R05, R06, R08, R10, R12, R18, R19, R20.
 
 ## Objective
 
-In the specification the coding agent a worker runs in is the _harness_; _host_ means only the machine. The engine's refusal messages, its Javadoc and the names of a few tests still say "host" for the harness. This plan renames them with no behaviour change: no stored or wire value names the harness "host", so no reader of an old name is needed. It runs when few other plans touch `runtime.worker`, because it edits comments and test names in classes those plans change.
+In the specification the coding agent a worker runs in is the _harness_; _host_ means only the machine. The engine's refusal messages, its Javadoc and the names of a few tests still say "host" for the harness. Deliverables 1 to 3 rename them with no behaviour change (deliverable 4, the landing carry of PLAN-V2-52, changes `HarnessProfileRenderer`'s behaviour: the bounded refusal token and the refused `{{`): no stored or wire value names the harness "host", so no reader of an old name is needed. It runs when few other plans touch `runtime.worker`, because it edits comments and test names in classes those plans change.
 
 ## Provenance
 
@@ -44,7 +44,7 @@ In the specification the coding agent a worker runs in is the _harness_; _host_ 
 **Done when:**
 - Re-read first at the head of `main` (the staging read `d9f4aa11`); drop what a merge since settled and name the commit.
 - D1: three added message assertions (one per site: `ProfileValidator` and the two of `WorkerParameters`) assert the harness wording and fail on the old text at `d9f4aa11`, pass after the change (failing run id in the pull request body); the case description at `ProfileValidatorTest.java:484` says harness; the content search for `worker host` and `of a host whose` over `pm-core/src`, `pm-workflow/src` and `pm-runtime/src` finds nothing.
-- D2: a reading of the classes named finds the word host only for the machine; the class and test behaviour holds at `d9f4aa11` (the whole targeted test set of the three modules is green and no `src/main` line other than a comment or a message string changed, shown by the pull request's diff summary); `runtime-worker.adoc:232` names the harness.
+- D2: a reading of the classes named finds the word host only for the machine; the class and test behaviour holds at `d9f4aa11` (the whole targeted test set of the three modules is green and, over the files of deliverables 1 to 3, no `src/main` line other than a comment or a message string changed, shown by the pull request's diff summary; `HarnessProfileRenderer.java` is deliverable 4's and excepted); `runtime-worker.adoc:232` names the harness.
 - D3: the three renamed tests and the `EffectiveRoleFactsTest` texts pass; no `IneligibleHost`, `hostAndNo` or `TheHostValue` is left; the row is `done` and the file gone.
 - D4: Traceability and the guide name the refusal test; all four profile columns are asserted against the table (the opencode drift stays pinned as the known pm-api drift); an unclosed placeholder near the start of a large template yields a bounded token in the refusal and the log record (a test that fails on the unbounded path); `02-placeholders.adoc` states that a literal `{{` is reserved and refused with no escape, and a renderer test refuses a template carrying one, while a technique marker (and, if PLAN-CL-71 has landed, an idiom span) still renders.
 - Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` and the targeted test runs of `pm-core`, `pm-workflow` and `pm-runtime` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
@@ -52,12 +52,13 @@ In the specification the coding agent a worker runs in is the _harness_; _host_ 
 
 ## Standing Constraints
 
-- **Out of scope:** any behaviour, member, enum value, file or wire name; the host tools (`HostTool`, `HostToolName`, `host-tools.json`), `ForgeUrl.BUILT_IN_HOSTS`, `GlabCommands.HOST`; the ADRs.
+- **Out of scope:** in deliverables 1 to 3, any behaviour, member, enum value, file or wire name (deliverable 4 changes the behaviour of `HarnessProfileRenderer` only); the host tools (`HostTool`, `HostToolName`, `host-tools.json`), `ForgeUrl.BUILT_IN_HOSTS`, `GlabCommands.HOST`; the ADRs.
 - **Owed outside:** the renames in `pm-mcp-clients` and `plan-marshall-mcp` named in the Provenance.
 - **Operator decisions still owed (R07):** none.
 - Operator decision (2026-12-11, grilling G13): a literal `{{` in a template is reserved and refused, with no escape; one sentence in `02-placeholders.adoc` and one renderer test (deliverable 4).
 - Orchestrator (2026-12-11, grilling pass 3, A-9, ~90 %): `ProfileValidatorTest` and `WorkerParametersTest` do not assert the refusal messages at the head; deliverable 1 adds message assertions for the three sites first, failing on the old text.
 - Orchestrator (2026-12-11, grilling pass 3, A-6, ~85 %): this plan overlaps PLAN-CL-71 (`HarnessProfileRenderer`, its test, `02-placeholders.adoc`, `core-profile.adoc`) and PLAN-CL-72 (`ProfileValidator`, `ProfileValidatorTest`); soft order: this plan before PLAN-CL-71. Deliverable 4's refusal of a literal `{{` carves out the idiom span `{{#idiom:<name>}}…{{/idiom}}` of PLAN-CL-71 (named here if PLAN-CL-71 landed first, else added by PLAN-CL-71).
+- Orchestrator (2026-12-11, grilling pass 4, A-3, ~90 %): the no-behaviour-change rule and the D2 diff criterion cover deliverables 1 to 3 only; `HarnessProfileRenderer` (deliverable 4) is excepted.
 - **No ADR:** a rename takes no design decision; should one arise, its number is the next free of the directory at outline time (R11).
 - Quality must not fall: no assertion is weakened or deleted; no test is renamed to a name that another class already holds.
 - Run when few plans touch `runtime.worker`: the edits are comment-only, so a conflict with a plan that edits `LossDetection` or `WorkerRecycling` is resolved by keeping both hunks.

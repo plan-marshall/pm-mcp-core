@@ -108,6 +108,7 @@ Not surface (R19): `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobSett
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-AR-04, PLAN-AR-10, PLAN-AR-09
+- Gate for PLAN-CL-56 (closure epic): its deliverable 5 compiles against `BaseResultSource` (deliverable 2); this wait holds CL-56's emit (closure grilling pass 3, I5; pass 4, F-18).
 - Waits outside this epic: PLAN-PV-01 and PLAN-PV-04 (providers epic) for the real git and CI answers behind the ports; the landing does not wait on them, the ports are tested with doubles, and the gap is stated in the guide and the landing message.
 - Sibling plans (the register edges are AR-04 and AR-10; the following are reported to the orchestrator): this plan should also depend on PLAN-AR-09, whose `FreshnessGate` deliverable 3 extends and whose derivations deliverable 4 calls. It is the last plan of the `core.build` chain: PLAN-AR-04, -10 and -09 merge before it, and the plans touching `core.build`, `core-build.adoc` and `GateFacts.java` run one after another, never in parallel. PLAN-AR-05 and PLAN-CL-26 register their own settlement steps through the same map, which stays file-disjoint.
 

@@ -26,7 +26,7 @@ Build the domain detector `domain-detect` of task 7 of the package `domain-exten
 
 - Package task 7 (no old spec carried it; regr-F "owned by no plan"): deliverables 1 to 3. PLAN-V2-80 and PLAN-V2-79 do not touch it.
 - PM-WATCH-PHASE-67 and its inbound reference in `01-planning-phases-1-2.adoc` § Widen-Only Domain Re-Merge: deliverable 3.
-- Callers are not carried: `init.classify`, `refine.analyze` and the light-lane acceptance call the detector from the planning phases (PLAN-CL-42 `initial-lane-router`, task 5 of that package states the caller side); the finalize self-review surfacers and retrospective aspects select domains with it over the realized footprint (PLAN-CL-57 and the assembly).
+- Callers are not carried: `init.classify`, `refine.analyze` and the light-lane acceptance call the detector from the planning phases (PLAN-CL-42 `initial-lane-router`, task 5 of that package states the caller side; the caller side of the tie rule and the once-only narrowing is PLAN-CL-44 deliverable 5, closure grilling pass 4, E-9); the finalize self-review surfacers and retrospective aspects select domains with it over the realized footprint (PLAN-CL-57 and the assembly).
 
 ## Deliverables
 

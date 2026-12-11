@@ -58,10 +58,11 @@ Four deliverables, one pull request, one commit per concern, in this order. Each
 
 ## Standing Constraints
 
-- Out of scope: the calibration run, its measurements and validity (`PLAN-CL-38`), the shipped calibration, the adjudication that reads the record (`PLAN-CL-37`), the clients' display.
+- Out of scope: the calibration run, its measurements and validity (`PLAN-CL-38`), the shipped calibration, the adjudication that records the declaration digest (`PLAN-CL-37`), the clients' display.
 - Owed outside: the shipped records and the display: `plan-marshall-mcp`, `pm-mcp-clients`.
 - Operator decision (2026-12-10, "yes"): the record gets its own codec, and this plan corrects the sentence "the record has no codec of its own" (`store-schemas/16-task-queue.adoc:79`) and the codec-less listing in `UnreadSchemaFilesTest` (deliverable 4). Operator decision (2026-12-10, "yes"): the digest's input is one JSON object in RFC 8785 canonical form through the existing `CanonicalJson` seam, the form the repository's other digests use (deliverable 2); no second encoding is added. (The seam is `CanonicalJson.write`, corrected by grilling pass 3, C-1, below.)
 - Orchestrator (2026-12-11, grilling pass 3, C-1, ~95 %): deliverable 2's declaration digest is SHA-256 in bare hex over the RFC 8785 canonical JSON written by `CanonicalJson.write` (as `RoleDigests` does), not `CanonicalJson.digest`, which adds the `sha256:` prefix; the schema requires `^[0-9a-f]{64}$` (`decision-calibration-record.schema.json:11`).
+- Orchestrator (2026-12-11, grilling pass 4, C-18, ~85 %): `PLAN-CL-37` builds on this plan (its deliverable 5 records the declaration digest of deliverable 2); this plan's scope is unchanged.
 - Operator decisions still owed (R07): none.
 - ADR rule: the next free number of `pm-core/doc/adr/core-role/` at outline time (R11); never assume a number.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
@@ -106,7 +107,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header fil
 - Depends on: none
 - Waits outside this epic: none.
 - Overlaps: the package `core.role.qualification`, `QualificationFixtures` and `CoreGenerators` with `PLAN-CL-35` (the qualification digest changes in value; the later plan merges `main` first); `doc/specification/store-schemas/16-task-queue.adoc` with the other plans that correct a store sentence; `doc/plans/decision-quorum-and-calibration.adoc` with `PLAN-CL-37` and `PLAN-CL-38`, each deleting only its own tasks.
-- `PLAN-CL-38` (the calibration run, validity and the shipped set) relies on this plan.
+- `PLAN-CL-37` (its decision-log record carries this plan's declaration digest of a quorum declaration; grilling pass 4, C-18) and `PLAN-CL-38` (the calibration run, validity and the shipped set) depend on this plan.
 
 ## Hand-Off Command
 

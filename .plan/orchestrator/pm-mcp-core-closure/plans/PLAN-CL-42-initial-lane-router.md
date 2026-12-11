@@ -66,6 +66,8 @@ Five deliverables, one pull request, one commit per concern, in this order. Each
 - Owed outside: the unit text of `init`, `refine` and `outline` and the role skills: `plan-marshall-mcp`; the question-and-answer routes: `plan-marshall-mcp`.
 - Operator (2026-12-11, grilling pass 2, H6): `evidence_class` is derived on read from the score's inputs and is not stored; no status member and no schema change carry it; the specification sentence that says "persisted beside the score" is corrected by this plan.
 - Orchestrator (2026-12-11, grilling pass 3, E-12, ~85 %): deliverable 4 never re-enables `WorkflowStatusSchemaParityTest`; if `PLAN-CL-22` has not landed, the test stays `@Disabled` with a reason naming `PLAN-CL-22` and the parity item is reported met by form.
+- Orchestrator (2026-12-11, grilling pass 4, E-22, ~85 %): `WorkflowStatusSchemaParityTest` is in the Expected Surface, because deliverable 4 edits its exclusion list where `PLAN-CL-22` has landed.
+- Orchestrator (2026-12-11, grilling pass 4, E-24, ~70 %): `PLAN-CL-48` no longer builds on this plan (the edge consumed nothing: the intent and outline records it reads exist at the head); this plan gates `PLAN-CL-44` only.
 - Operator decisions still owed (R07): none. The router takes its inputs as values handed in, no port; if the outline finds it cannot live in `pm-workflow` without reading a store, it reports that as a refutation and re-scopes.
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
@@ -95,6 +97,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820
 - `pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java`
 - `pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java`
 - `pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java`
+- `pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaParityTest.java` (deliverable 4: the exclusion of `outline_review_revisions`, `:84-89`, lifted only where `PLAN-CL-22` has landed; E-12 of pass 3)
 - `pm-core/src/main/java/de/planmarshall/core/store/IntentAcceptance.java`
 - `pm-workflow/src/main/java/de/planmarshall/workflow/engine/LoopBackBudget.java`
 - `pm-workflow/src/test/java/de/planmarshall/workflow/engine/OutlineReviewRevisionsTest.java` (new)

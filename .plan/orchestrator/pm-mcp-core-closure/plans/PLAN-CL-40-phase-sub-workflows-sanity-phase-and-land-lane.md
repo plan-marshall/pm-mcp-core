@@ -69,6 +69,8 @@ Four deliverables, one pull request, one commit per concern, in this order. Each
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. The shipped `.schema.json` files stay byte-stable except the one enum value of Deliverable 1. No `catch` of `Exception` or `RuntimeException` in production code.
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
 - Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): `FindingPhase` admits the sanity-check phase, because the sanity check reports its items as findings (~70 %).
+- Orchestrator (2026-12-11, grilling pass 4, E-23, ~80 %): the overlap on `OutlineValidator` is with `PLAN-CL-87` (the dry-run), not `PLAN-CL-44`, which does not touch it; `SchemaRegistry` is not this plan's surface and leaves the overlap line.
+- Orchestrator (2026-12-11, grilling pass 4, E-4, ~80 %): `PLAN-CL-87` builds on this plan (the phase enum of `references.schema.json` and `OutlineValidator`); this plan gates it.
 
 ## Claim Labels
 
@@ -125,8 +127,8 @@ Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820
 - Depends on: none
 - Waits outside this epic: none.
 - `PLAN-CL-32` (WS-06) supplies the decision-log writer; deliverable 3 appends the `outline.change-type` record through a port this plan declares (EasyMock in the tests; the caller wires CL-32's writer), with no hard edge (edge policy, Operator decision (2026-12-11, grilling G4): the plan only appends records through the writer's seam). This keeps the hub plan startable now.
-- Gate for `PLAN-CL-41`, `PLAN-CL-42`, `PLAN-CL-43`, `PLAN-CL-44`, `PLAN-CL-54`, `PLAN-CL-57`, `PLAN-CL-60`, `PLAN-CL-61` and `PLAN-CL-75`; run it first of `WS-07` (it changes `Phase`, which most of them read).
-- Overlaps: `MetricsRow`, `status.schema.json` and `WorkflowStatusCodec` are shared with `PLAN-CL-14`, `PLAN-CL-16`, `PLAN-CL-22` and `PLAN-CL-23`; `finding-record.schema.json` and `FindingPhase` with `PLAN-CL-51`; `OutlineValidator` and `SchemaRegistry` with `PLAN-CL-44` and `PLAN-CL-48`; `doc/plans/phase-sub-workflows.adoc` with `PLAN-CL-44`. The gate decides at emit; the later plan merges `main` first.
+- Gate for `PLAN-CL-41`, `PLAN-CL-42`, `PLAN-CL-43`, `PLAN-CL-44`, `PLAN-CL-54`, `PLAN-CL-57`, `PLAN-CL-60`, `PLAN-CL-61`, `PLAN-CL-75` and `PLAN-CL-87` (its `references.json` codec reads the `phase` enum of `references.schema.json` (`:39`), which is in this plan's surface, and its dry-run edits the `OutlineValidator` this plan changes; grilling pass 4, E-4); run it first of `WS-07` (it changes `Phase`, which most of them read).
+- Overlaps: `MetricsRow`, `status.schema.json` and `WorkflowStatusCodec` are shared with `PLAN-CL-14`, `PLAN-CL-16`, `PLAN-CL-22` and `PLAN-CL-23`; `finding-record.schema.json` and `FindingPhase` with `PLAN-CL-51`; `OutlineValidator` and its test with `PLAN-CL-87` (the task-derivation dry-run; it lands after this plan); `doc/plans/phase-sub-workflows.adoc` with `PLAN-CL-44`. The gate decides at emit; the later plan merges `main` first.
 
 ## Hand-Off Command
 

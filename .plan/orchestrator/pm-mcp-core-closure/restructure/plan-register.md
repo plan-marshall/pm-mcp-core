@@ -74,7 +74,7 @@ Notation:
 - CL-34 decision-setup-and-entry-scopes — old 295 D4 and D5. Dep: CL-33.
 - CL-35 qualification-digest-binds-harness-profile — old 300 D1-D3. Dep: none.
 - CL-36 decision-calibration-record — old 60 D1-D4. Operator or spec question: "its codec" vs "no codec of its own". Dep: none.
-- CL-37 quorum-adjudication — pkg decision-quorum-and-calibration T1-T5. Dep: CL-32, CL-33.
+- CL-37 quorum-adjudication — pkg decision-quorum-and-calibration T1-T5. Dep: CL-32, CL-33, CL-36.
 - CL-38 quorum-roles-calibration-and-corrections — pkg decision-quorum-and-calibration T6, T7 and T9. Dep: CL-37, CL-36, CL-15.
 
 ### WS-07 planning-phases-lanes-replanning
@@ -89,10 +89,11 @@ Notation:
 - CL-45 task-envelope-and-diff-packages — old 294 D1-D3 (document only). Dep: none.
 - CL-46 task-envelope-execution — new code package, tasks as 294 D1 defines them. Dep: CL-45.
 - CL-47 task-diff-record — new code package, tasks as 294 D2 defines them. Dep: CL-45, CL-46, CL-52, CL-53, CL-87.
-- CL-48 own-calls — old 77 D2-D4, plus the Wa52 carry. Dep: CL-46, CL-47, CL-32, CL-42.
+- CL-48 own-calls — old 77 D2-D4, plus the Wa52 carry. Dep: CL-46, CL-47, CL-32.
 - CL-49 change-map — old 78 D2-D5 (D4's placement half goes to CL-50). Dep: CL-47, CL-32, CL-33, CL-57, CL-87. Out (ports, no emit hold): PV tree listing (PLAN-PV-01), AR-06 D1 (edge resolvers).
 - CL-50 own-calls-and-change-map-read-and-judged — old 280 D1 and D2. Dep: CL-48, CL-49, CL-21, CL-54, CL-39, CL-87.
-- CL-87 phase-4-remainder-and-footprint-record — new (grilling pass 3, E-1, E-2, I6): `TaskGraphValidator`, the task derivation and its dry-run in `OutlineValidator`, the logic of `plan.describe-tasks`/`revise-tasks`/`qgate`, the `references.json` record and codec, the realized-footprint capture and the three-way reconciliation. Dep: CL-46.
+- CL-87 phase-4-remainder-and-footprint-record — new (grilling pass 3, E-1, E-2, I6): `TaskGraphValidator`, the task derivation and its dry-run in `OutlineValidator`, the logic of `plan.describe-tasks`/`revise-tasks`/`qgate`, the `references.json` record and codec, the realized-footprint capture and the three-way reconciliation. Dep: CL-46, CL-40.
+- CL-88 phase-5-remediation-routing — new (grilling pass 4, E-12, J2): `execute.route-build-cause` with the `sweep` cause, `execute.allocate-remediation` and `plan.allocate-remediation-tasks`, `execute.route-commit-cause`, the routing into `execute.remediation-commit`. Dep: CL-83, CL-41.
 
 ### WS-09 finalize-and-merge
 - CL-51 findings-seam-and-security-members — pkg remediation-units T6 and security-audit-and-code-scanning T1 and T2 (re-enable FindingSchemaParityTest). Dep: none.
@@ -122,20 +123,20 @@ Notation:
 - CL-71 host-resident-surface-inventory — old 70 D1-D3, plus the `tools.idioms` span form (grilling G14) and PM-WATCH-CLIENT-1/-2. Dep: CL-01.
 - CL-72 question-continuation-resume-gate-and-inline-settings — pkg question-continuation T3, T5 and T6, plus client-profile-measured-values T2. Dep: CL-01.
 - CL-73 build-egress-and-read-set — pkg job-confinement-and-environment T10, the T3 gaps and the 146 minors, plus the Op29 carry (the job record's egress field and the WorkerEgressProxy production caller). The W4 consent is recorded as blocked on pm-mcp-clients exec-hardening. Dep: CL-01.
-- CL-74 transcribe — pkg transcribe T1-T4. Dep: none.
+- CL-74 transcribe — pkg transcribe T1-T4. Dep: CL-01.
 
 ### WS-12 chat
 - CL-75 chat-engine — old 29 D2, D3 and D4. Dep: CL-40.
 - CL-76 chat-subjects-and-transcripts — old 29 D5, D8, D9 (+ 24 D7), D10 and D11. Dep: CL-75, CL-59, CL-24, CL-33, CL-10, CL-82, CL-78.
 - CL-77 chat-plan-revision — old 75 D2-D5. Dep: CL-75, CL-43, CL-78, CL-08.
 - CL-78 chat-reply-stream — pkg chat-reply-stream T1-T6 (≤5 deliverables). Dep: CL-75.
-- CL-79 chat-context — pkg chat-context T1-T8 (≤5 deliverables). Dep: CL-78, CL-77, CL-11.
+- CL-79 chat-context — pkg chat-context T1-T8 (≤5 deliverables). Dep: CL-78, CL-77, CL-11, CL-32.
 - CL-80 chat-narrative — pkg chat-narrative T1-T6 (≤5 deliverables). Dep: CL-79, CL-43.
 
 ### Added after the register (2026-12-10/11)
 - CL-81 epic-landing-linkage-and-mailbox-seams. Dep: CL-05, CL-06.
 - CL-82 short-landings-and-create-scope-sequence. Dep: CL-59, CL-84, CL-81. CL-55's merge dispatch through a port (G4).
-- CL-83 phase-5-execute-remainder. Dep: CL-44, CL-46, CL-47.
+- CL-83 phase-5-execute-remainder. Dep: CL-44, CL-46.
 - CL-84 epic-worktree-and-landing-job. Dep: CL-05, CL-06. CL-55's merge dispatch through a port (G4). Out: PV-01, PV-02..04, PV-09.
 
 ## pm-mcp-core-providers (PLAN-PV-NN)
@@ -173,3 +174,5 @@ Notation:
 - AR-11 baseline-separation — old 55 D2-D4, plus 290 D1-D2 folded in. Dep: AR-04, AR-10. Out: PV-01, PV-04 (ci.checks).
 
 Grilling pass 2 (2026-12-11): the `Dep:` lines above follow each spec's `Depends on:` after the answers H1–H31 (`decisions-2026-12-10.md` § grilling pass 2).
+
+Grilling pass 4 (2026-12-11): the `Dep:` lines above follow each spec's `Depends on:` after the answers J1–J5 (`decisions-2026-12-10.md` § grilling pass 4).

@@ -48,13 +48,21 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - CL-57 (AR-07).
   - CL-58 (PV-01 `git.blame`).
   - CL-60 (PV-02).
-  - CL-82 (PV-01 to PV-04).
+  - CL-82 (PV-01 to PV-04; PV-09 D4, the capture snapshot commit and its ref, grilling pass 4 G-7).
+  - CL-51 (PV-01 D3, the blob read behind the commit-file adapter, grilling pass 4 F-2).
   - CL-84 (PV-09 path-limited log; PV-01 `git status`, through its own port, grilling pass 3 B-9).
-  - CL-59 and CL-60 (PV-02: the pull request's `author` and the operator's forge login, grilling pass 3 I4).
+  - CL-59 and CL-60 (PV-02: the pull request's `author`, grilling pass 3 I4; the operator's forge login already ships as `Identity.login`, grilling pass 4).
   - CL-83 (AR-09 D1 freshness, AR-11 baseline proof, PV-01: values or its own ports, grilling pass 3 E-5).
   - CL-85 (PV-09 diff hunks).
 
 ## Decisions
+
+- 2026-12-11 — **Grilling pass 4 over all 85 specs** (operator: "all as proposed"; threshold 70 %). Seven reviewers re-read every spec against `origin/main` 5e1cef34e (unchanged since pass 3): about 165 findings; seven editors applied them. Five questions were answered (J1–J5); the orchestrator settled the rest. The answers and settlements are in `restructure/decisions-2026-12-10.md` § grilling pass 4.
+  - **New plan.** PLAN-CL-88 (WS-08, Phase 5 remediation routing; J2), following CL-83 and CL-41. The epic now has 86 plans.
+  - **Placed work.** The review-bot rate window → CL-51 D5 (J3); the `source-epic-row` read → CL-08 D5; the `integrity_held` refusal → CL-14 D5; the capture snapshot commit and ref → PLAN-PV-09 D4 (providers epic).
+  - **Shared seams.** One worktree-read port, declared by CL-87 (J4); the footprint resolver in CL-87 D5; one wait-reason enum in `pm-core`; `ReportSink` declare-if-absent clauses in seven more specs.
+  - **Edges.** Added CL-37 → CL-36, CL-79 → CL-32, CL-87 → CL-40, CL-74 → CL-01; dropped CL-83 → CL-47 and CL-48 → CL-42. The graph stays acyclic (depth 7).
+  - **Sibling specs.** PV-01 names CL-55 (holding) and CL-54 as consumers; AR-11 names CL-56 (holding); AR-07 names CL-44 D5 as the tie rule's caller.
 
 - 2026-12-11 — **Grilling pass 3 over all 84 specs** (operator: "I3: 2, I6: 2, the others as proposed"; threshold 70 %). Seven reviewers re-read every spec against `origin/main` 5e1cef34e: 83 findings, 23 specs clean. Eighteen questions were answered (I1–I18); the orchestrator settled the rest. The answers and settlements are in `restructure/decisions-2026-12-10.md` § grilling pass 3.
   - **Revised operator decisions.** H27 (I1: no consent-kind gap) and H31's soft order (I2: CL-85 follows CL-83 and CL-81); H15 amended (I3: `JobStarter.StartRequest` widened by PLAN-CL-52 D4).

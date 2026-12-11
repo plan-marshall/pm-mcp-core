@@ -65,6 +65,7 @@ The profile-verification stages are built, but two of their measurements say mor
 - Owed outside (2026-12-11): the live fault-matrix run is PM-WATCH-CLIENT-22; name it in the landing.
 - Orchestrator (2026-12-11, grilling pass 3, A-4, ~90 %): deliverable 3 flips `profile-verification-stages` to `done` with no link, deletes the package file and writes its tails into `doc/plans/owed-outside.adoc` itself; the register exists only after PLAN-CL-01, so this plan is ordered after it (the dependency line).
 - Orchestrator (2026-12-11, grilling pass 3, A-7, ~90 %): deliverable 2 is settled on the unmeasured branch: the stage never reports `hold=true`, and the live measurement of a hold is owed (owed-outside register); the former if/else is removed.
+- Orchestrator (2026-12-11, grilling pass 4, A-5/A-18, ~90 %): PLAN-CL-04 also edits `IsolationStage.java` (its generic catch at `:242`); the overlap is declared in both specs, soft order PLAN-CL-04 first, and the former line that called it a different file is corrected.
 
 ## Claim Labels
 
@@ -100,7 +101,7 @@ Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/profile/` (read o
 - Depends on: PLAN-CL-01
 - Ordering: PLAN-CL-01 creates `doc/plans/owed-outside.adoc`, into which deliverable 3 writes the package's tails; `doc/plans/README.adoc` and the register are shared with every plan that flips its own row or writes its own tails: rebase, never hold.
 - Waits outside this epic: none. PLAN-V2-52 (old epic) has landed and touched `pm-core/.../core/profile/`, which this plan only reads; re-read it at the head of `main`.
-- Overlaps with: PLAN-CL-02 (`harness-names-in-code`) edits the same `runtime.worker` and `runtime.verify` files by rename; run CL-02 first or last, never concurrently. PLAN-CL-04 sweeps `catch (RuntimeException ...)` in `StageRunner` only, a different file.
+- Overlaps with: PLAN-CL-02 (`harness-names-in-code`) edits the same `runtime.worker` and `runtime.verify` files by rename; run CL-02 first or last, never concurrently. PLAN-CL-04 sweeps the generic catches, among them `IsolationStage.java:242` (`IOException | RuntimeException`), a file this plan edits: soft order, no edge, PLAN-CL-04 first, never concurrently; whichever lands second rebases.
 - Adjacent to: PLAN-CL-72 (`runtime.worker` resume gate) and PLAN-CL-73 (`runtime.job`) touch other classes of the same module. PLAN-CL-72 has no scenario of the stage `resumability`; that stage's tests are this plan's (Operator (2026-12-11, grilling pass 2, H26)).
 
 ## Hand-Off Command
