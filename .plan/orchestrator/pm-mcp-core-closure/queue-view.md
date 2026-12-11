@@ -21,7 +21,7 @@ Waits that hold an emit are unchanged: CL-41 (AR-09 D2), CL-55 (PV-01 merge-base
 
 All five passes' ledger edits are committed (45812f3b9) and are being landed. Before the first emit: the land PR must have merged and `land resync` run, because the lane reads specs from main.
 
-Next: emit up to 4 with the runbook lane. Gate-check the candidates against each other and against the sibling epics' running plans, and check every 'Waits outside this epic' bullet by hand (R23).
+Next: emit up to 4 with the runbook lane ONLY (operator 2026-12-11 dismissed the plan-marshall wave; choose the wave afresh at emit). Gate-check the candidates against each other and against the sibling epics' running plans, and check every 'Waits outside this epic' bullet by hand (R23).
 
 Recommended first wave:
 - CL-01 (index truth; gates CL-70 to CL-74);
