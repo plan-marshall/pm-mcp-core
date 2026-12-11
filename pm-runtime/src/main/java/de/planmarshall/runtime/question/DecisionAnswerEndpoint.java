@@ -118,6 +118,13 @@ public final class DecisionAnswerEndpoint {
         if (wholeNoneFits.isPresent()) {
             return wholeNoneFits.get();
         }
+        if (isWholeNoneFits(request)) {
+            var noneFitsAllowed = request.noneFitsOffered() || asksWithARole(records, request.questionId());
+            if (!noneFitsAllowed) {
+                return AnswerOutcome.refused(Reason.INVALID_ANSWER, "the decision offers no none fits");
+            }
+            return noneFitsDecision(parts, request, transaction, log);
+        }
         var offered = offer(parts, request);
         if (offered instanceof OfferRead.NotOffered(var reason, var detail)) {
             return AnswerOutcome.refused(reason, detail);
@@ -129,6 +136,12 @@ public final class DecisionAnswerEndpoint {
             return refusal2;
         }
         var accepted = new ArrayList<>(((PartsAnswered.Answered) answered).lines());
+        return append(transaction, log, accepted);
+    }
+
+    /** Adds the accepted lines to the caller's transaction, or refuses when the store cannot write them. */
+    private static AnswerOutcome append(ScopeTransaction transaction, QuestionLog log,
+            List<QuestionRecord> accepted) {
         try {
             var storeRefusal = log.answer(transaction, accepted);
             if (storeRefusal.isPresent()) {
@@ -210,13 +223,33 @@ public final class DecisionAnswerEndpoint {
 
     /** _None fits_ answers the whole decision: a request that mixes it with an ordinary answer is refused. */
     private static Optional<AnswerOutcome> wholeNoneFitsRefusal(AnswerRequest request) {
-        var noneFits = request.parts().values().stream()
-                .filter(answer -> answer.kind() == AnswerKind.NONE_FITS).count();
-        if (noneFits == 0 || noneFits == request.parts().size()) {
+        if (noneFitsCount(request) == 0 || isWholeNoneFits(request)) {
             return Optional.empty();
         }
         return Optional.of(AnswerOutcome.refused(Reason.INVALID_ANSWER,
                 "none fits answers the whole decision, not one part of it"));
+    }
+
+    private static boolean isWholeNoneFits(AnswerRequest request) {
+        return noneFitsCount(request) == request.parts().size();
+    }
+
+    private static long noneFitsCount(AnswerRequest request) {
+        return request.parts().values().stream()
+                .filter(answer -> answer.kind() == AnswerKind.NONE_FITS).count();
+    }
+
+    /**
+     * A decision answered none fits as a whole needs no dependency and no offered part: every part of it is answered
+     * with the one action.
+     */
+    private AnswerOutcome noneFitsDecision(Map<String, DecisionPart> parts, AnswerRequest request,
+            ScopeTransaction transaction, QuestionLog log) {
+        var answered = new ArrayList<QuestionRecord>();
+        for (var questionId : parts.keySet()) {
+            answered.add(answeredLine(request, questionId, request.parts().get(questionId)));
+        }
+        return append(transaction, log, answered);
     }
 
     private static List<String> questionsOf(List<QuestionRecord> records, String questionSet) {

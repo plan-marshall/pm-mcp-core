@@ -25,6 +25,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.DecisionPart;
 import de.planmarshall.core.store.DecisionPartReader;
+import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.QuestionRecord.Reversibility;
 
 /**
@@ -262,7 +263,7 @@ public class DecisionEnvelopeReader {
                 if (!uri.startsWith("pm://")) {
                     throw new IllegalArgumentException("evidence is a pm:// URI, not " + uri);
                 }
-                if (uri.length() > MAX_EVIDENCE_LENGTH) {
+                if (uri.codePointCount(0, uri.length()) > MAX_EVIDENCE_LENGTH) {
                     throw new IllegalArgumentException("evidence has at most %d characters".formatted(
                             MAX_EVIDENCE_LENGTH));
                 }
@@ -338,12 +339,8 @@ public class DecisionEnvelopeReader {
         }
 
         private static Reversibility reversibility(String wireName) {
-            return switch (wireName) {
-                case "reversible" -> Reversibility.REVERSIBLE;
-                case "costly" -> Reversibility.COSTLY;
-                case "irreversible" -> Reversibility.IRREVERSIBLE;
-                default -> throw new IllegalArgumentException("not a reversibility: " + wireName);
-            };
+            return QuestionRecord.fromWireName(Reversibility.class, wireName)
+                    .orElseThrow(() -> new IllegalArgumentException("not a reversibility: " + wireName));
         }
 
         private static void requireMember(@Nullable Object value, String field) {

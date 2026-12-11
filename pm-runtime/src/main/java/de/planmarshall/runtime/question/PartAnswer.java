@@ -9,9 +9,11 @@
  */
 package de.planmarshall.runtime.question;
 
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -42,6 +44,14 @@ public record PartAnswer(AnswerKind kind, List<String> branchKeys, @Nullable Ans
     private static final int MAX_OWN_WORDS = 4000;
     private static final int MAX_NOTE = 2000;
 
+    /** The kinds that carry an interpretation. */
+    private static final Set<AnswerKind> WITH_INTERPRETATION = EnumSet.of(AnswerKind.INTERPRETED,
+            AnswerKind.OWN_OPTION, AnswerKind.DELEGATED);
+
+    /** The kinds that name no option key: the own option, the delegation and none fits. */
+    private static final Set<AnswerKind> WITHOUT_OPTIONS = EnumSet.of(AnswerKind.OWN_OPTION, AnswerKind.DELEGATED,
+            AnswerKind.NONE_FITS);
+
     /**
      * @throws NullPointerException     if the kind or the branch keys are {@code null}
      * @throws IllegalArgumentException if a branch key breaks its form or occurs twice, a text breaks its length, or the
@@ -60,8 +70,7 @@ public record PartAnswer(AnswerKind kind, List<String> branchKeys, @Nullable Ans
         });
         requireLength(ownWords, "ownWords", MAX_OWN_WORDS);
         requireLength(note, "note", MAX_NOTE);
-        var interpreted = kind == AnswerKind.INTERPRETED || kind == AnswerKind.OWN_OPTION
-                || kind == AnswerKind.DELEGATED;
+        var interpreted = WITH_INTERPRETATION.contains(kind);
         if (interpreted != (interpretation != null)) {
             throw new IllegalArgumentException("An answer of the kind %s %s an interpretation".formatted(
                     kind.wireName(), interpreted ? "carries" : "carries no"));
@@ -70,8 +79,12 @@ public record PartAnswer(AnswerKind kind, List<String> branchKeys, @Nullable Ans
             throw new IllegalArgumentException("An answer of the kind %s carries the operator's own words".formatted(
                     kind.wireName()));
         }
-        if (kind == AnswerKind.NONE_FITS && (!branchKeys.isEmpty() || value != null)) {
-            throw new IllegalArgumentException("An answer of the kind none fits carries no option and no value");
+        if (WITHOUT_OPTIONS.contains(kind) && !branchKeys.isEmpty()) {
+            throw new IllegalArgumentException("An answer of the kind %s names no option key".formatted(
+                    kind.wireName()));
+        }
+        if (kind == AnswerKind.NONE_FITS && value != null) {
+            throw new IllegalArgumentException("An answer of the kind none fits carries no value");
         }
         if (kind == AnswerKind.DELEGATED && value != null) {
             throw new IllegalArgumentException("A delegated answer takes the recommendation, not a value");

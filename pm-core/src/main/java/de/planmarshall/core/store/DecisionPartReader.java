@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -67,6 +68,8 @@ public class DecisionPartReader {
     private static final String FIELD_MINIMUM = "minimum";
     private static final String FIELD_MAXIMUM = "maximum";
     private static final String FIELD_KEYS = "keys";
+
+    private static final Pattern PART_KEY = Pattern.compile("[a-z][a-z0-9_]{1,31}");
 
     /**
      * What a read of a part found.
@@ -197,6 +200,9 @@ public class DecisionPartReader {
         }
         StrictJson.requireFields(seen, PART, FIELD_QUESTION_TEXT, FIELD_DECISION_KIND, FIELD_ANSWER_TYPE,
                 FIELD_OPTIONS, FIELD_OWN_WORDS, FIELD_NOTE, FIELD_DELEGATION);
+        if (partKey != null && !PART_KEY.matcher(partKey).matches()) {
+            throw StrictJson.unreadable("Not a part key: " + partKey);
+        }
         var finalOptions = options;
         var finalRecommendation = recommendation;
         if (finalRecommendation != null && finalOptions.stream().noneMatch(option -> option.branchKey()
