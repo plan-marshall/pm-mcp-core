@@ -25,7 +25,6 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 import org.eclipse.jgit.api.CommitCommand;
 import org.eclipse.jgit.api.Git;
-import org.eclipse.jgit.api.Status;
 import org.eclipse.jgit.api.errors.EmptyCommitException;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.InvalidRemoteException;
@@ -139,20 +138,24 @@ public final class JGitOperations implements GitOperations {
                 return GitResult.of(GitOutcome.UNAVAILABLE, "head: unresolvable HEAD");
             }
             step = "status";
-            Status status = Git.wrap(repository).status().call();
-            var paths = new TreeSet<String>();
-            paths.addAll(status.getAdded());
-            paths.addAll(status.getChanged());
-            paths.addAll(status.getModified());
-            paths.addAll(status.getRemoved());
-            paths.addAll(status.getMissing());
-            paths.addAll(status.getUntracked());
-            paths.addAll(status.getConflicting());
+            WorktreeStatus status = WorktreeStatusReader.read(repository, false);
             step = "read";
-            String digest = WorktreeShaDigest.digest(head.name(), repository.getWorkTree().toPath(), paths);
+            String digest = WorktreeShaDigest.digest(head.name(), repository.getWorkTree().toPath(),
+                    WorktreeStatusReader.digestPaths(status));
             return GitResult.ok(new WorktreeSha(digest, WorktreeSha.CURRENT_VERSION));
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
             return GitResult.of(GitOutcome.UNAVAILABLE, step + ": " + e.getClass().getName());
+        }
+    }
+
+    @Override
+    public GitResult<WorktreeStatus> status(StatusInput input) {
+        try (Repository repository = openRepository(input.root())) {
+            return GitResult.ok(WorktreeStatusReader.read(repository, input.listIgnored()));
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
         }
     }
 

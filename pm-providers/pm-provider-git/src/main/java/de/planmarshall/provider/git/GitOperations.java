@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.SortedSet;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -42,6 +43,19 @@ public interface GitOperations {
      * @return {@code OK} with the digest, or {@code UNAVAILABLE} naming the failing step
      */
     GitResult<WorktreeSha> worktreeSha(Path root);
+
+    /**
+     * {@code git.status}: the flat, sorted path sets of the worktree status.
+     * <p>
+     * The sets mirror the seven-set union of the status read the working-tree digest uses: {@code changed} is the index
+     * and worktree changes, {@code deleted} the paths removed from the index or missing from the worktree,
+     * {@code untracked} each untracked file individually, {@code conflicting} the paths of an unresolved merge, and
+     * {@code ignored} the ignored paths, reported collapsed as git reports an ignored directory and only when asked.
+     *
+     * @param input the input
+     * @return {@code OK} with the sets, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<WorktreeStatus> status(StatusInput input);
 
     /**
      * {@code git.worktree-add}: creates a linked worktree.
@@ -228,6 +242,36 @@ public interface GitOperations {
 
         /** The current hash version: inputs of rule 1 with the framing of rule 2. */
         public static final int CURRENT_VERSION = 1;
+    }
+
+    /**
+     * Input of {@code git.status}.
+     *
+     * @param root        the worktree root
+     * @param listIgnored whether the ignored paths are listed
+     */
+    record StatusInput(Path root, boolean listIgnored) {
+
+        /**
+         * Requires the root.
+         */
+        public StatusInput {
+            Objects.requireNonNull(root, "root");
+        }
+    }
+
+    /**
+     * The flat, sorted path sets of a worktree status.
+     *
+     * @param changed     the paths changed in the index or the worktree
+     * @param deleted     the paths removed from the index or missing from the worktree
+     * @param untracked   the untracked files, each listed individually
+     * @param conflicting the paths of an unresolved merge
+     * @param ignored     the ignored paths, a directory collapsed, empty unless asked
+     */
+    @Builder
+    record WorktreeStatus(SortedSet<String> changed, SortedSet<String> deleted, SortedSet<String> untracked,
+    SortedSet<String> conflicting, SortedSet<String> ignored) {
     }
 
     /**
