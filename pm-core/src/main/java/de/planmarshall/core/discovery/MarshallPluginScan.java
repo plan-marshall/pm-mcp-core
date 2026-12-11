@@ -183,9 +183,9 @@ public final class MarshallPluginScan {
                 .bundleId(name)
                 .path(repositoryPath(projectRoot, bundleDir.get()))
                 .description(text(plugin.get(DESCRIPTION)))
-                .skills(List.of())
-                .agents(List.of())
-                .commands(List.of())
+                .skills(nestedPackages(projectRoot, bundleDir.get().resolve("skills")))
+                .agents(markdownPackages(projectRoot, bundleDir.get().resolve("agents")))
+                .commands(markdownPackages(projectRoot, bundleDir.get().resolve("commands")))
                 .componentRefs(List.of())
                 .build());
     }
@@ -238,11 +238,14 @@ public final class MarshallPluginScan {
             children.filter(Files::isDirectory)
                     .sorted()
                     .forEach(child -> {
-                        var name = child.getFileName().toString();
-                        var skill = ConfinedFiles.canonicalUnder(root, child.resolve(SKILL));
-                        packages.add(new PluginPackage(name, skill.filter(Files::isRegularFile)
-                                .map(MarshallPluginScan::frontmatter)
-                                .orElse(null)));
+                        var canonical = ConfinedFiles.canonicalUnder(root, child);
+                        if (canonical.isPresent() && Files.isDirectory(canonical.get())) {
+                            var name = child.getFileName().toString();
+                            var skill = ConfinedFiles.canonicalUnder(root, canonical.get().resolve(SKILL));
+                            packages.add(new PluginPackage(name, skill.filter(Files::isRegularFile)
+                                    .map(MarshallPluginScan::frontmatter)
+                                    .orElse(null)));
+                        }
                     });
             return List.copyOf(packages);
         } catch (IOException | UncheckedIOException e) {

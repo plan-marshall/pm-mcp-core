@@ -80,6 +80,33 @@ class PomDescriptorParserTest {
     }
 
     @Test
+    @DisplayName("ignores a nested project element of plugin configuration")
+    void ignoresNestedProject() {
+        var pom = """
+                <project>
+                  <artifactId>real</artifactId>
+                  <build><plugins><plugin><configuration>
+                    <project><artifactId>fake</artifactId><packaging>pom</packaging></project>
+                  </configuration></plugin></plugins></build>
+                </project>
+                """;
+
+        var descriptor = parse(pom);
+
+        assertAll(
+                () -> assertEquals("real", descriptor.artifactId(), "The root artifact id is kept"),
+                () -> assertEquals("jar", descriptor.packaging(), "The nested packaging is ignored"));
+    }
+
+    @Test
+    @DisplayName("joins the text events of one element")
+    void joinsTextEvents() {
+        var pom = "<project><artifactId>my<![CDATA[-app]]></artifactId></project>";
+
+        assertEquals("my-app", parse(pom).artifactId(), "The split text events are joined");
+    }
+
+    @Test
     @DisplayName("refuses XML that is not well formed")
     void refusesMalformedXml() {
         var pom = "<project><artifactId>broken</artifactId>";

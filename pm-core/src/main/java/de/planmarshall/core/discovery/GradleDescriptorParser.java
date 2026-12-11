@@ -67,7 +67,7 @@ public final class GradleDescriptorParser {
             if (statement.isEmpty()) {
                 continue;
             }
-            if (statement.startsWith(INCLUDE)) {
+            if (isInclude(statement)) {
                 included.addAll(projectPaths(statement.substring(INCLUDE.length()), descriptorPath));
             } else if (statement.startsWith(ROOT_PROJECT_NAME)) {
                 var quoted = quotedValues(statement, descriptorPath);
@@ -88,7 +88,7 @@ public final class GradleDescriptorParser {
         var statements = new ArrayList<String>();
         var current = new StringBuilder();
         var balance = new Balance(0, 0);
-        for (var line : text.split("\\R", -1)) {
+        for (var line : stripBlockComments(text).split("\\R", -1)) {
             var stripped = stripComment(line);
             current.append(stripped).append(' ');
             balance = balance(stripped, balance);
@@ -137,6 +137,54 @@ public final class GradleDescriptorParser {
     private static String normalise(String gradlePath) {
         var path = gradlePath.startsWith(":") ? gradlePath.substring(1) : gradlePath;
         return path.replace(':', '/');
+    }
+
+    private static boolean isInclude(String statement) {
+        if (!statement.startsWith(INCLUDE)) {
+            return false;
+        }
+        if (statement.length() == INCLUDE.length()) {
+            return true;
+        }
+        var next = statement.charAt(INCLUDE.length());
+        return !Character.isLetterOrDigit(next) && next != '_';
+    }
+
+    private static String stripBlockComments(String text) {
+        var builder = new StringBuilder(text.length());
+        var quote = 0;
+        var inBlock = false;
+        var index = 0;
+        while (index < text.length()) {
+            var character = text.charAt(index);
+            if (inBlock) {
+                if (character == '*' && index + 1 < text.length() && text.charAt(index + 1) == '/') {
+                    inBlock = false;
+                    builder.append("  ");
+                    index += 2;
+                } else {
+                    builder.append(character == '\n' || character == '\r' ? character : ' ');
+                    index++;
+                }
+            } else if (quote == 0 && character == '/' && index + 1 < text.length()
+                    && text.charAt(index + 1) == '*') {
+                inBlock = true;
+                builder.append("  ");
+                index += 2;
+            } else if (quote != 0 && character == '\\' && index + 1 < text.length()) {
+                builder.append(character).append(text.charAt(index + 1));
+                index += 2;
+            } else {
+                if (quote == 0 && (character == '\'' || character == '"')) {
+                    quote = character;
+                } else if (quote != 0 && character == quote) {
+                    quote = 0;
+                }
+                builder.append(character);
+                index++;
+            }
+        }
+        return builder.toString();
     }
 
     private static String stripComment(String line) {

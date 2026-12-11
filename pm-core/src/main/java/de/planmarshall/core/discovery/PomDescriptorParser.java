@@ -134,13 +134,16 @@ public final class PomDescriptorParser {
         private String parentGroupId;
         private String parentArtifactId;
         private @Nullable StringBuilder module;
+        private final StringBuilder scalar = new StringBuilder();
+        private @Nullable String scalarElement;
         private boolean projectModules;
 
         private void start(String local, Deque<String> stack) {
             stack.push(local);
             if (MODULES.equals(local)) {
-                projectModules = PROJECT.equals(parentOf(stack));
-            } else if (MODULE.equals(local) && projectModules && MODULES.equals(parentOf(stack))) {
+                projectModules = stack.size() == 2 && PROJECT.equals(parentOf(stack));
+            } else if (MODULE.equals(local) && projectModules && stack.size() == 3
+                    && MODULES.equals(parentOf(stack))) {
                 module = new StringBuilder();
             }
         }
@@ -150,23 +153,19 @@ public final class PomDescriptorParser {
                 module.append(text);
                 return;
             }
-            if (text.isBlank()) {
-                return;
+            if (scalarElement == null || !scalarElement.equals(local)) {
+                scalar.setLength(0);
+                scalarElement = local;
             }
-            var holder = parentOf(stack);
-            if (PROJECT.equals(holder)) {
-                project(local, text);
-            } else if (PARENT.equals(holder)) {
-                parent(local, text);
-            }
+            scalar.append(text);
         }
 
         private void project(String local, String text) {
             switch (local) {
-                case GROUP_ID -> groupId = text.strip();
-                case ARTIFACT_ID -> artifactId = text.strip();
-                case VERSION -> version = text.strip();
-                case PACKAGING -> packaging = text.strip();
+                case GROUP_ID -> groupId = text;
+                case ARTIFACT_ID -> artifactId = text;
+                case VERSION -> version = text;
+                case PACKAGING -> packaging = text;
                 default -> {
                     // Every other project element is not a declared module fact.
                 }
@@ -175,8 +174,8 @@ public final class PomDescriptorParser {
 
         private void parent(String local, String text) {
             switch (local) {
-                case GROUP_ID -> parentGroupId = text.strip();
-                case ARTIFACT_ID -> parentArtifactId = text.strip();
+                case GROUP_ID -> parentGroupId = text;
+                case ARTIFACT_ID -> parentArtifactId = text;
                 default -> {
                     // Every other parent element is not a declared module fact.
                 }
@@ -184,6 +183,19 @@ public final class PomDescriptorParser {
         }
 
         private void end(String local, Deque<String> stack) {
+            var value = scalarElement != null && scalarElement.equals(local) ? scalar.toString().strip() : "";
+            if (!value.isEmpty()) {
+                var holder = parentOf(stack);
+                if (PROJECT.equals(holder) && stack.size() == 2) {
+                    project(local, value);
+                } else if (PARENT.equals(holder) && stack.size() == 3) {
+                    parent(local, value);
+                }
+            }
+            if (scalarElement != null && scalarElement.equals(local)) {
+                scalar.setLength(0);
+                scalarElement = null;
+            }
             if (MODULES.equals(local)) {
                 projectModules = false;
             }

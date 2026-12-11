@@ -126,6 +126,15 @@ class TomlSubsetReaderTest {
         }
 
         @Test
+        @DisplayName("reads an integer with digit separators")
+        void readsUnderscoredInteger() {
+            var table = parse("count = 1_000\n");
+
+            assertEquals(new TomlInteger(1000), table.member("count").orElseThrow(),
+                    "The digit separator is removed");
+        }
+
+        @Test
         @DisplayName("reads arrays and inline tables")
         void readsArraysAndInlineTables() {
             var table = parse("""
@@ -156,6 +165,10 @@ class TomlSubsetReaderTest {
                     Arguments.of("huge = 1e999\n", "outside the range of a double"),
                     Arguments.of("d = [\"a\",,\"b\"]\n", "an empty array element"),
                     Arguments.of("invalid key = 1\n", "the bare key"),
+                    Arguments.of("count = 1__2\n", "1__2"),
+                    Arguments.of("project.name = \"x\"\n[project]\nversion = \"1\"\n", "declared twice"),
+                    Arguments.of("owner = {a = 1,, b = 2}\n", "an empty inline table member"),
+                    Arguments.of("name = \"a\nb\"\n", "a physical newline in a string"),
                     Arguments.of("name = \"a\"\nname = \"b\"\n", "declared twice"));
         }
 

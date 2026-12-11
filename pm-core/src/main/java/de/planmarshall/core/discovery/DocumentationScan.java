@@ -82,9 +82,10 @@ public final class DocumentationScan {
         for (var name : List.of("doc", "docs")) {
             var directory = ConfinedFiles.canonicalUnder(projectRoot, projectRoot.resolve(name));
             if (directory.isPresent() && Files.isDirectory(directory.get())) {
-                var files = documents(directory.get());
+                var files = documents(projectRoot, directory.get());
                 if (!files.isEmpty()) {
-                    return Optional.of(new DocumentedModule(name, references(projectRoot, files)));
+                    var root = projectRoot.relativize(directory.get()).toString().replace('\\', '/');
+                    return Optional.of(new DocumentedModule(root, references(projectRoot, files)));
                 }
             }
         }
@@ -95,10 +96,11 @@ public final class DocumentationScan {
         return Optional.empty();
     }
 
-    private static List<Path> documents(Path directory) {
+    private static List<Path> documents(Path root, Path directory) {
         try (Stream<Path> walk = Files.walk(directory)) {
             return walk.filter(Files::isRegularFile)
                     .filter(DocumentationScan::isDocument)
+                    .filter(file -> ConfinedFiles.canonicalUnder(root, file).isPresent())
                     .sorted()
                     .limit(MAX_FILES)
                     .toList();
@@ -165,12 +167,15 @@ public final class DocumentationScan {
 
     private static List<String> asciidocTargets(String text) {
         var targets = new ArrayList<String>();
-        var index = 0;
-        while (index < text.length()) {
-            var start = asciidocOpen(text, index);
-            if (start < 0) {
+        var nextLink = text.indexOf(LINK);
+        var nextXref = text.indexOf(XREF);
+        while (true) {
+            var next = Math.min(nextLink < 0 ? text.length() : nextLink,
+                    nextXref < 0 ? text.length() : nextXref);
+            if (next >= text.length()) {
                 return targets;
             }
+            var start = next + LINK.length();
             var end = text.indexOf('[', start);
             if (end < 0) {
                 return targets;
@@ -178,21 +183,13 @@ public final class DocumentationScan {
             if (end > start) {
                 targets.add(text.substring(start, end));
             }
-            index = end + 1;
+            if (nextLink >= 0 && nextLink <= next) {
+                nextLink = text.indexOf(LINK, end + 1);
+            }
+            if (nextXref >= 0 && nextXref <= next) {
+                nextXref = text.indexOf(XREF, end + 1);
+            }
         }
-        return targets;
-    }
-
-    private static int asciidocOpen(String text, int from) {
-        var link = text.indexOf(LINK, from);
-        var xref = text.indexOf(XREF, from);
-        if (link < 0) {
-            return xref < 0 ? -1 : xref + XREF.length();
-        }
-        if (xref < 0) {
-            return link + LINK.length();
-        }
-        return Math.min(link, xref) + LINK.length();
     }
 
     private static List<String> markdownTargets(String text) {

@@ -11,6 +11,7 @@ package de.planmarshall.core.discovery;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -125,16 +126,19 @@ public final class PyprojectParser {
     private static List<String> packageDirectories(Path moduleRoot) {
         var found = new ArrayList<String>();
         addPackageDirectories(moduleRoot, "", found);
-        addPackageDirectories(moduleRoot.resolve("src"), "src/", found);
+        var source = moduleRoot.resolve("src");
+        if (Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS)) {
+            addPackageDirectories(source, "src/", found);
+        }
         return found;
     }
 
     private static void addPackageDirectories(Path parent, String prefix, List<String> found) {
-        if (!Files.isDirectory(parent)) {
+        if (!Files.isDirectory(parent, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
         try (Stream<Path> children = Files.list(parent)) {
-            children.filter(Files::isDirectory)
+            children.filter(child -> Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS))
                     .filter(child -> Files.isRegularFile(child.resolve(INIT)))
                     .map(child -> prefix + child.getFileName())
                     .sorted()
@@ -147,7 +151,7 @@ public final class PyprojectParser {
     private static List<String> conventionalTestRoots(Path moduleRoot) {
         var roots = new ArrayList<String>();
         for (var name : List.of("tests", "test")) {
-            if (Files.isDirectory(moduleRoot.resolve(name))) {
+            if (Files.isDirectory(moduleRoot.resolve(name), LinkOption.NOFOLLOW_LINKS)) {
                 roots.add(name);
             }
         }

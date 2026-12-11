@@ -59,6 +59,21 @@ class GradleDescriptorParserTest {
     }
 
     @Test
+    @DisplayName("ignores includeBuild and commented includes")
+    void ignoresIncludeBuildAndComments() {
+        var settings = parse("""
+                includeBuild("../shared")
+                /*
+                include(":ghost")
+                */
+                include(":app")
+                """);
+
+        assertEquals(List.of("app"), settings.includedProjects(),
+                "Neither includeBuild nor a commented include is a subproject");
+    }
+
+    @Test
     @DisplayName("reads an include after a URL in a quoted value")
     void readsIncludeAfterUrl() {
         var settings = parse("""

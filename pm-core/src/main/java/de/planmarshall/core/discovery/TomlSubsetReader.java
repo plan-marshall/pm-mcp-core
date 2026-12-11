@@ -54,10 +54,11 @@ public final class TomlSubsetReader {
         var root = new LinkedHashMap<String, Object>();
         Map<String, Object> current = root;
         var declared = new HashSet<List<String>>();
+        var keyTables = new HashSet<List<String>>();
         for (var raw : logicalLines(text, fileName)) {
             var statement = raw.strip();
             if (!statement.isEmpty()) {
-                current = line(root, current, statement, fileName, declared);
+                current = line(root, current, statement, fileName, declared, keyTables);
             }
         }
         return (TomlValue.TomlTable) convert(root);
@@ -121,31 +122,32 @@ public final class TomlSubsetReader {
     }
 
     private static Map<String, Object> line(Map<String, Object> root, Map<String, Object> current,
-            String statement, String fileName, Set<List<String>> declared) {
+            String statement, String fileName, Set<List<String>> declared, Set<List<String>> keyTables) {
         if (statement.startsWith("[[")) {
             throw unsupported(fileName, 0, "an array of tables");
         }
         if (statement.startsWith("[")) {
-            return header(root, statement, fileName, declared);
+            return header(root, statement, fileName, declared, keyTables);
         }
-        pair(current, statement, fileName);
+        pair(current, statement, fileName, keyTables);
         return current;
     }
 
     private static Map<String, Object> header(Map<String, Object> root, String statement, String fileName,
-            Set<List<String>> declared) {
+            Set<List<String>> declared, Set<List<String>> keyTables) {
         if (!statement.endsWith("]")) {
             throw unsupported(fileName, 0, "an unterminated table header");
         }
         var header = statement.substring(1, statement.length() - 1).strip();
         var keys = keys(header, fileName);
-        if (!declared.add(keys)) {
+        if (keyTables.contains(keys) || !declared.add(keys)) {
             throw unsupported(fileName, 0, "the table '%s' declared twice".formatted(header));
         }
         return navigate(root, keys, fileName);
     }
 
-    private static void pair(Map<String, Object> current, String statement, String fileName) {
+    private static void pair(Map<String, Object> current, String statement, String fileName,
+            Set<List<String>> keyTables) {
         var equals = indexOutsideQuotes(statement, EQUALS);
         if (equals < 0) {
             throw unsupported(fileName, 0, "a line that is neither a table nor a key/value pair");
@@ -154,6 +156,11 @@ public final class TomlSubsetReader {
         var valueText = statement.substring(equals + 1).strip();
         if (valueText.isEmpty()) {
             throw unsupported(fileName, 0, "a key without a value");
+        }
+        if (declaredKey.size() > 1) {
+            for (var length = 1; length < declaredKey.size(); length++) {
+                keyTables.add(List.copyOf(declaredKey.subList(0, length)));
+            }
         }
         var parent = declaredKey.size() == 1 ? current
                 : navigate(current, declaredKey.subList(0, declaredKey.size() - 1), fileName);
@@ -282,10 +289,11 @@ public final class TomlSubsetReader {
         var any = false;
         while (index < text.length()) {
             var character = text.charAt(index);
-            if (character == '_') {
-                index++;
-            } else if (Character.isDigit(character)) {
+            if (Character.isDigit(character)) {
                 any = true;
+                index++;
+            } else if (character == '_' && any && index + 1 < text.length()
+                    && Character.isDigit(text.charAt(index + 1))) {
                 index++;
             } else {
                 break;
@@ -318,23 +326,28 @@ public final class TomlSubsetReader {
             throw unsupported(fileName, 0, "an unterminated inline table");
         }
         var members = new LinkedHashMap<String, TomlValue>();
-        for (var part : split(text.substring(1, text.length() - 1), COMMA, fileName)) {
-            var trimmed = part.strip();
-            if (!trimmed.isEmpty()) {
-                var equals = indexOutsideQuotes(trimmed, EQUALS);
-                if (equals < 0) {
-                    throw unsupported(fileName, 0, "an inline table member without a value");
+        var parts = split(text.substring(1, text.length() - 1), COMMA, fileName);
+        for (var index = 0; index < parts.size(); index++) {
+            var trimmed = parts.get(index).strip();
+            if (trimmed.isEmpty()) {
+                if (parts.size() == 1) {
+                    continue;
                 }
-                var member = keys(trimmed.substring(0, equals).strip(), fileName);
-                if (member.size() != 1) {
-                    throw unsupported(fileName, 0, "a dotted key in an inline table");
-                }
-                if (members.containsKey(member.getFirst())) {
-                    throw unsupported(fileName, 0, "the inline key '%s' declared twice".formatted(member.getFirst()));
-                }
-                members.put(member.getFirst(),
-                        value(trimmed.substring(equals + 1).strip(), fileName, depth + 1));
+                throw unsupported(fileName, 0, "an empty inline table member");
             }
+            var equals = indexOutsideQuotes(trimmed, EQUALS);
+            if (equals < 0) {
+                throw unsupported(fileName, 0, "an inline table member without a value");
+            }
+            var member = keys(trimmed.substring(0, equals).strip(), fileName);
+            if (member.size() != 1) {
+                throw unsupported(fileName, 0, "a dotted key in an inline table");
+            }
+            if (members.containsKey(member.getFirst())) {
+                throw unsupported(fileName, 0, "the inline key '%s' declared twice".formatted(member.getFirst()));
+            }
+            members.put(member.getFirst(),
+                    value(trimmed.substring(equals + 1).strip(), fileName, depth + 1));
         }
         return new TomlValue.TomlTable(members);
     }
@@ -345,6 +358,9 @@ public final class TomlSubsetReader {
             throw unsupported(fileName, 0, "an unterminated string or content after it");
         }
         var body = text.substring(1, closing);
+        if (body.indexOf('\n') >= 0 || body.indexOf('\r') >= 0) {
+            throw unsupported(fileName, 0, "a physical newline in a string");
+        }
         if (!escapes) {
             return body;
         }

@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.discovery;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -122,6 +123,11 @@ public final class ModuleDiscovery {
         }
         for (var descriptor : descriptorFiles) {
             var path = repositoryPath(root, descriptor);
+            if (path.isBlank()) {
+                diagnostics.add(new DiscoveryDiagnostic(descriptor.toString(),
+                        "the module path is not representable in the snapshot"));
+                continue;
+            }
             var name = descriptor.getFileName().toString();
             var content = confinedRead(root, descriptor, path, diagnostics);
             if (content.isEmpty()) {
@@ -273,6 +279,15 @@ public final class ModuleDiscovery {
                 }
 
                 @Override
+                public FileVisitResult postVisitDirectory(Path directory, IOException exception) {
+                    if (exception != null) {
+                        diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, directory),
+                                "not readable: " + exception.getMessage()));
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
                 public FileVisitResult visitFileFailed(Path file, IOException exception) {
                     diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, file),
                             "not readable: " + exception.getMessage()));
@@ -404,7 +419,7 @@ public final class ModuleDiscovery {
     }
 
     private static String repositoryPath(Path root, Path path) {
-        var relative = root.relativize(path).toString().replace('\\', '/');
+        var relative = root.relativize(path).toString().replace(File.separatorChar, '/');
         return relative.isEmpty() ? ROOT : relative;
     }
 
@@ -445,6 +460,10 @@ public final class ModuleDiscovery {
         var canonical = ConfinedFiles.canonicalUnder(root, file);
         if (canonical.isEmpty()) {
             diagnostics.add(new DiscoveryDiagnostic(path, "the descriptor resolves outside the project root"));
+            return Optional.empty();
+        }
+        if (!Files.isRegularFile(canonical.get())) {
+            diagnostics.add(new DiscoveryDiagnostic(path, "the descriptor is not a regular file"));
             return Optional.empty();
         }
         try {
