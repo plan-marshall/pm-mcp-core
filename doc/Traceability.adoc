@@ -733,6 +733,28 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/MetricsSchemaParityTest
 Documentation (the served models): link:../pm-core/doc/developer/core-store.adoc[Store Developer Guide],
 link:../pm-core/doc/adr/core-store/090-served-models-is-the-distinct-models-or-unmeasured.adoc[ADR core-store/090]
 
+[#PM-WF-15]
+=== PM-WF-15: Epic Creation, Server-Started Plans & Cross-Plan Merge Mutex
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15]
+
+Implementation (of the header half of the first bullet, the epic's creation with its sources in its git-tracked ledger and its settings taken from the project: the header record with every member of its schema file, its intent block and their strict codecs, and the store that reads the header without a lock and writes it under the epic lock; the creation flow, the decomposition, the queue rows, the inbox, the registers and the merge mutex are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/store/EpicHeader.java[EpicHeader],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicHeaderCodec.java[EpicHeaderCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIntentCodec.java[EpicIntentCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java[EpicIntent],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicHeaderStore.java[EpicHeaderStore]
+
+Verified by (the header half): link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderTest.java[EpicHeaderTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderCodecTest.java[EpicHeaderCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicIntentCodecTest.java[EpicIntentCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderStoreTest.java[EpicHeaderStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderSchemaParityTest.java[EpicHeaderSchemaParityTest]
+
+Documentation (the header half): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records (Header)],
+link:../pm-core/doc/adr/core-store/094-the-epic-ledger-records-live-in-core-store-under-the-epic-prefix.adoc[ADR core-store/094],
+link:../pm-core/doc/adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095],
+link:../pm-core/doc/adr/core-store/096-the-epic-intent-follows-the-schema-file.adoc[ADR core-store/096]
+
 [#PM-WF-16]
 === PM-WF-16: Reusable Compound Sub-Workflows & Config-Driven Git Commit/Push
 
@@ -1220,6 +1242,25 @@ Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[S
 link:../pm-core/doc/adr/core-store/079-the-lesson-store-refuses-a-blank-body-escapes-del-and-trusts-what-it-reads.adoc[ADR core-store/079]
 
 == link:../../plan-marshall-documentation/doc/requirements/03-skills.adoc[Skills]
+
+[#PM-SKILL-2]
+=== PM-SKILL-2: Per-Project Skill Generation & Digest Integrity
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-2[PM-SKILL-2]
+
+Implementation (the digest of a rendered skill variant, as far as `pm-core` carries it: `HarnessProfileRenderer` renders
+a canonical template for the harness profile and the project's technique status and returns the bytes with the SHA-256 of
+exactly those bytes, the value the serving path publishes as `_meta["de.planmarshall.mcp/sha256"]`; the enumeration of
+the served set, the domain filtering and the serving of the bytes and their digest are `plan-marshall-mcp`'s):
+link:../pm-core/src/main/java/de/planmarshall/core/profile/HarnessProfileRenderer.java[HarnessProfileRenderer],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/TechniqueStates.java[TechniqueStates]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererTest.java[HarnessProfileRendererTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/RenderingCompletenessTest.java[RenderingCompletenessTest]
+
+Documentation: link:../pm-core/doc/developer/core-profile.adoc#placeholder-rendering[Harness Profiles Developer Guide §
+Placeholder Rendering], link:../pm-core/doc/adr/core-profile/022-the-renderer-is-a-pure-function-without-a-model-input.adoc[ADR
+core-profile/022]
 
 [#PM-SKILL-4]
 === PM-SKILL-4: Skill Delivery to Workers & State through Representations
@@ -2428,8 +2469,8 @@ the harness's ask-user tool that no role may name — projected from the profile
 cannot run is invalid with `harness_class_not_runnable`, and the steward takes its model from the harness's tier
 `standard`. Also the endpoint profile of the same sets: `profile_kind: "endpoint"`, its closed document of the loopback
 form, and the projection the runtime reads (Harness Profiles § Endpoint Harness; ADRs core-profile/010, /011 and /012).
-Not implemented here: the translation of skills, links and prompts, the composition of a launch from the `headless`
-block, and the calibration of a declaration, which belong to other packages):
+Not implemented here: the composition of a launch from the `headless` block and the calibration of a declaration, which
+belong to other packages; the placeholder rendering is its own block below):
 link:../pm-core/src/main/java/de/planmarshall/core/role/HarnessProfile.java[HarnessProfile],
 link:../pm-core/src/main/java/de/planmarshall/core/role/RoleValidation.java[RoleValidation],
 link:../pm-core/src/main/java/de/planmarshall/core/role/RoleCatalog.java[RoleCatalog],
@@ -2446,6 +2487,26 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessEnrolment
 Implementation (the load directive's one slot: `skill_loading.load_directive_template` carries the literal
 `{{uri}}` exactly once, so the directive rendered for `{{skill_load:<uri>}}` always names the skill it loads):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java[ProfileValidator]
+
+Implementation (the placeholder rendering of a canonical template: the seven tool placeholders and
+`{{skill_load:<uri>}}` resolved from a validated profile, the `{{#technique:<id>}}` guarded section and its marker, the
+value refusal naming the template and the token, and the SHA-256 of the rendered bytes; the test over the product's own
+templates, the serving of the rendered bytes with `_meta` and the launch-prompt wiring are `plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/profile/HarnessProfileRenderer.java[HarnessProfileRenderer],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/ToolPlaceholder.java[ToolPlaceholder],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/RenderOutcome.java[RenderOutcome],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/TechniqueStates.java[TechniqueStates]
+
+Verified by (the placeholder rendering):
+link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererTest.java[HarnessProfileRendererTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/RenderingCompletenessTest.java[RenderingCompletenessTest]
+
+Documentation (the placeholder rendering):
+link:../pm-core/doc/developer/core-profile.adoc#placeholder-rendering[Harness Profiles Developer Guide § Placeholder
+Rendering], link:../pm-core/doc/adr/core-profile/022-the-renderer-is-a-pure-function-without-a-model-input.adoc[ADR
+core-profile/022], link:../pm-core/doc/adr/core-profile/023-a-template-defect-is-a-value-refusal-not-an-exception.adoc[ADR
+core-profile/023], link:../pm-core/doc/adr/core-profile/024-a-guarded-section-is-delimited-by-technique-markers.adoc[ADR
+core-profile/024]
 
 Implementation (the launch contract of the profile's `headless` block: the composed argument vector is parsed back
 against the template and the closed grammar of each typed slot before the worker spawns, each slot value read by its

@@ -18,6 +18,11 @@ import lombok.Builder;
  * The intent of an epic (Store Schemas § Epic Header; {@code epic-intent}): what the epic is for, the checks that say
  * it is done, what it deliberately does not do, and what is not yet specified.
  * <p>
+ * The bounds of every member are the schema file's
+ * {@code de/planmarshall/core/store/epic-intent-v1.schema.json} (ADR
+ * {@code doc/adr/core-store/096-the-epic-intent-follows-the-schema-file.adoc}), and
+ * {@code EpicHeaderSchemaParityTest} holds them together.
+ * <p>
  * A plan the epic started seeds the required claims of its intent record from this: the row's own {@code done_when} and
  * each of the epic's non-goals must appear among the record's {@code source_claims} by their exact text, and the
  * task's facts carry them as {@code facts.required_claims} (Phase Workflows § The Intent Record, server check 6).
@@ -38,11 +43,12 @@ List<String> notYetSpecified) {
      */
     public EpicIntent {
         Objects.requireNonNull(destination, "destination");
-        if (destination.length() < 20 || destination.length() > 1000) {
-            throw new IllegalArgumentException("a destination is 20 to 1000 characters: " + destination.length());
+        var destinationLength = destination.codePointCount(0, destination.length());
+        if (destinationLength < 10 || destinationLength > 300) {
+            throw new IllegalArgumentException("a destination is 10 to 300 characters: " + destinationLength);
         }
         doneWhen = bounded(doneWhen, "done_when", 3, 6, 10, 300);
-        nonGoals = bounded(nonGoals, "non_goals", 0, 30, 10, 500);
+        nonGoals = bounded(nonGoals, "non_goals", 1, 20, 5, 500);
         notYetSpecified = bounded(notYetSpecified, "not_yet_specified", 0, 30, 10, 500);
     }
 
@@ -75,9 +81,10 @@ List<String> notYetSpecified) {
         }
         for (var value : values) {
             Objects.requireNonNull(value, member + "[]");
-            if (value.length() < min || value.length() > max) {
+            var length = value.codePointCount(0, value.length());
+            if (length < min || length > max) {
                 throw new IllegalArgumentException(
-                        "an item of %s is %d to %d characters: %d".formatted(member, min, max, value.length()));
+                        "an item of %s is %d to %d characters: %d".formatted(member, min, max, length));
             }
         }
         return List.copyOf(values);
