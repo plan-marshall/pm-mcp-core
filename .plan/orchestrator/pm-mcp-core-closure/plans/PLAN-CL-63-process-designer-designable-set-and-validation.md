@@ -20,14 +20,14 @@ Plan parameters:
 
 ## Objective
 
-Make the set of designable units a closed fact of the engine and hold a designed axis variant to the invariants of the part of the process it takes over (INV-AXIS-1). A set-up project holds no copied default unit: a project holds only the units it changes, and a changed machine or project unit reaches a running plan through `config_drift`. The installed-units read model (a unit per level with its digest and the level in force) and the confinement of a unit name and path are built here, so the catalogue, validation and placing of PLAN-CL-64 stand on them. The call-graph expansion the compiled invariants run over keys its states by bare id, so a call state and a real state of the same name in two units are one key; the specification defines such duplicates by design (the plan unit calls `phase-6-finalize` at its entry `hand_back` in a call state `finalize.hand-back`, and the phase unit has a real state of that name), so the key is qualified by unit, after the collision is reproduced at the head of `main`. Routes and the designer of the web app are owed outside.
+Make the set of designable units a closed fact of the engine and hold a designed axis variant to the invariants of the part of the process it takes over (INV-AXIS-1). A set-up project holds no copied default unit (the deferral of an absent unit is `PLAN-CL-62` deliverable 1's), and the shipped adoption of a changed machine or project unit by the composer is pinned by a test here. The installed-units read model (a unit per level with its digest and the level in force) and the confinement of a unit name and path are built here, so the catalogue, validation and placing of PLAN-CL-64 stand on them. The call-graph expansion the compiled invariants run over keys its states by bare id, so a call state and a real state of the same name in two units are one key; the specification defines such duplicates by design (the plan unit calls `phase-6-finalize` at its entry `hand_back` in a call state `finalize.hand-back`, and the phase unit has a real state of that name), so the key is qualified by unit, after the collision is reproduced at the head of `main`. Routes and the designer of the web app are owed outside.
 
 ## Provenance
 
 - Old `PLAN-V2-69` D1, D11, D12 (statements, the web-listener remark, the negative note): dropped, see PLAN-CL-62.
 - Old 69 D2 (what can be designed, INV-AXIS-1) = deliverable 1; the set is read again from the specification's item 1, which now also names `phase-sanity-check.pmwf` and `sanity-check.pmwf` (the old list was stale).
 - Old 69 D3 (levels): PLAN-CL-62 deliverable 1.
-- Old 69 D4 (no first copy, `config_drift` adoption) = deliverable 2.
+- Old 69 D4 (no first copy, `config_drift` adoption) = deliverable 2, shrunk to a pin test of the shipped adoption (Orchestrator, grilling pass 3, G-7): the deferral of an absent unit is `PLAN-CL-62` deliverable 1's; the detection at the phase handshake is owed outside.
 - Old 69 D5 (the installed units, `GET .../workflows`): the data read = deliverable 3; the routes are owed outside.
 - Old 69 D10 (path confinement) = deliverable 4.
 - Old 69 D6 to D8 = PLAN-CL-64; D9 = PLAN-CL-66.
@@ -39,7 +39,7 @@ Make the set of designable units a closed fact of the engine and hold a designed
 1. **The designable set and INV-AXIS-1 (T1).** A closed registry of the designable units (the phase sub-workflows `phase-1-init.pmwf` to `phase-6-finalize.pmwf` and `phase-sanity-check.pmwf`, `land.pmwf`, `sanity-check.pmwf`, `git-commit-and-push.pmwf`, `remediation-*.pmwf`, `replan.pmwf`, `adjudicate-decisions.pmwf`, the axis variants `landing.*`, `method.*`, `ask.*`, and the workflows of machine and project recipes) with the verdict `designable` or `compiled_only` per name, and the compiled invariant `INV-AXIS-1` in `InvariantId` and `CompiledInvariants`: a landing variant lands only through `git.commit_and_push` and runs after every check and review of finalize, a method variant only orders the implementing and testing tasks and keeps `INV-EXEC-2`, an asking variant only adds operator waits at the named points. An axis's variants are a closed list: a variant is changed, never added. Done when: every name of the set answers `designable`, every other name (`plan.pmwf`, `chat`, an axis variant outside its list) `compiled_only`, a test pinning the registry to the specification's item 1 (fails at `820d9a5c`: no registry and no `INV-AXIS-1` exist in `verify/`); a landing variant that lands without `git.commit_and_push`, a method variant that drops a task and an asking variant that removes a wait each violate `INV-AXIS-1`, and the shipped default variants pass (matched control).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-2. **No first copy, and adoption through `config_drift` (T2).** The loader treats a project-ownable file that is absent as deferring to the next level, not as a `MISSING` finding, so a set-up project holds only the units it changes; a changed machine or project unit raises `config_drift` at the next phase handshake of every plan it reaches and is adopted (composition event `config_adopted`) only when the re-composed instance verifies and still contains the plan's position, otherwise the version in force is kept. Done when: a project with no `.marshall/config/` unit loads clean and resolves every unit to the machine or compiled level (fails at `820d9a5c`: `UnitFinding.MISSING` is raised for an absent file); a changed machine unit is adopted by a running plan whose position it still contains and refused, recording why, for one it does not (a test each, with the unchanged control that raises no drift).
+2. **The adoption of a changed machine-level unit, pinned (T2).** Adoption is shipped: `PlanInstanceComposer` composes `config_adopted` only when the re-composed instance verifies and still contains the plan's position, and otherwise refuses `position_not_contained` (`CompositionResult.Refusal.POSITION_NOT_CONTAINED`, `PlanInstanceComposer.java:248`) and the version in force is kept. This deliverable adds only a pin test over the composer: a changed machine-level unit (the `MACHINE` level of `PLAN-CL-62` deliverable 1) is adopted with `config_adopted` by a running plan whose position it still contains and refused `position_not_contained`, recording why, for one it does not. The deferral of an absent unit (no first copy) is `PLAN-CL-62` deliverable 1's; the detection of a changed unit at the phase handshake (`config_drift`) is owed outside, as `PLAN-CL-86` already owes the `config_hash` recomputation. Done when: the adopted case and the refused case each have a test against the composer (they may hold at `820d9a5c` for a project-level unit; the machine-level case needs `PLAN-CL-62`'s level and is reported met by form where it passes on first run).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 3. **The installed units as a read model (T3, data half).** For a project, the designable units with, per level, whether a copy exists, its text and digest and which level is in force; for the machine scope the machine level's units with the compiled defaults (so a machine-level unit is designed with no project chosen). Done when: a fixture with a copy at one, two and three levels yields the per-level rows and the level in force for each (fails at `820d9a5c`: no such model); a compiled-only unit is not listed as designable; the digest equals the digest the instance header records for that unit.
@@ -52,16 +52,17 @@ Make the set of designable units a closed fact of the engine and hold a designed
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 
-Documentation inside the deliverables (R06): the invariant table and the designable set in `workflow-verify.adoc` with the expansion's keys, the loader section of `workflow-unit.adoc`, one ADR per decision (the registry as one list; the deferral of an absent unit), the amended ADR `workflow-verify/033` (deliverable 5), the Traceability rows (PM-WF-22, PM-IMPL-5, PM-SEC-6, and the row where the invariants' implementation is recorded), the watch items PM-WATCH-DSL-39, 43, 50, 51 and 53 where their guard is covered, the package file `process-designer.adoc` trimmed (the call-graph item included), the index row.
+Documentation inside the deliverables (R06): the invariant table and the designable set in `workflow-verify.adoc` with the expansion's keys, the designable-set and installed-units section of `workflow-unit.adoc`, one ADR per decision (the registry as one list), the amended ADR `workflow-verify/033` (deliverable 5), the Traceability rows (PM-WF-22, PM-IMPL-5, PM-SEC-6, and the row where the invariants' implementation is recorded), the watch items PM-WATCH-DSL-39, 43, 50, 51 and 53 where their guard is covered, the package file `process-designer.adoc` trimmed (the call-graph item included), the index row.
 
 Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite in its own commit), `verify -Pcoverage` per module (targeted `-Dtest`, per-module, with `--timeout`). The Sonar open-finding read at the head is `0` or every remaining key is selected for dismissal by the operator (`unknown` for a failed read, never `0`).
 
 ## Standing Constraints
 
-- Out of scope: the catalogue, validation with its dry run and the placing guards (PLAN-CL-64); the project-level landing (PLAN-CL-66); the levels and recipes (PLAN-CL-62); for deliverable 5, any change to the invariants' meaning, the verifier's rules and the units' text.
+- Out of scope: the catalogue, validation with its dry run and the placing guards (PLAN-CL-64); the project-level landing (PLAN-CL-66); the levels and recipes and the deferral of an absent unit (PLAN-CL-62 deliverable 1); the detection of a changed unit at the phase handshake (owed outside; `PLAN-CL-86` owes the `config_hash` recomputation); for deliverable 5, any change to the invariants' meaning, the verifier's rules and the units' text.
 - Operator (2026-12-11, grilling pass 2, H23): PLAN-CL-65 folded in as deliverable 5; its row is superseded.
-- **Owed outside (plan-marshall-mcp):** the designer routes (`GET/PUT/DELETE /api/v1/.../workflows`), every `.pmwf` unit, and the setup unit's removal of the first copy of default units (its text; this plan builds the loader side). **Owed outside (pm-mcp-clients):** the designer of the web app.
+- **Owed outside (plan-marshall-mcp):** the designer routes (`GET/PUT/DELETE /api/v1/.../workflows`), every `.pmwf` unit, and the setup unit's removal of the first copy of default units (its text; `PLAN-CL-62` builds the loader side); the detection of a changed unit at the phase handshake (`config_drift`), with the `config_hash` recomputation `PLAN-CL-86` already owes. **Owed outside (pm-mcp-clients):** the designer of the web app.
 - Operator decisions still owed (R07): none.
+- Orchestrator (2026-12-11, grilling pass 3, G-7, ~70 %): deliverable 2 shrinks to a pin test that a changed machine-level unit is adopted or refused by the composer (adoption is shipped: `position_not_contained`); the deferral is `PLAN-CL-62` deliverable 1's; the detection at the phase handshake is owed outside (`PLAN-CL-86` already owes the `config_hash` recomputation).
 - ADR rule (R11): the next free number of each directory at outline time. ADR `workflow-verify/033` is amended by deliverable 5; a new ADR takes the next free number of `pm-workflow/doc/adr/workflow-verify/` at outline time only if the keying is a decision separate from 033.
 - Shipped `.properties` and `.schema.json` files stay byte-stable; no dependency or plugin is added.
 - Deliverable 5: pre-1.0, no compatibility shim for the old keys; `CallGraphExpansion`, its two users and the test change together. The expansion stays context-insensitive (ADR 033); only the key changes. The fixtures are test resources of this repository; the default units are plan-marshall-mcp's and are not touched.
@@ -69,12 +70,11 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 ## Claim Labels
 
 - OBSERVED: `InvariantId` and `CompiledInvariants` hold no `INV-AXIS-1` (`pm-workflow/.../verify/`); the specification names it (`doc/specification/workflow-dsl/04-ast-node-model.adoc:256`).
-- OBSERVED: `ProjectUnitLoader` raises a `MISSING` finding for an absent project-ownable file (`UnitFinding.java:49, 136`) and its class comment states that nothing in `pm-workflow` calls it on a lifecycle path.
-- OBSERVED: `CompositionEvent.CONFIG_ADOPTED` exists (`CompositionEvent.java:49`) and `PlanInstanceComposer` composes it; the `config_drift` condition kind is a verifier-known name (`WorkflowValidator.java:145`); no class detects a changed unit digest at the handshake.
+- OBSERVED: `ProjectUnitLoader` raises a `MISSING` finding for an absent project-ownable file (`UnitFinding.java:49, 136`); its change is `PLAN-CL-62` deliverable 1's.
+- OBSERVED: `CompositionEvent.CONFIG_ADOPTED` exists (`CompositionEvent.java:49`) and `PlanInstanceComposer` composes it, refusing `POSITION_NOT_CONTAINED` where the position is not kept (`PlanInstanceComposer.java:248`, `CompositionResult.java:69`); the `config_drift` condition kind is a verifier-known name (`WorkflowValidator.java:145`); no class detects a changed unit digest at the handshake (owed outside).
 - OBSERVED: no code names `unit_name_invalid`, `unit_not_designable`, `unit_invalid` or `no_project_to_compose` in the main sources; `PathConfinement` (`core.store`) exists for the directory check.
 - OBSERVED: the specification's designable set (item 1 of `04-ast-node-model.adoc#project-owned-units`) names `phase-sanity-check.pmwf` and `sanity-check.pmwf`, which the old spec's list lacked.
 - HYPOTHESIS: the registry lives in `pm-workflow/.../unit/` beside the loaders. Verify-first: `ProductRegistries.java` and `WorkflowCatalog.java` already hold registries of units; reuse one if it fits.
-- HYPOTHESIS: the `config_drift` detection (digest compare at the phase handshake) is an engine function not yet built. Verify-first: read `PlanInstanceComposer` and `WorkflowEngine` for the handshake; if it exists outside `pm-workflow` the deliverable narrows to the loader change and reports the rest.
 - HYPOTHESIS: the identifier registry's `state_id` grammar has a Java type. Verify-first: `doc/specification/identifiers/01-general-rules-and-registry.adoc#id-state-id` and `core/id/`; a missing type is built here.
 - OBSERVED (deliverable 5): the states and owners of the expansion are collected with `putIfAbsent` by bare id (`pm-workflow/.../verify/CallGraphExpansion.java:130-136`), the edges are seeded with `successors.put(state.id(), targets)` (`:237`) and a call state's edges are cleared and replaced (`:253-254`).
 - OBSERVED (deliverable 5): the collision is in the fixture corpus: `pm-workflow/src/test/resources/unit-fixtures/defaults/plan.pmwf:114` is a call state `finalize.hand-back` (call `phase-6-finalize entry hand_back`) and `.../finalize.pmwf:59` is a real state of the same name.
@@ -88,9 +88,7 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/verify/InvariantId.java` — `INV-AXIS-1`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/verify/CompiledInvariants.java` — the axis checks
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/DesignableUnits.java` (new) — deliverable 1
-- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLoader.java` — deferral of an absent unit
-- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitFinding.java` — the `MISSING` kind
-- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java` — `config_adopted`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java` — read; the adoption pinned (deliverable 2)
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/InstalledUnits.java` (new) — deliverable 3
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitNames.java` (new) — deliverable 4
 - OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java` — read
@@ -102,13 +100,12 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 - OBSERVED: `pm-workflow/src/test/resources/unit-fixtures/defaults/plan.pmwf` — read (deliverable 5)
 - OBSERVED: `pm-workflow/src/test/resources/unit-fixtures/defaults/finalize.pmwf` — read (deliverable 5)
 - OBSERVED: `pm-workflow/doc/adr/workflow-verify/033-invariants-over-the-call-resolved-graph.adoc` — amended (deliverable 5)
-- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProjectUnitLoaderTest.java` — no first copy
-- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComposerTest.java` — adoption
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComposerTest.java` — the adoption pin test (deliverable 2)
 - HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/unit/DesignableUnitsTest.java` (new)
 - HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/unit/InstalledUnitsTest.java` (new)
 - HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitNamesTest.java` (new)
 - OBSERVED: `pm-workflow/doc/developer/workflow-verify.adoc` — compiled invariants and the expansion's keys
-- OBSERVED: `pm-workflow/doc/developer/workflow-unit.adoc` — loader and levels
+- OBSERVED: `pm-workflow/doc/developer/workflow-unit.adoc` — the designable set and the installed units
 - OBSERVED: `doc/implementation-watch/workflow-dsl.adoc` — covered items deleted
 - OBSERVED: `doc/plans/process-designer.adoc` — trimmed
 - OBSERVED: `doc/plans/README.adoc` [append]
@@ -118,7 +115,7 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 
 - Depends on: PLAN-CL-62
 - Waits outside this epic: none.
-- Sequencing: PLAN-CL-64 builds on deliverables 1, 3 and 4; PLAN-CL-62 deliverable 1 provides the levels deliverables 2 and 3 read. Inside this plan, deliverable 5 (the key change at the accessors `:502-546`) comes before the `INV-AXIS-1` check bodies of deliverable 1. `CompiledInvariants.java` is also edited by PLAN-CL-62 (a recipe invariant): sequence by the gate; the plan that lands second rebases on the new key form.
+- Sequencing: PLAN-CL-64 builds on deliverables 1, 3 and 4; PLAN-CL-62 deliverable 1 provides the levels and the deferral of an absent unit that deliverables 2 and 3 read. Inside this plan, deliverable 5 (the key change at the accessors `:502-546`) comes before the `INV-AXIS-1` check bodies of deliverable 1. `CompiledInvariants.java` is also edited by PLAN-CL-62 (a recipe invariant): sequence by the gate; the plan that lands second rebases on the new key form.
 - Overlap: `CompiledInvariants.java`, `PlanInstanceComposer.java` with PLAN-CL-62, PLAN-CL-40, PLAN-CL-42, PLAN-CL-43 (planning lanes and phases).
 
 ## Hand-Off Command

@@ -24,6 +24,7 @@ It runs in parallel with the closure epic `pm-mcp-core-closure` and the architec
 
 ## Decisions
 
+- 2026-12-11 — **Closure grilling pass 3** (operator answer I4, `pm-mcp-core-closure/restructure/decisions-2026-12-10.md` § grilling pass 3): PLAN-PV-02 adds the pull request's `author` member (the forge login) and reports the login of the operator's credential (verify first whether `ci.whoami`'s `Identity` already serves it). Consumers: PLAN-CL-59 D3 and PLAN-CL-60 D5, which take both through ports and do not hold their emit on it. No new deliverable; PV-02 stays at 3.
 - 2026-12-10 — **Epic created** as the providers part of the split of `pm-mcp-core-m2-m4-v2` (operator: "Main + providers + architecture"; scope 2, profile `default`). It carries PLAN-V2-298 and PLAN-V2-72 (7 old deliverables), plus new work: the git contract operations no package owned, github-code-scanning (security-audit-and-code-scanning T4) and the granted provider reads (access-grants T5). The standing rules are s1 (`standing-rules.md`, identical in the three epics).
 
 ## Open Defects

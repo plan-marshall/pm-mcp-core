@@ -31,9 +31,10 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 - **No plan is parked.** PLAN-CL-66 was un-parked on 2026-12-11 (grilling G1): it depends on PLAN-CL-82, which builds the short landings; the unit text of `git.land-unit` stays owed to plan-marshall-mcp.
 - **Edge policy** (grilling G4): a plan that only calls a later plan's seam declares a port and tests it with EasyMock; `Depends on:` names only plans whose real behaviour is needed.
 - **Wait policy** (grilling pass 2, H1): a wait on a sibling epic's plan holds an emit only where the plan's own code must call the operation or compile against what that plan builds; otherwise the input comes as a value or through a port, and the wait does not hold the emit. Each spec's `Waits outside this epic` line says which kind it is.
-- **Waits on the sibling epics that hold an emit** (two left):
+- **Waits on the sibling epics that hold an emit** (three left):
   - CL-41 waits on AR-09 D2: deliverable 2 compiles against the `FailureEnvelope`.
   - CL-55 waits on PV-01's merge-base: `GitBranchSyncStatePrimitive` calls it.
+  - CL-56 waits on AR-11 D2: deliverable 5 compiles against `BaseResultSource` (grilling pass 3, I5).
 - **Waits that do not hold an emit** (value or port; the adapter is reported as owed until the sibling plan lands):
   - CL-12 (PV `ci.pr-observe`).
   - CL-16 and CL-19 (PV-02, PV-04).
@@ -43,15 +44,24 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - CL-49 (PV-01, AR-06 D1).
   - CL-54 (AR-09 D1, PV-01).
   - CL-55's other waits (PV-09 D2, PV-02, PV-03).
-  - CL-56 (PV-04, AR-11).
+  - CL-56's other wait (PV-04).
   - CL-57 (AR-07).
   - CL-58 (PV-01 `git.blame`).
   - CL-60 (PV-02).
   - CL-82 (PV-01 to PV-04).
-  - CL-84 (PV-09 path-limited log).
+  - CL-84 (PV-09 path-limited log; PV-01 `git status`, through its own port, grilling pass 3 B-9).
+  - CL-59 and CL-60 (PV-02: the pull request's `author` and the operator's forge login, grilling pass 3 I4).
+  - CL-83 (AR-09 D1 freshness, AR-11 baseline proof, PV-01: values or its own ports, grilling pass 3 E-5).
   - CL-85 (PV-09 diff hunks).
 
 ## Decisions
+
+- 2026-12-11 — **Grilling pass 3 over all 84 specs** (operator: "I3: 2, I6: 2, the others as proposed"; threshold 70 %). Seven reviewers re-read every spec against `origin/main` 5e1cef34e: 83 findings, 23 specs clean. Eighteen questions were answered (I1–I18); the orchestrator settled the rest. The answers and settlements are in `restructure/decisions-2026-12-10.md` § grilling pass 3.
+  - **Revised operator decisions.** H27 (I1: no consent-kind gap) and H31's soft order (I2: CL-85 follows CL-83 and CL-81); H15 amended (I3: `JobStarter.StartRequest` widened by PLAN-CL-52 D4).
+  - **New plan.** PLAN-CL-87 (WS-08): the Phase 4 remainder and the footprint record (`TaskGraphValidator`, the derivation and dry-run, the logic of `describe-tasks`/`revise-tasks`/`qgate`, `references.json`, the footprint capture and reconciliation). The epic now has 85 plans.
+  - **Module boundaries.** Seven places where `pm-runtime` or `pm-workflow` reached code it may not use now go through ports or values (CL-13, -24, -61, -79, -82, -83, -84).
+  - **Owners and edges.** About 20 duplicate or missing owners are resolved and the edges follow; the graph stays acyclic.
+  - **Providers epic.** PLAN-PV-02 gains the pull request's `author` member and the operator's login (I4).
 
 - 2026-12-11 — **Grilling pass 2 over all 85 specs** (operator: "apply all as proposed"). Thirty-one questions were answered (H1–H31). The orchestrator settled 25 further items, each over 90 %. The answers and settlements are in `restructure/decisions-2026-12-10.md` § grilling pass 2.
   - **Build boundaries.** The module-boundary errors that would have failed the build are corrected: `UsageRows`, the CL-38 calibration run, the CL-19 ports, the CL-26/CL-29 disk port and the CL-48 schema home.

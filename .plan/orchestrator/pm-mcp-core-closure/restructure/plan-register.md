@@ -45,18 +45,18 @@ Notation:
 ### WS-04 plan-control-and-holds
 - CL-14 plan-activity-pause-and-start — old 21 D2, with D6 merged in. Dep: none.
 - CL-15 plan-archive-writer-and-end-port — new. Contents: the `finalize.archive-plan` writer, the `archive/<plan_id>/` layout, and the pm-core port through which pm-runtime ends a plan or epic. Dep: none.
-- CL-16 plan-ends-and-settings — old 21 D3 and 21 D4. Dep: CL-15, CL-22.
+- CL-16 plan-ends-and-settings — old 21 D3 and 21 D4. Dep: CL-14, CL-15, CL-22.
 - CL-17 plan-holds — old 21 D7, without `overdue`. Dep: CL-14, CL-16.
-- CL-18 ci-wait-record — old 293, with D1 and D2 merged. Dep: none.
+- CL-18 ci-wait-record — old 293, with D1 and D2 merged. Dep: CL-22.
 - CL-19 overdue-hold — old 221 D1-D5. Carries PM-WATCH-GEN-64 where it applies. Dep: CL-18, CL-17.
 
 - CL-86 configuration-model — new (grilling G15): compiled-defaults table, effective-configuration resolver, `config_hash`. Dep: none.
 
 ### WS-05 operator-surfaces
 - CL-20 operator-report-store — old 41 D2, D3 (no `epic.overlap_found`), D4 (writer seam only), D5 and D6. Dep: none.
-- CL-21 operator-report-read-and-completion — old 41 D7 (logic only), D8 and D9. Dep: CL-20, CL-15.
+- CL-21 operator-report-read-and-completion — old 41 D7 (logic only), D8 and D9. Dep: CL-20, CL-15, CL-22.
 - CL-22 plan-status-parity — old 26 D9, plus the wire fix `not_in_this_plan` → `not_in_plan`. Dep: none.
-- CL-23 plan-process-tree-and-events — old 26 D2 and D3, plus pkg process-and-overview timeline, counters with caps, job elapsed vs budget, and tokens.changed. Dep: CL-22, CL-18.
+- CL-23 plan-process-tree-and-events — old 26 D2 and D3, plus pkg process-and-overview timeline, counters with caps, job elapsed vs budget, and tokens.changed. Dep: CL-22, CL-18, CL-14, CL-26.
 - CL-24 needs-operator-overview-and-ended-work — old 26 D4, D5, D6 (+ D8) and D7. Dep: CL-23, CL-15, CL-17.
 - CL-25 positioned-layout-unit-adapter — old 292, plus the V2-44 carry (D3). Dep: none.
 - CL-26 runtime-metrics — old 42 D2-D5 (OpenMetrics dropped, L-86; add `work.waits`). Micrometer: seam only, the adapter is the server's (reconciled 2026-12-11). Dep: none. Its held/paused labels need CL-14.
@@ -66,7 +66,7 @@ Notation:
 - CL-30 cleanup-journal-and-decisions — old 74 D5 and D6. Dep: none.
 - CL-31 cleanup-deletion-and-due-check — old 74 D7 (per kind) and D4. Dep: CL-30, CL-20, CL-15, CL-29, CL-26.
 
-- CL-85 fix-balance — new (grilling G2): `fix_balance[]` and `net_worse`. Dep: CL-21, CL-41. Out: PV-09 (diff hunks).
+- CL-85 fix-balance — new (grilling G2): `fix_balance[]` and `net_worse`. Dep: CL-21, CL-41, CL-83, CL-81. Out: PV-09 (diff hunks).
 
 ### WS-06 decisions-roles-qualification
 - CL-32 decision-log-writer — new. Contents: the `decision-log.jsonl` record writer for plan, entry, setup and epic scopes, and the decision-log-renames source names. Dep: none.
@@ -79,33 +79,34 @@ Notation:
 
 ### WS-07 planning-phases-lanes-replanning
 - CL-39 self-review-submission-shape — pkg self-review-submission-shape T1. Dep: none.
-- CL-40 phase-sub-workflows-sanity-phase-and-land-lane — pkg phase-sub-workflows T1, T2, T4, T5 and T9. Dep: none (CL-32's writer through a port, G4).
+- CL-40 phase-sub-workflows-sanity-phase-and-land-lane — pkg phase-sub-workflows T1, T2, T4, T5 and T9. Dep: none.
 - CL-41 remediation-units — pkg remediation-units T1-T4. Dep: CL-40, CL-51. `decision.blocks` is built by V2-23 (#850); its decision records go through CL-32's writer by a port (G4).
 - CL-42 initial-lane-router — pkg initial-lane-router T1-T4 and T7. Dep: CL-40.
-- CL-43 re-planning — pkg re-planning T1-T4 and T6. Dep: CL-40. Out: PV-09 (trial merge).
-- CL-44 qgate-build-scope-and-lane-gate — pkg phase-sub-workflows T7 and T8, initial-lane-router T5 and T6. Dep: CL-40, CL-42, CL-51. Out: the AR build map and derive-verification (PLAN-AR-02), domain-detect (PLAN-AR-07) and the module graph (PLAN-AR-01, PLAN-V2-14).
+- CL-43 re-planning — pkg re-planning T1-T4 and T6. Dep: CL-40, CL-46, CL-87. Out: PV-09 (trial merge).
+- CL-44 qgate-build-scope-and-lane-gate — pkg phase-sub-workflows T7 and T8, initial-lane-router T5 and T6. Dep: CL-40, CL-42, CL-51, CL-87. Out: the AR build map and derive-verification (PLAN-AR-02), domain-detect (PLAN-AR-07) and the module graph (PLAN-AR-01, PLAN-V2-14).
 
 ### WS-08 task-path-own-calls-change-map
 - CL-45 task-envelope-and-diff-packages — old 294 D1-D3 (document only). Dep: none.
 - CL-46 task-envelope-execution — new code package, tasks as 294 D1 defines them. Dep: CL-45.
-- CL-47 task-diff-record — new code package, tasks as 294 D2 defines them. Dep: CL-45, CL-53.
+- CL-47 task-diff-record — new code package, tasks as 294 D2 defines them. Dep: CL-45, CL-46, CL-52, CL-53, CL-87.
 - CL-48 own-calls — old 77 D2-D4, plus the Wa52 carry. Dep: CL-46, CL-47, CL-32, CL-42.
-- CL-49 change-map — old 78 D2-D5 (D4's placement half goes to CL-50). Dep: CL-47, CL-32, CL-33, CL-57. Out (ports, no emit hold): PV tree listing (PLAN-PV-01), AR-06 D1 (edge resolvers).
-- CL-50 own-calls-and-change-map-read-and-judged — old 280 D1 and D2. Dep: CL-48, CL-49, CL-21, CL-54, CL-39.
+- CL-49 change-map — old 78 D2-D5 (D4's placement half goes to CL-50). Dep: CL-47, CL-32, CL-33, CL-57, CL-87. Out (ports, no emit hold): PV tree listing (PLAN-PV-01), AR-06 D1 (edge resolvers).
+- CL-50 own-calls-and-change-map-read-and-judged — old 280 D1 and D2. Dep: CL-48, CL-49, CL-21, CL-54, CL-39, CL-87.
+- CL-87 phase-4-remainder-and-footprint-record — new (grilling pass 3, E-1, E-2, I6): `TaskGraphValidator`, the task derivation and its dry-run in `OutlineValidator`, the logic of `plan.describe-tasks`/`revise-tasks`/`qgate`, the `references.json` record and codec, the realized-footprint capture and the three-way reconciliation. Dep: CL-46.
 
 ### WS-09 finalize-and-merge
 - CL-51 findings-seam-and-security-members — pkg remediation-units T6 and security-audit-and-code-scanning T1 and T2 (re-enable FindingSchemaParityTest). Dep: none.
 - CL-52 finalize-prune-and-step-order — pkg finalize-prune-and-land-files T1 and T3. Dep: CL-51.
 - CL-53 commit-boundary-protected-paths — pkg commit-boundary T1, plus the remaining protected-path families (PM-WATCH-PHASE-130/131) and the W9 carry. Dep: none.
 - CL-54 finalize-pipeline-records — pkg finalize-pipeline-and-merge T1, T2, T6, T7+T8 and T9. Dep: CL-40.
-- CL-55 finalize-merge-path — pkg finalize-pipeline-and-merge T3. Dep: CL-54, CL-18, CL-19. Out: PV CI operations (PLAN-PV-02, PLAN-PV-03).
+- CL-55 finalize-merge-path — pkg finalize-pipeline-and-merge T3. Dep: CL-54, CL-18. Out: PV CI operations (PLAN-PV-02, PLAN-PV-03).
 - CL-56 finalize-pre-merge-barrier — pkg finalize-pipeline-and-merge T4 and T11. Dep: CL-54. Out: AR baseline separation (PLAN-AR-11), PV ci.checks (PLAN-PV-04).
-- CL-57 finalize-sanity-check-phase — pkg finalize-pipeline-and-merge T5 and T10. Dep: CL-40, CL-54, CL-53, CL-81. Out: AR domain-detect (PLAN-AR-07).
-- CL-58 security-calibration — pkg security-audit-and-code-scanning T3. Dep: CL-51, CL-15.
+- CL-57 finalize-sanity-check-phase — pkg finalize-pipeline-and-merge T5 and T10. Dep: CL-40, CL-81. Out: AR domain-detect (PLAN-AR-07).
+- CL-58 security-calibration — pkg security-audit-and-code-scanning T3. Dep: CL-51, CL-15, CL-52.
 
 ### WS-10 start-sources-units-lessons-grants
 - CL-59 start-from-clients — old 24 D3, D4, D5, D6 and D8 (D2's Javadoc fix folds in; D7 is merged with CL-76). Dep: none.
-- CL-60 source-intake-external-sources — old 133 D1-D5, plus the Wa89 carry. Dep: CL-59, CL-40, CL-53, CL-82.
+- CL-60 source-intake-external-sources — old 133 D1-D5, plus the Wa89 carry. Dep: CL-59, CL-82, CL-53.
 - CL-61 source-intake-documents-and-ledger — old 296 (D3 merged into D2; D4 is addressing logic only). Dep: CL-59, CL-05, CL-82.
 - CL-62 unit-levels-and-recipes — old 54 D2 and D3, plus 69 D3 (the shared level resolver). Dep: CL-59.
 - CL-63 process-designer-designable-set-and-validation — old 69 D2, D4, D5 (data read), D10 and, folded from CL-65 (H23), D13. Dep: CL-62.
@@ -117,16 +118,16 @@ Notation:
 - CL-69 access-grants-record-and-check — pkg access-grants T1-T4. Dep: CL-61.
 
 ### WS-11 worker-and-job-runtime
-- CL-70 profile-verification-job-root-and-hold — old 299 D1-D3. Note: the DecoyPlacement:254 tmpdir manifest stays operator-deferred. Dep: none.
-- CL-71 host-resident-surface-inventory — old 70 D1-D3, plus the `tools.idioms` span form (grilling G14) and PM-WATCH-CLIENT-1/-2. Dep: none.
-- CL-72 question-continuation-resume-gate-and-inline-settings — pkg question-continuation T3, T5 and T6, plus client-profile-measured-values T2. Dep: none.
-- CL-73 build-egress-and-read-set — pkg job-confinement-and-environment T10, the T3 gaps and the 146 minors, plus the Op29 carry (the job record's egress field and the WorkerEgressProxy production caller). The W4 consent is recorded as blocked on pm-mcp-clients exec-hardening. Dep: none.
+- CL-70 profile-verification-job-root-and-hold — old 299 D1-D3. Note: the DecoyPlacement:254 tmpdir manifest stays operator-deferred. Dep: CL-01.
+- CL-71 host-resident-surface-inventory — old 70 D1-D3, plus the `tools.idioms` span form (grilling G14) and PM-WATCH-CLIENT-1/-2. Dep: CL-01.
+- CL-72 question-continuation-resume-gate-and-inline-settings — pkg question-continuation T3, T5 and T6, plus client-profile-measured-values T2. Dep: CL-01.
+- CL-73 build-egress-and-read-set — pkg job-confinement-and-environment T10, the T3 gaps and the 146 minors, plus the Op29 carry (the job record's egress field and the WorkerEgressProxy production caller). The W4 consent is recorded as blocked on pm-mcp-clients exec-hardening. Dep: CL-01.
 - CL-74 transcribe — pkg transcribe T1-T4. Dep: none.
 
 ### WS-12 chat
 - CL-75 chat-engine — old 29 D2, D3 and D4. Dep: CL-40.
-- CL-76 chat-subjects-and-transcripts — old 29 D5, D8, D9 (+ 24 D7), D10 and D11. Dep: CL-75, CL-59, CL-24, CL-33, CL-10, CL-82.
-- CL-77 chat-plan-revision — old 75 D2-D5. Dep: CL-75, CL-43, CL-78.
+- CL-76 chat-subjects-and-transcripts — old 29 D5, D8, D9 (+ 24 D7), D10 and D11. Dep: CL-75, CL-59, CL-24, CL-33, CL-10, CL-82, CL-78.
+- CL-77 chat-plan-revision — old 75 D2-D5. Dep: CL-75, CL-43, CL-78, CL-08.
 - CL-78 chat-reply-stream — pkg chat-reply-stream T1-T6 (≤5 deliverables). Dep: CL-75.
 - CL-79 chat-context — pkg chat-context T1-T8 (≤5 deliverables). Dep: CL-78, CL-77, CL-11.
 - CL-80 chat-narrative — pkg chat-narrative T1-T6 (≤5 deliverables). Dep: CL-79, CL-43.
@@ -135,7 +136,7 @@ Notation:
 - CL-81 epic-landing-linkage-and-mailbox-seams. Dep: CL-05, CL-06.
 - CL-82 short-landings-and-create-scope-sequence. Dep: CL-59, CL-84, CL-81. CL-55's merge dispatch through a port (G4).
 - CL-83 phase-5-execute-remainder. Dep: CL-44, CL-46, CL-47.
-- CL-84 epic-worktree-and-landing-job. Dep: CL-05. CL-55's merge dispatch through a port (G4). Out: PV-01, PV-02..04, PV-09.
+- CL-84 epic-worktree-and-landing-job. Dep: CL-05, CL-06. CL-55's merge dispatch through a port (G4). Out: PV-01, PV-02..04, PV-09.
 
 ## pm-mcp-core-providers (PLAN-PV-NN)
 

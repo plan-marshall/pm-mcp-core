@@ -66,6 +66,7 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.properties` and `.schema.json` files stay byte-stable, except `qualification-record.schema.json`, which deliverable 2 changes on purpose.
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
 - Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): an old qualification record without `profile_digest` reads as stale (re-qualification due), not as refused (~75 %).
+- Orchestrator (2026-12-11, grilling pass 3, C-1, ~95 %): the read-only path of `CanonicalJson.java` is `pm-core/src/main/java/de/planmarshall/core/profile/`, not `core/role/` (corrected in the Expected Surface and the Claim Labels).
 
 ## Claim Labels
 
@@ -74,7 +75,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header fil
 - OBSERVED: `RoleDigests.qualification` puts the seven members into `configuration` and `weights_identity` beside it, with no profile digest (`RoleDigests.java:67-82`).
 - OBSERVED: `qualification-record.schema.json` requires the seven `configuration` members under `additionalProperties: false`; `GradedConfiguration` has seven components.
 - OBSERVED: `EffectiveRole.of` takes a `HarnessProfile` (`EffectiveRole.java:78`) and `HarnessProfile.of(LoadedProfile)` is at `HarnessProfile.java:144`; callers are those named in deliverable 1.
-- OBSERVED: `VerificationRecordWriter` writes `profile_digest` as `sha256:` plus 64 hexadecimal digits, and `CanonicalJson.digest` (`CanonicalJson.java:53`) produces that form.
+- OBSERVED: `VerificationRecordWriter` writes `profile_digest` as `sha256:` plus 64 hexadecimal digits, and `CanonicalJson.digest` (`pm-core/src/main/java/de/planmarshall/core/profile/CanonicalJson.java:53`) produces that form.
 - HYPOTHESIS: `HarnessProfile.of(LoadedProfile)` can carry the digest of the document it receives, so `RoleCatalog` needs no new input (refines `PLAN-V2-300`'s "handed in by the caller"); verify first (deliverable 1).
 - HYPOTHESIS: the grading path of this repository launches no workers, so "the digest read once at the run's start" is the assembly's; verify first (deliverable 3).
 
@@ -97,7 +98,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header fil
 - `pm-core/doc/developer/core-role.adoc`
 - `doc/implementation-watch/model-work.adoc`
 - `doc/Traceability.adoc` [append]
-- Read only: `pm-core/src/main/java/de/planmarshall/core/profile/` (every file), `pm-core/src/main/java/de/planmarshall/core/role/CanonicalJson.java`.
+- Read only: `pm-core/src/main/java/de/planmarshall/core/profile/` (every file, `CanonicalJson.java` among them: the class lives in `core/profile/`, not `core/role/`).
 
 ## Dependencies and Sequencing
 

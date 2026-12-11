@@ -35,7 +35,7 @@ A unit placed or removed at project level is written to `.marshall/config/` (a r
 1. **When a project unit is in force.** A new plan starts from the base branch and takes a project unit only once it has landed there; a running plan adopts it through `config_drift` once its worktree has it, at its next sync with the base branch; with `landing.files` no plan takes it until it is committed; a machine unit is in force from its placing. Done when: for each of the three landing variants a fixture shows a new plan taking the unit only after the landing (before it the plan resolves the next level), and a running plan raising `config_drift` only after its sync (fails at `820d9a5c`); a `landing.files` unit never reaches a plan before a commit contains it.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-2. **The glue from a project-level placing to the unit landing (verify first, tests first R10).** (a) Verify first: read PLAN-CL-82's `ShortLanding` and `ShortLandingWait` at the head of `main` (the kind `unit`, its change set below `.marshall/config/` and `.marshall/recipes/`, its hold `landing_failed` with `retry` only) and PLAN-CL-64's placing decision; say in the progress note what they already cover and build only the rest. (b) From an accepted project-level placing or removal decision of PLAN-CL-64, the unit's file written to or deleted from its confined path (PLAN-CL-63) in the primary checkout and handed to `ShortLanding` as one landing of kind `unit` (one landing per decision, never a batch of units); a decision refused by PLAN-CL-64 starts no landing; a landing of kind `unit` in flight shows in the project's running work until it ends `landed` or `left`, where PLAN-CL-82 does not already list it. Done when: a placing and a removal at project level each start exactly one `unit` landing whose change set is the unit's file (fails at `820d9a5c`: no such logic exists); a refused decision and a unit outside the confined directories start none (matched control); a landing in flight is listed in the project's running work and not after it ended.
+2. **The glue from a project-level placing to the unit landing (verify first, tests first R10).** (a) Verify first: read PLAN-CL-82's `ShortLanding` and `ShortLandingWait` at the head of `main` (the kind `unit`, its change set below `.marshall/config/` and `.marshall/recipes/`, its hold `landing_failed` with `retry` only) and PLAN-CL-64's placing decision; say in the progress note what they already cover and build only the rest. (b) From an accepted project-level placing or removal decision of PLAN-CL-64, the unit's file written to or deleted from its confined path (PLAN-CL-63) in the primary checkout and handed to `ShortLanding` as one landing of kind `unit` (one landing per decision, never a batch of units); a decision refused by PLAN-CL-64 starts no landing. Listing a landing in flight in the project's running work is not this plan's: PLAN-CL-24 deliverable 2's `RunningWork` lists short landings of all kinds. Done when: a placing and a removal at project level each start exactly one `unit` landing whose change set is the unit's file (fails at `820d9a5c`: no such logic exists); a refused decision and a unit outside the confined directories start none (matched control).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 
@@ -45,10 +45,11 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 
 ## Standing Constraints
 
-- Out of scope: the decision of a placing (PLAN-CL-64), the confinement (PLAN-CL-63), the levels (PLAN-CL-62); the short landing's change set per landing variant, prepare, commit, wait, hold `landing_failed` and its acts (PLAN-CL-82 deliverables 1 and 2).
+- Out of scope: the decision of a placing (PLAN-CL-64), the confinement (PLAN-CL-63), the levels (PLAN-CL-62); the short landing's change set per landing variant, prepare, commit, wait, hold `landing_failed` and its acts (PLAN-CL-82 deliverables 1 and 2); the listing of a short landing in flight in the project's running work (PLAN-CL-24 deliverable 2, `RunningWork`, all kinds).
 - **Owed outside (plan-marshall-mcp):** the unit text of the compiled sub-workflow `git-land-unit` (state catalogue 18), its routes and wiring; the registration of any primitive it needs.
 - Operator decision (2026-12-11, grilling G1): the plan is un-parked to `staged`, builds on PLAN-CL-64 and PLAN-CL-82, and is cut to the in-force rule plus the unit-specific glue PLAN-CL-82 does not cover.
 - Operator decisions still owed (R07): none.
+- Operator (2026-12-11, grilling pass 3, I15): the clause "list the short landing in running work" is dropped; PLAN-CL-24 deliverable 2's `RunningWork` lists short landings of all kinds.
 - ADR rule (R11): the next free number of each directory at outline time.
 - No dependency or plugin is added; no audit record is written by a placing.
 
@@ -56,7 +57,6 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 
 - OBSERVED (at `820d9a5c`): no class implements a short landing or a `git-land-<kind>` state; no code names `landing_failed` (`pm-*/src/main` has none); the specification defines both (`doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc:113-150`, `01-conventions-generic-conditions.adoc:281`). PLAN-CL-82 builds them (`ShortLanding`, `ShortLandingWait`); re-read at the head of `main`.
 - HYPOTHESIS: the engine side of D9 left here is a pure in-force function plus the glue from a placing decision to a `unit` landing. Verify-first: read the specification's item 5 of Designing a Process, `PlanInstanceComposer`'s `config_drift` path and PLAN-CL-82's landing at the head of `main`; reduce deliverable 2 to what PLAN-CL-82 does not build.
-- HYPOTHESIS: the project's running work lists a short landing in flight through a read the outline locates (PLAN-CL-82 or the running-work model). Verify-first: `doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc` and the running-work read at the head of `main`.
 
 ## Expected Surface
 
@@ -77,7 +77,7 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 
 - Depends on: PLAN-CL-64, PLAN-CL-82
 - Waits outside this epic: the unit text of `git.land-unit` (plan-marshall-mcp); the engine logic does not block on it.
-- Sequencing: runs after PLAN-CL-64 (the placing decision it lands) and PLAN-CL-82 (the short landing it calls); builds on PLAN-CL-62 (levels) through PLAN-CL-64.
+- Sequencing: runs after PLAN-CL-64 (the placing decision it lands) and PLAN-CL-82 (the short landing it calls); builds on PLAN-CL-62 (levels) through PLAN-CL-64. PLAN-CL-24 lists the `unit` landing in flight in the running work (I15); no edge.
 
 ## Hand-Off Command
 

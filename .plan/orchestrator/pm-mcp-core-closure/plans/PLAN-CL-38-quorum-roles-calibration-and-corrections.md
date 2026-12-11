@@ -71,7 +71,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header fil
 - OBSERVED: `ShippedRoles` reads the shipped role set from `classpath:/roles/` as documents the assembly supplies (`ShippedRoles.java:29`); no code reads `classpath:/roles/qualification/decisions/`.
 - OBSERVED: `ConstantBaseline`, `Scoring`, `GradingPlan`, `GradingOffer` and `GradingOutcome` exist in `core.role.qualification`; no calibration run, validity check or correction window exists in `pm-*/src/main`.
 - HYPOTHESIS: the corpus items are read through a port that this plan defines, because the corpus export that tags them (`decision-kind:<kind>`) is owned elsewhere; verify first (deliverable 2), and if the corpus owner has built a reader, use it.
-- HYPOTHESIS: a decision's folded corrections are readable from `PLAN-CL-32`'s log as `corrected` lines naming the decision, and an archived plan's log through `PLAN-CL-15`'s `PlanLocation` (both precede this plan by its `Depends on:`); verify at the head (deliverable 4).
+- HYPOTHESIS: a decision's folded corrections are readable from `PLAN-CL-32`'s log as `corrected` lines naming the decision, and an archived plan's log through `PLAN-CL-15`'s `PlanLocation` (both precede this plan by its dependency line); verify at the head (deliverable 4).
 
 ## Expected Surface
 

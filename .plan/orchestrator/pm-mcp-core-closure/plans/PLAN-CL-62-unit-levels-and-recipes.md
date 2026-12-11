@@ -33,7 +33,7 @@ Give a workflow unit its third level and give a recipe its own place. A unit res
 
 ## Deliverables
 
-1. **The machine level and the unit resolver (process-designer T1).** `UnitOrigin` gains `MACHINE`; a machine unit is read from `<PM_MCP_BASE>/workflows/<unit>.pmwf` (the operator's, never committed); a unit resolves project copy, then machine copy, then compiled default, in the loader and in the composition; only an absent unit defers to the next level; a unit present but invalid never falls back, and a refused machine unit refuses the plan lifecycle of every project it reaches (a refused project unit that project's) naming file and line; `UnitReference` and the header codec write and read `origin: machine` (the header schema admits it already); the project's effective configuration lists its units with the level in force. Done when: a fixture unit at each of the three levels resolves by the precedence in the loader and in the composition, and removing a copy returns to the next level (fails at `820d9a5c`: `UnitOrigin` has two values and `HeaderJson.java:531` reads any other origin as `DEFAULT`); an invalid machine unit refuses the lifecycle naming file and line and the next level is not used (the matched control: an absent machine unit defers); the instance header names the level of every unit and round-trips `machine`.
+1. **The machine level and the unit resolver (process-designer T1).** `UnitOrigin` gains `MACHINE`; a machine unit is read from `<PM_MCP_BASE>/workflows/<unit>.pmwf` (the operator's, never committed); a unit resolves project copy, then machine copy, then compiled default, in the loader and in the composition; only an absent unit defers to the next level, and this deliverable owns that deferral: `ProjectUnitLoader` no longer raises a `UnitFinding.MISSING` finding for an absent project-ownable file, so a set-up project holds only the units it changes; a unit present but invalid never falls back, and a refused machine unit refuses the plan lifecycle of every project it reaches (a refused project unit that project's) naming file and line; `UnitReference` and the header codec write and read `origin: machine` (the header schema admits it already); the project's effective configuration lists its units with the level in force. Done when: a fixture unit at each of the three levels resolves by the precedence in the loader and in the composition, and removing a copy returns to the next level (fails at `820d9a5c`: `UnitOrigin` has two values and `HeaderJson.java:531` reads any other origin as `DEFAULT`); a project with no `.marshall/config/` unit loads clean and resolves every unit to the machine or compiled level (fails at `820d9a5c`: `UnitFinding.MISSING` is raised for an absent file); an invalid machine unit refuses the lifecycle naming file and line and the next level is not used (the matched control: an absent machine unit defers); the instance header names the level of every unit and round-trips `machine`.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 2. **The recipe descriptor (recipe-workflows T1, descriptor half).** `core.recipe` gains the descriptor record and its codec over `recipe-descriptor-v1.schema.json` (`recipe_key` with its 37-character bound, `domain`, `scope`, `default_change_type`, parameters, whether it takes sources, no `lane` and no `skill_uri`), with a schema parity test. Done when: a valid descriptor round-trips, an unknown member, a `lane` and a `skill_uri` are refused (fails at `820d9a5c`: `core/recipe/` holds `package-info.java` and the schema only); a `recipe_key` of 38 characters is refused.
@@ -49,15 +49,16 @@ Give a workflow unit its third level and give a recipe its own place. A unit res
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 
-Documentation inside the deliverables (R06): `core-recipe.adoc` and its first ADR (new directory), the level section of `workflow-unit.adoc`, the recipe composition section of `workflow-plan.adoc`, the Traceability rows (PM-EXT-4, PM-WF-22), the package files `recipe-workflows.adoc` (deleted when T1 to T3 are built) and `process-designer.adoc` (trimmed), the index rows, a spec condense of the implemented sections.
+Documentation inside the deliverables (R06): `core-recipe.adoc` and its first ADR (new directory), the level section of `workflow-unit.adoc` with the deferral of an absent unit and its ADR (in `pm-workflow/doc/adr/workflow-unit/`, next free number at outline), the recipe composition section of `workflow-plan.adoc`, the Traceability rows (PM-EXT-4, PM-WF-22), the package files `recipe-workflows.adoc` (deleted when T1 to T3 are built) and `process-designer.adoc` (trimmed), the index rows, a spec condense of the implemented sections.
 
 Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite in its own commit), `verify -Pcoverage` per module and the integration tests of `pm-core` (targeted `-Dtest`, per-module, with `--timeout`). The Sonar open-finding read at the head is `0` or every remaining key is selected for dismissal by the operator (`unknown` for a failed read, never `0`).
 
 ## Standing Constraints
 
-- Out of scope: the designable set, INV-AXIS-1, no first copy, name confinement (PLAN-CL-63); catalogue, validation, placing (PLAN-CL-64); the project-level landing (PLAN-CL-66); the start gate itself (PLAN-CL-59).
+- Out of scope: the designable set, INV-AXIS-1, the pin of adoption through `config_drift`, name confinement (PLAN-CL-63); the detection of a changed unit at the phase handshake (owed outside with `PLAN-CL-86`'s `config_hash` recomputation); catalogue, validation, placing (PLAN-CL-64); the project-level landing (PLAN-CL-66); the start gate itself (PLAN-CL-59).
 - **Owed outside (plan-marshall-mcp):** every `.pmwf` and descriptor of a built-in or domain recipe (`recipe.pmwf` and the recipes' workflows), the compile-time registry that fails the build on a duplicate key, the removal of the recipe states of Phases 1 and 3 from the default units. **Owed outside (pm-mcp-clients):** none.
 - Operator decisions still owed (R07): none.
+- Orchestrator (2026-12-11, grilling pass 3, G-7, ~70 %): deliverable 1 owns the deferral of an absent unit (the change of `ProjectUnitLoader`'s `MISSING` finding); `PLAN-CL-63` deliverable 2 no longer builds it and keeps only a pin test of adoption.
 - ADR rule (R11): the next free number of each directory at outline time; `core-recipe/` is a new directory.
 - No dependency or plugin is added; shipped `.properties` and `.schema.json` files stay byte-stable.
 - `pm-workflow` reads the machine unit store through a `pm-core` type; it opens no path itself outside `PathConfinement`.
@@ -65,7 +66,7 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 ## Claim Labels
 
 - OBSERVED: `UnitOrigin` has `DEFAULT` and `PROJECT` only (`pm-workflow/.../ast/UnitOrigin.java`); `HeaderJson.java:531` maps `"project"` to `PROJECT` and everything else to `DEFAULT`; `UnitReference.wireName` switches over two values; `plan-instance-header.schema.json:88` admits `default`, `machine`, `project`.
-- OBSERVED: `ProjectUnitLoader` reads `.marshall/config/` only; a missing project-ownable file is a `MISSING` finding (`UnitFinding.java:49, 136`); nothing in the main sources calls the loader on a lifecycle path (its class comment).
+- OBSERVED: `ProjectUnitLoader` reads `.marshall/config/` only; a missing project-ownable file is a `MISSING` finding (`UnitFinding.java:49, 136`), which deliverable 1 replaces by the deferral; nothing in the main sources calls the loader on a lifecycle path (its class comment).
 - OBSERVED: `pm-core/.../recipe/` holds `package-info.java` and `recipe-descriptor-v1.schema.json`; no recipe codec, registry or loader exists; `UnitType.RECIPE` exists (`UnitType.java:34`) and the verifier types it.
 - OBSERVED: no composition rule `simplify-recipe` or reason `recipe_override` exists (`CompositionRules.java` has no recipe entry); `CompositionEvent.EMPTY_HARVEST` and `PruneReason.EMPTY_HARVEST` exist.
 - OBSERVED: `PlanInstanceComposer.PLAN_UNIT = "plan"` (`:120`) is the composer's root; no recipe handling in the plan package.
@@ -81,7 +82,8 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/HeaderJson.java` — origin read and write
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/HeaderSchemaCheck.java` — origin per unit
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java` — the resolver in the composition, the recipe root
-- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLoader.java` — the level in the load
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLoader.java` — the level in the load, the deferral of an absent unit
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitFinding.java` — the `MISSING` kind no longer raised for an absent file
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitResolver.java` (new) — deliverable 1
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/MachineUnitLoader.java` (new) — deliverable 1
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/verify/CompiledInvariants.java` — the no-route-into-a-recipe invariant (deliverable 4)
@@ -90,7 +92,7 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 - HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/recipe/RecipeRegistry.java` (new) — deliverable 3
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/primitive/RecipeStart.java` (new) — deliverable 5
 - OBSERVED: `pm-core/src/main/resources/de/planmarshall/core/recipe/recipe-descriptor-v1.schema.json` — read; parity target
-- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProjectUnitLoaderTest.java` — precedence
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProjectUnitLoaderTest.java` — precedence, no first copy
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/plan/HeaderSchemaCheckTest.java` — header origin
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComposerTest.java` — recipe root, empty harvest
 - HYPOTHESIS: `pm-core/src/test/java/de/planmarshall/core/recipe/RecipeDescriptorCodecTest.java` (new)
@@ -110,7 +112,7 @@ Not surface (R19): `pm-workflow/src/main/java/de/planmarshall/workflow/verify/Ca
 
 - Depends on: PLAN-CL-59
 - Waits outside this epic: none for deliverables 1 to 4; the machine unit directory and the recipe `.pmwf` text are plan-marshall-mcp's content.
-- Sequencing: deliverable 5 shares the creation re-check with PLAN-CL-59 deliverable 1 (`StartGate`), which the dependency list makes a prerequisite; deliverable 5 is built last and reads the gate class. PLAN-CL-63 and PLAN-CL-64 build on deliverable 1; PLAN-CL-63 deliverable 5 (the call-graph keys, folded from PLAN-CL-65, H23) touches `CallGraphExpansion` and `CompiledInvariants` only if its verify-first confirms a change there (this plan's `CompiledInvariants` edit is the recipe invariant of deliverable 4).
+- Sequencing: deliverable 5 shares the creation re-check with PLAN-CL-59 deliverable 1 (`StartGate`), which the dependency list makes a prerequisite; deliverable 5 is built last and reads the gate class. PLAN-CL-63 and PLAN-CL-64 build on deliverable 1 (PLAN-CL-63 no longer touches the loader's `MISSING` finding, G-7); PLAN-CL-63 deliverable 5 (the call-graph keys, folded from PLAN-CL-65, H23) touches `CallGraphExpansion` and `CompiledInvariants` only if its verify-first confirms a change there (this plan's `CompiledInvariants` edit is the recipe invariant of deliverable 4).
 - Overlap: `PlanInstanceComposer.java` and `CompiledInvariants.java` with PLAN-CL-40, CL-42, CL-43, CL-63 (WS-07 and this workstream); the listing of a project's units with the level in force (deliverable 1) with PLAN-CL-86 (the effective-configuration resolver, WS-04), to which the listing is offered as a value; the gate decides at emit.
 
 ## Hand-Off Command
