@@ -1,0 +1,115 @@
+# PLAN-CL-34: Decisions of a project's setup and of a start's entry, and the decision-log line of an answer
+
+epic: pm-mcp-core-closure
+workstream: WS-06-decisions-roles-qualification
+lane: runbook
+package: decision-engine (Tasks 2 and 3, the scopes and the record state)
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R14, R19, R20. (R10: every claim is proved by a test that fails first; R14: a record is written in the deciding transaction; R12: a log record only where a deliverable needs one.)
+
+Plan parameters:
+
+- R06 developer documentation: `pm-workflow/doc/developer/workflow-decision.adoc` and `pm-runtime/doc/developer/runtime-question.adoc`; ADR directories `pm-workflow/doc/adr/workflow-decision/` and `pm-runtime/doc/adr/runtime-question/` (next free number of each at outline time, R11).
+- **Read the skills first (R20).** `java-core`, `java-null-safety`, `javadoc`, `junit-core` and `cui-testing` of `/home/oliver/git/plan-marshall/marketplace/bundles/{pm-dev-java,pm-dev-java-cui}/skills/`; say in the first progress note which you read.
+
+## Objective
+
+A decision is asked in more scopes than a plan: a project's setup asks about its workspace, and a start asks in its entry before any plan exists. Each is delivered, announced with its subject, answered through the same states and recorded like a plan's, and holds only its own subject. This plan builds the scopes of the setup and the entry in the engine logic of the decision unit, and the one thing every scope needs and nobody owns yet: the decision-log line of an operator's answer (decision point `question.answer`), appended in the answer transaction. The decision record, the answer transaction and the endpoint are `PLAN-V2-23`'s, the writer is `PLAN-CL-32`'s and the states are `PLAN-CL-33`'s; this plan builds no store and no route.
+
+## Provenance
+
+- `PLAN-V2-295 D4` (a project's setup asks): deliverable 2.
+- `PLAN-V2-295 D5` (a start's entry asks): deliverable 3.
+- Carried and unowned: the decision-log line of an answer, written by the state `decision.record` (chosen, interpreted and confirmed, or delegated, with the channel, the device, `after_chat` and the revision it answers; Store Schemas § Decision-Log Record). No old deliverable names it, `PLAN-V2-23`'s answer transaction records the answer without it (its writer did not exist), and `PLAN-CL-33` stops at the confirmation: deliverable 1 builds it. This is an assignment of the draft, flagged to the orchestrator.
+- Package `decision-engine`: the setup and entry halves of Task 2 (the delivery across scopes) and the `decision.record` state of Task 3.
+- Owed outside: the stores' move into the new scope at `start.create-scope` is shipped (`PendingEntryCreation`); the routing of a chat to `refine` or `decompose` is `PLAN-CL-76`'s; the routes and the clients' rendering: `plan-marshall-mcp` and `pm-mcp-clients`.
+
+## Deliverables
+
+Three deliverables, one pull request, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found. A deliverable not built is said so in the landing message.
+
+1. **The decision-log line of an answer (tests first, R10, R14).** (a) Verify first: read the answer transaction and `OpenDecisions` of `PLAN-V2-23` at their landing, `DecisionLog` of `PLAN-CL-32`, the state `decision.record` of the catalogue and Store Schemas § Decision-Log Record (Interpretation, decider `operator`). (b) The transaction that records an operator's answer appends one `decided` line of the decision point `question.answer`, subject `question` with the question id, decider `operator` with the channel (`web` with its device, or `cli`), how the answer was taken (`chosen`, `interpreted`, `own_option`, `delegated` or `none_fits`), `after_chat`, and `follows` where the answer completes an adjudicated set; the question record's `answered` line names the line by its `decision_id`; an answer that changes the plan's intent records an amendment of source `operator` (or `quorum` where a quorum decided). A rolled-back transaction leaves neither line. (c) Tests that fail at the head: one line per answer kind and channel, the link from the question record, the rollback leaving none, and the amendment source.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **A project's setup asks (tests first, R10).** A decision of the project's workspace scope (a question of its setup) is delivered, announced with its project and answered like a plan's, through the same states and the same record; its line goes to the workspace's decision log; what it blocks is the setup only, derived on every read, never a plan. Chat over it is offered as for a plan's and disabled with its reason where the setup's workflow raised the question and no planning role exists (the routing itself is `PLAN-CL-76`'s). Tests that fail at the head: the announcement names the project, the answer records to the workspace's log and question log, the block is `setup`, and the chat is disabled with the reason where no planning role exists and offered where one does.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **A start's entry asks (tests first, R10) and the statements.** A decision of a start's entry is announced with its entry, held in the entry's `questions.jsonl` and `decision-log.jsonl`, answered through the same states and record, and holds only the entry; at `start.create-scope` the entry's lines reach the new scope as `PendingEntryCreation` moves them, and the decision-log lines keep their identifiers or continue the new scope's counter as `PLAN-CL-32` decides. The developer guides, one ADR per design decision (the answer line is written by the answer transaction, not by a state of its own; the scopes share one path), the `doc/Traceability.adoc` lines of `PM-WF-12` and `PM-WF-19`, and the removal of the covered tasks from `doc/plans/decision-engine.adoc` (closing the package where every task is built) are written with their code. Tests that fail at the head: the announcement names the entry, both entry stores receive the lines, the block is `entry`, an entry's decision never holds a plan, and the copy at creation keeps the lines.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when:**
+- Re-read first at the head of `main` (the drafting read `d9f4aa11`; drop what a merge since then settled and name the commit).
+- D1: the answer line per kind and channel, shown by tests that fail at `d9f4aa11` (no decision-log writer exists there); the rollback test is new too.
+- D2: the setup scope's delivery, record and block, shown by tests that fail at `d9f4aa11`.
+- D3: the entry scope's delivery, record, block and copy, shown by tests that fail at `d9f4aa11`; the move of the entry's stores at creation holds at `d9f4aa11` (`PendingEntryCreation`) and is kept.
+- **No claim that outruns the evidence:** a Done-when met by form and not by a failing run is reported as met by form; the chat's routing, the routes and the clients are listed as owed.
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-workflow -am` and `-pl pm-runtime -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+
+## Standing Constraints
+
+- Out of scope: the decision record, the answer endpoint's validation and its four refusals (`PLAN-V2-23`), the decision-log store (`PLAN-CL-32`), the states of the unit (`PLAN-CL-33`), the chat (`PLAN-CL-76`), the pending entry's creation (shipped).
+- Owed outside: routes and clients: `plan-marshall-mcp` and `pm-mcp-clients`.
+- Waits outside this epic: `PLAN-V2-23` (old epic, running) lands the endpoint, `OpenDecisions` and `QuestionScope` that already address the workspace and the entry on its branch; this plan re-reads them at their landing and builds on the merged code.
+- Operator decisions still owed (R07): none expected.
+- ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
+- Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
+
+## Claim Labels
+
+Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header files of `core.store`); every file cited here is identical at `820d9a5c`.
+
+- OBSERVED: `PendingEntryStore.DECISION_LOG` and `QUESTIONS` name the entry's two stores (`PendingEntryStore.java:72-75`) and `PendingEntryCreation` moves the question log and copies the decision store at creation (`PendingEntryCreation.java:52`).
+- OBSERVED: no class writes a decision-log line (see `PLAN-CL-32`), and `QuestionRecord` carries a `decisionId` member that an `answered` line names (`QuestionRecord.java:93`).
+- OBSERVED: on the unmerged branch `feature/v2-23-decision-engine`, `QuestionScope` already addresses the workspace and a pending entry (`pm-runtime/.../question/QuestionScope.java`) and `DecisionBlocks` has the values `setup` and `entry`; on `main` neither exists.
+- HYPOTHESIS: `PLAN-V2-23` lands before this plan starts, with the answer transaction in `DecisionAnswerEndpoint`; if it does not, deliverable 1 is re-scoped to the logic it can build against the branch, and the landing message says so.
+- HYPOTHESIS: the answer line belongs in the answer transaction and not in a state of the unit; verify first against the catalogue's `decision.record` row and decide in the ADR.
+
+## Expected Surface
+
+- `pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswerEndpoint.java` (created by `PLAN-V2-23`; absent on `main` at `d9f4aa11`)
+- `pm-runtime/src/main/java/de/planmarshall/runtime/question/QuestionScope.java` (created by `PLAN-V2-23`; absent on `main` at `d9f4aa11`)
+- `pm-runtime/src/main/java/de/planmarshall/runtime/question/OpenDecisions.java` (created by `PLAN-V2-23`; absent on `main` at `d9f4aa11`)
+- `pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java` (created by `PLAN-V2-23`; absent on `main` at `d9f4aa11`)
+- `pm-runtime/src/test/java/de/planmarshall/runtime/question/OpenDecisionsTest.java` (created by `PLAN-V2-23`; absent on `main` at `d9f4aa11`)
+- `pm-workflow/src/main/java/de/planmarshall/workflow/decision/DecisionScopes.java` (new, name at outline)
+- `pm-workflow/src/test/java/de/planmarshall/workflow/decision/DecisionScopesTest.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/store/PendingEntryCreation.java`
+- `pm-core/src/test/java/de/planmarshall/core/store/PendingEntryCreationTest.java`
+- `pm-workflow/doc/developer/workflow-decision.adoc`
+- `pm-runtime/doc/developer/runtime-question.adoc`
+- `pm-workflow/doc/adr/workflow-decision/NNN-the-setup-and-the-entry-share-the-plan-path.adoc` (new; number at outline, R11)
+- `pm-runtime/doc/adr/runtime-question/NNN-the-answer-line-is-written-in-the-answer-transaction.adoc` (new; number at outline, R11)
+- `doc/plans/decision-engine.adoc`
+- `doc/Traceability.adoc` [append]
+- Read only: `doc/specification/store-schemas/18-decision-records.adoc`, `doc/specification/state-catalogue/16-decision.adoc`.
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-CL-33
+- Waits outside this epic: `PLAN-V2-23` (old epic, running), see Standing Constraints.
+- Overlaps: `pm-runtime/src/main/java/de/planmarshall/runtime/question/` with `PLAN-V2-23` (it creates most of it); `pm-core/src/main/java/de/planmarshall/core/store/PendingEntryCreation.java` with `PLAN-CL-32` (the entry copy) and `PLAN-CL-59`/`PLAN-CL-61` (the start's sources), so the later plan merges `main` first; `doc/plans/decision-engine.adoc` with `PLAN-CL-33`.
+- `PLAN-CL-76` (chat subjects) relies on `PLAN-CL-33`, not on this plan, and reads the setup and entry scopes this plan makes decidable.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-34-decision-setup-and-entry-scopes.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

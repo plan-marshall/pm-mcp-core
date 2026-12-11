@@ -1,0 +1,37 @@
+# WS-02: CI contract and providers
+
+epic: pm-mcp-core-providers
+
+> Charter document for one workstream — a coherent slice of the epic with its own goal
+> and surface. Lives at `workstreams/WS-02-ci-contract-and-providers.md` and is tracked in the
+> `workstreams[]` field of the epic header, `status.json`. See
+> `persona-plan-orchestrator/standards/orchestration-model.md` for the tier contract.
+
+## Charter
+
+The CI provider contract `CiProvider` of `pm-provider-ci` and its adapters for GitHub, GitLab and Forgejo gain the operations the finalize phase and the cross-repository reads call: the closed list of the operations, the pull-request observation, the head-bound merge and enqueue with the queue membership and the closed refusal class, the check read, the pull-request create, edit and lookup, the granted reads of an organisation and of a foreign repository, the Forgejo provider and the GitHub code scanning adapter. The workstream closes when each operation of the closed list has a method, a mapping per forge and a test, and the packages `ci-contract-finalize-operations`, `forgejo-provider` and the provider half of `access-grants` and `security-audit-and-code-scanning` are retired or name their remainder.
+
+## Scope
+
+- In scope: `pm-providers/pm-provider-ci`, `pm-provider-github`, `pm-provider-gitlab` and the new `pm-provider-forgejo`, with their guides and ADRs; the closed lists of providers where `forgejo` must stand; the configuration key `integrations.github-code-scanning`.
+- Out of scope: the git contract (WS-01); the CI-wait record (PLAN-CL-18), the finalize states and the merge routing (PLAN-CL-54, PLAN-CL-55, PLAN-CL-56), the grant record and its check (PLAN-CL-69), the `Finding` members and the security calibration (PLAN-CL-51, PLAN-CL-58) of `pm-mcp-core-closure`; the assembly's wiring and the CLI variants (`plan-marshall-mcp`).
+
+## Plans
+
+| Plan | Status | Notes |
+|------|--------|-------|
+| PLAN-PV-02-ci-operation-list-and-pr-observe | staged | The closed list of the contract's operations with its guard test, and `ci.pr-observe` on GitHub and GitLab |
+| PLAN-PV-03-ci-merge-enqueue-and-refusals | staged | `ci.merge` and `ci.enqueue` bound to the head, `ci.queue-membership`, the closed refusal class of twelve |
+| PLAN-PV-04-ci-checks-and-remaining-operations | staged | `ci.checks` with completeness, `ci.pr-create` with the body edit, `ci.pr-find`, the conformance guard and the retirement of the package |
+| PLAN-PV-05-forgejo-provider | staged | The module `pm-provider-forgejo`: issue source, pull-request read, `ci.pr-observe` with `behind`, the host probe, the closed lists by evidence |
+| PLAN-PV-06-github-code-scanning | staged | The adapter `github-code-scanning`: the configuration key, the reads, status and issues, the dismissal |
+| PLAN-PV-07-granted-provider-reads | staged | `ci.org-repos`, `ci.code-search`, `ci.repo-file`, `ci.labels` with completeness and the rate limit |
+| PLAN-PV-08-provider-completeness | staged | Forgejo's merge, checks, create, find, close and granted reads, the `ci_provider` registration and derivation, the GitHub CLI variant `GhCommands` |
+
+## Sequencing and Surface Notes
+
+- Hard order (`Depends on:`): PLAN-PV-02 first; PLAN-PV-03, PLAN-PV-04 and PLAN-PV-05 after it. PLAN-PV-06 and PLAN-PV-07 have no edge in the plan register.
+- Hot shared files, which the disjointness gate will see: `CiProvider.java`, `GitHubCiProvider.java`, `GitLabCiProvider.java`, `GitHubClient.java`, `GitLabClient.java` and `GitHubOperation.java` are edited by PLAN-PV-02, PLAN-PV-03, PLAN-PV-04 and PLAN-PV-07, and the two GitHub files by PLAN-PV-06. The workstream is a chain on these files: with the epic's parallelization scope of 2 the useful pairs are one plan of this workstream beside PLAN-PV-01, or PLAN-PV-05 (a new module, disjoint except for bookkeeping) beside one CI plan; PLAN-PV-03 and PLAN-PV-04 must not run together, and PLAN-PV-07 should follow PLAN-PV-04 (recommended edge, for the orchestrator to decide).
+- Shared bookkeeping, treated as expected by R19: `doc/Traceability.adoc`, `doc/plans/README.adoc`, the ADR directory of `pm-provider-ci` (numbers renumbered against `origin/main`, R11).
+- Package files: `doc/plans/ci-contract-finalize-operations.adoc` is edited by PLAN-PV-02 and PLAN-PV-04 and retired by whichever of PLAN-PV-04 and PLAN-CL-18 (the CI-wait record) lands last.
+- Operator decisions owed before or at the plans: the App permission for code scanning (PLAN-PV-06), the findings contract for Forgejo pull-request reviews (PLAN-PV-05). Open work without a plan: Forgejo's finalize operations and granted reads, the GitHub CLI variant, the registration and derivation of the `ci_provider` fact.

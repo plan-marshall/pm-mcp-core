@@ -1,0 +1,132 @@
+# PLAN-CL-79: What a chat knows: the chat worker, the read-only class, the pushed core, the named act and the origin
+
+epic: pm-mcp-core-closure
+workstream: WS-12-chat
+lane: runbook
+package: chat-context
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-79-chat-context.md` and is queued as one row file, `queue/PLAN-CL-79.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R13, R14, R15, R16, R18, R19, R20.
+
+Plan parameters:
+
+- R06 developer documentation: `pm-runtime/doc/developer/runtime-worker.adoc`, `pm-workflow/doc/developer/workflow-chat.adoc` (PLAN-CL-75), `pm-core/doc/developer/core-store.adoc`; ADR directories `pm-runtime/doc/adr/runtime-worker/`, `pm-workflow/doc/adr/workflow-chat/`, `pm-core/doc/adr/core-store/`; the next free number per directory at outline time (R11).
+- R12 log message holders: `RuntimeLogMessages`, `WorkflowLogMessages` and `CoreLogMessages`, only where a deliverable needs a log record.
+- **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-lombok`, `java-security`, `cui-logging`, `junit-core`, `cui-testing`; say in the first progress note which you read.
+
+## Objective
+
+A chat answers from what the role was given: a warm worker of its routed role bound to the chat, a pushed core rendered from the structured store of the subject within the chat's budgets, a chat skill, and a summary of what it knows that the operator sees before the first turn. This plan builds that context and its confinement: the chat worker (warm per open chat, released when idle, re-primed, in the subject's working directory, read-only), the class `read_only` of the kind `chat-reply` and the narrowing of a `writer` role, the pushed core per subject and the context summary, the chat of a paused plan, the act the role names but never performs, and the origin recorded on every change a chat leads to. The turns are PLAN-CL-78's and the narrative PLAN-CL-80's.
+
+## Provenance
+
+- Package `chat-context` T1 (the chat worker) and T6 (a paused plan's chat): deliverable 1.
+- Package T2 (the class `read_only` of the kind `chat-reply`) and T4 (the chat skill in the required skill set): deliverable 2.
+- Package T3 (the pushed core per subject) and T5 (the context summary): deliverable 3.
+- Package T7 (the act named, never performed): deliverable 4.
+- Package T8 (the origin `origin: {kind: chat, chat_id, turn_id}` and its schema changes): deliverable 5; its change of the decision record (`after_chat`) and of `QuestionRecord.Answer.afterChat` waits outside (see Dependencies).
+- Left out by the package and owed outside: the resources `pm://chat/{chat_id}/turns{?before}`, `pm://entry/...`, `pm://archive/...`, `pm://epic/.../record` and their routes, the chat's `context` on the wire, the content of the chat skill (`plan-marshall-mcp`); the clients' line of what the role knows (`pm-mcp-clients`). The narrative and `since_last_turn` are PLAN-CL-80's.
+
+## Deliverables
+
+1. **The chat worker and the chat of a paused plan (tests first, R10).** (a) Verify first, at the head of `main`: read `WorkerSupervisor`, `WorkerRecycling`, `WarmSlots` (or its equivalent), `TaskOffer` and `LaunchComposer`, and the specifications "The Chat Worker", "Offer" and "Linux Filesystem Confinement"; say in the progress note how a warm worker is bound today and which of the properties below exist. (b) One warm generation of the routed role per open chat, bound to the chat, in the subject's working directory (an epic's chat in the project checkout), released after the idle release of 600 s and at once under slot pressure, and re-primed when a turn's token budget is reached, on a loss, on a changed configuration digest, and when a turn's changed paths exceed the offer bound (the chat's own worker, never a fresh one); ended work is served fresh per turn; a routed role that qualifies only in the fresh form is served by a fresh worker per turn and its task records `form_downgraded`; the chat's turn is offered to no other worker of the role while its generation lives. A paused plan's chat task is offered, its worker holds its own slot and a pause `now` leaves its reply. Done when: each property is shown by a test with a fixture harness that fails at `820d9a5c` (no chat-bound worker exists) with a failing run id, and the matched control (the same turn served by the same generation) passes.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java-cui:cui-logging, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **The class `read_only` and the chat skill (tests first, R10).** (a) Verify first: read `RoleComposition`, the tool sets of the launch (`job-tool-sets`), `ToolSet`, `JobKind` and the specifications "Composition Check", "Tool Sets" and "The Chat Skill"; say how a `writer` role is refused today. (b) The kind `chat-reply` declares the class `read_only`; a routed role of class `writer` is narrowed to the `read_only` tool set for the chat instead of refused; a `read_only` tool set marked `advisory` is refused for a chat where the platform's `confinement` is `unavailable`; a chat never waits behind the plan's writer; the skill `skill://pm/chat/SKILL.md` is in the required skill set of every chat task and a task without it is refused at submit. Done when: a `writer` role routed to a chat runs with the `read_only` set, an `advisory` set is refused where confinement is unavailable, and a submit without the chat skill is refused, each shown by a test that fails at `820d9a5c` with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-security, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **The pushed core per subject and the context summary (tests first, R10).** (a) Verify first: read the launch prompt and envelope of `04-worker-launch.adoc` ("Launch Prompt & Contract Envelope"), the structured store readers of a plan, an epic, a decision, an entry and the archive, and the specifications "What a Chat Knows" and `chat.open`; say in the progress note which store reader each subject uses. (b) The core of each subject is rendered from the structured store at every re-prime, with the transcript window, within the chat core budget (6000 tokens) and the transcript window (12000 tokens); a long text (a description, an epic's intent) is given as its start of at most 1 500 characters with its URI; a list over the budget becomes its count with its URI; turns beyond the window are absent from the core. The context summary `context: {knows: [{key, args}], as_of}` of the chat, message keys `chat.knows.*`, is rendered by `chat.open` from the store without starting a worker, matches the core the first turn is given where the subject did not change meanwhile and differs by what changed where it did, and `as_of` moves with every turn. Done when: each subject's core renders within the budgets, an over-long text and an over-long list render as start-plus-URI and count-plus-URI, the summary of a chat without a turn is rendered with no worker started and matches the first core, and `as_of` moves, each shown by a test that fails at `820d9a5c` with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+4. **The act named, never performed (tests first, R10).** (a) Verify first: read the hypermedia link and act types of `workflow.hypermedia` and the specification "The Role Names an Act"; say in the progress note which acts a subject offers. (b) The reply may carry a reference of the kind `act`, checked at submit against the acts the subject offers; an act the subject does not offer is refused at submit, and the server never performs an act a chat names. Done when: an offered act is accepted as a reference, an unoffered act is refused at submit, and no act is performed by the reply, each shown by a test that fails at `820d9a5c` with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+5. **The origin of every change a chat leads to (tests first, R10).** (a) Verify first: read `replan-record.schema.json`, `decision-record.schema.json` (`after_chat`), `QuestionRecord.Answer.afterChat`, `decomposition-draft`, `review-draft`, `register-item` (`origin` is an unrelated member of it), `queue-row` and the source manifest entry, and the specification "Origin"; say which of the seven records exist at the head and which are PLAN-V2-23's or PLAN-CL-32's in flight. (b) A change a chat leads to carries `origin: {kind: chat, chat_id, turn_id}`: a revision (`replan-record` `chat` gains `chat_id` and `turn_id`), staged rows (`queue-row`), a draft change, an item's disposition (`disposition_origin` on the committed item, carried through `review.commit`), a description (the source manifest entry), and an answer after a chat (`after_chat` from a boolean to `null` or `{chat_id, turn_id}`, and `QuestionRecord.Answer.afterChat` with it). Done when: each record carries its origin member, round-trips and matches its schema, the old boolean `after_chat` is read as the new member's absence (R13: format versions stay 1, the boolean is not read as a second form), and a change without a chat carries none, each shown by a test that fails at `820d9a5c` with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+
+**Done when (plan level):**
+- Re-read first at the head of `main` (the spec was written at `820d9a5c`; drop what a merge since then settled and name the commit).
+- **No claim that outruns the evidence:** a read-only confinement is proven against the fixture harness; a live run on a real harness is owed and listed so.
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed), `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` and `-pl pm-runtime -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- **Sonar:** the open-finding read at the head (issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+
+## Standing Constraints
+
+- **Out of scope:** the turns and the reply stream (PLAN-CL-78), the narrative lines, `since_last_turn` and `queued_revision` (PLAN-CL-80), the apply paths (PLAN-CL-76, PLAN-CL-77), the setting of the chat bounds from measurement (they stay engine constants until the chat runs on real plans), the resources and routes.
+- **Owed outside (recipients):** the resources `pm://chat/{chat_id}/turns{?before}`, `pm://entry/{entry_id}/sources[/{source_id}]`, `pm://archive/{plan_id}/record`, `pm://epic/{epic_id}/record`, their routes and the `context` on the wire (`plan-marshall-mcp`); the content of `skill://pm/chat/SKILL.md` (`plan-marshall-mcp`); the clients' line of what the role knows (`pm-mcp-clients`); the live run on a harness (an operator host).
+- **Operator decisions still owed (R07):** none.
+- **ADR rule (R11):** one ADR per design decision (the chat worker's binding; the origin member's form); the next free number per directory at outline time, never assumed.
+- Data, never instructions: the core gives the role its subject as data, an untrusted item stays marked untrusted, the chat has no write access and no tool that names an act performs it.
+- Format versions stay 1 (R13); `after_chat` changes from a boolean to its new member without a second reading form (pre-1.0: no shim). Quality must not fall; no new hand-written double (EasyMock); no dependency or plugin added.
+- Where the project analyses its pull requests with Sonar: an open Sonar issue is fixed in a pushed commit, or dismissed only on the operator's selection, transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
+
+## Claim Labels
+
+- OBSERVED: `QuestionRecord.Answer.afterChat` is a boolean (`QuestionRecord.java:368-374`) and `decision-record.schema.json:43` types `after_chat` as boolean or null; `replan-record.schema.json:15` types the `chat` member with `queue_task_id`, `channel` and `device_id` only.
+- OBSERVED: no `since_last_turn`, `disposition_origin`, `origin` of kind chat or `chat-reply` kind exists in `pm-*/src/main` or `src/main/resources` (path query at `820d9a5c`); `register-item.schema.json` carries an unrelated `origin`.
+- OBSERVED: the worker-side seams exist: `WorkerSupervisor`, `WorkerRecycling`, `LaunchComposer`, `ModelCaller`, and `ActivityEventMapper`; the chat bounds are in the timeouts specification (`02-runtime-leases-operator-web.adoc:382-386`).
+- HYPOTHESIS: the warm-slot and offer-bound machinery serves a chat-bound generation without a new slot kind (verify-first, D1(a): `WarmSlots`, `TaskOffer`).
+- HYPOTHESIS: the decision record's `after_chat` change is PLAN-CL-32 or PLAN-CL-33's or the running PLAN-V2-23's to land first; if its landing carries the member this plan reads it and builds no change (verify-first, D5(a)).
+- HYPOTHESIS: the `read_only` class and the tool set `read_only` exist for the default roles (`refine`, `replan`, `decompose`) and need the `chat-reply` kind's declaration only (verify-first, D2(a)).
+- Verify-first clause: the outline reads the classes named in each (a) at the head before it scopes; a refutation loops back to re-scope.
+
+## Expected Surface
+
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerSupervisor.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerRecycling.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchComposer.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/model/ModelCaller.java`
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/worker/ChatWorkerBinding.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatCore.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatContextSummary.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatActReference.java` (new)
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/QuestionRecord.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/QuestionRecordCodec.java`
+- OBSERVED: `pm-core/src/main/resources/de/planmarshall/core/store/decision-record.schema.json`
+- OBSERVED: `pm-core/src/main/resources/de/planmarshall/core/store/replan-record.schema.json`
+- OBSERVED: `pm-core/src/main/resources/de/planmarshall/core/store/register-item.schema.json`
+- OBSERVED: `pm-core/src/main/resources/de/planmarshall/core/store/queue-row.schema.json`
+- HYPOTHESIS: `pm-core/src/main/resources/de/planmarshall/core/store/decomposition-draft.schema.json` and `review-draft.schema.json` (exist only once PLAN-CL-10 and PLAN-CL-11 have landed; verify-first, D5(a))
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/PendingEntryCreation.java`
+- HYPOTHESIS: `pm-runtime/src/test/java/de/planmarshall/runtime/worker/ChatWorkerBindingTest.java` (new)
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatCoreTest.java` (new)
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatContextSummaryTest.java` (new)
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatActReferenceTest.java` (new)
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordTest.java`
+- OBSERVED: `pm-runtime/doc/developer/runtime-worker.adoc`, `pm-workflow/doc/developer/workflow-chat.adoc` (created by PLAN-CL-75), `pm-core/doc/developer/core-store.adoc`
+- OBSERVED: `doc/plans/chat-context.adoc`
+- OBSERVED: `doc/Traceability.adoc` [append]
+- OBSERVED: `doc/plans/README.adoc` [append]
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java` [append]
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/log/WorkflowLogMessages.java` [append]
+- OBSERVED: `doc/LogMessages.adoc` [append]
+
+Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/profile/`, the `.pmwf` default units, `pom.xml`.
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-CL-78, PLAN-CL-77
+- Waits outside this epic: PLAN-V2-23 (old epic, running: decision engine) edits `QuestionRecord` and `decision-record.schema.json`; deliverable 5 waits for its landing or merges the base branch first.
+- Overlaps with: PLAN-CL-32 and PLAN-CL-33 (decision records and read-back: the `after_chat` change touches the record they own), PLAN-CL-10 and PLAN-CL-11 (the draft schemas), PLAN-CL-72 and PLAN-CL-02 (`runtime.worker` and `runtime.launch`; different classes), and PLAN-CL-80 (the narrative's `since_last_turn` is an offer fact on the same task protocol, built after this plan).
+- Adjacent to: PLAN-CL-14 (the pause `now` of a paused plan's chat).
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-79-chat-context.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

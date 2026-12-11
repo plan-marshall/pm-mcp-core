@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-14",
+  "slug": "module-discovery",
+  "workstream": "WS-08",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-14-module-discovery",
+  "pr": "#849",
+  "landing": "landings/PLAN-V2-14.md",
+  "seq": 14
+}

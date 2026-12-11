@@ -1,0 +1,120 @@
+# PLAN-AR-08: The architecture queries: the server-side computation behind pm://architecture/*
+
+epic: pm-mcp-core-architecture
+workstream: WS-01-architecture-graph-and-queries
+lane: runbook
+package: domain-extensions-and-architecture (task 6)
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-AR-08-architecture-queries.md` and is queued as one row file in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-architecture/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R01, R02, R05, R06, R07, R08, R10, R11, R13, R19, R20. R12 only if a deliverable needs a log record (none expected).
+
+Plan parameters:
+
+- R06 developer documentation: `pm-core/doc/developer/core-discovery.adoc` (created by PLAN-V2-14, extended here; if it does not exist at the head the plan stops and reports, never creates a competing guide); ADR directory `pm-core/doc/adr/core-discovery/` (next free number at outline time, R11).
+- **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-lombok`, `javadoc`, `junit-core` and `cui-testing`; say in the first progress note which you read.
+
+## Objective
+
+Implement the read-only computations behind the `pm://architecture/*` resources as an `ArchitectureQueries` service over the discovered modules, the merged edges, the path attribution and the build map. Every answer names the provenance of its facts and keeps the specified zero-result and error semantics: an empty result only for a population actually examined, `indeterminate` otherwise, and the two capability vocabularies never mixed in one answer. The resource routing and the TOON encoding of the URIs are owed to the assembly.
+
+## Provenance
+
+- PLAN-V2-80 D1 (overview, modules, files, which-module): deliverable 1.
+- PLAN-V2-80 D2 (graph and module neighbours): deliverable 2.
+- PLAN-V2-80 D3 (file neighbours): deliverable 3, **without the import scanners** (regr-E: the spec of `820d9a5c` states the paired test or production file, the owning module descriptor and the adjacent modules; the old "files the file imports" and `unresolved[]` are void, the operator dropped the import scan on 2026-12-10).
+- PLAN-V2-80 D4 (impact and drift): deliverable 4.
+- PLAN-V2-80 D5 (documentation): folded into deliverable 4 (R06); not a deliverable.
+- PM-WATCH-EXT-5, -8, -10 and -25 are covered here.
+
+## Deliverables
+
+Four deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found.
+
+1. **overview, modules/{module_id}, files and files?path (tests first, R10).** The project-wide inventory with active domains, the resolver status reports (a `NOT_RUN` reason such as the language-server resolver's appears here) and the enrichment status; the facts of one module with its profiles and resolved `skill://` URIs and its persisted enrichment read as an opaque input; the tier-0 file inventory (categories with counts and the coverage block `{files_scanned, excluded{reason: n}, complete}`, a zero count honest only when `files_scanned > 0` and `complete: true`, otherwise the category is `indeterminate`); `which-module` through the path attribution (`PathAttributionMerge`) plus the matching build-map route (`BuildMap`, PLAN-AR-02). The file listing arrives through a seam (a value of the tracked and ignored paths), because no module here reads the working tree's git state.
+   - Done when: each query answers a fixture project and names its facts' provenance; a zero count is reported only with `files_scanned > 0` and `complete: true`, otherwise `indeterminate` (matched control with both); a path in no module root answers the closed unattributed outcome; the language-server resolver's `NOT_RUN` reason appears in the overview. Each fails at `820d9a5c` (no `ArchitectureQueries`) with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **graph and neighbours/{module_id} (tests first, R10).** The merged Axis C graph (`MergedDependencyEdge[]` with `resolverIds`) and its topological layers; the direct upstream dependencies and downstream consumers of a module with provenance. With at least two modules and zero edges the answer is `indeterminate` with the resolver status reports, never an empty edge set (PM-WATCH-EXT-5), and a gate reading the graph treats it so.
+   - Done when: a fixture graph answers its edges with `resolverIds` and its layers; two modules with zero edges answer `indeterminate` carrying the resolver status reports; a single-module project with zero edges is the one case that answers an empty edge set; an unknown `module_id` is the closed not-found outcome. Each fails at `820d9a5c` with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **files/{+path}/neighbours (tests first, R10).** The file-level neighbours of one repository-relative file, the same for every language: its paired test or production file by the owning build system's source-set convention (`none` when there is none), the descriptor of its owning module and the modules adjacent to that module in the module graph (direct upstream and downstream); the light gate counts the neighbours from this. No import scanning.
+   - Done when: a production file answers its paired test file and a test file its production file by the source-set convention (matched controls over two build systems); a file without a pair answers `none`; a path outside every module root answers the closed unattributed outcome; an empty module graph over two or more modules makes the adjacent-modules part `indeterminate`, not empty. Each fails at `820d9a5c` with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+4. **impact and drift, and the documentation of the queries (tests first, R10).** The transitive downstream blast radius and the `derive-verification` set (PLAN-AR-02) for given modules or the plan footprint, the closure being the modules, their transitive reverse dependents and every repository-wide test module (PM-WATCH-EXT-10); the drift report against the structural snapshot (the derived fact `module_discovery`, taken as an input value): `changed[]` for modules whose comparison is certified different, `indeterminate[]{module, reason}` for modules the hash surface cannot certify, an uncertifiable comparison being `indeterminate`, never `changed` (PM-WATCH-EXT-25); a read of a project that is not enrolled is refused with the closed outcome. Documentation inside this deliverable (R06, R05): the query sections of `core-discovery.adoc`, ADRs for the query result type and the file-inventory seam, the condense of the § Architecture Query Resources bullets of `03-module-discovery.adoc` that the code now states, the amendment or deletion of PM-WATCH-EXT-5, -8, -10 and -25 where covered, the naming of the resource routing as owed to the assembly, and the Traceability rows of PM-TOOL-3 and PM-EXT-3.
+   - Done when: the impact closure contains the reverse dependents and every repository-wide test module; an uncertifiable drift comparison is `indeterminate`; an empty graph over two or more modules makes `impact` `indeterminate`; a read of an unenrolled project is refused with the closed outcome. Each fails at `820d9a5c` with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+## Standing Constraints
+
+- Out of scope: the resource routing, the URI parsing and the TOON encoding (`pm-mcp-server`); module discovery (PLAN-V2-14); the contracts, merges and resolvers (PLAN-AR-01, PLAN-AR-06); the build map and `derive-verification` themselves (PLAN-AR-02); the import scanners and the files-the-file-imports answer (dropped by the operator); the change map (parked PLAN-V2-78).
+- Owed outside: to `plan-marshall/plan-marshall-mcp`: the `pm://architecture/*` resource routing; the enrolment check's real implementation and the working-tree listing behind the file-inventory seam (the git listing is PLAN-PV-01's contract operation); the writer of the enrichment status.
+- Settled by the orchestrator (2026-12-11, over 90 %): the old question of PLAN-V2-14 on the owner of `derived-facts.json` rested on the claim that no class reads or writes the file, which the re-grounding contradicted. The specification decides it: `derived-facts.json` is a per-project store of owner class *cache* (`store-schemas/09`), read and written by `DerivedFactStore`/`DerivedFactsCodec` in `core.store` (old PLAN-V2-05, operator decision 12 of 18), and `module_discovery` is one of its kinds, written by the server-owned module discovery (`domain-extensions/03`, old PLAN-V2-14, running). This plan reads the snapshot through `DerivedFactStore` as an input value. If the landing of PLAN-V2-14 leaves the fact's write out, the orchestrator stages it as residue; this plan does not build it.
+- The two capability vocabularies (`derivable` / `not_derivable` and `available` / `unavailable`) are never mixed in one answer.
+- ADR rule (R11): next free number of `core-discovery` at outline time, renumbered against `origin/main` before finalize; never assume a number.
+- No dependency or plugin is added; `pom.xml` is not edited; format version 1 stays (R13); no new hand-written test double.
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` and per-module `pm-core` runs, `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` green.
+- Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is `0`, or each remaining finding's key is selected for dismissal by the operator and transmitted with `sonar_rest transition`; `unknown` for a failed read, never `0`.
+
+- Sequencing note (2026-12-11): the write of `module_discovery` that the decision above named as residue is staged as PLAN-AR-12 (deliverable 3), with the confinement and the module-set rule; read the snapshot as PLAN-AR-12 leaves it. (predecessor landing analysis, 2026-12-11, `.plan/archived-orchestrators/pm-mcp-core-m2-m4-v2/landings/PLAN-V2-14.md`).
+
+## Claim Labels
+
+- OBSERVED: the resource table, the Resource Contracts, the Empty Graph rule and the two capability vocabularies are `doc/specification/domain-extensions/03-module-discovery.adoc:82-123`; the resource `files/{+path}/neighbours` is specified as paired file, owning-module descriptor and adjacent modules, with no import list.
+- OBSERVED: no `pm://architecture` string and no `ArchitectureQueries` exist in `pm-*/src/main` at `820d9a5c`; `pm-core/src/main/java/de/planmarshall/core/discovery/` holds only `package-info.java` and `core.architecture` only `EnrichmentOffer.java` and `package-info.java`; `DerivedFactStore` exists in `core.store`.
+- OBSERVED: `pm-core/doc/developer/core-discovery.adoc` and the ADR directory `pm-core/doc/adr/core-discovery/` do not exist at `820d9a5c` (PLAN-V2-14 creates them).
+- OBSERVED: `GitOperations` of `pm-provider-git` has no tree-listing or ignored-listing operation (`GitOperations.java:35-163`), and `pm-core` has no dependency on a provider, so the file-inventory input is a value passed in.
+- HYPOTHESIS: the enrichment status (`responsibility`, `purpose`, `key_packages`) is model judgment stored under `.marshall/project-architecture/` and read as an opaque input; its writer is outside the package — verify-first at `04-setup-state-machine.adoc`.
+- HYPOTHESIS: the enrolment check is a port answered by the assembly, and a read of an unenrolled project is a closed outcome of the query service — verify-first at `ProjectEnrolment` and the specification's resource contracts; a different place for the check changes deliverable 4's surface only.
+- HYPOTHESIS: the hash surface of drift is the descriptor-tree hash and the per-module facts of the module discovery fact (`fact-module-discovery.schema.json`, `descriptor_tree_hash`) — verify-first against what PLAN-V2-14 delivers; a module whose descriptor changed cannot be certified.
+
+## Expected Surface
+
+- `pm-core/src/main/java/de/planmarshall/core/discovery/ArchitectureQueries.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/discovery/QueryResult.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/discovery/FileInventory.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/discovery/FileInventorySource.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/discovery/ModuleGraph.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/discovery/FileNeighbours.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/discovery/ImpactClosure.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/discovery/DriftReport.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesOverviewTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesGraphTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesFileNeighboursTest.java` (new)
+- `pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesImpactDriftTest.java` (new)
+- `pm-core/doc/developer/core-discovery.adoc` [append]
+- `pm-core/doc/adr/core-discovery/NNN-the-queries-answer-a-closed-result-type.adoc` (new; number at outline, R11)
+- `doc/specification/domain-extensions/03-module-discovery.adoc`
+- `doc/implementation-watch/domain-extensions.adoc`
+- `doc/plans/domain-extensions-and-architecture.adoc`
+- `doc/Traceability.adoc` [append]
+
+Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/architecture/` and `core/domain/` (read through their public types), `pm-core/src/main/java/de/planmarshall/core/store/DerivedFactStore.java` (the snapshot arrives as a value), `pm-providers/`, `doc/plans/README.adoc`, `pom.xml`.
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-AR-01, PLAN-AR-02, PLAN-AR-06
+- Waits outside this epic: PLAN-V2-14 (module discovery, running): creates the `core.discovery` package files, the guide and the ADR directory this plan extends and supplies the module discovery snapshot the queries read; this plan does not start before it has merged. PLAN-PV-01 (providers epic): the tree listing is a seam here, so the landing does not wait on it, but the real answer does.
+- Sibling plans: PLAN-AR-02 also adds classes to `core.discovery` (file-disjoint) and appends to `core-discovery.adoc` (the later plan merges the base first). The parked PLAN-V2-78 `change-map` declares `core/discovery/` and follows this plan.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-08-architecture-queries.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
