@@ -21,7 +21,7 @@ package de.planmarshall.provider.git;
 public enum GitOutcome {
     /** The operation completed. */
     OK,
-    /** The path is not inside a git repository. */
+    /** The path is not inside a git repository, or is a repository without a working tree. */
     NOT_A_REPOSITORY,
     /** A revision, branch or remote does not resolve. */
     UNKNOWN_REVISION,

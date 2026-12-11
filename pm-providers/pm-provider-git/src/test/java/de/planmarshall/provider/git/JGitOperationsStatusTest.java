@@ -24,9 +24,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code git.status} on an initialised repository: the flat sorted sets of a changed, a deleted, an untracked, a
- * conflicting and an ignored path, the ignored directory collapsed as git reports it, the ignored set empty unless
- * asked, and the working-tree digest hashing the union of the four non-ignored sets.
+ * {@code git.status} on an initialised repository: the flat sorted sets of two changed, two deleted and four untracked
+ * paths (an untracked directory expanded per file), a conflicting and an ignored path, the ignored directory collapsed
+ * as git reports it, the ignored set empty unless asked, the working-tree digest hashing the union of the four
+ * non-ignored sets, and a path that is no worktree refused.
  */
 @EnableGeneratorController
 @DisplayName("JGitOperations (native git variant): the status sets and the ignored listing")
@@ -119,6 +120,17 @@ class JGitOperationsStatusTest extends JGitOperationsFixtures {
 
         assertEquals(GitOutcome.NOT_A_REPOSITORY, git.status(new GitOperations.StatusInput(plain, false)).outcome(),
                 "the status refuses a plain directory");
+    }
+
+    @Test
+    @DisplayName("a bare repository has no worktree and is refused")
+    void bareRepository() throws Exception {
+        Path bare = temp.resolve(names.next() + ".git");
+        try (var _ = Git.init().setBare(true).setDirectory(bare.toFile()).call()) {
+            var result = git.status(new GitOperations.StatusInput(bare, false));
+
+            assertEquals(GitOutcome.NOT_A_REPOSITORY, result.outcome(), "a bare repository has no status");
+        }
     }
 
     /**

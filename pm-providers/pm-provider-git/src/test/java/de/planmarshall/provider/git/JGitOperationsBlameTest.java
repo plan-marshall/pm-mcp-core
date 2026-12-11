@@ -197,6 +197,20 @@ class JGitOperationsBlameTest extends JGitOperationsFixtures {
         assertEquals(before, after, "the blame does not change the worktree digest");
     }
 
+    @Test
+    @DisplayName("a bracket in the path is a literal path, not a glob")
+    void bracketIsLiteral() throws Exception {
+        var name = "bracket]name.txt";
+        write(name, "one\ntwo\n");
+        commitAs(author, text());
+
+        var lines = git.blame(new BlameInput(repo, HEAD, name, null)).value();
+
+        assertAll(
+                () -> assertEquals(2, lines.size(), "the bracket file has both lines"),
+                () -> assertEquals(name, lines.getFirst().originalPath(), "the bracket path is a literal path"));
+    }
+
     /** The story fixture: three commits of two authors, each changing one line of {@value #STORY}. */
     private Story story() throws Exception {
         var other = new Identity(Generators.letterStrings(3, 12).next(), new EmailGenerator().next());
