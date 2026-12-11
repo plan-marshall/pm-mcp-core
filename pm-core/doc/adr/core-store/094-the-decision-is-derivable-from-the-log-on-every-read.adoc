@@ -41,7 +41,8 @@ Every reader of a decision derives it the same way, and no write can make the de
 support is a measurement of the votes the caller supplies, so the listing reads it as none until the decision log holds
 them; a later plan that writes the decision log feeds the votes in without changing this read model. The part reader
 fails with a value, never an exception, because the store accepted the envelope as one JSON object and a part that does
-not parse is a value the caller reports.
+not parse is a value the caller reports: the answer endpoint refuses the answer `unreadable`, and the listing shows the
+decision with a part whose option keys and support are empty, because the listing is the fail-soft surface of ADR 006.
 
 == Source
 
