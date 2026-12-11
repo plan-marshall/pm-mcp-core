@@ -123,7 +123,7 @@ class WorkflowStatusCodecTest {
 
     /** An epic status in the canonical form, the matched control of the epic-only {@code terminal_reason}. */
     static final String EPIC = "{\"format_version\":1,\"scope_type\":\"epic\",\"scope_id\":\"epic-1\","
-            + "\"title\":\"An epic\",\"created_at\":\"2026-10-12T09:00:00Z\","
+            + "\"title\":null,\"created_at\":\"2026-10-12T09:00:00Z\","
             + "\"phase_entered_at\":\"2026-10-12T09:30:00Z\","
             + "\"phase\":\"epic\",\"terminal_reason\":\"completed\",\"instance_version\":null,\"setup_aspect\":null,"
             + "\"state\":\"epic.archived\",\"call_stack\":[],\"slots\":{},\"loop_back_iteration\":0,"
@@ -238,10 +238,12 @@ class WorkflowStatusCodecTest {
         void scopeMembersRoundTrip() {
             var title = "A plan of " + CoreGenerators.lowerCaseWords(2, 10).next();
             var status = read(DOCUMENT).withTitle(title);
-            var epic = read(EPIC).withSetupAspect("plan_marshall");
+            var epic = read(EPIC);
+            var workspace = read(WORKSPACE).withSetupAspect("plan_marshall");
 
             var readBack = read(written(status));
             var epicBack = read(written(epic));
+            var workspaceBack = read(written(workspace));
 
             assertAll(
                     () -> assertEquals(title, status.title(), "the title should be typed"),
@@ -256,10 +258,10 @@ class WorkflowStatusCodecTest {
                             "the phase instant should round-trip"),
                     () -> assertEquals("completed", epicBack.terminalReason(),
                             "the epic's terminal reason should round-trip"),
-                    () -> assertEquals("An epic", epicBack.title(),
-                            "an epic's title should round-trip"),
-                    () -> assertEquals("plan_marshall", epicBack.setupAspect(),
-                            "the setup aspect should round-trip"),
+                    () -> assertEquals("plan_marshall", workspaceBack.setupAspect(),
+                            "the workspace's setup aspect should round-trip"),
+                    () -> assertNull(epicBack.title(), "an epic carries no title, as the schema declares"),
+                    () -> assertNull(epicBack.setupAspect(), "an epic carries no setup aspect"),
                     () -> assertNull(readBack.terminalReason(), "a plan carries no terminal reason"),
                     () -> assertNull(readBack.setupAspect(), "a plan carries no setup aspect"));
         }

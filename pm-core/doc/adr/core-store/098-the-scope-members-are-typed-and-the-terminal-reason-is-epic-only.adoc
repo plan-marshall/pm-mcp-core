@@ -3,7 +3,9 @@
 
 == Status
 
-Accepted.
+Accepted. Amends the member-list claim of
+link:001-engine-owned-members-typed-remainder-verbatim.adoc[ADR 001]: a declared member the codec does not carry is
+refused as an undeclared member, not kept verbatim.
 
 == Date
 
@@ -27,8 +29,10 @@ Two of the seven members belong to other plans: `pause` to PLAN-CL-14 (with the 
 `title`, `created_at`, `phase_entered_at`, `terminal_reason` and `setup_aspect` become typed members of
 `WorkflowStatus`, read and written by `WorkflowStatusCodec` in their schema positions:
 
-* `title` — a plan's title, and a live epic's title from its header, one non-blank line of at most 200 characters;
-  `null` where a scope has none. The engine writes it at a plan's creation from the title the creating caller hands in;
+* `title` — the plan's title, one line of at most 200 code points that this codec refuses when blank; `null` for every
+  other scope, as the schema's description declares. The schema declares this member plan-only, so the store
+  specification's epic title stays the epic header's and is no member of this document. The engine writes the plan's
+  title at its creation from the title the creating caller hands in;
   the replacement by the refine or outline phase stays owed to the `submit:refine`/`submit:outline` route of
   `plan-marshall-mcp`.
 * `created_at` — required; written once by the engine's start and never again.
@@ -57,10 +61,9 @@ those plans has already added stays in the expected list.
    a typed member without a writer is a shape no caller can fill for the reason it exists; the operator gave each to its
    plan (single owners).
 3. *Refuse a non-null `title` outside a plan scope too.*
-   _Rejected for now_: the schema's description names the plan, but the specification's runtime status carries each live
-   epic's title from its header, and the schema declares no condition on the member, so the codec types the shape and
-   leaves the scope rule to the writers; `terminal_reason` is refused because the schema and the operator's decision
-   name it as the epic's alone.
+   _Rejected for now_: the schema's description names the plan and says null for the other scopes but declares no
+   condition on the member, so the codec types the shape and leaves the scope rule to the writers; `terminal_reason`
+   is refused because the schema and the operator's decision name it as the epic's alone.
 
 == Consequences
 
@@ -69,6 +72,9 @@ those plans has already added stays in the expected list.
   read with the member named.
 * The engine's start writes the three members; the epic's archive, cancel and release plans write `terminal_reason`
   through the typed member, and the `submit:refine`/`submit:outline` route owes the title replacement.
+* The assembly `plan-marshall-mcp`, which creates plans outside this repository, moves its creation onto the
+  title-carrying `start`; until it does, a plan created through the older overload carries `title: null`. That hand-off
+  is owed outside this repository.
 * `WorkflowStatusSchemaParityTest` guards the five members' names and their order, and that only the two members owed to
   PLAN-CL-14 and PLAN-CL-42 may be missing from the codec; `WorkflowStatusCodecTest` guards the two required instants'
   refusal. A schema change without the code fails there.

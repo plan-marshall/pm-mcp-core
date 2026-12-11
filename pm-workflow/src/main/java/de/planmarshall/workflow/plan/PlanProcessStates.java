@@ -34,8 +34,8 @@ import org.jspecify.annotations.Nullable;
  * of that kind is {@code waiting_for_operator} when it rests in a question wait, {@code running} otherwise. A state
  * entered and left is {@code done}, or {@code failed} with the outcome it settled when its terminal outcome is of the
  * class {@link OutcomeClass#FAILURE}. A state never entered is {@code planned} while the plan runs, and
- * {@code not_taken} once the plan reached a terminal state. A phase call the composition pruned is
- * {@code not_in_plan} with its prune reason.
+ * {@code not_taken} once the plan reached a terminal state. A node the composition pruned — a phase call or a state
+ * inside a composed unit — is {@code not_in_plan} with its prune reason.
  *
  * @since 0.1
  */
@@ -225,7 +225,7 @@ public final class PlanProcessStates {
         /** The node was never entered and the plan reached a terminal state. */
         NOT_TAKEN("not_taken"),
 
-        /** The composition pruned the node's call. */
+        /** The composition pruned the node's call or the node itself. */
         NOT_IN_PLAN("not_in_plan");
 
         private final String wireName;

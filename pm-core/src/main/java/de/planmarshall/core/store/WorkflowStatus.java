@@ -40,7 +40,7 @@ import de.planmarshall.core.id.RoleName;
  * ({@code setup_aspect}), the loop-back accounting ({@code loop_back_iteration}, {@code outline_loop_backs},
  * {@code policy_counters}), the waiver requests ({@code waiver_requests}), the retry counts
  * ({@code retry_counters}), the bindings of the current state ({@code active_job}, {@code active_jobs},
- * {@code active_tasks}), the condition overlay ({@code pending_condition}) and {@code updated_at}. Every other member of the closed schema is kept as the raw JSON
+ * {@code active_tasks}), the condition overlay ({@code pending_condition}) and {@code updated_at}. Every other member of the closed schema that the codec carries is kept as the raw JSON
  * text it was read with ({@link #retained()}) and written back unchanged, so the engine never rewrites what another
  * component owns; a later component types a member by moving it from the retained set to the typed set, without a
  * format change. The two members the schema declares and a later plan owns (`pause`, `outline_review_revisions`) are
@@ -52,8 +52,9 @@ import de.planmarshall.core.id.RoleName;
  *
  * @param scopeType          the type of the scope: plan, epic, workspace or machine
  * @param scopeId            the plan or epic id; {@code null} for the workspace and the machine scope
- * @param title              the scope's title — a plan's, or a live epic's from its header; {@code null} where a scope
- *                           has none. The record types the shape only: which scope writes a title is the writer's rule
+ * @param title              the plan's title — one line of at most 200 code points, refused when blank; {@code null} for
+ *                           every other scope, as the schema declares. The record types the shape only: which scope
+ *                           writes a title is the writer's rule
  * @param phase              the phase of the state
  * @param state              the fully qualified identifier of the current state
  * @param callStack          the active sub-workflow call frames, bottom to top, at most {@value #MAX_CALL_DEPTH}
@@ -77,7 +78,8 @@ import de.planmarshall.core.id.RoleName;
  * @param createdAt          the instant the scope was created; written once and never again
  * @param phaseEnteredAt     the instant the scope entered its current phase value
  * @param updatedAt          the instant of the last write
- * @param retained           every other member of the schema by name, as raw JSON text in its read order
+ * @param retained           every member the codec carries outside the typed set, by name, as raw JSON text in its read
+ *                           order
  * @since 0.1
  */
 @With
@@ -646,8 +648,9 @@ Map<String, String> retained) {
     }
 
     /**
-     * A title is one non-blank line of at most {@value #MAX_TITLE_LENGTH} code points, as the schema's
-     * {@code minLength}, {@code maxLength} and pattern declare.
+     * A title is one line of at most {@value #MAX_TITLE_LENGTH} code points — the schema's {@code maxLength} and
+     * pattern — and this codec is the stricter of the two: it refuses a blank title, which the schema's
+     * {@code minLength: 1} would admit.
      *
      * @param value the title
      * @throws IllegalArgumentException if the title is blank, carries a line break or is too long

@@ -104,8 +104,9 @@ and `pr_merged` are the hand-back of a plan whose pull request was observed clos
   another state than the current one is refused.
 * *Required instants*: a document without `created_at` or `phase_entered_at` is refused; the two are the only members
   the schema requires of this plan beyond the ones the codec already required.
-* *Verbatim remainder*: a member the schema declares but the engine does not own is re-emitted unchanged; the engine
-  never rewrites what another component owns.
+* *Verbatim remainder*: a member the schema declares, the engine does not own and the codec carries is re-emitted
+  unchanged; the engine never rewrites what another component owns. A declared member the codec does not carry yet
+  (`pause`, `outline_review_revisions`) is refused as an undeclared member instead (see <<_adding_a_typed_member>>).
 * *Closed schema*: a member the schema does not declare, or a member twice, is refused.
 * *Journal-only writes*: the status is written only as a target of a `ScopeTransaction` of its scope, so a state change
   and the writes of the other stores of the same transaction are one journaled write.
@@ -171,8 +172,8 @@ Five of the members the codec types are scope properties rather than position (P
   every change of the phase value moves it and only it: the entry of a state whose phase differs
   (`WorkflowEngine`'s `enter`), the return from a called frame into a caller of another phase, and the end's move to
   `completed` or `aborted`. A state entry inside one phase keeps the instant.
-* `title` — the plan's title, and a live epic's title from its header, one non-blank line of at most 200 characters.
-  The engine writes it at the plan's
+* `title` — the plan's title, one line of at most 200 code points that this codec refuses when blank; `null` for every
+  other scope, as the schema declares. The engine writes it at the plan's
   creation from the title the creating caller hands in; the replacement of the title by the refine or outline phase is
   owed to the route that receives `submit:refine` and `submit:outline` in `plan-marshall-mcp`.
 * `terminal_reason` — how an epic ended, one of `completed`, `cancelled` and `released`. It is an epic member only: the
@@ -2854,7 +2855,7 @@ next line takes from the log itself, so a runtime that restarted continues the s
 
 The derived node states are not here: `de.planmarshall.workflow.plan.PlanProcessStates` reads the lines and the
 instance version's composed files and derives every node's state (done, running, waiting for the operator, failed with
-its outcome, planned, not taken, not in this plan with its prune reason).
+its outcome, planned, not taken, `not_in_plan` with its prune reason).
 
 Tested by `PlanHistoryTest` (one append target per transition under the digest sidecar, the round trip, the next
 sequence number, an unreadable line, append-only commits, the refused appends and the schema boundaries at
