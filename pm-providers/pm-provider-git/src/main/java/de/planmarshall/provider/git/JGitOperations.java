@@ -35,6 +35,7 @@ import org.eclipse.jgit.diff.RawText;
 import org.eclipse.jgit.dircache.DirCacheCheckout;
 import org.eclipse.jgit.dircache.DirCacheEditor;
 import org.eclipse.jgit.dircache.DirCacheEntry;
+import org.eclipse.jgit.errors.NoWorkTreeException;
 import org.eclipse.jgit.errors.RepositoryNotFoundException;
 import org.eclipse.jgit.errors.TransportException;
 import org.eclipse.jgit.lib.Constants;
@@ -159,6 +160,8 @@ public final class JGitOperations implements GitOperations {
             return GitResult.ok(WorktreeStatusReader.read(repository, input.listIgnored()));
         } catch (RepositoryNotFoundException _) {
             return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (NoWorkTreeException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root() + " is no worktree");
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }

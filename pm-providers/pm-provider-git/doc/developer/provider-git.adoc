@@ -188,7 +188,9 @@ never a glob, refused with `PATH_REFUSED`. It is in the style of `CommitPathRefu
 commit admits a glob character as a literal name, because JGit stages it literally, while a prefix that is read as a tree
 filter must not be a glob.
 
-The four names join the read family of the `git` local operation class (link:{spec}/timeouts/01-job-budgets-and-waits.adoc#git-local-budget[Timeouts & Budgets § `git` local operation class]).
+The four operations join the read family of the `git` local operation class; `merge-base` and `blame` are the two names the
+list did not carry (link:{spec}/timeouts/01-job-budgets-and-waits.adoc#git-local-budget[Timeouts & Budgets § `git` local
+operation class]).
 
 [#cache-repository-operations]
 == Cache Repository Operations

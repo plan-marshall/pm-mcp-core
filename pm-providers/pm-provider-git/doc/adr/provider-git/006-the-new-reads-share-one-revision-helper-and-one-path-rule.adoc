@@ -27,9 +27,9 @@ merge base, the tree listing and the blame call it; `log` and `worktreeAdd` keep
 
 `GitPathRule` is the one path rule, in the style of `CommitPathRefusals`: a path is a literal path or a segment-bounded
 directory prefix, never a glob, and a refused path is `PATH_REFUSED`. It refuses an empty path, an absolute path, the
-pathspec magic `:`, a backslash or control character, a glob character (`*`, `?`, `[`, `]`, `{`, `}`), a trailing
-separator, and an empty, `.` or `..` segment. A segment-bounded prefix matches whole components, so `src` matches
-`src/a.txt` and never `src2/b.txt`.
+pathspec magic `:`, a backslash or control character, a glob metacharacter (`*`, `?`, `[`), a trailing separator, and an
+empty, `.` or `..` segment. A `]` or `}` is no glob start and stays a literal character. A segment-bounded prefix matches
+whole components, so `src` matches `src/a.txt` and never `src2/b.txt`.
 
 The rule is deliberately not the commit's: `CommitPathRefusals` admits a glob character as a literal file name, because
 JGit stages it literally; a prefix handed to JGit's `PathFilterGroup` must not be a glob at all.

@@ -31,9 +31,9 @@ move. The revision goes through `GitIdentity.resolveCommit` and the path through
 (link:006-the-new-reads-share-one-revision-helper-and-one-path-rule.adoc[ADR 006]). An absent path is `PATH_NOT_FOUND`,
 a refused one `PATH_REFUSED`, an ambiguous revision `GIT_IDENTITY_AMBIGUOUS`, an unknown one `UNKNOWN_REVISION`.
 
-Two closed outcomes are new. `BINARY_FILE` is a binary file, never an empty result: a file with a NUL byte is refused
-rather than blamed line by line. `RANGE_REFUSED` is a range that lies outside the file (a start below `1`, a count below
-`1`, or an end past the last line).
+Two closed outcomes are new. `BINARY_FILE` is a binary file, never an empty result: a file that JGit's binary heuristic
+(a NUL byte in the inspected prefix) reports binary is refused rather than blamed line by line. `RANGE_REFUSED` is a
+range that lies outside the file (a start below `1`, a count below `1`, or an end past the last line).
 
 == Alternatives Considered
 

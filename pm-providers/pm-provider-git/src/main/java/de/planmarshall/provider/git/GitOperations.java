@@ -164,8 +164,8 @@ public interface GitOperations {
      *
      * @param input the input
      * @return {@code OK} with the lines, {@code UNKNOWN_REVISION}, {@code GIT_IDENTITY_AMBIGUOUS},
-     *         {@code PATH_NOT_FOUND}, {@code PATH_REFUSED}, {@code BINARY_FILE}, {@code RANGE_REFUSED},
-     *         {@code NOT_A_REPOSITORY} or {@code FAILED}
+     *         {@code GIT_IDENTITY_MISMATCH}, {@code PATH_NOT_FOUND}, {@code PATH_REFUSED}, {@code BINARY_FILE},
+     *         {@code RANGE_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<List<BlameLine>> blame(BlameInput input);
 

@@ -45,17 +45,23 @@ public enum GitOutcome {
     WORKTREE_DIRTY,
     /** {@code worktree-remove}: the worktree is locked. */
     WORKTREE_LOCKED,
-    /** {@code worktree-add} / {@code log}: a revision names both a ref and an object id, or two refs. */
+    /**
+     * {@code worktree-add}, {@code log}, {@code merge-base}, {@code read-tree-at} and {@code blame}: a revision names
+     * both a ref and an object id, or two refs.
+     */
     GIT_IDENTITY_AMBIGUOUS,
     /** The commit an operation reached differs from the pinned commit it was meant to reach. */
     GIT_IDENTITY_MISMATCH,
     /** {@code merge-base}: the two histories have no common ancestor. */
     NO_COMMON_ANCESTOR,
-    /** A derived path lies outside the permitted root or is the main worktree. */
+    /**
+     * A derived path lies outside the permitted root, is the main worktree, or breaks the path rule of a tree read or a
+     * blame.
+     */
     PATH_REFUSED,
     /**
-     * {@code read-file}: no regular file at that path at the commit; the path is absent, or names a directory, a
-     * symlink or a submodule.
+     * {@code read-file} and {@code blame}: no regular file at that path at the commit; the path is absent, or names a
+     * directory, a symlink or a submodule.
      */
     PATH_NOT_FOUND,
     /** {@code blame}: the file is binary, so it has no line attribution; never an empty result. */

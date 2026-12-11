@@ -19,17 +19,18 @@ import lombok.experimental.UtilityClass;
  * The rule is applied in the style of {@link CommitPathRefusals}: the two readers of a path a tree read narrows or a
  * blame names refuse the same text, and a refused path is {@code PATH_REFUSED}. The rule refuses an empty path, an
  * absolute path, a path that starts with the pathspec magic {@code :}, a path with a backslash or a control character, a
- * path carrying a glob character ({@code *}, {@code ?}, {@code [}, {@code ]}, {@code {}), a trailing separator, and a
- * path with an empty, {@code .} or {@code ..} segment. A segment-bounded prefix matches whole path components, so
- * {@code src} matches {@code src/a.txt} and never {@code src2/b.txt}.
+ * path carrying a glob metacharacter ({@code *}, {@code ?}, {@code [}), a trailing separator, and a path with an empty,
+ * {@code .} or {@code ..} segment. A {@code ]} or {@code }} is no glob start and stays a literal character. A
+ * segment-bounded prefix matches whole path components, so {@code src} matches {@code src/a.txt} and never
+ * {@code src2/b.txt}.
  *
  * @since 0.1
  */
 @UtilityClass
 final class GitPathRule {
 
-    /** The characters that make a path a glob rather than a literal path or a prefix. */
-    private static final String GLOB_CHARACTERS = "*?[]{}";
+    /** The characters that start a glob, so a path carrying one is no literal path or prefix. */
+    private static final String GLOB_CHARACTERS = "*?[";
 
     /**
      * @param path a repository-relative path or segment-bounded directory prefix

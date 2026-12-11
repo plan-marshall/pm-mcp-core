@@ -183,7 +183,7 @@ public final class GitIdentity {
      * @return {@code OK} with the commit id, or the refusal
      * @throws IOException if the ref database or the object store cannot be read
      */
-    public static GitResult<ObjectId> resolveCommit(Repository repository, String revision) throws IOException {
+    static GitResult<ObjectId> resolveCommit(Repository repository, String revision) throws IOException {
         var resolution = resolution(repository, revision);
         if (isAmbiguous(resolution)) {
             return GitResult.of(GitOutcome.GIT_IDENTITY_AMBIGUOUS, revision);

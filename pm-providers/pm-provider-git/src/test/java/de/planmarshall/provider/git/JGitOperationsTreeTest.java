@@ -110,6 +110,19 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("a bracket in a path is a literal path, not a glob")
+    void bracketIsLiteral() throws Exception {
+        treeFixture();
+
+        var listing = git.readTreeAt(new ReadTreeAtInput(repo, HEAD, "bracket]name.txt"));
+
+        assertAll(listing.detail(),
+                () -> assertEquals(GitOutcome.OK, listing.outcome(), "the bracket name is read"),
+                () -> assertEquals(List.of("bracket]name.txt"), paths(listing.value()),
+                        "the bracket name is a literal path"));
+    }
+
+    @Test
     @DisplayName("an unknown revision is refused")
     void unknownRevision() throws Exception {
         treeFixture();
@@ -172,11 +185,13 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
         write("src/a.txt", text());
         write("src2/b.txt", text());
         write("old.txt", OLD_CONTENT);
+        write("bracket]name.txt", text());
         Files.createSymbolicLink(repo.resolve(link), Path.of("src/a.txt"));
         try (var outer = Git.open(repo.toFile()); var inner = Git.open(nested.toFile())) {
             outer.add().addFilepattern("src/a.txt").call();
             outer.add().addFilepattern("src2/b.txt").call();
             outer.add().addFilepattern("old.txt").call();
+            outer.add().addFilepattern("bracket]name.txt").call();
             outer.add().addFilepattern(link).call();
             recordGitlink(outer.getRepository(), inner.getRepository(), submodule);
             commitThroughGit(outer);

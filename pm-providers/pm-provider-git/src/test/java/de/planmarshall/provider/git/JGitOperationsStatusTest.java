@@ -37,33 +37,41 @@ class JGitOperationsStatusTest extends JGitOperationsFixtures {
     private static final String IGNORED_DIR = "ignoredDir";
 
     @Test
-    @DisplayName("reports each member of the status, the ignored directory collapsed")
+    @DisplayName("reports each member of the status, sorted, the ignored directory collapsed")
     void reportsEverySet() throws Exception {
         write(".gitignore", IGNORED_FILE + "\n" + IGNORED_DIR + "/\n");
         write("changed.txt", text());
+        write("also-changed.txt", text());
         write("deleted.txt", text());
+        write("also-deleted.txt", text());
         write("conflict.txt", text());
         commit(text());
         conflict("conflict.txt");
         Files.writeString(repo.resolve("changed.txt"), text(), StandardCharsets.UTF_8);
+        Files.writeString(repo.resolve("also-changed.txt"), text(), StandardCharsets.UTF_8);
         Files.delete(repo.resolve("deleted.txt"));
+        Files.delete(repo.resolve("also-deleted.txt"));
         write("untracked.txt", text());
+        write("another-untracked.txt", text());
+        write("untrackedDir/inside-a.txt", text());
+        write("untrackedDir/inside-b.txt", text());
         write(IGNORED_FILE, text());
         write(IGNORED_DIR + "/inside.txt", text());
 
         var status = git.status(new GitOperations.StatusInput(repo, true)).value();
 
         assertAll(
-                () -> assertEquals(List.of("changed.txt"), List.copyOf(status.changed()),
-                        "the worktree change is in changed"),
-                () -> assertEquals(List.of("deleted.txt"), List.copyOf(status.deleted()),
-                        "the missing file is in deleted"),
-                () -> assertEquals(List.of("untracked.txt"), List.copyOf(status.untracked()),
-                        "the untracked file is listed individually"),
+                () -> assertEquals(List.of("also-changed.txt", "changed.txt"), List.copyOf(status.changed()),
+                        "the worktree changes are sorted in changed"),
+                () -> assertEquals(List.of("also-deleted.txt", "deleted.txt"), List.copyOf(status.deleted()),
+                        "the missing files are sorted in deleted"),
+                () -> assertEquals(List.of("another-untracked.txt", "untracked.txt", "untrackedDir/inside-a.txt",
+                                "untrackedDir/inside-b.txt"), List.copyOf(status.untracked()),
+                        "each untracked file is listed individually and sorted"),
                 () -> assertEquals(List.of("conflict.txt"), List.copyOf(status.conflicting()),
                         "the merge conflict is reported"),
                 () -> assertEquals(List.of(IGNORED_FILE, IGNORED_DIR + "/"), List.copyOf(status.ignored()),
-                        "the ignored file and the collapsed directory are listed"));
+                        "the ignored file and the collapsed directory are sorted"));
     }
 
     @Test
