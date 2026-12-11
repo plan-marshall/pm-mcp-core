@@ -1,0 +1,60 @@
+= ADR provider-git 009: The Blame Follows Renames and Names Its Closed Outcomes
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-11
+
+== Context
+
+The removed-guard rule of the review's change reading attributes a removed line to the commit that added it at the
+plan's base commit (link:../../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#security-audit-calibration[Phase
+Workflows § Security Audit Calibration, Removed Security Guards], and the detector of
+link:../../../../../doc/specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain
+Extensions § Removed Guards]). The rule names the commit and asks for the line's identity at the base; a guard that a
+rename moved must keep its commit, and a binary file is not a file with no lines.
+
+== Decision
+
+`git.blame` takes a worktree root, a revision, one literal path and an optional line range, and returns one `BlameLine`
+per line: the commit that last changed it, the author's name and e-mail, the commit time, the line's number at the blamed
+revision, and the line's original path and number at that commit. The extra two fields are needed because the rule
+identifies a *removed line* at the base commit: a rename would otherwise lose which line was meant.
+
+The blame reads the objects natively through JGit's `BlameCommand` and never checks the worktree out. Renames are
+followed (`setFollowFileRenames(true)`); no copy or move detection runs, so a line moved within a file attributes to the
+move. The revision goes through `GitIdentity.resolveCommit` and the path through `GitPathRule`
+(link:006-the-new-reads-share-one-revision-helper-and-one-path-rule.adoc[ADR 006]). An absent path is `PATH_NOT_FOUND`,
+a refused one `PATH_REFUSED`, an ambiguous revision `GIT_IDENTITY_AMBIGUOUS`, an unknown one `UNKNOWN_REVISION`.
+
+Two closed outcomes are new. `BINARY_FILE` is a binary file, never an empty result: a file with a NUL byte is refused
+rather than blamed line by line. `RANGE_REFUSED` is a range that lies outside the file (a start below `1`, a count below
+`1`, or an end past the last line).
+
+== Alternatives Considered
+
+* *Carry only the commit, the author and the commit time.* Refused after reading the rule: it identifies a removed line,
+  so the line number and the original path are part of the attribution.
+* *Let JGit's `BlameCommand` answer only the range.* The range is applied by the operation instead: the file's line count
+  is read from the blob first, so an out-of-file range is `RANGE_REFUSED` rather than a JGit error, and the whole file is
+  blamed once.
+* *Detect copies and moves.* Refused: the rule attributes a removed line to the commit that added it; move detection
+  would attribute a moved line to its earlier commit and hide the move the plan made.
+
+== Consequences
+
+The removed-guard rule can name the commit and the line of a removed guard at the base commit, across a rename. A binary
+file and a bad range are domain answers, not failures. The result carries five fields; a caller that needs only the
+commit ignores the rest.
+
+== Source
+
+* link:../../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#security-audit-calibration[Phase
+  Workflows § Security Audit Calibration, Removed Security Guards]
+* link:../../../../../doc/specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain
+  Extensions § Removed Guards]
+* `PLAN-PV-01` Deliverable 4

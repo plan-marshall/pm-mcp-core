@@ -1553,6 +1553,26 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-5[PM-EXEC-5
 Implementation (in part: the cache repository operations of the git contract that the corpus sources use, served natively in process on JGit with typed inputs and closed outcomes; the CLI variants and the integration variants are not traced here, and the provider operations are traced by the paragraph below): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/JGitOperations.java[JGitOperations]
 
+Implementation (the four project reads of the git contract, served natively in process on JGit with typed inputs and
+closed outcomes — `git.status` with its ignored listing, `git.merge-base`, `git.read-tree-at` and `git.blame`; the CLI
+variants, the differential test and the assembly wiring are owed outside): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/JGitOperations.java[JGitOperations],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/WorktreeStatusReader.java[WorktreeStatusReader],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitIdentity.java[GitIdentity],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitPathRule.java[GitPathRule]
+
+Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsStatusTest.java[JGitOperationsStatusTest] (every set of the status, the ignored directory collapsed, the digest as the union of the sets),
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsMergeBaseTest.java[JGitOperationsMergeBaseTest] (the linear fork, the diverged pair, the unrelated history, the criss-cross tie-break),
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsTreeTest.java[JGitOperationsTreeTest] (the listing at two revisions, the link and the submodule, the prefix and the refusals),
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsBlameTest.java[JGitOperationsBlameTest] (the attribution, the rename, the range, the binary file and the refusals)
+
+Documentation: link:../pm-providers/pm-provider-git/doc/developer/provider-git.adoc#the-project-reads[`provider-git` Developer Guide § The Project Reads],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/005-the-status-and-the-worktree-digest-share-one-reader.adoc[ADR provider-git/005],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/006-the-new-reads-share-one-revision-helper-and-one-path-rule.adoc[ADR provider-git/006],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/007-the-merge-base-of-a-criss-cross-history-and-the-unrelated-outcome.adoc[ADR provider-git/007],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/008-the-tree-listing-entry-shape-and-no-blob-read.adoc[ADR provider-git/008],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/009-the-blame-follows-renames-and-names-its-closed-outcomes.adoc[ADR provider-git/009]
+
 Implementation (the CI contract's provider operations on the native variant: `ci.whoami`, `ci.issue-view`,
 `ci.issue-comment` and `ci.pr-view`, each returning the closed outcome; the CLI variant, the four cross-repository reads
 and the grant check are not implemented yet): module link:../pm-providers/pm-provider-ci/pom.xml[pm-provider-ci] with

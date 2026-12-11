@@ -57,6 +57,7 @@ import org.eclipse.jgit.transport.Transport;
 import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.eclipse.jgit.treewalk.TreeWalk;
+import org.eclipse.jgit.treewalk.filter.PathFilterGroup;
 import org.eclipse.jgit.util.FS;
 import org.jspecify.annotations.Nullable;
 
@@ -786,6 +787,58 @@ public final class JGitOperations implements GitOperations {
     private static boolean isPreferredBase(RevCommit candidate, RevCommit current) {
         int byTime = Integer.compare(candidate.getCommitTime(), current.getCommitTime());
         return byTime > 0 || (byTime == 0 && candidate.name().compareTo(current.name()) < 0);
+    }
+
+    @Override
+    public GitResult<List<TreeEntry>> readTreeAt(ReadTreeAtInput input) {
+        String path = input.path();
+        if (path != null && GitPathRule.isRefused(path)) {
+            return GitResult.of(GitOutcome.PATH_REFUSED, path);
+        }
+        try (Repository repository = openRepository(input.root())) {
+            var revision = GitIdentity.resolveCommit(repository, input.revision());
+            if (!revision.isOk()) {
+                return GitResult.of(revision.outcome(), revision.detail());
+            }
+            try (RevWalk walk = new RevWalk(repository); TreeWalk tree = new TreeWalk(repository)) {
+                RevCommit commit = walk.parseCommit(Objects.requireNonNull(revision.value(), "revision"));
+                tree.addTree(commit.getTree());
+                tree.setRecursive(true);
+                if (path != null) {
+                    tree.setFilter(PathFilterGroup.createFromStrings(path));
+                }
+                var entries = new ArrayList<TreeEntry>();
+                while (tree.next()) {
+                    var kind = kindOf(tree.getRawMode(0));
+                    if (kind != null) {
+                        entries.add(new TreeEntry(tree.getPathString(), kind, tree.getObjectId(0).name()));
+                    }
+                }
+                return GitResult.ok(List.copyOf(entries));
+            }
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (IOException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
+        }
+    }
+
+    /**
+     * The kind of a tree entry from its raw mode: a file, a symbolic link or a submodule (gitlink). A directory never
+     * reaches this method, because the walk is recursive, so the remaining modes answer nothing.
+     */
+    private static @Nullable TreeEntryKind kindOf(int rawMode) {
+        int type = rawMode & FileMode.TYPE_MASK;
+        if (type == FileMode.TYPE_FILE) {
+            return TreeEntryKind.FILE;
+        }
+        if (type == FileMode.TYPE_SYMLINK) {
+            return TreeEntryKind.SYMLINK;
+        }
+        if (type == FileMode.TYPE_GITLINK) {
+            return TreeEntryKind.SUBMODULE;
+        }
+        return null;
     }
 
     @Override

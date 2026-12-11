@@ -1,0 +1,58 @@
+= ADR provider-git 006: The New Reads Share One Revision Helper and One Path Rule
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-11
+
+== Context
+
+`log` and `worktreeAdd` each carried the identity checks of a revision inline: an ambiguous name, an abbreviated commit
+id, an unresolvable revision and a full commit id that reaches another commit. The three new reads — the merge base, the
+tree listing and the blame — need the same checks, and a copy per operation would let the four drift. Their path
+arguments need a rule of their own too: a tree filter and a blame name must be literal, and a glob read as a prefix would
+silently match more than the caller named.
+
+== Decision
+
+`GitIdentity.resolveCommit(repository, revision)` is the one revision helper: an ambiguous name is
+`GIT_IDENTITY_AMBIGUOUS`, an abbreviated id `UNKNOWN_REVISION` (never widened to the one object it may currently match),
+an unresolvable revision `UNKNOWN_REVISION`, and a full commit id that resolves to another commit
+`GIT_IDENTITY_MISMATCH`. A full `refs/...` name is classified directly as a REF, so it resolves like any other ref. The
+merge base, the tree listing and the blame call it; `log` and `worktreeAdd` keep their inline checks in this change.
+
+`GitPathRule` is the one path rule, in the style of `CommitPathRefusals`: a path is a literal path or a segment-bounded
+directory prefix, never a glob, and a refused path is `PATH_REFUSED`. It refuses an empty path, an absolute path, the
+pathspec magic `:`, a backslash or control character, a glob character (`*`, `?`, `[`, `]`, `{`, `}`), a trailing
+separator, and an empty, `.` or `..` segment. A segment-bounded prefix matches whole components, so `src` matches
+`src/a.txt` and never `src2/b.txt`.
+
+The rule is deliberately not the commit's: `CommitPathRefusals` admits a glob character as a literal file name, because
+JGit stages it literally; a prefix handed to JGit's `PathFilterGroup` must not be a glob at all.
+
+== Alternatives Considered
+
+* *A helper that returns the resolution and lets each caller map it.* Refused: the mapping is the contract's outcome
+  mapping, and four copies of it are four chances to disagree.
+* *Reuse `CommitPathRefusals` for the prefix.* Refused: its textual and file-system rules judge a path a commit stages,
+  including a glob character as a literal name; a prefix is a tree filter and has no file-system half.
+* *Accept a trailing separator in a prefix.* Refused for now: one written form keeps the segment rule unambiguous; the
+  callers pass `src`, not `src/`.
+
+== Consequences
+
+A revision rule change lands in one method for the three new reads. A path refused by the rule is refused identically by
+the listing and the blame. `log` and `worktreeAdd` are a follow-up candidate for the same helper; leaving them inline
+keeps this change to the reads it adds.
+
+== Source
+
+* link:../../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#git-identities[Job Runtime § Git
+  Identities], link:../../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#git-local-budget[Timeouts &
+  Budgets § `git` local operation class]
+* link:002-pinned-commits-are-identities.adoc[ADR 002]
+* `PLAN-PV-01` Deliverables 2, 3 and 4

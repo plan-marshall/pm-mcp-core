@@ -26,7 +26,7 @@ Like every operation of `JGitOperations`, they run in process: the repository is
 _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5]
 
 link:{src}/GitOperations.java[`GitOperations`] is the contract: typed inputs and one closed outcome enumeration,
-`GitResult<T>` with a `GitOutcome` and its value or detail. The operations fall into four groups:
+`GitResult<T>` with a `GitOutcome` and its value or detail. The operations fall into five groups:
 
 * *Repository*: `open(root)` (`RepositoryInfo`: worktree root, git directory, common directory, head, branch), and
   `worktreeSha(root)` (`WorktreeSha`: the digest and its version).
@@ -37,6 +37,7 @@ link:{src}/GitOperations.java[`GitOperations`] is the contract: typed inputs and
   non-fast-forward and a lost lease are two outcomes, not one failure; a commit carries the optional `paths` it commits
   (<<_the_commit_set>>).
 * *Cache*: `initCache`, `fetchCommit`, `readFile` (<<cache-repository-operations>>).
+* *Project reads*: `status`, `mergeBase`, `readTreeAt` and `blame` (<<the-project-reads>>).
 
 `GitOutcome` is closed; its constants are the source of the outcome set, grouped here by what they answer: the repository
 and worktree outcomes, the identity and revision outcomes, the transport and remote-policy outcomes, and `FAILED` for a
@@ -126,6 +127,69 @@ because an empty set ends the call as `nothing_to_commit` without a git call. It
 of its outcomes (link:provider-git-primitive.adoc#_git_stage_and_commit[Commit Primitives Developer Guide §
 `git.stage-and-commit`]).
 
+[#the-project-reads]
+== The Project Reads: Status, Merge Base, Tree Listing and Blame
+
+_Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5]
+
+Four reads of a project repository are on the contract beside the operations above: `status(StatusInput)`
+(`git.status`), `mergeBase(MergeBaseInput)` (`git.merge-base`), `readTreeAt(ReadTreeAtInput)` (`git.read-tree-at`) and
+`blame(BlameInput)` (`git.blame`). They serve the gate's untracked side state, the baseline worktree, the change map's
+crawl of the tree at a base ref, and the removed-guard rule. Every one reads the repository in process through
+`RefusingFS`, starts no process and never checks the worktree out at another commit.
+
+[cols="1,2,3",options="header"]
+|===
+|Operation |Input |Outcomes
+
+|`status` (`git.status`)
+|`StatusInput(root, listIgnored)`
+|`OK` with the flat sorted sets `changed`, `deleted`, `untracked`, `conflicting` and, only when asked, `ignored`; `NOT_A_REPOSITORY`; `FAILED`
+
+|`mergeBase` (`git.merge-base`)
+|`MergeBaseInput(root, revision, other)`
+|`OK` with the merge base's full commit id; `NO_COMMON_ANCESTOR`; `UNKNOWN_REVISION`; `GIT_IDENTITY_AMBIGUOUS`; `GIT_IDENTITY_MISMATCH`; `NOT_A_REPOSITORY`; `FAILED`
+
+|`readTreeAt` (`git.read-tree-at`)
+|`ReadTreeAtInput(root, revision, path)`
+|`OK` with the `TreeEntry` list; `UNKNOWN_REVISION`; `GIT_IDENTITY_AMBIGUOUS`; `GIT_IDENTITY_MISMATCH`; `PATH_REFUSED`; `NOT_A_REPOSITORY`; `FAILED`
+
+|`blame` (`git.blame`)
+|`BlameInput(root, revision, path, range)`
+|`OK` with the `BlameLine` list; `UNKNOWN_REVISION`; `GIT_IDENTITY_AMBIGUOUS`; `PATH_NOT_FOUND`; `PATH_REFUSED`; `BINARY_FILE`; `RANGE_REFUSED`; `NOT_A_REPOSITORY`; `FAILED`
+|===
+
+`WorktreeStatusReader` is the one status reader of `worktreeSha` and `git.status` (link:../adr/provider-git/005-the-status-and-the-worktree-digest-share-one-reader.adoc[ADR 005]): `changed` is the union of the added, changed
+and modified paths, `deleted` the union of the removed and missing paths, and the digest hashes the union of `changed`,
+`deleted`, `untracked` and `conflicting`, the seven-set union the working-tree hash rule names. The ignored set is
+reported collapsed as git reports it — an ignored directory as one entry with a trailing `/` — and only when asked.
+
+`GitIdentity.resolveCommit` is the one revision helper of the three new reads (link:../adr/provider-git/006-the-new-reads-share-one-revision-helper-and-one-path-rule.adoc[ADR 006]): an ambiguous name is
+`GIT_IDENTITY_AMBIGUOUS`, an abbreviated id `UNKNOWN_REVISION` (never widened), an unresolvable one `UNKNOWN_REVISION`,
+and a full commit id that reaches another commit `GIT_IDENTITY_MISMATCH`. A full `refs/...` name is a REF.
+
+`git.merge-base` answers the merge base of two revisions. Two unrelated histories are `NO_COMMON_ANCESTOR`. A criss-cross
+history has several equally good bases; the operation answers the first base of JGit's `RevFilter.MERGE_BASE` with the
+tie-break newest commit time, then lowest commit id, so a repeat and a swapped argument order answer the same base
+(link:../adr/provider-git/007-the-merge-base-of-a-criss-cross-history-and-the-unrelated-outcome.adoc[ADR 007]).
+
+`git.read-tree-at` lists the tree at a revision from the objects, each entry with its repository-relative path, its kind
+(`FILE`, `SYMLINK`, `SUBMODULE`) and its object id (link:../adr/provider-git/008-the-tree-listing-entry-shape-and-no-blob-read.adoc[ADR 008]). A symbolic link and a submodule are listed by
+their kind and never followed. A path narrows the listing to a literal path or a segment-bounded directory prefix, so
+`src` lists `src/a.txt` and never `src2/b.txt`. There is no separate blob read: the caller resolves the commit id through
+`log` and reads the descriptor bytes with the existing `readFile`, opened on the `commonDir` that `open` reports.
+
+`git.blame` attributes every line of one path at one revision to the commit that last changed it, with the author's name
+and e-mail, the commit time, and the line's number and original path at that commit (link:../adr/provider-git/009-the-blame-follows-renames-and-names-its-closed-outcomes.adoc[ADR 009]). Renames are followed and no copy or move detection runs. A binary file is
+`BINARY_FILE`, never an empty result, and a line range outside the file is `RANGE_REFUSED`.
+
+`GitPathRule` is the one path rule the tree listing and the blame share (link:../adr/provider-git/006-the-new-reads-share-one-revision-helper-and-one-path-rule.adoc[ADR 006]): a literal path or a segment-bounded directory prefix,
+never a glob, refused with `PATH_REFUSED`. It is in the style of `CommitPathRefusals` and keeps a different rule: the
+commit admits a glob character as a literal name, because JGit stages it literally, while a prefix that is read as a tree
+filter must not be a glob.
+
+The four names join the read family of the `git` local operation class (link:{spec}/timeouts/01-job-budgets-and-waits.adoc#git-local-budget[Timeouts & Budgets § `git` local operation class]).
+
 [#cache-repository-operations]
 == Cache Repository Operations
 
@@ -210,6 +274,18 @@ directory, and the refusals of a magic, a directory, an absolute, a parent, an o
 below a link to outside and of a path whose nearest existing ancestor is a dangling link.
 link:{test}/JGitOperationsWorktreeTest.java[`JGitOperationsWorktreeTest`]:: the version-1 digest framing and the linked
 worktrees created, listed and removed natively, with the dirty and locked refusals and the git CLI's own view.
+link:{test}/JGitOperationsStatusTest.java[`JGitOperationsStatusTest`]:: every set of `git.status` (a changed, a deleted,
+an untracked, a conflicting and an ignored path), the ignored directory collapsed, the ignored set empty unless asked,
+the digest hashing the union of the four non-ignored sets, and a plain directory refused.
+link:{test}/JGitOperationsMergeBaseTest.java[`JGitOperationsMergeBaseTest`]:: a linear fork, a diverged pair, a revision
+that is its own base, an unrelated history (`NO_COMMON_ANCESTOR`), a criss-cross history with the newest base stable
+under a repeat and a swap, a full `refs/...` name and the abbreviated, ambiguous and unknown refusals.
+link:{test}/JGitOperationsTreeTest.java[`JGitOperationsTreeTest`]:: the listing at `HEAD` and at an older commit, the
+segment-bounded prefix, the symbolic link and the submodule listed by kind and never followed, the glob and escaping
+refusals, the untouched worktree, and the descriptor blob read through `log` plus `readFile` on the common directory.
+link:{test}/JGitOperationsBlameTest.java[`JGitOperationsBlameTest`]:: the attribution of three commits of two authors, a
+moved line, a line of a renamed file, an older revision, the range and its refusal, the absent path, the binary file, the
+refused path, the ambiguous and unknown revisions, and the untouched worktree.
 link:{test}/JGitOperationsTransportTest.java[`JGitOperationsTransportTest`]:: fetch and push over `file://` with their
 outcomes, the remote policy and the credential's equality.
 link:{test}/JGitOperationsCapabilityTest.java[`JGitOperationsCapabilityTest`]:: `RefusingFS` proving that a hook or a
@@ -234,4 +310,4 @@ _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5]
 _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5], link:{req}/06-execution.adoc#PM-EXEC-6[PM-EXEC-6], link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6]
 
 * Specification: link:{docs}/specification/module-structure.adoc[Module Structure], link:{spec}/model-work/01-roles-and-configuration.adoc#qualification[Roles and Configuration § Role Qualification], link:{spec}/job-runtime/01-pipeline-and-subprocesses.adoc#git-identities[Job Runtime § Git Identities]
-* Decisions: link:../adr/provider-git/001-cache-repository-operations-on-the-shared-git-contract.adoc[ADR 001], link:../adr/provider-git/002-pinned-commits-are-identities.adoc[ADR 002], link:../adr/provider-git/003-the-commit-is-the-listed-paths.adoc[ADR 003], link:../../../../doc/adr/006-corpus-fetch-split-across-pm-core-pm-provider-git-and-pm-runtime.adoc[repository ADR 006]
+* Decisions: link:../adr/provider-git/001-cache-repository-operations-on-the-shared-git-contract.adoc[ADR 001], link:../adr/provider-git/002-pinned-commits-are-identities.adoc[ADR 002], link:../adr/provider-git/003-the-commit-is-the-listed-paths.adoc[ADR 003], link:../adr/provider-git/004-a-directory-is-refused-and-emptiness-is-typed.adoc[ADR 004], link:../adr/provider-git/005-the-status-and-the-worktree-digest-share-one-reader.adoc[ADR 005], link:../adr/provider-git/006-the-new-reads-share-one-revision-helper-and-one-path-rule.adoc[ADR 006], link:../adr/provider-git/007-the-merge-base-of-a-criss-cross-history-and-the-unrelated-outcome.adoc[ADR 007], link:../adr/provider-git/008-the-tree-listing-entry-shape-and-no-blob-read.adoc[ADR 008], link:../adr/provider-git/009-the-blame-follows-renames-and-names-its-closed-outcomes.adoc[ADR 009], link:../../../../doc/adr/006-corpus-fetch-split-across-pm-core-pm-provider-git-and-pm-runtime.adoc[repository ADR 006]

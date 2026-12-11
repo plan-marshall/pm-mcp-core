@@ -140,6 +140,20 @@ public interface GitOperations {
     GitResult<String> mergeBase(MergeBaseInput input);
 
     /**
+     * {@code git.read-tree-at}: the entries of the tree at a revision, read from the git objects and never checked out.
+     * <p>
+     * Each entry carries its repository-relative path, its kind (file, symbolic link, submodule) and its object id. A
+     * path prefix narrows the listing to a literal path or a segment-bounded directory prefix by the shared path rule of
+     * {@link GitPathRule}; it is never a glob. A symbolic link and a submodule are listed by their kind and never
+     * followed. The worktree is not touched.
+     *
+     * @param input the input
+     * @return {@code OK} with the entries, {@code UNKNOWN_REVISION}, {@code GIT_IDENTITY_AMBIGUOUS},
+     *         {@code GIT_IDENTITY_MISMATCH}, {@code PATH_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<List<TreeEntry>> readTreeAt(ReadTreeAtInput input);
+
+    /**
      * {@code git.fetch} from a configured remote.
      *
      * @param input the input
@@ -394,6 +408,49 @@ public interface GitOperations {
             Objects.requireNonNull(revision, "revision");
             Objects.requireNonNull(other, "other");
         }
+    }
+
+    /**
+     * Input of {@code git.read-tree-at}.
+     *
+     * @param root     the worktree root
+     * @param revision the revision whose tree is listed
+     * @param path     the literal path or segment-bounded directory prefix to narrow the listing to; {@code null} for
+     *                 the whole tree
+     */
+    record ReadTreeAtInput(Path root, String revision, @Nullable String path) {
+
+        /**
+         * Requires the root and the revision.
+         */
+        public ReadTreeAtInput {
+            Objects.requireNonNull(root, "root");
+            Objects.requireNonNull(revision, "revision");
+        }
+    }
+
+    /**
+     * One entry of a tree listing: its repository-relative path, its kind and its object id.
+     *
+     * @param path     the repository-relative path
+     * @param kind     the kind of the entry
+     * @param objectId the object id of the entry
+     */
+    record TreeEntry(String path, TreeEntryKind kind, String objectId) {
+    }
+
+    /**
+     * The kind of a tree entry.
+     *
+     * @since 0.1
+     */
+    enum TreeEntryKind {
+        /** A regular file. */
+        FILE,
+        /** A symbolic link, listed as the link and never followed. */
+        SYMLINK,
+        /** A submodule (gitlink), listed by its commit and never followed. */
+        SUBMODULE
     }
 
     /**
