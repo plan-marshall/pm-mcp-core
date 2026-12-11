@@ -79,9 +79,11 @@ Instant updatedAt) {
     static final Pattern SPEC_SECTION = Pattern.compile("^[a-z0-9][a-z0-9_-]{0,127}$");
 
     /** The grammar of a message id, the schema file's pattern. */
+    @SuppressWarnings("java:S6353") // the schema file's pattern character for character; the parity test pins it
     static final Pattern MESSAGE_ID = Pattern.compile("^msg-[0-9]{4,}$");
 
     /** The grammar of a follow-up id, the schema file's pattern. */
+    @SuppressWarnings("java:S6353") // the schema file's pattern character for character; the parity test pins it
     static final Pattern FOLLOW_UP_ID = Pattern.compile("^FU-[0-9]+$");
 
     /**
