@@ -51,7 +51,9 @@ import de.planmarshall.core.store.EpicQueueRow.Status;
  * strictly: each at most once, only the declared members, every required member, one JSON type per member, and the
  * bounds and the invariants of {@link EpicQueueRow} — a member the schema file does not declare, such as
  * {@code regrounded_at_sha}, is refused with the member named. The writer writes every member in the order of the
- * schema and a JSON {@code null} for a member the record leaves unset.
+ * schema, a JSON {@code null} for a nullable required member ({@code workstream_id}, {@code held} and
+ * {@code started_at}) and nothing for an absent optional member ({@code intake}, {@code follow_up},
+ * {@code disposition}), because the file declares those as objects, which a {@code null} is not.
  *
  * @since 0.1
  */
@@ -191,10 +193,9 @@ public class EpicQueueRowCodec {
                 case FIELD_DECLARED_SURFACE -> row.declaredSurface(readDeclaredSurface(parser, field));
                 case FIELD_SPEC_SECTION -> row.specSection(string(parser, field));
                 case FIELD_DONE_WHEN -> row.doneWhen(string(parser, field));
-                case FIELD_INTAKE -> row.intake(isNull(parser) ? null : readIntake(parser, field));
-                case FIELD_FOLLOW_UP -> row.followUp(isNull(parser) ? null : readFollowUp(parser, field));
-                case FIELD_DISPOSITION -> row.disposition(
-                        isNull(parser) ? null : readDisposition(parser, field));
+                case FIELD_INTAKE -> row.intake(readIntake(parser, field));
+                case FIELD_FOLLOW_UP -> row.followUp(readFollowUp(parser, field));
+                case FIELD_DISPOSITION -> row.disposition(readDisposition(parser, field));
                 case FIELD_STAGED_AT -> row.stagedAt(StrictJson.instant(parser, field));
                 case FIELD_STARTED_AT -> row.startedAt(nullableInstant(parser, field).orElse(null));
                 case FIELD_UPDATED_AT -> row.updatedAt(StrictJson.instant(parser, field));
@@ -355,7 +356,6 @@ public class EpicQueueRowCodec {
 
     private static void writeIntake(JsonGenerator generator, @Nullable Intake intake) throws IOException {
         if (intake == null) {
-            generator.writeNullField(FIELD_INTAKE);
             return;
         }
         generator.writeFieldName(FIELD_INTAKE);
@@ -369,7 +369,6 @@ public class EpicQueueRowCodec {
 
     private static void writeFollowUp(JsonGenerator generator, @Nullable FollowUp followUp) throws IOException {
         if (followUp == null) {
-            generator.writeNullField(FIELD_FOLLOW_UP);
             return;
         }
         generator.writeFieldName(FIELD_FOLLOW_UP);
@@ -384,7 +383,6 @@ public class EpicQueueRowCodec {
     private static void writeDisposition(JsonGenerator generator, @Nullable Disposition disposition)
             throws IOException {
         if (disposition == null) {
-            generator.writeNullField(FIELD_DISPOSITION);
             return;
         }
         generator.writeFieldName(FIELD_DISPOSITION);

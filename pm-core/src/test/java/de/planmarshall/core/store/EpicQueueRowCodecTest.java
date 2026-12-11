@@ -33,6 +33,7 @@ import de.planmarshall.core.store.EpicQueueRow.FollowUp;
 import de.planmarshall.core.store.EpicQueueRow.Held;
 import de.planmarshall.core.store.EpicQueueRow.Intake;
 import de.planmarshall.core.store.EpicQueueRow.Status;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The queue-row codec round-trips every status and every combination of the optional members byte-stably, writes every
@@ -55,9 +56,14 @@ class EpicQueueRowCodecTest {
                 + "\"workstream_id\":null,\"status\":\"staged\",\"held\":null,\"prerequisites\":[],"
                 + "\"declared_surface\":{\"paths\":[\"pm-core/src/main\"],\"modules\":[\"pm-core\"]},"
                 + "\"spec_section\":\"queue-row\",\"done_when\":\"The row round-trips\","
-                + "\"intake\":null,\"follow_up\":null,\"disposition\":null,"
                 + "\"staged_at\":\"2026-12-11T09:00:00Z\",\"started_at\":null,"
                 + "\"updated_at\":\"2026-12-11T09:00:00Z\"}";
+    }
+
+    /** The fixture with one optional member inserted where the schema orders it. */
+    private static String withStagedAfter(String member, String value) {
+        return document().replace("\"staged_at\":",
+                "\"" + member + "\":" + value + ",\"staged_at\":");
     }
 
     private static EpicQueueRow read(String document) {
@@ -157,7 +163,7 @@ class EpicQueueRowCodecTest {
     @Test
     @DisplayName("the writer writes the members in the schema's order")
     void writesTheSchemaOrder() {
-        var written = EpicQueueRowCodec.write(rowOf(Status.RUNNING));
+        var written = EpicQueueRowCodec.write(CoreGenerators.epicQueueRows().next());
 
         assertEquals(EpicQueueRowCodec.MEMBERS, SchemaParity.members(written),
                 "the written members are the codec's in schema order");
@@ -252,12 +258,10 @@ class EpicQueueRowCodecTest {
     @Test
     @DisplayName("an undeclared enumeration value is refused with the member named")
     void undeclaredEnumerations() {
-        var withFollowUp = document().replace("\"follow_up\":null",
-                "\"follow_up\":{\"source_plan_id\":\"plan-2\",\"follow_up_id\":\"FU-2\",\"kind\":\"split\","
-                        + "\"split_ref\":null}");
-        var withDisposition = document().replace("\"disposition\":null",
-                "\"disposition\":{\"kind\":\"left_alone\",\"message_id\":\"msg-0003\","
-                        + "\"at\":\"2026-12-11T09:00:00Z\"}");
+        var withFollowUp = withStagedAfter("follow_up", "{\"source_plan_id\":\"plan-2\",\"follow_up_id\":\"FU-2\","
+                + "\"kind\":\"split\",\"split_ref\":null}");
+        var withDisposition = withStagedAfter("disposition", "{\"kind\":\"left_alone\",\"message_id\":"
+                + "\"msg-0003\",\"at\":\"2026-12-11T09:00:00Z\"}");
 
         assertAll("the enumerations",
                 () -> assertTrue(refused(document().replace("\"status\":\"staged\"",
@@ -279,7 +283,9 @@ class EpicQueueRowCodecTest {
                         .getMessage().contains("position"), "the refusal names the position"),
                 () -> assertTrue(refused(document().replace("\"prerequisites\":[]",
                         "\"prerequisites\":\"plan-2\"")).getMessage().contains("prerequisites"),
-                        "the refusal names the prerequisites"));
+                        "the refusal names the prerequisites"),
+                () -> assertTrue(refused(withStagedAfter("intake", "null")).getMessage().contains("intake"),
+                        "the refusal names the null optional intake"));
     }
 
     @Test
