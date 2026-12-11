@@ -123,6 +123,10 @@ public final class DecisionAnswerEndpoint {
             if (!noneFitsAllowed) {
                 return AnswerOutcome.refused(Reason.INVALID_ANSWER, "the decision offers no none fits");
             }
+            if (!request.parts().keySet().equals(parts.keySet())) {
+                return AnswerOutcome.refused(Reason.INVALID_ANSWER,
+                        "none fits answers every part of the decision, not a subset of them");
+            }
             return noneFitsDecision(parts, request, transaction, log);
         }
         var offered = offer(parts, request);
@@ -246,8 +250,13 @@ public final class DecisionAnswerEndpoint {
     private AnswerOutcome noneFitsDecision(Map<String, DecisionPart> parts, AnswerRequest request,
             ScopeTransaction transaction, QuestionLog log) {
         var answered = new ArrayList<QuestionRecord>();
-        for (var questionId : parts.keySet()) {
-            answered.add(answeredLine(request, questionId, request.parts().get(questionId)));
+        for (var entry : parts.entrySet()) {
+            var partAnswer = request.parts().get(entry.getKey());
+            var violation = validate(entry.getValue(), partAnswer, true);
+            if (violation.isPresent()) {
+                return AnswerOutcome.refused(Reason.INVALID_ANSWER, violation.get());
+            }
+            answered.add(answeredLine(request, entry.getKey(), partAnswer));
         }
         return append(transaction, log, answered);
     }
