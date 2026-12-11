@@ -66,8 +66,10 @@ import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
  * The reader checks the {@code format_version} first, then reads the typed members strictly, each with its one JSON
  * type and its closed values: the members the engine owns and the waiver requests {@code waiver_requests[]}, each by
  * the closed schema of the {@link WaiverRequest}. An absent {@code waiver_requests} is read as the empty list: no
- * request was filed. Every other member the closed schema declares is captured as the raw JSON text it was read
- * with. A member the schema does not declare, a member twice, a missing required member and a value
+ * request was filed. Every other member the closed schema declares and the codec carries is captured as the raw JSON
+ * text it was read
+ * with. A member the schema does not declare, a declared member the codec does not carry yet ({@code pause},
+ * {@code outline_review_revisions}), a member twice, a missing required member and a value
  * outside the schema are refused as a {@link StoreRefusal} that names the file and the member; the store is never
  * rewritten by a refusal.
  * <p>

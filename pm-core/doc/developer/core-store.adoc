@@ -59,14 +59,16 @@ values), the scope's creation and phase instants (`created_at`, `phase_entered_a
 bindings of the current state (`active_job`, `active_jobs`, `active_tasks`), the condition
 overlay (`pending_condition`), the waiver requests of a plan (`waiver_requests`, see <<_waiver_requests>>), the instance
 version in force of a plan (`instance_version`, see <<_the_instance_version_in_force>>) and
-`updated_at`. Every other member of the closed schema is kept in `retained()` as the raw JSON text it was read with. The engine updates the record through its `with…` and `toBuilder()` copies; the
+`updated_at`. Every other member the codec carries is kept in `retained()` as the raw JSON text it was read with; the
+two members a later plan owns (`pause`, `outline_review_revisions`) are not carried yet, so a document carrying one is
+refused as an undeclared member (see <<_adding_a_typed_member>>). The engine updates the record through its `with…` and `toBuilder()` copies; the
 constructor checks every closed value, so a copy with a value outside the schema cannot be built.
 `RetryCounters`:: The typed value of the member `retry_counters` (see <<_retry_counters>>).
 `CommitAttemptCaps`:: The typed value of the member `commit_attempt_caps` (see <<_commit_attempt_caps>>).
 `CommitAttemptCounter`:: The pure counter of the two caps over a `CommitAttemptCaps`; both the engine and the assembly may count through it, because it lives here and not in the provider (see <<_commit_attempt_caps>>).
 `WorkflowStatusCodec`:: Reads and writes the document over `StrictJson`. It checks `format_version` first
 (`FORMAT_VERSION` 1), reads the typed members strictly, each with its one JSON type and its closed values, and
-captures every other declared member verbatim. It writes every member in the order the schema declares it: the typed
+captures every declared member it carries verbatim. It writes every member in the order the schema declares it: the typed
 members in one canonical form, the retained members as the bytes they were read with. A document in that form
 round-trips byte for byte. Its readers and writers of a call frame and a condition overlay, and its capture of a raw
 member, are package-private, because the pending entry record holds members of the same shapes
@@ -169,7 +171,8 @@ Five of the members the codec types are scope properties rather than position (P
   every change of the phase value moves it and only it: the entry of a state whose phase differs
   (`WorkflowEngine`'s `enter`), the return from a called frame into a caller of another phase, and the end's move to
   `completed` or `aborted`. A state entry inside one phase keeps the instant.
-* `title` — the plan's title, one non-blank line of at most 200 characters. The engine writes it at the plan's
+* `title` — the plan's title, and a live epic's title from its header, one non-blank line of at most 200 characters.
+  The engine writes it at the plan's
   creation from the title the creating caller hands in; the replacement of the title by the refine or outline phase is
   owed to the route that receives `submit:refine` and `submit:outline` in `plan-marshall-mcp`.
 * `terminal_reason` — how an epic ended, one of `completed`, `cancelled` and `released`. It is an epic member only: the

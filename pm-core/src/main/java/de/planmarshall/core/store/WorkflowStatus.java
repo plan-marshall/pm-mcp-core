@@ -43,7 +43,8 @@ import de.planmarshall.core.id.RoleName;
  * {@code active_tasks}), the condition overlay ({@code pending_condition}) and {@code updated_at}. Every other member of the closed schema is kept as the raw JSON
  * text it was read with ({@link #retained()}) and written back unchanged, so the engine never rewrites what another
  * component owns; a later component types a member by moving it from the retained set to the typed set, without a
- * format change.
+ * format change. The two members the schema declares and a later plan owns (`pause`, `outline_review_revisions`) are
+ * not carried yet, so a document carrying one is refused as an undeclared member.
  * <p>
  * The record is immutable; the engine updates it through its {@code with…} copies. Its closed values (the phase, the
  * job kinds and states, the task states and outcomes, the condition kinds, the policy classes) are checked when it is
@@ -51,9 +52,8 @@ import de.planmarshall.core.id.RoleName;
  *
  * @param scopeType          the type of the scope: plan, epic, workspace or machine
  * @param scopeId            the plan or epic id; {@code null} for the workspace and the machine scope
- * @param title              the plan's title, written at its creation; {@code null} for every other scope and before a
- *                           caller hands one in. The record types the shape only: which scope writes a title is the
- *                           writer's rule
+ * @param title              the scope's title — a plan's, or a live epic's from its header; {@code null} where a scope
+ *                           has none. The record types the shape only: which scope writes a title is the writer's rule
  * @param phase              the phase of the state
  * @param state              the fully qualified identifier of the current state
  * @param callStack          the active sub-workflow call frames, bottom to top, at most {@value #MAX_CALL_DEPTH}

@@ -30,6 +30,10 @@ import de.planmarshall.workflow.plan.PlanProcessStates.NodeState;
  * Instance, Display): a node the composition pruned is {@code not_in_plan} on the wire — the value the specification
  * and the {@code pm-api} node state {@code NOT_IN_PLAN} name — with its prune reason, whether the prune removed a call
  * site or a state inside a composed unit.
+ * <p>
+ * The assertions name the value through {@link PlanProcessStates.State#wireName()}, never through the constant, so the
+ * class compiles and fails against a head whose constant still carries the old wire value — it is the test the wire
+ * fix of PLAN-CL-22 is proved by.
  */
 @EnableGeneratorController
 @DisplayName("The wire values of the pruned node states")
