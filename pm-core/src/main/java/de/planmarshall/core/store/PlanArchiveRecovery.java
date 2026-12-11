@@ -153,7 +153,7 @@ public class PlanArchiveRecovery {
     private static void classify(String planId, PlanArchive.Refusal reason, List<String> faults) {
         switch (reason) {
             case ALREADY_ARCHIVED, TARGET_EXISTS ->
-                    faults.add(planId + ": present under plans/ and archive/");
+                faults.add(planId + ": present under plans/ and archive/");
             case NOT_LIVE, NOT_ENDED -> {
                 // the plan is not an ended plan under plans/: it stays, and the next pass decides it again
             }

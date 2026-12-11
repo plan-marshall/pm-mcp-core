@@ -11,6 +11,7 @@ package de.planmarshall.core.spi;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -67,7 +68,7 @@ class ScopeEndTest {
                     () -> assertEquals(Outcome.CANCELLED, request.outcome(), "the outcome must round-trip"),
                     () -> assertEquals(reason, request.reason(), "the reason must round-trip"),
                     () -> assertEquals(Channel.CLI, request.channel(), "the channel must round-trip"),
-                    () -> assertEquals(null, request.deviceId(), "the device must be absent"));
+                    () -> assertNull(request.deviceId(), "the device must be absent"));
         }
 
         @Test
@@ -224,7 +225,8 @@ class ScopeEndTest {
     @DisplayName("the answers are ended and the three refusals with their causes")
     void answers() {
         assertAll("the answers",
-                () -> assertEquals(new ScopeEnd.Ended(), ScopeEnd.Result.ended(), "the ended answer"),
+                () -> assertEquals(new ScopeEnd.Ended(), ScopeEnd.Result.ended(),
+                        "the ended answer must be the port's answer"),
                 () -> assertEquals(new ScopeEnd.Refused(ScopeEnd.Cause.NOT_OFFERED),
                         ScopeEnd.Result.refused(ScopeEnd.Cause.NOT_OFFERED), "a refusal keeps its cause"),
                 () -> assertEquals(List.of("unknown_scope", "already_ended", "not_offered"),
