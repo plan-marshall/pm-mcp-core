@@ -242,8 +242,8 @@ public final class GitLabCiProvider implements CiProvider {
         if (!membership.isOk()) {
             return membership.outcome() == Result.Outcome.NOT_FOUND
                     || membership.outcome() == Result.Outcome.PERMISSION_DENIED
-                            ? Result.ok(PullRequestObservation.QueueState.UNOBSERVABLE)
-                            : membership.asFailure();
+                    ? Result.ok(PullRequestObservation.QueueState.UNOBSERVABLE)
+                    : membership.asFailure();
         }
         if (!membership.complete()) {
             return Result.ok(PullRequestObservation.QueueState.UNOBSERVABLE);

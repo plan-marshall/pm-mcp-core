@@ -81,8 +81,8 @@ public final class PullRequestObservationRows {
      */
     @Builder
     public record Row(String name, PullRequest.State prState, String baseBranch,
-    PullRequestObservation.QueueState queueState, @Nullable Boolean behind,
-    @Nullable Boolean mergeQueueRequired, @Nullable String mergeCommitSha, String headSha, String author) {
+                      PullRequestObservation.QueueState queueState, @Nullable Boolean behind,
+                      @Nullable Boolean mergeQueueRequired, @Nullable String mergeCommitSha, String headSha, String author) {
 
         /**
          * @param observedAt the instant the adapter's read is expected to stamp

@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -1408,7 +1409,7 @@ class GitHubCiProviderTest {
         assertAll("the unobservable queue",
                 () -> assertEquals(PullRequestObservation.QueueState.UNOBSERVABLE, observation.queueState(),
                         "no entry on a queued base cannot tell ejected from unqueued"),
-                () -> assertFalse(observation.queueState() == PullRequestObservation.QueueState.EJECTED,
+                () -> assertNotSame(observation.queueState(), PullRequestObservation.QueueState.EJECTED,
                         "GitHub never reports an ejection"));
     }
 
