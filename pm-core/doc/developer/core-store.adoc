@@ -1903,7 +1903,9 @@ derived fact the specification states beside the vocabulary, that `running`, `pa
 
 `position` is the store's member, never the staging caller's: the store's `create` assigns it one past the greatest
 `position` of the epic's readable rows under the epic lock. Its uniqueness within the epic is a read-side invariant — `list()`
-reports two rows that share a position and refuses neither — so no write refuses a duplicate position.
+reports two rows that share a position and refuses neither — so no write refuses a duplicate position. The one
+representational limit is `position`: the file declares an unbounded integer and the record holds it as a Java `int`, so
+the codec refuses a value outside that range, and `create` refuses an epic whose positions are exhausted.
 
 A consumer changes a group of members through the row's copy method, as it does on the header:
 
