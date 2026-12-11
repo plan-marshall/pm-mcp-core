@@ -3,7 +3,11 @@
 
 == Status
 
-Accepted; the hypothesis of the plan is confirmed by the recorded shapes of the adapter's test.
+Accepted. The plan's hypothesis — that GitHub's REST pull-request read carries neither the merge state nor the queue
+entry — is confirmed by the module's own REST read and its fixtures, which parse no such member; the GraphQL fields are
+GitHub's published `PullRequest` fields. No recorded response of a live forge was available to this run, and the
+adapter's test pins the document and the mapping against fixtures of the documented shapes, not against a live
+response.
 
 == Date
 

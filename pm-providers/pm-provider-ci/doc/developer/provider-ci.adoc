@@ -98,8 +98,9 @@ The CLI variants are not part of this contract. A `gh` or `glab` job keeps its o
 
 The contract deliberately holds only the operations that have a stated field-level shape and a staged consumer. Which
 operations those are, and who owns each of the others, is the closed list of <<ci-operations>>. Still *Remaining* for
-the module are the CLI variant of every operation, the Forgejo adapter, and the `Primitive` wrappers with the
-credential and origin resolution of the assembly (`ci.pr-view`'s among them).
+the module are the CLI variant of every operation, the Forgejo adapter, the review operations (a comment on a pull
+request among them, a finding operation of the review and finalize slice rather than a CI operation of this contract),
+and the `Primitive` wrappers with the credential and origin resolution of the assembly (`ci.pr-view`'s among them).
 
 [#ci-operations]
 == The Closed List of the CI Operations
@@ -108,8 +109,10 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1], link:{docs}/R
 The contract's operations are one closed list with three classes, and every `ci.` operation a state of the specification
 names at the act is a row of the table below. A row's class says who owns the operation:
 
-* *shipped* — the operation is a method of `CiProvider` today.
-* *built* — the operation belongs to the package `ci-contract-finalize-operations`, built by the plan the row names.
+* *shipped* — the operation is a method of `CiProvider` on the head of `main` at which the list was closed, and no plan
+  of this package builds it.
+* *built* — the operation belongs to the package `ci-contract-finalize-operations`, built by the plan the row names;
+  `ci.pr-observe` is the one of these whose method has landed with this plan already.
 * *excluded* — the operation belongs to another package or plan, which the row names.
 
 A row whose operation the specification spells as `ci.<name>` cites the section that names it. A row the specification
@@ -143,7 +146,7 @@ list-only name, and the guard test reads the citation rather than a spelling.
 |`ci.pr-observe`
 |built
 |PLAN-PV-02, this package
-|link:{spec}/store-schemas/02-workflow-state-store.adoc#merge-outcome-mapping[Store Schemas § Merge Outcome Mapping]; link:{spec}/state-catalogue/07-plan-finalize-merge-post-run.adoc#merge-path[State Catalogue § The Merge Path]
+|link:{spec}/store-schemas/02-workflow-state-store.adoc#merge-outcome-mapping[Store Schemas § Merge Outcome Mapping]; link:{spec}/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § The Merge Path]
 
 |`ci.merge`
 |built
@@ -223,8 +226,9 @@ list-only name, and the guard test reads the citation rather than a spelling.
   packages build; the wait's state machine belongs to `remediation-units`, and its routing into the finalize states to
   `finalize-pipeline-and-merge`, so neither package owns a row here.
 
-The remediation unit's act `remediation.rerun-checks` is *not* a `ci.` operation of this contract: it is the
-`remediation-ci.await-ci` state of the same series, the composite wait above, and it belongs to the remediation units
+The remediation unit's act `remediation.rerun-checks` is *not* a `ci.` operation of this contract: it is the `auto`
+action of the state `remediation-ci.rerun`, which re-runs the failed checks without a code change and exits
+`rerun_started` into `remediation-ci.await-ci`, the composite wait above. It belongs to the remediation units
 (`remediation-units`), which calls `ci.watch-checks` and reads no forge itself.
 
 == Mapping a Result to the State Catalogue
@@ -361,7 +365,8 @@ value.
 |`queueState`
 |`NOT_QUEUED`, `QUEUED`, `EJECTED` or `UNOBSERVABLE`. `EJECTED` is a value of the contract even where a forge cannot
 report it, so a consumer's mapping is exhaustive; a forge that cannot tell an ejection from an entry not yet made
-answers `UNOBSERVABLE` for that case, never `NOT_QUEUED`.
+answers `UNOBSERVABLE` for that case, and so does one whose queue requirement it could not read, or whose queue read it
+could not complete — never `NOT_QUEUED`, which states that no queue applies.
 
 |`behind`
 |Whether the head branch lacks commits of the base branch: `true`, `false`, or `null` where the forge reports none.

@@ -6,7 +6,7 @@ test JAR. Number and file name are kept.
 
 NOTE: Amended in place on 2026-12-11 by operator decision (PLAN-PV-02, the grilling of the providers epic): the test
 JAR carries the shared observation rows of `ci.pr-observe` as DATA, and each adapter's own test walks all of them. This
-amendment extends ADR 012 and does not replace it.
+amendment extends `provider-ci/012` and does not replace it.
 
 == Status
 
@@ -40,12 +40,11 @@ contract's own grammar, registry and value invariants are tested in `pm-provider
 `CiProvidersTest`, `ValueTypesTest`).
 
 The amendment of 2026-12-11 adds one kind of content to the artifact: the shared observation rows of `ci.pr-observe`
-(`PullRequestObservationRows`), published as DATA — one row per observation, with the author column, a recorded forge
-response and the expected observation, not a test. Each adapter test walks every row against its own mock web server:
-it builds its own recorded forge response from the row's values, reads it through `ci.pr-observe` and `ci.pr-view`, and
-compares the result with the row. No abstract contract test class is published; a row added without a mapping in an
-adapter fails in that adapter's own test. The rows are forge-neutral because the two wire formats differ; the
-expectation is the contract's.
+(`PullRequestObservationRows`), published as DATA — one row per observation, with the author column and the expected
+observation, not a test and not a wire shape. The two forges' wire formats differ, so a row carries the contract's
+values and each adapter test builds its own forge response from them, reads it through `ci.pr-observe` and `ci.pr-view`,
+and compares the result with the row. No abstract contract test class is published; a row added without a mapping in an
+adapter fails in that adapter's own test, because that adapter cannot build a response for it.
 
 == Alternatives Considered
 
