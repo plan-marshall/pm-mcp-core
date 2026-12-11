@@ -260,7 +260,7 @@ public final class DerivationMerge {
                 notes.add(admission.note());
             } else {
                 contributed.add(admission.key());
-                record(admission.key(), result.resolverId(), edge, provenance, details);
+                foldIn(admission.key(), result.resolverId(), edge, provenance, details);
             }
         }
         return new ResolverStatusReport(result.resolverId(), ResolverStatus.RAN, NonRunReason.NONE,
@@ -304,8 +304,8 @@ public final class DerivationMerge {
      * @param provenance the contributing resolver ids per edge key, accumulated
      * @param details    the producer details per edge key and resolver id, accumulated
      */
-    private static void record(EdgeKey key, String resolverId, RawEdge edge, Map<EdgeKey, TreeSet<String>> provenance,
-            Map<EdgeKey, Map<String, TreeSet<String>>> details) {
+    private static void foldIn(EdgeKey key, String resolverId, RawEdge edge,
+            Map<EdgeKey, TreeSet<String>> provenance, Map<EdgeKey, Map<String, TreeSet<String>>> details) {
         provenance.computeIfAbsent(key, ignored -> new TreeSet<>()).add(resolverId);
         if (edge.detail() != null && !edge.detail().isBlank()) {
             details.computeIfAbsent(key, ignored -> new TreeMap<>())
