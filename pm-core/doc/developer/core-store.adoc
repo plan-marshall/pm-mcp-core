@@ -1400,6 +1400,30 @@ cross-scope reconciliation and the worktree-presence reconciliation
 * *A directory name taken for a plan*: the candidate filter applies the identifier grammar and refuses the
   pending-entry form, so no name that fails to parse and no entry directory is ever swept.
 
+[#_plan_location]
+=== The Plan Location by Id
+
+`PlanLocation.locate(planId)` is the one resolver of a plan's location (Filesystem Layout § Plan &amp; Worktree
+Resolution): a plan has exactly one directory, so the answer is one of four in this order.
+
+[cols="2,3"]
+|===
+|Answer |When
+
+|`Live(directory)` |`plans/<plan_id>/mcp/status.json` exists and is readable
+|`Archived(directory)` |`archive/<plan_id>/` holds the archived status; the archive is read only for its callers
+|`Deleted(tombstone)` |the archive entry holds only `deleted.json`; the id stays taken, and the tombstone's date is the
+tombstone's own until PLAN-CL-31 fixes its schema, so the caller reads it
+|`Absent()` |neither directory exists: the error code `scope_not_found`
+|===
+
+A plan present under both directories is `Fault(liveDirectory, archiveDirectory)`, never one of the four: the resolver
+never arbitrates. A status that exists and cannot be read is `Unreadable(refusal)`, and so is an archive entry that
+holds neither its status nor a tombstone — Missing Is Not Empty, so an existing but unreadable path is never absent and
+an empty archive is never archived. The resolver only reads: it writes nothing and rejects nothing, so the refusal of a
+mutation on an ended plan stays with the mutating call. An id outside the identifier grammar is refused before any path
+is read.
+
 [#_slots_metrics_budgets_ledger]
 == The Model-Slot, Metrics, Learned-Budget and Ledger Stores
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-14[PM-WF-14], link:{docs}/Requirements.adoc#PM-WORK-3[PM-WORK-3], link:{docs}/Requirements.adoc#PM-EXEC-3[PM-EXEC-3], link:{docs}/Requirements.adoc#PM-IMPL-2[PM-IMPL-2], link:{docs}/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]_
