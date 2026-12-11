@@ -1902,7 +1902,7 @@ derived fact the specification states beside the vocabulary, that `running`, `pa
 `parallelization_scope`. What a row waits for is derived on read and never stored, so the record carries no wait state.
 
 `position` is the store's member, never the staging caller's: the store's `create` assigns it one past the greatest
-`position` of the epic's rows under the epic lock. Its uniqueness within the epic is a read-side invariant — `list()`
+`position` of the epic's readable rows under the epic lock. Its uniqueness within the epic is a read-side invariant — `list()`
 reports two rows that share a position and refuses neither — so no write refuses a duplicate position.
 
 A consumer changes a group of members through the row's copy method, as it does on the header:

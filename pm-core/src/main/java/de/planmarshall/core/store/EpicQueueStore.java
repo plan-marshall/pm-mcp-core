@@ -88,7 +88,8 @@ public final class EpicQueueStore {
      *
      * @param rowAtPosition builds the row from the position the store assigned
      * @return the row as it was written, with the assigned position
-     * @throws IllegalStateException  if a row of that {@code plan_id} already exists; nothing is written then
+     * @throws IllegalStateException  if a row of that {@code plan_id} already exists, or the epic's positions are
+     *                                exhausted; nothing is written then
      * @throws UncheckedIOException   if the directory or the row cannot be written
      * @throws InternalFaultException if the lock of the row must not be acquired by the transaction
      */
@@ -97,7 +98,11 @@ public final class EpicQueueStore {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(epicLock);
             var positions = list().rows().stream().mapToInt(EpicQueueRow::position).max();
-            var position = positions.isPresent() ? positions.getAsInt() + 1 : 0;
+            var greatest = positions.orElse(-1);
+            if (greatest == Integer.MAX_VALUE) {
+                throw new IllegalStateException("The epic's positions are exhausted: " + directory);
+            }
+            var position = greatest + 1;
             var row = Objects.requireNonNull(rowAtPosition.apply(position), "row");
             var placed = row.withPosition(position, row.updatedAt());
             var file = fileOf(placed.planId());
@@ -177,11 +182,6 @@ public final class EpicQueueStore {
         rows.sort(Comparator.comparing(EpicQueueRow::planId));
         unreadable.sort(Comparator.naturalOrder());
         return new Listing(rows, unreadable, duplicatePositions(rows));
-    }
-
-    /** @return the absolute, normalized directory of the rows */
-    public Path directory() {
-        return directory;
     }
 
     private void ensureDirectory() {

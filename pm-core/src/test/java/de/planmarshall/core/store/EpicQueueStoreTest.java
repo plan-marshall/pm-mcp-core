@@ -152,6 +152,19 @@ class EpicQueueStoreTest {
     }
 
     @Test
+    @DisplayName("a create past the greatest integer position is refused")
+    void createRefusesAnExhaustedPosition() {
+        var created = create(row());
+        store.replace(created.withPosition(Integer.MAX_VALUE, created.updatedAt()));
+
+        var refusal = assertThrows(IllegalStateException.class, () -> create(row()),
+                "a create past the last position is refused");
+
+        assertTrue(refusal.getMessage().contains("exhausted"),
+                "the refusal names the exhausted positions");
+    }
+
+    @Test
     @DisplayName("a second create is refused and leaves the first row byte-identical")
     void secondCreateRefused() throws Exception {
         var template = row();

@@ -304,7 +304,7 @@ class EpicHeaderStoreTest {
         var concurrent = new EpicHeaderStore(ledgerDirectory, epicLock, new SerializingLockManager());
         concurrent.create(header());
         var intent = CoreGenerators.epicIntents().next();
-        var workstreams = List.of(new EpicHeader.Workstream("ws-1", "A workstream", 1));
+        var workstreams = List.of(CoreGenerators.epicHeaders().next().workstreams().getFirst());
         var failure = new AtomicReference<RuntimeException>();
 
         for (var round = 1; round <= 50; round++) {
