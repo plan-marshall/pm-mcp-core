@@ -204,10 +204,16 @@ boolean delegation) {
          */
         record Text(int maxLength) implements ValueSchema {
 
-            /** @throws IllegalArgumentException if the length is negative */
+            /** The most characters a value of a text schema has. */
+            public static final int MAX = 500;
+
+            /**
+             * @throws IllegalArgumentException if the length is negative or above the schema's bound
+             */
             public Text {
-                if (maxLength < 0) {
-                    throw new IllegalArgumentException("A text has no negative length: " + maxLength);
+                if (maxLength < 0 || maxLength > MAX) {
+                    throw new IllegalArgumentException("A text has 0 to %d characters, not %d".formatted(MAX,
+                            maxLength));
                 }
             }
         }

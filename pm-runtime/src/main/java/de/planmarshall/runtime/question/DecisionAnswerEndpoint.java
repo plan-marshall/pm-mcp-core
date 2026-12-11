@@ -114,6 +114,10 @@ public final class DecisionAnswerEndpoint {
             return AnswerOutcome.refused(Reason.UNREADABLE, reason);
         }
         var parts = ((PartsRead.PartsOk) partsRead).parts();
+        var wholeNoneFits = wholeNoneFitsRefusal(request);
+        if (wholeNoneFits.isPresent()) {
+            return wholeNoneFits.get();
+        }
         var offered = offer(parts, request);
         if (offered instanceof OfferRead.NotOffered(var reason, var detail)) {
             return AnswerOutcome.refused(reason, detail);
@@ -204,6 +208,17 @@ public final class DecisionAnswerEndpoint {
                 .map(line -> line.askingRole() != null).orElse(false);
     }
 
+    /** _None fits_ answers the whole decision: a request that mixes it with an ordinary answer is refused. */
+    private static Optional<AnswerOutcome> wholeNoneFitsRefusal(AnswerRequest request) {
+        var noneFits = request.parts().values().stream()
+                .filter(answer -> answer.kind() == AnswerKind.NONE_FITS).count();
+        if (noneFits == 0 || noneFits == request.parts().size()) {
+            return Optional.empty();
+        }
+        return Optional.of(AnswerOutcome.refused(Reason.INVALID_ANSWER,
+                "none fits answers the whole decision, not one part of it"));
+    }
+
     private static List<String> questionsOf(List<QuestionRecord> records, String questionSet) {
         var ids = new LinkedHashSet<String>();
         for (var line : records) {
@@ -278,7 +293,17 @@ public final class DecisionAnswerEndpoint {
             DecisionPart part) {
         var dependency = dependencyPart(parts, part.dependsOn().part()).orElseThrow();
         var answer = request.parts().get(dependency);
-        return answer != null && answer.branchKeys().stream().anyMatch(part.dependsOn().options()::contains);
+        if (answer == null) {
+            return false;
+        }
+        var chosen = answer.kind() == AnswerKind.DELEGATED ? delegatedChoice(parts.get(dependency)) : answer.branchKeys();
+        return chosen.stream().anyMatch(part.dependsOn().options()::contains);
+    }
+
+    /** A delegation takes the part's recommendation as the answer (Model Work Specification, Own Words). */
+    private static List<String> delegatedChoice(DecisionPart dependency) {
+        return dependency.recommendation() == null ? List.of()
+                : List.of(dependency.recommendation().branchKey());
     }
 
     /** The refusal of a supplied part the decision does not have or does not offer, or of an offered part left unanswered. */    private static Optional<OfferRead.NotOffered> suppliedNotOffered(Map<String, DecisionPart> parts, Set<String> keys,
@@ -315,11 +340,18 @@ public final class DecisionAnswerEndpoint {
         if (part.answerType() == AnswerType.VALUE && !answer.branchKeys().isEmpty()) {
             return violation(part, "a part of the answer type value takes a value and no option");
         }
+        if (part.answerType() != AnswerType.VALUE && answer.value() != null) {
+            return violation(part, "options rather than a value");
+        }
+        if (answer.value() != null) {
+            var valueViolation = value(part, answer.value());
+            if (valueViolation.isPresent()) {
+                return valueViolation;
+            }
+        }
         return switch (answer.kind()) {
             case CHOSEN -> chosen(part, answer);
-            case OWN_OPTION -> ownOption(part);
-            case DELEGATED -> part.delegation() ? Optional.empty() : violation(part, "the part allows no delegation");
-            case INTERPRETED -> interpreted(part, answer);
+            case OWN_OPTION, DELEGATED, INTERPRETED -> interpreted(part, answer);
             case NONE_FITS -> noneFitsOffered ? Optional.empty() : violation(part, "the decision offers no none fits");
         };
     }

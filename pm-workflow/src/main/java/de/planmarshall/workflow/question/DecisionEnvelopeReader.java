@@ -50,6 +50,13 @@ public class DecisionEnvelopeReader {
 
     private static final String ENVELOPE = "decision envelope";
 
+    /** The most evidence entries a decision carries. */
+    private static final int MAX_EVIDENCE = 20;
+    /** The most characters of one evidence URI. */
+    private static final int MAX_EVIDENCE_LENGTH = 512;
+    /** The most parts a decision carries. */
+    private static final int MAX_PARTS = 6;
+
     private static final String FIELD_TITLE = "title";
     private static final String FIELD_HEADER = "header";
     private static final String FIELD_DESCRIPTION = "description";
@@ -184,7 +191,6 @@ public class DecisionEnvelopeReader {
             if (parser.nextToken() != null) {
                 throw new IllegalArgumentException(ENVELOPE + " is one JSON object, nothing after it");
             }
-            members.requireEvidence();
             return new Read(members.envelope());
         } catch (IOException | IllegalArgumentException | NullPointerException e) {
             return refused(e.getMessage() == null ? ENVELOPE + " cannot be read" : e.getMessage());
@@ -223,6 +229,7 @@ public class DecisionEnvelopeReader {
         private @Nullable String header;
         private @Nullable String description;
         private List<String> evidence = new ArrayList<>();
+        private boolean evidenceSupplied;
         private @Nullable Reversibility reversibility;
         private @Nullable String revisits;
         private final List<DecisionPart> parts = new ArrayList<>();
@@ -232,7 +239,7 @@ public class DecisionEnvelopeReader {
                 case FIELD_TITLE -> title = text(parser, field, 3, 80);
                 case FIELD_HEADER -> header = text(parser, field, 3, 200);
                 case FIELD_DESCRIPTION -> description = text(parser, field, 10, 4000);
-                case FIELD_EVIDENCE -> evidence = stringList(parser, field);
+                case FIELD_EVIDENCE -> evidence = evidence(parser, field);
                 case FIELD_REVERSIBILITY -> reversibility = reversibility(text(parser, field, 1,
                         Integer.MAX_VALUE));
                 case FIELD_REVISITS -> revisits = parser.currentToken() == JsonToken.VALUE_NULL ? null
@@ -242,21 +249,35 @@ public class DecisionEnvelopeReader {
             }
         }
 
+        private List<String> evidence(JsonParser parser, String field) throws IOException {
+            var supplied = stringList(parser, field);
+            if (supplied.size() > MAX_EVIDENCE) {
+                throw new IllegalArgumentException("'%s' has at most %d entries, not %d".formatted(field, MAX_EVIDENCE,
+                        supplied.size()));
+            }
+            for (var uri : supplied) {
+                if (!uri.startsWith("pm://")) {
+                    throw new IllegalArgumentException("evidence is a pm:// URI, not " + uri);
+                }
+                if (uri.length() > MAX_EVIDENCE_LENGTH) {
+                    throw new IllegalArgumentException("evidence has at most %d characters".formatted(
+                            MAX_EVIDENCE_LENGTH));
+                }
+            }
+            evidenceSupplied = true;
+            return supplied;
+        }
+
         private void require() {
             requireMember(title, FIELD_TITLE);
             requireMember(header, FIELD_HEADER);
             requireMember(description, FIELD_DESCRIPTION);
             requireMember(reversibility, FIELD_REVERSIBILITY);
-            if (parts.isEmpty()) {
-                throw new IllegalArgumentException("the payload lacks the field '%s'".formatted(FIELD_PARTS));
+            if (!evidenceSupplied) {
+                throw new IllegalArgumentException("the payload lacks the field '%s'".formatted(FIELD_EVIDENCE));
             }
-        }
-
-        private void requireEvidence() {
-            for (var uri : evidence) {
-                if (!uri.startsWith("pm://")) {
-                    throw new IllegalArgumentException("evidence is a pm:// URI, not " + uri);
-                }
+            if (parts.isEmpty() || parts.size() > MAX_PARTS) {
+                throw new IllegalArgumentException("the payload lacks the field '%s'".formatted(FIELD_PARTS));
             }
         }
 

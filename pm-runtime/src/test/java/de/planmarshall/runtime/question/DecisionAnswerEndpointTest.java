@@ -296,7 +296,7 @@ class DecisionAnswerEndpointTest {
         askTwoParts(false);
         var noneFits = PartAnswer.builder().kind(AnswerKind.NONE_FITS).branchKeys(List.of()).build();
 
-        var outcome = answer(request(1, Map.of(SET, noneFits, SECOND, chosen("narrow"))));
+        var outcome = answer(request(1, Map.of(SET, noneFits, SECOND, noneFits)));
 
         assertTrue(outcome.accepted(), "none fits should be accepted where it is offered");
     }
@@ -306,15 +306,27 @@ class DecisionAnswerEndpointTest {
     void noneFitsOnTheRuntimesWord() {
         askTwoParts(true);
         var noneFits = PartAnswer.builder().kind(AnswerKind.NONE_FITS).branchKeys(List.of()).build();
-        var refused = answer(request(1, Map.of(SET, noneFits, SECOND, chosen("narrow"))));
+        var refused = answer(request(1, Map.of(SET, noneFits, SECOND, noneFits)));
         var allowed = answer(AnswerRequest.builder().scopeId(PLAN).questionId(SET).revision(1)
-                .parts(Map.of(SET, noneFits, SECOND, chosen("narrow"))).channel(QuestionChannel.CLI)
+                .parts(Map.of(SET, noneFits, SECOND, noneFits)).channel(QuestionChannel.CLI)
                 .decisionId("D-0001").noneFitsOffered(true).build());
 
         assertAll("The runtime raises whether none fits is offered",
                 () -> assertEquals(Reason.INVALID_ANSWER, refused.refusal().orElseThrow().reason(),
                         "none fits should be refused without the declaration"),
                 () -> assertTrue(allowed.accepted(), "none fits should be accepted with the declaration"));
+    }
+
+    @Test
+    @DisplayName("a request that mixes none fits with an ordinary answer is refused")
+    void noneFitsIsTheWholeDecision() {
+        askTwoParts(false);
+        var noneFits = PartAnswer.builder().kind(AnswerKind.NONE_FITS).branchKeys(List.of()).build();
+
+        var outcome = answer(request(1, Map.of(SET, noneFits, SECOND, chosen("narrow"))));
+
+        assertEquals(Reason.INVALID_ANSWER, outcome.refusal().orElseThrow().reason(),
+                "a mixed none fits should be refused invalid_answer");
     }
 
     @Test

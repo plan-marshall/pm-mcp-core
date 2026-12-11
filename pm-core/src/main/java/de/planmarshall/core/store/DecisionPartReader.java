@@ -250,14 +250,31 @@ public class DecisionPartReader {
             switch (field) {
                 case FIELD_BRANCH_KEY -> branchKey = StrictJson.string(parser, field);
                 case FIELD_LABEL -> label = StrictJson.string(parser, field);
-                case FIELD_DESCRIPTION, FIELD_CONSEQUENCES -> parser.skipChildren();
-                case FIELD_PREVIEW -> parser.skipChildren();
+                case FIELD_DESCRIPTION -> text(parser, field, 5, 240);
+                case FIELD_CONSEQUENCES -> text(parser, field, 5, 500);
+                case FIELD_PREVIEW -> preview(parser, field);
                 default -> throw StrictJson.undeclared(field);
             }
         }
-        StrictJson.requireFields(seen, name, FIELD_BRANCH_KEY, FIELD_LABEL);
+        StrictJson.requireFields(seen, name, FIELD_BRANCH_KEY, FIELD_LABEL, FIELD_DESCRIPTION, FIELD_CONSEQUENCES);
         return new PartOption(Objects.requireNonNull(branchKey, FIELD_BRANCH_KEY),
                 Objects.requireNonNull(label, FIELD_LABEL));
+    }
+
+    /** A preview is a diff, a text or a {@code pm://} URI, at most 4000 characters, or {@code null}. */
+    private static void preview(JsonParser parser, String field) throws IOException {
+        if (parser.currentToken() == JsonToken.VALUE_NULL) {
+            return;
+        }
+        text(parser, field, 0, 4000);
+    }
+
+    private static void text(JsonParser parser, String field, int min, int max) throws IOException {
+        var value = StrictJson.string(parser, field);
+        var length = value.codePointCount(0, value.length());
+        if (length < min || length > max) {
+            throw StrictJson.unreadable("'%s' has %d to %d characters, not %d".formatted(field, min, max, length));
+        }
     }
 
     private static ValueSchema readValueSchema(JsonParser parser) throws IOException {
@@ -280,13 +297,22 @@ public class DecisionPartReader {
             }
         }
         StrictJson.requireFields(seen, FIELD_VALUE_SCHEMA, FIELD_TYPE);
-        return switch (Objects.requireNonNull(type, FIELD_TYPE)) {
-            case "text" -> new ValueSchema.Text(Objects.requireNonNull(maxLength, FIELD_MAX_LENGTH).intValue());
-            case "integer" -> new ValueSchema.IntegerRange(Objects.requireNonNull(minimum, FIELD_MINIMUM).intValue(),
-                    Objects.requireNonNull(maximum, FIELD_MAXIMUM).intValue());
-            case "key" -> new ValueSchema.ClosedKeys(Objects.requireNonNull(keys, FIELD_KEYS));
+        return switch (required(type, FIELD_TYPE)) {
+            case "text" -> new ValueSchema.Text(intOf(required(maxLength, FIELD_MAX_LENGTH), FIELD_MAX_LENGTH));
+            case "integer" -> new ValueSchema.IntegerRange(
+                    intOf(required(minimum, FIELD_MINIMUM), FIELD_MINIMUM),
+                    intOf(required(maximum, FIELD_MAXIMUM), FIELD_MAXIMUM));
+            case "key" -> new ValueSchema.ClosedKeys(required(keys, FIELD_KEYS));
             default -> throw StrictJson.unreadable("not a value schema type: " + type);
         };
+    }
+
+    /** A schema value is narrowed only when it is an integer of the Java range; anything else is refused. */
+    private static int intOf(Long value, String field) {
+        if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
+            throw StrictJson.unreadable("'%s' lies outside the integer range: %d".formatted(field, value));
+        }
+        return value.intValue();
     }
 
     private static Recommendation readRecommendation(JsonParser parser) throws IOException {
@@ -305,8 +331,11 @@ public class DecisionPartReader {
             }
         }
         StrictJson.requireFields(seen, FIELD_RECOMMENDATION, FIELD_BRANCH_KEY, FIELD_CONFIDENCE, FIELD_RATIONALE);
-        return new Recommendation(branchKey,
-                Objects.requireNonNull(confidence, FIELD_CONFIDENCE).intValue(), rationale);
+        var value = required(confidence, FIELD_CONFIDENCE);
+        if (value < 0 || value > 100) {
+            throw StrictJson.unreadable("'%s' lies between 0 and 100: %d".formatted(FIELD_CONFIDENCE, value));
+        }
+        return new Recommendation(branchKey, value.intValue(), rationale);
     }
     private static Dependency readDependency(JsonParser parser) throws IOException {        StrictJson.requireObject(parser, FIELD_DEPENDS_ON);
         String partKey = null;

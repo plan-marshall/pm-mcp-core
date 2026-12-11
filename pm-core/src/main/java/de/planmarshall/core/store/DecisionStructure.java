@@ -111,12 +111,13 @@ DecisionBlocks blocks, List<PartStructure> parts) {
         return questions;
     }
 
-    /** The decision carried by the first question's asked line; {@code null} when the log holds none. */
+    /** The decision carried by the first question's latest asked or revised line that carries one. */
     private static QuestionRecord.@Nullable Decision decisionOf(List<QuestionRecord> lines, DecisionAddress address) {
         return lines.stream()
-                .filter(line -> line.event() == QuestionEvent.ASKED
-                        && address.questionId().equals(line.questionId()))
-                .findFirst().map(QuestionRecord::decision).orElse(null);
+                .filter(line -> address.questionId().equals(line.questionId())
+                        && (line.event() == QuestionEvent.ASKED || line.event() == QuestionEvent.REVISED))
+                .map(QuestionRecord::decision).filter(Objects::nonNull).reduce((first, second) -> second)
+                .orElse(null);
     }
 
     /** The current revision of the decision, from 1. */

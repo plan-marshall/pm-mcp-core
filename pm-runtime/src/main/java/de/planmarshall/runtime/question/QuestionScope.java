@@ -35,6 +35,9 @@ import de.planmarshall.core.store.QuestionLog;
  */
 public record QuestionScope(JournalScope scope, @Nullable EntryId entryId) {
 
+    /** The scope id the workspace scope is recorded and addressed with. */
+    public static final String WORKSPACE = "workspace";
+
     /** @throws NullPointerException if the scope is {@code null} */
     public QuestionScope {
         Objects.requireNonNull(scope, "scope");
@@ -50,7 +53,7 @@ public record QuestionScope(JournalScope scope, @Nullable EntryId entryId) {
         if (entryId != null) {
             return entryId.value();
         }
-        return Optional.ofNullable(scope.scopeId()).orElse("workspace");
+        return Optional.ofNullable(scope.scopeId()).orElse(WORKSPACE);
     }
 
     /**
@@ -66,6 +69,9 @@ public record QuestionScope(JournalScope scope, @Nullable EntryId entryId) {
         Objects.requireNonNull(projectId, "projectId");
         var workspace = JournalScope.workspace(base, projectId);
         if (scopeId == null || scopeId.isBlank()) {
+            return Optional.of(new QuestionScope(workspace, null));
+        }
+        if (WORKSPACE.equals(scopeId)) {
             return Optional.of(new QuestionScope(workspace, null));
         }
         var entryId = EntryId.parse(scopeId);

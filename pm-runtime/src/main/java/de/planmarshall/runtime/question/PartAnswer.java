@@ -70,6 +70,12 @@ public record PartAnswer(AnswerKind kind, List<String> branchKeys, @Nullable Ans
             throw new IllegalArgumentException("An answer of the kind %s carries the operator's own words".formatted(
                     kind.wireName()));
         }
+        if (kind == AnswerKind.NONE_FITS && (!branchKeys.isEmpty() || value != null)) {
+            throw new IllegalArgumentException("An answer of the kind none fits carries no option and no value");
+        }
+        if (kind == AnswerKind.DELEGATED && value != null) {
+            throw new IllegalArgumentException("A delegated answer takes the recommendation, not a value");
+        }
     }
 
     private static void requireLength(@Nullable String value, String name, int max) {

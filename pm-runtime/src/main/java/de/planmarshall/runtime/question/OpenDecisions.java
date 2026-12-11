@@ -21,8 +21,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
+import de.planmarshall.core.store.ConfinementOutcome.Confined;
 import de.planmarshall.core.store.DecisionAddress;
 import de.planmarshall.core.store.DecisionBlocks;
 import de.planmarshall.core.store.DecisionBlocks.ScopeKind;
@@ -32,6 +34,8 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionRecord;
+import de.planmarshall.core.store.WorkspaceRoots;
+import de.planmarshall.runtime.workspace.WorkspaceConfinement;
 
 /**
  * Lists the open decisions of every scope of a project (Model Work Specification, Delivery to the Operator: "the open
@@ -55,6 +59,7 @@ public final class OpenDecisions {
 
     private final Path base;
     private final String projectId;
+    private final WorkspaceConfinement confinement;
 
     /**
      * @param base      the base directory of the runtime
@@ -62,8 +67,19 @@ public final class OpenDecisions {
      * @throws NullPointerException if a component is {@code null}
      */
     public OpenDecisions(Path base, String projectId) {
-        this.base = Objects.requireNonNull(base, "base").toAbsolutePath().normalize();
+        this.base = canonical(base);
         this.projectId = Objects.requireNonNull(projectId, "projectId");
+        this.confinement = new WorkspaceConfinement(new WorkspaceRoots(this.base, Set.of()));
+    }
+
+    /** The base is canonicalized where it exists, as the reader of the question log canonicalizes it. */
+    private static Path canonical(Path base) {
+        var absolute = Objects.requireNonNull(base, "base").toAbsolutePath().normalize();
+        try {
+            return absolute.toRealPath();
+        } catch (IOException _) {
+            return absolute;
+        }
     }
 
     /**
@@ -134,10 +150,14 @@ public final class OpenDecisions {
     }
 
     private List<OpenDecision> ofScope(QuestionScope scope, ScopeActivity activity) {
+        var log = scope.log();
+        if (!confined(log.store())) {
+            return List.of();
+        }
         List<QuestionRecord> records;
         try {
-            var lines = scope.log().read();
-            if (!lines.refused().isEmpty()) {
+            var lines = log.read();
+            if (!lines.refused().isEmpty() || lines.tornTailOffset() != null) {
                 return List.of();
             }
             records = lines.records();
@@ -149,6 +169,14 @@ public final class OpenDecisions {
             openDecision(scope, records, set.getFirst(), activity).ifPresent(decisions::add);
         }
         return decisions;
+    }
+
+    /** A log reached through a symbolic link, or outside the runtime base, is not read into the listing. */
+    private boolean confined(Path store) {
+        if (!(confinement.confine(store.toString()) instanceof Confined confined) || !confined.path().equals(store)) {
+            return false;
+        }
+        return true;
     }
 
     /** The open decision whose first question is the given asked line; empty when it is no open decision. */
