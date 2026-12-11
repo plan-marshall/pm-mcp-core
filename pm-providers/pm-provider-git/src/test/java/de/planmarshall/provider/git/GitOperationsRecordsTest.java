@@ -320,7 +320,7 @@ class GitOperationsRecordsTest {
         var refusal = assertThrows(NullPointerException.class, builder::build,
                 "the builder names the missing path");
 
-        assertEquals("path", refusal.getMessage(), "the refusal names the missing path");
+        assertEquals("BlameInput.path", refusal.getMessage(), "the refusal names the missing path");
     }
 
     @Test

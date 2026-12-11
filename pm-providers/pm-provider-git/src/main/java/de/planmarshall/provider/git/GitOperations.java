@@ -301,7 +301,7 @@ public interface GitOperations {
          * Requires the root.
          */
         public StatusInput {
-            Objects.requireNonNull(root, "root");
+            Objects.requireNonNull(root, "StatusInput.root");
         }
     }
 
@@ -420,9 +420,9 @@ public interface GitOperations {
          * Requires every value.
          */
         public MergeBaseInput {
-            Objects.requireNonNull(root, "root");
-            Objects.requireNonNull(revision, "revision");
-            Objects.requireNonNull(other, "other");
+            Objects.requireNonNull(root, "MergeBaseInput.root");
+            Objects.requireNonNull(revision, "MergeBaseInput.revision");
+            Objects.requireNonNull(other, "MergeBaseInput.other");
         }
     }
 
@@ -440,8 +440,8 @@ public interface GitOperations {
          * Requires the root and the revision.
          */
         public ReadTreeAtInput {
-            Objects.requireNonNull(root, "root");
-            Objects.requireNonNull(revision, "revision");
+            Objects.requireNonNull(root, "ReadTreeAtInput.root");
+            Objects.requireNonNull(revision, "ReadTreeAtInput.revision");
         }
     }
 
@@ -484,9 +484,9 @@ public interface GitOperations {
          * Requires the root, the revision and the path.
          */
         public BlameInput {
-            Objects.requireNonNull(root, "root");
-            Objects.requireNonNull(revision, "revision");
-            Objects.requireNonNull(path, "path");
+            Objects.requireNonNull(root, "BlameInput.root");
+            Objects.requireNonNull(revision, "BlameInput.revision");
+            Objects.requireNonNull(path, "BlameInput.path");
         }
     }
 

@@ -77,7 +77,7 @@ class JGitOperationsMergeBaseTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a revision that is its own merge base answers itself")
-    void revisionIsItsOwnBase() throws Exception {
+    void revisionIsItsOwnBase() {
         var head = git.open(repo).value().head();
 
         assertEquals(head, git.mergeBase(new GitOperations.MergeBaseInput(repo, HEAD, HEAD)).value(),
@@ -118,7 +118,7 @@ class JGitOperationsMergeBaseTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a full refs/... name is a ref and resolves")
-    void fullRefName() throws Exception {
+    void fullRefName() {
         var head = git.open(repo).value().head();
 
         var result = git.mergeBase(new GitOperations.MergeBaseInput(repo, "refs/heads/" + branch, HEAD));
@@ -130,7 +130,7 @@ class JGitOperationsMergeBaseTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("an abbreviated revision is refused, never widened")
-    void abbreviatedRevision() throws Exception {
+    void abbreviatedRevision() {
         var head = git.open(repo).value().head();
 
         var result = git.mergeBase(
