@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-52",
+  "slug": "client-profile-renderer",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-52-client-profile-renderer",
+  "pr": "#851",
+  "landing": "landings/PLAN-V2-52.md",
+  "seq": 52
+}

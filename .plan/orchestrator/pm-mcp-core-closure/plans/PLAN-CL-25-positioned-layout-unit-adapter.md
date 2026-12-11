@@ -37,12 +37,15 @@ Two deliverables, one commit per concern, in this order. Each re-reads its point
 2. **The guide (documentation task).** `workflow-diagram.adoc` gains the section of the layout adapter: what the caller supplies, what is absent and why, the one facade entry. The statement of the guide that the facade has three methods is corrected to the count the facade has when the plan ends (six at `820d9a5c`, seven with this plan) unless PLAN-V2-44 already corrected it. Done when: the section is present and names each public member of the adapter; the stated method count equals the facade's public static methods (a test or the review reads `WorkflowDiagramGenerator` and counts them); `ref-asciidoc` validation passes.
    - Skills: pm-documents:ref-asciidoc, pm-documents:ref-documentation, pm-dev-java:javadoc
    - Persona: documenter
+3. Edge routing that crosses no box, and the untested layout paths (landing carry of PLAN-V2-44, #852): PositionedLayout routes an edge that crosses two or more layers through a dummy position per crossed layer placed in that layer's order (or an equivalent obstacle-aware rule), so no segment crosses a node box and a back edge is told apart from its chain's forward edges; the goldens layout-long-edge.json and layout-back-edge.json are re-pinned to the new routes; fixtures with a self-loop and a RIGHT-direction back edge are added; TextWidth measures the ellipsis U+2026 at its real advance; ADR workflow-diagram/013 records the routing rule.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:javadoc
+   - Persona: implementer
 
 **Done when (all):**
 - Re-read first at the head of `main` (the staging read `820d9a5c` on 2026-12-10; drop what a merge since settled and name the commit). The first read is whether PLAN-V2-44 has landed; if it has not, the plan does not start and reports `blocked`.
 - Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `test -pl pm-workflow -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
 - **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
-- **No claim that outruns the evidence:** a Done-when met by form is reported as met by form.
+- **No claim that outruns the evidence:** a Done-when met by form is reported as met by form; D3: a test asserts that no routed segment intersects a node box over every golden (it fails on the routes pinned at 502e754f); the self-loop and RIGHT back-edge fixtures are pinned; a label cut with an ellipsis measures within the 220 px maximum with the ellipsis at its real advance.
 
 ## Standing Constraints
 
@@ -52,6 +55,8 @@ Two deliverables, one commit per concern, in this order. Each re-reads its point
 - **ADR rule (R11):** at most one ADR in `pm-workflow/doc/adr/workflow-diagram/` at the next free number at outline time, renumbered against `origin/main` before finalize.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin is added; `pom.xml` is not edited.
 - Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed with a stated reason recorded as `{issue-key}: {reason}` and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
+
+- Carry note (2026-12-11): the deleted watch PM-WATCH-DSL-37 held the adapter's order guards (the declaration order of a unit's states, the start state first); the adapter of this plan tests them. The sentence "a client joins it with the states of the process answer by node_id" was dropped from `workflow-dsl/07` by #852 though not implemented; restate it with the adapter. Edge labels are not placed by the layout: the adapter or the client places them. (predecessor landing analysis, 2026-12-11, `pm-mcp-core-m2-m4-v2/landings/PLAN-V2-44.md`).
 
 ## Claim Labels
 
@@ -74,6 +79,14 @@ Declared by file. Exact names of new types are settled at the outline.
 - OBSERVED: `doc/Traceability.adoc` [append]
 
 Not surface (R19): `StateKind.java`, `StateTransitions.java`, `InstanceAnnotations.java`, `InstancePruner.java`, `PlanInstanceComposer.java` (read only), `DiagramFixtures.java`.
+
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/diagram/PositionedLayout.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/diagram/TextWidth.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/diagram/LayoutFixtures.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/diagram/PositionedLayoutTest.java`
+- OBSERVED: `pm-workflow/src/test/resources/diagram/layout-long-edge.json`
+- OBSERVED: `pm-workflow/src/test/resources/diagram/layout-back-edge.json`
+- OBSERVED: `pm-workflow/doc/adr/workflow-diagram/013-positioned-layout.adoc`
 
 ## Dependencies and Sequencing
 

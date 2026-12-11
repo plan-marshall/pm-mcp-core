@@ -61,6 +61,8 @@ The profile-verification stages are built, but two of their measurements say mor
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin added; the pre-commit gate's canonical output is not undone.
 - Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed only on the operator's selection and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
 
+- Owed outside (2026-12-11): the live fault-matrix run is PM-WATCH-CLIENT-22; name it in the landing.
+
 ## Claim Labels
 
 - OBSERVED: `removeStageFiles` and `deleteBelow` test only the components below the job root for a link; the canary-directory entries are removed with `Files.deleteIfExists(entry)` (`IsolationStage.java:276-300`, `:306-322`, the entry delete at `:291`); the instruction files are deleted by `deleteBelow(workspaceRoot, ...)` (`:230`).

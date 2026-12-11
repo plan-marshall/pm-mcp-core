@@ -36,6 +36,9 @@ In the specification the coding agent a worker runs in is the _harness_; _host_ 
 3. **The tests say harness, and the package is closed.** `WorkerParametersTest.IneligibleHost` becomes `IneligibleHarness`, `HarnessProfileEndpointTest.hostAndNoResumability` becomes `harnessAndNoResumability` (its display name says "a worker host" at `:47`), `WorkerRecyclingTest.roleIdleBoundOnlyLowersTheHostValue` becomes `roleIdleBoundOnlyLowersTheHarnessValue`, and the display names and messages of `EffectiveRoleFactsTest` (`:116,128,132,136`) say harness. The renamed tests pass under their new names. The row of `harness-names-in-code` in `doc/plans/README.adoc` is set to `done` without a link and its package file deleted (R01), after a final sweep of the three modules by `architecture search --content` for the old wording finds only the machine's host.
    - Skills: pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: module-tester
+4. The renderer's trace and table conformance (landing carry of PLAN-V2-52, #851): the developer guide core-profile.adoc and the Verified-by lines of PM-CLIENT-2 and PM-SKILL-2 in doc/Traceability.adoc name HarnessProfileRendererRefusalTest for the refusals and the log record; HarnessProfileRendererTest checks the antigravity and codex columns against the normative table of 02-placeholders.adoc (as literals of that table, the contract); the implemented rules of 02-placeholders.adoc are condensed to one statement with a link to the guide (R05); the refusal token of an unclosed placeholder is bounded like the residual-token path before it is stored and logged.
+   - Skills: pm-dev-java:java-core, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
 
 **Done when:**
 - Re-read first at the head of `main` (the staging read `d9f4aa11`); drop what a merge since settled and name the commit.
@@ -43,7 +46,7 @@ In the specification the coding agent a worker runs in is the _harness_; _host_ 
 - D2: a reading of the classes named finds the word host only for the machine; the class and test behaviour holds at `d9f4aa11` (the whole targeted test set of the three modules is green and no `src/main` line other than a comment or a message string changed, shown by the pull request's diff summary); `runtime-worker.adoc:232` names the harness.
 - D3: the three renamed tests and the `EffectiveRoleFactsTest` texts pass; no `IneligibleHost`, `hostAndNo` or `TheHostValue` is left; the row is `done` and the file gone.
 - Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` and the targeted test runs of `pm-core`, `pm-workflow` and `pm-runtime` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
-- **Sonar:** the open-finding read at the head (issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+- **Sonar:** the open-finding read at the head (issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready; D4: Traceability and the guide name the refusal test; all four profile columns are asserted against the table (the opencode drift stays pinned as the known pm-api drift); an unclosed placeholder near the start of a large template yields a bounded token in the refusal and the log record (a test that fails on the unbounded path).
 
 ## Standing Constraints
 
@@ -87,6 +90,11 @@ In the specification the coding agent a worker runs in is the _harness_; _host_ 
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/WaitSelection.java`
 - OBSERVED: `doc/plans/harness-names-in-code.adoc` (deleted)
 - OBSERVED: `doc/plans/README.adoc` (the row of `harness-names-in-code` only)
+- OBSERVED: `pm-core/doc/developer/core-profile.adoc`
+- OBSERVED: `doc/Traceability.adoc`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererTest.java`
+- OBSERVED: `doc/specification/harness-profiles/02-placeholders.adoc`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/profile/HarnessProfileRenderer.java`
 
 ## Dependencies and Sequencing
 

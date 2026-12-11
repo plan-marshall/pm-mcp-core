@@ -37,6 +37,9 @@ The old epic closed with a short list of defects that no package owned: ten gene
 3. **Three remaining minors are fixed or closed.** (a) `GitMetadataDigest.expandHome` (`:778-783`) expands `~` and `~/…` and leaves `~user/…` as a relative path, where git expands it to that user's home: an include of that form is counted as a failure the digest cannot resolve, or is resolved, by the outline's decision recorded in an ADR; a test fails first. (b) `JobConfinementComposer.contains()` (`:478-484`) keeps an operator-named inside-root `write_paths` entry that is a link into the checkout: a test pins the documented behaviour, or the entry is closed as accepted with the reason (no evidence that a sandbox follows a link entry) in an ADR. (c) The claimed half of `ProfileWorkerEligibilityTest.theRefusalDoesNotDependOnStageOrder` is shown to fail under a scratch mutation that makes the refusal depend on the order of the record's stages; if it cannot fail, the test is strengthened until it does. Every minor of this plan ends in the pull request body as `fixed (test)` or `closed (reason)`.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-security, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
+4. Three closing leads of the predecessor epic, each verify-first at the outline and fixed or recorded as not reproducible: (a) Heartbeat.touch() does not raise the episode counter (the remainder of PLAN-V2-279 deliverable 3, landings/PLAN-V2-279.md of the predecessor); (b) the survivor test and the lock wording PLAN-V2-284 left open; (c) QuestionLogRecordReader never consults ScopeIntegrity, and ADR runtime-question/003 omits the check-then-open residual.
+   - Skills: pm-dev-java:java-core, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
 
 **Done when:**
 - Re-read first at the head of `main` (the staging read `d9f4aa11`); drop what a merge since settled and name the commit.
@@ -44,7 +47,7 @@ The old epic closed with a short list of defects that no package owned: ten gene
 - D2: the three minors each have a test that fails at `d9f4aa11` and passes after, or a reason in the ADR; the quarantine test shows an index kept in place after a transient read failure and all icons still served.
 - D3: (a) the `~user` include has its decided outcome shown by a test that fails first; (b) the link entry has its test or its recorded closure; (c) the scratch mutation fails the order test (the failing run id is in the pull request body).
 - Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-runtime -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
-- **Sonar:** the open-finding read at the head (issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+- **Sonar:** the open-finding read at the head (issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready; D4: each of (a) to (c) is either fixed with a test that fails before the fix, or recorded in the landing as not reproducible at the head with the evidence read; the ADR states the residual.
 
 ## Standing Constraints
 
@@ -91,6 +94,10 @@ The old epic closed with a short list of defects that no package owned: ten gene
 - HYPOTHESIS: `pm-runtime/doc/adr/runtime-job/` and `pm-runtime/doc/adr/runtime-launch/` (new ADR files, next free numbers read at outline time)
 - OBSERVED: `doc/LogMessages.adoc` [append]
 - OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java` [append]
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/start/Heartbeat.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/question/QuestionLogRecordReader.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/question/QuestionLogRecordReaderTest.java`
+- OBSERVED: `pm-runtime/doc/adr/runtime-question/003-the-read-is-lock-free-confined-and-writes-nothing.adoc`
 
 ## Dependencies and Sequencing
 

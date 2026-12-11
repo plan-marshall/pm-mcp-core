@@ -47,13 +47,16 @@ Four deliverables, one pull request, one commit per concern, in this order. Each
 4. **The waiver request (tests first, R10) and the statements.** A waiver request is announced like a decision and answered only by `waive` or `decline` (the outcome `declined`, the remediation unit going on), both operator overrides: no preselection, no interpretation, no chat, and it is never a decision, so it writes no decision-log line; the wait itself is `operator-wait-and-machine-scope`'s. The new developer guide `workflow-decision.adoc`, one ADR per design decision (the engine logic is pinned to the catalogue's state ids; the unit's text is the assembly's), the `doc/Traceability.adoc` lines of `PM-WF-12`, `PM-WF-18` and `PM-WF-20` and the removal of the covered tasks from `doc/plans/decision-engine.adoc` are written with their code. Tests that fail at the head: `waive` and `decline` answer a request and set its outcome, an own-words answer or a chat on a waiver request is refused, and no decision-log line is written.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
+5. The decision's open work left by PLAN-V2-23 (#850): OpenDecisions derives support per option from the quorum's votes in the decision log (PLAN-CL-32) instead of an empty map; the decision unit closes a dependent part that an answer did not take, so no part stays open and unanswerable; DecisionEnvelopeReader and DecisionPartReader enforce the envelope schema's bounds while reading (recommendation required, 2 to 5 options, the parts bound before the whole array is parsed); the refusal tests of DecisionAnswerEndpointTest assert the transaction stages nothing, so they can fail.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
 
 **Done when:**
 - Re-read first at the head of `main` (the drafting read `d9f4aa11`; drop what a merge since then settled and name the commit).
 - D1 to D4: each behaviour above, shown by a test that fails at `d9f4aa11` (no state logic of the unit exists in `pm-workflow`: `workflow/decision` holds `package-info.java` only).
 - **No claim that outruns the evidence:** a Done-when met by form and not by a failing run is reported as met by form; the unit text, the role content, the routes and the clients are listed as owed.
 - Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-workflow -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
-- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready; D5: a listed decision shows support from logged votes (fails with the empty map); a dependent part not taken by an answer is closed with its reason; an envelope without a recommendation, with 1 or 6 options, or with too many parts is refused before the array is read in full; a refusal test fails when the endpoint stages a write.
 
 ## Standing Constraints
 
@@ -97,6 +100,12 @@ Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header fil
 - `doc/plans/decision-engine.adoc`
 - `doc/Traceability.adoc` [append]
 - Read only: `doc/specification/state-catalogue/16-decision.adoc`, `doc/specification/model-work/06-envelopes-questions-deadlines.adoc`, `pm-core/src/main/java/de/planmarshall/core/store/WaiverRequest.java`.
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/question/OpenDecisions.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswerEndpoint.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/question/DecisionEnvelopeReader.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/DecisionPartReader.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/question/OpenDecisionsTest.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java`
 
 ## Dependencies and Sequencing
 

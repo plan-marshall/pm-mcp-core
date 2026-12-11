@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-V2-44",
-  "slug": "positioned-layout",
+  "id": "PLAN-AR-12",
+  "slug": "module-discovery-hardening-and-fact",
   "workstream": "WS-02",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 44
+  "seq": 12
 }

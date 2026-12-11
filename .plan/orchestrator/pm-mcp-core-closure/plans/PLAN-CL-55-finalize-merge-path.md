@@ -71,6 +71,8 @@ Five deliverables, one commit per concern, in this order. Each re-reads its poin
 - Dependency rules hold: `pm-workflow` relies on `pm-core` alone, no JGit and no `cui-http`; the probe is in `pm-provider-git`. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. No `catch` of `Exception` or `RuntimeException` in production code.
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
 
+- Carry (2026-12-11, routing of the predecessor's open items, R48): the lease-refresh half of PM-WATCH-GEN-64 (the merge holder's lease and the task leases) is read and closed or reported in deliverable 1 (`LeaseStore`); CL-18 and CL-19 carry the re-check half.
+
 ## Claim Labels
 
 Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820d9a5c`.

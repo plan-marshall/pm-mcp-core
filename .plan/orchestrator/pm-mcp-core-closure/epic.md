@@ -61,12 +61,28 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - PLAN-CL-73: the job record's egress and the WorkerEgressProxy caller.
   - PLAN-CL-53: ProtectedPaths has no caller.
   - PLAN-CL-35: the qualification digest does not bind the harness profile.
+  [keep: open_item — a pointer list: each carried defect sits in the plan named on its line]
 
 ## Watches
 
 - **Acceptance of unenforced egress** (the `accept_unenforced_egress` consent, its admission check and the runtime-status line) waits on pm-mcp-clients `exec-hardening`. Re-check when that package lands; it then becomes a deliverable of a staged plan.
 - **The recovery manifest of `DecoyPlacement` sits in `java.io.tmpdir`** (`DecoyPlacement.java:254`). The operator deferred it on 2026-12-10: "Keep /tmp and record it as owed". Re-check at the PLAN-CL-70 landing.
 - **Operator decisions owed before the plans that need them are emitted:**
-  - The Micrometer dependency (PLAN-CL-26; it has no CLAUDE.md line).
+  - The Micrometer dependency: none owed here. PLAN-CL-26 builds a seam that names no Micrometer type; the adapter is the server's (E30, 2026-11-30). Reconciled 2026-12-11.
   - "Its codec" vs "no codec of its own" for the decision-calibration record, and the byte form of the declaration digest (PLAN-CL-36).
   - The open items of the old PLAN-V2-297 (PLAN-CL-03).
+  [keep: open_item — operator decisions owed; each is asked when its plan is outlined]
+
+- **Carried from the predecessor at its closing preparation (2026-12-11)**; the copies are `restructure/predecessor-open-defects-and-watches.md` and `restructure/predecessor-owner-register.md`:
+  - ADR 011 ignores `java:S4449` (R35). Re-check when a plan touches the Sonar exclusions.
+  - A run on a harness other than Claude Code needs the extended verification (R37, old Wa19).
+  - `/tmp` inode exhaustion (old Wa6); the assumption of Claude Code (old Wa18) (R65).
+  - The recurring `unknown` landing keys `total_tokens` and `plugin_version` of the runbook lane (R09). All five last landings had them (PLAN-V2-03, -14, -23, -44, -52). This is a plan-marshall defect, so its lesson goes to plan-marshall's lessons-routing inbox.
+  - The compiled-defaults table decision (R13). Operator-owned; asked when the plan that compiles the defaults is outlined.
+  - The symlink lead of the PLAN-V2-260 landing: does a sandbox follow a link entry? Keep watching until there is evidence.
+  [keep: open_item — the predecessor's watches, owned here from 2026-12-11]
+- **Operator questions from the PLAN-V2-52 landing** (2026-12-11):
+  - How does a template quote a literal `{{`?
+  - Which placeholder form does `tools.idioms` take?
+  - Which plan owns PM-WATCH-CLIENT-1 and -2 (reading rules that no renderer test covers)?
+  [keep: open_item — operator questions, asked one at a time]

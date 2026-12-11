@@ -63,6 +63,8 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
 - Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` and per-module `pm-core` runs, `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` green.
 - Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is `0`, or each remaining finding's key is selected for dismissal by the operator and transmitted with `sonar_rest transition`; `unknown` for a failed read, never `0`.
 
+- Sequencing note (2026-12-11): the write of `module_discovery` that the decision above named as residue is staged as PLAN-AR-12 (deliverable 3), with the confinement and the module-set rule; read the snapshot as PLAN-AR-12 leaves it. (predecessor landing analysis, 2026-12-11, `pm-mcp-core-m2-m4-v2/landings/PLAN-V2-14.md`).
+
 ## Claim Labels
 
 - OBSERVED: the resource table, the Resource Contracts, the Empty Graph rule and the two capability vocabularies are `doc/specification/domain-extensions/03-module-discovery.adoc:82-123`; the resource `files/{+path}/neighbours` is specified as paired file, owning-module descriptor and adjacent modules, with no import list.

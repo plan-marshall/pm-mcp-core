@@ -38,6 +38,9 @@ The epic ledger holds one file per staged plan, `queue/<plan_id>.json`, and noth
 3. **The schema parity test and the status cut (R10).** `EpicQueueRowSchemaParityTest` reads `queue-row.schema.json` through `SchemaResource` and compiles it through `SchemaValidation` (ADR `doc/adr/016`), in the pattern of `EpicHeaderSchemaParityTest`: the codec's members and required members equal the file's in order, every enumeration equals the file's closed set, the record accepts each length and numeric bound at the file's boundary and refuses one past it, the patterns equal the file's, and every document the codec writes validates. The amendment of 2026-10-29 (operator walk, decision 22, `PM-WATCH-STORE-53`, option 3) is applied here once the operator confirms it: the five statuses nothing writes (`parked`, `superseded`, `retired`, `resolved`, `split`) leave the status enum of the schema file (16 values at head, 11 after), its description, the status and partition prose of `store-schemas/04` and the `16-state` cell of `model-work/08`; `PM-WATCH-STORE-53` is deleted; a later consumer that needs one of them adds it back with its writer. The same deliverable corrects the prose of `store-schemas/04` § Queue Row that the code now makes stale (`origin: {kind: chat …}`; the _Staging Order_ sentence on `position` stays, the member now exists) and condenses what the code implements to the one statement of what the specification requires with a link to the guide (R05; no "Implemented by" or "Remaining" text, every anchor and included schema file stays); `doc/Traceability.adoc` gets the lines of `PM-WF-15` for the queue row, and `doc/plans/epic-ledger-records.adoc` loses its queue-row task and its _Done When_ sentence.
    - Skills: pm-dev-java:java-core, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
+4. The epic header's read-modify-write under the epic lock and a driven crash test (landing carry of PLAN-V2-03, #847): EpicHeaderStore gains update(UnaryOperator<EpicHeader>) that reads, applies and writes inside one lock transaction, so a settings, decomposition and archive writer cannot overwrite each other's change through a lock-free read() followed by replace(); the guide and ADR core-store/095 state the hazard and the protocol; a crash test drives a failure into the atomic write after the temporary file (a failing move or forced IOException) for the header store and the queue store of this plan and asserts the old document stays byte-identical and readable; the codec and parity tests round-trip a non-null source reference, several sources and an empty workstream list.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:javadoc
+   - Persona: implementer
 
 **Done when:**
 - Re-read first at the head of `main` (the staging read `d9f4aa11`); drop what a merge since settled and name the commit.
@@ -46,7 +49,7 @@ The epic ledger holds one file per staged plan, `queue/<plan_id>.json`, and noth
 - D3: the parity test fails when a member, an enum value or a bound of `queue-row.schema.json` is changed in the schema alone (shown by a scratch mutation, failing run id in the pull request body); with the cut confirmed the enum holds 11 values in the schema, its description, the `store-schemas/04` table and the `model-work/08` cell, and `PM-WATCH-STORE-53` is gone; with the cut declined the enum, the record and the watch stay and the parity test pins all 16, and the pull request says so.
 - Documentation: the guide section, the ADRs and the condensed § Queue Row exist; the package file lost its queue-row task; every link resolves.
 - Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
-- **Sonar:** the open-finding read at the head (issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+- **Sonar:** the open-finding read at the head (issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready; D4: two writers interleaving read and update keep both changes (a test that fails on the replace-only path); a crash driven between the temporary file and the rename leaves the old header and the old queue row byte-identical; a non-null reference and multi-item sources round-trip and validate against the schema.
 
 ## Standing Constraints
 
@@ -96,6 +99,11 @@ The epic ledger holds one file per staged plan, `queue/<plan_id>.json`, and noth
 - HYPOTHESIS: `pm-core/doc/adr/core-store/NNN-the-epic-queue-store-and-its-create.adoc` (new; NNN is the next free number read at the outline, R11) and a second ADR file for the status cut in the same directory (new)
 
 Not surface (R19): `doc/plans/README.adoc` (PLAN-CL-06 flips the row), the inbox and register files, `pom.xml`.
+
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/EpicHeaderStore.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderStoreTest.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/testing/generators/EpicHeaderGenerator.java`
+- OBSERVED: `pm-core/doc/adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc`
 
 ## Dependencies and Sequencing
 
