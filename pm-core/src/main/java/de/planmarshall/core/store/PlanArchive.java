@@ -82,7 +82,7 @@ public class PlanArchive {
      * @since 0.1
      */
     public enum Refusal {
-        /** No plan directory exists under {@code plans/}: there is nothing to archive. */
+        /** No plan directory exists under {@code plans/}, or it holds no status: there is nothing to archive. */
         NOT_LIVE("not_live"),
         /** The plan is live, but its status is not ended: no terminal phase, or no outcome. */
         NOT_ENDED("not_ended"),
@@ -104,8 +104,11 @@ public class PlanArchive {
     }
 
     /**
-     * Moves an ended plan's directory into the archive, in the caller's transaction, which must hold the plan lock: no
-     * other writer of the plan comes between the ended check and the rename then (PM-IMPL-7).
+     * Moves an ended plan's directory into the archive. It is called after the plan's ended status has been committed,
+     * in a transaction that holds the plan lock and keeps holding it through the rename: the status is read from disk,
+     * so a call inside the transaction that writes that status sees the status it is about to replace and refuses
+     * {@code not_ended}. The lock is what keeps a concurrent writer of the plan from coming between the ended check and
+     * the rename (PM-IMPL-7).
      *
      * @param transaction the transaction that holds the plan lock and removes the plan from {@code plans/}
      * @param store       the project store the plan lies in

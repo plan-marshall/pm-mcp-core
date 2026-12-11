@@ -21,15 +21,18 @@ import java.util.Objects;
  * <ul>
  * <li>{@code live}: {@code plans/<plan_id>/mcp/status.json} exists and is readable; the plan's directory is the one it
  * lives in.</li>
- * <li>{@code archived}: {@code archive/<plan_id>/} holds the archived status; the plan ended, and the archive is read
- * only for its callers.</li>
- * <li>{@code deleted}: {@code archive/<plan_id>/} holds only the tombstone {@code deleted.json} the cleanup left; the id
+ * <li>{@code archived}: {@code archive/<plan_id>/} holds the archived status, and the status is readable; the plan
+ * ended, and the archive is read only for its callers.</li>
+ * <li>{@code deleted}: {@code archive/<plan_id>/} holds the tombstone {@code deleted.json} the cleanup left; the id
  * stays taken. The tombstone's date is the tombstone's own until its schema is fixed, so the caller reads it.</li>
  * <li>{@code absent}: neither directory exists — the error code {@link #SCOPE_NOT_FOUND}.</li>
  * </ul>
- * An absent path is never an unreadable one (Missing Is Not Empty): a status that exists and cannot be read is
- * {@code unreadable} with its refusal, and an archive entry that holds neither its status nor a tombstone is
- * {@code unreadable} as well, never {@code archived} and never {@code absent}.
+ * An absent path is never an unreadable one (Missing Is Not Empty): a status that exists and cannot be read — the live
+ * one and the archived one alike — is {@code unreadable} with its refusal, and an archive entry that holds neither its
+ * status nor a tombstone is {@code unreadable} as well, never {@code archived} and never {@code absent}.
+ * <p>
+ * A plan present under both directories is a fault, and the answer is that fault whether the live directory holds its
+ * status or not: the fault is the two directories, which the resolver never arbitrates.
  * <p>
  * The resolver only reads. It writes nothing and rejects nothing itself: the refusal of a mutating call on an ended plan
  * belongs to that call's caller. An id outside the plan identifier grammar is refused before any path is read.
@@ -60,33 +63,48 @@ public final class PlanLocation {
      * @return which of the four locations the plan has, a fault of a double presence, or the refusal of an unreadable
      *         status
      * @throws IllegalArgumentException if the plan id is not an identifier, or is the entry form; no path is read then
+     * @throws java.io.UncheckedIOException if a status exists and cannot be read from the filesystem
      */
     public Answer locate(String planId) {
         var scope = store.planScope(planId);
+        var liveDirectory = scope.pathBase();
         var archiveDirectory = store.directory(ProjectStore.Directory.ARCHIVE).resolve(planId);
-        var live = Files.exists(new WorkflowStatusStore(scope).store());
+        var live = Files.exists(liveDirectory);
         var archived = Files.exists(archiveDirectory);
         if (live && archived) {
-            return new Fault(scope.pathBase(), archiveDirectory);
+            return new Fault(liveDirectory, archiveDirectory);
         }
-        if (live) {
-            return liveAnswer(scope);
+        if (Files.exists(new WorkflowStatusStore(scope).store())) {
+            return liveAnswer(scope, archiveDirectory);
         }
         return archived ? archivedAnswer(archiveDirectory) : new Absent();
     }
 
-    private static Answer liveAnswer(JournalScope scope) {
+    private static Answer liveAnswer(JournalScope scope, Path archiveDirectory) {
         try {
-            return new WorkflowStatusStore(scope).read().<Answer>map(_ -> new Live(scope.pathBase()))
-                    .orElseGet(Absent::new);
+            if (new WorkflowStatusStore(scope).read().isPresent()) {
+                return new Live(scope.pathBase());
+            }
         } catch (StoreRefusal e) {
             return new Unreadable(e);
         }
+        // The status vanished between the probe and the read: the plan may have been archived in that window, so the
+        // probe is repeated rather than reporting the id as free.
+        return Files.exists(archiveDirectory) ? archivedAnswer(archiveDirectory) : new Absent();
     }
 
     private static Answer archivedAnswer(Path archiveDirectory) {
-        if (Files.exists(archiveDirectory.resolve(STATUS))) {
-            return new Archived(archiveDirectory);
+        var statusFile = archiveDirectory.resolve(STATUS);
+        if (Files.exists(statusFile)) {
+            try {
+                var content = StoreSnapshot.read(statusFile).content();
+                if (content.isPresent()) {
+                    WorkflowStatusCodec.read(statusFile, content.get());
+                    return new Archived(archiveDirectory);
+                }
+            } catch (StoreRefusal e) {
+                return new Unreadable(e);
+            }
         }
         if (Files.exists(archiveDirectory.resolve(TOMBSTONE))) {
             return new Deleted(archiveDirectory.resolve(TOMBSTONE));

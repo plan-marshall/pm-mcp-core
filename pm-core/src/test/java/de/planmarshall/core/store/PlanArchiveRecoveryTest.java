@@ -17,16 +17,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -94,6 +98,40 @@ class PlanArchiveRecoveryTest {
                 () -> assertFalse(Files.exists(archive(running)), "nothing may reach the archive"));
     }
 
+    @Test
+    @DisplayName("a plan that moved between the listing and the lock is archived already, not a fault")
+    void movedBetweenListingAndLock() throws Exception {
+        var planId = planId();
+        PlanArchiveFixtures.writeEndedPlan(store, planId);
+        var delegate = new RecordingLockManager();
+        var moving = movingOnLock(delegate, planId);
+
+        var outcome = PlanArchiveRecovery.recover(moving, store);
+
+        assertAll("the raced candidate",
+                () -> assertEquals(new PlanArchiveRecovery.Done(List.of()), outcome,
+                        "an archived-already plan must not be a fault"),
+                () -> assertFalse(Files.exists(plans().resolve(planId)), "the live directory must be gone"),
+                () -> assertTrue(Files.exists(archive(planId).resolve("mcp/status.json")),
+                        "the archive must hold the plan"));
+    }
+
+    /** A lock manager that moves the plan's directory when the recovery opens its transaction. */
+    private LockManager movingOnLock(RecordingLockManager delegate, String planId) {
+        LockManager moving = EasyMock.createMock(LockManager.class);
+        EasyMock.expect(moving.openTransaction()).andAnswer(() -> {
+            try {
+                Files.createDirectories(archive(planId).getParent());
+                Files.move(plans().resolve(planId), archive(planId));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            return delegate.openTransaction();
+        });
+        EasyMock.replay(moving);
+        return moving;
+    }
+
     @Nested
     @DisplayName("faults")
     class Faults {
@@ -136,7 +174,8 @@ class PlanArchiveRecoveryTest {
         }
 
         @Test
-        @DisplayName("a directory that is no plan is never a candidate, so no fault and no move")
+        @DisplayName("a name outside the grammar and the entry form are no candidates; a directory without a"
+                + " status is left")
         void noPlanDirectory() throws Exception {
             var outsideGrammar = "Plan_With_Capitals";
             // Contract literal: the entry form ent- and hexadecimal digits, reserved for a pending entry

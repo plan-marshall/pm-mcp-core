@@ -30,10 +30,10 @@ import de.planmarshall.core.service.LockManager;
  * and this recovery reads it.
  * <p>
  * Candidates come from positive evidence only (the sweep rule of the per-project recovery): a directory of
- * {@code plans/} whose name is an identifier and which holds {@code mcp/status.json}. A name outside the grammar and a
- * directory without a status are not plans and are left alone. Each candidate is decided under the plan lock: a plan
- * present under both directories is a fault and is never arbitrated; an ended plan is moved; a plan that is not ended
- * stays where it is.
+ * {@code plans/} whose name is an identifier and not the pending entry's form. The status decides whether the plan is
+ * ended; a directory without one is answered {@code not_live} and left, and is still reported as a double presence when
+ * an archive entry of its id exists beside it. Each candidate is decided under the plan lock: a plan present under both
+ * directories is a fault and is never arbitrated; an ended plan is moved; a plan that is not ended stays where it is.
  *
  * @since 0.1
  */
@@ -114,7 +114,9 @@ public class PlanArchiveRecovery {
     }
 
     /**
-     * The directories of {@code plans/} that are plans: an identifier for a name, and {@code mcp/status.json} present.
+     * The directories of {@code plans/} that are plans by their layout: an identifier for a name that is not the
+     * pending entry's form. The status is not the evidence of this pass: a directory without one is a candidate the
+     * writer answers {@code not_live} for, and it is still reported when an archive entry of the id exists beside it.
      */
     private static List<String> livePlanIds(ProjectStore store) {
         var plans = store.directory(ProjectStore.Directory.PLANS);
@@ -124,7 +126,6 @@ public class PlanArchiveRecovery {
         try (Stream<Path> entries = Files.list(plans)) {
             return entries.filter(Files::isDirectory).map(entry -> entry.getFileName().toString())
                     .filter(LockKey::isIdentifier).filter(name -> EntryId.parse(name).isEmpty())
-                    .filter(name -> Files.exists(plans.resolve(name).resolve("mcp").resolve("status.json")))
                     .sorted(Comparator.naturalOrder()).toList();
         } catch (IOException e) {
             throw new UncheckedIOException("Plan directories cannot be listed: " + plans, e);

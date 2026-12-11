@@ -52,18 +52,14 @@ class PlanLocationTest {
         return "plan-" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
+    /** The store layout as a contract literal: {@code projects/<project_id>/plans/<plan_id>/}. */
     private Path liveDirectory(String planId) {
-        return store.planScope(planId).pathBase();
+        return base.resolve("projects").resolve(store.projectId()).resolve("plans").resolve(planId);
     }
 
+    /** The store layout as a contract literal: {@code projects/<project_id>/archive/<plan_id>/}. */
     private Path archiveDirectory(String planId) {
-        return store.directory(ProjectStore.Directory.ARCHIVE).resolve(planId);
-    }
-
-    private void writeArchivedStatus(String planId) throws Exception {
-        var status = archiveDirectory(planId).resolve("mcp/status.json");
-        Files.createDirectories(status.getParent());
-        Files.writeString(status, "{}", StandardCharsets.UTF_8);
+        return base.resolve("projects").resolve(store.projectId()).resolve("archive").resolve(planId);
     }
 
     @Test
@@ -80,7 +76,7 @@ class PlanLocationTest {
     @DisplayName("an archived plan is answered archived with its directory under archive/")
     void archivedPlan() throws Exception {
         var planId = planId();
-        writeArchivedStatus(planId);
+        PlanArchiveFixtures.writeArchivedStatus(store, planId);
 
         assertEquals(new PlanLocation.Archived(archiveDirectory(planId)), location.locate(planId),
                 "an archived plan must answer archived");
@@ -114,7 +110,7 @@ class PlanLocationTest {
     void bothDirectories() throws Exception {
         var planId = planId();
         PlanArchiveFixtures.writeStatus(store, planId, "completed", "merged");
-        writeArchivedStatus(planId);
+        PlanArchiveFixtures.writeArchivedStatus(store, planId);
 
         var answer = location.locate(planId);
 
@@ -125,6 +121,17 @@ class PlanLocationTest {
                         "the live status must stay untouched"),
                 () -> assertTrue(Files.exists(archiveDirectory(planId).resolve("mcp/status.json")),
                         "the archived status must stay untouched"));
+    }
+
+    @Test
+    @DisplayName("a live directory without a status beside an archive entry is a fault too")
+    void bothDirectoriesWithoutStatus() throws Exception {
+        var planId = planId();
+        Files.createDirectories(liveDirectory(planId).resolve("sources"));
+        PlanArchiveFixtures.writeArchivedStatus(store, planId);
+
+        assertEquals(new PlanLocation.Fault(liveDirectory(planId), archiveDirectory(planId)), location.locate(planId),
+                "the fault is the two directories, the status or none");
     }
 
     @Test
@@ -144,6 +151,23 @@ class PlanLocationTest {
     }
 
     @Test
+    @DisplayName("an unreadable archived status is unreadable too, never archived")
+    void unreadableArchivedStatus() throws Exception {
+        var planId = planId();
+        var status = archiveDirectory(planId).resolve("mcp/status.json");
+        Files.createDirectories(status.getParent());
+        // Contract literal: a torn status document, cut inside its first field
+        Files.writeString(status, "{\"format_version\":", StandardCharsets.UTF_8);
+
+        var answer = location.locate(planId);
+
+        var unreadable = assertInstanceOf(PlanLocation.Unreadable.class, answer,
+                "a torn archived status must be unreadable");
+        assertEquals(StoreRefusal.Outcome.UNREADABLE, unreadable.refusal().outcome(),
+                "the refusal must be the unreadable outcome");
+    }
+
+    @Test
     @DisplayName("an archive entry holding neither a status nor a tombstone is unreadable, never archived")
     void emptyArchive() throws Exception {
         var planId = planId();
@@ -158,7 +182,7 @@ class PlanLocationTest {
     @DisplayName("an archive entry holding both its status and a tombstone is archived, the earlier answer")
     void archivedBeforeDeleted() throws Exception {
         var planId = planId();
-        writeArchivedStatus(planId);
+        PlanArchiveFixtures.writeArchivedStatus(store, planId);
         Files.writeString(archiveDirectory(planId).resolve("deleted.json"), "{}", StandardCharsets.UTF_8);
 
         assertEquals(new PlanLocation.Archived(archiveDirectory(planId)), location.locate(planId),

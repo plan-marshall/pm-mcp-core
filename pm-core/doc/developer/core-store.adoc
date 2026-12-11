@@ -1366,8 +1366,9 @@ the writer. It answers `Done(archived)` or `Faulted(archived, faults)`. A plan p
 plan whose status cannot be read, is a fault naming its id; it is never arbitrated. A plan that is not ended stays.
 
 Candidates come from positive evidence only: a directory of `plans/` whose name is an identifier that is not the
-pending-entry form (`ent-` and hex digits) and which holds `mcp/status.json`. A name outside the grammar and a
-directory without a status are not plans.
+pending-entry form (`ent-` and hex digits). The status decides whether the plan is ended; a directory without one is
+answered `not_live` and left, and is still reported as a double presence when an archive entry of its id exists beside
+it.
 
 === The Crash Window
 
@@ -1385,7 +1386,7 @@ cross-scope reconciliation and the worktree-presence reconciliation
 |nothing is left under `plans/` and the recovery finds no candidate; a repeated archive of the id is
 `already_archived`
 
-|the directory is under both `plans/` and `archive/`
+|the directory is under both `plans/` and `archive/`, with or without its status
 |a fault naming the id, and neither directory is touched
 |===
 
@@ -1418,11 +1419,12 @@ tombstone's own until PLAN-CL-31 fixes its schema, so the caller reads it
 |===
 
 A plan present under both directories is `Fault(liveDirectory, archiveDirectory)`, never one of the four: the resolver
-never arbitrates. A status that exists and cannot be read is `Unreadable(refusal)`, and so is an archive entry that
-holds neither its status nor a tombstone — Missing Is Not Empty, so an existing but unreadable path is never absent and
-an empty archive is never archived. The resolver only reads: it writes nothing and rejects nothing, so the refusal of a
-mutation on an ended plan stays with the mutating call. An id outside the identifier grammar is refused before any path
-is read.
+never arbitrates, and the fault is the two directories whether the live one holds its status or not. A status that
+exists and cannot be read — the live one and the archived one alike — is `Unreadable(refusal)`, and so is an archive
+entry that holds neither its status nor a tombstone — Missing Is Not Empty, so an existing but unreadable path is never
+absent and an empty archive is never archived. The resolver only reads: it writes nothing and rejects nothing, so the
+refusal of a mutation on an ended plan stays with the mutating call. An id outside the identifier grammar is refused
+before any path is read; an archived status that exists is read, so a corrupt one is `unreadable`, never `archived`.
 
 [#_slots_metrics_budgets_ledger]
 == The Model-Slot, Metrics, Learned-Budget and Ledger Stores

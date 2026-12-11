@@ -27,9 +27,12 @@ import org.jspecify.annotations.Nullable;
 @UtilityClass
 class PlanArchiveFixtures {
 
-    /** The parts of a plan directory the archive carries: its history, sources, decisions, re-plans, chat, journals. */
-    static final List<String> PARTS = List.of("mcp/history.jsonl", "sources/request.md",
-            "decisions/decision-log.jsonl", "replans/RP-1.json", "chat/chat.jsonl", tasksActivity());
+    /**
+     * The parts of a plan directory the archive carries, at the paths the layout gives them: its history, its sources,
+     * its decision log, its chat transcripts and its tasks' activity journals.
+     */
+    static final List<String> PARTS = List.of("mcp/history.jsonl", "sources/request.md", "decision-log.jsonl",
+            "chat/chat.jsonl", tasksActivity());
 
     /**
      * Writes the status document of a plan.
@@ -42,7 +45,26 @@ class PlanArchiveFixtures {
      */
     static void writeStatus(ProjectStore store, String planId, String phase, @Nullable String outcome)
             throws IOException {
-        var status = WorkflowStatus.builder()
+        var file = new WorkflowStatusStore(store.planScope(planId)).store();
+        Files.createDirectories(file.getParent());
+        Files.write(file, WorkflowStatusCodec.write(status(planId, phase, outcome)));
+    }
+
+    /**
+     * Writes an archived plan's status at the path the archive holds it, as the archive a finished move leaves it.
+     *
+     * @param store  the project store of the plan
+     * @param planId the plan
+     * @throws IOException if the store cannot be written
+     */
+    static void writeArchivedStatus(ProjectStore store, String planId) throws IOException {
+        var file = store.directory(ProjectStore.Directory.ARCHIVE).resolve(planId).resolve("mcp/status.json");
+        Files.createDirectories(file.getParent());
+        Files.write(file, WorkflowStatusCodec.write(status(planId, "completed", "merged")));
+    }
+
+    private static WorkflowStatus status(String planId, String phase, @Nullable String outcome) {
+        return WorkflowStatus.builder()
                 .scopeType(JournalScopeType.PLAN)
                 .scopeId(planId)
                 .phase(phase)
@@ -56,9 +78,6 @@ class PlanArchiveFixtures {
                 .updatedAt(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()))
                 .retained(outcome == null ? Map.of() : Map.of("outcome", "\"" + outcome + "\""))
                 .build();
-        var file = new WorkflowStatusStore(store.planScope(planId)).store();
-        Files.createDirectories(file.getParent());
-        Files.write(file, WorkflowStatusCodec.write(status));
     }
 
     /**
