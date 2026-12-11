@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-44",
+  "slug": "qgate-build-scope-and-lane-gate",
+  "workstream": "WS-07",
+  "status": "staged",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "",
+  "pr": "",
+  "landing": "",
+  "seq": 44
+}

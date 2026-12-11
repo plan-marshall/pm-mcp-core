@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-287",
+  "slug": "profile-verification-stage-measurements-and-home-safety",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-287-profile-verification-stage-measurements-and-home-safety",
+  "pr": "837",
+  "landing": "landings/PLAN-V2-287.md",
+  "seq": 275
+}

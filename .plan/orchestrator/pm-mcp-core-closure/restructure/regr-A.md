@@ -1,0 +1,9 @@
+REGROUNDING-A (condensed). Epic ledger records not on main (03 branch unmerged). Routes/unit text FOREIGN. Archive writer unowned. pm-core port for runtime->plan.aborted unowned.
+21 RECUT 3 plans: D1 JUNK, D2 PARTLY L (pause/start), D3 PARTLY L (cancel/abandon; archive writer + CIF soft), D4 PARTLY M (settings, buildable now), D5 OPEN M (-> epic ledger domain, after 03/291/07), D6 JUNK merge D2, D7 PARTLY L (holds minus overdue).
+27 RECUT: D1 FOREIGN, D2 OBSOLETE, D3 OPEN M (dup 38-D3), D4 OPEN M (next-work admission; dup 38-D4), D5 OPEN M (archive), D6 PARTLY M (cancel; rename obsolete), D7 PARTLY L (release; own plan).
+32 RECUT keep D2 OPEN L, D5 OPEN M (dup 38-D7), D7 PARTLY S-M (+ carried T6 source_claims, T7 redraft keeps edits S-M each); D1,D3,D4,D6 JUNK/OBSOLETE/FOREIGN. Add dep epic-surface-and-ended-acts.
+38 RECUT: D1 JUNK, D2 PARTLY S, D3 OPEN S-M merge 27-D3, D4 OPEN M merge 27-D4, D5 OPEN M overlap, D6 OPEN M (needs re-planning), D7 OPEN L (reactions; needs 07, CIF pr-observe), D8 OPEN S-M, D9 OPEN M.
+64 RECUT: D1 JUNK, D2 OPEN L (engine side only; stores = 07), D3 FOREIGN, D4 OPEN M (promote checks), D5 FOREIGN JUNK, D6 FOREIGN JUNK.
+74 RECUT 4 parts: D1 JUNK, D2 PARTLY M-L (sweep residue steps; free now), D3 PARTLY S-M (free), D4 OPEN M (needs operator-reports journal), D5 OPEN M (journal; free), D6 OPEN M, D7 OPEN L per kind (logs/unenrolled free; plans/epics/reports gated), D8 PARTLY S (free), D9 FOREIGN, D10 JUNK.
+Domains: A plan-control engine (21 D2/D3/D4); B holds (21 D7, with 221); C1 epic ledger stores (03/291/07); C2 epic engine (27 D3-D6, 38 D2-D5, 21 D5); C3 decomposition (32); C4 review (64); C5 reactions (38 D6-D9); D release (27 D7); E cleanup (E1 74 D2/D3/D8 now, E2 D5/D6 now, E3 D7, E4 D4).
+Unowned: plan archive writer; runtime->engine abort port; epic ledger surroundings (decision 24); waiver audit mirror.

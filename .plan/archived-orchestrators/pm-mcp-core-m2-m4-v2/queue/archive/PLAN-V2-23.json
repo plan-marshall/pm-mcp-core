@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-23",
+  "slug": "decision-engine",
+  "workstream": "WS-03",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-23-decision-engine",
+  "pr": "#850",
+  "landing": "landings/PLAN-V2-23.md",
+  "seq": 23
+}

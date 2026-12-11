@@ -1,0 +1,15 @@
+{
+  "kind": "orchestrator",
+  "title": "pm-mcp-core architecture, domains and build chain",
+  "phase": "orchestrating",
+  "workstreams": [
+    "WS-01-architecture-graph-and-queries",
+    "WS-02-build-map-and-domain-verbs",
+    "WS-03-gate-honesty-and-build-chain"
+  ],
+  "metadata": {
+    "parallelization_scope": "2",
+    "plan_profile": "default"
+  },
+  "created": "2026-12-10T20:21:37Z"
+}

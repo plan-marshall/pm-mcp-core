@@ -1,0 +1,130 @@
+# PLAN-CL-19: The hold `overdue` of a stall-watched wait, its record and its acts
+
+epic: pm-mcp-core-closure
+workstream: WS-04-plan-control-and-holds
+lane: runbook
+package: stall-clocks-and-overdue-waits (Task 3); plan-and-epic-control (the acts of the hold `overdue`, Task 5)
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R19, R20. (R10: every claim is proved by a test that fails first; R12: the one audit record `plan_overdue` is the record this plan needs.)
+
+Plan parameters:
+
+- R06 developer documentation: `pm-runtime/doc/developer/runtime-start.adoc`; ADR directory `pm-runtime/doc/adr/runtime-start/` (one ADR per design decision of the outline; next free number at outline time, R11).
+- **Read the skills first (R20).** `java-core`, `java-lombok`, `java-null-safety`, `javadoc`, `junit-core` and `cui-testing` of `/home/oliver/git/plan-marshall/marketplace/bundles/{pm-dev-java,pm-dev-java-cui}/skills/`; say in the first progress note which you read.
+
+## Objective
+
+A CI wait has no deadline and a scope resting in it is never `stalled`, so a run no runner picks up, a provider that keeps deferring with `Retry-After`, or checks that keep changing without end hold a plan for days without a signal. This plan builds the hold `overdue`: a scope resting in a stall-watched wait is `overdue` with cause `no_change` after no observed change for the overdue factor (3) times the expected duration recorded with the wait, or with cause `long_running` after the wait lasted the long-wait factor (10) times it, whatever changed; time a provider deferred counts toward both. The hold is derived on read, never stored, the route of the wait is unchanged, and the first detection of an episode appends one `plan_overdue` record. The hold's acts `observe_now` and `cancel_run` are built here over ports, because no other plan of the register owns them.
+
+## Provenance
+
+- `PLAN-V2-221 D1` (the failing tests first): not a deliverable of its own; its tests are written first in each of the deliverables below (R10).
+- `PLAN-V2-221 D2` (the record `plan_overdue` and the two factors): deliverable 1.
+- `PLAN-V2-221 D3` (the detection): deliverable 2.
+- `PLAN-V2-221 D4` (the wiring to the CI-wait record, the awake-time clock and the hold record): deliverable 3. Its three prerequisites have landed: the hold record's `awaited` and position (`PLAN-V2-219`), the awake-time stall clocks (`PLAN-V2-220`) and, in this epic, the CI-wait record (`PLAN-CL-18`).
+- `PLAN-V2-221 D5` (the developer guide and the ADR): folded into deliverables 2 and 3 as the statements of the code they document (R06).
+- The acts `observe_now` and `cancel_run` (package task 5 of `plan-and-epic-control`, Done When): in no old deliverable and in no other plan of the register; carried here as deliverable 4 (an assignment this draft makes and flags).
+- Carried watch: `PM-WATCH-LIFE-2` and `PM-WATCH-GEN-64` (a re-check only brings a deadline closer: an observation that saw no change does not restart the stall clock).
+- Owed outside: the provider operations behind the acts (the observation of check runs, the cancel of a run), the endpoints and the clients' rendering: `PLAN-PV-02` and `PLAN-PV-04` (providers), `plan-marshall-mcp` and `pm-mcp-clients`.
+
+## Deliverables
+
+Four deliverables, one pull request, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found. A deliverable not built is said so in the landing message.
+
+1. **The record `plan_overdue` and the two factors (tests first, R10).** (a) Verify first: read `AuditEvent.PLAN_STALLED` and `planStalled`, `AuditEventTest`, `StalledScopeDetector` (`LIMITS`, `THRESHOLD_KEY`), `stalled-scope.properties` and the timeouts rows of the overdue factor and the long-wait factor. (b) `AuditEvent` gains the name `plan_overdue`, the detail names it needs beside those `plan_stalled` has (`wait_reason`, `awaited`, `overdue_since`) and the factory `planOverdue`, a `transition` record of outcome `warning` with `scope_type`, `scope_id` and `details{state, cause, wait_reason, awaited, overdue_since}`, a missing component refused with a `NullPointerException`, its `awaited` equal to the value the hold carries; `stalled-scope.properties` gains the two keys of the factors `3` and `10`, read like the stalled threshold (a resource, a key or a value that is absent or not an integer is a fault of the build, never defaulted), and the block between `tag::stalled-threshold[]` and `end::stalled-threshold[]` stays byte-identical because `timeouts/02-runtime-leases-operator-web.adoc` includes it. (c) Tests that fail at the head: each detail of the record, the refusal of a missing component, the two keys read and a missing key a fault; the byte-stability of the stalled block holds at `d9f4aa11` and is kept.
+   - Skills: pm-dev-java:java-core, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **The detection, derived on read (tests first, R10).** One detector beside the stall's derives the hold from the scope's view and the wait's spans, on a fixture of the wait (its expected duration, the span since the last observed change, the span since the wait began, the time a provider deferred). (a) No observed change for 3 times the expected duration is `overdue` with cause `no_change`, one second below is not (the equality follows the stalled threshold's rule; the outline records the choice). (b) A wait that lasted 10 times its expected duration, with changes meanwhile, is `long_running` until the wait ends. (c) Two waits with different expected durations become overdue at different spans. (d) Time a provider deferred counts. (e) A paused or pausing plan, a scope in an operator wait and a scope under an integrity hold are never overdue, each with an otherwise overdue twin. (f) One `plan_overdue` record per episode: a second detection appends nothing, a `no_change` hold clears with the next observed change and a later stall is a new episode, a `long_running` hold stands until the wait ends, and the release is announced as `plan.hold_released`. (g) The matched control: a wait that changes within the span and ends within the long-wait span is never overdue. (h) Derived on read: nothing is written and `WorkflowStatus` gains no member. The specification states neither the cause when both conditions hold nor the episode on a change of cause; the outline decides, pins it with a test and records it in an ADR. The hold takes the kind `overdue` of the hold record of `PLAN-CL-17` and counts in `needs_operator`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **The wiring to the CI-wait record, the awake clock and the hold's `awaited` (tests first, R10).** The inputs the detection took from a fixture come from their real sources: the expected duration, the beginning, the last observed change and the deferral from the record of `PLAN-CL-18`; the spans on awake time from the clock seam (`ProgressAwakeStamps`, `SleepSpanObserver`), so that no sleep span makes a wait overdue and an open hold stays open over one; `awaited` from the hold record. The scenario tests of `PM-WATCH-LIFE-2` run on a test clock: a CI wait whose check runs stay unchanged past 3 times the expected duration (the learned figure, else the operator budget, else the compiled fallback `3600`) is overdue with cause `no_change` and writes one record; a repeated `Retry-After` reaches it the same way; check runs that keep changing past 10 times it are `long_running`; the matched control; the clock-gap controls (an overdue wait stays overdue over a sleep span, a sleep span alone makes none overdue). An observation that saw no change does not restart the clock (`PM-WATCH-GEN-64`). The developer guide section beside "The Stalled-Scope Detection", the ADRs of the outline's decisions, the `doc/Traceability.adoc` lines of `PM-WF-8`, the disposition of `PM-WATCH-LIFE-2` (amended, not deleted: its guard names both clients) and the closing of Task 3 (and with the built tasks 1, 2 and 4, the package row) are written with the code.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+4. **The acts `observe_now` and `cancel_run` over ports (tests first, R10).** `observe_now` makes the wait observe what it awaits at once, within the provider's re-poll cadence; `cancel_run` (confirmed first) cancels the runs of the head, and the wait then observes the cancelled run and routes it as any other failed run; both are offered beside the scope's cancel, audited with channel and device, and answered with the hold as it then stands. The route of the wait is unchanged until an act is taken. The provider side is two ports whose types are built here and whose providers implement them: the observation and the cancel of a run. Tests that fail at the head, with EasyMock ports: each act, the confirmation refusal, an act on a hold already cleared answered `released`, the route unchanged without an act, and the matched control of a hold left untouched keeping the wait's route.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+
+**Done when:**
+- Re-read first at the head of `main` (the drafting read `d9f4aa11`; drop what a merge since then settled and name the commit).
+- D1: the record and the two keys, shown by tests that fail at `d9f4aa11` (no `overdue` code exists in `pm-*/src`).
+- D2: each case (a) to (h), shown by tests that fail at `d9f4aa11`; the existing stall tests (`StalledScopeDetectorTest`, `StalledScopeDetectorRecordsTest`) hold at `d9f4aa11` and after, unedited unless the outline extends the stall's detector (then the surface names it).
+- D3: the scenarios pass against the real record, clock and `awaited`, and the landing message names the commit of each prerequisite it read.
+- D4: each act with its refusal and the unchanged route, shown by tests that fail at `d9f4aa11`.
+- **No claim that outruns the evidence:** a Done-when met by form and not by a failing run is reported as met by form; the providers' implementation of the two ports, the endpoints and the clients are listed as owed.
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-runtime -am` and `-pl pm-core -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+
+## Standing Constraints
+
+- Out of scope: the CI-wait record (`PLAN-CL-18`), the hold record and the other hold kinds (`PLAN-CL-17`), the provider operations (`PLAN-PV-02`, `PLAN-PV-04`), the stall-watched waits of the finalize pipeline themselves (`PLAN-CL-55`), the clients' rendering.
+- Owed outside: the providers' implementation of the observation and the cancel-run operation, the endpoints and the rendering: `PLAN-PV-02`/`PLAN-PV-04`, `plan-marshall-mcp`, `pm-mcp-clients`.
+- Settled by the operator, not reopened: the CI-wait record is owned by the CI-contract package (decision L3, 2026-11-28); the time a provider deferred counts toward the stall clock and is never a timeout.
+- Operator decisions still owed (R07): where the derivation lives. Recommendation: a new detector class beside the stall's, with its own port, because the stall's precondition is the opposite (a scope that awaits no event) and other plans edit that class; confidence about 70%. If the answer is the extension of the stall's detector, the surface adds that class and its test.
+- ADR rule: the next free number of the ADR directory at outline time (R11); never assume a number.
+- A hold is never a state: episodes live in memory, nothing is stored, the status gains no member, nothing is decided by time, and `overdue`, its cause, the expected duration and `plan_overdue` appear in no model-facing representation. No wall-clock assertion and no real sleeping: tests use instants and a test clock.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` files stay byte-stable; the `.properties` file changes only by the two new keys. No `catch` of `Exception` or `RuntimeException` in production code.
+- Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
+
+## Claim Labels
+
+Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header files of `core.store`); every file cited here is identical at `820d9a5c`.
+
+- OBSERVED: no code of the overdue hold exists: `git grep -i overdue` over `pm-*/src` finds no class or constant (the word appears in comments of the stall's detector and in ADR text).
+- OBSERVED: `AuditEvent.PLAN_STALLED` (`AuditEvent.java:244`) and the factory `planStalled` (`:406-426`); `stalled-scope.properties` holds the stalled threshold alone between the tags `stalled-threshold`; the detector reads it through `LIMITS` and `THRESHOLD_KEY` (`StalledScopeDetector.java:52-56`).
+- OBSERVED: the stall excludes a scope with `awaitsExternalEvent` (`StalledScopeDetector.java:263`) and a paused scope (`:262`), keeps its episodes in memory keyed by project, scope type and scope id, and announces `plan.hold_released` (`:64`).
+- OBSERVED: the awake-time seam exists (`ProgressAwakeStamps.progressed` and `lastAwake`, `ProgressAwakeStamps.java:35-40`; `SleepSpanObserver`); it offers awake stamps, not "since the last observed change".
+- OBSERVED: `doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc` states the definition, the causes, the episode rule and the tests of the hold `overdue`; it states neither the equality case, nor the cause when both conditions hold, nor the episode on a change of cause.
+- HYPOTHESIS: the record of `PLAN-CL-18` carries the expected duration, the beginning, the last observed change and the deferral readable without a second store; confirm at its landing (deliverable 3 only).
+- HYPOTHESIS: the hold record of `PLAN-CL-17` can carry the kind `overdue` and its causes unchanged; confirm at its landing.
+- HYPOTHESIS: the observation and the cancel of a run are not operations of the CI contract at `d9f4aa11` (`CiProvider` has `whoami`, `issueView`, `issueComment`, `prView`); deliverable 4 defines the ports and says which operation a provider must add.
+
+## Expected Surface
+
+- `pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java`
+- `pm-core/src/test/java/de/planmarshall/core/service/AuditEventTest.java`
+- `pm-runtime/src/main/resources/de/planmarshall/runtime/start/stalled-scope.properties`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/start/OverdueWaitDetector.java` (new, name at outline)
+- `pm-runtime/src/main/java/de/planmarshall/runtime/start/OverdueActs.java` (new)
+- `pm-runtime/src/main/java/de/planmarshall/runtime/start/WaitObservation.java` (new, the port of the observation)
+- `pm-runtime/src/main/java/de/planmarshall/runtime/start/RunCancellation.java` (new, the port of the cancel)
+- `pm-runtime/src/main/java/de/planmarshall/runtime/start/Hold.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldKind.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/start/package-info.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/start/OverdueWaitDetectorTest.java` (new)
+- `pm-runtime/src/test/java/de/planmarshall/runtime/start/OverdueActsTest.java` (new)
+- `pm-runtime/doc/developer/runtime-start.adoc`
+- `pm-runtime/doc/adr/runtime-start/NNN-the-overdue-hold-is-derived-beside-the-stall.adoc` (new; number at outline, R11)
+- `doc/implementation-watch/runtime-lifecycle.adoc`
+- `doc/plans/stall-clocks-and-overdue-waits.adoc`
+- `doc/plans/plan-and-epic-control.adoc`
+- `doc/plans/README.adoc` [append]
+- `doc/Traceability.adoc` [append]
+- Read only: `pm-runtime/src/main/java/de/planmarshall/runtime/start/StalledScopeDetector.java` (edited only if the ask-at-refine answer is the extension), `pm-runtime/src/main/java/de/planmarshall/runtime/start/ProgressAwakeStamps.java`, `pm-runtime/src/main/java/de/planmarshall/runtime/start/SleepSpanObserver.java`, `pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java`, `doc/specification/timeouts/02-runtime-leases-operator-web.adoc`.
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-CL-18, PLAN-CL-17
+- Waits outside this epic: `PLAN-PV-02` (the observation operation of the CI contract) and a cancel-run operation that no provider plan of the register names; neither blocks deliverables 1 to 3, and deliverable 4 builds the ports without them; PLAN-PV-04 (deliverable 5, `ci.cancel-run`, for the overdue act `cancel_run`).
+- Overlaps: `AuditEvent` with `PLAN-CL-14`, `PLAN-CL-16` and `PLAN-CL-17`; `Hold.java` and `HoldKind.java` are `PLAN-CL-17`'s, so this plan lands after it and adds the kind `overdue` only; `doc/plans/plan-and-epic-control.adoc`, `doc/plans/README.adoc` and `doc/Traceability.adoc` with the other plans of the workstream, each deleting only its own task.
+- `PLAN-CL-55` (the merge path's stall-watched waits) and `PLAN-CL-24` (the overview's `needs_operator` count) read the hold.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-19-overdue-hold.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

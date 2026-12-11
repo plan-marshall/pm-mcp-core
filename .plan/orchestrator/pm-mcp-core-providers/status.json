@@ -1,0 +1,14 @@
+{
+  "kind": "orchestrator",
+  "title": "pm-mcp-core providers and git contract",
+  "phase": "orchestrating",
+  "workstreams": [
+    "WS-01-git-contract",
+    "WS-02-ci-contract-and-providers"
+  ],
+  "metadata": {
+    "parallelization_scope": "2",
+    "plan_profile": "default"
+  },
+  "created": "2026-12-10T20:21:35Z"
+}

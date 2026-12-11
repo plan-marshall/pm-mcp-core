@@ -1,0 +1,104 @@
+# PLAN-CL-71: The host-resident surface inventory: the calculator, the derived bounds and the test that enforces them
+
+epic: pm-mcp-core-closure
+workstream: WS-11-worker-and-job-runtime
+lane: runbook
+package: client-profile-rendering
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-71-host-resident-surface-inventory.md` and is queued as one row file, `queue/PLAN-CL-71.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R13, R18, R19, R20.
+
+Plan parameters:
+
+- R06 developer documentation: `pm-core/doc/developer/core-profile.adoc` (extended); the ADR directory `pm-core/doc/adr/core-profile/` (the next free number at outline time, R11).
+- **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-lombok`, `javadoc`, `junit-core` and `cui-testing`; say in the first progress note which you read.
+
+## Objective
+
+For each built-in profile, the bytes the harness injects into every turn of a worker (the tool schemas and descriptions of the role's tool set when `schema_residency` is `resident`, the shim skill's description where the bundle installed it, the `pm_skills` catalogue entries once loaded) are to be derived per component and in total, with the population measured, and the length and shape bounds on a description are to come from the measured distribution with their derivation recorded and enforced by a build-time test. This plan delivers the calculation and the enforcement over a measured component set handed to it, proven on a fixture set written for the test; the served set itself and the published figures are produced in other repositories. Nothing of this exists in the engine at `820d9a5c`.
+
+## Provenance
+
+- PLAN-V2-70 D1 (the calculator): deliverable 1.
+- PLAN-V2-70 D2 (the derived bounds and their derivation): deliverable 2.
+- PLAN-V2-70 D3 (named runtimes and models; the documentation sentences): code half is deliverable 3; its documentation half (`core-profile.adoc`, ADR, condensing the specification and PM-WATCH-CLIENT-3) is folded into deliverables 1 to 3 (R06).
+- Owed outside: the measured population and the published inventory (the PM-MIG-5 baseline) to `plan-marshall-mcp` / `worker-surface-tools` and `plan-marshall`.
+- Package `client-profile-rendering`: tasks 1 to 3 are PLAN-V2-52's (running); task 4 is this plan's. Whichever plan lands last closes the package row.
+
+## Deliverables
+
+1. **The calculator (tests first, R10).** (a) Verify first, at the head of `main`: read `ProfileValidator` (the `skill_loading` members), `LoadedProfile`, `ShippedProfiles` and the specification section "Harness-Resident Surface Inventory", and say in the progress note which class holds the profile's `skill_loading` reading and whether PLAN-V2-52 has landed a `HarnessProfileRenderer` this calculator must sit beside. (b) A new type in `core.profile` takes a profile and a measured component set (name, kind, UTF-8 byte length of the description or schema) and returns the resident surface per component and in total with the population it measured (count and criteria: the served set for the profile after domain filtering, never the files in a binary). Residency follows the injection mechanism: `schema_residency: resident` counts the tool schemas, `on_demand` does not; the shim skill's description counts only where `skills_extension` is `false`; the launch prompt and delivered skills are not resident. (c) Tests per shipped profile against a fixture component set written for the test (a generator, not the product's content). Done when: for each shipped profile the per-component and total bytes equal the fixture's rendered surface and the population is recorded; a `resident` and an `on_demand` profile over one component set give different totals, each shown by a test that fails at `820d9a5c` (the type does not exist).
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **Derived bounds and their derivation (tests first, R10).** (a) Verify first: read PM-WATCH-CLIENT-3 for the form of the distribution (count, mean, median, maximum, the share of the bytes held by the largest components). (b) A length bound and a shape bound on a description are computed from the measured distribution; the result record carries how the bound came from the distribution, and a bound without a recorded derivation is refused. A build-time test fails when a description exceeds its bound. (c) Documentation inside the code: `core-profile.adoc` and an ADR for the calculator's inputs and the bound derivation. Done when: a description over its derived bound fails the test, one under it passes (the matched control), and a bound handed in without its derivation is refused, each shown by a test that fails at `820d9a5c`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **Named runtimes and models (tests first, R10).** A description shape rule is a record that carries the runtimes and models it was reasoned about, and states that every runtime reads the descriptions byte-identically; a rule without them is refused. The specification subsection "Harness-Resident Surface Inventory" and PM-WATCH-CLIENT-3 are condensed to what the code now enforces and point at it (R05), `doc/Traceability.adoc` records the requirements PM-SKILL-2 and PM-MIG-5 as far as this plan implements them, and the measured population and the published inventory are listed as owed. Done when: a shape rule without named runtimes or models is refused and one with them is accepted, shown by a test that fails at `820d9a5c`; the owed items are listed in the pull request body.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when (plan level):**
+- Re-read first at the head of `main` (the spec was written at `820d9a5c`; drop what a merge since then settled and name the commit).
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` runs and per-module runs, with `--timeout`).
+- **Sonar:** the open-finding read at the head (issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+
+## Standing Constraints
+
+- **Out of scope:** the renderer, the placeholder table and the rendering invariants (PLAN-V2-52), the served-bytes side of `pm_skills` and `pm_skill`, the profile schema, any change to `skill_loading`, any `pom.xml`, `.properties` or `.schema.json` change.
+- **Owed outside (recipient):** the measured population and the published inventory with its baseline (PM-MIG-5) to `plan-marshall-mcp` (`worker-surface-tools`) and `plan-marshall`; the tool schemas are registered by `pm-mcp-server` and the skill descriptions are model-facing content, neither is in this repository (CLAUDE.md: no module carries model-facing content), so the fixtures are written for the test.
+- **Operator decisions still owed (R07):** none; the fixture's form is settled at the outline (a generated set, never a copy of the product's descriptions).
+- **ADR rule (R11):** one ADR in `pm-core/doc/adr/core-profile/` for the calculator's inputs and the bound derivation; its number is the next free one at outline time (never assumed here), renumbered against `origin/main` before finalize; the ADR is therefore not a surface bullet.
+- In-repo share only; the calculation is pure and does no I/O. Quality must not fall; no assertion is weakened. No new hand-written double; no dependency or plugin added.
+- Where the project analyses its pull requests with Sonar: an open Sonar issue is fixed in a pushed commit, or dismissed only on the operator's selection, transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
+
+## Claim Labels
+
+- OBSERVED: no inventory calculator and no `HarnessProfileRenderer` exist in `pm-*/src` at `820d9a5c` (path query for `HarnessProfileRenderer` and `ResidentSurface` finds none); `pm-core/src/main/java/de/planmarshall/core/profile/` holds, among others, `ProfileValidator`, `ProfileSets`, `ShippedProfiles`, `LoadedProfile` and `CanonicalJson`.
+- OBSERVED: the profile schema carries `skill_loading.schema_residency` and `skills_extension` (`pm-core/src/main/resources/de/planmarshall/core/profile/harness-profile-v1.schema.json:116-125`), and `ProfileValidator` reads `schema_residency` (`ProfileValidator.java:131`, `:601`).
+- OBSERVED: the specification section is `doc/specification/harness-profiles/02-placeholders.adoc:119` ("Harness-Resident Surface Inventory": derived bounds, named runtimes), the watch item is `doc/implementation-watch/harness-profiles.adoc:425` (PM-WATCH-CLIENT-3, the baseline fixture: 157 components, 27,354 bytes, mean 174, median 119).
+- HYPOTHESIS: PLAN-V2-52 is the only open work on `core.profile` and its worktree (`.plan/local/worktrees/v2-52-client-profile-renderer`) adds the renderer in new classes only (verify-at-outline: list the open pull requests touching `core/profile/`).
+- Verify-first clause: before editing, read the roadmap item of the milestone for what is covered, list the open pull requests touching `core/profile/`, and check whether `plan-marshall-mcp` `worker-surface-tools` already defines the served-set fixture; a refutation loops back to re-scope.
+
+## Expected Surface
+
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/profile/ResidentSurface.java` (new; exact names settled at the outline)
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/profile/SurfaceBound.java` (new)
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/profile/DescriptionShapeRule.java` (new)
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/profile/ResidentSurfaceTest.java` (new)
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/profile/SurfaceBoundTest.java` (new)
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/profile/DescriptionShapeRuleTest.java` (new)
+- OBSERVED: `pm-core/doc/developer/core-profile.adoc`
+- OBSERVED: `doc/specification/harness-profiles/02-placeholders.adoc`
+- OBSERVED: `doc/implementation-watch/harness-profiles.adoc`
+- OBSERVED: `doc/Traceability.adoc` [append]
+- OBSERVED: `doc/plans/client-profile-rendering.adoc`
+- OBSERVED: `doc/plans/README.adoc` [append]
+
+Not surface (R19): the renderer classes of PLAN-V2-52, `doc/specification/harness-profiles/01-profile-schema.adoc`, `pom.xml`.
+
+## Dependencies and Sequencing
+
+- Depends on: none
+- Waits outside this epic: PLAN-V2-52 (old epic, running) edits `core.profile`, `02-placeholders.adoc` (other sections) and the package file `client-profile-rendering.adoc`; this plan's classes are new files, but the two documents are shared, so whichever merges second merges the base branch before the merge gate, and the package row is closed by the plan that lands last.
+- Overlaps with: none inside the epic. PLAN-CL-70 and PLAN-CL-72 touch `pm-runtime`, not `core.profile`.
+- Adjacent to: `plan-marshall-mcp` `worker-surface-tools` (the served set).
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-71-host-resident-surface-inventory.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

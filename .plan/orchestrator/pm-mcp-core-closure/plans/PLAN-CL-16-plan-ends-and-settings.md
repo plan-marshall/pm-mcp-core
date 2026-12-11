@@ -1,0 +1,130 @@
+# PLAN-CL-16: The ends of a plan and a plan's settings
+
+epic: pm-mcp-core-closure
+workstream: WS-04-plan-control-and-holds
+lane: runbook
+package: plan-and-epic-control (Tasks 2 and 3)
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R13, R14, R19, R20. (R10: every claim is proved by a test that fails first; R12: log and audit records only where a deliverable needs one; R13: a schema changes in place and the format version stays 1; R14: the end and the settings write are durable and crash-safe.)
+
+Plan parameters:
+
+- R06 developer documentation: `pm-workflow/doc/developer/workflow-plan.adoc`, `pm-workflow/doc/developer/workflow-task.adoc`, `pm-core/doc/developer/core-store.adoc`; ADR directories `pm-workflow/doc/adr/workflow-plan/`, `pm-workflow/doc/adr/workflow-task/` and `pm-core/doc/adr/core-store/` (next free number of each at outline time, R11).
+- **Read the skills first (R20).** `java-core`, `java-null-safety`, `javadoc`, `junit-core` and `cui-testing` of `/home/oliver/git/plan-marshall/marketplace/bundles/{pm-dev-java,pm-dev-java-cui}/skills/`; say in the first progress note which you read.
+
+## Objective
+
+An operator can end a plan that has not finished, and can change a running plan's own settings. A plan ends early only through `plan.aborted`, as `cancelled` (a running, pausing, waiting or held plan), `abandoned` (a paused one) or, for an integrity hold, `aborted`, with the operator's reason, and is then archived like a completed plan. A plan's overrides are read with each value's origin and written by an operator act, validated, composed into a new instance version through the event `override`, and refused with `position_not_contained` or `conflict` where the specification says so. The archive writer is `PLAN-CL-15`'s and the activity is `PLAN-CL-14`'s; this plan builds neither a route nor a client view.
+
+## Provenance
+
+- `PLAN-V2-21 D3` (the ends of a plan): deliverables 1 and 2. Its claimed-lesson release is deliverable 2; the claim itself is `start-source-intake` (`PLAN-CL-60`, `PLAN-CL-67`).
+- `PLAN-V2-21 D4` (a plan's settings): deliverables 3 and 4.
+- `PLAN-V2-21 D5` (the epic told of each act, the queue row): `PLAN-CL-08`; this plan leaves the act's transaction open to it (see Dependencies).
+- Package tasks 2 and 3 of `plan-and-epic-control`.
+- Owed outside: the routes and verbs of the ends (`pm-operator abort plan`) and of the settings (`PATCH` of the plan's settings), the confirmation dialogue and the settings view in both clients: `plan-marshall-mcp` and `pm-mcp-clients`; the CI operation that closes a pull request with a comment: not in the contract at `d9f4aa11` and not in the provider register, so it is a question to the orchestrator (a recommendation: `PLAN-PV-04`).
+
+## Deliverables
+
+Four deliverables, one pull request, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found. A deliverable not built is said so in the landing message.
+
+1. **The outcome of an end and the act that chooses it (tests first, R10).** (a) Verify first: read `WorkflowStatus` (`outcome` is retained text), `status.schema.json` (`outcome`, enum at `:66`), the Plan Terminal States and Cancelling and Abandoning Archive sections, and `PlanPause` and the activity of `PLAN-CL-14`. (b) The plan outcome becomes a closed type with the schema's eight values and the rule the schema states (non-null exactly once the phase is `completed` or `aborted`). The end act classifies the end by the plan's state: running, pausing, waiting or held is `cancelled`, paused is `abandoned`, a plan held by an integrity hold is `aborted`; the operator's reason is required (blank refused); the confirmation facts it returns name what the end stops (the running work, the open pull request, the reason). The operator's choice about an open pull request, closed with a comment naming the reason or left open, is carried in the request and recorded; the branch is kept either way. (c) Tests that fail at the head: each classification, the refusal of a blank reason, an end of an ended plan refused `plan_ended`, the confirmation facts, and the typed outcome refusing a value outside the list and a non-null outcome before the terminal.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **The end transaction (tests first, R10, R14).** An engine-owned transition from every state of every phase, a paused plan included, enters `plan.aborted` in the next transaction: the outcome and the reason are written, the plan is moved by the archive writer of `PLAN-CL-15`, every lesson the plan claimed is released through `LessonStore.release` (an end without a landing), and the report `plan.ended` with its outcome is handed to a port (the store of the report is `PLAN-CL-20`'s). The end port of `PLAN-CL-15` is implemented here for plans, so `pm-runtime` ends a released project's plans with the outcome `released`. Tests that fail at the head: each outcome ends archived with its reason, a crash between the status write and the move is finished by recovery, a claimed lesson is released and a lesson claimed by another plan is untouched, the release of a project ends a paused plan `released`, never `abandoned`, and the matched control of an unclaimed plan ending with no lesson call.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **A plan's settings read with their origin (tests first, R10).** The plan's overrides of the machine onboarding unit are read through `PlanOverridesStore` and `PlanAxisLevels` with the origin of each value (the plan, the project, the machine) and the document's revision; an override to a role configuration that has no valid qualification record is shown unqualified and takes the qualification fallback. Tests that fail at the head: each value reports its origin, an absent override defers to the next level, and an unqualified role configuration is shown unqualified.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+4. **A settings change: validate, write, compose, refuse (tests first, R10, R14) and the statements.** A change is validated like the machine's values (an enrolled harness, an allowed model or `model_not_allowed`, an available provider, a landing variant checked by `LandingVariantValidation` as for the project), audited with its channel and device, written to `overrides.json` at the revision the operator read (a change against an older revision is refused `conflict` with the current value, reusing `SettingsConflict`), and composed into a new instance version by the event `override` under the position rule: a version that does not contain the plan's position is refused `position_not_contained` and nothing is written. What runs keeps its value; the new one applies where the plan next reads it. The developer guides, one ADR per design decision, the `doc/Traceability.adoc` lines of `PM-WF-23` and `PM-WF-25` and the removal of Tasks 2 and 3 from `doc/plans/plan-and-epic-control.adoc` are written with their code. Tests that fail at the head: each refusal with its reason, the conflict with the current value, the composed version of event `override`, and the unchanged document after a refusal.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when:**
+- Re-read first at the head of `main` (the drafting read `d9f4aa11`; drop what a merge since then settled and name the commit).
+- D1: the classification, the reason rule and the typed outcome, each shown by a test that fails at `d9f4aa11` (the outcome is retained text there).
+- D2: each outcome is archived with its reason and a crash is recovered, each shown by a test that fails at `d9f4aa11`.
+- D3: each value reports its origin, shown by a test that fails at `d9f4aa11`. The store's revision rule (`PlanOverridesStore.write`) holds at `d9f4aa11` and is kept.
+- D4: each refusal, the conflict and the composed version are shown by tests that fail at `d9f4aa11`; the composer's `position_not_contained` check holds at `d9f4aa11` (`PlanInstanceComposer.java:248`) and is kept, the act that reaches it is new.
+- **No claim that outruns the evidence:** a Done-when met by form and not by a failing run is reported as met by form; the routes, the clients, the pull-request close and the epic's inbox record are listed as owed.
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+
+## Standing Constraints
+
+- Out of scope: pause and start (`PLAN-CL-14`), the archive writer (`PLAN-CL-15`), the epic's inbox record and queue row (`PLAN-CL-08`), the epic's own cancel (`PLAN-CL-09`), the release of a project beyond its use of the port (`PLAN-CL-13`), the holds (`PLAN-CL-17`), the report store (`PLAN-CL-20`).
+- Owed outside: routes, verbs, confirmation and settings views: `plan-marshall-mcp` and `pm-mcp-clients`; the pull-request close operation: see Provenance.
+- Operator decisions still owed (R07): which plan owns the CI operation that closes a pull request with a comment (a recommendation: `PLAN-PV-04`, so the provider contract gains it before the act calls it).
+- ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
+- Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
+
+## Claim Labels
+
+Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header files of `core.store`); every file cited here is identical at `820d9a5c`.
+
+- OBSERVED: `status.schema.json:66` lists the outcomes `merged`, `handed_back`, `returned`, `no_change`, `cancelled`, `abandoned`, `released`, `aborted`; the codec keeps `outcome` as retained text (`WorkflowStatusCodec.MEMBERS`, `:166`) and no typed outcome exists in `pm-*/src/main`.
+- OBSERVED: `PlanOverridesStore.write` takes the revision the operator read and throws `SettingsConflict` carrying the current revision and document (`PlanOverridesStore.java:98-114`).
+- OBSERVED: `CompositionEvent.OVERRIDE` exists with the trigger `OPERATOR` (`CompositionEvent.java:53`) and `PlanInstanceComposer` refuses `position_not_contained` (`PlanInstanceComposer.java:248`).
+- OBSERVED: `LessonStore.release` clears the claim of the named plan only (`LessonStore.java:506`); `LessonStore.claims` lists the claimed lessons (`:345`).
+- OBSERVED: `CiProvider` has `whoami`, `issueView`, `issueComment` and `prView` only (`CiProvider.java:55-107`): no operation closes a pull request.
+- OBSERVED: no `plan.aborted` primitive or act exists outside the workflow grammar and its tests.
+- HYPOTHESIS: the roles' qualification state can be read at the act through the existing qualification store without a new port; verify first (deliverable 3).
+
+## Expected Surface
+
+- `pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/PlanOutcome.java` (new, name at outline)
+- `pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java`
+- `pm-core/src/test/java/de/planmarshall/core/store/PlanOutcomeTest.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/store/PlanOverridesStore.java`
+- `pm-core/src/test/java/de/planmarshall/core/store/PlanOverridesStoreTest.java`
+- `pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java`
+- `pm-core/src/test/java/de/planmarshall/core/service/AuditEventTest.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanEndActs.java` (new, name at outline)
+- `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettings.java` (new, name at outline)
+- `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanEndActsTest.java` (new)
+- `pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanSettingsTest.java` (new)
+- `pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComposerTest.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/engine/WorkflowEngineTest.java`
+- `pm-workflow/doc/developer/workflow-plan.adoc`
+- `pm-workflow/doc/developer/workflow-task.adoc`
+- `pm-core/doc/developer/core-store.adoc`
+- `pm-workflow/doc/adr/workflow-task/NNN-an-end-is-classified-by-the-activity.adoc` (new; number at outline, R11)
+- `pm-workflow/doc/adr/workflow-plan/NNN-a-settings-change-composes-the-event-override.adoc` (new; number at outline, R11)
+- `doc/plans/plan-and-epic-control.adoc`
+- `doc/Traceability.adoc` [append]
+- Read only: `pm-core/src/main/java/de/planmarshall/core/store/LessonStore.java`, `pm-workflow/src/main/java/de/planmarshall/workflow/plan/LandingVariantValidation.java`, `pm-core/src/main/java/de/planmarshall/core/config/RoleAssignmentValidation.java`.
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-CL-15
+- Waits outside this epic: PLAN-PV-04 (deliverable 5, `ci.pr-close`, for the PR close of a plan end).
+- Overlaps: `WorkflowStatus`, `WorkflowStatusCodec` and `AuditEvent` are shared with `PLAN-CL-14`, `PLAN-CL-17` and `PLAN-CL-18`; `WorkflowEngine` with `PLAN-CL-14`; `PlanInstanceComposer` and `PlanOverridesStore` with no sibling; `doc/plans/plan-and-epic-control.adoc` and `doc/Traceability.adoc` with the other plans of this workstream. `PLAN-CL-22` types further members of the status codec (`outcome` is not among its seven named members, to be confirmed at its outline); the later plan merges `main` first.
+- `PLAN-CL-08` must put the epic's inbox record into the transactions of the acts of this plan and of `PLAN-CL-14`; the register does not order `PLAN-CL-08` after them, so the later of the three wires it (the orchestrator decides the order at emit; recommendation: `PLAN-CL-14` and this plan first).
+- `PLAN-CL-13`, `PLAN-CL-21`, `PLAN-CL-24` and `PLAN-CL-31` use the end this plan builds.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-16-plan-ends-and-settings.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

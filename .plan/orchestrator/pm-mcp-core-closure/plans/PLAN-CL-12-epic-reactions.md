@@ -1,0 +1,129 @@
+# PLAN-CL-12: How an epic reacts to its plans: reconciliation, ended plans and a restart
+
+epic: pm-mcp-core-closure
+workstream: WS-03-epic-engine
+lane: runbook
+package: epic-auto
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-12-epic-reactions.md` and is queued as one row file, `queue/PLAN-CL-12.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R13, R14, R15, R18, R19, R20. (R14 binds the reconciliation pass and the row recovery: both are durable multi-step writes.)
+
+Plan parameters:
+
+- R06 developer documentation: `pm-workflow/doc/developer/workflow-epic.adoc` (additive sections); ADR directory `pm-workflow/doc/adr/workflow-epic/`.
+- R12: a log record only if a deliverable needs one; the holder is `WorkflowLogMessages`, each record documented in `doc/LogMessages.adoc`.
+- **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-lombok`, `junit-core`, `cui-testing`, `cui-logging`; say in the first progress note which you read.
+
+## Objective
+
+An epic reacts to every end of one of its plans in both automatic modes. This plan builds the engine half in `pm-workflow`: the reconciliation pass that gives every shipped row its landing and settles every `handed_back` row by the observation of its pull request (retiring the plan's lesson only on a merge at the plan's last recorded push), the reaction on a landed plan and on a plan that ended without landing, and the recovery of a row whose plan was created but whose row was never set `running`. The record of an overlap found while running no longer exists in the schemas; its surviving substance, the landing's overlap note, is a fact given to the landing analysis here.
+
+## Provenance
+
+- old PLAN-V2-38 D7 (reacting on a finished plan), reactions half: deliverables 1 and 2, with the fourth doc-review round's addition (`handed_back` rows observed through `ci.pr-observe`) in deliverable 1. The recut half of old 38 D7 (= old PLAN-V2-32 D5) is `PLAN-CL-10`'s `RecutEvaluation`, called from deliverable 2.
+- old PLAN-V2-38 D6 (overlap found while running, recorded on both queue rows, reported `epic.overlap_found`): not carried in that shape. The member and the report kind were removed from the schemas (`RemovedSchemaMembersTest.java:245-320`); the specification now says the overlap is noted in the plan's landing record and handled by the landing analysis (Model Work § Staging-Time Surface Disjointness, item 5). The surviving half is the overlap facts of deliverable 2.
+- old PLAN-V2-38 D9 (restart): the read-back, the single run of `epic.next-work` and "no row started twice" are tested in `PLAN-CL-08`'s deliverable 3; the row recovery after a crash between the plan's creation and the row's `running` is deliverable 3 here.
+- pkg `epic-auto` T5 (reacting on an ended plan) and T7 (a handed-back plan's pull request observed): deliverables 2 and 1; T6 (through) is `PLAN-CL-09`; the closing of the package `epic-auto` falls to the last of `PLAN-CL-08`, `PLAN-CL-09`, `PLAN-CL-12`.
+- Watch PM-WATCH-DISP-37 (second half: the reconciliation of a handed-back plan), PM-WATCH-DISP-22 (a landing reaches the staged rows through the recut before they start) and PM-WATCH-DISP-53 (a detached child plan writes nothing to its terminal epic): tested here where the engine half exists.
+- regr-G carry of `overlap_found`: closed as above.
+
+## Deliverables
+
+Three deliverables, one commit per concern, tests first (R10). Each re-reads its points at the head of `main` first and says in its progress note what it found.
+
+1. **The reconciliation pass: shipped rows and handed-back rows (`reconciled`).** `EpicReconciliation` is the pass `epic.next-work` runs before it starts anything. Every row in `terminal.shipped` without a landing record is listed as `unlanded_shipped` (the count always stated, zero included) and gets its landing facts derived through an input the caller supplies. Every `handed_back` row that has a pull request is settled from one observation: merged with a `head_sha` equal to the plan's last recorded push (`branch_pushed_at`) makes the row `merged` with its landing facts and retires the plan's lesson `applied` in that step while the lesson is unclaimed or still claimed by that plan (`LessonStore`); merged with another head makes the row `abandoned` and leaves the lesson `active`; closed makes it `abandoned`; a row without a pull request (`merge_outcome` `local_only` or `no_pr`) is `abandoned`; an open pull request leaves it `handed_back` and the lesson `active`. A pass that wrote a row or a landing fact ends `reconciled`, and one that wrote nothing does not. The mapping of the other plan states and outcomes onto the row is tested as one table beside it (`merged`, `no_change` to `completed`, `aborted` and `abandoned` to `abandoned`, `cancelled`, `returned`). The pull-request observation is a small value of this module that the assembly fills from `ci.pr-observe`. Documentation inside this deliverable: guide section, ADR, Traceability rows of PM-WF-15 and PM-WF-17 for this half, the watch item DISP-37 deleted where covered.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:javadoc
+   - Persona: implementer
+2. **The reaction on an ended plan.** `EpicEndedPlanReaction` runs in both modes on every end that reaches the epic's inbox. For a landed plan it records the landing and hands the landing analysis its facts: the landing's unplanned changes and, among them, those that overlap the declared surface of another non-terminal row that is not ordered with it (the overlap count of `PLAN-CL-07`), so the analysis can judge whether staged rows are re-ordered or re-cut; a proposal the analysis returns goes through `PLAN-CL-10`'s `RecutEvaluation`, applied without the review when it only re-orders or amends and otherwise waiting in the decomposition review. For a plan that ended without landing (cancelled, abandoned, handed back, aborted) every row that relies on it is held with the reason `prerequisite_ended` and the inbox record stays `pending` for the `coordinate` task, which raises the operator's decision (unit text, foreign); a held row is skipped by `epic.next-work` until the effective role set changes or the operator acts. A plan whose epic linkage is `detached` writes nothing to the terminal epic. Documentation: guide section, ADR, the package tasks closed, the watch items DISP-22 and DISP-53 handled.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:javadoc
+   - Persona: implementer
+3. **The recovery of a started plan's row.** `EpicRowRecovery` answers, for the plans of a project that carry `origin.epic_id`, which rows are not `running` although their plan exists (a crash between the start's two writes, the plan first and then the row under the epic lock) and sets them in one pass under the epic lock, once, leaving a row whose plan ended to the reconciliation of deliverable 1. It is the engine half of the recovery step that resumes the drive; the assembly calls it. Documentation: guide section, ADR on the order of the two writes, Traceability rows.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:javadoc
+   - Persona: implementer
+
+**Done when:**
+- Re-read first at the head of `main` (the drafting read `d9f4aa11`); drop what a merge since settled and name the commit.
+- D1: a `handed_back` row whose pull request merged with the head of the last recorded push becomes `merged` with its lesson retired `applied`, and the lesson stays as it is when another plan claimed it; merged with another head, closed, and without a pull request each become `abandoned`; while the pull request is open the row stays `handed_back` and the lesson `active`, and a merge observed on the next pass settles row, landing facts and lesson in one step; a pass that wrote a row or a landing fact ends `reconciled` and one that wrote neither does not. Fails at `d9f4aa11` (no class exists), passes after (a failing run id).
+- D2: a landing's re-order or amendment of staged rows applied after the checks pass and an added, dropped or re-scoped plan waiting for the review, in both modes; a plan ended without landing holding each dependant with `prerequisite_ended` and a row without that dependency untouched; the overlap facts name the plans and paths for an unordered overlap and none for an ordered one; a detached plan writes nothing (matched control: an orchestrated plan does).
+- D3: a row left behind by a crash injected between the two start writes is set `running` once and the pass is idempotent; a row of an ended plan is left to D1.
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed), `verify -Pcoverage` and `verify` of `pm-workflow` green; the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`.
+- **Sonar:** the open-finding read at the head (open new-code findings, issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+
+## Standing Constraints
+
+- **Out of scope:** the landing record's store, the landing envelope schema and `emit-landing` (no package owns the store; `finalize-pipeline-and-merge` does not build the envelope's record); the landing analysis and `coordinate` tasks and their unit text; the derivation of landing facts from the plan's archive and git history (an input here); the observation `ci.pr-observe` itself (`PLAN-PV-02`); the plan acts (WS-04); the epic linkage resolver.
+- **Owed outside:** the unit text of `epic.next-work`, `epic.analyze-landing`, `epic.ingest` and the entities `landing` and `coordinate`; the assembly's adapter from `ci.pr-observe` to this module's observation value and its call of the row recovery at the recovery step `RESUME_DRIVE`; the decision the `coordinate` task raises for a plan that ended without landing.
+- **Operator decisions still owed (R07):** none that change the file set; the owner of the landing store (below) is a finding for the orchestrator.
+- **ADR rule:** the next free number in `pm-workflow/doc/adr/workflow-epic/` at outline time and again before finalize (R11); never assume one.
+- No new hand-written double; no dependency or plugin; no `pom.xml` edit; format versions stay 1; pre-1.0, no shim.
+- Where the project analyses its pull requests with Sonar: an open finding is fixed in a pushed commit, or DISMISSED ONLY ON THE OPERATOR'S SELECTION through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
+
+## Claim Labels
+
+At HEAD `d9f4aa11` (origin/main; its one change since `820d9a5c` is the epic header record, #847).
+
+- OBSERVED: `LessonStore` has `claimedBy(planId)`, `retire(transaction, lessonId, retirement)` and `release(transaction, lessonId, planId)` — `pm-core/src/main/java/de/planmarshall/core/store/LessonStore.java:331, 431, 506`.
+- OBSERVED: the plan status codec has the member `branch_pushed_at` — `pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java:168`.
+- OBSERVED: the queue row's `held` member carries `reason` and `at`, and its description names `prerequisite_ended` as a reason a row relies on an ended plan — `queue-row.schema.json` (`held`).
+- OBSERVED: `landing-record.schema.json` references the landing envelope and no resource holds that schema; no class holds `landings.jsonl`, the landing analysis state, or the plan mailbox; `emit-landing` is owed outside (the old epic's register D3) — `pm-core/src/main/resources/de/planmarshall/core/store/landing-record.schema.json`, `doc/plans/epic-ledger-records.adoc:19`.
+- OBSERVED: the landing envelope carries the plan's unplanned changes with their provenance — `doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc` (Waivers & Gaps, `## Unplanned Changes`); no overlap member exists.
+- OBSERVED: the recovery step `RESUME_DRIVE` exists as a name only — `pm-runtime/src/main/java/de/planmarshall/runtime/start/RecoveryStep.java:54`; no resolver of the epic linkage exists in the three modules.
+- OBSERVED: no `ci.pr-observe` type exists in `pm-provider-ci` (`PLAN-PV-02`'s).
+- HYPOTHESIS: the epic linkage (`orchestrated`, `detached`, `not_orchestrated`, `indeterminate`) is an input value, its resolver being unowned — confirm/refute at `doc/specification/store-schemas/02-workflow-state-store.adoc` § Origin and Epic Linkage (verify-at-outline); if no owner appears, D2's detached control uses the input.
+- HYPOTHESIS: the landing facts of a shipped row are derived by a function the caller supplies — settle with the landing store's owner at the outline.
+- Verify-first clause: `PLAN-CL-05`'s row statuses, `PLAN-CL-06`'s inbox and `PLAN-CL-08`'s `EpicNextWork` and `EpicPlanFollow` are read at the head before the deliverables are scoped; a refutation loops back to re-scope.
+
+## Expected Surface
+
+Declared by file; new files marked.
+
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicReconciliation.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicEndedPlanReaction.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicRowRecovery.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/epic/PullRequestObservation.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java` — created by `PLAN-CL-08`, extended here (`reconciled`, `rows_impacted`, `message_pending`)
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicReconciliationTest.java` (new)
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicEndedPlanReactionTest.java` (new)
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicRowRecoveryTest.java` (new)
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java` — created by `PLAN-CL-08`, extended here
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/log/WorkflowLogMessages.java` [append] — only if a deliverable needs a record
+- OBSERVED: `doc/LogMessages.adoc` [append] — only with the line above
+- OBSERVED: `pm-workflow/doc/developer/workflow-epic.adoc`
+- HYPOTHESIS: `pm-workflow/doc/adr/workflow-epic/NNN-a-handed-back-row-is-settled-from-one-observation.adoc` (new; the number is the next free one at outline)
+- OBSERVED: `doc/specification/model-work/08-epic-coordination.adoc`
+- OBSERVED: `doc/implementation-watch/model-work.adoc`
+- OBSERVED: `doc/plans/epic-auto.adoc`
+- OBSERVED: `doc/plans/README.adoc` [append]
+- OBSERVED: `doc/Traceability.adoc` [append]
+
+Not surface (R19): the queue, inbox and register stores, `LessonStore` (called), the plan acts, `queue-row.schema.json`, `message-event.schema.json`.
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-CL-08, PLAN-CL-10
+- Waits outside this epic: PLAN-PV-02 (`ci.pr-observe` in the CI contract): deliverable 1's observation value takes the field set the contract fixes (`pr_state`, `head_sha`, `merge_commit_sha`, `observed_at`); emit this plan after `PLAN-PV-02` has landed, or accept that the assembly's adapter is written against the package `ci-contract-finalize-operations`.
+- Sequencing note (orchestrator, 2026-12-10): the landing store and the epic linkage are PLAN-CL-81 deliverables 2 and 3; read them through their ports until that plan lands.
+- Overlaps with: `PLAN-CL-08` and `PLAN-CL-09` (`EpicNextWork`, the guide, the specification part); `PLAN-CL-10` (calls its recut evaluation; shares `doc/implementation-watch/model-work.adoc`).
+- Dependency finding for the orchestrator: the register's edge to `PLAN-CL-43` (re-planning) is the old `PLAN-V2-38` D6's, whose re-planning checkpoint is no longer part of this plan (the overlap record is gone); the reaction on a landed plan does not need re-planning code. The edge costs sequencing only; the orchestrator may drop it.
+- The landing store has no owner (finding): deliverable 1 and 2 take the landing facts as inputs.
+- Adjacent to: `PLAN-CL-17`/`PLAN-CL-16` (the operator's acts that end plans and are told by `PLAN-CL-08`).
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-12-epic-reactions.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

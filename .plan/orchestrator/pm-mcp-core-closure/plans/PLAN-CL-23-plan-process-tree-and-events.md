@@ -1,0 +1,123 @@
+# PLAN-CL-23: The plan's process as a tree, its events, its timeline and its counters
+
+epic: pm-mcp-core-closure
+workstream: WS-05-operator-surfaces
+lane: runbook
+package: process-and-overview (tasks 1, 2, 4 (counters and elapsed time), 7 (the tokens event) and 9)
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-23-plan-process-tree-and-events.md` and is queued as one row file, `queue/PLAN-CL-23.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R02, R06, R07, R08, R10, R11, R12, R13, R15, R18, R19, R20. (R10: every claim is proved by a test that fails first; R15: `pm-workflow` code.)
+
+Plan parameters:
+
+- R06 developer documentation: `pm-workflow/doc/developer/workflow-plan.adoc` (a section per deliverable) and ADR directory `pm-workflow/doc/adr/workflow-plan/`; layout: workstream WS-05.
+- **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-lombok`, `javadoc`, `junit-core` and `cui-testing` of `/home/oliver/git/plan-marshall/marketplace/bundles/{pm-dev-java,pm-dev-java-cui}/skills/`; say in the first progress note which you read.
+
+## Objective
+
+Give the operator the plan's process as data. The process of a plan is a tree (the plan, its phases, every workflow's states in order, every call expanded to the leaves) whose nodes carry a stable `node_id`, their kind and the state derived from the plan's history; beside it the position, the context, and the instance version. Each change of a node is an event with its `node_id`. The timeline merges what happened in the plan into one paged list, derived on read from its stores. The plan's counters are shown with their caps and a running job with its elapsed time against its budget. All of it is derived from the stores, nothing new is stored, and the same data results after a restart. Routes, streams on the web listener and the `pm-api` types are the assembly's.
+
+## Provenance
+
+- PLAN-V2-26 D1 ("Implements ..."): dropped, a statement.
+- PLAN-V2-26 D2 (the process; package task 1): deliverable 1; the `needs_operator` member of its context is supplied by PLAN-CL-24 (this plan leaves the slot).
+- PLAN-V2-26 D3 (the events of the process; package task 2) and the `tokens.changed` event of package task 7: deliverable 2. The tokens figures themselves exist (`PlanTokens`, `EpicTokens`).
+- Package task 9 (the plan's timeline, no old deliverable carried it): deliverable 3.
+- Package task 4's counters with their caps and the elapsed time of a running job against its budget (no old deliverable carried them): deliverable 4. The open CI wait's elapsed time against its expected duration needs the CI-wait record of PLAN-CL-18; it is not built here (Standing Constraints).
+- PLAN-V2-26 D4 to D8: PLAN-CL-24. D9: PLAN-CL-22.
+
+## Deliverables
+
+Four deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found. A deliverable not built is said so in the landing message and the pull request.
+
+1. **The process tree (tests first, R10).** `PlanProcessTree` builds, from the plan instance in force, the plan's history and the plan's records, the tree: each node with its `node_id` (the path of state ids from the plan unit, unique in the tree, one function `nodeId` that PLAN-CL-25's caller also uses), its kind (`phase`, `sub_workflow`, `state` with the state's kind), its state from `PlanProcessStates.derive`, how often it ran and the run it is in, its first and last entry and exit times, and for a leaf its job or its tasks each with a link to their activity (a link function the assembly hands in; `ActivityLinks` is `pm-runtime`'s). The answer carries the path of `node_id` values to the current position, the context (project with its `display_name`, epic with its title, the activity, the tokens so far with split and coverage from `PlanTokens`) and the `instance_version`. It never carries DSL text. Developer guide section and one ADR for the `node_id` form go with it. Done when: a fixture plan yields every state (`done`, `running`, `planned`, `waiting_for_operator`, `failed`, `not_taken`, `not_in_plan` with its reason), its path and context; the tree built from reloaded stores equals the tree built before; every `node_id` is unique; each fails at `820d9a5c`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+2. **The events of the process (tests first, R10).** From the history lines after a cursor and the change of the plan's status: `state.entered`, `state.left` (with its outcome), `subworkflow.called`, `subworkflow.returned` (with its outcome), `step.opened`, `step.closed`, `instance.changed`, `activity.changed`, each with the node's `node_id` and new state, and `tokens.changed` at most once per metrics event interval per scope (one second, a compiled constant `MetricsEventInterval`). The closed list of names is a type of its own; a name outside it is refused. Done when: a fixture history yields the events in order with their `node_id`; a burst of token changes inside one interval yields one `tokens.changed` carrying the latest figures; a name outside the closed list is refused; each fails at `820d9a5c`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+3. **The plan's timeline (tests first, R10).** `PlanTimeline` merges, in the order it happened and a page at a time by cursor, the entries of the plan's history with their duration, the firings of its steps, its job records with outcome, elapsed time and budget, the attempts of its queue tasks with their end and re-offer count, its wait slices with their reason, and its conditions and holds opened and closed; each entry carries its instant, its kind, the `node_id` where it has one and its correlation ids (`transaction_id`, `job_id`, `queue_task_id`, `generation_id`). It keeps no store and never reads the audit log. Done when: a fixture plan with entries from each source yields one ordered list; pages are stable and complete; the list is the same after a restart; a test asserts that no file is written and the audit log is never opened; a hold appears when its record exists (the hold records are PLAN-CL-14, PLAN-CL-17 and PLAN-CL-19's; sources not yet landed at the outline are listed as not built).
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+4. **The counters with their caps and the running job against its budget (tests first, R10).** `PlanCounters` lists every counter of the plan with its cap and its source: the retry counters, the counters of the remediation policies, the watch restarts, the re-offers of a running task, the outline loop-backs and the re-planning budget; `JobProgress` gives a running job's elapsed time against `budget_seconds`. Done when: each counter of the closed list shows its value and its cap; a counter with no cap in the store shows the compiled cap its owner declares or is reported `uncapped` with its reason, never `0`; a running job shows elapsed against budget and an ended job its final elapsed time; each fails at `820d9a5c`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+
+**Done when (all):**
+- Re-read first at the head of `main` (the staging read `820d9a5c` on 2026-12-10; drop what a merge since settled and name the commit).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green where `pm-core` changes (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+- **No claim that outruns the evidence:** a Done-when met by form is reported as met by form; a source the timeline could not read is listed as not built.
+
+## Standing Constraints
+
+- **Out of scope:** the `needs_operator` summary and the overview (PLAN-CL-24); the event streams, their envelope and transport (assembly and `pm-api`); the layout of a unit (PLAN-CL-25 and PLAN-V2-44); the CI-wait elapsed time (needs the CI-wait record of PLAN-CL-18; if that plan has landed when deliverable 4 starts, the half is added and said so, else it is reported not built and the orchestrator adds the edge); the status members (PLAN-CL-22).
+- **Owed outside:** the routes `GET /api/v1/plans/{plan_id}/process`, `/timeline`, `/events` and the plan resource (`pm-mcp-server` of `plan-marshall/plan-marshall-mcp`); the event types and the envelope (`pm-api` of `plan-marshall/pm-mcp-clients`), whose names the assembly checks against this plan's closed list; the activity link function (`ActivityLinks`, `pm-runtime`).
+- **Derived on read, never stored:** nothing of this plan writes a file.
+- **Operator decisions still owed (R07):** none.
+- **ADR rule (R11):** the next free number in `pm-workflow/doc/adr/workflow-plan/` at outline time, renumbered against `origin/main` before finalize and after every rebase.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin is added; `pom.xml` is not edited. Shipped `.properties` and `.schema.json` files stay byte-stable.
+- Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed with a stated reason recorded as `{issue-key}: {reason}` and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
+
+## Claim Labels
+
+- OBSERVED: `PlanProcessStates.java:52-85` derives a flat list of node states keyed by state id; there is no tree, no run count, no entry and exit time, no `node_id` in `pm-core`, `pm-workflow` or `pm-runtime` main (searched for `node_id`, `nodeId`; the only hit is an unrelated test id in `PyprojectOutputParser`).
+- OBSERVED: `PlanHistoryLine.java:47` carries `seq`, `event`, `node`, `callPath`, `phase`, `outcome`, `reason`, `instanceVersion`, `at`; the five event kinds (`PlanHistoryLine.java:176-190`) are entered, left, called, returned and an instance line.
+- OBSERVED: `metrics.schema.json:118-123` holds the wait rows with their 13 reasons; `JobRecord.java:62` carries `budgetSeconds`.
+- OBSERVED: no timeline, event-derivation or counters-with-caps type exists in `pm-workflow` main at `820d9a5c` (listing of `workflow/plan`).
+- OBSERVED: `doc/specification/timeouts/02-runtime-leases-operator-web.adoc:122-123` fixes the metrics event interval at one second and one `tokens.changed` per scope per second.
+- HYPOTHESIS: the step firings and the caps of the counters are readable from the status members and the limit sources of their owners (`RetryCounters`, `PolicyCounter`, `watch_restarts`, the re-offer count of `QueueTaskRecord`, `outline_loop_backs`, the re-planning budget) — verify-first by reading each owner; a counter with no readable cap is reported `uncapped` with its reason.
+- HYPOTHESIS: the project's `display_name` and the epic's title are read through `core.store` readers (`EnrolmentStore`, `EpicHeaderStore`) — verify-at-outline.
+- Verify-first clause: the outline reads the history, the status, the job and metrics records at the head of `main` before it scopes; a refutation loops back to re-scope.
+
+## Expected Surface
+
+Declared by file. Exact names of new types are settled at the outline.
+
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessTree.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProcessNode.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProcessContext.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProcessEvents.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanTimeline.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanCounters.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/JobProgress.java` (new)
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/config/MetricsEventInterval.java` (new; shared with PLAN-CL-26, created by whichever lands first)
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessStates.java`
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanProcessTreeTest.java` (new)
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/plan/ProcessEventsTest.java` (new)
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanTimelineTest.java` (new)
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanCountersTest.java` (new)
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/testing/generators/WorkflowGenerators.java` [append]
+- OBSERVED: `pm-workflow/doc/developer/workflow-plan.adoc`
+- HYPOTHESIS: `pm-workflow/doc/adr/workflow-plan/NNN-the-node-id-is-the-path-of-state-ids.adoc` (new; NNN the next free number at outline)
+- OBSERVED: `doc/specification/store-schemas/02-workflow-state-store.adoc`
+- OBSERVED: `doc/Traceability.adoc` [append]
+
+Not surface (R19): `PlanHistoryLine.java`, `PlanTokens.java`, `JobRecord.java` (read only), `doc/plans/process-and-overview.adoc` and `doc/plans/README.adoc` (PLAN-CL-24 closes the package), the `pm-runtime` web package.
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-CL-22, PLAN-CL-18
+- Waits outside this epic: none.
+- PLAN-CL-24 builds on the tree's context slot and the events; it follows this plan. PLAN-CL-25 takes the `nodeId` function of deliverable 1 as its caller; it has no edge to this plan and its tests use a stand-in function.
+- Overlaps with PLAN-CL-22 in `PlanProcessStates.java`; run PLAN-CL-22 first. Overlaps with PLAN-CL-26 in `MetricsEventInterval.java`. Holds in the timeline arrive with PLAN-CL-14, PLAN-CL-17 and PLAN-CL-19, none of which this plan waits for.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-23-plan-process-tree-and-events.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

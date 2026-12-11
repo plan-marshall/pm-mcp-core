@@ -1,0 +1,111 @@
+# PLAN-CL-25: The positioned layout of a unit, its adapter
+
+epic: pm-mcp-core-closure
+workstream: WS-05-operator-surfaces
+lane: runbook
+package: none
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-25-positioned-layout-unit-adapter.md` and is queued as one row file, `queue/PLAN-CL-25.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
+
+Rules that apply to this plan: R02, R06, R07, R08, R10, R11, R15, R18, R19, R20. (R10: every claim is proved by a test that fails first; R15: `pm-workflow` code.)
+
+Plan parameters:
+
+- R06 developer documentation: `pm-workflow/doc/developer/workflow-diagram.adoc`; ADR directory `pm-workflow/doc/adr/workflow-diagram/`; layout: workstream WS-05.
+- **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-lombok`, `javadoc`, `junit-core` and `cui-testing` of `/home/oliver/git/plan-marshall/marketplace/bundles/{pm-dev-java,pm-dev-java-cui}/skills/`; say in the first progress note which you read.
+
+## Objective
+
+Give the positioned layout of PLAN-V2-44 its adapter for a verified unit. The layout algorithm, the positioned-graph types and the facade of the diagram package are PLAN-V2-44's work, running on its own branch outside this epic; this plan builds on them once they have landed. It turns the states and transitions of a verified unit into the layout's input graph, with a node identity the caller supplies as an opaque function, so that a node of the layout is the node of the process tree the operator sees. Nothing is rendered here and no `.pmwf` text is read: the route that serves the layout, the web renderer and the model-facing text are the assembly's and the clients'.
+
+## Provenance
+
+- PLAN-V2-292 D1 (the unit adapter): deliverable 1. The change-map adapter the old plan hinted at is PLAN-CL-49 and not built here.
+- PLAN-V2-292 D2 (the guide): deliverable 2.
+
+## Deliverables
+
+Two deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found. A deliverable not built is said so in the landing message and the pull request.
+
+1. **The unit adapter (tests first, R10).** `UnitLayoutGraph` builds, from a verified `WorkflowDefinition` (and, optionally, the instance's pruned state set), the input graph of the layout: one node per state with the identity a caller-supplied function `node_id` gives it and a kind from `StateKind`, one edge per transition from `StateTransitions` with its outcome label. Pruned states are absent, not hidden. The adapter is pure: equal inputs yield equal graphs, in the same order, and it reads no file, clock or store. One new method of `WorkflowDiagramGenerator` names it as its facade entry, beside the six it has. Fixtures for the tests are a class of their own, not `DiagramFixtures`. Done when: a fixture unit yields a graph with exactly its states and transitions; a unit with a sub-workflow call yields the call node with its kind; a pruned state is not in the graph; two builds are equal; the function the caller supplies is the only source of an identity; each fails at `820d9a5c`, where the package holds no layout type.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **The guide (documentation task).** `workflow-diagram.adoc` gains the section of the layout adapter: what the caller supplies, what is absent and why, the one facade entry. The statement of the guide that the facade has three methods is corrected to the count the facade has when the plan ends (six at `820d9a5c`, seven with this plan) unless PLAN-V2-44 already corrected it. Done when: the section is present and names each public member of the adapter; the stated method count equals the facade's public static methods (a test or the review reads `WorkflowDiagramGenerator` and counts them); `ref-asciidoc` validation passes.
+   - Skills: pm-documents:ref-asciidoc, pm-documents:ref-documentation, pm-dev-java:javadoc
+   - Persona: documenter
+3. Edge routing that crosses no box, and the untested layout paths (landing carry of PLAN-V2-44, #852): PositionedLayout routes an edge that crosses two or more layers through a dummy position per crossed layer placed in that layer's order (or an equivalent obstacle-aware rule), so no segment crosses a node box and a back edge is told apart from its chain's forward edges; the goldens layout-long-edge.json and layout-back-edge.json are re-pinned to the new routes; fixtures with a self-loop and a RIGHT-direction back edge are added; TextWidth measures the ellipsis U+2026 at its real advance; ADR workflow-diagram/013 records the routing rule.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:javadoc
+   - Persona: implementer
+
+**Done when (all):**
+- Re-read first at the head of `main` (the staging read `820d9a5c` on 2026-12-10; drop what a merge since settled and name the commit). The first read is whether PLAN-V2-44 has landed; if it has not, the plan does not start and reports `blocked`.
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `test -pl pm-workflow -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+- **No claim that outruns the evidence:** a Done-when met by form is reported as met by form; D3: a test asserts that no routed segment intersects a node box over every golden (it fails on the routes pinned at 502e754f); the self-loop and RIGHT back-edge fixtures are pinned; a label cut with an ellipsis measures within the 220 px maximum with the ellipsis at its real advance.
+
+## Standing Constraints
+
+- **Out of scope:** the layout algorithm and its types (PLAN-V2-44); the change-map adapter (PLAN-CL-49); the process tree and its `node_id` form (PLAN-CL-23); any rendering.
+- **Owed outside:** the route that serves a layout, the renderer, and the `pm-api` positioned-graph types (`pm-mcp-server` of `plan-marshall/plan-marshall-mcp`; `pm-api` and the web client of `plan-marshall/pm-mcp-clients`).
+- **Operator decisions still owed (R07):** none.
+- **ADR rule (R11):** at most one ADR in `pm-workflow/doc/adr/workflow-diagram/` at the next free number at outline time, renumbered against `origin/main` before finalize.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin is added; `pom.xml` is not edited.
+- Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed with a stated reason recorded as `{issue-key}: {reason}` and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
+
+- Carry note (2026-12-11): the deleted watch PM-WATCH-DSL-37 held the adapter's order guards (the declaration order of a unit's states, the start state first); the adapter of this plan tests them. The sentence "a client joins it with the states of the process answer by node_id" was dropped from `workflow-dsl/07` by #852 though not implemented; restate it with the adapter. Edge labels are not placed by the layout: the adapter or the client places them. (predecessor landing analysis, 2026-12-11, `.plan/archived-orchestrators/pm-mcp-core-m2-m4-v2/landings/PLAN-V2-44.md`).
+
+## Claim Labels
+
+- OBSERVED: `WorkflowDiagramGenerator.java` has six public static methods (`:57,69,83,99,113,127`) and `workflow-diagram.adoc:21` still says "three".
+- OBSERVED: the `workflow/diagram` package holds eleven files (generators, renderers, `StateKind`, `StateTransitions`, `InstanceAnnotations`) and no layout type; `PlanInstanceComposer.java` reads `pruned.states()` at `:237,244,266,430` and `InstancePruner.java:396` declares `record Pruned`.
+- OBSERVED: the branch `origin/feature/v2-44-positioned-layout` exists unmerged; the layout types it adds are not in `main` at `820d9a5c`.
+- HYPOTHESIS: the layout's input graph type, its node and edge constructors and the facade's name are the ones PLAN-V2-44 lands — verify-first: read them after the merge; the adapter targets what main holds, never the branch's draft.
+- Verify-first clause: the outline reads the landed layout types before it scopes; a refutation loops back to re-scope.
+
+## Expected Surface
+
+Declared by file. Exact names of new types are settled at the outline.
+
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/diagram/UnitLayoutGraph.java` (new)
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/diagram/WorkflowDiagramGenerator.java`
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/diagram/UnitLayoutGraphTest.java` (new)
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/diagram/UnitLayoutFixtures.java` (new)
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/testing/generators/WorkflowGenerators.java` [append]
+- OBSERVED: `pm-workflow/doc/developer/workflow-diagram.adoc`
+- OBSERVED: `doc/Traceability.adoc` [append]
+
+Not surface (R19): `StateKind.java`, `StateTransitions.java`, `InstanceAnnotations.java`, `InstancePruner.java`, `PlanInstanceComposer.java` (read only), `DiagramFixtures.java`.
+
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/diagram/PositionedLayout.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/diagram/TextWidth.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/diagram/LayoutFixtures.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/diagram/PositionedLayoutTest.java`
+- OBSERVED: `pm-workflow/src/test/resources/diagram/layout-long-edge.json`
+- OBSERVED: `pm-workflow/src/test/resources/diagram/layout-back-edge.json`
+- OBSERVED: `pm-workflow/doc/adr/workflow-diagram/013-positioned-layout.adoc`
+
+## Dependencies and Sequencing
+
+- Depends on: none
+- Waits outside this epic: PLAN-V2-44 (the positioned layout, running in the previous epic on `origin/feature/v2-44-positioned-layout`) must have merged to `main`.
+- PLAN-CL-23's `node_id` function is the intended caller; the adapter takes it as a parameter, so neither plan waits for the other.
+- Overlaps with PLAN-V2-44 in `WorkflowDiagramGenerator.java` and `workflow-diagram.adoc`; this plan starts after its merge, never in parallel. PLAN-CL-49 builds the change-map adapter beside this one.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-25-positioned-layout-unit-adapter.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
