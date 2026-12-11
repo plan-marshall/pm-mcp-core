@@ -511,9 +511,11 @@ class GitHubClientTest {
             String required = word();
             String free = word();
             String refused = word();
+            String absent = word();
             on("GET", rulesPath(required), json(200, "[{\"type\":\"merge_queue\"}]"));
             on("GET", rulesPath(free), json(200, "[{\"type\":\"pull_request\"}]"));
             on("GET", rulesPath(refused), json(403, "{\"message\":\"Resource not accessible\"}"));
+            on("GET", rulesPath(absent), json(404, "{\"message\":\"Not Found\"}"));
 
             assertAll("the branch rules",
                     () -> assertEquals(GitHubClient.BranchRules.MERGE_QUEUE_REQUIRED,
@@ -524,7 +526,10 @@ class GitHubClientTest {
                             "another rule alone requires no queue"),
                     () -> assertEquals(GitHubClient.BranchRules.UNREADABLE,
                             client.branchRules(owner, repository, refused).value(),
-                            "a refused rules read is a value"));
+                            "a refused rules read is a value"),
+                    () -> assertEquals(GitHubClient.BranchRules.UNREADABLE,
+                            client.branchRules(owner, repository, absent).value(),
+                            "an unavailable rules read is a value"));
         }
 
         @Test

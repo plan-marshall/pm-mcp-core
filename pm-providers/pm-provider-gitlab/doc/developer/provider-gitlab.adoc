@@ -150,7 +150,7 @@ a project on a bot token has no operator identity, and a consumer that needs one
   commit, `detailed_merge_status`, `merge_commit_sha` and the author. A body without the state, the target branch or the
   head commit is `FAILED`; a missing merge request is `NOT_FOUND`.
 . `GET /projects/{id}` (`GitLabClient.project`) by the target project's id: `merge_trains_enabled`, which is
-  `merge_queue_required`; a body without the member states `null`.
+  `merge_queue_required`; a body without the member states `null`, and the queue state is then `UNOBSERVABLE`.
 . `GET /projects/{id}/merge_trains?target_branch={branch}` (`GitLabClient.mergeTrainMembership`), only on a project
   that uses merge trains: the cars of the target branch's train. A car of this merge request is `QUEUED`; a complete
   list without one is `NOT_QUEUED`; a `403` or a `404` of the read, or a page cap that cut it, is `UNOBSERVABLE` — never
@@ -175,12 +175,14 @@ a project on a bot token has no operator identity, and a consumer that needs one
 |`merge_commit_sha`; `null` unless the merge request is merged
 
 |`behind`
-|`detailed_merge_status`: `need_rebase` is `true`, every other reported status `false`, an answer without the member
-`null` (link:../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[`provider.ci` ADR 014])
+|`detailed_merge_status`: `need_rebase` is `true`, the statuses GitLab computes without a rebase answer are `false`, and
+an answer without the member — or with `unchecked` or `checking`, GitLab's two "not decided yet" values — is `null`
+(link:../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[`provider.ci` ADR 014])
 
 |`queue_state`
 |the target branch's merge train: a car of this merge request is `QUEUED`, a complete list without one `NOT_QUEUED`, an
-unreadable or cut list `UNOBSERVABLE`; `NOT_QUEUED` when the project uses no merge trains
+unreadable or cut list `UNOBSERVABLE`; `NOT_QUEUED` when the project states that it uses no merge trains, and
+`UNOBSERVABLE` when the project states no such setting
 
 |`merge_queue_required`
 |the project's `merge_trains_enabled`: `true`, `false`, or `null` where the answer carries no such member

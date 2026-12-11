@@ -224,8 +224,8 @@ identity whose token authors every write. `Identity` carries both and no separat
 ADR 014])
 
 |`queue_state`
-|`mergeQueueEntry` present is `QUEUED`; absent on a base that requires the queue is `UNOBSERVABLE`; absent otherwise
-`NOT_QUEUED`
+|`mergeQueueEntry` present is `QUEUED`; absent is `NOT_QUEUED` only where the rules were read and require no queue, and
+`UNOBSERVABLE` where they require one or could not be read
 
 |`merge_queue_required`
 |the branch rules: `true`, `false`, or `null` where they cannot be read

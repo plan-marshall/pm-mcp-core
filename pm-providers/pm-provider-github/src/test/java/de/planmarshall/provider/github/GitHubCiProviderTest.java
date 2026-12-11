@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -1408,9 +1407,7 @@ class GitHubCiProviderTest {
 
         assertAll("the unobservable queue",
                 () -> assertEquals(PullRequestObservation.QueueState.UNOBSERVABLE, observation.queueState(),
-                        "no entry on a queued base cannot tell ejected from unqueued"),
-                () -> assertNotSame(observation.queueState(), PullRequestObservation.QueueState.EJECTED,
-                        "GitHub never reports an ejection"));
+                        "no entry on a queued base cannot tell ejected from unqueued"));
     }
 
     @Test
@@ -1425,8 +1422,8 @@ class GitHubCiProviderTest {
         assertAll("the unreadable rules",
                 () -> assertEquals(Result.Outcome.OK, result.outcome(), "unreadable rules are no failure"),
                 () -> assertNull(result.value().mergeQueueRequired(), "the requirement is unknown, not false"),
-                () -> assertEquals(PullRequestObservation.QueueState.NOT_QUEUED, result.value().queueState(),
-                        "without a requirement the state is NOT_QUEUED"));
+                () -> assertEquals(PullRequestObservation.QueueState.UNOBSERVABLE, result.value().queueState(),
+                        "an unknown requirement leaves the queue state unobservable"));
     }
 
     @Test

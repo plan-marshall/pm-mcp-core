@@ -1134,6 +1134,21 @@ class GitLabCiProviderTest {
         }
     }
 
+    @ParameterizedTest(name = "detailed_merge_status {0} is behind {1}")
+    @DisplayName("prObserve maps GitLab's detailed merge status to the three-valued behind")
+    @CsvSource({"need_rebase, true", "mergeable, false", "conflict, false", "checking, null", "unchecked, null"})
+    // the status names are GitLab's wire format; null is the contract's answered absence
+    void mapsBehindThreeValued(String mergeStatus, String expected, MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false,
+                mergeStatus, null, fixture.author()));
+        primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null, Boolean.FALSE));
+
+        var observation = provider(server).prObserve(MERGE_REQUEST).value();
+
+        assertEquals(expected, String.valueOf(observation.behind()), "the merge status maps the behind value");
+    }
+
     @ParameterizedTest(name = "{0}")
     @DisplayName("prObserve and prView walk a row of the shared observation table")
     @MethodSource("observationRows")

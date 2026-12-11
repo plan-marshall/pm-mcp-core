@@ -287,18 +287,19 @@ public final class GitHubCiProvider implements CiProvider {
     }
 
     /**
-     * The queue state GitHub reports. An entry is {@code QUEUED}. Without an entry, a base branch that requires the
-     * queue leaves an ejection and an entry not yet made indistinguishable, so the state is
-     * {@code UNOBSERVABLE} — GitHub reports an ejection through no field of the pull request itself (settled at the
-     * grilling of 2026-12-11).
+     * The queue state GitHub reports. An entry is {@code QUEUED}. Without an entry, the state is {@code NOT_QUEUED}
+     * only when the base branch's rules were read and require no queue; where they require one, an ejection and an
+     * entry not yet made are indistinguishable and where they could not be read the requirement itself is unknown, so
+     * both are {@code UNOBSERVABLE} — GitHub reports an ejection through no field of the pull request itself (settled
+     * at the grilling of 2026-12-11).
      */
     private static PullRequestObservation.QueueState queueState(GitHubClient.ObservationPayload payload,
             @Nullable Boolean queueRequired) {
         if (payload.inMergeQueue()) {
             return PullRequestObservation.QueueState.QUEUED;
         }
-        return Boolean.TRUE.equals(queueRequired) ? PullRequestObservation.QueueState.UNOBSERVABLE
-                : PullRequestObservation.QueueState.NOT_QUEUED;
+        return Boolean.FALSE.equals(queueRequired) ? PullRequestObservation.QueueState.NOT_QUEUED
+                : PullRequestObservation.QueueState.UNOBSERVABLE;
     }
 
     /**

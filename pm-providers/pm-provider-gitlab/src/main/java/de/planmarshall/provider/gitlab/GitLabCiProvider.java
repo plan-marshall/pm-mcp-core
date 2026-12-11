@@ -229,13 +229,17 @@ public final class GitLabCiProvider implements CiProvider {
     }
 
     /**
-     * The queue state GitLab reports: a project without merge trains is {@code NOT_QUEUED}; a project with them is
-     * {@code QUEUED} when the target branch's merge train holds a car of this merge request, {@code NOT_QUEUED} when a
-     * complete read lists none, and {@code UNOBSERVABLE} when the train cannot be read or the page cap cut the list.
+     * The queue state GitLab reports: {@code NOT_QUEUED} when the project states that it uses no merge trains;
+     * {@code QUEUED} when the target branch's merge train holds a car of this merge request; {@code NOT_QUEUED} when a
+     * complete read lists none; and {@code UNOBSERVABLE} when the project states no setting, the train cannot be read,
+     * or the page cap cut the list.
      */
     private static Result<PullRequestObservation.QueueState> queueState(GitLabClient client, long iid,
             GitLabClient.MergeRequestPayload payload, @Nullable Boolean queueRequired) {
-        if (!Boolean.TRUE.equals(queueRequired)) {
+        if (queueRequired == null) {
+            return Result.ok(PullRequestObservation.QueueState.UNOBSERVABLE);
+        }
+        if (Boolean.FALSE.equals(queueRequired)) {
             return Result.ok(PullRequestObservation.QueueState.NOT_QUEUED);
         }
         Result<Boolean> membership = client.mergeTrainMembership(iid, payload.baseBranch());
@@ -253,12 +257,13 @@ public final class GitLabCiProvider implements CiProvider {
     }
 
     /**
-     * GitLab's detailed merge status as the three-valued {@code behind}: {@code need_rebase} is {@code true}, every
-     * other reported status is {@code false}, and an answer without the member is {@code null}, because it names none
-     * (module ADR {@code provider-ci/014}).
+     * GitLab's detailed merge status as the three-valued {@code behind}: {@code need_rebase} is {@code true}, the
+     * statuses GitLab computes without a rebase answer are {@code false}, and an answer without the member — or with
+     * {@code unchecked} or {@code checking}, the two with which GitLab says it has not decided yet — is {@code null},
+     * because it names none (module ADR {@code provider-ci/014}).
      */
     private static @Nullable Boolean behindOf(@Nullable String mergeStatus) {
-        if (mergeStatus == null) {
+        if (mergeStatus == null || "unchecked".equals(mergeStatus) || "checking".equals(mergeStatus)) {
             return null;
         }
         return "need_rebase".equals(mergeStatus) ? Boolean.TRUE : Boolean.FALSE;
