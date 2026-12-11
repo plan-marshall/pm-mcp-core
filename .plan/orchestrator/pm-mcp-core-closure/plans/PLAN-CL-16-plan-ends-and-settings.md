@@ -26,9 +26,9 @@ An operator can end a plan that has not finished, and can change a running plan'
 
 - `PLAN-V2-21 D3` (the ends of a plan): deliverables 1 and 2. Its claimed-lesson release is deliverable 2; the claim itself is `start-source-intake` (`PLAN-CL-60`, `PLAN-CL-67`).
 - `PLAN-V2-21 D4` (a plan's settings): deliverables 3 and 4.
-- `PLAN-V2-21 D5` (the epic told of each act, the queue row): `PLAN-CL-08`; this plan leaves the act's transaction open to it (see Dependencies).
+- `PLAN-V2-21 D5` (the epic told of each act, the queue row): `PLAN-CL-08`, whose deliverable 4 wires the call of `EpicPlanFollow` into this plan's acts; this plan leaves the act's transaction open to it (see Dependencies).
 - Package tasks 2 and 3 of `plan-and-epic-control`.
-- Owed outside: the routes and verbs of the ends (`pm-operator abort plan`) and of the settings (`PATCH` of the plan's settings), the confirmation dialogue and the settings view in both clients: `plan-marshall-mcp` and `pm-mcp-clients`; the CI operation that closes a pull request with a comment: not in the contract at `d9f4aa11` and not in the provider register, so it is a question to the orchestrator (a recommendation: `PLAN-PV-04`).
+- Owed outside: the routes and verbs of the ends (`pm-operator abort plan`) and of the settings (`PATCH` of the plan's settings), the confirmation dialogue and the settings view in both clients: `plan-marshall-mcp` and `pm-mcp-clients`. The CI operation that closes a pull request with a comment (`ci.pr-close`) is `PLAN-PV-04` deliverable 5's (Waits outside this epic).
 
 ## Deliverables
 
@@ -60,8 +60,8 @@ Four deliverables, one pull request, one commit per concern, in this order. Each
 ## Standing Constraints
 
 - Out of scope: pause and start (`PLAN-CL-14`), the archive writer (`PLAN-CL-15`), the epic's inbox record and queue row (`PLAN-CL-08`), the epic's own cancel (`PLAN-CL-09`), the release of a project beyond its use of the port (`PLAN-CL-13`), the holds (`PLAN-CL-17`), the report store (`PLAN-CL-20`).
-- Owed outside: routes, verbs, confirmation and settings views: `plan-marshall-mcp` and `pm-mcp-clients`; the pull-request close operation: see Provenance.
-- Operator decisions still owed (R07): which plan owns the CI operation that closes a pull request with a comment (a recommendation: `PLAN-PV-04`, so the provider contract gains it before the act calls it).
+- Owed outside: routes, verbs, confirmation and settings views: `plan-marshall-mcp` and `pm-mcp-clients`.
+- Operator decisions still owed (R07): none. `ci.pr-close` is `PLAN-PV-04` deliverable 5's (Waits outside this epic); the `EpicPlanFollow` calls into this plan's acts are wired by `PLAN-CL-08` deliverable 4 (Orchestrator (2026-12-11, grilling pass)).
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
@@ -111,7 +111,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header fil
 - Depends on: PLAN-CL-15
 - Waits outside this epic: PLAN-PV-04 (deliverable 5, `ci.pr-close`, for the PR close of a plan end).
 - Overlaps: `WorkflowStatus`, `WorkflowStatusCodec` and `AuditEvent` are shared with `PLAN-CL-14`, `PLAN-CL-17` and `PLAN-CL-18`; `WorkflowEngine` with `PLAN-CL-14`; `PlanInstanceComposer` and `PlanOverridesStore` with no sibling; `doc/plans/plan-and-epic-control.adoc` and `doc/Traceability.adoc` with the other plans of this workstream. `PLAN-CL-22` types further members of the status codec (`outcome` is not among its seven named members, to be confirmed at its outline); the later plan merges `main` first.
-- `PLAN-CL-08` must put the epic's inbox record into the transactions of the acts of this plan and of `PLAN-CL-14`; the register does not order `PLAN-CL-08` after them, so the later of the three wires it (the orchestrator decides the order at emit; recommendation: `PLAN-CL-14` and this plan first).
+- `PLAN-CL-08` puts the epic's inbox record into the transactions of the acts of this plan and of `PLAN-CL-14`: it builds on both and its deliverable 4 wires the call of `EpicPlanFollow`, so this plan and `PLAN-CL-14` land first and leave the act's transaction open to that call.
 - `PLAN-CL-13`, `PLAN-CL-21`, `PLAN-CL-24` and `PLAN-CL-31` use the end this plan builds.
 
 ## Hand-Off Command

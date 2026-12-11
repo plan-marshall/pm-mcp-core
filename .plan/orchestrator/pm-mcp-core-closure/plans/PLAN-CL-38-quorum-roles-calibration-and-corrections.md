@@ -54,9 +54,9 @@ Four deliverables, one pull request, one commit per concern, in this order. Each
 
 ## Standing Constraints
 
-- Out of scope: the record, its codec and store (`PLAN-CL-36`), the declarations, adjudication and rule (`PLAN-CL-37`), the corpus export that tags the items (the corpus owner), the shipped role artifacts, skills and calibration, the clients and the setup run's prompt.
-- Owed outside: see Provenance.
-- Operator decisions still owed (R07): none expected.
+- Out of scope: the record, its codec and store (`PLAN-CL-36`), the declarations, adjudication and rule (`PLAN-CL-37`), the corpus export that tags the items (`pm-operator decision-log export`, owed to plan-marshall-mcp; see `PLAN-CL-32`), the shipped role artifacts, skills and calibration, the clients and the setup run's prompt.
+- Owed outside: see Provenance; and the corpus export that tags the items.
+- Operator decisions still owed (R07): none.
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
 - No wall-clock assertion and no real sleeping: the run and the window use a test clock. A measurement is stored and never a pass flag; the level and the margin are read at every check and are never stored in the record.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
@@ -70,7 +70,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header fil
 - OBSERVED: `ShippedRoles` reads the shipped role set from `classpath:/roles/` as documents the assembly supplies (`ShippedRoles.java:29`); no code reads `classpath:/roles/qualification/decisions/`.
 - OBSERVED: `ConstantBaseline`, `Scoring`, `GradingPlan`, `GradingOffer` and `GradingOutcome` exist in `core.role.qualification`; no calibration run, validity check or correction window exists in `pm-*/src/main`.
 - HYPOTHESIS: the corpus items are read through a port that this plan defines, because the corpus export that tags them (`decision-kind:<kind>`) is owned elsewhere; verify first (deliverable 2), and if the corpus owner has built a reader, use it.
-- HYPOTHESIS: a decision's folded corrections are readable from `PLAN-CL-32`'s log as `corrected` lines naming the decision, and an archived plan's log through `PLAN-CL-15`'s `PlanLocation`; verify at their landing (deliverable 4).
+- HYPOTHESIS: a decision's folded corrections are readable from `PLAN-CL-32`'s log as `corrected` lines naming the decision, and an archived plan's log through `PLAN-CL-15`'s `PlanLocation` (both precede this plan by its `Depends on:`); verify at the head (deliverable 4).
 
 ## Expected Surface
 
@@ -100,8 +100,9 @@ Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header fil
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-CL-37, PLAN-CL-36
-- Waits outside this epic: the corpus export that tags the items (the corpus owner; deliverable 2 builds against a port), `PLAN-V2-23` (old epic, running) for the answer transaction `PLAN-CL-37` writes into.
+- Depends on: PLAN-CL-37, PLAN-CL-36, PLAN-CL-15
+- Waits outside this epic: none blocking. The corpus export that tags the items is owed to plan-marshall-mcp; deliverable 2 builds against a port. `PLAN-V2-23` (the answer transaction `PLAN-CL-37` writes into) landed (#850).
+- `PLAN-CL-15` supplies the location of archived plans (`PlanLocation`) whose decision logs deliverable 4 reads.
 - Overlaps: the package `core.role.qualification` with `PLAN-CL-35` and `PLAN-CL-36`; `pm-workflow/.../workflow/decision/` and `workflow-decision.adoc` with `PLAN-CL-33`, `PLAN-CL-34` and `PLAN-CL-37`; `doc/plans/decision-quorum-and-calibration.adoc`, `doc/implementation-watch/model-work.adoc` and `doc/Traceability.adoc` with `PLAN-CL-36` and `PLAN-CL-37`, each deleting only its own lines. Deliverable 4 reads `PLAN-CL-32`'s decision log, and, for archived plans, `PLAN-CL-15`'s location, so it merges `main` after both.
 - This plan closes the package `decision-quorum-and-calibration` with `PLAN-CL-36` and `PLAN-CL-37`; the README row flips in the last of the three to land (`PLAN-CL-01` handles the `Relies on` cells).
 

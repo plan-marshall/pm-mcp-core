@@ -101,8 +101,9 @@ Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/profile/stage/` (
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-CL-82
-- Waits outside this epic: PLAN-V2-52 (old epic, running) edits `pm-core/.../core/profile/`; deliverable 4 edits `ProfileValidator`, so it waits for that landing or merges the base branch first.
+- Depends on: none
+- Nothing in this plan uses the short landings or the create-scope sequence of PLAN-CL-82, so it has no edge to it (Orchestrator (2026-12-11, grilling pass)).
+- Waits outside this epic: none. PLAN-V2-52 (old epic) has landed (#851) its edits of `pm-core/.../core/profile/`; deliverable 4 edits `ProfileValidator`, so it re-reads the class at the head of `main`. PLAN-CL-71 deliverable 4 edits `HarnessProfileRenderer` in the same package, a different class.
 - Overlaps with: PLAN-CL-70 (`runtime.verify` and `ProbeWorkspace`, other classes; same package `profile-verification-stages` tests) and PLAN-CL-02 (renames in `runtime.worker`; run CL-02 first or last). PLAN-CL-04 edits `worker`-adjacent `catch (RuntimeException ...)` sites in `job/` and `verify/` only.
 - Adjacent to: PLAN-CL-14 (plan pause and start) uses the same supervisor entries for a pause `now`; no shared class is expected.
 

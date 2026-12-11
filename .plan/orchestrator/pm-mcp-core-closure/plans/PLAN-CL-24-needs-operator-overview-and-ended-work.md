@@ -55,9 +55,10 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
 
 ## Standing Constraints
 
-- **Out of scope:** the process tree, timeline and counters (PLAN-CL-23); the completion report (PLAN-CL-21); the writers of each kind's store (the plans that own the question, decision, hold, condition, merge-authorization, overdue and cleanup stores); the machine-wide `needs-operator` list (see the return: it has no plan in the register and is reported, not built here).
+- **Out of scope:** the process tree, timeline and counters (PLAN-CL-23); the completion report (PLAN-CL-21); the writers of each kind's store (the plans that own the question, decision, hold, condition, merge-authorization, overdue and cleanup stores); the machine-wide `needs-operator` list (the assembly's, owed to plan-marshall-mcp; the delegated decision below).
+- **Kinds without an in-epic producer:** PLAN-CL-14 (`hold` of the pause), PLAN-CL-19 (`overdue`) and PLAN-CL-31 (`cleanup_due`) each name their call of `NeedsOperatorSource`; a kind with no producer in this epic (`credential`, `bundle_drift` and any other the outline finds) goes to the owed-outside register of PLAN-CL-01 (Orchestrator (2026-12-11, grilling pass)), and this plan lists it as contributing its empty state.
 - **Owed outside:** the routes (`GET /api/v1/overview`, `/projects/{id}`, `/ended`, `/needs-operator` and every `/events` stream), the transport and the event catalogue types (`pm-mcp-server` of `plan-marshall/plan-marshall-mcp`; `pm-api` of `plan-marshall/pm-mcp-clients`); the renderings in both clients.
-- **Operator decisions still owed (R07):** whether the machine-wide list of `needs_operator` belongs to this plan. The summary at machine scope is built here; the list is a route over it and an assembly act. Recommendation: leave the list to the assembly and say so in the landing message.
+- **Operator decisions still owed (R07):** none.
 - **ADR rule (R11):** the next free number in each ADR directory at outline time, renumbered against `origin/main` before finalize and after every rebase.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin is added; `pom.xml` is not edited. Shipped `.properties` and `.schema.json` files stay byte-stable.
 - Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed with a stated reason recorded as `{issue-key}: {reason}` and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
@@ -105,7 +106,7 @@ Not surface (R19): `StalledScopeDetector.java` (read through its public API), `A
 
 - Depends on: PLAN-CL-23, PLAN-CL-15, PLAN-CL-17
 - Waits outside this epic: none.
-- PLAN-CL-23 supplies the context slot of the process; PLAN-CL-15 the archive read; PLAN-CL-17 the hold records that the `hold` kind counts. The kinds of PLAN-CL-14, PLAN-CL-19 and PLAN-CL-31 are added by their plans calling `NeedsOperatorSource`, so this plan does not wait for them.
+- PLAN-CL-23 supplies the context slot of the process; PLAN-CL-15 the archive read; PLAN-CL-17 the hold records that the `hold` kind counts. The kinds of PLAN-CL-14, PLAN-CL-19 and PLAN-CL-31 are added by those plans, each of which names its call of `NeedsOperatorSource` (a port, no hard edge), so this plan does not wait for them. Kinds with no producer in this epic are entered in PLAN-CL-01's owed-outside register.
 - Overlaps with PLAN-CL-23 and PLAN-CL-22 in `workflow-plan.adoc`; this plan follows both. Overlaps with PLAN-CL-27 in `runtime-web` and the `runtime-start` package only by the `StalledNeedsOperator` adapter.
 
 ## Hand-Off Command

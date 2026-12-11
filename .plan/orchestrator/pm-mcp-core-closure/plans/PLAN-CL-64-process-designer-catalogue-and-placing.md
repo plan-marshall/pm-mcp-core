@@ -88,7 +88,7 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 
 - Depends on: PLAN-CL-63, PLAN-CL-23
 - Waits outside this epic: none.
-- Sequencing: PLAN-CL-23 (the plan's process tree and events) extends `PlanProcessStates`, the form of deliverable 2's composed process; this plan reads it after that plan lands. PLAN-CL-66 builds on deliverable 3 (parked).
+- Sequencing: PLAN-CL-23 (the plan's process tree and events) extends `PlanProcessStates`, the form of deliverable 2's composed process; this plan reads it after that plan lands. PLAN-CL-66 builds on deliverable 3 (staged; un-parked by Operator decision (2026-12-11, grilling G1)).
 - Overlap: `PrimitiveRegistry.java` and `RoleCatalog.java` with any plan that adds a registry accessor; `PlanProcessStates.java` with PLAN-CL-23 and PLAN-CL-24.
 
 ## Hand-Off Command

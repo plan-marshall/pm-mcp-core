@@ -27,7 +27,7 @@ A hold is what holds a plan, an epic or a landing without a decision: a record d
 - `PLAN-V2-21 D7` (holds and their acts), without `overdue`: deliverables 1 to 4. The `overdue` kind is named in the closed list and built by `PLAN-CL-19`.
 - Package task 5 of `plan-and-epic-control`: the hold record, its acts and no operator relay are this plan's; the engine side of the hold `overdue` and its record `plan_overdue` is `PLAN-CL-19`.
 - `PLAN-V2-21 D3`'s integrity abort (a cancel of a plan held by an integrity hold ends `aborted`): classified by `PLAN-CL-16`; this plan offers the cancel as the hold's act.
-- Carried item, `held` and `landing_failed`: their sources (an epic's held items, a failed epic or short landing) arrive with `PLAN-CL-08`, `PLAN-CL-09` and `PLAN-CL-13`; this plan declares the kinds and their offered acts and derives them where a record exists at its outline, and the rest is owed in-epic (listed below).
+- Carried item, `held` and `landing_failed`: their sources arrive with other plans of this epic — an epic's held items with `PLAN-CL-08` and `PLAN-CL-12`, a failed short landing with `PLAN-CL-82` deliverable 2 and a failed epic landing with `PLAN-CL-84` deliverable 4 (the producers of `landing_failed`); this plan declares the kinds and their offered acts and derives them where a record exists at its outline, and the rest is owed in-epic (listed below).
 - Owed outside: the endpoints of every act (`POST .../actions/<act>`), the verbs, the rendering and the dialogues of the `condition` acts (enter a credential, grant an access, raise a budget, commit or restore a file): `plan-marshall-mcp` and `pm-mcp-clients`.
 
 ## Deliverables
@@ -58,9 +58,10 @@ Four deliverables, one pull request, one commit per concern, in this order. Each
 
 ## Standing Constraints
 
-- Out of scope: the hold `overdue`, its record `plan_overdue` and its acts (`PLAN-CL-19`), the CI-wait record (`PLAN-CL-18`), pause and start (`PLAN-CL-14`), the ends (`PLAN-CL-16`), the derivation of an epic's held items and of a failed landing (owed to `PLAN-CL-08`, `PLAN-CL-09`, `PLAN-CL-13`), and the clients' rendering.
+- Out of scope: the hold `overdue`, its record `plan_overdue` and its acts (`PLAN-CL-19`), the CI-wait record (`PLAN-CL-18`), pause and start (`PLAN-CL-14`), the ends (`PLAN-CL-16`), the derivation of an epic's held items (`PLAN-CL-08`, `PLAN-CL-12`) and of a failed landing (`PLAN-CL-82` deliverable 2 for a short landing, `PLAN-CL-84` deliverable 4 for an epic landing), and the clients' rendering.
 - Owed outside: the endpoints, verbs, dialogues and rendering: `plan-marshall-mcp` and `pm-mcp-clients`.
-- Operator decisions still owed (R07): none expected.
+- Operator decisions still owed (R07): none.
+- Orchestrator (2026-12-11, grilling pass): the producers of `landing_failed` are `PLAN-CL-82` deliverable 2 (short landings) and `PLAN-CL-84` deliverable 4 (epic landing), not `PLAN-CL-08`, `PLAN-CL-09` or `PLAN-CL-13`.
 - ADR rule: the next free number of the ADR directory at outline time (R11); never assume a number.
 - The hold is derived on read and never stored as workflow state; the route of the scope is not changed by a hold; a hold appears in no model-facing representation.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
@@ -107,7 +108,6 @@ Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header fil
 - Depends on: PLAN-CL-14, PLAN-CL-16
 - Waits outside this epic: none.
 - Overlaps: `StalledScopeDetector` and `AuditEvent` are shared with `PLAN-CL-14` (the paused flag) and `PLAN-CL-19`; this plan lands first because `PLAN-CL-19` builds the `overdue` kind on this record (`PLAN-CL-19` relies on it). `doc/plans/plan-and-epic-control.adoc` and `doc/Traceability.adoc` are shared with the other plans of the workstream.
-- The register does not order this plan after `PLAN-CL-16`; the integrity abort in deliverable 4 calls the classification of `PLAN-CL-16` and so either lands after it or declares the cancel act as a port the later plan fills (the orchestrator decides at emit; recommendation: after `PLAN-CL-16`).
 - `PLAN-CL-19`, `PLAN-CL-24` and the client's hold views read the record this plan defines.
 
 ## Hand-Off Command

@@ -27,23 +27,24 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - Every emit uses the runbook lane (`/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-NN-<slug>.md`), and a started plan keeps its lane.
   - The ledger is landed before an emit, because the lane reads the spec from the main checkout.
   - `parallelization_scope` is 4.
-- **Waits on the predecessor's running plans** (R23):
-  - PLAN-CL-05 waits on PLAN-V2-03 (epic header and queue).
-  - PLAN-CL-25 waits on PLAN-V2-44 (positioned layout).
-  - PLAN-CL-71 waits on PLAN-V2-52 (client profile renderer).
-  - PLAN-CL-32 waits on PLAN-V2-23 (decision engine).
-  - PLAN-CL-49 waits on PLAN-V2-14 (module discovery).
-- **Parked, blocked outside:**
-  - PLAN-CL-66 (project-level placing of a unit) waits on `git.land-unit` in plan-marshall-mcp.
+- **The predecessor's last plans have all landed** (PLAN-V2-03 `d9f4aa11`, -14 #849, -23 #850, -44, -52; 2026-12-11): CL-05, CL-25, CL-32, CL-49 and CL-71 no longer wait on them and re-read at the head of `main`.
+- **No plan is parked.** PLAN-CL-66 was un-parked on 2026-12-11 (grilling G1): it depends on PLAN-CL-82, which builds the short landings; the unit text of `git.land-unit` stays owed to plan-marshall-mcp.
+- **Edge policy** (grilling G4): a plan that only calls a later plan's seam declares a port and tests it with EasyMock; `Depends on:` names only plans whose real behaviour is needed.
 - **Waits on the sibling epics** (the main ones):
   - CL-12 waits on PV `ci.pr-observe`.
+  - CL-16 and CL-19 wait on PV-04 (`ci.pr-close`, cancel-run).
+  - CL-41 waits on AR-09 D2 (the failure envelope) and PV-04 (`ci.checks`).
+  - CL-43, CL-84 and CL-85 wait on PV-09 (trial merge, path-limited log, diff hunks).
   - CL-44 waits on the AR build map, domain-detect and module graph.
-  - CL-49 waits on the PV tree listing.
+  - CL-49 waits on the PV tree listing and AR-06 D1 (the edge resolvers).
   - CL-55 waits on the PV CI merge operations.
   - CL-56 waits on the AR baseline separation and PV `ci.checks`.
   - CL-57 waits on AR domain-detect.
 
 ## Decisions
+
+- 2026-12-11 — **Grilling pass over all 83 specs** (operator: "apply all as proposed"). Fifteen questions answered (G1–G15) and the orchestrator's settlements are recorded in `restructure/decisions-2026-12-10.md` § Operator answers of 2026-12-11 (grilling pass). New plans: PLAN-CL-85 (fix balance), PLAN-CL-86 (configuration model) and, in the providers epic, PLAN-PV-09 (trial merge, diff hunks, path-limited log). PLAN-CL-66 un-parked. About 40 stale lines, 14 dependency drifts and 15 duplicated or unowned items were corrected in the specs and in `restructure/plan-register.md`.
+- 2026-12-11 — **The park of milestones 10 and 12 (2026-11-10) is lifted** as of 2026-12-10, by the creation of this epic, which stages their work (grilling G11; cited by PLAN-CL-60).
 
 - 2026-12-11: PLAN-CL-28 (runtime update: check, fetch, switch, rollback) leaves this epic. The operator left the registry-credential question open until the runtime's first usage and moved the work into the project's milestone planning as a separate open issue. The row is transferred and archived; the package `runtime-control` keeps tasks 6 and 7 as its remainder; the documentation change is owed (see `closing-register.md`).
 
@@ -69,8 +70,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 - **The recovery manifest of `DecoyPlacement` sits in `java.io.tmpdir`** (`DecoyPlacement.java:254`). The operator deferred it on 2026-12-10: "Keep /tmp and record it as owed". Re-check at the PLAN-CL-70 landing.
 - **Operator decisions owed before the plans that need them are emitted:**
   - The Micrometer dependency: none owed here. PLAN-CL-26 builds a seam that names no Micrometer type; the adapter is the server's (E30, 2026-11-30). Reconciled 2026-12-11.
-  - "Its codec" vs "no codec of its own" for the decision-calibration record, and the byte form of the declaration digest (PLAN-CL-36).
-  - The open items of the old PLAN-V2-297 (PLAN-CL-03).
+  - None owed at present: the PLAN-CL-36 codec and digest form (operator "yes", 2026-12-10) and the PLAN-V2-297 items (closing register) are answered.
   [keep: open_item — operator decisions owed; each is asked when its plan is outlined]
 
 - **Carried from the predecessor at its closing preparation (2026-12-11)**; the copies are `restructure/predecessor-open-defects-and-watches.md` and `restructure/predecessor-owner-register.md`:
@@ -78,11 +78,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - A run on a harness other than Claude Code needs the extended verification (R37, old Wa19).
   - `/tmp` inode exhaustion (old Wa6); the assumption of Claude Code (old Wa18) (R65).
   - The recurring `unknown` landing keys `total_tokens` and `plugin_version` of the runbook lane (R09). All five last landings had them (PLAN-V2-03, -14, -23, -44, -52). This is a plan-marshall defect, so its lesson goes to plan-marshall's lessons-routing inbox.
-  - The compiled-defaults table decision (R13). Operator-owned; asked when the plan that compiles the defaults is outlined.
+  - The compiled-defaults table (the predecessor's open defect "Remainder of the commit unit", 2026-10-29; earlier mislabelled R13): its home is PLAN-CL-86 (grilling G15). The operator reviews the table of values at that plan's outline.
   - The symlink lead of the PLAN-V2-260 landing: does a sandbox follow a link entry? Keep watching until there is evidence.
   [keep: open_item — the predecessor's watches, owned here from 2026-12-11]
-- **Operator questions from the PLAN-V2-52 landing** (2026-12-11):
-  - How does a template quote a literal `{{`?
-  - Which placeholder form does `tools.idioms` take?
-  - Which plan owns PM-WATCH-CLIENT-1 and -2 (reading rules that no renderer test covers)?
-  [keep: open_item — operator questions, asked one at a time]
+- **Operator questions from the PLAN-V2-52 landing** (2026-12-11): answered in the grilling pass — a literal `{{` is reserved and refused (G13, PLAN-CL-02 D4); `tools.idioms` takes the span form (G14, PLAN-CL-71); PM-WATCH-CLIENT-1 and -2 stay standing watches, moved out of the package's Done When by PLAN-CL-71, their measurement owed to plan-marshall-mcp `pm-conformance`.

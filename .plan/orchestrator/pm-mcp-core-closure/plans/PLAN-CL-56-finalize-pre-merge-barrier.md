@@ -26,9 +26,9 @@ Before the merge command runs, the pre-merge review barrier decides under the he
 ## Provenance
 
 - `finalize-pipeline-and-merge` Task 4 (the Pre-Merge Review Barrier and its waivers): deliverables 1 to 4.
-- Task 11 (a late `ACCEPT` is surfaced in the landing, guard `PM-WATCH-PHASE-54`): the figures and the guard in deliverable 1; its deletion is owed to the package `emit-landing` (the landing record's writer).
+- Task 11 (a late `ACCEPT` is surfaced in the landing, guard `PM-WATCH-PHASE-54`): the figures and the guard in deliverable 1; its deletion is owed with the landing record's writer, which no package of this repository holds (there is no package `emit-landing`): owed to `plan-marshall-mcp` (owed-outside register, `PLAN-CL-01`).
 - The baseline-red outcomes of the barrier (`baseline_cleared`, `ci_failed`, `baseline_red_required` with `ci.checks`): deliverable 5.
-- Owed outside: the state `finalize.merge-barrier` and its routes as unit text and the waiver request question: `plan-marshall-mcp`; the operator act that writes a waiver (`pm-operator waive`): `pm-mcp-clients` (the operator API); the CI operation `ci.checks`: `PLAN-PV-04`; the separation of a base-red baseline from the required set: `PLAN-AR-11`.
+- Owed outside: the state `finalize.merge-barrier` and its routes as unit text and the waiver request question: `plan-marshall-mcp`; the review ingestion and the participation records' writer (`automatic-review`) and the landing record's writer with the late-accept figure's rendering: `plan-marshall-mcp` (owed-outside register, `PLAN-CL-01`); the operator act that writes a waiver (`pm-operator waive`): `pm-mcp-clients` (the operator API); the CI operation `ci.checks`: `PLAN-PV-04`; the separation of a base-red baseline from the required set: `PLAN-AR-11`.
 
 ## Deliverables
 
@@ -53,16 +53,17 @@ Five deliverables, one commit per concern, in this order. Each re-reads its poin
 **Done when:**
 - Re-read first at the head of `main` (the drafting read `d9f4aa11`, which is `820d9a5c` plus #847; #847 touches only the epic-header files of `core.store`; drop what a merge since then settled and name the commit).
 - D1 to D5: each behaviour of the Deliverables' part (c) is shown by a test that fails at `820d9a5c` with a failing run id; a row the code already holds is reported as held.
-- Watch: the items anchored to the sections Task 4 names (`PM-WATCH-PHASE-24`, `-25`, `-26`, `-32`, `-33`, `-57`, `-70`, `-80`, `-81`, `-115`) are each deleted where a named test covers the guard, kept or rewritten to the remainder; `PM-WATCH-PHASE-54` keeps its guard and its deletion is owed to the package `emit-landing`.
+- Watch: the items anchored to the sections Task 4 names (`PM-WATCH-PHASE-24`, `-25`, `-26`, `-32`, `-33`, `-57`, `-70`, `-80`, `-81`, `-115`) are each deleted where a named test covers the guard, kept or rewritten to the remainder; `PM-WATCH-PHASE-54` keeps its guard and its deletion is owed to `plan-marshall-mcp` (the landing record's writer; there is no package `emit-landing`).
 - **No claim that outruns the evidence:** a Done-when met by form is reported as met by form; the state `finalize.merge-barrier` as unit text, the operator's waive act and the `ci.checks` adapter are listed as owed.
 - Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
 - **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
 
 ## Standing Constraints
 
-- Out of scope: the merge path, the lease and the dispatch (`PLAN-CL-55`), the bot registry and the step records (`PLAN-CL-54`), the sanity recheck (`PLAN-CL-57`), the review ingestion and the participation records' writer (`automatic-review`), the operator's waive route, the landing record's writer and the late-accept figure's rendering (`emit-landing`).
+- Out of scope: the merge path, the lease and the dispatch (`PLAN-CL-55`), the bot registry and the step records (`PLAN-CL-54`), the sanity recheck (`PLAN-CL-57`), the review ingestion and the participation records' writer (`automatic-review`, owed to `plan-marshall-mcp`), the operator's waive route, the landing record's writer and the late-accept figure's rendering (owed to `plan-marshall-mcp`).
 - Owed outside: see Provenance (`plan-marshall-mcp`, `pm-mcp-clients`, `PLAN-PV-04`, `PLAN-AR-11`).
-- Operator decisions still owed (R07): none expected.
+- Operator decisions still owed (R07): none.
+- Orchestrator (2026-12-11, grilling pass): there is no package `emit-landing`; the landing record's writer, the review ingestion and the participation records' writer are owed to `plan-marshall-mcp` and listed in the owed-outside register.
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
 - A waiver is written only by the operator's act: nothing in this plan writes a waiver record. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. No `catch` of `Exception` or `RuntimeException` in production code.
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
@@ -111,7 +112,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820
 
 - Depends on: PLAN-CL-54
 - Waits outside this epic: `PLAN-PV-04` (`ci.checks`, for deliverable 5's adapter), `PLAN-AR-11` (the separation of a base-red baseline from the required set, for deliverable 5's input); each is a port here and the adapter is reported as owed.
-- Soft dependency: the findings ledger and codec of `PLAN-CL-51`, read by deliverable 1 through a port until it has landed (the register records the edge through `PLAN-CL-54` only).
+- No edge to `PLAN-CL-51` (edge policy G4): deliverable 1 reads the findings ledger and codec through a port (EasyMock in the tests) until it has landed.
 - Sequencing: deliverable 1 and 2 first (the evaluator joins them); `PLAN-CL-55` calls the evaluator under its lease; the order inside the epic is `PLAN-CL-54`, then this plan and `PLAN-CL-55` in either order.
 - Overlaps: `finalize/package-info.java`, `workflow-finalize.adoc` and `doc/plans/finalize-pipeline-and-merge.adoc` with `PLAN-CL-54`, `-55`, `-57`; `core-findings.adoc` with `PLAN-CL-51` and `-54`; `WaiverLog` and `WaiverConsumptionLog` with the operator-API plans of `WS-07`. The gate decides at emit; the later plan merges `main` first.
 

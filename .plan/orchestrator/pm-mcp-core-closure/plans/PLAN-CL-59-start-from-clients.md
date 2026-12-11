@@ -58,9 +58,9 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed and committed; a r
 
 ## Standing Constraints
 
-- Out of scope: documents copy or move, the epic ledger copy of the sources, entries addressed like plans (PLAN-CL-61); rate limits, screening, fail closed, the claimed lesson's end, the pull request that changes an instruction file (PLAN-CL-60); the room for the choice Chat (PLAN-CL-76); the recipe start (PLAN-CL-62).
+- Out of scope: documents copy or move, the epic ledger copy of the sources, entries addressed like plans (PLAN-CL-61); rate limits, screening, fail closed, the claimed lesson's end, the pull request that changes an instruction file (PLAN-CL-60); the room for the choice Chat (PLAN-CL-76); the recipe start (PLAN-CL-62); the write order of `start.create-scope` after the re-checks and its recovery, and the short landings (PLAN-CL-82, which builds on this plan; this plan's re-checks run before its first write).
 - **Owed outside (plan-marshall-mcp):** the units `bootstrap-plan.pmwf`, `bootstrap-epic.pmwf`, `start.pmwf`, `source-*.pmwf` and their states; the `/api/v1/projects/{project_id}/entries` routes; the registration of the primitives of deliverables 1 to 5 in the assembly. **Owed outside (pm-mcp-clients):** none; the pm-api contracts exist.
-- Operator decisions still owed (R07): none for this plan.
+- Operator decisions still owed (R07): none.
 - ADR rule (R11): the next free number of the directory at outline time; `workflow-primitive/` is a new directory and its first number is taken then, never assumed here.
 - No dependency or plugin is added; `pom.xml` is not edited. `pm-workflow` relies on `pm-core` alone: a provider type never appears in `pm-workflow` (the port carries the provider's result as data).
 - No hand-written double (EasyMock); log records only where deliverable 1 or 3 shows a message, in `WorkflowLogMessages` at the next free identifier of its level.

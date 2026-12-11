@@ -97,7 +97,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header fil
 - Depends on: none
 - Waits outside this epic: none.
 - Overlaps: `ProjectStore.java` and `JournalRecovery.java` are touched by no sibling plan of this workstream; `doc/plans/plan-and-epic-control.adoc` is shared with `PLAN-CL-14`, `PLAN-CL-16`, `PLAN-CL-17` and `PLAN-CL-19` (each deletes only its own task) and `doc/Traceability.adoc` is appended by all of them.
-- `PLAN-CL-16` (the end acts) and `PLAN-CL-31` (the cleanup's deletion) and `PLAN-CL-21` and `PLAN-CL-24` (the report and the overview) build on this plan; `PLAN-CL-09` and `PLAN-CL-13` use the port's epic half and are not ordered after it by the register, so whichever of them lands first either declares the epic half itself or waits for this plan, which the orchestrator decides at emit.
+- `PLAN-CL-16` (the end acts) and `PLAN-CL-31` (the cleanup's deletion) and `PLAN-CL-21` and `PLAN-CL-24` (the report and the overview) build on this plan; `PLAN-CL-09` and `PLAN-CL-13` use the port's epic half and declare `PLAN-CL-15` in their dependency lists, and `PLAN-CL-38` reads the archived plans' location through deliverable 2.
 
 ## Hand-Off Command
 

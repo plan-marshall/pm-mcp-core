@@ -16,39 +16,42 @@ In scope:
 - The runtime's metrics registry seam, catalogue and snapshot (PLAN-CL-26).
 - The operator's control of the runtime: stop, withdraw, restart and the unresponsive report (PLAN-CL-27); the runtime's own update was PLAN-CL-28, deferred out of this epic to the project's milestone planning (operator 2026-12-11; open question `registry-credential` of the documentation repository, revisited after the runtime's first usage).
 - The residue sweeps and the cleanup settings (PLAN-CL-29), the cleanup journal and decisions (PLAN-CL-30), and the due check and deletion of work history (PLAN-CL-31).
+- The fix balance: the fix commit of a remediation round in the change ledger, the attribution `introduced_by` at filing, the cleared and introduced figures and `net_worse` per round, the size of the fixes, and their section in the completion report and in the next decision task's facts (PLAN-CL-85; operator 2026-12-11, grilling G2).
 
 Out of scope:
 
 - The routes, the SSE transport, the `pm-api` representation types, the event catalogue and the `reports.en`/`reports.de` texts, the `pm-operator` verbs and the clients' renderings (`plan-marshall/plan-marshall-mcp` and `plan-marshall/pm-mcp-clients`).
-- The Micrometer adapter and its dependency (an operator decision, owed).
-- The sources of the report kinds other than `plan.hold_released` and `system.cleanup_due`: each belongs to the plan that owns its transition.
-- The navigation figures of the reports (L-40) and the OpenMetrics exposition (L-86).
-- The own calls and the change map of the completion report (PLAN-CL-48 to PLAN-CL-50, WS-07) and the change-map layout adapter (PLAN-CL-49).
+- The Micrometer adapter and its dependency (settled 2026-11-30: this repository builds the seam only, the adapter is the server's, owed to plan-marshall-mcp).
+- The machine-wide `needs-operator` list (decided: the assembly's, owed to plan-marshall-mcp; PLAN-CL-24 builds the machine summary only).
+- The sources of the report kinds other than `plan.hold_released` and `system.cleanup_due`: each belongs to the plan that owns its transition (`plan.revised` PLAN-CL-43, `decision.closed_elsewhere` PLAN-CL-37, `source.flagged` PLAN-CL-60, `task.off_track` PLAN-CL-46; `project.onboarded` is in the owed-outside register).
+- The navigation figures of the reports (L-40) and the OpenMetrics exposition (L-86, dropped).
+- The own calls and the change map of the completion report (PLAN-CL-48 to PLAN-CL-50, WS-08) and the change-map layout adapter (PLAN-CL-49).
 
 ## Plans
 
 | Plan | Status | Notes |
 | --- | --- | --- |
 | PLAN-CL-20 operator-report-store | staged | Package `operator-reports`, tasks 1, 2, 4, 5 and the writer seam of task 3; no dependency. |
-| PLAN-CL-21 operator-report-read-and-completion | staged | Read side and completion report with its Tokens section; depends on PLAN-CL-20 and PLAN-CL-15. Placed in `pm-workflow`. |
-| PLAN-CL-22 plan-status-parity | staged | Seven members of the status codec and the wire name `not_in_plan`; no dependency. |
-| PLAN-CL-23 plan-process-tree-and-events | staged | Tree, events, timeline, counters; depends on PLAN-CL-22. |
-| PLAN-CL-24 needs-operator-overview-and-ended-work | staged | Summary, overview, scope events, ended work; depends on PLAN-CL-23, PLAN-CL-15 and PLAN-CL-17. |
-| PLAN-CL-25 positioned-layout-unit-adapter | staged | Waits on PLAN-V2-44 of the previous epic merging to `main`. |
-| PLAN-CL-26 runtime-metrics | staged | Seam, catalogue and snapshot without the Micrometer adapter (operator word owed). |
+| PLAN-CL-21 operator-report-read-and-completion | staged | Read side and completion report with its Tokens section and the fix-balance seam PLAN-CL-85 fills; depends on PLAN-CL-20 and PLAN-CL-15. Placed in `pm-workflow`. |
+| PLAN-CL-22 plan-status-parity | staged | Five of the seven missing members of the status codec (`pause` is PLAN-CL-14's, `outline_review_revisions` PLAN-CL-42's) and the wire name `not_in_plan`; no dependency. |
+| PLAN-CL-23 plan-process-tree-and-events | staged | Tree, events, timeline, counters; depends on PLAN-CL-22 and PLAN-CL-18. |
+| PLAN-CL-24 needs-operator-overview-and-ended-work | staged | Summary, `NeedsOperatorSource` port, overview, scope events, ended work; the machine-wide list is the assembly's; depends on PLAN-CL-23, PLAN-CL-15 and PLAN-CL-17. |
+| PLAN-CL-25 positioned-layout-unit-adapter | staged | No dependency; PLAN-V2-44 (the positioned layout) landed (#852), re-read at the head of `main`. The adapter carries the edge-label text, the client places it (G8). |
+| PLAN-CL-26 runtime-metrics | staged | Seam, catalogue and snapshot; the Micrometer adapter is the server's (settled); builds the port `UsageRows` that PLAN-CL-31 D2 implements; no dependency. |
 | PLAN-CL-27 runtime-control | staged | Stop, withdraw, restart, unresponsive report; no dependency. |
 | PLAN-CL-28 runtime-update | transferred | Deferred out of this epic to the project's milestone planning (operator 2026-12-11; open question `registry-credential` of the documentation repository, revisited after the runtime's first usage). |
 | PLAN-CL-29 cleanup-residue-sweeps-and-settings | staged | Residue steps, the sweep run surface, the settings resolver, the unenrolment record; no dependency. |
 | PLAN-CL-30 cleanup-journal-and-decisions | staged | Journal and decisions; no dependency. |
-| PLAN-CL-31 cleanup-deletion-and-due-check | staged | Due check and deletion; depends on PLAN-CL-30, PLAN-CL-20 and PLAN-CL-15; reads the settings of PLAN-CL-29. |
+| PLAN-CL-31 cleanup-deletion-and-due-check | staged | Due check and deletion, the usage row store behind `UsageRows` (D2), its call of `NeedsOperatorSource` for `cleanup_due`; depends on PLAN-CL-30, PLAN-CL-20, PLAN-CL-15, PLAN-CL-29 and PLAN-CL-26. |
+| PLAN-CL-85 fix-balance | staged | Fix commit in the change ledger, `introduced_by` at filing, per-round balance and `net_worse`, fix size, completion-report section; depends on PLAN-CL-21 and PLAN-CL-41; waits outside on PLAN-PV-09 (diff hunks); git read through a port tested with EasyMock (G4). |
 
 ## Sequencing and Surface Notes
 
-- The cleanup chain is PLAN-CL-29, then PLAN-CL-30, then PLAN-CL-31. PLAN-CL-31 reads `CleanupSettings` and the unenrolment record of PLAN-CL-29, which the register does not list as an edge; the orchestrator should add it.
-- The reports chain is PLAN-CL-20, then PLAN-CL-21. PLAN-CL-31 adds a journaled rewrite to the report journal PLAN-CL-20 builds, so PLAN-CL-20 precedes PLAN-CL-30 and PLAN-CL-31 in the disjointness gate.
-- The process chain is PLAN-CL-22, then PLAN-CL-23, then PLAN-CL-24. PLAN-CL-23 needs the CI-wait record of PLAN-CL-18 for the open wait's expected duration; the register has no edge, so the plan reports that half not built unless PLAN-CL-18 has landed.
-- Shared files: `LockKey.java`, `LockKeyTest.java`, `LockOrderTest.java`, `CoreGenerators.java`, `core-store.adoc` and `12-machine-stores.adoc` among PLAN-CL-20, PLAN-CL-30 and PLAN-CL-31; `PlanProcessStates.java` and `workflow-plan.adoc` among PLAN-CL-22, PLAN-CL-23 and PLAN-CL-24; the `runtime-start` package, `runtime-start.adoc` and `01-startup-recovery-drain.adoc` among PLAN-CL-27, PLAN-CL-29 and PLAN-CL-31 (and `PeriodicSweep.java` between PLAN-CL-29 and PLAN-CL-31); `RuntimeLogMessages.java` and `RuntimeGenerators.java` among PLAN-CL-26, PLAN-CL-27, PLAN-CL-29 and PLAN-CL-31 (append-shaped); `MetricsEventInterval.java` between PLAN-CL-23 and PLAN-CL-26; `doc/plans/operator-reports.adoc` between PLAN-CL-20 and PLAN-CL-21; `WorkflowDiagramGenerator.java` and `workflow-diagram.adoc` with PLAN-V2-44.
-- Cross-plan reads through ports: PLAN-CL-26 reads usage rows through a port PLAN-CL-31's row store implements and the machine-store size through a port PLAN-CL-29's sweep fills; the held and paused labels need PLAN-CL-14. Until each owner lands, the figure is `unavailable`.
+- The cleanup chain is PLAN-CL-29 and PLAN-CL-30, then PLAN-CL-31, which also follows PLAN-CL-26 (it implements that plan's `UsageRows` port). PLAN-CL-31 reads `CleanupSettings` and the unenrolment record of PLAN-CL-29 (declared edge). Until PLAN-CL-86 (WS-04) lands, PLAN-CL-29 reads its defaults from the owners.
+- The reports chain is PLAN-CL-20, then PLAN-CL-21, then PLAN-CL-85 (which also follows PLAN-CL-41, WS-07). PLAN-CL-31 adds a journaled rewrite to the report journal PLAN-CL-20 builds, so PLAN-CL-20 precedes PLAN-CL-30 and PLAN-CL-31 in the disjointness gate.
+- The process chain is PLAN-CL-22, then PLAN-CL-23 (after PLAN-CL-18 too, WS-04, for the open wait's expected duration), then PLAN-CL-24.
+- Shared files: `LockKey.java`, `LockKeyTest.java`, `LockOrderTest.java`, `CoreGenerators.java`, `core-store.adoc` and `12-machine-stores.adoc` among PLAN-CL-20, PLAN-CL-30 and PLAN-CL-31; `PlanProcessStates.java` and `workflow-plan.adoc` among PLAN-CL-22, PLAN-CL-23 and PLAN-CL-24; the `runtime-start` package, `runtime-start.adoc` and `01-startup-recovery-drain.adoc` among PLAN-CL-27, PLAN-CL-29 and PLAN-CL-31 (and `PeriodicSweep.java` between PLAN-CL-29 and PLAN-CL-31); `RuntimeLogMessages.java` and `RuntimeGenerators.java` among PLAN-CL-26, PLAN-CL-27, PLAN-CL-29 and PLAN-CL-31 (append-shaped); `MetricsEventInterval.java` between PLAN-CL-23 and PLAN-CL-26; `doc/plans/operator-reports.adoc` between PLAN-CL-20 and PLAN-CL-21; `WorkflowDiagramGenerator.java` and `workflow-diagram.adoc` with the landed PLAN-V2-44 (#852; PLAN-CL-25 edits them only for its routing fix); the completion report between PLAN-CL-21, PLAN-CL-50 (WS-08) and PLAN-CL-85.
+- Cross-plan reads through ports: PLAN-CL-26 reads usage rows through its port `UsageRows`, which PLAN-CL-31 D2's row store implements, and the machine-store size through a port PLAN-CL-29's sweep fills; the held and paused labels need PLAN-CL-14. Until each owner lands, the figure is `unavailable`. The needs-operator kinds of PLAN-CL-14 (pause), PLAN-CL-19 (`overdue`) and PLAN-CL-31 (`cleanup_due`) reach PLAN-CL-24 through each plan's call of `NeedsOperatorSource`, a port with no hard edge (G4).
 - Placement follows the dependency rules: the report views, the process views and the overview are `pm-workflow` (they need `EntityAddress` and `PlanTokens`), the stalled-scope provider and the scope events are `pm-runtime`, and the `needs_operator` composer and its port are `pm-core` so that neither module depends on the other.
-- Unplaced in the register: the machine-wide `needs-operator` list and the completion report's fix balance have no plan; PLAN-CL-24 builds the machine summary and leaves the list to the assembly, and PLAN-CL-21 reports the fix balance not built.
-- Operator decisions owed: the Micrometer dependency (PLAN-CL-26), and whether the machine-wide `needs_operator` list is in scope (PLAN-CL-24).
+- Placed: the machine-wide `needs-operator` list is the assembly's (delegated decision 2026-12-10; PLAN-CL-24 builds the machine summary only); the completion report's fix balance is PLAN-CL-85's (G2), which fills PLAN-CL-21's seam.
+- Operator decisions owed: none. The Micrometer question is settled (seam only, adapter the server's), the machine-wide list is decided, and the fix balance has its plan.

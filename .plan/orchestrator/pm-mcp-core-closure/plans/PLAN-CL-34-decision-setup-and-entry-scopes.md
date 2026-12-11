@@ -20,7 +20,7 @@ Plan parameters:
 
 ## Objective
 
-A decision is asked in more scopes than a plan: a project's setup asks about its workspace, and a start asks in its entry before any plan exists. Each is delivered, announced with its subject, answered through the same states and recorded like a plan's, and holds only its own subject. This plan builds the scopes of the setup and the entry in the engine logic of the decision unit, and the one thing every scope needs and nobody owns yet: the decision-log line of an operator's answer (decision point `question.answer`), appended in the answer transaction. The decision record, the answer transaction and the endpoint are `PLAN-V2-23`'s, the writer is `PLAN-CL-32`'s and the states are `PLAN-CL-33`'s; this plan builds no store and no route.
+A decision is asked in more scopes than a plan: a project's setup asks about its workspace, and a start asks in its entry before any plan exists. Each is delivered, announced with its subject, answered through the same states and recorded like a plan's, and holds only its own subject. This plan builds the scopes of the setup and the entry in the engine logic of the decision unit, and the one thing every scope needs and nobody owns yet: the decision-log line of an operator's answer (decision point `question.answer`), appended in the answer transaction. The decision record, the answer transaction and the endpoint are `PLAN-V2-23`'s (landed #850), the writer is `PLAN-CL-32`'s and the states are `PLAN-CL-33`'s; this plan builds no store and no route.
 
 ## Provenance
 
@@ -34,13 +34,13 @@ A decision is asked in more scopes than a plan: a project's setup asks about its
 
 Three deliverables, one pull request, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found. A deliverable not built is said so in the landing message.
 
-1. **The decision-log line of an answer (tests first, R10, R14).** (a) Verify first: read the answer transaction and `OpenDecisions` of `PLAN-V2-23` at their landing, `DecisionLog` of `PLAN-CL-32`, the state `decision.record` of the catalogue and Store Schemas § Decision-Log Record (Interpretation, decider `operator`). (b) The transaction that records an operator's answer appends one `decided` line of the decision point `question.answer`, subject `question` with the question id, decider `operator` with the channel (`web` with its device, or `cli`), how the answer was taken (`chosen`, `interpreted`, `own_option`, `delegated` or `none_fits`), `after_chat`, and `follows` where the answer completes an adjudicated set; the question record's `answered` line names the line by its `decision_id`; an answer that changes the plan's intent records an amendment of source `operator` (or `quorum` where a quorum decided). A rolled-back transaction leaves neither line. (c) Tests that fail at the head: one line per answer kind and channel, the link from the question record, the rollback leaving none, and the amendment source.
+1. **The decision-log line of an answer (tests first, R10, R14).** (a) Verify first: read the answer transaction and `OpenDecisions` of `PLAN-V2-23` (#850) at the head of `main`, `DecisionLog` of `PLAN-CL-32`, the state `decision.record` of the catalogue and Store Schemas § Decision-Log Record (Interpretation, decider `operator`). (b) The transaction that records an operator's answer appends one `decided` line of the decision point `question.answer`, subject `question` with the question id, decider `operator` with the channel (`web` with its device, or `cli`), how the answer was taken (`chosen`, `interpreted`, `own_option`, `delegated` or `none_fits`), `after_chat` (the shipped boolean, Operator decision (2026-12-11, grilling G7); `PLAN-CL-79` D5 changes it), and `follows` where the answer completes an adjudicated set; the question record's `answered` line names the line by its `decision_id`; an answer that changes the plan's intent records an amendment of source `operator` (or `quorum` where a quorum decided). A rolled-back transaction leaves neither line. (c) Tests that fail at the head: one line per answer kind and channel, the link from the question record, the rollback leaving none, and the amendment source.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 2. **A project's setup asks (tests first, R10).** A decision of the project's workspace scope (a question of its setup) is delivered, announced with its project and answered like a plan's, through the same states and the same record; its line goes to the workspace's decision log; what it blocks is the setup only, derived on every read, never a plan. Chat over it is offered as for a plan's and disabled with its reason where the setup's workflow raised the question and no planning role exists (the routing itself is `PLAN-CL-76`'s). Tests that fail at the head: the announcement names the project, the answer records to the workspace's log and question log, the block is `setup`, and the chat is disabled with the reason where no planning role exists and offered where one does.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-3. **A start's entry asks (tests first, R10) and the statements.** A decision of a start's entry is announced with its entry, held in the entry's `questions.jsonl` and `decision-log.jsonl`, answered through the same states and record, and holds only the entry; at `start.create-scope` the entry's lines reach the new scope as `PendingEntryCreation` moves them, and the decision-log lines keep their identifiers or continue the new scope's counter as `PLAN-CL-32` decides. The developer guides, one ADR per design decision (the answer line is written by the answer transaction, not by a state of its own; the scopes share one path), the `doc/Traceability.adoc` lines of `PM-WF-12` and `PM-WF-19`, and the removal of the covered tasks from `doc/plans/decision-engine.adoc` (closing the package where every task is built) are written with their code. Tests that fail at the head: the announcement names the entry, both entry stores receive the lines, the block is `entry`, an entry's decision never holds a plan, and the copy at creation keeps the lines.
+3. **A start's entry asks (tests first, R10) and the statements.** A decision of a start's entry is announced with its entry, held in the entry's `questions.jsonl` and `decision-log.jsonl`, answered through the same states and record, and holds only the entry; at `start.create-scope` the entry's lines reach the new scope as `PendingEntryCreation` moves them, and the decision-log lines keep their identifiers, the new scope's counter continuing after the highest of them (`PLAN-CL-32`; Operator decision (2026-12-11, grilling G12)). The developer guides, one ADR per design decision (the answer line is written by the answer transaction, not by a state of its own; the scopes share one path), the `doc/Traceability.adoc` lines of `PM-WF-12` and `PM-WF-19`, and the removal of the covered tasks from `doc/plans/decision-engine.adoc` (closing the package where every task is built) are written with their code. Tests that fail at the head: the announcement names the entry, both entry stores receive the lines, the block is `entry`, an entry's decision never holds a plan, and the copy at creation keeps the lines.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 
@@ -55,10 +55,10 @@ Three deliverables, one pull request, one commit per concern, in this order. Eac
 
 ## Standing Constraints
 
-- Out of scope: the decision record, the answer endpoint's validation and its four refusals (`PLAN-V2-23`), the decision-log store (`PLAN-CL-32`), the states of the unit (`PLAN-CL-33`), the chat (`PLAN-CL-76`), the pending entry's creation (shipped).
+- Out of scope: the decision record, the answer endpoint's validation and its four refusals (`PLAN-V2-23`, landed #850), the decision-log store (`PLAN-CL-32`), the states of the unit (`PLAN-CL-33`), the support per option (`PLAN-CL-37`), the chat (`PLAN-CL-76`), the pending entry's creation (shipped).
 - Owed outside: routes and clients: `plan-marshall-mcp` and `pm-mcp-clients`.
-- Waits outside this epic: `PLAN-V2-23` (old epic, running) lands the endpoint, `OpenDecisions` and `QuestionScope` that already address the workspace and the entry on its branch; this plan re-reads them at their landing and builds on the merged code.
-- Operator decisions still owed (R07): none expected.
+- `PLAN-V2-23` landed (#850, merge `62684419`) with the endpoint, `OpenDecisions` and `QuestionScope`, which address the workspace and the entry; re-read them at the head of `main` and build on the merged code.
+- Operator decisions still owed (R07): none.
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
@@ -69,17 +69,17 @@ Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header fil
 
 - OBSERVED: `PendingEntryStore.DECISION_LOG` and `QUESTIONS` name the entry's two stores (`PendingEntryStore.java:72-75`) and `PendingEntryCreation` moves the question log and copies the decision store at creation (`PendingEntryCreation.java:52`).
 - OBSERVED: no class writes a decision-log line (see `PLAN-CL-32`), and `QuestionRecord` carries a `decisionId` member that an `answered` line names (`QuestionRecord.java:93`).
-- OBSERVED: on the unmerged branch `feature/v2-23-decision-engine`, `QuestionScope` already addresses the workspace and a pending entry (`pm-runtime/.../question/QuestionScope.java`) and `DecisionBlocks` has the values `setup` and `entry`; on `main` neither exists.
-- HYPOTHESIS: `PLAN-V2-23` lands before this plan starts, with the answer transaction in `DecisionAnswerEndpoint`; if it does not, deliverable 1 is re-scoped to the logic it can build against the branch, and the landing message says so.
+- OBSERVED: `PLAN-V2-23` landed after `d9f4aa11` (#850, merge `62684419`); its branch carried `QuestionScope`, which addresses the workspace and a pending entry (`pm-runtime/.../question/QuestionScope.java`), and `DecisionBlocks` (`:71`) with the values `setup` and `entry`; verify-first that both are in `main` as landed.
+- HYPOTHESIS: the answer transaction is in `DecisionAnswerEndpoint` as landed by #850 — verify-first at the head of `main`.
 - HYPOTHESIS: the answer line belongs in the answer transaction and not in a state of the unit; verify first against the catalogue's `decision.record` row and decide in the ADR.
 
 ## Expected Surface
 
-- `pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswerEndpoint.java` (created by `PLAN-V2-23`; absent on `main` at `d9f4aa11`)
-- `pm-runtime/src/main/java/de/planmarshall/runtime/question/QuestionScope.java` (created by `PLAN-V2-23`; absent on `main` at `d9f4aa11`)
-- `pm-runtime/src/main/java/de/planmarshall/runtime/question/OpenDecisions.java` (created by `PLAN-V2-23`; absent on `main` at `d9f4aa11`)
-- `pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java` (created by `PLAN-V2-23`; absent on `main` at `d9f4aa11`)
-- `pm-runtime/src/test/java/de/planmarshall/runtime/question/OpenDecisionsTest.java` (created by `PLAN-V2-23`; absent on `main` at `d9f4aa11`)
+- `pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswerEndpoint.java` (created by `PLAN-V2-23`, #850)
+- `pm-runtime/src/main/java/de/planmarshall/runtime/question/QuestionScope.java` (created by `PLAN-V2-23`, #850)
+- `pm-runtime/src/main/java/de/planmarshall/runtime/question/OpenDecisions.java` (created by `PLAN-V2-23`, #850)
+- `pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java` (created by `PLAN-V2-23`, #850)
+- `pm-runtime/src/test/java/de/planmarshall/runtime/question/OpenDecisionsTest.java` (created by `PLAN-V2-23`, #850)
 - `pm-workflow/src/main/java/de/planmarshall/workflow/decision/DecisionScopes.java` (new, name at outline)
 - `pm-workflow/src/test/java/de/planmarshall/workflow/decision/DecisionScopesTest.java` (new)
 - `pm-core/src/main/java/de/planmarshall/core/store/PendingEntryCreation.java`
@@ -95,8 +95,8 @@ Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header fil
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-CL-33
-- Waits outside this epic: `PLAN-V2-23` (old epic, running), see Standing Constraints.
-- Overlaps: `pm-runtime/src/main/java/de/planmarshall/runtime/question/` with `PLAN-V2-23` (it creates most of it); `pm-core/src/main/java/de/planmarshall/core/store/PendingEntryCreation.java` with `PLAN-CL-32` (the entry copy) and `PLAN-CL-59`/`PLAN-CL-61` (the start's sources), so the later plan merges `main` first; `doc/plans/decision-engine.adoc` with `PLAN-CL-33`.
+- Waits outside this epic: none. `PLAN-V2-23` landed (#850); re-read at the head of `main`.
+- Overlaps: `pm-runtime/src/main/java/de/planmarshall/runtime/question/` with `PLAN-CL-33` (deliverable 5) and `PLAN-CL-37` (`OpenDecisions`, the support per option); `pm-core/src/main/java/de/planmarshall/core/store/PendingEntryCreation.java` with `PLAN-CL-32` (the entry copy) and `PLAN-CL-59`/`PLAN-CL-61` (the start's sources), so the later plan merges `main` first; `doc/plans/decision-engine.adoc` with `PLAN-CL-33`.
 - `PLAN-CL-76` (chat subjects) relies on `PLAN-CL-33`, not on this plan, and reads the setup and entry scopes this plan makes decidable.
 
 ## Hand-Off Command

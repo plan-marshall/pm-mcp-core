@@ -56,7 +56,7 @@ Three deliverables, one commit per concern, tests first (R10). Each re-reads its
 
 - **Out of scope:** the register record, codec and store (`PLAN-CL-06`); the archive check that an `open` finding holds (`PLAN-CL-09`); the staged-specification store and the surface check (`PLAN-CL-10`, `PLAN-CL-07`; called here); the sub-workflow `review`, `epic.review`, `epic.recheck-watches` and the entities `landing` and `coordinate` that submit items; the chat.
 - **Owed outside:** the unit text `review.pmwf` and the link registrations of `submit:register_item` and the entity acts, the `…/registers/*` routes and the report registrations to `plan-marshall-mcp`; the role text that works from the operator's words and reads items as data to `plan-marshall-mcp`.
-- **Operator decisions still owed (R07):** (a) whether a register item carries a trust mark. State Catalogue § Review says an item from outside the machine stays marked untrusted, and `register-item.schema.json` has no member for it. The recommendation is to derive the mark from the item's `origin` (a message item reads its sender message), with no schema change; a member would change the file set. (b) What "new" means in the count of new findings (Claim Labels): the recommendation is that an `open` finding is new while no review has committed a disposition since its `opened_at`, derived from the register's own records, with no new member or file.
+- **Operator decisions still owed (R07):** none. The trust mark and the meaning of "new" are settled by the delegated decision below.
 - **ADR rule:** the next free number in `pm-core/doc/adr/core-store/` and `pm-workflow/doc/adr/workflow-epic/` at outline time and again before finalize (R11); never assume one.
 - No new hand-written double; no dependency or plugin; no `pom.xml` edit; format versions stay 1; pre-1.0, no shim.
 - Where the project analyses its pull requests with Sonar: an open finding is fixed in a pushed commit, or DISMISSED ONLY ON THE OPERATOR'S SELECTION through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
@@ -97,7 +97,7 @@ Declared by file; new files marked.
 - OBSERVED: `doc/plans/README.adoc` [append]
 - OBSERVED: `doc/Traceability.adoc` [append]
 
-Not surface (R19): the register store and item record (`PLAN-CL-06`), `queue-row.schema.json` and the queue store (`PLAN-CL-05`), `EpicSpec` and the draft of the decomposition (`PLAN-CL-10`), `register-item.schema.json` (unless decision (a) picks a member).
+Not surface (R19): the register store and item record (`PLAN-CL-06`), `queue-row.schema.json` and the queue store (`PLAN-CL-05`), `EpicSpec` and the draft of the decomposition (`PLAN-CL-10`), `register-item.schema.json` (the trust mark is derived from `origin`; the drop-reason member is `PLAN-CL-06`'s).
 
 ## Dependencies and Sequencing
 

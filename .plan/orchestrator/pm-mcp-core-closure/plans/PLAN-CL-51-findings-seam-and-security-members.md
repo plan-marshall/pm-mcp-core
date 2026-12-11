@@ -63,7 +63,7 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
 
 - Out of scope: the severity cap and the calibration facts' checks (`PLAN-CL-58`), the six remediation units and their call sites (`PLAN-CL-41`, `PLAN-CL-44`), the Q-Gate's calls into the seam (`PLAN-CL-44`), the code scanning provider (`PLAN-PV-06`), every provider's `FindingResponder` and the change ledger's attribution (`introduced_by`, `PM-WATCH-PHASE-116`, `-126`: no part of the seam).
 - Owed outside: the commit-file adapter, the filing route and the wiring of the seam: `plan-marshall-mcp`; the delivered-skills adapter of `rule_exception`: `plan-marshall-mcp`.
-- Operator decisions still owed (R07): where the ledger lives if the outline finds a module placement other than `core.store` (asked, not assumed).
+- Operator decisions still owed (R07): none. The findings ledger lives in `core.store`, at the scope's `findings.jsonl` as Filesystem Layout states it (Orchestrator (2026-12-11, grilling pass)).
 - ADR rule: the next free number of `pm-core/doc/adr/core-findings/` and `core-store/` at outline time (R11); never assume a number.
 - `format_version` stays 1; no other shipped `.schema.json` or `.properties` changes. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. No `catch` of `Exception` or `RuntimeException` in production code.
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.

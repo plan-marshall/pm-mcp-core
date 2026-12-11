@@ -112,7 +112,7 @@ Not surface (R19): `RuntimeSelfWatch.java`, `StalledScopeDetector.java` (read on
 
 - Depends on: none
 - Waits outside this epic: none.
-- Overlaps with PLAN-CL-29, PLAN-CL-31 and PLAN-CL-20 in the `runtime-start` package, `runtime-start.adoc` and `01-startup-recovery-drain.adoc`; this plan edits `RuntimeDrain.java` and the two participants, which no other plan of the workstream edits.. `RuntimeLogMessages.java` and `RuntimeGenerators.java` are append-shaped and shared with PLAN-CL-26 and PLAN-CL-29.
+- Overlaps with PLAN-CL-29, PLAN-CL-31 and PLAN-CL-20 in the `runtime-start` package, `runtime-start.adoc` and `01-startup-recovery-drain.adoc`; this plan edits `RuntimeDrain.java` and the two participants, which no other plan of the workstream edits. `RuntimeLogMessages.java` and `RuntimeGenerators.java` are append-shaped and shared with PLAN-CL-26 and PLAN-CL-29.
 
 ## Hand-Off Command
 

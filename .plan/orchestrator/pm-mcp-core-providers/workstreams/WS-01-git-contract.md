@@ -14,6 +14,7 @@ The git contract `GitOperations` of `pm-provider-git` and its native variant on 
 ## Scope
 
 - In scope: `pm-providers/pm-provider-git` (`GitOperations`, `JGitOperations`, their tests, the module's developer guide and ADRs), the `git-local-budget` read-family list of the timeouts specification.
+- In scope: the trial merge `git.merge-preview`, the diff hunks between two revisions `git.diff`, and the path-limited log of the commits not on a base (PLAN-PV-09; operator 2026-12-11, grilling G3), for PLAN-CL-43, PLAN-CL-85 and PLAN-CL-84 of `pm-mcp-core-closure`.
 - Out of scope: the consumers and the ports through which `pm-core` and `pm-runtime` reach the operations (PLAN-AR-05, PLAN-AR-10, PLAN-AR-11 of `pm-mcp-core-architecture`, PLAN-CL-49 of `pm-mcp-core-closure`); the commit primitives of the module (PLAN-CL-53); the CI contract and the providers (WS-02); the CLI variant (`plan-marshall-mcp`).
 
 ## Plans
@@ -21,6 +22,7 @@ The git contract `GitOperations` of `pm-provider-git` and its native variant on 
 | Plan | Status | Notes |
 |------|--------|-------|
 | PLAN-PV-01-git-status-merge-base-and-tree-listing | staged | `git.status` with the ignored listing, `git.merge-base` and the tree listing at a revision, native on JGit |
+| PLAN-PV-09-git-trial-merge-diff-hunks-and-path-log | staged | `git.merge-preview` (trial merge, for PLAN-CL-43), `git.diff` hunks between two revisions (for PLAN-CL-85), path-limited log of commits not on a base (for PLAN-CL-84), native on JGit; no dependency; shares `GitOperations`/`JGitOperations` with PLAN-PV-01 |
 
 ## Sequencing and Surface Notes
 

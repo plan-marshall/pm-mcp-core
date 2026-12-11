@@ -24,13 +24,13 @@ Phase 5 of a plan runs in its worktree: the worktree is created, the chain tail 
 
 ## Provenance
 
-- Roadmap Milestone 9, the Phase 5 item (`plan-marshall-documentation/doc/roadmap.adoc:618`), of which `PLAN-CL-44`, `-46` and `-47` carry a part; `PLAN-CL-45` recorded the remainder as uncovered and asked the operator (R07) whether it gets a package of its own.
+- Roadmap Milestone 9, the Phase 5 item (`plan-marshall-documentation/doc/roadmap.adoc:618`), of which `PLAN-CL-44`, `-46` and `-47` carry a part; `PLAN-CL-45` recorded the remainder as uncovered, and the delegated decision of 2026-12-10 made it this plan (staged 2026-12-10).
 - Deliverable 1: State Catalogue § `execute.worktree-init` and `execute.task-question`; Filesystem Layout § Worktree Creation and Lifecycle; `PM-WATCH-FS-5`, `-6`, `PM-WATCH-JOB-4`.
 - Deliverable 2: State Catalogue § `execute.chain-tail-commit` and `execute.deliverable-build`; the commit primitive `git.commit_and_push` with `message_mode=auto_deliverable`.
 - Deliverable 3: State Catalogue § `execute.verify-sweep`; the server rule on a baseline-red constituent (the proof is `PLAN-AR-11`'s).
 - Deliverable 4: State Catalogue § `execute.localise-sweep`; `PM-WATCH-PHASE-117`.
 - Deliverable 5: State Catalogue § `execute.exit-barrier`; `PM-WATCH-PHASE-17`, `-96`, `PM-WATCH-GEN-25`.
-- Left out and reported: the fix balance (`net_worse`, the attribution and size of a fix), see Standing Constraints.
+- Left out: the fix balance (`net_worse`, the attribution and size of a fix) is built by `PLAN-CL-85` (Operator decision (2026-12-11, grilling G2)), see Standing Constraints.
 - Owed outside: see Standing Constraints.
 
 ## Deliverables
@@ -67,9 +67,9 @@ Five deliverables, one pull request, one commit per concern, in this order. Each
 ## Standing Constraints
 
 - **Out of scope:** the deliverable-build scope and the sweep widening (`PLAN-CL-44`), the envelope task (`PLAN-CL-46`), the task diff record (`PLAN-CL-47`), the protected paths (`PLAN-CL-53`), the freshness derivation itself and the build parsers (`PLAN-AR-09`, `PLAN-AR-04`, `-10`), the baseline-red proof (`PLAN-AR-11`), the remediation allocation and the round records (`PLAN-CL-41`), the commit and the merge path, and the **fix balance** below.
-- **The fix balance is left out, and reported:** the specification's `fix_balance[]` and the fact `net_worse` (the attribution and size of each fix, whether it introduced more findings than it closed, `PM-WATCH-PHASE-116`) need the mapping of a finding's line forward to `raised_at_head`, which is a diff-hunk read the git contract does not offer (`PLAN-PV-01` adds status, merge base and tree listing, `git blame` and no diff) and the remediation round records of `PLAN-CL-41`. No plan owns it; the field `introduced_by` exists in `finding-record.schema.json:85`. The orchestrator opens a plan once the diff-hunk operation has an owner (open finding).
+- **The fix balance is `PLAN-CL-85`'s, not this plan's:** the specification's `fix_balance[]` and the fact `net_worse` (the attribution and size of each fix, whether it introduced more findings than it closed, `PM-WATCH-PHASE-116`) need the mapping of a finding's line forward to `raised_at_head`, a diff-hunk read between two revisions that `PLAN-PV-09` adds to the git contract, and the remediation round records of `PLAN-CL-41`; `PLAN-CL-85` builds it (Operator decision (2026-12-11, grilling G2)). The field `introduced_by` exists in `finding-record.schema.json:85`.
 - **Owed outside:** the unit text of the Phase 5 states, the registration of the primitives, the routes and the job wiring, and the execution of the builds a sweep and a bisection run: `plan-marshall/plan-marshall-mcp`; the rendering of the verdict and the culprit: `plan-marshall/pm-mcp-clients`.
-- **Operator decisions still owed (R07):** whether this remainder is one plan of its own, as drafted (recommended), or is folded into the three plans it follows; and whether the fix balance gets a plan once its blocker has an owner.
+- **Operator decisions still owed (R07):** none (the remainder is this plan, delegated decision of 2026-12-10 on `PLAN-CL-45`; the fix balance is `PLAN-CL-85`, grilling G2).
 - **ADR rule:** the next free number of the ADR directory at outline time and again before finalize (R11); never assume a number.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; no `pom.xml` edit. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code. Sonar issues are fixed in a pushed commit or dismissed with a stated reason through `plan-marshall:workflow-integration-sonar:sonar_rest transition`.
 
@@ -119,7 +119,7 @@ Not surface (R19): `pm-core` stores and the build package (`PLAN-AR-09`), `GitOp
 - Depends on: PLAN-CL-44, PLAN-CL-46, PLAN-CL-47
 - Waits outside this epic: `PLAN-AR-09` (deliverable 1, `FreshnessGate`) for deliverable 5; `PLAN-AR-11` (the baseline-red proof) for deliverable 3; `PLAN-PV-01` (status, merge base, worktree reads) for deliverables 1, 4 and 5. None blocks the pure logic, which is tested against ports; the adapters are reported.
 - Overlaps: `workflow-execute.adoc`, `WorkflowLogMessages`, `WorkflowGenerators` and `doc/Traceability.adoc` are shared with `PLAN-CL-44`, `-46` and `-47`; `PLAN-CL-53` (protected paths) reads the same worktree and takes append-only edits.
-- Consumers: `PLAN-CL-54` (the open-ended exception reads the freshness derivation, which is `PLAN-AR-09`'s and which its text calls "Task 1" and should call task 2) should wait on `PLAN-AR-09`; `PLAN-CL-12` and the landing record read the fix balance this plan leaves out.
+- Consumers: `PLAN-CL-54` (the open-ended exception reads the freshness derivation, which is `PLAN-AR-09`'s and which its text calls "Task 1" and should call task 2) should wait on `PLAN-AR-09`; `PLAN-CL-12` and the landing record read the fix balance, which `PLAN-CL-85` builds.
 
 ## Hand-Off Command
 

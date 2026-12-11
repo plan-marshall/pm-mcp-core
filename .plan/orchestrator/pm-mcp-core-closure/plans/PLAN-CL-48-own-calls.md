@@ -58,7 +58,7 @@ Three deliverables, one pull request, one commit per concern, in this order. Eac
 
 - Out of scope: the reading of own calls (`## Own Calls` of the pull-request body, the landing record, the completion report, the self-review's `conflicts[]`, the `simplify` review's facts: `PLAN-CL-50`), the guidance of the `implement` role skill and the writer scenarios (`plan-marshall-mcp`), the clients' rendering, the Task Diff Record itself (`PLAN-CL-47`) and the envelope entity unit (`PLAN-CL-46`), the decision-log writer (`PLAN-CL-32`).
 - Owed outside: see Provenance.
-- Operator decisions still owed (R07): none expected. The home of the named schema (workflow list or runtime link schema) is decided at outline from the code; it changes no file the Expected Surface does not name, and if the runtime's `LinkSchema` is the home, the `pm-runtime` file is in the surface below.
+- Operator decisions still owed (R07): none. The home of the named schema (workflow list or runtime link schema) is decided at outline from the code; it changes no file the Expected Surface does not name, and if the runtime's `LinkSchema` is the home, the `pm-runtime` file is in the surface below.
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
@@ -101,8 +101,9 @@ Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-CL-46, PLAN-CL-47, PLAN-CL-32, PLAN-CL-44
-- Waits outside this epic: none to build. The register's Depends list for this plan omits the Q-Gate and execute parts of `phase-sub-workflows` that the index row of `own-calls` names (`PLAN-CL-44`); the checks need the intent record and the outline (`PLAN-CL-40`, `PLAN-CL-42`), which the listed plans already follow. The orchestrator decides at emit whether `PLAN-CL-44` is added as a prerequisite.
+- Depends on: PLAN-CL-46, PLAN-CL-47, PLAN-CL-32, PLAN-CL-42
+- Waits outside this epic: none to build.
+- No edge to `PLAN-CL-44` (edge policy G4, Operator decision (2026-12-11, grilling G4)): the checks need the intent record and the outline record, which are `PLAN-CL-40`'s and `PLAN-CL-42`'s (`PLAN-CL-42` builds on `PLAN-CL-40`), and read them there; what of the Q-Gate and execute parts of `phase-sub-workflows` the index row of `own-calls` names is read through a port declared here (EasyMock in the tests). The `own-calls` row's wait on `phase-sub-workflows` stays in the index; this plan's landing names what it consumed through the port.
 - Gate for `PLAN-CL-49` and `PLAN-CL-50`.
 - Overlaps: `TaskProtocol` with `PLAN-CL-46` and `PLAN-CL-72`; `SchemaRegistry` with every plan that adds a named parameter schema (`PLAN-CL-39`, `PLAN-CL-51`); `doc/implementation-watch/phase-workflows.adoc` with several plans. The gate decides at emit.
 

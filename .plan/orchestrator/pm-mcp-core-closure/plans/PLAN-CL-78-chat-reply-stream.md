@@ -100,7 +100,7 @@ Not surface (R19): `pm-runtime/.../runtime/worker/` (read only), the chat record
 
 - Depends on: PLAN-CL-75
 - Waits outside this epic: none.
-- Overlaps with: PLAN-CL-77 (proposal records; the proposal is part of a turn and its record is this plan's `ChatTurn`: PLAN-CL-77 should run after this plan or build against the port of PLAN-CL-75), PLAN-CL-79 (the chat worker whose activity this plan's reply consumes; this plan is tested on a fixture, PLAN-CL-79 wires the real worker) and PLAN-CL-80 (adds the notice kind and `lines[]` to the same turn record and schema: PLAN-CL-80 runs after this plan).
+- Overlaps with: PLAN-CL-77 (proposal records; the proposal is part of a turn and its record is this plan's `ChatTurn`: PLAN-CL-77 builds on this plan and applies the same replacement rule to its proposal window, Operator decision (2026-12-11, grilling G6)), PLAN-CL-79 (the chat worker whose activity this plan's reply consumes; this plan is tested on a fixture, PLAN-CL-79 wires the real worker) and PLAN-CL-80 (adds the notice kind and `lines[]` to the same turn record and schema: PLAN-CL-80 runs after this plan).
 - Adjacent to: PLAN-CL-76 (transcript locations, which hold the turns this plan writes).
 
 ## Hand-Off Command

@@ -110,8 +110,8 @@ Not surface (R19): `pm-workflow/src/main/java/de/planmarshall/workflow/verify/Ca
 
 - Depends on: PLAN-CL-59
 - Waits outside this epic: none for deliverables 1 to 4; the machine unit directory and the recipe `.pmwf` text are plan-marshall-mcp's content.
-- Sequencing: deliverable 5 shares the creation re-check with PLAN-CL-59 deliverable 1 (`StartGate`); the register lists no edge, but the index lists `start-from-clients` as a dependency of `recipe-workflows`, so deliverable 5 is built last and reads the gate class if PLAN-CL-59 landed, else repeats its facts through a port (reported). PLAN-CL-63 and PLAN-CL-64 build on deliverable 1; PLAN-CL-65 touches `CallGraphExpansion` and `CompiledInvariants` only if its verify-first confirms a change there (this plan's `CompiledInvariants` edit is the recipe invariant of deliverable 4).
-- Overlap: `PlanInstanceComposer.java` and `CompiledInvariants.java` with PLAN-CL-40, CL-42, CL-43, CL-63 (WS-07 and this workstream); the gate decides at emit.
+- Sequencing: deliverable 5 shares the creation re-check with PLAN-CL-59 deliverable 1 (`StartGate`), which the dependency list makes a prerequisite; deliverable 5 is built last and reads the gate class. PLAN-CL-63 and PLAN-CL-64 build on deliverable 1; PLAN-CL-65 touches `CallGraphExpansion` and `CompiledInvariants` only if its verify-first confirms a change there (this plan's `CompiledInvariants` edit is the recipe invariant of deliverable 4).
+- Overlap: `PlanInstanceComposer.java` and `CompiledInvariants.java` with PLAN-CL-40, CL-42, CL-43, CL-63 (WS-07 and this workstream); the listing of a project's units with the level in force (deliverable 1) with PLAN-CL-86 (the effective-configuration resolver, WS-04), to which the listing is offered as a value; the gate decides at emit.
 
 ## Hand-Off Command
 

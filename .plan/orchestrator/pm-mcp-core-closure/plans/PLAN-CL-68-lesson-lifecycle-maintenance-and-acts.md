@@ -96,8 +96,8 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 
 - Depends on: PLAN-CL-67
 - Waits outside this epic: none.
-- Sequencing: PLAN-CL-67 edits `LessonStore.java` for the reinforcement only; this plan adds the acts and the stalled population there and rebases on it. PLAN-CL-60 deliverable 4 reads `claims()`: the stalled population (deliverable 4) must keep `Claims` backward-readable for its recovery use.
-- Overlap: `LessonStore.java` with PLAN-CL-67, PLAN-CL-59, PLAN-CL-60; `RuntimeLogMessages.java` and `PeriodicSweep.java` with every plan that adds a sweep step.
+- Sequencing: PLAN-CL-67 edits `LessonStore.java` for the reinforcement only; this plan adds the acts and the stalled population there and rebases on it. PLAN-CL-60 deliverable 4 (the refusal states and the end of the claim) and PLAN-CL-82 deliverable 3 (the claim's write and recovery in `start.create-scope`, `LessonClaimReconciler`) read `claims()`: the stalled population (deliverable 4) must keep `Claims` backward-readable for their use.
+- Overlap: `LessonStore.java` with PLAN-CL-67, PLAN-CL-59, PLAN-CL-60, PLAN-CL-82; `RuntimeLogMessages.java` and `PeriodicSweep.java` with every plan that adds a sweep step.
 
 ## Hand-Off Command
 

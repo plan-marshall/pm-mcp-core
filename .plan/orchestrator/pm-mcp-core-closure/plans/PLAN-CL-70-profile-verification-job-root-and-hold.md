@@ -94,7 +94,7 @@ Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/profile/` (read o
 ## Dependencies and Sequencing
 
 - Depends on: none
-- Waits outside this epic: none. PLAN-V2-52 (old epic, running) holds `pm-core/.../core/profile/`, which this plan only reads.
+- Waits outside this epic: none. PLAN-V2-52 (old epic) has landed and touched `pm-core/.../core/profile/`, which this plan only reads; re-read it at the head of `main`.
 - Overlaps with: PLAN-CL-02 (`harness-names-in-code`) edits the same `runtime.worker` and `runtime.verify` files by rename; run CL-02 first or last, never concurrently. PLAN-CL-04 sweeps `catch (RuntimeException ...)` in `StageRunner` only, a different file.
 - Adjacent to: PLAN-CL-72 (`runtime.worker` resume gate) and PLAN-CL-73 (`runtime.job`) touch other classes of the same module.
 

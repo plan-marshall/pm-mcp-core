@@ -114,7 +114,7 @@ Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/profile/` (`Crede
 ## Dependencies and Sequencing
 
 - Depends on: none
-- Waits outside this epic: `pm-mcp-clients` `exec-hardening` for any `enforced` claim (not for the code of this plan); PLAN-V2-52 (old epic, running) holds `core.profile`, read here only.
+- Waits outside this epic: `pm-mcp-clients` `exec-hardening` for any `enforced` claim (not for the code of this plan). PLAN-V2-52 (old epic) has landed (#851) its edits of `core.profile`, read here only; re-read it at the head of `main`.
 - Overlaps with: PLAN-CL-04 (the `catch (RuntimeException ...)` sweep and the `JobConfinementComposer:476-486` entry touch `SubprocessJobRunner`, `JobSettlement` and `JobConfinementComposer`: run CL-04 first or merge its base) and PLAN-CL-02 (renames in `runtime.worker`). PLAN-CL-72 touches `runtime.worker` and `runtime.launch`, other classes.
 - Adjacent to: `project-onboarding-unit` (blocked on this plan's T10 and on `pm-mcp-clients`) is not an in-epic plan.
 

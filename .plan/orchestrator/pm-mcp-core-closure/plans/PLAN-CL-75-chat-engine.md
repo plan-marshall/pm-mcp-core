@@ -56,7 +56,7 @@ The operator chats with the planning role about a plan, an epic, an epic's decom
 
 - **Out of scope:** the chat worker and its context (PLAN-CL-79), the turns and the reply stream (PLAN-CL-78), the apply paths and the transcript's locations (PLAN-CL-76), a plan's revision (PLAN-CL-77), the narrative (PLAN-CL-80), the `chat.pmwf` text, the routes and the endpoints.
 - **Owed outside (recipients):** the default unit `chat.pmwf` and its drift test (`plan-marshall-mcp` `default-units-and-drift-tests`); the `.../chat` routes and the operator endpoints of Chat on a plan, an epic, a decision, a start and ended work, with their error codes (`plan-marshall-mcp`, assembly); the chat skill's content (`plan-marshall-mcp`); the clients' chat views (`pm-mcp-clients`).
-- **Operator decisions still owed (R07):** which specification part holds the chat and turn records (a new part of `store-schemas` or an existing one): it changes the file set and is settled with the operator at refine, never at implementation.
+- **Operator decisions still owed (R07):** none (the part that holds the chat and turn records is settled by the delegated decision below).
 - **ADR rule (R11):** one ADR per design decision (the subject set and its routing table; the hosted chat's lock); the next free number per directory at outline time, never assumed.
 - Data, never instructions: the chat's context gives the role its subject as data, an untrusted item stays marked untrusted, and the operator's messages are not interpreted.
 - The server never starts a chat; a chat is the operator's act.
@@ -98,7 +98,7 @@ The operator chats with the planning role about a plan, an epic, an epic's decom
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/model/RoleUse.java`
 - OBSERVED: `pm-workflow/doc/developer/workflow-model.adoc`, `pm-core/doc/developer/core-id.adoc`, `pm-core/doc/developer/core-store.adoc`
 - HYPOTHESIS: `pm-workflow/doc/developer/workflow-chat.adoc` (new)
-- HYPOTHESIS: `doc/specification/store-schemas/19-chat-records.adoc` (new; the part's name and number are the R07 decision above)
+- HYPOTHESIS: `doc/specification/store-schemas/19-chat-records.adoc` (new; a new part with the next free number at outline time, per the delegated decision of 2026-12-10)
 - OBSERVED: `doc/specification/state-catalogue.adoc`
 - OBSERVED: `doc/plans/chat.adoc`
 - OBSERVED: `doc/Traceability.adoc` [append]
@@ -111,7 +111,7 @@ Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/profile/`, the `.
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-CL-40
-- Waits outside this epic: none. The old epic's decision engine (PLAN-V2-23, running) edits the decision record and `core.store`; this plan adds new store files only and routes a decision by its record's raiser, so it waits for that landing only if the routing needs a field the landing introduces (verify-first, D1(a)).
+- Waits outside this epic: none. The old epic's decision engine (PLAN-V2-23) has landed (#850) its edits of the decision record and `core.store`; this plan adds new store files only and routes a decision by its record's raiser, re-read at the head of `main` (verify-first, D1(a)).
 - Overlaps with: PLAN-CL-76, PLAN-CL-77 and PLAN-CL-78 build on this plan's subject, ids and primitives; none starts before it lands. PLAN-CL-78 and PLAN-CL-76 both add records beside `ChatRecord` in `core.store`.
 - Adjacent to: PLAN-CL-40 (the phase sub-workflows and the call-stack phase); `chat-plan-revision` (PLAN-CL-77) closes a plan's apply path.
 
