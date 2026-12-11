@@ -19,7 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +34,7 @@ import de.planmarshall.core.architecture.PathAttributionMerge.ActivePathClaim;
 import de.planmarshall.core.architecture.PathAttributionMerge.AttributionTable;
 import de.planmarshall.core.architecture.PathAttributionMerge.AttributorReport;
 import de.planmarshall.core.architecture.PathAttributionMerge.AttributorStatus;
+import de.planmarshall.core.architecture.PathAttributionMerge.PathClaimCollision;
 import de.planmarshall.core.domain.AttributorException;
 import de.planmarshall.core.domain.PathClaimSet;
 import de.planmarshall.core.domain.PathOwnershipClaim;
@@ -346,7 +349,7 @@ class PathAttributionMergeTest {
             ids.sort(String::compareTo);
             var calls = new ArrayList<AttributorCall>();
             for (var id : ids.reversed()) {
-                calls.add(call(id, PathClaimSet.empty()));
+                calls.add(call(id, new PathClaimSet(List.of(), List.of())));
             }
 
             var table = merge.buildTable(Set.of(), calls);
@@ -450,6 +453,23 @@ class PathAttributionMergeTest {
 
             assertEquals(longPrefix, table.claimsByDescendingLength().getFirst().normalizedPrefix(),
                     "A directly built table holds its claims longest first");
+        }
+
+        @Test
+        @DisplayName("sorts the producers of a directly built claim and collision")
+        void sortsTheProducersOfADirectClaim() {
+            var module = word();
+            var ids = new ArrayList<>(List.of(word(), word()));
+            ids.sort(Comparator.naturalOrder());
+            var unsorted = List.of(ids.get(1), ids.get(0));
+
+            var claim = new ActivePathClaim(word(), module, List.of(ids.get(1), ids.get(0), ids.get(1)));
+            var collision = new PathClaimCollision(word(), Map.of(module, unsorted));
+
+            assertAll("The producer order of a directly built claim",
+                    () -> assertEquals(ids, claim.producers(), "A directly built claim sorts its producers"),
+                    () -> assertEquals(ids, collision.producersByTargetModule().get(module),
+                            "A directly built collision sorts its producers"));
         }
     }
 }

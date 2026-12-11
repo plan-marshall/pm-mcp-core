@@ -11,6 +11,7 @@ package de.planmarshall.core.architecture;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -46,9 +47,7 @@ import de.planmarshall.core.domain.WorkspaceDiscoveryContext;
  */
 public final class DerivationMerge {
 
-    private static final String MERGE_NOTE = "merge: ";
-
-    private static final int MAX_ERROR_TEXT = 200;
+    private static final String MERGE_NOTE = MergeDiagnostics.NOTE;
 
     /**
      * One merged directed edge (Domain Extensions § Edge Derivation Merge, rule 2).
@@ -124,8 +123,13 @@ public final class DerivationMerge {
          * @throws IllegalArgumentException if the dispatched resolver count is negative
          */
         public DerivationMergeResult {
-            edges = List.copyOf(Objects.requireNonNull(edges, "edges"));
-            resolverReports = List.copyOf(Objects.requireNonNull(resolverReports, "resolverReports"));
+            edges = List.copyOf(Objects.requireNonNull(edges, "edges")).stream()
+                    .sorted(Comparator.comparing(MergedDependencyEdge::fromModule)
+                            .thenComparing(MergedDependencyEdge::toModule))
+                    .toList();
+            resolverReports = List.copyOf(Objects.requireNonNull(resolverReports, "resolverReports")).stream()
+                    .sorted(Comparator.comparing(ResolverStatusReport::resolverId))
+                    .toList();
             if (dispatchedResolverCount < 0) {
                 throw new IllegalArgumentException(
                         "A merge dispatches no negative resolver count: " + dispatchedResolverCount);
@@ -158,11 +162,7 @@ public final class DerivationMerge {
      * @return the simple class name and the single-line message, bounded to 200 characters, never a stack trace
      */
     static String sanitize(ResolverException exception) {
-        var message = exception.getMessage() == null
-                ? ""
-                : exception.getMessage().replaceAll("[\\r\\n\\t]+", " ").strip();
-        var text = exception.getClass().getSimpleName() + (message.isEmpty() ? "" : ": " + message);
-        return text.length() <= MAX_ERROR_TEXT ? text : text.substring(0, MAX_ERROR_TEXT) + "...";
+        return MergeDiagnostics.sanitize(exception);
     }
 
     /**

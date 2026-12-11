@@ -33,11 +33,4 @@ public record PathClaimSet(List<PathOwnershipClaim> claims, List<String> notes) 
         claims = List.copyOf(Objects.requireNonNull(claims, "claims"));
         notes = List.copyOf(Objects.requireNonNull(notes, "notes"));
     }
-
-    /**
-     * @return the empty claim set of an attributor that claims nothing
-     */
-    public static PathClaimSet empty() {
-        return new PathClaimSet(List.of(), List.of());
-    }
 }

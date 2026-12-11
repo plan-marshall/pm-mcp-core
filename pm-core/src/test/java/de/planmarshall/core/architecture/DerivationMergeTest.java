@@ -263,7 +263,10 @@ class DerivationMergeTest {
 
             assertAll("The candidates of a resolver that did not run",
                     () -> assertTrue(result.edges().isEmpty(), "A non-run resolver contributes no edge"),
-                    () -> assertTrue(report(result, resolverId).notes().getFirst().startsWith("merge: "),
+                    () -> assertEquals(0, report(result, resolverId).contributedEdgeCount(),
+                            "A non-run resolver counts no contributed pair"),
+                    () -> assertEquals("merge: dropped 1 candidate(s) of a resolver that did not run (status NOT_RUN)",
+                            report(result, resolverId).notes().getFirst(),
                             "The dropped candidate of a non-run resolver is reported"));
         }
 
@@ -380,6 +383,40 @@ class DerivationMergeTest {
             var edge = new MergedDependencyEdge(from, to, List.of(higher, lower, higher), Map.of());
 
             assertEquals(sorted, edge.resolverIds(), "A directly built edge carries the sorted union");
+        }
+
+        @Test
+        @DisplayName("orders the edges and reports of a directly built result")
+        void ordersADirectlyBuiltResult() {
+            var from = word();
+            var to = word();
+            var ids = new ArrayList<>(List.of(word(), word()));
+            ids.sort(Comparator.naturalOrder());
+            var reports = ids.reversed().stream()
+                    .map(id -> ResolverStatusReport.builder()
+                            .resolverId(id)
+                            .status(ResolverStatus.RAN)
+                            .nonRunReason(NonRunReason.NONE)
+                            .contributedEdgeCount(0)
+                            .notes(List.of())
+                            .build())
+                    .toList();
+            var expected = Stream.of(new MergedDependencyEdge(to, from, List.of(), Map.of()),
+                    new MergedDependencyEdge(from, to, List.of(), Map.of()))
+                    .sorted(Comparator.comparing(MergedDependencyEdge::fromModule)
+                            .thenComparing(MergedDependencyEdge::toModule))
+                    .toList();
+
+            var result = new DerivationMergeResult(
+                    List.of(new MergedDependencyEdge(to, from, List.of(), Map.of()),
+                            new MergedDependencyEdge(from, to, List.of(), Map.of())),
+                    reports, 2);
+
+            assertAll("The order of a directly built result",
+                    () -> assertEquals(ids,
+                            result.resolverReports().stream().map(ResolverStatusReport::resolverId).toList(),
+                            "The reports are ordered by resolver id"),
+                    () -> assertEquals(expected, result.edges(), "The edges are ordered by (from, to)"));
         }
     }
 

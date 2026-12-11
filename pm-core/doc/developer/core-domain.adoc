@@ -205,8 +205,10 @@ adapter has nothing to suppress.
   recursive glob and the argument template's `{module}` rule.
 * `DeclarativeDomainAxisDTest` — the descriptor's `domain_id` as the attributor id, the claims in declaration order, the
   empty claim set, the permits clause, and the refusal of a null descriptor.
-* `DomainArchitectureDirectionArchTest` — the direction rule over the real `core.domain` tree, its failure on a fixture
-  that imports `core.architecture` from the domain package, and its silence on the architecture side.
+* `DomainArchitectureDirectionArchTest` — the direction rule over the real `core.domain` tree; its failure on a fixture
+  that imports `core.architecture` from the domain package; and the pair that shows the rule's selector does the whole
+  work: the domain-only rule is silent on an architecture class, while the same condition, widened to the architecture
+  package, fails on it.
 
 == Decisions
 

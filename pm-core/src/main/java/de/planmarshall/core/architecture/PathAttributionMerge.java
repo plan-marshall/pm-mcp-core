@@ -43,9 +43,7 @@ import de.planmarshall.core.domain.PathClaimSet;
  */
 public final class PathAttributionMerge {
 
-    private static final String MERGE_NOTE = "merge: ";
-
-    private static final int MAX_ERROR_TEXT = 200;
+    private static final String MERGE_NOTE = MergeDiagnostics.NOTE;
 
     private static final Set<String> ROOT_LEVEL_PREFIXES = Set.of("", ".", "..");
 
@@ -84,7 +82,7 @@ public final class PathAttributionMerge {
         public ActivePathClaim {
             Objects.requireNonNull(normalizedPrefix, "normalizedPrefix");
             Objects.requireNonNull(targetModule, "targetModule");
-            producers = List.copyOf(Objects.requireNonNull(producers, "producers"));
+            producers = List.copyOf(new TreeSet<>(Objects.requireNonNull(producers, "producers")));
         }
     }
 
@@ -105,7 +103,7 @@ public final class PathAttributionMerge {
             Objects.requireNonNull(normalizedPrefix, "normalizedPrefix");
             var confirmed = new TreeMap<String, List<String>>();
             Objects.requireNonNull(producersByTargetModule, "producersByTargetModule")
-                    .forEach((module, producers) -> confirmed.put(module, List.copyOf(producers)));
+                    .forEach((module, producers) -> confirmed.put(module, List.copyOf(new TreeSet<>(producers))));
             producersByTargetModule = Collections.unmodifiableSortedMap(confirmed);
         }
     }
@@ -198,11 +196,7 @@ public final class PathAttributionMerge {
      * @return the simple class name and the single-line message, bounded to 200 characters, never a stack trace
      */
     static String sanitize(AttributorException exception) {
-        var message = exception.getMessage() == null
-                ? ""
-                : exception.getMessage().replaceAll("[\\r\\n\\t]+", " ").strip();
-        var text = exception.getClass().getSimpleName() + (message.isEmpty() ? "" : ": " + message);
-        return text.length() <= MAX_ERROR_TEXT ? text : text.substring(0, MAX_ERROR_TEXT) + "...";
+        return MergeDiagnostics.sanitize(exception);
     }
 
     /**

@@ -49,9 +49,10 @@ from a `ResolverCall` to a result.
 * One directed edge is a `MergedDependencyEdge(fromModule, toModule, resolverIds, detailsByResolver)`; its `resolverIds`
   is the sorted union of the contributing resolvers, and `detailsByResolver` keeps each resolver's own detail lines under
   its id. A resolver's `contributedEdgeCount` counts its distinct accepted pairs.
-* The merge drops a malformed candidate (a missing endpoint), a self-edge and an edge naming a module outside the
-  discovered set, each with a `merge: ` note on the producing report, after the producer's own notes. A duplicate resolver
-  id keeps the first registration and names the dropped duplicate on the surviving report.
+* The merge drops a malformed candidate (a missing endpoint), a self-edge, an edge naming a module outside the
+  discovered set, and every candidate a non-`RAN` result carries, each with a `merge: ` note on the producing report,
+  after the producer's own notes. A duplicate resolver id keeps the first registration and names the dropped duplicate on
+  the surviving report.
 * `invoke` folds a thrown `ResolverException` into `ERROR` with the simple class name, the message, line breaks collapsed,
   bounded to 200 characters and never a stack trace. It counts as dispatched, and the siblings still contribute.
 * Every map is a `TreeMap`, the merged edges are sorted by `(from, to)` and the reports by resolver id, so two runs over
