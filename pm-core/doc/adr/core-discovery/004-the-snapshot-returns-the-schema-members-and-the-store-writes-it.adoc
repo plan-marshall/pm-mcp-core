@@ -1,0 +1,45 @@
+= ADR core-discovery/004: The snapshot returns the schema members and the store writes it
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-10.
+
+== Context
+
+The persisted `module_discovery` derived fact is shaped by `fact-module-discovery.schema.json` and is written through
+`DerivedFactStore`. The discovery package owns the crawl, not the store, and its per-module output is the value Axis A
+evaluates, `DiscoveredModuleFacts`, which is the Axis A projection that the store writer maps into the schema's module
+record.
+
+== Decision
+
+`ModuleDiscoverySnapshot` carries exactly the three members the schema requires — `descriptor_tree_hash`, `modules` and
+`diagnostics` — and validates the hash against the schema's `^[0-9a-f]{64}$` pattern. Its `modules` are
+`DiscoveredModuleFacts`; mapping them into the persisted `facts` object and writing the entry through
+`DerivedFactStore` is the caller's, as the specification states. The schema-parity test
+`ModuleDiscoverySnapshotTest` derives the required member names from the schema and compares them with the record's
+components, so the two cannot drift.
+
+== Alternatives Considered
+
+* Have the crawl write the derived fact itself: rejected — it would couple discovery to the store and its lock, and the
+  specification places the write with the caller.
+* Return an untyped map in the schema shape: rejected — the typed snapshot and `DiscoveredModuleFacts` keep the crawl's
+  facts checked by the compiler and by the existing domain tests.
+
+== Consequences
+
+A consumer that persists the snapshot maps the module records into the schema's `facts` object; the store's value
+schema remains the authority on the stored document. A new required schema member is a change to the snapshot record and
+its parity test in the same commit.
+
+== Source
+
+PLAN-V2-14 of the epic `pm-mcp-core-m2-m4-v2`; work package
+link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]; specification
+link:../../../../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#derived-fact-kinds-discovery-calibration[Store Schemas § Derived Fact Kinds].
