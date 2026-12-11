@@ -1197,7 +1197,7 @@ class GitLabCiProviderTest {
     }
 
     @Test
-    @DisplayName("prObserve reports a merge train cut by the page cap as UNOBSERVABLE")
+    @DisplayName("prObserve reports a merge train a next link outside the origin cut as UNOBSERVABLE")
     void cutTrainIsUnobservable(MockWebServer server) {
         var fixture = CiGenerators.pullRequests().next();
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false));

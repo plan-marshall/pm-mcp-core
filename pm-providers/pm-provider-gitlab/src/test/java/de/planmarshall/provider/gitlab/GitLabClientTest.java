@@ -544,16 +544,17 @@ class GitLabClientTest {
         }
 
         @Test
-        @DisplayName("reports a list the page cap cut as incomplete")
+        @DisplayName("reports a list a next link outside the origin cut as incomplete")
         void reportsACutList() {
+            int held = number();
             String branch = word();
-            on("GET", train(branch), response(200, "[{\"merge_request\":{\"iid\":1}}]",
+            on("GET", train(branch), response(200, "[{\"merge_request\":{\"iid\":" + held + "}}]",
                     Map.of("Link", "<https://elsewhere.invalid/merge_trains?page=2>; rel=\"next\"")));
 
-            var result = client.mergeTrainMembership(2, branch);
+            var result = client.mergeTrainMembership(held, branch);
 
             assertAll("the cut list",
-                    () -> assertEquals(Boolean.FALSE, result.value(), "a cut list lists no car for the iid"),
+                    () -> assertEquals(Boolean.TRUE, result.value(), "a cut list still lists the car it read"),
                     () -> assertFalse(result.complete(), "a cut list is incomplete"));
         }
 

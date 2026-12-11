@@ -115,7 +115,7 @@ class CiOperationListTest {
 
     /**
      * @param listed the rows of the list
-     * @return the rows whose class is none of the three
+     * @return the operation names of the rows whose class is none of the three
      */
     static List<String> foreignClassesOf(List<ListedOperation> listed) {
         return listed.stream()
