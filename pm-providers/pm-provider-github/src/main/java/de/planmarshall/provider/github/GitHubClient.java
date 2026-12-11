@@ -60,12 +60,18 @@ public final class GitHubClient {
     private static final String STATE = "state";
     private static final String TITLE = "title";
     private static final String LOGIN = "login";
-    /** The GraphQL variable name of the repository owner. */
-    private static final String VARIABLE_OWNER = "owner";
-    /** The GraphQL variable name of the repository name. */
-    private static final String VARIABLE_NAME = "name";
-    /** The GraphQL variable name of the pull-request number. */
-    private static final String VARIABLE_NUMBER = "number";
+    /** The member name of the head object of a pull request in GitHub's wire format. */
+    private static final String HEAD = "head";
+    /** The member name of a repository object in GitHub's wire format. */
+    private static final String REPO = "repo";
+    /** The member name of the base object of a pull request in GitHub's wire format. */
+    private static final String BASE = "base";
+    /** The member name of the repository owner, in GitHub's JSON and in the GraphQL variables. */
+    private static final String MEMBER_OWNER = "owner";
+    /** The member name of the repository name, in GitHub's JSON and in the GraphQL variables. */
+    private static final String MEMBER_NAME = "name";
+    /** The member name of a pull-request number in the GraphQL variables. */
+    private static final String MEMBER_NUMBER = "number";
     /** The member of an issue answer that marks a pull request. */
     private static final String PULL_REQUEST = "pull_request";
     private static final String ISSUES = "/issues/";
@@ -241,9 +247,9 @@ public final class GitHubClient {
         @Nullable Object cursor = null;
         for (int page = 0; page < MAX_THREAD_PAGES; page++) {
             var variables = new LinkedHashMap<String, Object>();
-            variables.put(VARIABLE_OWNER, owner);
-            variables.put(VARIABLE_NAME, name);
-            variables.put(VARIABLE_NUMBER, number);
+            variables.put(MEMBER_OWNER, owner);
+            variables.put(MEMBER_NAME, name);
+            variables.put(MEMBER_NUMBER, number);
             variables.put("cursor", cursor);
             Result<Object> data = graphql(REVIEW_THREADS, variables);
             if (!data.isOk()) {
@@ -318,9 +324,9 @@ public final class GitHubClient {
      */
     public Result<ObservationPayload> pullRequestObservation(String owner, String name, int number) {
         var variables = new LinkedHashMap<String, Object>();
-        variables.put(VARIABLE_OWNER, owner);
-        variables.put(VARIABLE_NAME, name);
-        variables.put(VARIABLE_NUMBER, number);
+        variables.put(MEMBER_OWNER, owner);
+        variables.put(MEMBER_NAME, name);
+        variables.put(MEMBER_NUMBER, number);
         Result<Object> data = graphql(PULL_REQUEST_OBSERVATION, variables);
         if (!data.isOk()) {
             return data.asFailure();
@@ -490,9 +496,9 @@ public final class GitHubClient {
                 .flatMap(value -> stateOf(value, Json.bool(json, "merged")));
         Optional<String> title = text(json, TITLE);
         Optional<String> author = text(json, "user", LOGIN);
-        Optional<String> baseBranch = text(json, "base", "ref");
-        Optional<String> headBranch = text(json, "head", "ref");
-        Optional<String> headSha = text(json, "head", "sha");
+        Optional<String> baseBranch = text(json, BASE, "ref");
+        Optional<String> headBranch = text(json, HEAD, "ref");
+        Optional<String> headSha = text(json, HEAD, "sha");
         Optional<Integer> changedFiles = Json.string(json, "changed_files").flatMap(GitHubClient::count);
         if (state.isEmpty() || title.isEmpty() || author.isEmpty() || baseBranch.isEmpty() || headBranch.isEmpty()
                 || headSha.isEmpty() || changedFiles.isEmpty()) {
@@ -500,7 +506,7 @@ public final class GitHubClient {
                     "the pull request response carries no state, title, author, base, head or changed-file count");
         }
         @Nullable HeadRepository head = headRepositoryOf(json).orElse(null);
-        String baseFullName = text(json, "base", "repo", "full_name").orElse(owner + "/" + name);
+        String baseFullName = text(json, BASE, REPO, "full_name").orElse(owner + "/" + name);
         boolean fork = head != null && !(head.owner() + "/" + head.name()).equalsIgnoreCase(baseFullName);
         return Result.ok(PullRequestPayload.builder().state(state.get()).title(title.get())
                 .body(Json.string(json, "body").orElse("")).author(author.get()).baseBranch(baseBranch.get())
@@ -561,8 +567,8 @@ public final class GitHubClient {
     }
 
     private static Optional<HeadRepository> headRepositoryOf(@Nullable Object json) {
-        Optional<String> owner = text(json, "head", "repo", "owner", LOGIN);
-        Optional<String> name = text(json, "head", "repo", "name");
+        Optional<String> owner = text(json, HEAD, REPO, MEMBER_OWNER, LOGIN);
+        Optional<String> name = text(json, HEAD, REPO, MEMBER_NAME);
         return owner.isPresent() && name.isPresent() ? Optional.of(new HeadRepository(owner.get(), name.get()))
                 : Optional.empty();
     }

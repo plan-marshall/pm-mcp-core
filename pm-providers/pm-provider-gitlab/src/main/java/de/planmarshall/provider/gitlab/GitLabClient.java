@@ -54,6 +54,8 @@ public final class GitLabClient {
     private static final String TITLE = "title";
     /** The member name of a user's login in GitLab's wire format. */
     private static final String USERNAME = "username";
+    /** The member name of an author object in GitLab's wire format. */
+    private static final String AUTHOR = "author";
     /**
      * The {@code changes_count} with which GitLab states that its diff limit (1000 files by default) capped the
      * changed files of a merge request.
@@ -383,7 +385,7 @@ public final class GitLabClient {
         Object json = Json.parseOrNull(response.body()).orElse(null);
         Optional<PullRequest.State> state = Json.string(json, STATE).flatMap(GitLabClient::stateOf);
         Optional<String> title = text(json, TITLE);
-        Optional<String> author = text(json, "author", "username");
+        Optional<String> author = text(json, AUTHOR, USERNAME);
         Optional<String> baseBranch = text(json, "target_branch");
         Optional<String> headBranch = text(json, "source_branch");
         Optional<String> headSha = text(json, "sha");
@@ -520,7 +522,7 @@ public final class GitLabClient {
         var notes = Json.list(json, "notes").stream()
                 .map(note -> Note.builder()
                         .id(Json.string(note, "id").orElse(""))
-                        .author(Json.string(note, "author", "username").orElse(""))
+                        .author(Json.string(note, AUTHOR, USERNAME).orElse(""))
                         .body(Json.string(note, "body").orElse(""))
                         .resolvable(Json.bool(note, "resolvable"))
                         .resolved(Json.bool(note, "resolved"))
