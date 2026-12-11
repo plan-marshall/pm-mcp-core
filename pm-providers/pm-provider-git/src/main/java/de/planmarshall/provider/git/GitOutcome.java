@@ -58,6 +58,10 @@ public enum GitOutcome {
      * symlink or a submodule.
      */
     PATH_NOT_FOUND,
+    /** {@code blame}: the file is binary, so it has no line attribution; never an empty result. */
+    BINARY_FILE,
+    /** {@code blame}: the line range lies outside the file. */
+    RANGE_REFUSED,
     /** {@code worktree-sha}: no digest could be produced (fail-closed). */
     UNAVAILABLE,
     /** An I/O or transport failure outside the domain outcomes. */

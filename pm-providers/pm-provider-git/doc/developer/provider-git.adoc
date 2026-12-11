@@ -180,7 +180,7 @@ their kind and never followed. A path narrows the listing to a literal path or a
 `log` and reads the descriptor bytes with the existing `readFile`, opened on the `commonDir` that `open` reports.
 
 `git.blame` attributes every line of one path at one revision to the commit that last changed it, with the author's name
-and e-mail, the commit time, and the line's number and original path at that commit (link:../adr/provider-git/009-the-blame-follows-renames-and-names-its-closed-outcomes.adoc[ADR 009]). Renames are followed and no copy or move detection runs. A binary file is
+and e-mail, the commit time, the line's number at the blamed revision and its original path at that commit (link:../adr/provider-git/009-the-blame-follows-renames-and-names-its-closed-outcomes.adoc[ADR 009]). Renames are followed and no copy or move detection runs. A binary file is
 `BINARY_FILE`, never an empty result, and a line range outside the file is `RANGE_REFUSED`.
 
 `GitPathRule` is the one path rule the tree listing and the blame share (link:../adr/provider-git/006-the-new-reads-share-one-revision-helper-and-one-path-rule.adoc[ADR 006]): a literal path or a segment-bounded directory prefix,

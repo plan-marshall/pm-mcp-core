@@ -78,7 +78,7 @@ Learned values live in the project's `<PM_MCP_BASE>/projects/<project_id>/build-
 |this table
 
 |[[git-local-budget]]`git` local operation class
-|Floor `120`; allocation as above. Operations that read or change only the local repository without running hooks: the read family (`status`, `diff`, `diff-names`, `ls-files`, `resolve`, `ancestry`, `merge-base`, `log`, `merge-preview`, `worktree-sha`, `remotes`, `read-tree-at`), the refs family (`branch-create`, `branch-delete`, `ref-delete`), and the worktree family (`worktree-add`, `worktree-list`, `worktree-remove`, `worktree-prune`).
+|Floor `120`; allocation as above. Operations that read or change only the local repository without running hooks: the read family (`status`, `diff`, `diff-names`, `ls-files`, `resolve`, `ancestry`, `merge-base`, `log`, `merge-preview`, `worktree-sha`, `remotes`, `read-tree-at`, `blame`), the refs family (`branch-create`, `branch-delete`, `ref-delete`), and the worktree family (`worktree-add`, `worktree-list`, `worktree-remove`, `worktree-prune`).
 |via $O$ per operation key
 |$F = 120$
 |`git` operations (native and CLI variant)

@@ -154,6 +154,22 @@ public interface GitOperations {
     GitResult<List<TreeEntry>> readTreeAt(ReadTreeAtInput input);
 
     /**
+     * {@code git.blame}: the attribution of every line of one path at one revision, read from the git objects and never
+     * checked out.
+     * <p>
+     * Each line carries the full commit id that last changed it, the author's name and e-mail, the commit time, and the
+     * line's number and original path at that commit. Renames are followed; no copy or move detection runs. An optional
+     * line range that lies outside the file is {@code RANGE_REFUSED}, a binary file {@code BINARY_FILE}. The worktree is
+     * not touched.
+     *
+     * @param input the input
+     * @return {@code OK} with the lines, {@code UNKNOWN_REVISION}, {@code GIT_IDENTITY_AMBIGUOUS},
+     *         {@code PATH_NOT_FOUND}, {@code PATH_REFUSED}, {@code BINARY_FILE}, {@code RANGE_REFUSED},
+     *         {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<List<BlameLine>> blame(BlameInput input);
+
+    /**
      * {@code git.fetch} from a configured remote.
      *
      * @param input the input
@@ -451,6 +467,50 @@ public interface GitOperations {
         SYMLINK,
         /** A submodule (gitlink), listed by its commit and never followed. */
         SUBMODULE
+    }
+
+    /**
+     * Input of {@code git.blame}.
+     *
+     * @param root     the worktree root
+     * @param revision the revision the file is blamed at
+     * @param path     the literal repository-relative path of the file
+     * @param range    the line range to blame; {@code null} for every line
+     */
+    @Builder
+    record BlameInput(Path root, String revision, String path, @Nullable LineRange range) {
+
+        /**
+         * Requires the root, the revision and the path.
+         */
+        public BlameInput {
+            Objects.requireNonNull(root, "root");
+            Objects.requireNonNull(revision, "revision");
+            Objects.requireNonNull(path, "path");
+        }
+    }
+
+    /**
+     * A line range of a blame, counted from line {@code start}.
+     *
+     * @param start the first line, counted from 1
+     * @param count the number of lines
+     */
+    record LineRange(int start, int count) {
+    }
+
+    /**
+     * The attribution of one line: the commit that last changed it, its author and commit time, and the line's number
+     * and original path at that commit.
+     *
+     * @param number       the line's number at the blamed revision, counted from 1
+     * @param originalPath the line's path at the commit that last changed it
+     * @param commit       the full commit id that last changed the line
+     * @param author       the author of that commit
+     * @param committedAt  the commit time of that commit
+     */
+    @Builder
+    record BlameLine(int number, String originalPath, String commit, Identity author, Instant committedAt) {
     }
 
     /**

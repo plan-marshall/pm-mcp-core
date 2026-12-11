@@ -22,8 +22,8 @@ rename moved must keep its commit, and a binary file is not a file with no lines
 
 `git.blame` takes a worktree root, a revision, one literal path and an optional line range, and returns one `BlameLine`
 per line: the commit that last changed it, the author's name and e-mail, the commit time, the line's number at the blamed
-revision, and the line's original path and number at that commit. The extra two fields are needed because the rule
-identifies a *removed line* at the base commit: a rename would otherwise lose which line was meant.
+revision, and the line's original path at that commit. The original path is needed because the rule identifies a
+*removed line* at the base commit: a rename would otherwise lose which line was meant.
 
 The blame reads the objects natively through JGit's `BlameCommand` and never checks the worktree out. Renames are
 followed (`setFollowFileRenames(true)`); no copy or move detection runs, so a line moved within a file attributes to the

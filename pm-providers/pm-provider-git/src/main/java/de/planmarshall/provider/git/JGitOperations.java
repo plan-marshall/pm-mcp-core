@@ -24,14 +24,17 @@ import java.util.Optional;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import org.eclipse.jgit.api.CommitCommand;
+import org.eclipse.jgit.api.BlameCommand;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.EmptyCommitException;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.InvalidRemoteException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
+import org.eclipse.jgit.blame.BlameResult;
 import org.eclipse.jgit.dircache.DirCacheCheckout;
 import org.eclipse.jgit.dircache.DirCacheEditor;
 import org.eclipse.jgit.dircache.DirCacheEntry;
+import org.eclipse.jgit.diff.RawText;
 import org.eclipse.jgit.errors.RepositoryNotFoundException;
 import org.eclipse.jgit.errors.TransportException;
 import org.eclipse.jgit.lib.Constants;
@@ -809,10 +812,8 @@ public final class JGitOperations implements GitOperations {
                 }
                 var entries = new ArrayList<TreeEntry>();
                 while (tree.next()) {
-                    var kind = kindOf(tree.getRawMode(0));
-                    if (kind != null) {
-                        entries.add(new TreeEntry(tree.getPathString(), kind, tree.getObjectId(0).name()));
-                    }
+                    kindOf(tree.getRawMode(0)).ifPresent(kind ->
+                            entries.add(new TreeEntry(tree.getPathString(), kind, tree.getObjectId(0).name())));
                 }
                 return GitResult.ok(List.copyOf(entries));
             }
@@ -827,18 +828,92 @@ public final class JGitOperations implements GitOperations {
      * The kind of a tree entry from its raw mode: a file, a symbolic link or a submodule (gitlink). A directory never
      * reaches this method, because the walk is recursive, so the remaining modes answer nothing.
      */
-    private static @Nullable TreeEntryKind kindOf(int rawMode) {
+    private static Optional<TreeEntryKind> kindOf(int rawMode) {
         int type = rawMode & FileMode.TYPE_MASK;
         if (type == FileMode.TYPE_FILE) {
-            return TreeEntryKind.FILE;
+            return Optional.of(TreeEntryKind.FILE);
         }
         if (type == FileMode.TYPE_SYMLINK) {
-            return TreeEntryKind.SYMLINK;
+            return Optional.of(TreeEntryKind.SYMLINK);
         }
         if (type == FileMode.TYPE_GITLINK) {
-            return TreeEntryKind.SUBMODULE;
+            return Optional.of(TreeEntryKind.SUBMODULE);
         }
-        return null;
+        return Optional.empty();
+    }
+
+    @Override
+    public GitResult<List<BlameLine>> blame(BlameInput input) {
+        if (GitPathRule.isRefused(input.path())) {
+            return GitResult.of(GitOutcome.PATH_REFUSED, input.path());
+        }
+        try (Repository repository = openRepository(input.root())) {
+            var revision = GitIdentity.resolveCommit(repository, input.revision());
+            if (!revision.isOk()) {
+                return GitResult.of(revision.outcome(), revision.detail());
+            }
+            ObjectId commitId = Objects.requireNonNull(revision.value(), "revision");
+            var content = blobAt(repository, commitId, input.path());
+            if (content.isEmpty()) {
+                return GitResult.of(GitOutcome.PATH_NOT_FOUND, input.path() + " at " + commitId.name());
+            }
+            byte[] bytes = content.get();
+            if (RawText.isBinary(bytes)) {
+                return GitResult.of(GitOutcome.BINARY_FILE, input.path() + " at " + commitId.name());
+            }
+            int lineCount = new RawText(bytes).size();
+            int from = 1;
+            int to = lineCount;
+            LineRange range = input.range();
+            if (range != null) {
+                long end = (long) range.start() + range.count() - 1;
+                if (range.start() < 1 || range.count() < 1 || end > lineCount) {
+                    return GitResult.of(GitOutcome.RANGE_REFUSED,
+                            range.start() + "+" + range.count() + " of " + lineCount + " lines");
+                }
+                from = range.start();
+                to = (int) end;
+            }
+            BlameResult result = new BlameCommand(repository)
+                    .setFilePath(input.path())
+                    .setStartCommit(commitId)
+                    .setFollowFileRenames(true)
+                    .call();
+            var lines = new ArrayList<BlameLine>();
+            for (var number = from; number <= to; number++) {
+                int index = number - 1;
+                RevCommit origin = result.getSourceCommit(index);
+                PersonIdent author = result.getSourceAuthor(index);
+                lines.add(BlameLine.builder()
+                        .number(number)
+                        .originalPath(result.getSourcePath(index))
+                        .commit(origin.name())
+                        .author(new Identity(author.getName(), author.getEmailAddress()))
+                        .committedAt(origin.getCommitterIdent().getWhenAsInstant())
+                        .build());
+            }
+            return GitResult.ok(List.copyOf(lines));
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
+        }
+    }
+
+    /**
+     * The bytes of a regular file at a commit, empty when the path is absent or no file (a directory, a link or a
+     * submodule).
+     */
+    private static Optional<byte[]> blobAt(Repository repository, ObjectId commitId, String path) throws IOException {
+        try (RevWalk walk = new RevWalk(repository)) {
+            RevCommit commit = walk.parseCommit(commitId);
+            try (TreeWalk tree = TreeWalk.forPath(repository, path, commit.getTree())) {
+                if (tree == null || (tree.getRawMode(0) & FileMode.TYPE_MASK) != FileMode.TYPE_FILE) {
+                    return Optional.empty();
+                }
+                return Optional.of(repository.open(tree.getObjectId(0), Constants.OBJ_BLOB).getBytes());
+            }
+        }
     }
 
     @Override

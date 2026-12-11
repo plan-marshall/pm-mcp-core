@@ -121,4 +121,16 @@ class AbsenceContractsTest extends JGitOperationsFixtures {
                 () -> assertNull(created.oldId(), "a created tracking ref has no old id"),
                 () -> assertEquals(head, created.newId(), "a created tracking ref carries the fetched commit"));
     }
+
+    @Test
+    @DisplayName("the new reads carry a nullable prefix and range (the answered absence)")
+    void nullableReadComponents() {
+        var root = temp.resolve(names.next());
+        var tree = new GitOperations.ReadTreeAtInput(root, HEAD, null);
+        var blame = new GitOperations.BlameInput(root, HEAD, "a.txt", null);
+
+        assertAll(
+                () -> assertNull(tree.path(), "the tree input names no prefix"),
+                () -> assertNull(blame.range(), "the blame input names no range"));
+    }
 }

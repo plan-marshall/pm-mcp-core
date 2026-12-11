@@ -18,6 +18,7 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -268,5 +269,76 @@ class GitOperationsRecordsTest {
         var constructed = new GitOperations.RefUpdate(ref, oldId, newId, status);
 
         assertEquals(constructed, built, "the builder builds the same ref update");
+    }
+
+    @Test
+    @DisplayName("the worktree status builder builds the constructor value")
+    void worktreeStatusBuilderEqualsConstructor() {
+        var changed = new TreeSet<>(List.of(text()));
+        var deleted = new TreeSet<>(List.of(text()));
+        var untracked = new TreeSet<>(List.of(text()));
+        var conflicting = new TreeSet<>(List.of(text()));
+        var ignored = new TreeSet<>(List.of(text()));
+
+        var built = GitOperations.WorktreeStatus.builder()
+                .changed(changed)
+                .deleted(deleted)
+                .untracked(untracked)
+                .conflicting(conflicting)
+                .ignored(ignored)
+                .build();
+        var constructed = new GitOperations.WorktreeStatus(changed, deleted, untracked, conflicting, ignored);
+
+        assertEquals(constructed, built, "the builder builds the same status sets");
+    }
+
+    @Test
+    @DisplayName("the blame input builder builds the constructor value")
+    void blameInputBuilderEqualsConstructor() {
+        var root = path();
+        var revision = text();
+        var file = text();
+        var range = new GitOperations.LineRange(1, 2);
+
+        var built = GitOperations.BlameInput.builder()
+                .root(root)
+                .revision(revision)
+                .path(file)
+                .range(range)
+                .build();
+        var constructed = new GitOperations.BlameInput(root, revision, file, range);
+
+        assertEquals(constructed, built, "the builder builds the same blame input");
+    }
+
+    @Test
+    @DisplayName("the blame input builder refuses a missing path")
+    void blameInputBuilderRefusesMissingPath() {
+        var builder = GitOperations.BlameInput.builder().root(path()).revision(text());
+        var refusal = assertThrows(NullPointerException.class, builder::build,
+                "the builder names the missing path");
+
+        assertEquals("path", refusal.getMessage(), "the refusal names the missing path");
+    }
+
+    @Test
+    @DisplayName("the blame line builder builds the constructor value")
+    void blameLineBuilderEqualsConstructor() {
+        var number = Generators.integers(1, 100).next();
+        var originalPath = text();
+        var commit = text();
+        var author = identity();
+        var committedAt = instant();
+
+        var built = GitOperations.BlameLine.builder()
+                .number(number)
+                .originalPath(originalPath)
+                .commit(commit)
+                .author(author)
+                .committedAt(committedAt)
+                .build();
+        var constructed = new GitOperations.BlameLine(number, originalPath, commit, author, committedAt);
+
+        assertEquals(constructed, built, "the builder builds the same blame line");
     }
 }
