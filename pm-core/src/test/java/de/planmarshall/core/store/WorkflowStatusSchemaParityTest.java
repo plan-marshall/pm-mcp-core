@@ -39,7 +39,6 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -81,17 +80,27 @@ class WorkflowStatusSchemaParityTest {
         properties = SchemaResource.object(schema.get("properties"));
     }
 
-    @Disabled("the schema carries members of the process-and-overview work package "
-            + "(title, created_at, phase_entered_at, pause, terminal_reason, setup_aspect, "
-            + "outline_review_revisions) that WorkflowStatusCodec.MEMBERS does not; reconciling them is that "
-            + "package's, not PLAN-V2-15's")
-    @Test
-    @DisplayName("the members of the codec are the members of the schema in schema order")
-    void membersEqualSchema() {
-        var expected = properties.keySet().stream().map(String::valueOf).toList();
+    /**
+     * The two members the schema already declares whose codec support another plan owns: {@code pause} belongs to
+     * PLAN-CL-14 and {@code outline_review_revisions} to PLAN-CL-42. A member one of those plans has already added to
+     * the codec is no exclusion any more — it stays in the expected list, so the parity covers it.
+     */
+    private static final List<String> OWED_MEMBERS = List.of("pause", "outline_review_revisions");
 
-        assertFalse(expected.isEmpty(), "the schema declares members");
-        assertEquals(WorkflowStatusCodec.MEMBERS, expected, "the codec members should equal the schema");
+    @Test
+    @DisplayName("the members of the codec are the members of the schema in schema order, minus the two owed members")
+    void membersEqualSchema() {
+        var expected = properties.keySet().stream().map(String::valueOf)
+                .filter(member -> !OWED_MEMBERS.contains(member) || WorkflowStatusCodec.MEMBERS.contains(member))
+                .toList();
+
+        assertAll(
+                () -> assertFalse(expected.isEmpty(), "the schema declares members"),
+                () -> assertEquals(WorkflowStatusCodec.MEMBERS, expected, "the codec members should equal the schema"),
+                () -> assertFalse(WorkflowStatusCodec.MEMBERS.contains("pause"),
+                        "the pause member is owed to PLAN-CL-14"),
+                () -> assertFalse(WorkflowStatusCodec.MEMBERS.contains("outline_review_revisions"),
+                        "the outline review revisions are owed to PLAN-CL-42"));
     }
 
     @Test

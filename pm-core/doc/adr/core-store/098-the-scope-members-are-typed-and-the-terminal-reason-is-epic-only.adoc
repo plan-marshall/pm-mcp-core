@@ -1,0 +1,76 @@
+= ADR 098: The Scope's Title, Its Instants and the Epic's Terminal Reason Are Typed Members
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-11
+
+== Context
+
+The schema of the workflow state store declares seven members the codec neither read nor wrote, among them the two the
+schema requires — `created_at` and `phase_entered_at` — and `terminal_reason`, which the schema reserves to the epic
+scope (Store Schemas § Workflow State Store). The codec kept all seven verbatim, so
+`WorkflowStatusSchemaParityTest.membersEqualSchema` was `@Disabled`: a writer could put any text into a required instant
+or an epic's end and no reader would see it, and the process resource and the overview of the two following plans could
+not read a plan's title or the instants at all.
+
+Two of the seven members belong to other plans: `pause` to PLAN-CL-14 (with the pause act) and
+`outline_review_revisions` to PLAN-CL-42 (with the outline review). The other five are the ones this decision types.
+
+== Decision
+
+`title`, `created_at`, `phase_entered_at`, `terminal_reason` and `setup_aspect` become typed members of
+`WorkflowStatus`, read and written by `WorkflowStatusCodec` in their schema positions:
+
+* `title` — plan scopes only in meaning; one non-blank line of at most 200 characters. The engine writes it at a plan's
+  creation from the title the creating caller hands in; the replacement by the refine or outline phase stays owed to the
+  `submit:refine`/`submit:outline` route of `plan-marshall-mcp`.
+* `created_at` — required; written once by the engine's start and never again.
+* `phase_entered_at` — required; written by the start and moved by every change of the phase value (state entry into
+  another phase, return into a caller of another phase, the end's move to `completed` or `aborted`).
+* `terminal_reason` — an epic member only: `completed`, `cancelled` or `released`. The record refuses a non-null value on
+  any other scope, naming the member, so both the reader and every writer refuse it. A plan's end writes `outcome`.
+* `setup_aspect` — the workspace's setup aspect, `^[a-z][a-z0-9_]*$`; typed and round-tripped, with no writer in this
+  plan.
+
+The format version stays `1` (R13): the members were declared all along, so an old document still reads and the change
+replaces version 1 in place. `WorkflowStatusSchemaParityTest` runs again with exactly those of `pause` and
+`outline_review_revisions` that the codec does not carry yet excluded, each named with its owning plan; a member one of
+those plans has already added stays in the expected list.
+
+== Alternatives Considered
+
+1. *Keep the seven members raw and adjust the test's expectation.*
+   _Rejected_: `created_at` and `phase_entered_at` are schema-required, so a document without them would still be read and
+   a malformed instant would pass as text; and the typing is what the following plans read.
+2. *Type all seven here.*
+   _Rejected_: `pause` and `outline_review_revisions` arrive with their behaviour (the pause act, the outline review) and
+   a typed member without a writer is a shape no caller can fill for the reason it exists; the operator gave each to its
+   plan (single owners).
+3. *Refuse a non-null `title` outside a plan scope too.*
+   _Rejected for now_: the schema describes the member as null for the other scopes but declares no condition, so the
+   codec types the shape and leaves the scope rule to the writers; `terminal_reason` is refused because the schema and
+   the operator's decision name it as the epic's alone.
+
+== Consequences
+
+* A document without `created_at` or `phase_entered_at` is a `StoreRefusal` naming the member, as the schema requires.
+* A non-epic scope with a `terminal_reason` cannot be built, so it cannot be written, and a stored one is refused on
+  read with the member named.
+* The engine's start writes the three members; the epic's archive, cancel and release plans write `terminal_reason`
+  through the typed member, and the `submit:refine`/`submit:outline` route owes the title replacement.
+* `WorkflowStatusSchemaParityTest` guards the five members' names, order and required instants; a schema change without
+  the code fails there.
+
+== Source
+
+* link:../../../../doc/specification/store-schemas/02-workflow-state-store.adoc[Store Schemas § Workflow State Store]
+* `pm-core/src/main/resources/de/planmarshall/core/store/status.schema.json` (`required`, `title`, `terminal_reason`,
+  `setup_aspect`)
+* `pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java`,
+  `pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java`
+* `pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java`

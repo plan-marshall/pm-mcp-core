@@ -135,6 +135,8 @@ class ProjectOnboardingStartTest {
                 .retryCounters(RetryCounters.empty())
                 .activeJobs(Map.of())
                 .activeTasks(Map.of())
+                .createdAt(Instant.parse("2026-10-26T10:00:00Z"))
+                .phaseEnteredAt(Instant.parse("2026-10-26T10:00:00Z"))
                 .updatedAt(Instant.parse("2026-10-26T10:00:00Z"))
                 .retained(retained)
                 .build();

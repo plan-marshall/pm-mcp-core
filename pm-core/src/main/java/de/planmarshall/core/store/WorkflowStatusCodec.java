@@ -76,7 +76,9 @@ import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
  * is re-emitted byte for byte and {@code retry_counters} follows {@code counters} directly. The typed members are
  * written in one canonical form: {@code call_stack}, {@code retry_counters}, {@code active_jobs},
  * {@code active_tasks}, {@code active_job} and {@code pending_condition} always, the last two as {@code null} when
- * unset, and {@code outline_loop_backs}, {@code policy_counters} and {@code waiver_requests} (as {@code []} when no
+ * unset, {@code title}, {@code terminal_reason} and {@code setup_aspect} always, as {@code null} for a scope that
+ * carries none, {@code created_at} and {@code phase_entered_at} always as the instants they hold, and
+ * {@code outline_loop_backs}, {@code policy_counters} and {@code waiver_requests} (as {@code []} when no
  * request was filed) for plan scopes only. A waiver request is written with every member, an unset one as
  * {@code null}. A document in that form round-trips byte for byte.
  *
@@ -90,6 +92,11 @@ public class WorkflowStatusCodec {
 
     private static final String SCOPE_TYPE = "scope_type";
     private static final String SCOPE_ID = "scope_id";
+    private static final String TITLE = "title";
+    private static final String CREATED_AT = "created_at";
+    private static final String PHASE_ENTERED_AT = "phase_entered_at";
+    private static final String TERMINAL_REASON = "terminal_reason";
+    private static final String SETUP_ASPECT = "setup_aspect";
     private static final String PHASE = "phase";
     private static final String STATE = "state";
     private static final String CALL_STACK = "call_stack";
@@ -163,8 +170,9 @@ public class WorkflowStatusCodec {
     private static final String AT = "at";
 
     /** Every member of the closed schema, in the order it declares them. */
-    static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, "main_sha", "origin",
-            PHASE, OUTCOME, INSTANCE_VERSION, "setup_run", "onboard_run", "onboard_steps", STATE, CALL_STACK, SLOTS,
+    static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
+            PHASE_ENTERED_AT, "main_sha", "origin", PHASE, OUTCOME, TERMINAL_REASON, INSTANCE_VERSION, "setup_run",
+            SETUP_ASPECT, "onboard_run", "onboard_steps", STATE, CALL_STACK, SLOTS,
             "worktree_path", "entry_baseline", "merge_outcome", "owed", "branch_name", "branch_pushed_at",
             LOOP_BACK_ITERATION, "counters", RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS, OUTLINE_LOOP_BACKS, POLICY_COUNTERS, WAIVER_REQUESTS,
             "gaps", "replan_pending", "replans", "follow_ups", "settle_trigger", "watch_restarts", "loop_backs",
@@ -175,7 +183,8 @@ public class WorkflowStatusCodec {
     private static final Set<String> PLAN_ONLY_MEMBERS = Set.of(OUTLINE_LOOP_BACKS, POLICY_COUNTERS, WAIVER_REQUESTS);
 
     /** The members this codec types. */
-    static final Set<String> TYPED_MEMBERS = Set.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, PHASE, STATE,
+    static final Set<String> TYPED_MEMBERS = Set.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
+            PHASE_ENTERED_AT, PHASE, TERMINAL_REASON, SETUP_ASPECT, STATE,
             CALL_STACK, SLOTS, INSTANCE_VERSION, LOOP_BACK_ITERATION, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS,
             OUTLINE_LOOP_BACKS, POLICY_COUNTERS,
             WAIVER_REQUESTS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, UPDATED_AT);
@@ -243,6 +252,11 @@ public class WorkflowStatusCodec {
             case FIELD_FORMAT_VERSION -> generator.writeNumberField(member, FORMAT_VERSION);
             case SCOPE_TYPE -> generator.writeStringField(member, status.scopeType().wireName());
             case SCOPE_ID -> writeNullableString(generator, member, status.scopeId());
+            case TITLE -> writeNullableString(generator, member, status.title());
+            case CREATED_AT -> writeInstant(generator, member, status.createdAt());
+            case PHASE_ENTERED_AT -> writeInstant(generator, member, status.phaseEnteredAt());
+            case TERMINAL_REASON -> writeNullableString(generator, member, status.terminalReason());
+            case SETUP_ASPECT -> writeNullableString(generator, member, status.setupAspect());
             case PHASE -> generator.writeStringField(member, status.phase());
             case STATE -> generator.writeStringField(member, status.state());
             case CALL_STACK -> writeCallStack(generator, status.callStack());
@@ -535,6 +549,11 @@ public class WorkflowStatusCodec {
                 case FIELD_FORMAT_VERSION -> parser.skipChildren();
                 case SCOPE_TYPE -> status.scopeType(scopeType(string(parser, field)));
                 case SCOPE_ID -> status.scopeId(nullableString(parser, field).orElse(null));
+                case TITLE -> status.title(nullableString(parser, field).orElse(null));
+                case CREATED_AT -> status.createdAt(instant(parser, field));
+                case PHASE_ENTERED_AT -> status.phaseEnteredAt(instant(parser, field));
+                case TERMINAL_REASON -> status.terminalReason(nullableString(parser, field).orElse(null));
+                case SETUP_ASPECT -> status.setupAspect(nullableString(parser, field).orElse(null));
                 case PHASE -> status.phase(string(parser, field));
                 case STATE -> status.state(string(parser, field));
                 case CALL_STACK -> status.callStack(StrictJson.array(parser, field, WorkflowStatusCodec::readFrame));
@@ -564,7 +583,8 @@ public class WorkflowStatusCodec {
                 }
             }
         }
-        requireFields(seen, "document", SCOPE_TYPE, SCOPE_ID, PHASE, STATE, LOOP_BACK_ITERATION, UPDATED_AT);
+        requireFields(seen, "document", SCOPE_TYPE, SCOPE_ID, PHASE, STATE, LOOP_BACK_ITERATION, CREATED_AT,
+                PHASE_ENTERED_AT, UPDATED_AT);
         return status.retained(retained).build();
     }
 
