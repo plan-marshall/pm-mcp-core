@@ -125,6 +125,21 @@ public interface GitOperations {
     GitResult<List<CommitInfo>> log(Path root, String revision, int maxCount);
 
     /**
+     * {@code git.merge-base}: the full commit id of the merge base of two revisions of one repository.
+     * <p>
+     * Both revisions follow the identity rules of {@code log} through the shared revision helper
+     * ({@link GitIdentity#resolveCommit}). Two histories without a common ancestor are {@code NO_COMMON_ANCESTOR}, never
+     * a value. A criss-cross history (several equally good bases) answers the first base of JGit's
+     * {@code RevFilter.MERGE_BASE} with the tie-break newest commit time, then lowest commit id, so a repeated call and
+     * a swapped argument order answer the same base.
+     *
+     * @param input the input
+     * @return {@code OK} with the merge base's commit id, {@code NO_COMMON_ANCESTOR}, {@code UNKNOWN_REVISION},
+     *         {@code GIT_IDENTITY_AMBIGUOUS}, {@code GIT_IDENTITY_MISMATCH}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<String> mergeBase(MergeBaseInput input);
+
+    /**
      * {@code git.fetch} from a configured remote.
      *
      * @param input the input
@@ -360,6 +375,25 @@ public interface GitOperations {
     @Builder
     record CommitInfo(String id, List<String> parents, Identity author, Instant authoredAt, Identity committer,
     Instant committedAt, String message) {
+    }
+
+    /**
+     * Input of {@code git.merge-base}.
+     *
+     * @param root     the worktree root
+     * @param revision the first revision
+     * @param other    the second revision
+     */
+    record MergeBaseInput(Path root, String revision, String other) {
+
+        /**
+         * Requires every value.
+         */
+        public MergeBaseInput {
+            Objects.requireNonNull(root, "root");
+            Objects.requireNonNull(revision, "revision");
+            Objects.requireNonNull(other, "other");
+        }
     }
 
     /**

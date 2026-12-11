@@ -44,6 +44,7 @@ import org.eclipse.jgit.lib.RefUpdate.Result;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.revwalk.filter.RevFilter;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.eclipse.jgit.transport.FetchResult;
 import org.eclipse.jgit.transport.PushResult;
@@ -744,6 +745,47 @@ public final class JGitOperations implements GitOperations {
         } catch (IOException e) {
             return failure(e);
         }
+    }
+
+    @Override
+    public GitResult<String> mergeBase(MergeBaseInput input) {
+        try (Repository repository = openRepository(input.root()); RevWalk walk = new RevWalk(repository)) {
+            var first = GitIdentity.resolveCommit(repository, input.revision());
+            if (!first.isOk()) {
+                return GitResult.of(first.outcome(), first.detail());
+            }
+            var second = GitIdentity.resolveCommit(repository, input.other());
+            if (!second.isOk()) {
+                return GitResult.of(second.outcome(), second.detail());
+            }
+            walk.setRevFilter(RevFilter.MERGE_BASE);
+            walk.markStart(walk.parseCommit(Objects.requireNonNull(first.value(), "first")));
+            walk.markStart(walk.parseCommit(Objects.requireNonNull(second.value(), "second")));
+            RevCommit best = null;
+            for (RevCommit candidate : walk) {
+                if (best == null || isPreferredBase(candidate, best)) {
+                    best = candidate;
+                }
+            }
+            if (best == null) {
+                return GitResult.of(GitOutcome.NO_COMMON_ANCESTOR, input.revision() + " and " + input.other());
+            }
+            return GitResult.ok(best.name());
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (IOException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
+        }
+    }
+
+    /**
+     * The order-independent tie-break of a criss-cross history: the newest commit time wins, and among equal times the
+     * lowest commit id. Neither reading depends on the argument order or on the walk's order, so a repeated call answers
+     * the same base.
+     */
+    private static boolean isPreferredBase(RevCommit candidate, RevCommit current) {
+        int byTime = Integer.compare(candidate.getCommitTime(), current.getCommitTime());
+        return byTime > 0 || (byTime == 0 && candidate.name().compareTo(current.name()) < 0);
     }
 
     @Override

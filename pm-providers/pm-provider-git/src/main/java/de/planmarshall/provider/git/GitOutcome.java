@@ -49,6 +49,8 @@ public enum GitOutcome {
     GIT_IDENTITY_AMBIGUOUS,
     /** The commit an operation reached differs from the pinned commit it was meant to reach. */
     GIT_IDENTITY_MISMATCH,
+    /** {@code merge-base}: the two histories have no common ancestor. */
+    NO_COMMON_ANCESTOR,
     /** A derived path lies outside the permitted root or is the main worktree. */
     PATH_REFUSED,
     /**
