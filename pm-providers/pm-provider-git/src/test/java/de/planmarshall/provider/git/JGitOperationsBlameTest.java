@@ -143,7 +143,7 @@ class JGitOperationsBlameTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("a binary file is refused, never an empty result")
     void binaryFile() throws Exception {
-        Files.write(repo.resolve("bin.dat"), new byte[] {0x00, 0x01, 0x02});
+        Files.write(repo.resolve("bin.dat"), new byte[]{0x00, 0x01, 0x02});
         commit(text());
 
         var result = git.blame(new BlameInput(repo, HEAD, "bin.dat", null));
