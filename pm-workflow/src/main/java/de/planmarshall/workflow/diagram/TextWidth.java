@@ -224,7 +224,7 @@ final class TextWidth {
         while (end < word.length()) {
             var codePoint = word.codePointAt(end);
             var candidate = units + advance(codePoint, bold);
-            if ((candidate + ellipsisUnits) * (long) FONT_SIZE_PX > (long) (MAX_BOX_WIDTH_PX + 1) * EM_UNITS - 1) {
+            if ((candidate + ellipsisUnits) * FONT_SIZE_PX > (long) (MAX_BOX_WIDTH_PX + 1) * EM_UNITS - 1) {
                 break;
             }
             units = candidate;
