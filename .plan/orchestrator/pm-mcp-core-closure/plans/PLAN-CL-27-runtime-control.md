@@ -3,7 +3,7 @@
 epic: pm-mcp-core-closure
 workstream: WS-05-operator-surfaces
 lane: runbook
-package: runtime-control (tasks 1 to 5 and 8; tasks 6 and 7 are PLAN-CL-28)
+package: runtime-control (tasks 1 to 5 and 8; tasks 6 and 7 are deferred out of this epic to the project's milestone planning (operator 2026-12-11; open question `registry-credential` of the documentation repository, revisited after the runtime's first usage))
 
 > Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-27-runtime-control.md` and is queued as one row file, `queue/PLAN-CL-27.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
@@ -25,18 +25,18 @@ Let the operator stop, withdraw and restart the runtime, and see when it does no
 ## Provenance
 
 - PLAN-V2-73 D1 ("Implements ..."): dropped, a statement.
-- PLAN-V2-73 D2 (lifecycle state in the status; package task 1): deliverable 1, without the version-state members, which stay absent until PLAN-CL-28.
+- PLAN-V2-73 D2 (lifecycle state in the status; package task 1): deliverable 1, without the version-state members, which stay absent (the update check is deferred out of this epic to the project's milestone planning (operator 2026-12-11; open question `registry-credential` of the documentation repository, revisited after the runtime's first usage)).
 - PLAN-V2-73 D3 (stop `now`/`drain`, package task 2) and D4 (the withdrawable drain, package task 3): deliverable 2.
 - PLAN-V2-73 D5 (restart; package task 4): deliverable 3.
 - PLAN-V2-73 D8 (the acts: privileged, audited, announced; package task 5): deliverable 4.
 - Package task 8 (the status report "not responding", carried into this plan by the register): deliverable 5.
-- PLAN-V2-73 D6 and D7 (update check, upgrade; package tasks 6 and 7): PLAN-CL-28 (parked).
+- PLAN-V2-73 D6 and D7 (update check, upgrade; package tasks 6 and 7): deferred out of this epic to the project's milestone planning (operator 2026-12-11; open question `registry-credential` of the documentation repository, revisited after the runtime's first usage). They stay in the package file as its remainder.
 
 ## Deliverables
 
 Five deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found. A deliverable not built is said so in the landing message and the pull request.
 
-1. **The lifecycle state and the installed version (tests first, R10, R16).** `RuntimeLifecycle` holds the state `running`, `draining` (with who asked: `operator`, `signal`, `service_manager`; whether it can be withdrawn; what follows: `exit`, `restart`; and when the drain timeout ends), `stopping`, or `upgrading` (with its step; set by PLAN-CL-28), and the installed version; the runtime status reads it. The members of the version state stay absent. Done when: a runtime in each of the four states yields its record; the drain's deadline equals the start instant plus the drain timeout; the version is that of `runtime.json`; each fails at `820d9a5c`, where `RuntimeDrain` has `isDraining()` alone.
+1. **The lifecycle state and the installed version (tests first, R10, R16).** `RuntimeLifecycle` holds the state `running`, `draining` (with who asked: `operator`, `signal`, `service_manager`; whether it can be withdrawn; what follows: `exit`, `restart`; and when the drain timeout ends), `stopping`, or `upgrading` (with its step; set by the runtime update, deferred to the project's milestone planning), and the installed version; the runtime status reads it. The members of the version state stay absent. Done when: a runtime in each of the four states yields its record; the drain's deadline equals the start instant plus the drain timeout; the version is that of `runtime.json`; each fails at `820d9a5c`, where `RuntimeDrain` has `isDraining()` alone.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 2. **Stop `now` and `drain`, and the withdrawable drain (tests first, R10, R16).** `RuntimeDrain` gains the ask (`when`, `then`, who asked), the cut of its wait to zero for `now` (what still runs is stopped and settled as after the drain timeout: tasks offered again after the next start, jobs recorded `killed`), and the withdrawal: while a drain the operator asked runs, `withdraw()` readmits work, returns the runtime to `running` and announces it. `DrainParticipant` gains the call that readmits (`readmit()`), implemented by `JobDrainParticipant` and `WorkerDrainParticipant`; a drain asked by a signal or the service manager, and a drain whose stop has already begun, refuse with `not_withdrawable`. A stop with `now` during a drain cuts that drain's wait. Done when: `now` settles running jobs as `killed` and tasks as offered again; a withdrawn drain admits jobs again and records one withdrawal; each unwithdrawable drain is refused with `not_withdrawable`; the participants' state after a withdrawal equals the state before the drain; each fails at `820d9a5c`. PM-WATCH-RUN-6, -9 and -13 are re-read first and each guarded by a test.
@@ -60,7 +60,7 @@ Five deliverables, one commit per concern, in this order. Each re-reads its poin
 
 ## Standing Constraints
 
-- **Out of scope:** the update check and the upgrade, their records and failure reasons (PLAN-CL-28); the version-state members of the status; the `pm-operator drain` verb, which stays a signal.
+- **Out of scope:** the update check and the upgrade, their records and failure reasons (deferred out of this epic to the project's milestone planning (operator 2026-12-11; open question `registry-credential` of the documentation repository, revisited after the runtime's first usage)); the version-state members of the status; the `pm-operator drain` verb, which stays a signal.
 - **Owed outside:** the routes `POST` and `DELETE /api/v1/operator/runtime/stop` and the status route, the operator-channel privilege check's implementation, the events' transport (`pm-mcp-server` of `plan-marshall/plan-marshall-mcp`); the `pm-operator runtime stop` and `status` verbs and the event types (`pm-api`, the CLI and the web app of `plan-marshall/pm-mcp-clients`); `OnDemandStart` itself is `pm-api` (read, not changed).
 - **Operator decisions still owed (R07):** none.
 - **ADR rule (R11):** the next free number in `pm-runtime/doc/adr/runtime-start/` at outline time (the last seen is `026`), renumbered against `origin/main` before finalize and after every rebase.
@@ -106,14 +106,13 @@ Declared by file. Exact names of new types are settled at the outline.
 - OBSERVED: `doc/LogMessages.adoc` [append]
 - OBSERVED: `doc/Traceability.adoc` [append]
 
-Not surface (R19): `RuntimeSelfWatch.java`, `StalledScopeDetector.java` (read only), `ServiceUnitInstaller.java` unless the verify-first clause finds the restart policy missing, `OutboundCallsArchTest.java`, `doc/plans/README.adoc` (the row stays `open` while PLAN-CL-28 is parked).
+Not surface (R19): `RuntimeSelfWatch.java`, `StalledScopeDetector.java` (read only), `ServiceUnitInstaller.java` unless the verify-first clause finds the restart policy missing, `OutboundCallsArchTest.java`, `doc/plans/README.adoc` (the row stays `open`: tasks 6 and 7 stay in the package, deferred out of this epic to the project's milestone planning (operator 2026-12-11; open question `registry-credential` of the documentation repository, revisited after the runtime's first usage)).
 
 ## Dependencies and Sequencing
 
 - Depends on: none
 - Waits outside this epic: none.
-- PLAN-CL-28 builds on the lifecycle state, the drain's ask and the audit pattern of this plan and follows it; its `upgrading` step and version-state members extend deliverable 1.
-- Overlaps with PLAN-CL-28, PLAN-CL-29, PLAN-CL-31 and PLAN-CL-20 in the `runtime-start` package, `runtime-start.adoc` and `01-startup-recovery-drain.adoc`; this plan edits `RuntimeDrain.java` and the two participants, which no other plan of the workstream edits. Run it before PLAN-CL-28. `RuntimeLogMessages.java` and `RuntimeGenerators.java` are append-shaped and shared with PLAN-CL-26 and PLAN-CL-29.
+- Overlaps with PLAN-CL-29, PLAN-CL-31 and PLAN-CL-20 in the `runtime-start` package, `runtime-start.adoc` and `01-startup-recovery-drain.adoc`; this plan edits `RuntimeDrain.java` and the two participants, which no other plan of the workstream edits.. `RuntimeLogMessages.java` and `RuntimeGenerators.java` are append-shaped and shared with PLAN-CL-26 and PLAN-CL-29.
 
 ## Hand-Off Command
 

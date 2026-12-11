@@ -14,6 +14,10 @@ Standing rule R22 point 7: every minor without a carrier is dispositioned here b
 
 - **Forgejo pull-request reviews as findings** (operator, 2026-12-11): not built. No `FindingSourceKind` value for Forgejo; the exemption of `ProviderNeutralityArchTest` stays at `GITHUB_PR` and `GITLAB_MR`. Recorded in PLAN-PV-05.
 
+## Blocked outside
+
+- **The runtime's own update (old PLAN-CL-28; package `runtime-control` tasks 6 and 7)** (operator, 2026-12-11): moved out of the epic into the project's milestone planning as a separate open issue. Revisited after the runtime's first usage. Owed to the documentation repository: `doc/discussions/open-questions.adoc#registry-credential` records the decision to leave it open until the first usage; `doc/roadmap.adoc` takes the Milestone 2 item (the check for and installation of a newer release) out of the milestone into a separate open item.
+
 ## Open (to be dispositioned)
 
 - **The fix balance (`net_worse`) of the completion report** has no owner. It needs a diff-hunk read that no plan builds, plus the round records of PLAN-CL-41. Found while drafting PLAN-CL-21 and PLAN-CL-83.

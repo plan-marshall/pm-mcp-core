@@ -34,7 +34,6 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - PLAN-CL-32 waits on PLAN-V2-23 (decision engine).
   - PLAN-CL-49 waits on PLAN-V2-14 (module discovery).
 - **Parked, blocked outside:**
-  - PLAN-CL-28 (runtime update) waits on the operator's answer to the registry-credential question.
   - PLAN-CL-66 (project-level placing of a unit) waits on `git.land-unit` in plan-marshall-mcp.
 - **Waits on the sibling epics** (the main ones):
   - CL-12 waits on PV `ci.pr-observe`.
@@ -45,6 +44,8 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - CL-57 waits on AR domain-detect.
 
 ## Decisions
+
+- 2026-12-11: PLAN-CL-28 (runtime update: check, fetch, switch, rollback) leaves this epic. The operator left the registry-credential question open until the runtime's first usage and moved the work into the project's milestone planning as a separate open issue. The row is transferred and archived; the package `runtime-control` keeps tasks 6 and 7 as its remainder; the documentation change is owed (see `closing-register.md`).
 
 - 2026-12-10 — **Epic created.** The operator asked: "analyze all remaining plans, create a new epic, create a new plan-structure, so we can close this repo. As an alternative, consider extracting certain partial domains, so we can continue in parallel … there must be a new epic with at least 3/4 of the remaining deliverables."
   - **Re-grounding.** Seven read-only passes re-grounded the 43 staged and parked specs (236 deliverables), the 24 open packages without a spec, and the old open defects, watches and standing rules (`restructure/`).
@@ -67,6 +68,5 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 - **The recovery manifest of `DecoyPlacement` sits in `java.io.tmpdir`** (`DecoyPlacement.java:254`). The operator deferred it on 2026-12-10: "Keep /tmp and record it as owed". Re-check at the PLAN-CL-70 landing.
 - **Operator decisions owed before the plans that need them are emitted:**
   - The Micrometer dependency (PLAN-CL-26; it has no CLAUDE.md line).
-  - The registry credential (PLAN-CL-28).
   - "Its codec" vs "no codec of its own" for the decision-calibration record, and the byte form of the declaration digest (PLAN-CL-36).
   - The open items of the old PLAN-V2-297 (PLAN-CL-03).

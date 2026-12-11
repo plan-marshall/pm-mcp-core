@@ -30,3 +30,4 @@ The operator: "yes. DEcide all where you are more than 70% confident" (after the
 ## Operator answers of 2026-12-11
 
 - PLAN-PV-05 (answer "1" = option A): Forgejo pull-request reviews stay out of the findings contract; accepted in `closing-register.md`. The package is retired by deliverable 4 with the findings half recorded as not built.
+- PLAN-CL-28 (answer "D", 2026-12-11): the registry credential and the form of a release stay open until the runtime's first usage, then are checked again. The plan leaves the closure epic (row transferred and archived) into the project's milestone planning as a separate open issue; the documentation change is owed (closing-register.md, Blocked outside).

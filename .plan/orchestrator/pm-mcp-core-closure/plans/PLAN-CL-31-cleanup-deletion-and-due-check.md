@@ -116,7 +116,7 @@ Not surface (R19): `CleanupJournal.java` and `CleanupDecisions.java` (PLAN-CL-30
 - Depends on: PLAN-CL-30, PLAN-CL-20, PLAN-CL-15, PLAN-CL-29
 - Waits outside this epic: none.
 - PLAN-CL-29 (settings, unenrolment record) is read by the check; it is listed in the register as no dependency, but deliverable 1 cannot be built without it: the orchestrator adds the edge or sequences the two by hand (see the return).
-- Overlaps with PLAN-CL-20 in `ReportJournal.java` (this plan adds the swap after it) and with PLAN-CL-20 and PLAN-CL-30 in `LockKey.java`, `CoreGenerators.java`, `core-store.adoc` and `12-machine-stores.adoc`; with PLAN-CL-27, PLAN-CL-29 and PLAN-CL-28 in the `runtime-start` package, `PeriodicSweep.java` (PLAN-CL-29 first) and `RuntimeLogMessages.java` (append-shaped); run this plan last of the cleanup chain.
+- Overlaps with PLAN-CL-20 in `ReportJournal.java` (this plan adds the swap after it) and with PLAN-CL-20 and PLAN-CL-30 in `LockKey.java`, `CoreGenerators.java`, `core-store.adoc` and `12-machine-stores.adoc`; with PLAN-CL-27 and PLAN-CL-29 in the `runtime-start` package, `PeriodicSweep.java` (PLAN-CL-29 first) and `RuntimeLogMessages.java` (append-shaped); run this plan last of the cleanup chain.
 
 ## Hand-Off Command
 
