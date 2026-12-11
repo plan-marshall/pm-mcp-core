@@ -173,10 +173,8 @@ public final class OpenDecisions {
 
     /** A log reached through a symbolic link, or outside the runtime base, is not read into the listing. */
     private boolean confined(Path store) {
-        if (!(confinement.confine(store.toString()) instanceof Confined confined) || !confined.path().equals(store)) {
-            return false;
-        }
-        return true;
+        return confinement.confine(store.toString()) instanceof Confined(Path canonical)
+                && canonical.equals(store);
     }
 
     /** The open decision whose first question is the given asked line; empty when it is no open decision. */

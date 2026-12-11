@@ -123,8 +123,10 @@ class AnswerRequestTest {
     @Test
     @DisplayName("an outcome refuses a conflict without its revision")
     void conflictNeedsRevision() {
+        var none = OptionalInt.empty();
+
         assertThrows(IllegalArgumentException.class,
-                () -> new AnswerOutcome.Refused(Reason.CONFLICT, OptionalInt.empty(), "no revision"),
+                () -> new AnswerOutcome.Refused(Reason.CONFLICT, none, "no revision"),
                 "a conflict should name the current revision");
     }
 

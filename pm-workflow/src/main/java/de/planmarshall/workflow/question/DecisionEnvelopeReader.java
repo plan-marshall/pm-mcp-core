@@ -57,6 +57,9 @@ public class DecisionEnvelopeReader {
     /** The most parts a decision carries. */
     private static final int MAX_PARTS = 6;
 
+    /** The message of an envelope that lacks a member the schema requires. */
+    private static final String LACKS_FIELD = "the payload lacks the field '%s'";
+
     private static final String FIELD_TITLE = "title";
     private static final String FIELD_HEADER = "header";
     private static final String FIELD_DESCRIPTION = "description";
@@ -274,10 +277,10 @@ public class DecisionEnvelopeReader {
             requireMember(description, FIELD_DESCRIPTION);
             requireMember(reversibility, FIELD_REVERSIBILITY);
             if (!evidenceSupplied) {
-                throw new IllegalArgumentException("the payload lacks the field '%s'".formatted(FIELD_EVIDENCE));
+                throw new IllegalArgumentException(LACKS_FIELD.formatted(FIELD_EVIDENCE));
             }
             if (parts.isEmpty() || parts.size() > MAX_PARTS) {
-                throw new IllegalArgumentException("the payload lacks the field '%s'".formatted(FIELD_PARTS));
+                throw new IllegalArgumentException(LACKS_FIELD.formatted(FIELD_PARTS));
             }
         }
 
@@ -345,7 +348,7 @@ public class DecisionEnvelopeReader {
 
         private static void requireMember(@Nullable Object value, String field) {
             if (value == null) {
-                throw new IllegalArgumentException("the payload lacks the field '%s'".formatted(field));
+                throw new IllegalArgumentException(LACKS_FIELD.formatted(field));
             }
         }
     }
