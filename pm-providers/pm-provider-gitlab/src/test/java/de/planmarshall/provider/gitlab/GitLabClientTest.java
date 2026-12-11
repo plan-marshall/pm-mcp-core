@@ -571,9 +571,6 @@ class GitLabClientTest {
         @Test
         @DisplayName("reads the project's merge-train setting three ways")
         void readsTheProjectSetting() {
-            String enabled = word();
-            String disabled = word();
-            String unstated = word();
             int enabledId = number();
             int disabledId = enabledId + 1;
             int unstatedId = enabledId + 2;

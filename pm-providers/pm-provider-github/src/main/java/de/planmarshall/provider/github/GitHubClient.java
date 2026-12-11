@@ -60,6 +60,12 @@ public final class GitHubClient {
     private static final String STATE = "state";
     private static final String TITLE = "title";
     private static final String LOGIN = "login";
+    /** The GraphQL variable name of the repository owner. */
+    private static final String VARIABLE_OWNER = "owner";
+    /** The GraphQL variable name of the repository name. */
+    private static final String VARIABLE_NAME = "name";
+    /** The GraphQL variable name of the pull-request number. */
+    private static final String VARIABLE_NUMBER = "number";
     /** The member of an issue answer that marks a pull request. */
     private static final String PULL_REQUEST = "pull_request";
     private static final String ISSUES = "/issues/";
@@ -235,9 +241,9 @@ public final class GitHubClient {
         @Nullable Object cursor = null;
         for (int page = 0; page < MAX_THREAD_PAGES; page++) {
             var variables = new LinkedHashMap<String, Object>();
-            variables.put("owner", owner);
-            variables.put("name", name);
-            variables.put("number", number);
+            variables.put(VARIABLE_OWNER, owner);
+            variables.put(VARIABLE_NAME, name);
+            variables.put(VARIABLE_NUMBER, number);
             variables.put("cursor", cursor);
             Result<Object> data = graphql(REVIEW_THREADS, variables);
             if (!data.isOk()) {
@@ -312,9 +318,9 @@ public final class GitHubClient {
      */
     public Result<ObservationPayload> pullRequestObservation(String owner, String name, int number) {
         var variables = new LinkedHashMap<String, Object>();
-        variables.put("owner", owner);
-        variables.put("name", name);
-        variables.put("number", number);
+        variables.put(VARIABLE_OWNER, owner);
+        variables.put(VARIABLE_NAME, name);
+        variables.put(VARIABLE_NUMBER, number);
         Result<Object> data = graphql(PULL_REQUEST_OBSERVATION, variables);
         if (!data.isOk()) {
             return data.asFailure();

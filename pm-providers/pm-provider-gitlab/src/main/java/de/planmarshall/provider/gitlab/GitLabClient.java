@@ -52,6 +52,8 @@ public final class GitLabClient {
     private static final String ACCESS_LEVEL = "access_level";
     private static final String STATE = "state";
     private static final String TITLE = "title";
+    /** The member name of a user's login in GitLab's wire format. */
+    private static final String USERNAME = "username";
     /**
      * The {@code changes_count} with which GitLab states that its diff limit (1000 files by default) capped the
      * changed files of a merge request.
@@ -340,7 +342,7 @@ public final class GitLabClient {
             return Result.of(Result.Outcome.FAILED, "the issue response carries no title, state or URL");
         }
         var labels = Json.list(json, "labels").stream().map(String::valueOf).toList();
-        var assignees = Json.list(json, "assignees").stream().map(assignee -> Json.string(assignee, "username"))
+        var assignees = Json.list(json, "assignees").stream().map(assignee -> Json.string(assignee, USERNAME))
                 .flatMap(Optional::stream).toList();
         return Result.ok(Issue.builder().title(title.get()).body(Json.string(json, "description").orElse(""))
                 .labels(labels)
