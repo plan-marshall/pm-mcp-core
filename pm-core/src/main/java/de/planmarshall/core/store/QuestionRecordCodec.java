@@ -43,6 +43,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.store.QuestionRecord.Answer;
 import de.planmarshall.core.store.QuestionRecord.AnswerKind;
 import de.planmarshall.core.store.QuestionRecord.AnswerValue;
+import de.planmarshall.core.store.QuestionRecord.ChatReference;
 import de.planmarshall.core.store.QuestionRecord.Decision;
 import de.planmarshall.core.store.QuestionRecord.Evidence;
 import de.planmarshall.core.store.QuestionRecord.EvidenceKind;
@@ -111,6 +112,9 @@ public class QuestionRecordCodec {
     private static final String FIELD_NOTE = "note";
     private static final String FIELD_INTERPRETATION = "interpretation";
     private static final String FIELD_AFTER_CHAT = "after_chat";
+    private static final String FIELD_CHAT = "chat";
+    private static final String FIELD_CHAT_ID = "chat_id";
+    private static final String FIELD_TURN_ID = "turn_id";
     private static final String FIELD_RESULT = "result";
     private static final String FIELD_CONDITION = "condition";
     private static final String FIELD_PASSAGES = "passages";
@@ -254,6 +258,20 @@ public class QuestionRecordCodec {
             generator.writeEndObject();
         }
         generator.writeBooleanField(FIELD_AFTER_CHAT, answer.afterChat());
+        if (answer.chat() != null) {
+            writeChat(generator, answer.chat());
+        }
+        generator.writeEndObject();
+    }
+
+    private static void writeChat(JsonGenerator generator, ChatReference chat) throws IOException {
+        generator.writeObjectFieldStart(FIELD_CHAT);
+        generator.writeStringField(FIELD_CHAT_ID, chat.chatId());
+        if (chat.turnId() == null) {
+            generator.writeNullField(FIELD_TURN_ID);
+        } else {
+            generator.writeStringField(FIELD_TURN_ID, chat.turnId());
+        }
         generator.writeEndObject();
     }
 
@@ -388,6 +406,7 @@ public class QuestionRecordCodec {
         @Nullable String note = null;
         @Nullable Interpretation interpretation = null;
         var afterChat = false;
+        @Nullable ChatReference chat = null;
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
@@ -400,15 +419,37 @@ public class QuestionRecordCodec {
                 case FIELD_INTERPRETATION -> interpretation = parser.currentToken() == JsonToken.VALUE_NULL ? null
                         : readInterpretation(parser);
                 case FIELD_AFTER_CHAT -> afterChat = bool(parser, field);
+                case FIELD_CHAT -> chat = readChat(parser);
                 default -> throw undeclared(field);
             }
         }
         requireFields(seen, FIELD_ANSWER, FIELD_KIND, FIELD_BRANCH_KEYS, FIELD_VALUE, FIELD_OWN_WORDS, FIELD_NOTE,
                 FIELD_INTERPRETATION, FIELD_AFTER_CHAT);
         try {
-            return new Answer(kind, branchKeys, value, ownWords, note, interpretation, afterChat);
+            return new Answer(kind, branchKeys, value, ownWords, note, interpretation, afterChat, chat);
         } catch (IllegalArgumentException e) {
             throw unreadable(REFUSED_VALUE.formatted(FIELD_ANSWER, e.getMessage()), e);
+        }
+    }
+
+    private static ChatReference readChat(JsonParser parser) throws IOException {
+        requireObject(parser, FIELD_CHAT);
+        @Nullable String chatId = null;
+        @Nullable String turnId = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case FIELD_CHAT_ID -> chatId = string(parser, field);
+                case FIELD_TURN_ID -> turnId = nullableString(parser, field).orElse(null);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, FIELD_CHAT, FIELD_CHAT_ID);
+        try {
+            return new ChatReference(chatId, turnId);
+        } catch (IllegalArgumentException e) {
+            throw unreadable(REFUSED_VALUE.formatted(FIELD_CHAT, e.getMessage()), e);
         }
     }
 

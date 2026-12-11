@@ -135,19 +135,22 @@ class QuestionRecordBuilderContractTest {
     @Test
     @DisplayName("the builder builds the constructor's answer")
     void builderBuildsAnswer() {
-        var canonical = new Answer(AnswerKind.CHOSEN, List.of("keep"), null, null, null, null, false);
+        var canonical = new Answer(AnswerKind.CHOSEN, List.of("keep"), null, null, null, null, false, null);
 
         var built = Answer.builder().kind(canonical.kind()).branchKeys(canonical.branchKeys())
                 .value(canonical.value()).ownWords(canonical.ownWords()).note(canonical.note())
-                .interpretation(canonical.interpretation()).afterChat(canonical.afterChat()).build();
+                .interpretation(canonical.interpretation()).afterChat(canonical.afterChat())
+                .chat(canonical.chat()).build();
 
         var fromConstructor = assertThrows(NullPointerException.class,
                 () -> new Answer(null, canonical.branchKeys(), canonical.value(), canonical.ownWords(),
-                        canonical.note(), canonical.interpretation(), canonical.afterChat()),
+                        canonical.note(), canonical.interpretation(), canonical.afterChat(),
+                        canonical.chat()),
                 "the constructor refuses an absent kind");
         var incomplete = Answer.builder().branchKeys(canonical.branchKeys()).value(canonical.value())
                 .ownWords(canonical.ownWords()).note(canonical.note())
-                .interpretation(canonical.interpretation()).afterChat(canonical.afterChat());
+                .interpretation(canonical.interpretation()).afterChat(canonical.afterChat())
+                .chat(canonical.chat());
         var fromBuilder = assertThrows(NullPointerException.class, incomplete::build,
                 "the builder refuses an absent kind");
 

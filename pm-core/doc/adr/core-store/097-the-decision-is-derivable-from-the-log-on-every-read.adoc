@@ -1,0 +1,51 @@
+= ADR 094: The Decision Is Derivable from the Log on Every Read
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-10
+
+== Context
+
+A decision is the set of questions one creation asked, and the question log already holds every line of them: the
+`asked`, `revised`, `adjudicated`, `delivered`, `answered` and closing lines. The specification states that what a
+decision blocks is derived on every read from the scope's current runnable work and never stored, and that the support
+per option is derived by the runtime from the votes and never stored with the question. The Decision Structure and the
+Question Record of the specification name the members of the decision and of its parts, and the decision-log record
+(`doc/specification/store-schemas/18-decision-records.adoc`) is a separate store this package does not write.
+
+== Decision
+
+The decision as the operator meets it is a read model of `core.store`, built from the log and nothing else:
+`DecisionStructure.read(address, lines, blocks, votes)` answers the address, the current revision, the first question's
+`Decision`, what it blocks as the caller derived it and the parts with their recommendation and `OptionSupport`. `DecisionSupport.derive(votes,
+optionKeys)` derives the support from the votes; a vote without a valid answer counts for no option and is no dissent.
+`DecisionPartReader` reads one part from the envelope text the record keeps verbatim, so the answer endpoint validates
+against the shape the store persisted. The chat an answer followed is kept in the answered line itself
+(`QuestionRecord.Answer.afterChat` and `ChatReference`), and a decision closed as withdrawn keeps its `reason`.
+
+== Alternatives Considered
+
+A stored decision record beside the log was rejected: it would be a second copy of what the log already holds, and the
+specification derives what a decision blocks and the support per option on every read. A typed accessor per event of the
+line was rejected for the same reason ADR 013 gives for the record's null contract. Writing the decision-log record from
+this read model was left out: the decision log has its own store and codec, and this plan delivers the question side.
+
+== Consequences
+
+Every reader of a decision derives it the same way, and no write can make the derived values disagree with the log. The
+support is a measurement of the votes the caller supplies, so the listing reads it as none until the decision log holds
+them; a later plan that writes the decision log feeds the votes in without changing this read model. The part reader
+fails with a value, never an exception, because the store accepted the envelope as one JSON object and a part that does
+not parse is a value the caller reports: the answer endpoint refuses the answer `unreadable`, and the listing shows the
+decision with a part whose option keys and support are empty, because the listing is the fail-soft surface of ADR 006.
+
+== Source
+
+Pull request of `PLAN-V2-23-decision-engine` (work package `doc/plans/decision-engine.adoc`);
+`doc/specification/model-work/06-envelopes-questions-deadlines.adoc` § The Decision Structure, § Answers & Amendments;
+`doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc` § Question Record.

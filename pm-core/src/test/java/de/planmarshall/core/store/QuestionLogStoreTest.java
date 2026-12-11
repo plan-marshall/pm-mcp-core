@@ -268,7 +268,7 @@ class QuestionLogStoreTest {
             askSet();
             var answer = answered("Q-001", 1).toBuilder().answer(new Answer(AnswerKind.CHOSEN,
                     List.of(QuestionRecordCodecTest.BRANCH_KEY), null, null, text(Generators.integers(1, 6).next()), null,
-                    false)).build();
+                    false, null)).build();
 
             var refusal = write(t -> log.append(t, List.of(adjudicated("Q-001", 1), answer)));
 

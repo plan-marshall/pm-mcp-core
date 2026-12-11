@@ -1097,7 +1097,9 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-12[PM-WF-12], link:{docs}/Req
 `QuestionRecord`:: One event of a question (`QuestionEvent`: `asked`, `revised`, `adjudicated`, `delivered`,
 `answered`, `withdrawn`, `cancelled`) with the question id (`Q-` and 3 to 6 digits), the set it belongs to (named by
 its first question), the revision of the decision, and the members of its event, the channel of an answer
-(`QuestionChannel`) among them. `closes()` is true for `answered`, `withdrawn` and `cancelled`.
+(`QuestionChannel`) among them. An `answered` line says whether the answer followed a chat (`afterChat`) and names the
+chat and the turn it took (`ChatReference`), while the transcript stays in the chat store under `chat/`; a
+`withdrawn` line keeps the `reason` of its closure. `closes()` is true for `answered`, `withdrawn` and `cancelled`.
 `QuestionRecordCodec`:: Reads and writes one line strictly against the closed record schema.
 `QuestionLog`:: `questions.jsonl` of a plan, an epic or the machine scope, `workspace/questions.jsonl` of the workspace,
 and `pending/<entry_id>/questions.jsonl` of a pending entry, which belongs to the workspace scope (`ofEntry`); the lesson
@@ -1171,6 +1173,37 @@ move is refused by the create target instead of appending the lines twice; a tor
 is refused with the creation's own reason
 (link:../adr/core-store/036-entry-question-file-moved-by-the-store.adoc[ADR 036]). The record is the entry's
 `entry.json` in the same directory (link:../adr/core-store/082-the-pending-entry-is-a-directory.adoc[ADR 082]).
+
+[#_the_decision_as_the_operator_meets_it]
+=== The Decision as the Operator Meets It
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-12[PM-WF-12], link:{docs}/Requirements.adoc#PM-WF-18[PM-WF-18]_
+
+A decision is the set of questions one creation asked, addressed by the first question's id across scopes
+(`DecisionAddress`, `<scope_id>/<question_id>`, for example `fix-relay/Q-007`). Nothing of the decision as a whole is
+stored beside the log: the read model derives it from the lines on every read
+(link:../adr/core-store/097-the-decision-is-derivable-from-the-log-on-every-read.adoc[ADR 097]).
+
+[horizontal]
+`DecisionStructure`:: The decision as the operator meets it: the address, the current revision, the first question's
+`Decision` (title, header, description, evidence, reversibility), what it blocks and the parts with their support.
+`read(address, lines, blocks, votes)` returns the structure, or nothing when the log holds no `asked` line of the first
+question.
+`DecisionBlocks`:: What a decision blocks (`plan`, `epic`, `setup`, `entry`, `task`, `nothing`), derived on every read by
+`derive(scope, scopeHasOtherRunnableWork, askingTaskWaits, declared)`: the scope while it has no other runnable work,
+else the asking task while it waits, else nothing; a server-raised class keeps the value its declaration states.
+`DecisionVote` / `OptionSupport` / `DecisionSupport`:: One vote of a quorum decision, and the support per option derived
+from the votes (`derive(votes, optionKeys)`): the count, the roles and models, the band of the confidences and the
+dissent with its rationale. A vote without a valid answer counts for no option and is no dissent; the option order is
+the part's. A self-reported confidence stays a detail of each vote.
+`DecisionPart` / `DecisionPartReader`:: One part as the persisted envelope holds it: its question id and its model
+`partKey`, the question, the decision kind, the answer type (`one`, `several`, `value`), the options, the value schema,
+the dependency, the recommendation and whether own words, a note and a delegation are allowed. `read(questionId,
+envelope)` answers a `PartRead` — the part, or why the text is none — never an exception.
+`ChatReference`:: Of an `answered` line whose answer followed a chat: the chat id and the turn whose proposal the
+answer took — the turn id is absent where the operator answered in words of their own. The transcript itself is the
+chat store's under `chat/` of the decision's scope — display data outside the transaction journal (Store Schemas
+Specification, Leases, Integrity & Testing); the record says that the answer followed a chat and points at it. A
+reference without `afterChat` is refused by the answer's constructor.
 
 [#_project_store]
 === The Per-Project Machine Store

@@ -159,6 +159,14 @@ A part of a decision takes the schema `question-envelope-v1.schema.json` in `pm-
 include::../../../pm-workflow/src/main/resources/de/planmarshall/workflow/question/question-envelope-v1.schema.json[]
 ----
 
+The record of the decision and its parts, and the derivation of what a decision blocks and of the support per option,
+are described in link:../../../pm-core/doc/developer/core-store.adoc#_the_decision_as_the_operator_meets_it[Scope Stores
+Developer Guide § The Decision as the Operator Meets It] and
+link:../../../pm-runtime/doc/developer/runtime-question.adoc[The Question Side of the Operator Decisions Developer
+Guide]; the refusal of a server-owned field in the worker's envelope is
+link:../../../pm-workflow/doc/adr/workflow-question/003-the-worker-envelope-refuses-a-server-owned-field.adoc[ADR
+workflow-question/003].
+
 [#question-delivery]
 === Delivery to the Operator
 _Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-29[PM-WATCH-DISP-29]_
@@ -204,6 +212,13 @@ The decision-log record names how the answer was taken: `chosen`, `interpreted` 
 === Answers & Amendments
 
 An answer names the decision, the revision it answers, and per part the chosen options or the value, the operator's own words where given, and a note where the part allows one (named parameter schema `question-answer`); the runtime adds the channel (`web` with the `device_id`, `cli`, or `quorum`). Every channel passes the same validation, refused over the local API with its error codes (link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#local-api[Runtime & Interaction Model Specification, Local API]): an unknown option, a value that fails the part's `value_schema`, or a part answered against its answer type is refused `invalid_answer`; an answer to an older revision is refused `conflict`, carrying the current revision; an answer to a part whose dependency is unanswered, or answered with an option the dependency does not name, is refused `dependency_unanswered`; a second answer or an answer to a closed decision is refused `already_answered`. A worker's vote in an adjudication is a submit over MCP and is refused `invalid_link_args` instead (link:10-decision-quorum.adoc#blind-input[Decision Quorum, Blind Input]). An answer creates an `amendments[]` entry (with its `question_id`) only when it changes the plan's intent; refine answers still go into `request.md`. The amendment `source` is `user` (an answer of the operator on the `web` or `cli` channel), `quorum` (an answer a quorum decided), or `refutation` (a refuted lesson premise, carried from the lesson source of the plan's start); answered questions and amendments are listed in the pull-request body, the landing record, and the retrospective, each with the `decision_id` of the decision taken. Every closed question has its decision-log record (link:11-decision-records.adoc#question-decisions[Decision Log, Question Decisions & Quorum]).
+
+The one answer endpoint that holds this validation and records the answer in the transaction of the decision's scope is
+link:../../../pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswerEndpoint.java[`DecisionAnswerEndpoint`],
+described in link:../../../pm-runtime/doc/developer/runtime-question.adoc#_the_one_answer_endpoint[The Question Side of
+the Operator Decisions Developer Guide § The One Answer Endpoint]
+(link:../../../pm-runtime/doc/adr/runtime-question/005-one-answer-endpoint-validates-and-records-under-the-scope-lock.adoc[ADR
+runtime-question/005]).
 
 [#answer-in-next-task]
 *The Answer in the Next Task*: Where the asking task does not continue (<<continuation>>), it ended `asked`, its worker took the next task or ended, and the work continues in a new task of the role, served by whichever generation the queue offers it to. That task carries the closed questions it continues from in `facts.answers` (question, the chosen options or value, the operator's own words as quoted data, the note, and whether it was chosen, interpreted, delegated, decided by a quorum, or answered _none fits_; link:../hypermedia-format/01-representation-and-link-forms.adoc#answers-facts[Hypermedia Format Specification, `facts.answers`]), beside the persisted records of the work done so far (the submitted plan tasks of an envelope, the worktree), so that a fresh worker continues from the facts alone. A continued task receives the same field with its answer. Its worker may ask again, within the question bound.
