@@ -90,11 +90,136 @@ identities in one `Identity`: its bot login and the operator whose user access t
 The CLI variants are not part of this contract. A `gh` or `glab` job keeps its own argument vectors
 (`GlabCommands`), and no CLI-lane token ever enters a `CiProvider`.
 
-The contract deliberately holds only the operations that have a stated field-level shape and a staged consumer.
-Everything else the Module Structure Specification gives the module is *Remaining*: the review and merge operations
-(a comment on a pull request among them), the four cross-repository reads with the grant check, the CLI variant of
-every operation, the Forgejo adapter, and the `Primitive` wrappers with the credential and origin resolution of the
-assembly (`ci.pr-view`'s among them).
+The contract deliberately holds only the operations that have a stated field-level shape and a staged consumer. Which
+operations those are, and who owns each of the others, is the closed list of <<ci-operations>>. Still *Remaining* for
+the module are the CLI variant of every operation, the Forgejo adapter, and the `Primitive` wrappers with the
+credential and origin resolution of the assembly (`ci.pr-view`'s among them).
+
+[#ci-operations]
+== The Closed List of the CI Operations
+_Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1], link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13]_
+
+The contract's operations are one closed list with three classes, and every `ci.` operation a state of the specification
+names at the act is a row of the table below. A row's class says who owns the operation:
+
+* *shipped* — the operation is a method of `CiProvider` today.
+* *built* — the operation belongs to the package `ci-contract-finalize-operations`, built by the plan the row names.
+* *excluded* — the operation belongs to another package or plan, which the row names.
+
+A row whose operation the specification spells as `ci.<name>` cites the section that names it. A row the specification
+names only in prose, never as an operation string, carries that prose act as a file-and-line citation instead; it is a
+list-only name, and the guard test reads the citation rather than a spelling.
+
+[cols="1,1,2,4",options="header"]
+|===
+|Operation |Class |Owner |Specification
+
+|`ci.whoami`
+|shipped
+|`CiProvider#whoami(RepositoryRef)`
+|link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#agent-credentials[Credentials & Enrolment § Agent Credentials]
+
+|`ci.issue-view`
+|shipped
+|`CiProvider#issueView(IssueRef)`
+|link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#cross-repository-reads[Credentials & Enrolment § Cross-Repository Reads & Issues]
+
+|`ci.issue-comment`
+|shipped
+|`CiProvider#issueComment(IssueRef, String)`
+|link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#cross-repository-reads[Credentials & Enrolment § Cross-Repository Reads & Issues]
+
+|`ci.pr-view`
+|shipped
+|`CiProvider#prView(PullRequestRef)`
+|link:{spec}/state-catalogue/09-bootstrap-and-lessons.adoc#state-source-pr.observe[State Catalogue § `source-pr.observe`]; the operation string is spelled in `state-catalogue/09-bootstrap-and-lessons.adoc:263`
+
+|`ci.pr-observe`
+|built
+|PLAN-PV-02, this package
+|link:{spec}/store-schemas/02-workflow-state-store.adoc#merge-outcome-mapping[Store Schemas § Merge Outcome Mapping]; link:{spec}/state-catalogue/07-plan-finalize-merge-post-run.adoc#merge-path[State Catalogue § The Merge Path]
+
+|`ci.merge`
+|built
+|PLAN-PV-03, this package
+|link:{spec}/phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows § Cross-Plan Merge Mutex & FIFO Admission Queue]
+
+|`ci.enqueue`
+|built
+|PLAN-PV-03, this package
+|link:{spec}/phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows § Cross-Plan Merge Mutex & FIFO Admission Queue]
+
+|`ci.queue-membership`
+|built
+|PLAN-PV-03, this package
+|link:{spec}/phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows § Cross-Plan Merge Mutex & FIFO Admission Queue]
+
+|`ci.checks`
+|built
+|PLAN-PV-04, this package
+|link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#agent-credentials[Credentials & Enrolment § Agent Credentials, *Check visibility*]
+
+|`ci.pr-create`
+|built
+|PLAN-PV-04, this package
+|link:{spec}/state-catalogue/04-plan-finalize-terminal.adoc#state-finalize.open-pr[State Catalogue § `finalize.open-pr`]; the body re-render of `finalize.open-pr` is the re-fire's edit and belongs to the same operation
+
+|`ci.pr-find`
+|built
+|PLAN-PV-04, this package
+|link:{spec}/state-catalogue/05-git-commit-and-push.adoc#state-git.check-branch-parity[State Catalogue § `git.check-branch-parity`], whose `git.push-barrier-decision` reads it for `remote_absent_unverified`; link:{spec}/workflow-dsl/06-reusable-sub-workflows.adoc#_six_stage_execution_contract_of_git_commit_and_push[Workflow DSL § Stage 6]
+
+|`ci.pr-close`
+|built
+|PLAN-PV-04, this package
+|the plan end's confirmation, a prose act: link:{spec}/state-catalogue/04-plan-finalize-terminal.adoc#plan-end[State Catalogue § Cancelling and Abandoning Archive], the prose act at `04-plan-finalize-terminal.adoc:339`
+
+|`ci.cancel-run`
+|built
+|PLAN-PV-04, this package
+|the hold `overdue`'s act `cancel_run`, a prose act: link:{spec}/state-catalogue/01-conventions-generic-conditions.adoc#holds[State Catalogue § Holds and Their Acts], the prose act at `01-conventions-generic-conditions.adoc:277`
+
+|`ci.org-repos`
+|excluded
+|access-grants (PLAN-PV-07), task 5
+|link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#cross-repository-reads[Credentials & Enrolment § Cross-Repository Reads & Issues]
+
+|`ci.code-search`
+|excluded
+|access-grants (PLAN-PV-07), task 5
+|link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#cross-repository-reads[Credentials & Enrolment § Cross-Repository Reads & Issues]
+
+|`ci.repo-file`
+|excluded
+|access-grants (PLAN-PV-07), task 5
+|link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#cross-repository-reads[Credentials & Enrolment § Cross-Repository Reads & Issues]
+
+|`ci.labels`
+|excluded
+|access-grants (PLAN-PV-07), task 5
+|link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#cross-repository-reads[Credentials & Enrolment § Cross-Repository Reads & Issues]
+
+|`ci.watch-checks`
+|excluded
+|`remediation-units` and `finalize-pipeline-and-merge`
+|link:{spec}/state-catalogue/08-remediation-units.adoc#state-remediation-ci.await-ci[State Catalogue § `remediation-ci.await-ci`]; it is a composite wait over the observations and the check read, not a read of its own
+|===
+
+=== Why the Three Cross-Cutting Rows Are What They Are
+
+* *`ci.pr-create` is one operation with two acts.* Creating a pull request and re-rendering the body of a recorded one
+  are the same write of the same object, decided at the act by `finalize.open-pr`; the body re-render is not a
+  separate operation and gains no row.
+* *`ci.pr-find` is the push barrier's provider evidence.* A `remote_absent_unverified` branch is indistinguishable
+  locally from a squash-merged one, so the barrier asks the provider by the head branch; that read is its own
+  operation because the pull-request view is addressed by number and cannot answer a branch.
+* *`ci.watch-checks` is a composite wait, not a read.* It waits over the observation and the check read the two owning
+  packages build; the wait's state machine belongs to `remediation-units`, and its routing into the finalize states to
+  `finalize-pipeline-and-merge`, so neither package owns a row here.
+
+The remediation unit's act `remediation.rerun-checks` is *not* a `ci.` operation of this contract: it is the
+`remediation-ci.await-ci` state of the same series, the composite wait above, and it belongs to the remediation units
+(`remediation-units`), which calls `ci.watch-checks` and reads no forge itself.
 
 == Mapping a Result to the State Catalogue
 _Requirements: link:{spec}/state-catalogue/09-bootstrap-and-lessons.adoc#issues[State Catalogue § Issues by Number or URL]_
