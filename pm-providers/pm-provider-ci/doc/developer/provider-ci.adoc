@@ -63,10 +63,16 @@ repository permissions, the scopes and the expiry.
 |The posted comment: its provider id and its web URL.
 
 |link:{src}/PullRequest.java[`PullRequest`]
-|One pull request (a merge request on GitLab): `State` (`OPEN`, `CLOSED`, `MERGED`), title and body as text, base and
-head branch, head commit, the head repository, `headWritable`, the changed paths and their `PathCompleteness`
-(`COMPLETE`, `PAGE_CAP`, `PROVIDER_RESULT_CAP`). The head repository is the nullable component `headRepositoryRef`,
-read through `headRepository()`, which is empty when the forge no longer knows the repository (a deleted fork).
+|One pull request (a merge request on GitLab): `State` (`OPEN`, `CLOSED`, `MERGED`), title and body as text, the
+author's login, base and head branch, head commit, the head repository, `headWritable`, the changed paths and their
+`PathCompleteness` (`COMPLETE`, `PAGE_CAP`, `PROVIDER_RESULT_CAP`). The head repository is the nullable component
+`headRepositoryRef`, read through `headRepository()`, which is empty when the forge no longer knows the repository (a
+deleted fork).
+
+|link:{src}/PullRequestObservation.java[`PullRequestObservation`]
+|One observation of a pull request (`ci.pr-observe`): `prState` (the `State` of the view), `baseBranch`, `queueState`
+(`NOT_QUEUED`, `QUEUED`, `EJECTED`, `UNOBSERVABLE`), the three-valued `behind` and `mergeQueueRequired`, the nullable
+`mergeCommitSha` (read through `mergeCommit()`), `headSha` and `observedAt`.
 
 |link:{src}/PullRequestRef.java[`PullRequestRef`]
 |The address of a pull request: its repository and the number the forge assigns, at least 1.
@@ -332,6 +338,72 @@ the declared footprint, never the length of the list.
   reference type a consumer holds is the protection (link:../adr/provider-ci/010-the-github-issue-comment-reads-the-issue.adoc[module
   ADR 010], which supersedes ADR 009 in part).
 
+[#pull-request-observation]
+== The Pull-Request Observation (`ci.pr-observe`)
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13], link:{spec}/store-schemas/02-workflow-state-store.adoc#merge-outcome-mapping[Store Schemas § Merge Outcome Mapping]_
+
+`prObserve(PullRequestRef)` is the re-observing read of one pull request (a merge request on GitLab). It re-reads the
+forge on every call: it keeps no cache and no memo, so two calls are two reads, and a value is only what the forge said
+at its own `observedAt` (link:{spec}/workflow-dsl/05-primitives.adoc#primitives[Workflow DSL § Primitives], the
+re-observing primitives).
+
+[cols="1,3",options="header"]
+|===
+|Member |What it is
+
+|`prState`
+|The state of the pull request: `OPEN`, `MERGED` or `CLOSED` — the `State` of `ci.pr-view`, one closed type for one
+value.
+
+|`baseBranch`
+|The branch the pull request targets, the forge's own base.
+
+|`queueState`
+|`NOT_QUEUED`, `QUEUED`, `EJECTED` or `UNOBSERVABLE`. `EJECTED` is a value of the contract even where a forge cannot
+report it, so a consumer's mapping is exhaustive; a forge that cannot tell an ejection from an entry not yet made
+answers `UNOBSERVABLE` for that case, never `NOT_QUEUED`.
+
+|`behind`
+|Whether the head branch lacks commits of the base branch: `true`, `false`, or `null` where the forge reports none.
+It is three-valued by module ADR `provider-ci/014`: a two-valued reading would report "not behind" for a pull request
+whose state the forge does not report.
+
+|`mergeQueueRequired`
+|Whether the pull request must go through the merge queue to reach the base: `true`, `false`, or `null` where the forge
+states none or the credential may not read it. A forge whose rules the credential cannot read states `null`, never
+`false`: the requirement is then unknown, and no permission is added to a credential for it.
+
+|`mergeCommitSha`
+|The commit that carried the pull request onto the base; `null` unless it is merged. Read through `mergeCommit()`.
+
+|`headSha`
+|The commit at the head of the pull request.
+
+|`observedAt`
+|The instant of the read that produced the observation.
+|===
+
+The observation's values are closed types of the contract, not strings (module ADR `provider-ci/013`). A response that
+lacks a member the observation requires is `FAILED`, never a defaulted value: a missing state, base branch or head
+commit is no "unknown pull request". A pull request the forge does not know is `NOT_FOUND`; a reference on another
+origin or of another forge is `REJECTED` before anything is sent. The observation is read-only: no operation of this
+contract writes to a forge.
+
+=== The Operator's Login
+
+`Identity` is not changed for the operator's login, and no separate read is added. The operator's login is
+`Identity.operatorLogin` where it is non-null and `Identity.login` otherwise:
+
+* a GitHub personal access token: `login` is the login of `GET /user`, and `operatorLogin` is `null`;
+* a GitHub App: `login` is the App's bot login and `operatorLogin` is the login the user access token's `GET /user`
+  reports, the identity whose token authors every write;
+* GitLab: `login` is the username and `operatorLogin` is `null`. On a project or group token that username is a bot
+  user, reported as it is; a project on a bot token has no operator identity.
+
+`PullRequest.author` is a required member: the forge login of the pull request's author, read by each adapter and
+refused as `FAILED` where the response carries none, never defaulted. GitHub reports a deleted account's pull request
+with the login `ghost`, and that value is read as it is.
+
 == Invariants and Failure Modes
 
 * *One origin per provider.* An `IssueRef` or a `PullRequestRef` whose repository names another origin (or another
@@ -354,7 +426,8 @@ the declared footprint, never the length of the list.
 
 == Adding an Operation or a Forge
 
-. Add the value type and the method to `CiProvider`, with its Javadoc naming the outcome of each failure.
+. Add the value type and the method to `CiProvider`, with its Javadoc naming the outcome of each failure, and add its
+   row to <<ci-operations>> with its class and owner.
 . Implement it in every adapter that supports the operation; an adapter that does not support one answers
    `Result.of(Result.Outcome.REJECTED, reason)` rather than throwing.
 . Add the operation to the adapter's client with a recorded-shape test on the mock web server.
@@ -375,8 +448,16 @@ link:{test}/CiProvidersTest.java[`CiProvidersTest`]:: the lookup by id, the regi
 resolved URL, and the refusal of a duplicate or malformed id.
 link:{test}/ValueTypesTest.java[`ValueTypesTest`]:: the invariants and the defensive copies of the value types.
 link:{test}/PullRequestTest.java[`PullRequestTest`]:: the invariants of `PullRequest` and `PullRequestRef`: a number
-below 1 and a missing repository refused, blank required text and missing components refused, an empty body kept, the
-changed paths copied immutably, and an absent head repository read as an empty `headRepository()`.
+below 1 and a missing repository refused, blank required text (the author's login among it) and missing components
+refused, an empty body kept, the changed paths copied immutably, and an absent head repository read as an empty
+`headRepository()`.
+link:{test}/PullRequestObservationTest.java[`PullRequestObservationTest`]:: the invariants of `PullRequestObservation`:
+every component carried, the three-valued members absent when the forge reports none, a blank base branch, head commit
+or merge commit refused, a null required component refused, and the closed names of the pull-request states and the
+queue states.
+link:{test}/CiOperationListTest.java[`CiOperationListTest`]:: the guard of <<ci-operations>>: the `ci.` operation
+names of the specification and the table of this guide read against each other, with the negative controls of a name in
+no class, a list-only name without its citation and the suffix of a state name.
 
 The module has no shared abstract contract test and publishes the generator-only test JAR `pm-provider-ci:tests`
 (`CiGenerators`: the valid `RepositoryRef`, the `PullRequestFixture` both adapters read and the forge name)
@@ -423,5 +504,8 @@ link:../../../../doc/adr/012-generator-artifacts.adoc[repository ADR 012].
   link:../adr/provider-ci/010-the-github-issue-comment-reads-the-issue.adoc[module ADR 010],
   link:../adr/provider-ci/011-the-github-comment-guard-reads-only-the-pull-request-flag.adoc[module ADR 011],
   link:../adr/provider-ci/012-one-pull-request-fixture-serves-both-adapters.adoc[module ADR 012],
+  link:../adr/provider-ci/013-the-observation-values-are-closed-types.adoc[module ADR 013],
+  link:../adr/provider-ci/014-behind-is-three-valued.adoc[module ADR 014],
+  link:../adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[module ADR 015],
   link:../../../../doc/adr/013-the-null-contract-of-the-null-marked-packages.adoc[repository ADR 013],
   link:../../../../doc/adr/014-the-ci-contract-is-the-module-pm-provider-ci.adoc[repository ADR 014]

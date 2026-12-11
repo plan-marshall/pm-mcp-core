@@ -1,0 +1,12 @@
+query PullRequestObservation($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      state
+      baseRefName
+      headRefOid
+      mergeStateStatus
+      mergeQueueEntry { state }
+      mergeCommit { oid }
+    }
+  }
+}

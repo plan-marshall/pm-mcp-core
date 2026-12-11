@@ -1,0 +1,57 @@
+= ADR 015: The Observation Reads GitHub Through GraphQL
+:nofooter:
+
+== Status
+
+Accepted; the hypothesis of the plan is confirmed by the recorded shapes of the adapter's test.
+
+== Date
+
+2026-12-11.
+
+== Context
+
+`ci.pr-observe` needs two facts of a GitHub pull request: whether its head branch is behind its base, and whether it
+holds a merge-queue entry. GitHub's REST pull-request read (`GET /repos/{owner}/{repo}/pulls/{n}`), which `ci.pr-view`
+already uses, carries neither: it reports `mergeable` and `mergeable_state` but no merge state against the base and no
+queue entry. GitHub's GraphQL `PullRequest` type carries both as first-class fields (`mergeStateStatus`,
+`mergeQueueEntry`), and the module already ships fixed GraphQL documents for its review and merge operations
+(`GitHubClient.document`).
+
+== Decision
+
+The observation reads the pull request through a new fixed document,
+`resources/.../graphql/pull-request-observation.graphql`, with `GitHubClient.pullRequestObservation`: `state`,
+`baseRefName`, `headRefOid`, `mergeStateStatus`, `mergeQueueEntry { state }` and `mergeCommit { oid }`. `ci.pr-view`
+keeps its REST reads; the two operations serve different shapes, and the view must stay cheap for the consumers that
+need no observation.
+
+The base branch's queue requirement is a second, REST read (`GET /repos/{owner}/{repo}/rules/branches/{branch}`, rule
+type `merge_queue`), because the rules are not part of the pull request. A `403` (the credential may not read the
+rules) and a `404` (the rules are not available) are `UNREADABLE` — a value that becomes `merge_queue_required` `null`,
+never `false` — and no permission is added to the App's list for it.
+
+== Alternatives Considered
+
+* *Derive `behind` from the REST `mergeable_state` (`behind`).* Rejected: the REST field is the mergeability's own
+  vocabulary and does not carry the queue entry at all; the observation would need a second read anyway.
+* *Read the queue through the merge-queue REST endpoints.* Rejected: they list a repository's queue, not one pull
+  request's membership, and the read would have to scan the queue and still miss an ejection.
+* *Add a permission to the App so the rules read always succeeds.* Rejected by the operator (settled at the grilling of
+  2026-12-11): a credential that cannot read the rules answers `null`, and the consumer decides what an unknown
+  requirement means.
+
+== Consequences
+
+* The observation is two requests per call (the GraphQL read and the rules read), and the contract says it re-reads on
+  every call; a consumer that wants a cheaper read uses `ci.pr-view`.
+* A GraphQL change to the named fields is a change here, caught by the adapter's test against its recorded shape.
+* `EJECTED` stays unreachable on GitHub: no field of the pull request reports an ejection, so the adapter answers
+  `UNOBSERVABLE` for that case (settled at the grilling of 2026-12-11).
+
+== Source
+
+* Work package: `doc/plans/ci-contract-finalize-operations.adoc`, task 1.
+* Specification: `doc/specification/store-schemas/02-workflow-state-store.adoc` § Merge Outcome Mapping;
+  `doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc` § Derived Facts (`merge_queue_enforced`).
+* Sibling decisions: link:013-the-observation-values-are-closed-types.adoc[ADR 013], link:014-behind-is-three-valued.adoc[ADR 014].

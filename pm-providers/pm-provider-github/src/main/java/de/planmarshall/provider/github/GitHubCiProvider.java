@@ -32,6 +32,7 @@ import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
 import de.planmarshall.provider.ci.IssueRef;
 import de.planmarshall.provider.ci.PullRequest;
+import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.TokenKind;
@@ -43,8 +44,15 @@ import de.planmarshall.provider.http.Result;
 import de.planmarshall.provider.http.TokenSource;
 
 /**
- * GitHub as a CI provider: {@code ci.whoami}, {@code ci.issue-view}, {@code ci.issue-comment} and
- * {@code ci.pr-view} on the native variant, over the shared HTTP base and {@link GitHubClient}.
+ * GitHub as a CI provider: {@code ci.whoami}, {@code ci.issue-view}, {@code ci.issue-comment}, {@code ci.pr-view} and
+ * {@code ci.pr-observe} on the native variant, over the shared HTTP base and {@link GitHubClient}.
+ * <p>
+ * {@code ci.pr-observe} reads the pull request through the GraphQL observation document — the REST read carries
+ * neither GitHub's merge state nor its queue entry — and the base branch's rules through the branch-rules REST read.
+ * {@code behind} is the merge state three-valued ({@code BEHIND} is {@code true}, {@code UNKNOWN} is {@code null}, the
+ * rest {@code false}); a base branch whose rules the credential may not read is {@code merge_queue_required} {@code
+ * null}, and a pull request with no queue entry on such a base is {@code queue_state} {@code UNOBSERVABLE}, because no
+ * field of the pull request reports an ejection.
  * <p>
  * {@code ci.pr-view} reads the pull request, its changed files and, where it decides the answer, the {@code push}
  * fact of the repository, for every state: {@code closed} with {@code merged: true} is
@@ -243,11 +251,78 @@ public final class GitHubCiProvider implements CiProvider {
         }
         List<String> paths = Objects.requireNonNull(files.value());
         return Result.ok(PullRequest.builder().state(payload.state()).title(payload.title()).body(payload.body())
+                .author(payload.author())
                 .baseBranch(payload.baseBranch()).headBranch(payload.headBranch()).headSha(payload.headSha())
                 .headRepositoryRef(head.orElse(null)).headWritable(Objects.requireNonNull(writable.value()))
                 .changedPaths(paths).pathCompleteness(completeness(files.complete(), paths.size(),
                 payload.changedFiles()))
                 .build());
+    }
+
+    @Override
+    public Result<PullRequestObservation> prObserve(PullRequestRef pullRequest) {
+        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), "repository");
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        String owner = repository.ownerOrPath();
+        String name = repository.name();
+        Result<GitHubClient.ObservationPayload> read = client.pullRequestObservation(owner, name,
+                pullRequest.number());
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        GitHubClient.ObservationPayload payload = Objects.requireNonNull(read.value());
+        Result<GitHubClient.BranchRules> rules = client.branchRules(owner, name, payload.baseBranch());
+        if (!rules.isOk()) {
+            return rules.asFailure();
+        }
+        @Nullable Boolean queueRequired = mergeQueueRequired(rules.value());
+        return Result.ok(PullRequestObservation.builder().prState(payload.state())
+                .baseBranch(payload.baseBranch()).queueState(queueState(payload, queueRequired))
+                .behind(behindOf(payload.mergeStateStatus())).mergeQueueRequired(queueRequired)
+                .mergeCommitSha(payload.mergeCommitSha()).headSha(payload.headSha()).observedAt(Instant.now())
+                .build());
+    }
+
+    /**
+     * The queue state GitHub reports. An entry is {@code QUEUED}. Without an entry, a base branch that requires the
+     * queue leaves an ejection and an entry not yet made indistinguishable, so the state is
+     * {@code UNOBSERVABLE} — GitHub reports an ejection through no field of the pull request itself (settled at the
+     * grilling of 2026-12-11).
+     */
+    private static PullRequestObservation.QueueState queueState(GitHubClient.ObservationPayload payload,
+            @Nullable Boolean queueRequired) {
+        if (payload.inMergeQueue()) {
+            return PullRequestObservation.QueueState.QUEUED;
+        }
+        return Boolean.TRUE.equals(queueRequired) ? PullRequestObservation.QueueState.UNOBSERVABLE
+                : PullRequestObservation.QueueState.NOT_QUEUED;
+    }
+
+    /**
+     * @param rules the branch-rules read of GitHub
+     * @return whether the base requires the merge queue; {@code null} where the credential may not read it
+     */
+    private static @Nullable Boolean mergeQueueRequired(GitHubClient.BranchRules rules) {
+        return switch (rules) {
+            case MERGE_QUEUE_REQUIRED -> Boolean.TRUE;
+            case MERGE_QUEUE_NOT_REQUIRED -> Boolean.FALSE;
+            case UNREADABLE -> null;
+        };
+    }
+
+    /**
+     * GitHub's merge state as the three-valued {@code behind}: {@code BEHIND} is {@code true}, the states that say the
+     * head is not behind are {@code false}, and {@code UNKNOWN} — the state GitHub reports for a closed or merged pull
+     * request — is {@code null}, because it names none (module ADR {@code provider-ci/014}).
+     */
+    private static @Nullable Boolean behindOf(@Nullable String mergeStateStatus) {
+        if (mergeStateStatus == null || "UNKNOWN".equals(mergeStateStatus)) {
+            return null;
+        }
+        return "BEHIND".equals(mergeStateStatus) ? Boolean.TRUE : Boolean.FALSE;
     }
 
     /**

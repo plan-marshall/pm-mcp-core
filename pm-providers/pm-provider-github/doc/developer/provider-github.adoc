@@ -130,11 +130,13 @@ so it adds no permission. An issue on another origin or of another forge is refu
 `prView` refuses a pull request on another origin or of another forge with `REJECTED` before a request is sent. It then
 makes up to three REST reads, the same for every state of the pull request:
 
-. `GET /repos/{owner}/{repo}/pulls/{n}` (`GitHubClient.pullRequest`): the state, title, body, base ref, head ref, head
-  commit, head repository (`head.repo`, owner and name), `maintainer_can_modify` and `changed_files`. `closed` with
+. `GET /repos/{owner}/{repo}/pulls/{n}` (`GitHubClient.pullRequest`): the state, title, body, the author's login
+  (`user.login`), base ref, head ref, head commit, head repository (`head.repo`, owner and name), `maintainer_can_modify`
+  and `changed_files`. `closed` with
   `merged: true` is `MERGED`, `closed` otherwise `CLOSED`, `open` `OPEN`; a state outside these, or a body without the
-  state, title, base ref, head ref, head commit or changed-file count, is `FAILED`. An issue number is answered `404` by
-  GitHub and is `NOT_FOUND`. The head is a fork when its repository is another than the base's (`base.repo.full_name`).
+  state, title, author, base ref, head ref, head commit or changed-file count, is `FAILED`. An issue number is answered
+  `404` by GitHub and is `NOT_FOUND`. The head is a fork when its repository is another than the base's
+  (`base.repo.full_name`).
 . `GET /repos/{owner}/{repo}/pulls/{n}/files?per_page=100` (`GitHubClient.pullRequestFiles`): the `filename` of each
   changed file, through the `Link` pagination of the shared base. A page that is not a JSON array, or an entry without
   a usable `filename`, is `FAILED`: a dropped entry would shorten the list and be reported as `PROVIDER_RESULT_CAP`, a
@@ -174,6 +176,69 @@ are kept apart from `NOT_FOUND`, which says that the pull request does not exist
 pull request was read, is `FAILED` with a fixed reason, and a `404` of the permission read is not an error but the head
 being not writable. A refused permission read otherwise (a `403`, a `401` or a `5xx`) is mapped by the shared base.
 
+*The operator's login.* The operator's login is `Identity.operatorLogin` where it is non-null and `Identity.login`
+otherwise. For a personal access token that is the login of `GET /user` and `operatorLogin` is `null`; for a GitHub App
+`login` is the App's bot login and `operatorLogin` is the login the user access token's `GET /user` reports — the
+identity whose token authors every write. `Identity` carries both and no separate field is added
+(link:../../../pm-provider-ci/doc/adr/provider-ci/003-the-app-identity-carries-both-identities.adoc[`provider.ci` ADR
+003]).
+
+[#_the_pull_request_observation]
+=== The Pull-Request Observation
+
+`prObserve` answers `ci.pr-observe` with two reads on every call (no cache, no memo):
+
+. `POST /graphql` with the fixed document `pull-request-observation.graphql`
+  (`GitHubClient.pullRequestObservation`): `state`, `baseRefName`, `headRefOid`, `mergeStateStatus`,
+  `mergeQueueEntry { state }` and `mergeCommit { oid }`. The REST pull-request read carries neither the merge state nor
+  the queue entry, so the observation is GraphQL (link:../../../pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[`provider.ci`
+  ADR 015]). A body without the state, the base ref or the head commit is `FAILED`; a `null` pull request is
+  `NOT_FOUND`.
+. `GET /repos/{owner}/{repo}/rules/branches/{branch}` (`GitHubClient.branchRules`): the rules of the observed base
+  branch. A `merge_queue` rule makes `merge_queue_required` `true`, its absence `false`; a `403` (the credential may not
+  read the rules) and a `404` (the branch rules are not available) are `UNREADABLE`, and the observation carries
+  `merge_queue_required` `null`. No permission is added to the App's list for this read (settled at the grilling of
+  2026-12-11).
+
+*The mapping.*
+
+[cols="1,3",options="header"]
+|===
+|Observation member |Source
+
+|`pr_state`
+|the GraphQL `state`: `OPEN`, `CLOSED`, `MERGED`
+
+|`base_branch`
+|`baseRefName`, the forge's own base
+
+|`head_sha`
+|`headRefOid`
+
+|`merge_commit_sha`
+|`mergeCommit.oid`; `null` unless the pull request is merged
+
+|`behind`
+|`mergeStateStatus`: `BEHIND` is `true`, `UNKNOWN` (the state GitHub reports for a closed or merged pull request) is
+`null`, every other state `false` (link:../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[`provider.ci`
+ADR 014])
+
+|`queue_state`
+|`mergeQueueEntry` present is `QUEUED`; absent on a base that requires the queue is `UNOBSERVABLE`; absent otherwise
+`NOT_QUEUED`
+
+|`merge_queue_required`
+|the branch rules: `true`, `false`, or `null` where they cannot be read
+
+|`observed_at`
+|the instant of the read
+|===
+
+*`ejected` is never reported on GitHub.* No field of the pull request reports an ejection, so the state that would be
+`ejected` is `UNOBSERVABLE` — with an entry absent on a queue-requiring base, an ejection and an entry not yet made are
+indistinguishable (settled at the grilling of 2026-12-11). The enum value exists in the contract, so a consumer's
+mapping over it stays exhaustive.
+
 == Extending the Client
 
 . Add the operation to `GitHubOperation` with the narrowest permission set it needs.
@@ -187,16 +252,22 @@ being not writable. A refused permission read otherwise (a `403`, a `401` or a `
 The tests run against `cui-test-mockwebserver-junit5`, with no network and no real GitHub App.
 
 [horizontal]
-link:{test}/GitHubClientTest.java[`GitHubClientTest`]:: each GraphQL operation with its fixed document and its typed
-result, the REST comment, the App identity and the issue read, and an error status mapped to its outcome.
-link:{test}/GitHubCiProviderTest.java[`GitHubCiProviderTest`]:: the personal access token and the App identity, the issue
+link:{test}/GitHubCiProviderTest.java[`GitHubCiProviderTest`]:: the personal access token and the App identity (each with
+the operator's login the rule resolves), the issue
 read with its structured fields, a pull request number, an anonymous private issue, a rate limit with its reset instant, a
 `403`, a `404`, a malformed body and an issue on another origin; and the pull-request read: an open pull request of the
-base repository, every state as a value, a fork head with and without maintainer edits and push, a deleted head
+base repository with its author's login, every state as a value, the deleted account's `ghost` login, a response without
+the author, a fork head with and without maintainer edits and push, a deleted head
 repository, an absent `push` member, the page cap (`PAGE_CAP`) and a list shorter than `changed_files`
 (`PROVIDER_RESULT_CAP`), a refused read of the pull request, its files and the permission, a rate limit with its reset
 instant, a malformed pull-request body and files page, a changed-files entry without a filename, a pull request on another origin or forge, and the App
-provider's `push` read with the user access token.
+provider's `push` read with the user access token; and the observation: each `behind` value of the merge state, each
+state, a queue entry as `QUEUED`, the state that would be ejected as `UNOBSERVABLE`, the queue requirement `true`,
+`false` and `null` (the rules read refused), two calls reaching the forge twice, an answer without the head commit, a
+pull request GitHub does not know, and one of another origin.
+link:{test}/GitHubClientTest.java[`GitHubClientTest`]:: each GraphQL operation with its fixed document and its typed
+result (the observation read among them), the branch rules three ways, the REST comment, the App identity and the issue
+read, and an error status mapped to its outcome.
 link:{test}/InstallationTokensTest.java[`InstallationTokensTest`]:: a mint with a fresh JWT, reuse until the margin, a
 fresh mint after it, the key read per mint, the redaction registration, and a failed mint.
 link:{test}/GitHubAppJwtTest.java[`GitHubAppJwtTest`]:: the JWT header and claims, the RS256 signature verified with the
@@ -230,5 +301,8 @@ comment-endpoint rule.
   link:../../../pm-provider-ci/doc/adr/provider-ci/008-a-non-open-pull-request-is-a-value.adoc[`provider.ci` ADR 008],
   link:../../../pm-provider-ci/doc/adr/provider-ci/010-the-github-issue-comment-reads-the-issue.adoc[`provider.ci` ADR 010],
   link:../../../pm-provider-ci/doc/adr/provider-ci/011-the-github-comment-guard-reads-only-the-pull-request-flag.adoc[`provider.ci` ADR 011],
+  link:../../../pm-provider-ci/doc/adr/provider-ci/013-the-observation-values-are-closed-types.adoc[`provider.ci` ADR 013],
+  link:../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[`provider.ci` ADR 014],
+  link:../../../pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[`provider.ci` ADR 015],
   link:../../../../doc/adr/017-http-tests-through-mock-response-config-and-module-dispatcher.adoc[repository ADR 017],
   link:../../../../doc/adr/014-the-ci-contract-is-the-module-pm-provider-ci.adoc[repository ADR 014]

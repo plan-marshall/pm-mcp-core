@@ -1,0 +1,53 @@
+= ADR 014: `behind` Is Three-Valued
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-11.
+
+== Context
+
+The observation reports whether the head branch lacks commits of the base branch. The specification states the value as
+`true`, `false`, or `null` where the forge reports none
+(`doc/specification/store-schemas/02-workflow-state-store.adoc` § Merge Outcome Mapping), and the merge path reads it to
+decide whether the next sync rebases. A two-valued reading has to fold "the forge did not say" into one of the two
+answers: `false` would tell the merge path that no rebase is needed, which is a decision the forge never supported, and
+`true` would rebase a branch nobody reported as behind.
+
+== Decision
+
+`behind` is a `@Nullable Boolean` on `PullRequestObservation`: `true`, `false`, or `null` where the forge reports none.
+Each adapter maps its own signal and answers `null` for the state that carries no answer:
+
+* GitHub: `mergeStateStatus` `BEHIND` is `true`, `UNKNOWN` is `null` (that is the state GitHub reports for a closed or
+  merged pull request), every other state is `false`;
+* GitLab: the merge request's own rebase indication (`detailed_merge_status` `need_rebase` is `true`), `null` where the
+  merge request names none.
+
+A consumer that treats `null` as `false` does so in its own code and names the choice; the contract never makes it.
+
+== Alternatives Considered
+
+* *`boolean` with a default `false`.* Rejected: it invents a fact, and the merge path's rebase decision would rest on a
+  value no forge reported.
+* *An enum `BEHIND`/`UP_TO_DATE`/`UNKNOWN`.* Rejected: it puts a third name where the specification, the store and every
+  consumer already spell the third state as `null`, and it would need a mapping in the consumer's own JSON.
+* *Optional&lt;Boolean&gt;.* Rejected: `Optional` is a return type only, never a record component (repository ADR 013).
+
+== Consequences
+
+* `merge_queue_required` follows the same shape for the same reason: `true`, `false`, or `null` where the forge states
+  none or the credential may not read it.
+* A consumer that needs a two-valued answer states its default where it decides, and a test of that consumer pins it.
+* A forge that later reports the fact differently changes only its adapter's mapping.
+
+== Source
+
+* Work package: `doc/plans/ci-contract-finalize-operations.adoc`, task 1.
+* Specification: `doc/specification/store-schemas/02-workflow-state-store.adoc` § Merge Outcome Mapping;
+  `doc/specification/state-catalogue/07-plan-finalize-merge-post-run.adoc` § The Merge Path.
+* Sibling decisions: link:013-the-observation-values-are-closed-types.adoc[ADR 013], link:015-the-observation-reads-github-through-graphql.adoc[ADR 015].

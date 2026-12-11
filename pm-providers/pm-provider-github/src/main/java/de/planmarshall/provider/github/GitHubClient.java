@@ -12,6 +12,7 @@ package de.planmarshall.provider.github;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -63,10 +64,15 @@ public final class GitHubClient {
     private static final String PULL_REQUEST = "pull_request";
     private static final String ISSUES = "/issues/";
     private static final String NOT_JSON = "the issue response is not JSON";
+    /** The branch-rules read of GitHub's REST API. */
+    private static final String RULES = "/rules/branches";
+    /** The rule type with which a base branch requires the merge queue. */
+    private static final String MERGE_QUEUE_RULE = "merge_queue";
 
     static final String REVIEW_THREADS = document("review-threads");
     static final String RESOLVE_REVIEW_THREAD = document("resolve-review-thread");
     static final String ENQUEUE_PULL_REQUEST = document("enqueue-pull-request");
+    static final String PULL_REQUEST_OBSERVATION = document("pull-request-observation");
 
     private final HttpClient http;
     private final String graphqlPath;
@@ -104,6 +110,8 @@ public final class GitHubClient {
      * @param state               the state; {@code closed} with {@code merged: true} is {@link PullRequest.State#MERGED}
      * @param title               the title
      * @param body                the body, empty when the pull request has none
+     * @param author              the login of the pull request's author, as GitHub reports it ({@code ghost} for a
+     *                            deleted account)
      * @param baseBranch          the base ref
      * @param headBranch          the head ref
      * @param headSha             the head commit
@@ -113,8 +121,8 @@ public final class GitHubClient {
      * @param changedFiles        the number of files the pull request changes, as GitHub counts them
      */
     @Builder
-    public record PullRequestPayload(PullRequest.State state, String title, String body, String baseBranch,
-    String headBranch, String headSha, @Nullable HeadRepository headRepositoryRef,
+    public record PullRequestPayload(PullRequest.State state, String title, String body, String author,
+    String baseBranch, String headBranch, String headSha, @Nullable HeadRepository headRepositoryRef,
     boolean fork, boolean maintainerCanModify, int changedFiles) {
 
         /**
@@ -162,6 +170,46 @@ public final class GitHubClient {
      * @param state    the entry state, e.g. {@code QUEUED}
      */
     public record MergeQueueEntry(String id, String position, String state) {
+    }
+
+    /**
+     * One pull-request observation read: the fields of the GraphQL observation document, which the REST pull-request
+     * read does not carry.
+     *
+     * @param state           the state of the pull request
+     * @param baseBranch      the base ref name
+     * @param headSha         the head commit
+     * @param mergeStateStatus GitHub's own merge state ({@code BEHIND}, {@code CLEAN}, {@code BLOCKED}, {@code DIRTY},
+     *                         {@code DRAFT}, {@code HAS_HOOKS}, {@code UNKNOWN} or {@code UNSTABLE});
+     *                         {@code null} when the answer carries none
+     * @param inMergeQueue    whether the pull request holds a merge-queue entry
+     * @param mergeCommitSha  the merge commit; {@code null} unless the pull request is merged
+     */
+    @Builder
+    public record ObservationPayload(PullRequest.State state, String baseBranch, String headSha,
+    @Nullable String mergeStateStatus, boolean inMergeQueue, @Nullable String mergeCommitSha) {
+
+        /**
+         * @return the merge commit; empty unless the pull request is merged
+         */
+        public Optional<String> mergeCommit() {
+            return Optional.ofNullable(mergeCommitSha);
+        }
+    }
+
+    /**
+     * Whether the rules of a base branch require the merge queue, as GitHub's branch-rules read answers it.
+     */
+    public enum BranchRules {
+        /** A {@code merge_queue} rule is among the branch's rules. */
+        MERGE_QUEUE_REQUIRED,
+        /** The branch's rules carry no {@code merge_queue} rule. */
+        MERGE_QUEUE_NOT_REQUIRED,
+        /**
+         * The rules cannot be read: the credential may not read them ({@code 403}) or the branch rules are not
+         * available ({@code 404}). No permission is added to the App's list for them.
+         */
+        UNREADABLE
     }
 
     /**
@@ -248,6 +296,76 @@ public final class GitHubClient {
         }
         return Result.ok(new MergeQueueEntry(Json.string(entry, "id").orElse(""),
                 Json.string(entry, "position").orElse(""), Json.string(entry, STATE).orElse("")));
+    }
+
+    /**
+     * Reads one pull request for the observation ({@code ci.pr-observe}) through the fixed GraphQL document: its
+     * state, the base ref, the head commit, GitHub's merge state, its merge-queue entry and its merge commit. The REST
+     * pull-request read carries neither the merge state nor the queue entry, which is why the observation is GraphQL
+     * (module ADR {@code provider-ci/015}).
+     *
+     * @param owner  the repository owner
+     * @param name   the repository name
+     * @param number the pull-request number
+     * @return the observation's fields; {@code NOT_FOUND} when the pull request does not exist; {@code FAILED} when
+     *         the answer lacks a required member or is no JSON object
+     */
+    public Result<ObservationPayload> pullRequestObservation(String owner, String name, int number) {
+        var variables = new LinkedHashMap<String, Object>();
+        variables.put("owner", owner);
+        variables.put("name", name);
+        variables.put("number", number);
+        Result<Object> data = graphql(PULL_REQUEST_OBSERVATION, variables);
+        if (!data.isOk()) {
+            return data.asFailure();
+        }
+        Object pullRequest = Json.at(Objects.requireNonNull(data.value()), "repository", "pullRequest").orElse(null);
+        if (pullRequest == null) {
+            return Result.of(Result.Outcome.NOT_FOUND, owner + "/" + name + "#" + number);
+        }
+        Optional<PullRequest.State> state = Json.string(pullRequest, STATE).flatMap(GitHubClient::observationState);
+        Optional<String> baseBranch = text(pullRequest, "baseRefName");
+        Optional<String> headSha = text(pullRequest, "headRefOid");
+        if (state.isEmpty() || baseBranch.isEmpty() || headSha.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED,
+                    "the observation response carries no state, base ref or head commit");
+        }
+        @Nullable String mergeStateStatus = Json.string(pullRequest, "mergeStateStatus")
+                .filter(value -> !value.isBlank()).orElse(null);
+        @Nullable String mergeCommitSha = text(pullRequest, "mergeCommit", "oid").orElse(null);
+        return Result.ok(ObservationPayload.builder().state(state.get()).baseBranch(baseBranch.get())
+                .headSha(headSha.get()).mergeStateStatus(mergeStateStatus)
+                .inMergeQueue(Json.at(pullRequest, "mergeQueueEntry").isPresent()).mergeCommitSha(mergeCommitSha)
+                .build());
+    }
+
+    /**
+     * Reads the rules of one base branch ({@code GET repos/{owner}/{repo}/rules/branches/{branch}}) and reports
+     * whether they require the merge queue. A credential that may not read them ({@code 403}) or a branch whose rules
+     * are not available ({@code 404}) is {@link BranchRules#UNREADABLE}, a value and not a failure: no permission is
+     * added to the App's list for this read.
+     *
+     * @param owner  the repository owner
+     * @param name   the repository name
+     * @param branch the base branch
+     * @return whether the branch requires the merge queue; {@code FAILED} when the answer is no JSON array
+     */
+    public Result<BranchRules> branchRules(String owner, String name, String branch) {
+        Response response = http.get(REPOS + owner + "/" + name + RULES + "/"
+                + URLEncoder.encode(branch, StandardCharsets.UTF_8));
+        if (response.outcome() == Response.Outcome.HTTP_ERROR
+                && (response.status() == 403 || response.status() == 404)) {
+            return Result.ok(BranchRules.UNREADABLE);
+        }
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        if (!(Json.parseOrNull(response.body()).orElse(null) instanceof List<?> rules)) {
+            return Result.of(Result.Outcome.FAILED, "the branch-rules response is not a JSON array");
+        }
+        boolean required = rules.stream()
+                .anyMatch(rule -> MERGE_QUEUE_RULE.equals(Json.string(rule, "type").orElse("")));
+        return Result.ok(required ? BranchRules.MERGE_QUEUE_REQUIRED : BranchRules.MERGE_QUEUE_NOT_REQUIRED);
     }
 
     /**
@@ -365,20 +483,21 @@ public final class GitHubClient {
         Optional<PullRequest.State> state = Json.string(json, STATE)
                 .flatMap(value -> stateOf(value, Json.bool(json, "merged")));
         Optional<String> title = text(json, TITLE);
+        Optional<String> author = text(json, "user", LOGIN);
         Optional<String> baseBranch = text(json, "base", "ref");
         Optional<String> headBranch = text(json, "head", "ref");
         Optional<String> headSha = text(json, "head", "sha");
         Optional<Integer> changedFiles = Json.string(json, "changed_files").flatMap(GitHubClient::count);
-        if (state.isEmpty() || title.isEmpty() || baseBranch.isEmpty() || headBranch.isEmpty() || headSha.isEmpty()
-                || changedFiles.isEmpty()) {
+        if (state.isEmpty() || title.isEmpty() || author.isEmpty() || baseBranch.isEmpty() || headBranch.isEmpty()
+                || headSha.isEmpty() || changedFiles.isEmpty()) {
             return Result.of(Result.Outcome.FAILED,
-                    "the pull request response carries no state, title, base, head or changed-file count");
+                    "the pull request response carries no state, title, author, base, head or changed-file count");
         }
         @Nullable HeadRepository head = headRepositoryOf(json).orElse(null);
         String baseFullName = text(json, "base", "repo", "full_name").orElse(owner + "/" + name);
         boolean fork = head != null && !(head.owner() + "/" + head.name()).equalsIgnoreCase(baseFullName);
         return Result.ok(PullRequestPayload.builder().state(state.get()).title(title.get())
-                .body(Json.string(json, "body").orElse("")).baseBranch(baseBranch.get())
+                .body(Json.string(json, "body").orElse("")).author(author.get()).baseBranch(baseBranch.get())
                 .headBranch(headBranch.get()).headSha(headSha.get()).headRepositoryRef(head).fork(fork)
                 .maintainerCanModify(Json.bool(json, "maintainer_can_modify")).changedFiles(changedFiles.get())
                 .build());
@@ -446,6 +565,15 @@ public final class GitHubClient {
         return switch (state) {
             case "open" -> Optional.of(PullRequest.State.OPEN);
             case "closed" -> Optional.of(merged ? PullRequest.State.MERGED : PullRequest.State.CLOSED);
+            default -> Optional.empty();
+        };
+    }
+
+    private static Optional<PullRequest.State> observationState(String state) {
+        return switch (state) {
+            case "OPEN" -> Optional.of(PullRequest.State.OPEN);
+            case "CLOSED" -> Optional.of(PullRequest.State.CLOSED);
+            case "MERGED" -> Optional.of(PullRequest.State.MERGED);
             default -> Optional.empty();
         };
     }

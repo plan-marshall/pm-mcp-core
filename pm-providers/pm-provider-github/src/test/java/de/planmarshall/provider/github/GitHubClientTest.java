@@ -26,6 +26,7 @@ import mockwebserver3.RecordedRequest;
 
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
+import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.github.GitHubClient.ReviewThread;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
@@ -448,6 +449,92 @@ class GitHubClientTest {
                     () -> assertEquals(Result.Outcome.FAILED,
                             client.postComment(owner, repository, withoutId, word()).outcome(),
                             "a post without id is a failure"));
+        }
+    }
+
+    @Nested
+    @DisplayName("pull-request observation reads")
+    class ObservationReads {
+
+        ModuleDispatcherElement getModuleDispatcher() {
+            return dispatcher();
+        }
+
+        private String rulesPath(String branch) {
+            return "/repos/" + owner + "/" + repository + "/rules/branches/" + branch;
+        }
+
+        @Test
+        @DisplayName("reads the observation through its own GraphQL document")
+        void readsObservation() {
+            int pullRequest = number();
+            String base = word();
+            String head = word();
+            String commit = word();
+            graphql(json(200, "{\"data\":{\"repository\":{\"pullRequest\":{\"state\":\"OPEN\",\"baseRefName\":\""
+                    + base + "\",\"headRefOid\":\"" + head + "\",\"mergeStateStatus\":\"BEHIND\","
+                    + "\"mergeQueueEntry\":{\"state\":\"QUEUED\"},\"mergeCommit\":{\"oid\":\"" + commit + "\"}}}}}"));
+
+            var payload = client.pullRequestObservation(owner, repository, pullRequest).value();
+
+            assertAll("the observation payload and the request",
+                    () -> assertEquals(PullRequest.State.OPEN, payload.state(), "the pull-request state is read"),
+                    () -> assertEquals(base, payload.baseBranch(), "the base ref is read"),
+                    () -> assertEquals(head, payload.headSha(), "the head commit is read"),
+                    () -> assertEquals("BEHIND", payload.mergeStateStatus(), "the merge state is read"),
+                    () -> assertTrue(payload.inMergeQueue(), "the queue entry is read"),
+                    () -> assertEquals(Optional.of(commit), payload.mergeCommit(), "the merge commit is read"),
+                    () -> assertEquals(Optional.of(GitHubClient.PULL_REQUEST_OBSERVATION),
+                            Json.string(requestJson(0), "query"), "the observation document is sent"),
+                    () -> assertEquals(Optional.of(String.valueOf(pullRequest)),
+                            Json.string(requestJson(0), "variables", "number"), "the pull-request number is sent"));
+        }
+
+        @Test
+        @DisplayName("reports a missing pull request and an incomplete answer")
+        void refusedObservations() {
+            graphql(json(200, "{\"data\":{\"repository\":{\"pullRequest\":null}}}"));
+            graphql(json(200, "{\"data\":{\"repository\":{\"pullRequest\":{\"state\":\"OPEN\"}}}}"));
+
+            assertAll("the refused observations",
+                    () -> assertEquals(Result.Outcome.NOT_FOUND,
+                            client.pullRequestObservation(owner, repository, number()).outcome(),
+                            "a null pull request is not found"),
+                    () -> assertEquals(Result.Outcome.FAILED,
+                            client.pullRequestObservation(owner, repository, number()).outcome(),
+                            "an answer without the base and head is a failure"));
+        }
+
+        @Test
+        @DisplayName("reads the merge-queue rule of a base branch three ways")
+        void readsBranchRules() {
+            String required = word();
+            String free = word();
+            String refused = word();
+            on("GET", rulesPath(required), json(200, "[{\"type\":\"merge_queue\"}]"));
+            on("GET", rulesPath(free), json(200, "[{\"type\":\"pull_request\"}]"));
+            on("GET", rulesPath(refused), json(403, "{\"message\":\"Resource not accessible\"}"));
+
+            assertAll("the branch rules",
+                    () -> assertEquals(GitHubClient.BranchRules.MERGE_QUEUE_REQUIRED,
+                            client.branchRules(owner, repository, required).value(),
+                            "a merge_queue rule requires the queue"),
+                    () -> assertEquals(GitHubClient.BranchRules.MERGE_QUEUE_NOT_REQUIRED,
+                            client.branchRules(owner, repository, free).value(),
+                            "another rule alone requires no queue"),
+                    () -> assertEquals(GitHubClient.BranchRules.UNREADABLE,
+                            client.branchRules(owner, repository, refused).value(),
+                            "a refused rules read is a value"));
+        }
+
+        @Test
+        @DisplayName("answers a branch-rules body that is no JSON array with FAILED")
+        void malformedBranchRules() {
+            String branch = word();
+            on("GET", rulesPath(branch), json(200, "{\"type\":\"merge_queue\"}"));
+
+            assertEquals(Result.Outcome.FAILED, client.branchRules(owner, repository, branch).outcome(),
+                    "a non-array rules body is a failure");
         }
     }
 }
