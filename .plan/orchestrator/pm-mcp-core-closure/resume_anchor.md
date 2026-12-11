@@ -13,7 +13,7 @@ Epic state: 86 plans, graph acyclic (depth 7), register Dep fields equal every s
 
 Waits that hold an emit are unchanged: CL-41 (AR-09 D2), CL-55 (PV-01 merge-base), CL-56 (AR-11 D2).
 
-None of the five passes' ledger edits is committed or landed yet (operator: write, do not commit). Before the first emit: commit, then land the ledger (land snapshot, PR, merge queue, land resync), because the lane reads specs from main.
+All five passes' ledger edits are committed (45812f3b9) and are being landed. Before the first emit: the land PR must have merged and `land resync` run, because the lane reads specs from main.
 
 Next: emit up to 4 with the runbook lane. Gate-check the candidates against each other and against the sibling epics' running plans, and check every 'Waits outside this epic' bullet by hand (R23).
 
