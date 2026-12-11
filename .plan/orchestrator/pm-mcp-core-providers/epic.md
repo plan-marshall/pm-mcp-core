@@ -31,7 +31,11 @@ It runs in parallel with the closure epic `pm-mcp-core-closure` and the architec
 
 ## Open Defects
 
-- None.
+- 2026-12-11 — **Pass-4 read-only audit** (orchestrator `analyze`, commit `34da4f75a`; each point below re-read at its line). The pass holds: the dependency graphs are acyclic, every providers spec has one leading `- Depends on:` bullet and at most 5 deliverables, and of 40 groups of citations checked against `main` none was wrong except one off-by-one line (classes the plans create were not counted as errors). Wording defects to fold into the plans before their emit; none changes an admission test:
+  - PV-09:69 says PLAN-CL-82 D3 and PLAN-CL-87 D4 "call deliverable 4's operations". CL-82 D3 takes `snapshot_sha` as a value and writes the ref through a `pm-core` port, and the adapter over D4's operation is owed to the assembly (CL-82, G-7); CL-87 D4 calls no git operation. PV-09:144 ("each names this plan under `Waits outside this epic`") is untrue for CL-43 (`none`) and CL-85 (`none that holds the emit`).
+  - PV-09:33 ("all four operations"), :47 ("three operations (with the snapshot)") and :126-130 (no ADR for D4) disagree; there are five operations. This `epic.md` and WS-01 do not name D4 or CL-82 as a consumer.
+  - PV-01:38, :51 and :75 allow PV-09 to land first and carry `resolveCommit`, but PV-09 depends on PV-01 and reuses it.
+  - PV-02 to PV-08 still cite `820d9a5c` as the head they fail at; PV-01 and PV-09 moved to `5e1cef34`. PV-06:92 cites `FindingSchemaParityTest.java:143`; the quoted text is at `:144`.
 
 ## Watches
 

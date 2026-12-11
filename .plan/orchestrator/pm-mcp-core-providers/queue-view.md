@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: 2026-12-11: staged, 8 plans; the predecessor is closed. Operator questions answered: PV-05 Forgejo reviews stay out of the findings contract (2026-12-11); PV-06 security_events: read decided under the 70% delegation (2026-12-10). Ledger land PR #853 is in the merge queue: after it merges, run land resync. Next: emit PV-01 (git contract ops; gates AR-05/09/10/11, CL-49/58/83/84) and PV-02 (CI op list + pr-observe; gates PV-03..08, CL-12) first; they are disjoint. PV-03 and PV-04 must not pair (shared CiProvider files).
+**Resume anchor**: 2026-12-11: staged, 9 plans (PV-09 added). Grilling pass 4 is committed (34da4f75a) and audited read-only: it holds; the wording follow-ups are in epic.md Open Defects (PV-09 D4 owner wording, stale 820d9a5c hashes). Ledger land #853 is merged and resynced; the pass 1-4 commits are not landed yet: land before an emit. Next: emit PV-01 (git contract ops; unblocks AR-05/09/10/11, CL-49/58/83/84) and PV-02 (CI op list + pr-observe; unblocks PV-03..08, CL-12); they are disjoint (scope 2). PV-03 and PV-04 must not pair (shared CiProvider files).
 **Phase**: orchestrating
 **Archived**: 0 rows in queue/archive/, 0 files in plans/archive/ and 0 charters in workstreams/archive/
 **Queue** (staged, in order):
