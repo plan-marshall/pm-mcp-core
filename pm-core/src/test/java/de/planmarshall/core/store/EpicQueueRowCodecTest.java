@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -175,9 +176,9 @@ class EpicQueueRowCodecTest {
         assertAll("the required members",
                 () -> assertEquals(EpicQueueRowCodec.MEMBERS.size(), EpicQueueRowCodec.REQUIRED.size() + 3,
                         "three members are optional"),
-                () -> assertTrue(!EpicQueueRowCodec.REQUIRED.contains("intake"), "the intake is optional"),
-                () -> assertTrue(!EpicQueueRowCodec.REQUIRED.contains("follow_up"), "the follow-up is optional"),
-                () -> assertTrue(!EpicQueueRowCodec.REQUIRED.contains("disposition"),
+                () -> assertFalse(EpicQueueRowCodec.REQUIRED.contains("intake"), "the intake is optional"),
+                () -> assertFalse(EpicQueueRowCodec.REQUIRED.contains("follow_up"), "the follow-up is optional"),
+                () -> assertFalse(EpicQueueRowCodec.REQUIRED.contains("disposition"),
                         "the disposition is optional"));
     }
 
@@ -231,18 +232,18 @@ class EpicQueueRowCodecTest {
     void outOfPatternOrBound() {
         assertAll("the patterns and bounds",
                 () -> assertTrue(refused(document().replace("\"plan_id\":\"plan-1\"",
-                        "\"plan_id\":\"Plan 1\"")).getMessage().contains("plan_id"),
+                                "\"plan_id\":\"Plan 1\"")).getMessage().contains("plan_id"),
                         "the refusal names the plan_id"),
                 () -> assertTrue(refused(document().replace("\"ordinal\":\"PLAN-01\"",
                         "\"ordinal\":\"\"")).getMessage().contains("ordinal"), "the refusal names the ordinal"),
                 () -> assertTrue(refused(document().replace("\"done_when\":\"The row round-trips\"",
-                        "\"done_when\":\"short\"")).getMessage().contains("done_when"),
+                                "\"done_when\":\"short\"")).getMessage().contains("done_when"),
                         "the refusal names the done_when"),
                 () -> assertTrue(refused(document().replace("\"spec_section\":\"queue-row\"",
-                        "\"spec_section\":\"Queue Row\"")).getMessage().contains("spec_section"),
+                                "\"spec_section\":\"Queue Row\"")).getMessage().contains("spec_section"),
                         "the refusal names the spec_section"),
                 () -> assertTrue(refused(document().replace("\"modules\":[\"pm-core\"]",
-                        "\"modules\":[\"\"]")).getMessage().contains("modules"),
+                                "\"modules\":[\"\"]")).getMessage().contains("modules"),
                         "the refusal names the declared modules"));
     }
 
@@ -265,13 +266,13 @@ class EpicQueueRowCodecTest {
 
         assertAll("the enumerations",
                 () -> assertTrue(refused(document().replace("\"status\":\"staged\"",
-                        "\"status\":\"unknown\"")).getMessage().contains("status"),
+                                "\"status\":\"unknown\"")).getMessage().contains("status"),
                         "the refusal names the status"),
                 () -> assertTrue(refused(withFollowUp.replace("\"kind\":\"split\"",
-                        "\"kind\":\"postponed\"")).getMessage().contains("kind"),
+                                "\"kind\":\"postponed\"")).getMessage().contains("kind"),
                         "the refusal names the follow-up kind"),
                 () -> assertTrue(refused(withDisposition.replace("\"kind\":\"left_alone\"",
-                        "\"kind\":\"dropped\"")).getMessage().contains("kind"),
+                                "\"kind\":\"dropped\"")).getMessage().contains("kind"),
                         "the refusal names the disposition kind"));
     }
 
@@ -282,7 +283,7 @@ class EpicQueueRowCodecTest {
                 () -> assertTrue(refused(document().replace("\"position\":0", "\"position\":\"0\""))
                         .getMessage().contains("position"), "the refusal names the position"),
                 () -> assertTrue(refused(document().replace("\"prerequisites\":[]",
-                        "\"prerequisites\":\"plan-2\"")).getMessage().contains("prerequisites"),
+                                "\"prerequisites\":\"plan-2\"")).getMessage().contains("prerequisites"),
                         "the refusal names the prerequisites"),
                 () -> assertTrue(refused(withStagedAfter("intake", "null")).getMessage().contains("intake"),
                         "the refusal names the null optional intake"));
@@ -309,7 +310,7 @@ class EpicQueueRowCodecTest {
 
         assertAll("the nullable members",
                 () -> assertEquals("ws-1", row.workstreamId(), "the workstream id is read"),
-                () -> assertEquals(new Held("row_unknown", AT), row.held(), "the hold is read"),
+                () -> assertEquals(new Held("row_unknown", AT), row.held(), "the hold is read back"),
                 () -> assertEquals(AT, row.startedAt(), "the start instant is read"));
     }
 

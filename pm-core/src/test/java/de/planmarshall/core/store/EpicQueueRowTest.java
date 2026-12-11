@@ -11,7 +11,6 @@ package de.planmarshall.core.store;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -25,7 +24,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -180,37 +178,37 @@ class EpicQueueRowTest {
         var row = row();
         assertAll("the patterns",
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> copyOf(row).planId("Plan 1").build(), "a plan id out of its grammar")
+                        () -> copyOf(row).planId("Plan 1").build(), "a plan id out of its grammar")
                         .getMessage().contains("plan_id"), "the refusal names the plan_id"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> copyOf(row).workstreamId("Workstream 1").build(),
-                                "a workstream id out of its grammar")
+                        () -> copyOf(row).workstreamId("Workstream 1").build(),
+                        "a workstream id out of its grammar")
                         .getMessage().contains("workstream_id"), "the refusal names the workstream_id"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> copyOf(row).specSection("Not An Anchor").build(), "a spec section out of grammar")
+                        () -> copyOf(row).specSection("Not An Anchor").build(), "a spec section out of grammar")
                         .getMessage().contains("spec_section"), "the refusal names the spec_section"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> new Held("Role-Unavailable", AT), "a hold reason out of its grammar")
+                        () -> new Held("Role-Unavailable", AT), "a hold reason out of its grammar")
                         .getMessage().contains("reason"), "the refusal names the hold reason"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> copyOf(row).prerequisites(List.of("Plan 1")).build(),
-                                "a prerequisite out of its grammar")
+                        () -> copyOf(row).prerequisites(List.of("Plan 1")).build(),
+                        "a prerequisite out of its grammar")
                         .getMessage().contains("prerequisites"), "the refusal names the prerequisites"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> new Intake("Epic A", row.planId(), "x", "msg-0001"),
-                                "a source epic out of its grammar")
+                        () -> new Intake("Epic A", row.planId(), "x", "msg-0001"),
+                        "a source epic out of its grammar")
                         .getMessage().contains("source_epic"), "the refusal names the source_epic"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> new Intake("epic-a", row.planId(), "x", "message"),
-                                "a message id out of its grammar")
+                        () -> new Intake("epic-a", row.planId(), "x", "message"),
+                        "a message id out of its grammar")
                         .getMessage().contains("message_id"), "the refusal names the message_id"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> new FollowUp(row.planId(), "FU-x", FollowUp.Kind.DEFERRED, null),
-                                "a follow-up id out of its grammar")
+                        () -> new FollowUp(row.planId(), "FU-x", FollowUp.Kind.DEFERRED, null),
+                        "a follow-up id out of its grammar")
                         .getMessage().contains("follow_up_id"), "the refusal names the follow_up_id"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> new Disposition(Disposition.Kind.LEFT_ALONE, "1", AT),
-                                "a disposition message id out of its grammar")
+                        () -> new Disposition(Disposition.Kind.LEFT_ALONE, "1", AT),
+                        "a disposition message id out of its grammar")
                         .getMessage().contains("message_id"), "the refusal names the message_id"));
     }
 
@@ -220,25 +218,25 @@ class EpicQueueRowTest {
         var row = row();
         assertAll("the bounds",
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> copyOf(row).ordinal("").build(), "an empty ordinal")
+                        () -> copyOf(row).ordinal("").build(), "an ordinal below its floor")
                         .getMessage().contains("ordinal"), "the refusal names the ordinal floor"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> copyOf(row).ordinal("x".repeat(65)).build(), "an ordinal above its ceiling")
+                        () -> copyOf(row).ordinal("x".repeat(65)).build(), "an ordinal above its ceiling")
                         .getMessage().contains("ordinal"), "the refusal names the ordinal ceiling"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> copyOf(row).doneWhen("x".repeat(9)).build(), "a done_when below its floor")
+                        () -> copyOf(row).doneWhen("x".repeat(9)).build(), "a done_when below its floor")
                         .getMessage().contains("done_when"), "the refusal names the done_when floor"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> copyOf(row).doneWhen("x".repeat(301)).build(),
-                                "a done_when above its ceiling")
+                        () -> copyOf(row).doneWhen("x".repeat(301)).build(),
+                        "a done_when above its ceiling")
                         .getMessage().contains("done_when"), "the refusal names the done_when ceiling"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> new DeclaredSurface(List.of(""), List.of("pm-core")),
-                                "an empty declared path")
+                        () -> new DeclaredSurface(List.of(""), List.of("pm-core")),
+                        "an empty declared path")
                         .getMessage().contains("paths"), "the refusal names the declared paths"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> new DeclaredSurface(List.of("pm-core"), List.of("")),
-                                "an empty declared module")
+                        () -> new DeclaredSurface(List.of("pm-core"), List.of("")),
+                        "an empty declared module")
                         .getMessage().contains("modules"), "the refusal names the declared modules"));
     }
 

@@ -33,8 +33,6 @@ import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
 import de.planmarshall.core.store.EpicQueueRow.Disposition;
 import de.planmarshall.core.store.EpicQueueRow.FollowUp;
-import de.planmarshall.core.store.EpicQueueRow.Held;
-import de.planmarshall.core.store.EpicQueueRow.Intake;
 import de.planmarshall.core.store.EpicQueueRow.Partition;
 import de.planmarshall.core.store.EpicQueueRow.Status;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -131,7 +129,7 @@ class EpicQueueRowSchemaParityTest {
         assertAll("the required members by the codec",
                 () -> assertEquals(Set.copyOf(EpicQueueRowCodec.REQUIRED),
                         SchemaParity.requiredByCodec(written, EpicQueueRowCodec::read),
-                        "the codec refuses exactly the required members and no optional one"),
+                        "the codec refuses exactly the required members"),
                 () -> assertTrue(EpicQueueRowCodec.REQUIRED.contains("position"),
                         "the position is a required member"),
                 () -> assertFalse(EpicQueueRowCodec.REQUIRED.contains("intake"), "the intake is optional"));
@@ -175,7 +173,7 @@ class EpicQueueRowSchemaParityTest {
 
         assertAll("the status partition",
                 () -> assertEquals(Set.of(Partition.LIVE, Partition.TERMINAL_SHIPPED,
-                        Partition.TERMINAL_CLOSED_UNSHIPPED), Set.of(Partition.values()),
+                                Partition.TERMINAL_CLOSED_UNSHIPPED), Set.of(Partition.values()),
                         "the record declares the three partitions"),
                 () -> assertEquals(live, Arrays.stream(Status.values())
                                 .filter(status -> status.partition() == Partition.LIVE)

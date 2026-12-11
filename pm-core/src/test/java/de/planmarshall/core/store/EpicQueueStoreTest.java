@@ -178,7 +178,7 @@ class EpicQueueStoreTest {
         assertAll("a write without the epic lock",
                 () -> assertEquals(Reason.STORE_LOCK_NOT_HELD, fault.reason(),
                         "the fault names the missing store lock"),
-                () -> assertFalse(Files.exists(fileOf(template.planId())), "no row was written"),
+                () -> assertFalse(Files.exists(fileOf(template.planId())), "no row file was written"),
                 () -> assertEquals(List.of(), store.list().rows(), "the listing holds no row"));
         verify(manager, transaction);
     }
@@ -345,7 +345,7 @@ class EpicQueueStoreTest {
         var listing = store.list();
 
         assertAll("the empty listing",
-                () -> assertEquals(List.of(), listing.rows(), "no row is listed"),
+                () -> assertEquals(List.of(), listing.rows(), "no row is listed at all"),
                 () -> assertEquals(List.of(), listing.unreadable(), "no file is unreadable"),
                 () -> assertEquals(List.of(), listing.duplicatePositions(), "no position is duplicated"));
     }
