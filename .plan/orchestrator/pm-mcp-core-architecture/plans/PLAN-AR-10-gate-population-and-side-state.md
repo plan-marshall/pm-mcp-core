@@ -47,6 +47,7 @@ Two deliverables, one commit per concern, in this order. Each re-reads its point
 
 - Out of scope: the gate coverage facts, the test-scope divergence and the verdict engine (PLAN-AR-04); the baseline proof, the freshness gate and the settlement step that stamps the ledger (PLAN-AR-11); the second check of a pushed plan by CI (the finalize pipeline); the rendering of the side state (never rendered) and the completion-report listing (closure epic).
 - Owed outside: PLAN-PV-01 (providers epic): the git contract operation `git.status --ignored` that lists the ignored paths in both variants; `plan-marshall/plan-marshall-mcp`: the call of the operation and the registration of the settlement step.
+- `core.build` already holds `TestsPopulation` (`MEASURED`/`UNMEASURED`); the outline reuses it for the examined population or names in the ADR why the population needs its own type (grilling 2026-12-11).
 - Operator decisions owed (R07): none expected. The contents of the artifact pattern table beyond the three named families (build output, dependency caches, tool caches) are this plan's decision and are recorded in its ADR; an entry that would hide a worker-created file is rejected, not added.
 - ADR rule (R11): next free number at outline time, renumbered against `origin/main` before finalize; never assume a number.
 - No dependency or plugin is added; `pom.xml` is not edited; format version 1 stays (R13); no new hand-written test double.

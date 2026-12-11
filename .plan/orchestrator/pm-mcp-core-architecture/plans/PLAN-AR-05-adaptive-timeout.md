@@ -15,7 +15,7 @@ Rules that apply to this plan: R01, R02, R05, R06, R07, R08, R10, R11, R12, R13,
 
 Plan parameters:
 
-- R06 developer documentation: `pm-runtime/doc/developer/runtime-job.adoc` (exists, extended); ADR directory `pm-runtime/doc/adr/runtime-job/` (next free number at outline time, R11; the last at `820d9a5c` is 027).
+- R06 developer documentation: `pm-runtime/doc/developer/runtime-job.adoc` (exists, extended); ADR directory `pm-runtime/doc/adr/runtime-job/` (next free number at outline time, R11; the last at `5e1cef34` is 027, and PLAN-AR-11 takes a `runtime-job` number as well, so never assume one).
 - R12 log message holder: `RuntimeLogMessages` (`PM_RUNTIME`) only if a message of `runtime.job` is needed; none expected.
 - **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-lombok`, `javadoc`, `junit-core` and `cui-testing`; say in the first progress note which you read.
 
@@ -36,7 +36,7 @@ Close the loop of the adaptive timeout: the store of the learned budgets exists 
 
 Four deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found.
 
-1. **The feed rules (a pure decision in `runtime.job`; tests first, R10).** Every finished run, whatever its exit code, feeds the learned baseline `L` with its duration; `killed` and `cancelled` runs never do; a `timed_out` run never feeds `L` and sets the one-shot escalation (`BuildTimingsStore.escalate`, the cap from Timeouts & Budgets) that the next finished run of the key clears; a worker (key `llm:<role>`) feeds `L` only with successful work: a fresh worker with its spawn-to-exit duration when it ended `succeeded`, a warm worker with the duration of each attempt that closed its task with a submission (`AttemptEnd.CLOSED`), from the task's offer to the attempt's end and never its idle time; an in-process operation feeds with the time it took minus the time deferred by a provider rate limit.
+1. **The feed rules (a pure decision in `runtime.job`; tests first, R10).** Every finished run, whatever its exit code, feeds the learned baseline `L` with its duration; `killed` and `cancelled` runs never do; a `timed_out` run never feeds `L` and sets the one-shot escalation (`BuildTimingsStore.escalate`, the cap from Timeouts & Budgets) that the next finished run of the key clears; a worker (key `llm:<role>`) feeds `L` only with successful work: a fresh worker with its spawn-to-exit duration when it ended `succeeded`, a warm worker with the duration of each attempt that closed its task with a submission (`AttemptEnd.CLOSED`), from the task's offer to the attempt's end and never its idle time; an in-process operation feeds with the time it took minus the time deferred by a provider rate limit. `SettlementStep.Settled(JobRecord, Slot)` carries neither the warm worker's attempt (it is in `QueueTaskRecord`) nor the rate-limit deferral, so both arrive through a feed-facts seam of `runtime.job` that the step reads; `JobSettlement` and `SettlementStep` are not edited, which keeps this plan file-disjoint from PLAN-AR-11 and PLAN-CL-26 (settled, grilling 2026-12-11, over 70 %).
    - Done when: one table-driven test row per fate and kind (finished with any exit code, killed, cancelled, timed out, fresh worker succeeded or not, warm worker closed attempt or not, in-process with and without deferral) shows whether the run feeds, escalates or is ignored. Each row fails at `820d9a5c` (no decision class) with a failing run id.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
@@ -57,7 +57,7 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
 
 - Out of scope: the CI wait record that carries the expected duration (PLAN-CL-18) and the hold `overdue` built on it (PLAN-CL-19); the blend formula, floors, allocation rule and escalation cap of Timeouts & Budgets (not touched); the metrics row step (`METRICS_ROW`, PLAN-CL-26) and the change-ledger step (PLAN-AR-11).
 - Owed outside: `pm-provider-git` (the providers epic, PLAN-PV-01): the git contract operation that counts git-ignored files at job start; `plan-marshall/plan-marshall-mcp` (assembly): the registration of the step and of the two seam implementations, and the producer of the cold-start fact (a changed resolved-dependency set or a cleared build cache), which has no producer in any module at `820d9a5c`.
-- Operator decisions owed (R07): whether "recorded with the observation" is a stored member of the build timings store or the pinned constant of the guide (default: the constant, no store change).
+- Operator decisions owed (R07): none. Whether "recorded with the observation" is a stored member or a pinned constant is decided below (the constant).
 - No learned value of `plan-marshall` is read or imported (`PM-MIG-2`). Format versions stay 1 (R13).
 - ADR rule (R11): next free number of `runtime-job` at outline time, renumbered against `origin/main` before finalize; never assume a number.
 - A log record, if one becomes necessary, goes to `RuntimeLogMessages` with its documentation in `doc/LogMessages.adoc` and joins the surface (R12); no dependency or plugin is added; `pom.xml` is not edited; no new hand-written test double.
@@ -84,22 +84,24 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
 - `pm-runtime/src/main/java/de/planmarshall/runtime/job/ResidueClassifier.java` (new)
 - `pm-runtime/src/main/java/de/planmarshall/runtime/job/TimingObservationStep.java` (new)
 - `pm-runtime/src/main/java/de/planmarshall/runtime/job/SeededWaitBudget.java` (new)
+- `pm-runtime/src/main/java/de/planmarshall/runtime/job/TimingFeedFacts.java` (new; the seam of the warm-worker attempt and the rate-limit deferral, name fixed at the outline)
 - `pm-runtime/src/test/java/de/planmarshall/runtime/job/TimingFeedRuleTest.java` (new)
 - `pm-runtime/src/test/java/de/planmarshall/runtime/job/ResidueClassifierTest.java` (new)
 - `pm-runtime/src/test/java/de/planmarshall/runtime/job/TimingObservationStepTest.java` (new)
 - `pm-runtime/src/test/java/de/planmarshall/runtime/job/SeededWaitBudgetTest.java` (new)
 - `pm-runtime/doc/developer/runtime-job.adoc` [append]
-- `pm-runtime/doc/adr/runtime-job/028-the-residue-and-cold-start-facts-arrive-through-two-seams.adoc` (new; number at outline, R11)
+- `pm-runtime/doc/adr/runtime-job/NNN-the-residue-and-cold-start-facts-arrive-through-two-seams.adoc` (new; number at outline, R11)
 - `doc/specification/job-runtime/03-parsers-and-gates.adoc`
 - `doc/implementation-watch/job-runtime.adoc`
 - `doc/plans/build-parsers-and-gate-honesty.adoc`
 - `doc/Traceability.adoc` [append]
 
-Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/store/BuildTimingsStore.java` and `BuildTimings.java` (read only unless the R07 question answers "a stored member"; then they join the surface), `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobSettlement.java` and `SettlementStep.java` (the step is registered through the existing replacement seam, not by editing them), `pm-providers/`, `doc/plans/README.adoc`, `pom.xml`.
+Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/store/BuildTimingsStore.java` and `BuildTimings.java` (read only; the threshold is a pinned constant), `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobSettlement.java` and `SettlementStep.java` (the step is registered through the existing replacement seam, not by editing them), `pm-providers/`, `doc/plans/README.adoc`, `pom.xml`.
 
 ## Dependencies and Sequencing
 
 - Depends on: none
+- Dependency note (grilling 2026-12-11): PLAN-AR-11 declares this plan as its prerequisite, so the package `build-parsers-and-gate-honesty` is closed by PLAN-AR-11; this plan does not touch `doc/plans/README.adoc`.
 - Waits outside this epic: PLAN-PV-01 (providers epic) for the git operation behind the residue seam's production answer; the plan builds and tests the seam without it, so nothing blocks the landing, and the gap is stated in the guide and the landing message.
 - Sibling plans: PLAN-AR-11 and PLAN-CL-26 implement the neighbouring settlement steps (`CHANGE_LEDGER_ROW`, `METRICS_ROW`) in `runtime.job` and may touch `JobSettlement.java`, which this plan does not edit; each registers through the replacement map, so the plans stay file-disjoint. PLAN-CL-18 consumes deliverable 4.
 

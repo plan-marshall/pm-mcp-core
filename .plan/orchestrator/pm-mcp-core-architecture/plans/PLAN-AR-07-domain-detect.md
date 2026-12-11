@@ -15,7 +15,7 @@ Rules that apply to this plan: R01, R02, R05, R06, R07, R08, R10, R11, R13, R19,
 
 Plan parameters:
 
-- R06 developer documentation: `pm-core/doc/developer/core-domain.adoc` (exists, extended); ADR directory `pm-core/doc/adr/core-domain/` (next free number at outline time, R11; at `820d9a5c` the next free is 004).
+- R06 developer documentation: `pm-core/doc/developer/core-domain.adoc` (exists, extended); ADR directory `pm-core/doc/adr/core-domain/` (next free number at outline time, R11; at `5e1cef34` the next free is 004, which PLAN-AR-01 and PLAN-AR-03 also want, so never assume one).
 - **Read the skills first (R20).** `java-core`, `java-null-safety`, `java-lombok`, `javadoc`, `junit-core` and `cui-testing`; say in the first progress note which you read.
 
 ## Objective
@@ -26,7 +26,7 @@ Build the domain detector `domain-detect` of task 7 of the package `domain-exten
 
 - Package task 7 (no old spec carried it; regr-F "owned by no plan"): deliverables 1 to 3. PLAN-V2-80 and PLAN-V2-79 do not touch it.
 - PM-WATCH-PHASE-67 and its inbound reference in `01-planning-phases-1-2.adoc` § Widen-Only Domain Re-Merge: deliverable 3.
-- Callers are not carried: `init.classify`, `refine.analyze` and the light-lane acceptance call the detector from the planning phases (PLAN-CL-42 `initial-lane-router`, task 5 of that package states the caller side; the caller side of the tie rule and the once-only narrowing is PLAN-CL-44 deliverable 5, closure grilling pass 4, E-9); the finalize self-review surfacers and retrospective aspects select domains with it over the realized footprint (PLAN-CL-57 and the assembly).
+- Callers are not carried: `init.classify`, `refine.analyze` and the light-lane acceptance call the detector from the planning phases (PLAN-CL-42 `initial-lane-router`, task 6 of that package states the caller side (`doc/plans/initial-lane-router.adoc:20` at `5e1cef34`); the caller side of the tie rule and the once-only narrowing is PLAN-CL-44 deliverable 5, closure grilling pass 4, E-9); the finalize self-review surfacers and retrospective aspects select domains with it over the realized footprint (PLAN-CL-57 and the assembly).
 
 ## Deliverables
 
@@ -61,8 +61,8 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 - OBSERVED: no detector exists: a search of `pm-*/src` for `domain-detect`, `over_provisioned` and `floor_only` finds only the descriptor schema, `DomainDescriptor`, `WhenPredicate`, `GlobPattern`, `DeclarativeDomainAxisA` and `SkillLoadingAxis` (as descriptor vocabulary, not a detector) at `820d9a5c`.
 - OBSERVED: the inputs exist: `DomainDescriptor.providesFileGlobs()` and `alwaysOn()` (`pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java:59`), `DomainCatalog.of(Iterable<DomainDescriptor>)` and `domains()` (`DomainCatalog.java`), and the detection dialect `GlobPattern.detection(glob, path)`, package-private (`GlobPattern.java:42`), so the detector sits in `core.domain`.
 - OBSERVED: the schema of the override file `pm-core/src/main/resources/de/planmarshall/core/config/config-domains.schema.json` has `enabled`, `always_on`, `file_globs`, `disabled_profiles` per domain id; no Java class reads it (`EffectiveConfigKeys.java:28` records the file stems `domains` and `build-map` as read by no guard).
-- OBSERVED: the specification text is `doc/specification/phase-workflows/01-planning-phases-1-2.adoc:406-414` and the watch item `doc/implementation-watch/phase-workflows.adoc:31-41`; the package Done When names the item (`doc/plans/domain-extensions-and-architecture.adoc:35`).
-- HYPOTHESIS: "all offerable domains" means the catalogue's domains that `domains.json` does not disable and, for an additive domain, whose parent is offered (`DomainCatalog`'s chain rule) — verify-first at `DomainCatalog.applies` and the specification text; a different reading changes deliverable 2.
+- OBSERVED: the specification text is `doc/specification/phase-workflows/01-planning-phases-1-2.adoc:406-414` and the watch item `doc/implementation-watch/phase-workflows.adoc:31-41`; the package Done When names the item (`doc/plans/domain-extensions-and-architecture.adoc:35`) as "task 8's test", but the package has seven tasks; this plan corrects the reference to task 7 in its bookkeeping edit of the package file.
+- Settled (grilling 2026-12-11, ~70 %): "all offerable domains" means the catalogue's domains that `domains.json` does not disable and, for an additive domain, whose parent is offered, read through `DomainCatalog`'s additive chain (`DomainCatalog.java:126-154`); `DomainCatalog.applies` (`:85`) is per-module applicability and not this predicate. The specification states the reading in the same pull request.
 - HYPOTHESIS: the one narrowing after the deliverables are declared is a function of the deliverables' own detected domains, called by Phase 3 — verify-first at `01-planning-phases-1-2.adoc:413`.
 
 ## Expected Surface
@@ -77,7 +77,7 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 - `pm-core/src/test/java/de/planmarshall/core/domain/DomainDetectorTest.java` (new)
 - `pm-core/src/test/java/de/planmarshall/core/domain/DomainNarrowingTest.java` (new)
 - `pm-core/doc/developer/core-domain.adoc` [append]
-- `pm-core/doc/adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc` (new; number at outline, R11)
+- `pm-core/doc/adr/core-domain/NNN-the-detector-takes-narrative-matches-as-an-input.adoc` (new; number at outline, R11)
 - `doc/specification/phase-workflows/01-planning-phases-1-2.adoc`
 - `doc/implementation-watch/phase-workflows.adoc`
 - `doc/plans/domain-extensions-and-architecture.adoc`
