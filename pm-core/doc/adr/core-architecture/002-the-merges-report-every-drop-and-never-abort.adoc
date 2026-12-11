@@ -1,0 +1,83 @@
+= ADR core-architecture/002: The Merges Report Every Drop and Never Abort
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-11.
+
+== Context
+
+Domain Extensions § Provenance-Preserving Merge Algorithms requires two merges that never throw on a producer's output:
+a failing resolver or attributor is reported and its siblings still contribute, every dropped candidate is a note
+prefixed `merge: ` on the producer's own report, and the output is deterministic (rules 1 to 8 of the edge derivation
+merge, rules 1 to 6 of the path attribution merge). The two hazards the rules exist for are a failed producer that reads
+like a clean scan and an empty merged graph that reads like a complete one (PM-WATCH-EXT-5, PM-WATCH-EXT-42).
+
+The specification additionally fixes one behaviour that is not a reporting rule: two attributors that claim one normalized
+prefix for different modules must never be resolved by iteration order. It states no tie-break, only that the collided
+prefix yields no claim (`PM-EXT-2`).
+
+The merges must be testable for the failure isolation, which means a producer that throws has to be supplied to them. A
+sealed axis cannot be implemented by a test class (ADR core-domain/004), so the merges take an unsealed call:
+
+* `ResolverCall` — a resolver id and a call that may throw `ResolverException`;
+* `AttributorCall` — an attributor id and a call that may throw `AttributorException`.
+
+== Decision
+
+`DerivationMerge` (in `de.planmarshall.core.architecture`) merges the `ResolverExecutionResult` values of the Axis-C
+contract and `PathAttributionMerge` merges the `PathClaimSet` values of the Axis-D contract. Both are pure over result
+values and take the unsealed call as their only way to invoke a producer; the dispatch that runs an axis adapts it to its
+call, and the failing-producer fixtures of the tests are EasyMock doubles of the calls, never implementations of a sealed
+axis.
+
+The reporting rules are as the specification states them: a dropped candidate is a `merge: ` note appended to the
+producer's own notes (never mixed into them), a producer that throws becomes an `ERROR` report with zero results and a
+sanitised note (simple class name and message, line breaks collapsed, 200 characters, never a stack trace) that still
+counts as dispatched, and every map is a `TreeMap` with the merged edges sorted by `(from, to)`, the reports by resolver
+or attributor id, and the claims by descending prefix length, so two runs over the same input serialise byte-identically.
+
+The path collision has no winner: `PathClaimCollision(normalizedPrefix, producersByTargetModule)` records the contested
+prefix with every contending module and its producers, no `ActivePathClaim` is produced for it, and each contending
+attributor receives a `merge: ` note naming all contenders. Identical claims (same prefix, same module) merge into one
+claim carrying the sorted union of producers; differently scoped prefixes are not a collision.
+
+The Axis-C `permits` clause is not part of this decision: `EdgeDerivationAxis` stays unsealed here and PLAN-AR-06 seals it
+with its eight resolvers (ADR core-domain/004). Because the merges invoke `ResolverCall`, that sealing changes nothing of
+`DerivationMerge` or of its tests.
+
+== Alternatives Considered
+
+* *Let a throwing producer abort the merge*: not taken. The specification requires the siblings to contribute, and an
+  abort loses the graph a later gate reads.
+* *Report a drop only in a merge-wide list*: not taken. The note must sit on the producing report, so a reader can tell the
+  producer's suppression from the merge's drop.
+* *Break a path collision by the longest prefix or by the first registration*: not taken. The specification states no
+  tie-break and forbids an iteration-order winner; a deterministic but arbitrary winner would attribute a subtree to one
+  of two contenders silently.
+* *Take the axes instead of the calls*: not taken. A test class cannot implement a sealed axis, so the failure isolation
+  could not be tested (ADR core-domain/004).
+
+== Consequences
+
+* Every consumer of a merge sees drops, non-runs and failures as data on the reports; nothing has to catch.
+* A producer whose output is malformed is reported, not refused: the merge is tolerant by design, so a caller that needs a
+  strict scan reads the notes.
+* `dispatchedResolverCount` and the per-attributor reports are what distinguish "found nothing" from "did not run".
+* The lookup of the attribution table is resolution order, not a tie-break: a longer prefix wins over a shorter one, and
+  a collision has removed its prefix from the table before any lookup happens.
+
+== Source
+
+The pull request of PLAN-AR-01 (`feature/ar-01-axis-contracts-and-merges`), work package
+link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`], task 2;
+link:../../../../doc/specification/domain-extensions/02-merge-algorithms.adoc#_edge_derivation_merge_derivationmerge[Domain
+Extensions § Edge Derivation Merge];
+link:../../../../doc/specification/domain-extensions/02-merge-algorithms.adoc#_path_attribution_merge_collision_rejection_pathattributionmerge[Domain
+Extensions § Path Attribution Merge & Collision Rejection];
+link:../core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004]; the operator's
+answers of the grilling of 2026-12-11.

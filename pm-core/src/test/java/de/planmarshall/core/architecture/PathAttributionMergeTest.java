@@ -1,0 +1,418 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.architecture;
+
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import de.planmarshall.core.architecture.PathAttributionMerge.ActivePathClaim;
+import de.planmarshall.core.architecture.PathAttributionMerge.AttributionTable;
+import de.planmarshall.core.architecture.PathAttributionMerge.AttributorReport;
+import de.planmarshall.core.architecture.PathAttributionMerge.AttributorStatus;
+import de.planmarshall.core.domain.AttributorException;
+import de.planmarshall.core.domain.PathClaimSet;
+import de.planmarshall.core.domain.PathOwnershipClaim;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+
+/**
+ * The path attribution merge over the Axis-D claims (Domain Extensions § Path Attribution Merge &amp; Collision Rejection,
+ * rules 1 to 6): the single spelling normalizer, the drop-and-report validity filters, the isolation of a failing
+ * attributor, the collision without a winner, one report per attributor, the zero-attributor table and the
+ * segment-boundary longest-prefix lookup.
+ * <p>
+ * The module ids and the free prefixes are generated; {@code .marshall} is the specification's own example of the
+ * segment boundary and is kept as the contract. An attributor that has to fail is an EasyMock double of
+ * {@link AttributorCall}, never a hand-written fake and never an implementation of the sealed axis.
+ */
+@EnableGeneratorController
+@DisplayName("Path attribution merge")
+class PathAttributionMergeTest {
+
+    private final PathAttributionMerge merge = new PathAttributionMerge();
+
+    private static String word() {
+        return CoreGenerators.lowerCaseWords(3, 12).next();
+    }
+
+    private static PathClaimSet claimsOf(PathOwnershipClaim... claims) {
+        return new PathClaimSet(List.of(claims), List.of());
+    }
+
+    private static PathOwnershipClaim claim(String prefix, String module) {
+        return new PathOwnershipClaim(prefix, module);
+    }
+
+    private static AttributorCall call(String attributorId, PathClaimSet claimSet) throws AttributorException {
+        AttributorCall call = createMock(AttributorCall.class);
+        expect(call.attributorId()).andStubReturn(attributorId);
+        expect(call.claimPaths()).andReturn(claimSet);
+        replay(call);
+        return call;
+    }
+
+    private static AttributorCall failing(String attributorId, AttributorException failure) throws AttributorException {
+        AttributorCall call = createMock(AttributorCall.class);
+        expect(call.attributorId()).andStubReturn(attributorId);
+        expect(call.claimPaths()).andThrow(failure);
+        replay(call);
+        return call;
+    }
+
+    private static String render(AttributionTable attribution) {
+        var lines = new ArrayList<String>();
+        attribution.claimsByDescendingLength()
+                .forEach(claim -> lines.add("claim " + claim.normalizedPrefix() + " -> " + claim.targetModule()
+                        + " by " + claim.producers()));
+        attribution.collisions().forEach(collision -> lines.add("collision " + collision.normalizedPrefix()
+                + " " + collision.producersByTargetModule()));
+        attribution.attributorReports().forEach(report -> lines.add("report " + report.attributorId() + " "
+                + report.status() + " " + report.claimCount() + " " + report.notes()));
+        return String.join("\n", lines);
+    }
+
+    private static AttributorReport report(AttributionTable attribution, String attributorId) {
+        return attribution.attributorReports().stream()
+                .filter(entry -> entry.attributorId().equals(attributorId))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Nested
+    @DisplayName("on the spelling normalizer")
+    class Spelling {
+
+        @ParameterizedTest(name = "{0} normalizes to {1}")
+        @CsvSource(delimiter = '|', textBlock = """
+                '  a/b  '   | a/b
+                '././a'     | a
+                'a\\b'      | a/b
+                'a/b///'    | a/b
+                '././'      | ''
+                'a/./b'     | a/./b
+                'a/../b'    | a/../b
+                '/a'        | /a
+                'a//b'      | a//b
+                """)
+        @DisplayName("trims, folds backslashes, strips leading ./ runs and trailing slashes only")
+        void normalizesTheSpellingOnly(String raw, String expected) {
+            assertEquals(expected, PathAttributionMerge.normalizeSpelling(raw),
+                    "The normalizer is spelling-only");
+        }
+    }
+
+    @Nested
+    @DisplayName("on a collision between two attributors")
+    class Collisions {
+
+        @Test
+        @DisplayName("suppresses the claim, records the collision and names every contender")
+        void suppressesACollidedClaim() throws Exception {
+            var prefix = word() + "/" + word();
+            var first = word();
+            var second = word();
+            var firstAttributor = word();
+            var secondAttributor = word();
+
+            var table = merge.buildTable(Set.of(first, second), List.of(
+                    call(firstAttributor, claimsOf(claim(prefix, first))),
+                    call(secondAttributor, claimsOf(claim(prefix, second)))));
+
+            assertAll("The collision of one prefix",
+                    () -> assertTrue(table.claimsByDescendingLength().isEmpty(), "A collision yields no claim"),
+                    () -> assertEquals(1, table.collisions().size(), "The collision is recorded"),
+                    () -> assertEquals(prefix, table.collisions().getFirst().normalizedPrefix(),
+                            "The collision names the contested prefix"),
+                    () -> assertEquals(Set.of(first, second),
+                            table.collisions().getFirst().producersByTargetModule().keySet(),
+                            "The collision names both contending modules"),
+                    () -> assertTrue(report(table, firstAttributor).notes().stream()
+                                    .anyMatch(note -> note.startsWith("merge: ") && note.contains(second)),
+                            "The first contender is told about the collision"),
+                    () -> assertEquals(0, report(table, firstAttributor).claimCount(),
+                            "A collided claim is not counted"));
+        }
+
+        @Test
+        @DisplayName("merges identical claims with the sorted union of their producers")
+        void mergesIdenticalClaims() throws Exception {
+            var prefix = word();
+            var module = word();
+            var ids = new ArrayList<>(List.of(word(), word()));
+            ids.sort(String::compareTo);
+
+            var table = merge.buildTable(Set.of(module), List.of(
+                    call(ids.get(1), claimsOf(claim(prefix, module))),
+                    call(ids.get(0), claimsOf(claim(prefix, module)))));
+
+            assertAll("The merge of two identical claims",
+                    () -> assertEquals(1, table.claimsByDescendingLength().size(), "The claims merge into one"),
+                    () -> assertEquals(ids, table.claimsByDescendingLength().getFirst().producers(),
+                            "The claim carries the sorted union of its producers"),
+                    () -> assertEquals(2, table.attributorReports().stream()
+                                    .mapToInt(AttributorReport::claimCount).sum(),
+                            "Each producer counts the surviving claim"));
+        }
+
+        @Test
+        @DisplayName("does not treat differently scoped prefixes as a collision")
+        void keepsDifferentlyScopedPrefixesApart() throws Exception {
+            var module = word();
+            var localModule = word();
+
+            var table = merge.buildTable(Set.of(module, localModule), List.of(
+                    call(word(), claimsOf(claim(".marshall", module))),
+                    call(word(), claimsOf(claim(".marshall/local", localModule)))));
+
+            assertEquals(2, table.claimsByDescendingLength().size(),
+                    "The differently scoped prefixes are two claims");
+        }
+    }
+
+    @Nested
+    @DisplayName("on an inadmissible claim")
+    class Validity {
+
+        @ParameterizedTest(name = "drops the prefix [{0}]")
+        @CsvSource(delimiter = '|', textBlock = """
+                ''              | blank
+                '.'             | root
+                '..'            | parent
+                '/'             | absolute
+                'C:/drive'      | drive letter
+                '../outside'    | leading parent
+                'doc/../../x'   | inner parent
+                """)
+        @DisplayName("drops a prefix that bounds no subtree inside the repository")
+        void dropsAPrefixOutsideTheRepository(String prefix, String reason) throws Exception {
+            var module = word();
+            var attributorId = word();
+
+            var table = merge.buildTable(Set.of(module),
+                    List.of(call(attributorId, claimsOf(claim(prefix, module)))));
+
+            assertAll("The drop of a repository-escaping prefix (" + reason + ")",
+                    () -> assertTrue(table.claimsByDescendingLength().isEmpty(), "The claim is dropped"),
+                    () -> assertTrue(report(table, attributorId).notes().stream()
+                                    .anyMatch(note -> note.startsWith("merge: ") && note.contains("does not bound")),
+                            "The producing report carries the drop note"));
+        }
+
+        @Test
+        @DisplayName("normalizes a dot-relative prefix instead of dropping it")
+        void admitsADotRelativePrefix() throws Exception {
+            var folder = word();
+            var module = word();
+
+            var table = merge.buildTable(Set.of(module),
+                    List.of(call(word(), claimsOf(claim("./" + folder, module)))));
+
+            assertEquals(folder, table.claimsByDescendingLength().getFirst().normalizedPrefix(),
+                    "A dot-relative prefix is normalized, not dropped");
+        }
+
+        @Test
+        @DisplayName("drops a claim naming an unknown module and a malformed claim")
+        void dropsAnUnknownModuleAndAMalformedClaim() throws Exception {
+            var attributorId = word();
+            var module = word();
+
+            var table = merge.buildTable(Set.of(module), List.of(call(attributorId, claimsOf(
+                    claim(word(), word() + "-absent"), new PathOwnershipClaim(null, module)))));
+
+            var notes = report(table, attributorId).notes();
+            assertAll("The drops of an unknown module and a malformed claim",
+                    () -> assertTrue(table.claimsByDescendingLength().isEmpty(), "Neither claim survives"),
+                    () -> assertEquals(2, notes.size(), "Each dropped claim yields one note"),
+                    () -> assertTrue(notes.stream().anyMatch(note -> note.contains("unknown module")),
+                            "The note names the unknown module"),
+                    () -> assertTrue(notes.stream().anyMatch(note -> note.contains("malformed")),
+                            "The note names the malformed claim"));
+        }
+    }
+
+    @Nested
+    @DisplayName("on the lookup")
+    class Lookup {
+
+        @Test
+        @DisplayName("resolves only at a segment boundary")
+        void resolvesOnlyAtASegmentBoundary() throws Exception {
+            var module = word();
+
+            var table = merge.buildTable(Set.of(module),
+                    List.of(call(word(), claimsOf(claim(".marshall", module)))));
+
+            assertAll("The segment boundary of a prefix",
+                    () -> assertTrue(table.attributePath(".marshalls/" + word()).isEmpty(),
+                            "A sibling directory never resolves through the prefix"),
+                    () -> assertEquals(module, table.attributePath(".marshall/" + word()).orElseThrow().targetModule(),
+                            "A path below the prefix resolves"),
+                    () -> assertEquals(module, table.attributePath(".marshall").orElseThrow().targetModule(),
+                            "The prefix itself resolves"));
+        }
+
+        @Test
+        @DisplayName("picks the longest matching prefix and normalizes the looked-up path")
+        void picksTheLongestPrefix() throws Exception {
+            var outer = word();
+            var inner = word();
+            var folder = word();
+            var file = word() + ".adoc";
+
+            var table = merge.buildTable(Set.of(outer, inner), List.of(
+                    call(word(), claimsOf(claim(folder, outer))),
+                    call(word(), claimsOf(claim(folder + "/" + word(), inner)))));
+
+            var deepest = table.claimsByDescendingLength().getFirst();
+            assertAll("The longest-prefix lookup",
+                    () -> assertEquals(inner, table.attributePath(" ./" + deepest.normalizedPrefix() + "\\" + file + "/")
+                            .orElseThrow().targetModule(), "The longest prefix wins and the path is normalized"),
+                    () -> assertEquals(outer, table.attributePath(folder + "/" + file).orElseThrow().targetModule(),
+                            "The shorter prefix still resolves its own files"),
+                    () -> assertTrue(table.attributePath(word()).isEmpty(), "A path no claim bounds resolves nothing"));
+        }
+    }
+
+    @Nested
+    @DisplayName("on the attributors of a merge")
+    class Attributors {
+
+        @Test
+        @DisplayName("reports a failing attributor while its sibling contributes")
+        void isolatesAFailingAttributor() throws Exception {
+            var failingId = word();
+            var runningId = word();
+            var module = word();
+            var prefix = word();
+
+            var table = merge.buildTable(Set.of(module), List.of(
+                    failing(failingId, new AttributorException("cannot read\nthe descriptor")),
+                    call(runningId, claimsOf(claim(prefix, module)))));
+
+            var failingReport = report(table, failingId);
+            assertAll("The isolation of a failing attributor",
+                    () -> assertEquals(AttributorStatus.ERROR, failingReport.status(), "The failure is an ERROR"),
+                    () -> assertEquals(0, failingReport.claimCount(), "A failing attributor claims nothing"),
+                    () -> assertEquals("merge: claimPaths() failed: AttributorException: cannot read the descriptor",
+                            failingReport.notes().getFirst(), "The note carries the sanitised failure"),
+                    () -> assertEquals(1, table.claimsByDescendingLength().size(),
+                            "The sibling attributor still contributes"));
+        }
+
+        @Test
+        @DisplayName("reports the attributors in id order whatever order the caller passes")
+        void registersInIdOrder() throws Exception {
+            var ids = new ArrayList<>(List.of(word(), word(), word()));
+            ids.sort(String::compareTo);
+            var calls = new ArrayList<AttributorCall>();
+            for (var id : ids.reversed()) {
+                calls.add(call(id, PathClaimSet.empty()));
+            }
+
+            var table = merge.buildTable(Set.of(), calls);
+
+            assertEquals(ids, table.attributorReports().stream().map(AttributorReport::attributorId).toList(),
+                    "The reports are ordered by attributor id");
+        }
+
+        @Test
+        @DisplayName("keeps the first of two attributors that share an id")
+        void keepsTheFirstDuplicate() throws Exception {
+            var attributorId = word();
+            var module = word();
+            var prefix = word();
+
+            var table = merge.buildTable(Set.of(module), List.of(
+                    call(attributorId, claimsOf(claim(prefix, module))),
+                    call(attributorId, PathClaimSet.empty())));
+
+            assertAll("The registration of a duplicate attributor id",
+                    () -> assertEquals(1, table.attributorReports().size(), "The duplicate gets no report of its own"),
+                    () -> assertEquals(1, table.claimsByDescendingLength().size(),
+                            "The first registration's claim survives"),
+                    () -> assertTrue(report(table, attributorId).notes().stream()
+                                    .anyMatch(note -> note.contains("dropped duplicate registration")),
+                            "The surviving report names the dropped duplicate"));
+        }
+
+        @Test
+        @DisplayName("answers zero attributors as an empty table, never an exception")
+        void answersZeroAttributors() {
+            var table = merge.buildTable(Set.of(word()), List.of());
+
+            assertAll("The table of a merge without attributors",
+                    () -> assertTrue(table.claimsByDescendingLength().isEmpty(), "No claim exists"),
+                    () -> assertTrue(table.collisions().isEmpty(), "No collision exists"),
+                    () -> assertTrue(table.attributorReports().isEmpty(), "No report exists"),
+                    () -> assertTrue(table.attributePath(word()).isEmpty(), "No path resolves"));
+        }
+    }
+
+    @Nested
+    @DisplayName("on the order of the result")
+    class Order {
+
+        @Test
+        @DisplayName("serialises two runs over one input byte-identically")
+        void serialisesTwoRunsIdentically() throws Exception {
+            var first = word();
+            var second = word();
+            var folder = word();
+            var nested = folder + "/" + word();
+            var attributor = word();
+            var other = word();
+            var claims = claimsOf(claim(folder, first), claim(nested, second));
+            var single = claimsOf(claim(folder, first));
+
+            var forward = merge.buildTable(Set.of(first, second), List.of(
+                    call(attributor, claims),
+                    call(other, single)));
+            var backward = merge.buildTable(Set.of(second, first), List.of(
+                    call(other, single),
+                    call(attributor, claims)));
+
+            assertEquals(render(forward), render(backward), "Two runs over one input serialise identically");
+        }
+    }
+
+    @Nested
+    @DisplayName("on the table of surviving claims")
+    class SurvivingClaims {
+
+        @Test
+        @DisplayName("orders the surviving claims by descending prefix length")
+        void ordersClaimsByDescendingLength() throws Exception {
+            var module = word();
+            var shortPrefix = word();
+            var longPrefix = shortPrefix + "/" + word() + "/" + word();
+
+            var table = merge.buildTable(Set.of(module),
+                    List.of(call(word(), claimsOf(claim(shortPrefix, module), claim(longPrefix, module)))));
+
+            assertEquals(List.of(longPrefix, shortPrefix),
+                    table.claimsByDescendingLength().stream().map(ActivePathClaim::normalizedPrefix).toList(),
+                    "The longest prefix is looked up first");
+        }
+    }
+}

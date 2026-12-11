@@ -31,53 +31,25 @@ loader is stated in the link:../../../pm-core/doc/developer/core-domain.adoc[Cor
 === Sealed Java Interfaces for Axes A–D
 _Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-3[PM-WATCH-EXT-3], link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-4[PM-WATCH-EXT-4]_
 
-Axis A and Axis B are implemented by the domain package: `SkillLoadingAxis` with `DeclarativeDomainAxisA`, and
-`BuildRoutingAxis` with `DeclarativeBuildSystemAxisB` (link:../../../pm-core/doc/developer/core-domain.adoc[Core Domain
-Developer Guide]). Axes C and D remain as specified:
+Four interfaces bind the four axes: Axis A `SkillLoadingAxis` with `DeclarativeDomainAxisA`, Axis B `BuildRoutingAxis`
+with `DeclarativeBuildSystemAxisB`, Axis C `EdgeDerivationAxis`, and Axis D `PathOwnershipAxis` with
+`DeclarativeDomainAxisD`. All four live in `de.planmarshall.core.domain`; their types and signatures are stated once in the
+link:../../../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide].
 
-[source,java]
-----
-package de.planmarshall.core.domain;
+Axis A and Axis B are sealed with their one declarative implementation. Axis D is sealed, permitting `DeclarativeDomainAxisD`:
+the claims of a domain are constant metadata of its validated descriptor, so the descriptor is the attributor. Axis C is
+sealed by its resolvers, and its `permits` clause cannot name them before they exist: the eight resolver classes are
+built by a later plan, so `EdgeDerivationAxis` stays unsealed until that plan seals it
+(link:../../../pm-core/doc/adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR
+core-domain/004]). A resolver is invoked by its explicit `resolverId`, never by a file pattern, and returns its
+`ResolverExecutionResult`.
 
-/**
- * Axis C: Directed module dependency edge derivation with explicit resolver identity.
- */
-public sealed interface EdgeDerivationAxis
-        permits MavenEdgeResolver, GradleEdgeResolver, NpmEdgeResolver,
-                PyprojectEdgeResolver,
-                MarkdownCrossRefResolver, DocumentationCrossRefResolver,
-                LspSymbolEdgeResolver, ProjectScriptEdgeResolver {
-
-    /** Stable, unique resolver ID ("maven", "gradle", "npm", "pyproject", "markdown", "documentation", "lsp", "project-script"). */
-    String resolverId();
-
-    /**
-     * Derives directed inter-module dependency edges; never activated by file pattern, only by explicit resolverId.
-     *
-     * @throws ResolverException when the derivation fails; DerivationMerge.invoke reports it as
-     *         status ERROR and continues with the sibling resolvers
-     */
-    ResolverExecutionResult deriveEdges(WorkspaceDiscoveryContext context) throws ResolverException;
-}
-
-/**
- * Axis D: Repository subtree path-prefix ownership claims.
- */
-public sealed interface PathOwnershipAxis permits DeclarativeDomainAxisD {
-
-    /** Attributor ID, the domain_id of the declaring domain; stamped onto every claim's producers and onto its AttributorReport. */
-    String attributorId();
-
-    /**
-     * Returns constant (pathPrefix, targetModuleId) ownership claims plus the attributor's own
-     * notes on claims it suppressed; stateless, no filesystem access.
-     *
-     * @throws AttributorException when the attributor cannot produce its claims; the merge
-     *         reports it and continues with the sibling attributors
-     */
-    PathClaimSet claimPaths() throws AttributorException;
-}
-----
+So that a producer that has to fail can be supplied to a merge without implementing a sealed axis, the merges of
+link:02-merge-algorithms.adoc#merge-algorithms[§ Provenance-Preserving Merge Algorithms] invoke an unsealed
+`ResolverCall`/`AttributorCall` of `de.planmarshall.core.architecture`, which the dispatch adapts an axis to. `RawEdge`,
+`ResolverExecutionResult`, `ResolverStatus`, `NonRunReason`, `ResolverException`, `PathClaimSet`, `PathOwnershipClaim`,
+`AttributorException` and `WorkspaceDiscoveryContext` are records and exceptions of the Axis C and D contract; the shapes
+are stated in the developer guide and in the ADRs, because the specification names the types without a body.
 
 The Axis C resolver IDs mirror `plan-marshall` (`derivation_resolver_id()` of `build-maven`, `build-npm`, `build-pyproject`, `pm-plugin-development`, `pm-documents`, and `plan-marshall-plugin`). `maven` and `gradle` take their inter-module edges from their build system's discovery job output, never from a parse of the build files; `npm` and `pyproject` join the dependencies the descriptors declare (xref:03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Module Discovery]). `markdown` and `documentation` read overlapping file types over different module corpora, and an edge both find carries both IDs. *Deliberate additions vs. `plan-marshall`*: the `gradle` resolver (`GradleEdgeResolver`) has no `plan-marshall` counterpart (`build-gradle` ships no derivation resolver), and neither has `project-script` (`ProjectScriptEdgeResolver`). *Deliberate change vs. `plan-marshall`*: no resolver joins Python imports (`pm-dev-python`'s import join has no counterpart), so a module dependency the build files do not declare is no edge. The resolver IDs are therefore `maven`, `gradle`, `npm`, `pyproject`, `markdown`, `documentation`, `lsp`, and `project-script`, the `edge_resolvers` enum of the descriptor schema below.
 
@@ -126,4 +98,3 @@ The `documentation` domain declares three compiled domain verbs for AsciiDoc and
 |A task of a documentation review role (role configuration, `PM-WORK-1`), with the documentation vocabulary skills of the domain; an optional compiled pre-screen may mark lines for the task.
 |The review's findings arrive through the task's `submit` link like every review task; the compiled verbs never judge tone or content.
 |===
-

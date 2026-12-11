@@ -8,15 +8,19 @@
 |Module |`pm-core`
 |Specification |link:../../../doc/specification/domain-extensions/04-setup-state-machine.adoc#setup-enrichment[Domain
 Extensions § Setup Enrichment], link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#token-usage[Harness
-Profiles § Tokens, Not Money]
-|Decisions |link:../adr/core-architecture/001-the-enrichment-cost-is-a-compiled-token-estimate.adoc[ADR core-architecture/001]
+Profiles § Tokens, Not Money], link:../../../doc/specification/domain-extensions/02-merge-algorithms.adoc#merge-algorithms[Domain
+Extensions § Provenance-Preserving Merge Algorithms]
+|Decisions |link:../adr/core-architecture/001-the-enrichment-cost-is-a-compiled-token-estimate.adoc[ADR core-architecture/001],
+link:../adr/core-architecture/002-the-merges-report-every-drop-and-never-abort.adoc[ADR core-architecture/002]
 |===
 
 == Purpose
 
-`de.planmarshall.core.architecture` holds the framework-free values of the architecture work the project setup drives,
-so a unit of `plan-marshall-mcp` can show them without a dependency on the runtime. The package's first type is the cost
-offer of the setup's architecture enrichment.
+`de.planmarshall.core.architecture` holds the framework-free values of the architecture work the project setup drives and
+the two provenance-preserving merges over the contributions of the domain extensions: the edge derivation merge of Axis C
+and the path attribution merge of Axis D. A merge is pure over the values it is given — the Axis C results and the Axis D
+claim sets live in `core.domain` — and it never touches the filesystem, so a unit of `plan-marshall-mcp` can run it
+without a dependency on the runtime. The package's first type is the cost offer of the setup's architecture enrichment.
 
 == The Enrichment Cost Offer
 
@@ -31,14 +35,69 @@ and its key packages — and `expectedTokens(int)` states it for a count.
 Money]): usage is what the harness reports, in tokens, and no price of any currency is put before the operator in its
 place. The offer names at least one module; an empty offer is refused rather than shown.
 
-== Invariants and Failure Modes
+== The Edge Derivation Merge (`DerivationMerge`)
 
+`DerivationMerge` merges the reports of the Axis-C resolvers (Domain Extensions § Edge Derivation Merge, rules 1 to 8).
+It is a pure merge over `ResolverExecutionResult` values: `merge(knownModules, results)` answers a
+`DerivationMergeResult(edges, resolverReports, dispatchedResolverCount)`, and `invoke(call, context)` is the one adapter
+from a `ResolverCall` to a result.
+
+* A resolver is registered by its explicit `resolverId`, and only a `RAN` result contributes edges. `NOT_RUN` and
+  `NOT_DISPATCHED` report zero edges with their `NonRunReason`, `ERROR` reports the sanitised failure, and none of them
+  reads as a clean scan. `dispatchedResolverCount` is what tells a two-module graph with zero edges from a merge in which
+  no resolver ran.
+* One directed edge is a `MergedDependencyEdge(fromModule, toModule, resolverIds, detailsByResolver)`; its `resolverIds`
+  is the sorted union of the contributing resolvers, and `detailsByResolver` keeps each resolver's own detail lines under
+  its id. A resolver's `contributedEdgeCount` counts its distinct accepted pairs.
+* The merge drops a malformed candidate (a missing endpoint), a self-edge and an edge naming a module outside the
+  discovered set, each with a `merge: ` note on the producing report, after the producer's own notes. A duplicate resolver
+  id keeps the first registration and names the dropped duplicate on the surviving report.
+* `invoke` folds a thrown `ResolverException` into `ERROR` with the simple class name, the message, line breaks collapsed,
+  bounded to 200 characters and never a stack trace. It counts as dispatched, and the siblings still contribute.
+* Every map is a `TreeMap`, the merged edges are sorted by `(from, to)` and the reports by resolver id, so two runs over
+  the same input serialise byte-identically.
+
+== The Path Attribution Merge (`PathAttributionMerge`)
+
+`PathAttributionMerge` merges the Axis-D claim sets and resolves a repository-relative path to its owning module
+(Domain Extensions § Path Attribution Merge & Collision Rejection, rules 1 to 6). `buildTable(knownModules,
+attributors)` answers an `AttributionTable(claimsByDescendingLength, collisions, attributorReports)`, whose
+`attributePath(rawFilePath)` is the lookup of a file path.
+
+* `normalizeSpelling(raw)` is the one normalizer of the claim side and the lookup side, and it is spelling-only: it
+  trims, folds backslashes to `/`, strips leading `./` runs and trailing slashes. It touches no filesystem, resolves no
+  symbolic link, collapses no `..` and strips no leading `/`; whether a prefix is admissible is the claim policy.
+* A claim survives only if it is well-formed and its normalized prefix bounds a subtree inside the repository and names a
+  discovered module. A blank or root-level prefix, an absolute one (a leading `/` or a drive letter) and any prefix with
+  a `..` segment are dropped with a `merge: ` note naming the claim and the reason; a dot-relative `./doc` is normalized
+  to `doc`, not dropped.
+* An attributor is registered in `attributorId` order whatever order the caller passes; a failing one is reported as
+  `ERROR` with its sanitised note and its siblings still contribute; a duplicate `attributorId` keeps the first and names
+  the dropped duplicate.
+* A prefix two attributors claim for different modules is a `PathClaimCollision`: it yields no claim, is recorded with the
+  contending modules, and every contender receives a `merge: ` note. Identical claims merge into one claim carrying the
+  sorted union of its producers, and `.marshall` and `.marshall/local` are no collision.
+* `AttributorReport(attributorId, status, claimCount, notes)` exists once per attributor, and zero attributors is a
+  first-class outcome: empty claims, empty collisions and empty reports, never an exception.
+* The lookup matches a path against a claim when it equals the prefix or continues it after a `/`
+  (`p.startsWith(c + "/")`), so `.marshalls/x` never resolves through `.marshall`; among the matching claims the longest
+  prefix wins.
+
+== Invariants and Failure Modes
 * *Tokens, never money*: no type of the package holds or renders a currency amount, and a cost line always ends in the
   token count.
 * *A compiled estimate, not a measurement*: the figure per module is a compiled constant, and a measurement is never
   substituted for it; a measurement of a run belongs to the usage the runtime records.
 * An offer of no module, expected tokens other than the compiled estimate for the offered modules, and a negative
   module count are refused with `IllegalArgumentException`; the caller has nothing to ask consent for.
+* *Every drop is reported, never thrown*: both merges record a dropped candidate as a `merge: ` note on the producing
+  report, after the producer's own notes, and a producer that throws is reported with a sanitised note while its siblings
+  contribute; no producer output ever aborts a merge.
+* *Nothing is chosen by iteration order*: every map is a `TreeMap`, the reports are ordered by resolver or attributor id,
+  the merged edges by `(from, to)`, the claims by descending prefix length, and a collision never selects a winner.
+* *Two runs serialise byte-identically*: the same input, whatever order the caller passes it in, renders the same result.
+* *The package reads the domain, never the reverse*: the merges import `core.domain`, and the guard
+  `DomainArchitectureDirectionArchTest` fails the build when a class of `core.domain` imports this package.
 
 == Specification Tracing
 
@@ -48,13 +107,32 @@ place. The offer names at least one module; an empty offer is refused rather tha
   Money]
 * link:../../../doc/specification/state-catalogue/06-setup-epic-other.adoc#state-catalogue-setup[State Catalogue § Project
   Setup], `setup.enrich-consent`
+* link:../../../doc/specification/domain-extensions/02-merge-algorithms.adoc#_edge_derivation_merge_derivationmerge[Domain
+  Extensions § Edge Derivation Merge], rules 1 to 8
+* link:../../../doc/specification/domain-extensions/02-merge-algorithms.adoc#_path_attribution_merge_collision_rejection_pathattributionmerge[Domain
+  Extensions § Path Attribution Merge & Collision Rejection], rules 1 to 6
 
 == Testing
 
 `EnrichmentOfferTest` states the compiled estimate for a count, the offer's modules and tokens, the cost line's tokens-only
 shape, and the three refusals.
 
+`DerivationMergeTest` states the ERROR of a throwing resolver beside its contributing sibling, the sanitised and bounded
+note, the non-run and disabled reports with zero edges, the zero-edge scan against a merge in which no resolver ran, the
+drop notes of a malformed candidate, a self-edge and an unknown module, the duplicate resolver id, the shared edge's
+sorted provenance, the ordering of reports and edges, and the byte-identical serialisation of two runs.
+
+`PathAttributionMergeTest` states the spelling-only normalizer, the validity filters of a repository-escaping prefix, the
+dot-relative prefix that is normalized, the unknown module and the malformed claim, the collision without a winner, the
+identical claims with their producer union, the differently scoped prefixes, the failing attributor beside its sibling,
+the duplicate attributor id, the zero-attributor table, the segment-boundary longest-prefix lookup and the byte-identical
+serialisation of two runs.
+
 == Decisions
 
 * link:../adr/core-architecture/001-the-enrichment-cost-is-a-compiled-token-estimate.adoc[ADR core-architecture/001]: the
   enrichment cost is a compiled token estimate per module, rendered in tokens and never in money.
+* link:../adr/core-architecture/002-the-merges-report-every-drop-and-never-abort.adoc[ADR core-architecture/002]: both
+  merges report every drop and fold a failing producer into an ERROR report, never abort; a path collision has no winner;
+  the merges take the unsealed `ResolverCall`/`AttributorCall`, and the Axis-C `permits` clause comes with PLAN-AR-06 (ADR
+  core-domain/004).
