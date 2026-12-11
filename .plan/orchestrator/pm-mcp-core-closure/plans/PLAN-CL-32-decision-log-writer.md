@@ -68,7 +68,7 @@ Four deliverables, one pull request, one commit per concern, in this order. Each
 - Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
 - Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the writer covers the epic scope as well as the plan, entry and setup scopes (~70 %).
 
-- Carry note (2026-12-11): `decision-record.schema.json:43` keeps `after_chat` boolean or null while `model-work/11:40` says `chat_id` with `turn_id`; the landed question line carries a `ChatReference`. Reconcile the schema and the text before this plan writes the record. (predecessor landing analysis, 2026-12-11, `pm-mcp-core-m2-m4-v2/landings/PLAN-V2-23.md`).
+- Carry note (2026-12-11): `decision-record.schema.json:43` keeps `after_chat` boolean or null while `model-work/11:40` says `chat_id` with `turn_id`; the landed question line carries a `ChatReference`. Reconcile the schema and the text before this plan writes the record. (predecessor landing analysis, 2026-12-11, `.plan/archived-orchestrators/pm-mcp-core-m2-m4-v2/landings/PLAN-V2-23.md`).
 
 ## Claim Labels
 

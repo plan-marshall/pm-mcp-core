@@ -8,7 +8,7 @@ Operator decisions of 2026-12-10:
 - All three use plan profile `default`, with a hard cap of 5 deliverables per plan.
 
 Notation:
-- "old NN Dk" is deliverable k of `PLAN-V2-NN`. Its spec is in `/home/oliver/git/pm-mcp-core/.plan/local/worktrees/_orchestrator/.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/`.
+- "old NN Dk" is deliverable k of `PLAN-V2-NN`. Its spec is in `/home/oliver/git/pm-mcp-core/.plan/local/worktrees/_orchestrator/.plan/archived-orchestrators/pm-mcp-core-m2-m4-v2/plans/`.
 - "pkg X Tn" is task n of `doc/plans/X.adoc`.
 - "new" is work no old spec carried; the re-grounding reports `regr-*.md` describe it.
 - Dep = an in-epic `Depends on:` plan id.

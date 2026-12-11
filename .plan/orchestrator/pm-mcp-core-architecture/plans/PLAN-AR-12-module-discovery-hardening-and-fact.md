@@ -20,7 +20,7 @@ Plan parameters:
 
 ## Objective
 
-PLAN-V2-14 (#849, `106e1848`) landed the server-owned module discovery: the crawl, the descriptor parsers, the documentation and plugin scans and the snapshot. Its landing analysis (2026-12-11, `pm-mcp-core-m2-m4-v2/landings/PLAN-V2-14.md`) found two layer-3 majors, one layer-2 major and one layer-1 major. This plan closes them: every read of the crawl is confined and tested with links; the set of modules is decided by a stated rule, not by every descriptor at any depth; and the snapshot becomes the derived fact `module_discovery` through `DerivedFactStore`, which nothing writes today.
+PLAN-V2-14 (#849, `106e1848`) landed the server-owned module discovery: the crawl, the descriptor parsers, the documentation and plugin scans and the snapshot. Its landing analysis (2026-12-11, `.plan/archived-orchestrators/pm-mcp-core-m2-m4-v2/landings/PLAN-V2-14.md`) found two layer-3 majors, one layer-2 major and one layer-1 major. This plan closes them: every read of the crawl is confined and tested with links; the set of modules is decided by a stated rule, not by every descriptor at any depth; and the snapshot becomes the derived fact `module_discovery` through `DerivedFactStore`, which nothing writes today.
 
 ## Provenance
 

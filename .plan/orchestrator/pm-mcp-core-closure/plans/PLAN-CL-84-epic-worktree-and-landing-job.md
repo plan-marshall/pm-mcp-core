@@ -66,7 +66,7 @@ Four deliverables, one pull request, one commit per concern, in this order. Each
 - **ADR rule:** the next free number of each ADR directory at outline time and again before finalize (R11); never assume a number.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; no `pom.xml` edit. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code. Sonar issues are fixed in a pushed commit or dismissed with a stated reason through `plan-marshall:workflow-integration-sonar:sonar_rest transition`.
 
-- Carry note (2026-12-11): the landed `EpicHeaderStore.create` needs the ledger directory to exist (no parent creation); the resolver of this plan, or the bootstrap, creates it. A crash leaves an untracked `epic.json.tmp.<uuid>` in the git-tracked ledger worktree: the landing job stages by name, never `git add -A`. (predecessor landing analysis, 2026-12-11, `pm-mcp-core-m2-m4-v2/landings/PLAN-V2-03.md`).
+- Carry note (2026-12-11): the landed `EpicHeaderStore.create` needs the ledger directory to exist (no parent creation); the resolver of this plan, or the bootstrap, creates it. A crash leaves an untracked `epic.json.tmp.<uuid>` in the git-tracked ledger worktree: the landing job stages by name, never `git add -A`. (predecessor landing analysis, 2026-12-11, `.plan/archived-orchestrators/pm-mcp-core-m2-m4-v2/landings/PLAN-V2-03.md`).
 
 ## Claim Labels
 
