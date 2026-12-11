@@ -3100,6 +3100,26 @@ link:../pm-workflow/doc/adr/workflow-engine/022-a-reason-stays-out-of-the-sub-wo
 link:../pm-workflow/doc/adr/workflow-verify/040-a-reason-routed-as-an-outcome-is-named-by-rule-2.adoc[ADR workflow-verify/040],
 link:../pm-core/doc/adr/core-store/080-the-reason-is-an-optional-member-of-the-left-line.adoc[ADR core-store/080]
 
+Implementation (the positioned layout of a unit and of a change map: the neutral graph of nodes `{id, kind, label}` and
+edges `{from, to, kind, label}` the two graph adapters read into; the layered layout, which assigns the layers by longest
+path, breaks a cycle by reversing each back edge a depth-first search from the first node finds in declaration order,
+orders each layer by four barycentre sweeps compared as integer ratios with every tie broken by declaration order, and
+routes each edge as a polyline through one bend point per crossed layer; the advance-width table of the diagram font
+compiled into the generator, with the wrapping at word boundaries and the word cut with an ellipsis; the form
+`{width, height, direction, nodes[], edges[]}` written with the streaming `JsonGenerator` of `jackson-core` in the
+specification's field order; and the bound of 200 nodes, above which the answer is `too_large` with the node count; the
+unit adapter and the change-map adapter that read their graph into the neutral one are staged: PLAN-V2-292 and
+PLAN-V2-78): link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/LayoutGraph.java[LayoutGraph],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/PositionedLayout.java[PositionedLayout],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/TextWidth.java[TextWidth],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/DiagramFormWriter.java[DiagramFormWriter]
+
+Verified by (the positioned layout): link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/PositionedLayoutTest.java[PositionedLayoutTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/TextWidthTest.java[TextWidthTest]
+
+Documentation (the positioned layout): link:../pm-workflow/doc/developer/workflow-diagram.adoc#_positioned_layout[Workflow Diagrams Developer Guide § Positioned layout],
+link:../pm-workflow/doc/adr/workflow-diagram/013-positioned-layout.adoc[ADR workflow-diagram/013]
+
 Implementation (the compiled invariants of a project's or a plan instance's units, as far as `pm-workflow` carries them:
 `INV-GEN-1` compares a unit's inputs against its default unit's — the type, the optional form, the default, the fallback,
 an added or dropped input and the declaration order — and each difference is refused at the unit header; `INV-PLAN-1`
