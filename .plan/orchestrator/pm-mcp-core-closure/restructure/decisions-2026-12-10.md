@@ -26,3 +26,7 @@ The operator: "yes. DEcide all where you are more than 70% confident" (after the
 - PLAN-AR-01: the axis interfaces stay unsealed until PLAN-AR-06 seals `EdgeDerivationAxis` with its permitted classes (~75 %).
 - PLAN-AR-05: the residue threshold is a pinned constant, not a stored member of the timings store (~75 %).
 - PLAN-AR-07: the `narrative` leg takes its matches from the caller; the plan builds no matching rule of its own (~70 %).
+
+## Operator answers of 2026-12-11
+
+- PLAN-PV-05 (answer "1" = option A): Forgejo pull-request reviews stay out of the findings contract; accepted in `closing-register.md`. The package is retired by deliverable 4 with the findings half recorded as not built.

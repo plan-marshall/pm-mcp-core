@@ -12,6 +12,8 @@ Standing rule R22 point 7: every minor without a carrier is dispositioned here b
   - the `pm-runtime:tests` includes;
   - the seven `*IT` classes, which stay on `TestBases`.
 
+- **Forgejo pull-request reviews as findings** (operator, 2026-12-11): not built. No `FindingSourceKind` value for Forgejo; the exemption of `ProviderNeutralityArchTest` stays at `GITHUB_PR` and `GITLAB_MR`. Recorded in PLAN-PV-05.
+
 ## Open (to be dispositioned)
 
 - **The fix balance (`net_worse`) of the completion report** has no owner. It needs a diff-hunk read that no plan builds, plus the round records of PLAN-CL-41. Found while drafting PLAN-CL-21 and PLAN-CL-83.
