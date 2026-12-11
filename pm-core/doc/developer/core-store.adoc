@@ -1948,7 +1948,8 @@ The store uses no journal, no digest sidecar and no git, as the header store doe
   the position; neither row is refused, because uniqueness is a read-side invariant.
 
 Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHeaderStoreTest`,
-`EpicHeaderSchemaParityTest`, `EpicQueueRowTest`, `EpicQueueRowCodecTest` and `EpicQueueStoreTest`.
+`EpicHeaderSchemaParityTest`, `EpicQueueRowTest`, `EpicQueueRowCodecTest`, `EpicQueueStoreTest` and
+`EpicQueueRowSchemaParityTest`.
 
 [#_the_store_substrate]
 == The Store Substrate

@@ -755,6 +755,21 @@ link:../pm-core/doc/adr/core-store/094-the-epic-ledger-records-live-in-core-stor
 link:../pm-core/doc/adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095],
 link:../pm-core/doc/adr/core-store/096-the-epic-intent-follows-the-schema-file.adoc[ADR core-store/096]
 
+Implementation (of the queue row of the first bullet: the row record with every member of its schema file, its strict
+codec, and the store that reads a row without a lock and creates and replaces it under the epic lock with the position it
+assigns; the status transitions, the admission and the mapping of plan outcomes onto the row are not implemented here):
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicQueueRow.java[EpicQueueRow],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicQueueRowCodec.java[EpicQueueRowCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicQueueStore.java[EpicQueueStore]
+
+Verified by (the queue row): link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowTest.java[EpicQueueRowTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowCodecTest.java[EpicQueueRowCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueStoreTest.java[EpicQueueStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowSchemaParityTest.java[EpicQueueRowSchemaParityTest]
+
+Documentation (the queue row): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records (Header)],
+link:../pm-core/doc/adr/core-store/098-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/098]
+
 [#PM-WF-16]
 === PM-WF-16: Reusable Compound Sub-Workflows & Config-Driven Git Commit/Push
 
