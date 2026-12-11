@@ -103,7 +103,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820
 - Depends on: PLAN-CL-46, PLAN-CL-47, PLAN-CL-32, PLAN-CL-42
 - Waits outside this epic: none to build.
 - No edge to `PLAN-CL-44` (edge policy G4, Operator decision (2026-12-11, grilling G4)): the checks need the intent record and the outline record, which are `PLAN-CL-40`'s and `PLAN-CL-42`'s (`PLAN-CL-42` builds on `PLAN-CL-40`), and read them there; what of the Q-Gate and execute parts of `phase-sub-workflows` the index row of `own-calls` names is read through a port declared here (EasyMock in the tests). The `own-calls` row's wait on `phase-sub-workflows` stays in the index; this plan's landing names what it consumed through the port.
-- Gate for `PLAN-CL-50` (`PLAN-CL-49` depends on `PLAN-CL-47`, not on this plan, H18).
+- Gate for `PLAN-CL-50` (`PLAN-CL-49` builds on `PLAN-CL-47`, not on this plan, H18).
 - Overlaps: `TaskProtocol` with `PLAN-CL-46` and `PLAN-CL-72`; `SchemaRegistry` with every plan that adds a named parameter schema (`PLAN-CL-39`, `PLAN-CL-51`); `doc/implementation-watch/phase-workflows.adoc` with several plans. The gate decides at emit.
 
 ## Hand-Off Command
