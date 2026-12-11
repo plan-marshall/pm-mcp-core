@@ -35,7 +35,7 @@ import org.jspecify.annotations.Nullable;
  * entered and left is {@code done}, or {@code failed} with the outcome it settled when its terminal outcome is of the
  * class {@link OutcomeClass#FAILURE}. A state never entered is {@code planned} while the plan runs, and
  * {@code not_taken} once the plan reached a terminal state. A phase call the composition pruned is
- * {@code not_in_this_plan} with its prune reason.
+ * {@code not_in_plan} with its prune reason.
  *
  * @since 0.1
  */
@@ -150,7 +150,7 @@ public final class PlanProcessStates {
     }
 
     /**
-     * @return one {@code not_in_this_plan} node per pruned state and per pruned call site, with the prune reason as the
+     * @return one {@code not_in_plan} node per pruned state and per pruned call site, with the prune reason as the
      *         reason of the node
      */
     private static List<NodeState> prunedNodeStates(PlanInstance instance) {
@@ -159,7 +159,7 @@ public final class PlanProcessStates {
             switch (pruned.element()) {
                 case STATE -> nodes.add(NodeState.builder()
                         .node(pruned.id())
-                        .state(State.NOT_IN_THIS_PLAN)
+                        .state(State.NOT_IN_PLAN)
                         .outcome(null)
                         .reason(pruned.reason().wireName())
                         .build());
@@ -168,7 +168,7 @@ public final class PlanProcessStates {
                     var callSite = slash > 0 ? pruned.id().substring(0, slash) : pruned.id();
                     nodes.add(NodeState.builder()
                             .node(callSite)
-                            .state(State.NOT_IN_THIS_PLAN)
+                            .state(State.NOT_IN_PLAN)
                             .outcome(null)
                             .reason(pruned.reason().wireName())
                             .build());
@@ -187,7 +187,7 @@ public final class PlanProcessStates {
      * @param node    the state id
      * @param state   the derived state
      * @param outcome the outcome the node settled or failed with; {@code null} when it has none
-     * @param reason  the prune reason of a {@link State#NOT_IN_THIS_PLAN} node; {@code null} for every other node
+     * @param reason  the prune reason of a {@link State#NOT_IN_PLAN} node; {@code null} for every other node
      * @since 0.1
      */
     @Builder
@@ -226,7 +226,7 @@ public final class PlanProcessStates {
         NOT_TAKEN("not_taken"),
 
         /** The composition pruned the node's call. */
-        NOT_IN_THIS_PLAN("not_in_this_plan");
+        NOT_IN_PLAN("not_in_plan");
 
         private final String wireName;
 
