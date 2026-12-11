@@ -1,1 +1,24 @@
-2026-12-11 (after grilling pass 4): passes 1 (G1-G15), 2 (H1-H31), 3 (I1-I18) and 4 (J1-J5 plus about 160 orchestrator settlements at the operator's 70 % threshold; operator: "all as proposed") are applied; all four are in restructure/decisions-2026-12-10.md. Pass 4 re-read all 85 specs against origin/main 5e1cef34e (about 165 findings) and seven editors applied them. New PLAN-CL-88 (WS-08, Phase 5 remediation routing, J2; follows CL-83 and CL-41). Placed: review-bot rate window -> CL-51 D5 (J3), source-epic-row read -> CL-08 D5, integrity_held refusal -> CL-14 D5, capture snapshot commit and ref -> PLAN-PV-09 D4 (providers epic, non-holding wait of CL-82). One worktree-read port declared by CL-87 (J4); CL-47's task snapshot is a plan-task record member (J5); CL-35 reads no old record (J1). Edges: +CL-37->36, +CL-79->32, +CL-87->40, +CL-74->01; -CL-83->47, -CL-48->42. Waits that hold an emit are unchanged: CL-41 (AR-09 D2), CL-55 (PV-01 merge-base), CL-56 (AR-11 D2). Epic: 86 plans, graph acyclic (depth 7), no operator question owed. None of the four passes' ledger edits is committed or landed yet (operator: write, do not commit): commit, then land the ledger (land snapshot, PR, merge queue, land resync) before the first emit, because the lane reads specs from main. Next: emit up to 4 with the runbook lane, gate-checking candidates against each other and the sibling epics' running plans; check every 'Waits outside this epic' bullet by hand (R23). Recommended first wave: CL-01 (index truth; gates CL-70 to CL-74), CL-40 (Phase enum, widely shared; now also gates CL-87), CL-22 (status members; gates CL-13, CL-16, CL-18, CL-21), CL-32 (decision log and typed amendments; gates CL-33, CL-37, CL-79).
+2026-12-11 (after grilling pass 5): passes 1 (G1-G15), 2 (H1-H31), 3 (I1-I18), 4 (J1-J5) and 5 (M1-M8) are applied. Pass 5 also settled about 150 findings at the operator's 70 % threshold (operator: "all as proposed"). Every pass is recorded in restructure/decisions-2026-12-10.md.
+
+Pass 5:
+- Ten reviewers re-read all 86 specs against origin/main 5e1cef34e and returned 158 findings; eleven editors applied them.
+- Edges added: CL-72->70, CL-17->26, CL-21->26, CL-85->88, CL-68->29, CL-83->52, CL-79->34.
+- CL-17 now has 5 deliverables (M2: integrity raisers and the cause-list schema).
+- CL-30 now has 3 deliverables (M6: the recurring-waiver count).
+- Standing rules are at s2.
+
+Sibling epics: the pass-5 findings were applied in PV-01, PV-04, PV-09, AR-05, AR-07 and AR-11 on the operator's word, and standing-rules s2 is copied into both sibling epics (restructure/pass5-sibling-handover.md, status: applied).
+
+Epic state: 86 plans, graph acyclic (depth 7), register Dep fields equal every spec's Depends on, no operator question owed.
+
+Waits that hold an emit are unchanged: CL-41 (AR-09 D2), CL-55 (PV-01 merge-base), CL-56 (AR-11 D2).
+
+None of the five passes' ledger edits is committed or landed yet (operator: write, do not commit). Before the first emit: commit, then land the ledger (land snapshot, PR, merge queue, land resync), because the lane reads specs from main.
+
+Next: emit up to 4 with the runbook lane. Gate-check the candidates against each other and against the sibling epics' running plans, and check every 'Waits outside this epic' bullet by hand (R23).
+
+Recommended first wave:
+- CL-01 (index truth; gates CL-70 to CL-74);
+- CL-40 (Phase enum; gates CL-87);
+- CL-22 (status members; gates CL-13, CL-16, CL-18, CL-21);
+- CL-32 (decision log; gates CL-33, CL-37, CL-79).

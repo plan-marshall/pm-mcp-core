@@ -28,7 +28,7 @@ Every plan that ends is archived: `plans/<plan_id>/` becomes `archive/<plan_id>/
 - Package task: `plan-and-epic-control` Task 2 (the archive half only; the act, the outcomes and the report are `PLAN-CL-16`).
 - Carried: `ActivityJournal.archiveInto` already copies one task's journal into a plan's archive (deliverable 1 uses it, not rebuilds it).
 - Owed outside: the primitive that registers `finalize.archive-plan` and calls the writer, and the assembly's wiring of the port: `plan-marshall-mcp`. If the recovery step changes a factory method of `ProjectRecovery` without a source-compatible overload, the assembly's follow-up is named in the landing message (R16 point 2).
-- The epic side of the port is a contract only here; its implementation (`epic.archive`, the ledger move and landing) is `PLAN-CL-09`, the release's use of it `PLAN-CL-13`.
+- The epic side of the port is a contract only here; its implementation is `PLAN-CL-09` deliverable 3 (the epic half of `ScopeEnd`: terminal reason `cancelled` onto its `EpicCancel`, and the integrity direct entry into `epic.aborted`, tested against the request types; grilling pass 5, C-5), whose cancel takes the epic through `epic.archive`. The release of `PLAN-CL-13` ends its epics through its own injected transition, not through this port.
 
 ## Deliverables
 
@@ -49,7 +49,7 @@ Three deliverables, one pull request, one commit per concern, in this order. Eac
 - D1: an ended plan is moved with all its parts and a crash leaves one directory, each shown by a test that fails at `d9f4aa11` (the class does not exist); each refusal is shown by a test; the recovery step archives an ended plan left under `plans/` and reports a double presence, shown by its test in `pm-runtime`, and its wiring into `ProjectRecovery` keeps the assembly's factory source-compatible or names the follow-up in `plan-marshall-mcp` (R16).
 - D2: the four answers and the unreadable answer are shown by tests that fail at `d9f4aa11`.
 - D3: the port's requests refuse every invalid member; no module relies on the engine through it (the guards stay green at `d9f4aa11` and after: preserved, not new).
-- **No claim that outruns the evidence:** a Done-when met by form and not by a failing run is reported as met by form; the primitive that calls the writer, the epic implementation of the port and the assembly's wiring are listed as owed.
+- **No claim that outruns the evidence:** a Done-when met by form and not by a failing run is reported as met by form; the primitive that calls the writer and the assembly's wiring are listed as owed outside, the epic implementation of the port as `PLAN-CL-09` deliverable 3's.
 - Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` and `verify -Pintegration-tests -pl pm-runtime -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
 - **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
 
@@ -105,7 +105,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header fil
 - Depends on: none
 - Waits outside this epic: none.
 - Overlaps: `ProjectStore.java` and `JournalRecovery.java` are touched by no sibling plan of this workstream; `ProjectRecovery.java` is touched by no sibling of this workstream; `pm-runtime/doc/developer/runtime-start.adoc` is shared with `PLAN-CL-17` and `PLAN-CL-19` (the hold record and the overdue detector in `runtime.start`), the later plan merging `main` first; `doc/plans/plan-and-epic-control.adoc` is shared with `PLAN-CL-14`, `PLAN-CL-16`, `PLAN-CL-17` and `PLAN-CL-19` (each deletes only its own task) and `doc/Traceability.adoc` is appended by all of them.
-- `PLAN-CL-16` (the end acts; its crash test drives deliverable 1's recovery) and `PLAN-CL-31` (the cleanup's deletion) and `PLAN-CL-21` and `PLAN-CL-24` (the report and the overview) build on this plan; `PLAN-CL-09` and `PLAN-CL-13` use the port's epic half and declare `PLAN-CL-15` in their dependency lists, and `PLAN-CL-38` reads the archived plans' location through deliverable 2.
+- `PLAN-CL-16` (the end acts; its crash test drives deliverable 1's recovery) and `PLAN-CL-31` (the cleanup's deletion) and `PLAN-CL-21` and `PLAN-CL-24` (the report and the overview) build on this plan; `PLAN-CL-09` implements the port's epic half (its deliverable 3, C-5) and `PLAN-CL-13` calls its plan half, both declaring `PLAN-CL-15` in their dependency lists; `PLAN-CL-17` calls both halves for a hold's cancel, and `PLAN-CL-38` reads the archived plans' location through deliverable 2.
 
 ## Hand-Off Command
 

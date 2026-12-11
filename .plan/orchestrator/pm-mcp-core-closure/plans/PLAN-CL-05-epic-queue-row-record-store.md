@@ -74,7 +74,7 @@ The epic ledger holds one file per staged plan, `queue/<plan_id>.json`, and noth
 - OBSERVED: no class reads or writes a queue row at `d9f4aa11`; the only `Epic*` classes of `pm-core/.../core/store/` are `EpicHeader`, `EpicHeaderCodec`, `EpicHeaderStore`, `EpicIntent`, `EpicIntentCodec`.
 - OBSERVED: the header store writes through `AtomicStoreFile` under one `LockManager` transaction on the epic key and refuses a second `create` with an `IllegalStateException` (`EpicHeaderStore.java:81-91`); `AtomicStoreFile.write` stages `<store>.tmp.<uuid>` and renames (`AtomicStoreFile.java:81-84`); ADR `core-store/095` says "the queue-row, inbox and register stores follow the same shape".
 - OBSERVED: `PM-WATCH-STORE-53` is at `doc/implementation-watch/store-schemas.adoc:284-285`; `model-work/08-epic-coordination.adoc:302` says "closed 16-state plan vocabulary"; `store-schemas/04:73,77,78` say "created with `CREATE_NEW`", describe `position` and a chat `origin` the schema lacks.
-- OBSERVED: the guide section is titled `The Epic Ledger Records (Header)` and says the queue-row, inbox and register halves extend it (`core-store.adoc:1782-1794`).
+- OBSERVED: the guide section is titled `The Epic Ledger Records (Header)` and says the queue-row, inbox and register halves extend it (`core-store.adoc:1815`).
 - OBSERVED: PLAN-CL-08 (`epic-next-work`) does NOT re-add `regrounded_at_sha`, `reground_verdict` or `overlap_found`: it closes that carry with nothing built. This plan builds none of them and `RemovedSchemaMembersTest` stays as it is.
 - Verify-first clause: the outline re-reads the schema, the header classes and the specification sections at the head of `main` before it writes; a refutation loops back to re-scope.
 

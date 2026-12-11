@@ -3,7 +3,7 @@
 epic: pm-mcp-core-closure
 workstream: WS-05-operator-surfaces
 lane: runbook
-package: cleanup (tasks 1 to 3, 7 and the settings and unenrolment of tasks 4 and 5)
+package: cleanup (task 1 (the two classes: the residue sweeps and the sweep's run surface), task 2 (the settings) and task 7 (unenrolment))
 
 > Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-29-cleanup-residue-sweeps-and-settings.md` and is queued as one row file, `queue/PLAN-CL-29.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
@@ -25,18 +25,18 @@ Let the runtime remove technical residue by itself, and let the operator see and
 ## Provenance
 
 - PLAN-V2-74 D1 ("Implements ..."): dropped, a statement.
-- PLAN-V2-74 D2 (residue of the stores: workspace technical rows, ended task and job records; package tasks 1 and 2): deliverable 1. Its retired lesson bodies are PLAN-CL-68 deliverable 2's (`RetiredLessonBodiesSweep`), the single owner of that sweep.
-- PLAN-V2-74 D3 (residue of the filesystem: daemon store directories, job-private directories, temporary files and caches, rotated audit files; package task 3): deliverable 2.
-- PLAN-V2-74 D8 (the sweep's run surface, `pm-operator sweep` logic and the disk-use measurement; package task 7): deliverable 3.
-- The settings of PLAN-V2-74 D4 (the durations and their resolver; package task 4, the part that is no check): deliverable 4. The due check is PLAN-CL-31.
-- The unenrolment of PLAN-V2-74 D4 and package task 5 (the `unenrolled_at` writer): deliverable 5.
+- PLAN-V2-74 D2 (residue of the stores: workspace technical rows, ended task and job records; package task 1): deliverable 1. Its retired lesson bodies are PLAN-CL-68 deliverable 2's (`RetiredLessonBodiesSweep`), the single owner of that sweep.
+- PLAN-V2-74 D3 (residue of the filesystem: daemon store directories, job-private directories, temporary files and caches, rotated audit files; package task 1): deliverable 2.
+- PLAN-V2-74 D8 (the sweep's run surface, `pm-operator sweep` logic and the disk-use measurement; package task 1): deliverable 3.
+- The settings of PLAN-V2-74 D4 (the durations and their resolver; package task 2): deliverable 4. The due check (package task 3) is PLAN-CL-31.
+- The unenrolment of PLAN-V2-74 D4 and package task 7 (the `unenrolled_at` writer): deliverable 5.
 - PLAN-V2-74 D5 and D6: PLAN-CL-30; D7 and the due check of D4: PLAN-CL-31. D9 (the endpoints and the verbs, foreign) and D10 (a junk deliverable): dropped.
 
 ## Deliverables
 
 Five deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found. A deliverable not built is said so in the landing message and the pull request.
 
-1. **The residue steps of the stores (tests first, R10, R16).** Sweep steps next to `PENDING_ENTRY_RECORDS`: the workspace scope's technical rows older than `retention.workspace_rows_days` (closed findings, the metrics rows of its own tasks, answered questions, closed decisions whose facts are no longer referenced with their facts snapshots, screen verdicts; the metrics rows of a plan excepted), ended queue task records and the records of ended jobs of the workspace, machine and worker scopes older than `retention.task_records_days`. Retired lesson bodies are not swept here: their sweep is PLAN-CL-68 deliverable 2's. Each removal is its own transaction of its scope with one audit record, and each step is judged by the evidence rules (`doc/specification/store-schemas/13-leases-integrity-testing.adoc#evidence-based-removal-sweeps`): a row whose evidence cannot be read is `skipped_no_evidence`, never removed. The quiet-window retirement of `arch-constraint` lessons stays an act of `pm-operator sweep --apply`, never a step (deliverable 3 calls it). Done when: a row older than its period is removed with one audit record, a younger one stays; an open item and a row of a plan are never selected; a row without readable evidence is skipped and counted; an empty population is the explicit state `none`; each fails at `820d9a5c`, where `SweepStep.Name` has `PENDING_ENTRY_RECORDS` alone.
+1. **The residue steps of the stores (tests first, R10, R16).** Sweep steps next to `PENDING_ENTRY_RECORDS`: the workspace scope's technical rows older than `retention.workspace_rows_days` (closed findings, the metrics rows of its own tasks, answered questions, closed decisions whose facts are no longer referenced with their facts snapshots, screen verdicts; the metrics rows of a plan excepted), ended queue task records and the records of ended jobs of the workspace, machine and worker scopes older than `retention.task_records_days`. Retired lesson bodies are not swept here: their sweep is PLAN-CL-68 deliverable 2's. Each removal is its own transaction of its scope with one audit record, and each step is judged by the evidence rules (`doc/specification/store-schemas/13-leases-integrity-testing.adoc#evidence-based-removal-sweeps`): a row whose evidence cannot be read is `skipped_no_evidence`, never removed. The quiet-window retirement of `arch-constraint` lessons stays an act of `pm-operator sweep --apply`, never a step (deliverable 3 calls it). These steps select by an age window, which the `SweepStep` contract forbids today (`SweepStep.java:19`, "never from an age"): this deliverable owns the amendment of that contract, the retention kind of step, which removes only on positive end evidence plus a recorded instant older than its window, written in the `SweepStep` Javadoc and recorded in one ADR of `runtime-start` (D-10); PLAN-CL-68's `RetiredLessonBodiesSweep` takes the same kind. Done when: the `SweepStep` Javadoc and the ADR state the retention kind, and a row with end evidence but no recorded instant past its window is not selected; a row older than its period is removed with one audit record, a younger one stays; an open item and a row of a plan are never selected; a row without readable evidence is skipped and counted; an empty population is the explicit state `none`; each fails at `820d9a5c`, where `SweepStep.Name` has `PENDING_ENTRY_RECORDS` alone.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 2. **The residue steps of the filesystem (tests first, R10, R16).** Sweep steps for the daemon store directories of a write-set digest that is no longer the project's (`BuildDaemonStore`), the job-private directories of ended jobs, temporary files and caches, and the rotated audit files older than `audit_rotation.retain_days` (whole files, `logs/audit-*.jsonl`, `0` keeps them; the index entries of `audit-index.jsonl` are never removed). A removal never follows a link out of the directory it removes. Done when: each kind is removed once past its rule with one audit record; a directory still of the current digest stays; a link in a removed directory is unlinked and its target untouched; an index entry of a removed rotated file stays; each fails at `820d9a5c`.
@@ -70,7 +70,9 @@ Five deliverables, one commit per concern, in this order. Each re-reads its poin
 - Orchestrator (2026-12-11, grilling pass 3, G-6, ~85 %): unchanged: PLAN-CL-86 switches this plan's compiled defaults to its table (the G15 bullet below).
 - Orchestrator (2026-12-11, grilling pass 4, D-15, ~70 %): `CleanupSettings` decides a project value over the machine's through `ProjectValueProposal`, the one rule of ADR `core-config/010`.
 - Orchestrator (2026-12-11, grilling pass 4, G-21, ~70 %): deliverable 3's `--apply` calls PLAN-CL-67 deliverable 4's quiet-window retirement, exposed there as a function, through a port declared here (edge policy G4, no edge).
-- Orchestrator (2026-12-11, grilling pass 4, G-22, ~70 %): PLAN-CL-68 deliverable 2's `RetiredLessonBodiesSweep` follows this plan's evidence rules and list-and-apply contract; the two plans declare the overlap, no edge.
+- Orchestrator (2026-12-11, grilling pass 4, G-22, ~70 %): PLAN-CL-68 deliverable 2's `RetiredLessonBodiesSweep` follows this plan's evidence rules and list-and-apply contract; the two plans declare the overlap, no edge (revised by pass 5, K-4: a hard edge PLAN-CL-68 → PLAN-CL-29).
+- Orchestrator (2026-12-11, grilling pass 5, K-4, ~80 %): hard edge PLAN-CL-68 → PLAN-CL-29: PLAN-CL-68's list-apply equality needs this plan's sweep run surface (deliverable 3), which does not exist at `main` (`SweepStep` has `name()` and `run(projectId, at)` only).
+- Orchestrator (2026-12-11, grilling pass 5, D-10, ~70 %): deliverable 1 owns the amendment of the `SweepStep` contract (the retention kind: positive end evidence plus a recorded instant older than the window), recorded in its ADR; PLAN-CL-68 points to it.
 - **ADR rule (R11):** the next free number in `pm-runtime/doc/adr/runtime-start/` and `runtime-config/` at outline time, renumbered against `origin/main` before finalize and after every rebase.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin is added; `pom.xml` is not edited. Shipped `.properties` and `.schema.json` files stay byte-stable (`local-config.schema.json` and `machine-config.schema.json` are read, not changed).
 - Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed with a stated reason recorded as `{issue-key}: {reason}` and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
@@ -117,10 +119,11 @@ Declared by file. Exact names of new types are settled at the outline.
 - OBSERVED: `pm-runtime/doc/developer/runtime-config.adoc`
 - OBSERVED: `pm-core/doc/developer/core-store.adoc`
 - HYPOTHESIS: `pm-runtime/doc/adr/runtime-start/NNN-the-sweep-lists-and-applies-one-evidence-pass.adoc` (new; NNN the next free number at outline)
+- HYPOTHESIS: `pm-runtime/doc/adr/runtime-start/NNN-a-retention-step-selects-by-end-evidence-and-age.adoc` (new; the amended `SweepStep` contract, D-10)
 - OBSERVED: `doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc`
 - OBSERVED: `doc/specification/timeouts/03-retention-harness-config.adoc`
 - OBSERVED: `doc/plans/cleanup.adoc`
-- OBSERVED: `doc/LogMessages.adoc` [append]
+- OBSERVED: `doc/log-messages/pm-runtime.adoc`, the generated listing of the module's log messages, regenerated by the holder test (R12)
 - OBSERVED: `doc/Traceability.adoc` [append]
 
 Not surface (R19): `EffectiveConfigKeys.java`, `ProjectValueProposal.java` (read only), `local-config.schema.json` (read, byte-stable), `AuditRotation.java`, `BuildDaemonStore.java`, `QueueStore.java`, `JobRecordStore.java` (their own methods are called), `doc/plans/README.adoc` (the row `cleanup` stays `open` until PLAN-CL-31).
@@ -130,7 +133,7 @@ Not surface (R19): `EffectiveConfigKeys.java`, `ProjectValueProposal.java` (read
 - Depends on: PLAN-CL-26
 - Waits outside this epic: none.
 - PLAN-CL-31 reads the settings and the unenrolment record built here; PLAN-CL-26 declares the port `MachineStoreSize` that deliverable 3 implements, so this plan follows PLAN-CL-26; PLAN-CL-31 is no build dependency of this plan.
-- Overlaps with PLAN-CL-27 and PLAN-CL-31 in the `runtime-start` package, `runtime-start.adoc` and `01-startup-recovery-drain.adoc`, and with PLAN-CL-26 and PLAN-CL-27 in `RuntimeLogMessages.java` and `RuntimeGenerators.java` (append-shaped). This plan edits `PeriodicSweep.java` and `SweepStep.java`; PLAN-CL-31 adds its check step there after this plan. Overlaps with PLAN-CL-68 (deliverable 2, `RetiredLessonBodiesSweep`), a sweep step that follows this plan's evidence rules and list-and-apply contract, in `SweepStep.java` and `PeriodicSweep.java`; the later plan merges `main` first (G-22). PLAN-CL-67 deliverable 4's quiet-window retirement is reached through deliverable 3's port (no edge, G-21).
+- Overlaps with PLAN-CL-27 and PLAN-CL-31 in the `runtime-start` package, `runtime-start.adoc` and `01-startup-recovery-drain.adoc`, and with PLAN-CL-26 and PLAN-CL-27 in `RuntimeLogMessages.java` and `RuntimeGenerators.java` (append-shaped). This plan edits `PeriodicSweep.java` and `SweepStep.java`; PLAN-CL-31 adds its check step there after this plan. Gate for PLAN-CL-68 (hard edge, K-4): its deliverable 2, `RetiredLessonBodiesSweep`, is a retention step of the kind deliverable 1 defines and follows this plan's evidence rules and list-and-apply contract, in `SweepStep.java` and `PeriodicSweep.java`; it lands after this plan. PLAN-CL-67 deliverable 4's quiet-window retirement is reached through deliverable 3's port (no edge, G-21).
 
 ## Hand-Off Command
 

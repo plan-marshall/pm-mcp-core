@@ -11,7 +11,7 @@ package: profile-verification-stages
 
 **Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
 
-Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R13, R14, R16, R18, R19, R20. (R10: every fix is proved by a test that fails first; R13 and R16 because the isolation stage deletes files in a worker-writable directory next to the operator's home.)
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R14, R16, R18, R19, R20. (R10: every fix is proved by a test that fails first; R14 and R16: the isolation stage deletes files in a worker-writable directory next to the operator's home.)
 
 Plan parameters:
 
@@ -66,6 +66,7 @@ The profile-verification stages are built, but two of their measurements say mor
 - Orchestrator (2026-12-11, grilling pass 3, A-4, ~90 %): deliverable 3 flips `profile-verification-stages` to `done` with no link, deletes the package file and writes its tails into `doc/plans/owed-outside.adoc` itself; the register exists only after PLAN-CL-01, so this plan is ordered after it (the dependency line).
 - Orchestrator (2026-12-11, grilling pass 3, A-7, ~90 %): deliverable 2 is settled on the unmeasured branch: the stage never reports `hold=true`, and the live measurement of a hold is owed (owed-outside register); the former if/else is removed.
 - Orchestrator (2026-12-11, grilling pass 4, A-5/A-18, ~90 %): PLAN-CL-04 also edits `IsolationStage.java` (its generic catch at `:242`); the overlap is declared in both specs, soft order PLAN-CL-04 first, and the former line that called it a different file is corrected.
+- Orchestrator (2026-12-11, grilling pass 5, A-13, ~80 %): hard edge PLAN-CL-72 → PLAN-CL-70; PLAN-CL-72 closes `question-continuation` on this plan's stage tests only after this plan has landed.
 
 ## Claim Labels
 
@@ -102,6 +103,7 @@ Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/profile/` (read o
 - Ordering: PLAN-CL-01 creates `doc/plans/owed-outside.adoc`, into which deliverable 3 writes the package's tails; `doc/plans/README.adoc` and the register are shared with every plan that flips its own row or writes its own tails: rebase, never hold.
 - Waits outside this epic: none. PLAN-V2-52 (old epic) has landed and touched `pm-core/.../core/profile/`, which this plan only reads; re-read it at the head of `main`.
 - Overlaps with: PLAN-CL-02 (`harness-names-in-code`) edits the same `runtime.worker` and `runtime.verify` files by rename; run CL-02 first or last, never concurrently. PLAN-CL-04 sweeps the generic catches, among them `IsolationStage.java:242` (`IOException | RuntimeException`), a file this plan edits: soft order, no edge, PLAN-CL-04 first, never concurrently; whichever lands second rebases.
+- Gate for: PLAN-CL-72 (hard edge PLAN-CL-72 → PLAN-CL-70, grilling pass 5, A-13): PLAN-CL-72 D3 removes the package item "the stage on a fixture harness" of `question-continuation` as met by this plan's tests, which hold only once deliverable 2 has landed.
 - Adjacent to: PLAN-CL-72 (`runtime.worker` resume gate) and PLAN-CL-73 (`runtime.job`) touch other classes of the same module. PLAN-CL-72 has no scenario of the stage `resumability`; that stage's tests are this plan's (Operator (2026-12-11, grilling pass 2, H26)).
 
 ## Hand-Off Command

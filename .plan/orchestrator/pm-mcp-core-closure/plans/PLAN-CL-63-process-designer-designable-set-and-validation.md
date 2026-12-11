@@ -80,7 +80,7 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 - HYPOTHESIS: the identifier registry's `state_id` grammar has a Java type. Verify-first: `doc/specification/identifiers/01-general-rules-and-registry.adoc#id-state-id` and `core/id/`; a missing type is built here.
 - OBSERVED (deliverable 5): the states and owners of the expansion are collected with `putIfAbsent` by bare id (`pm-workflow/.../verify/CallGraphExpansion.java:130-136`), the edges are seeded with `successors.put(state.id(), targets)` (`:237`) and a call state's edges are cleared and replaced (`:253-254`).
 - OBSERVED (deliverable 5): the collision is in the fixture corpus: `pm-workflow/src/test/resources/unit-fixtures/defaults/plan.pmwf:114` is a call state `finalize.hand-back` (call `phase-6-finalize entry hand_back`) and `.../finalize.pmwf:59` is a real state of the same name.
-- OBSERVED (deliverable 5): users of the expansion's maps: `UnitGraph`, `CompiledInvariants` (`:378-417`, `:502-546`) and `DefaultPlanUnitTest.java:223-240`; no test is named `CallGraphExpansionTest`.
+- OBSERVED (deliverable 5): users of the expansion's maps: `UnitGraph`, `CompiledInvariants` (`:378-417`, `:502-619`, the accessors with `ownerOf` at `:554` and `phaseOf` at `:619`, which look the owners up by bare id) and `DefaultPlanUnitTest.java:223-240`; no test is named `CallGraphExpansionTest`.
 - OBSERVED (deliverable 5): ADR `workflow-verify/033-invariants-over-the-call-resolved-graph.adoc` states the context-insensitive reading and the owners.
 - HYPOTHESIS (deliverable 5): the self-loop or the merge the old finding expected was read from the code, not run. Verify-first (a): run the expansion on the fixture corpus; the outcome decides between the fix and the pinning test.
 - HYPOTHESIS (deliverable 5): the names `completed`, `handed_back` and `returned`, which the old finding listed as colliding, are terminals of the plan unit and of the phase units, not states with a call. Verify-first: list the actual duplicate keys of the corpus in the progress note.
@@ -118,7 +118,7 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 
 - Depends on: PLAN-CL-62
 - Waits outside this epic: none.
-- Sequencing: PLAN-CL-62 lands first; its deliverable 1 provides the levels, the unit resolver and the deferral of an absent unit that deliverables 2 and 3 read (deliverable 3 builds on the resolver, G-18). PLAN-CL-64 builds on deliverables 1, 3 and 4. Inside this plan, deliverable 5 (the key change at the accessors `:502-546`) comes before the `INV-AXIS-1` check bodies of deliverable 1. `CompiledInvariants.java` is also edited by PLAN-CL-62 (a recipe invariant): sequence by the gate; the plan that lands second rebases on the new key form.
+- Sequencing: PLAN-CL-62 lands first; its deliverable 1 provides the levels, the unit resolver and the deferral of an absent unit that deliverables 2 and 3 read (deliverable 3 builds on the resolver, G-18). PLAN-CL-64 builds on deliverables 1, 3 and 4. Inside this plan, deliverable 5 (the key change at the accessors `:502-619`, `ownerOf` and `phaseOf` included) comes before the `INV-AXIS-1` check bodies of deliverable 1. PLAN-CL-62 lands first; deliverable 5 re-keys every expansion user in `CompiledInvariants`, including PLAN-CL-62 deliverable 4's recipe invariant.
 - Overlap: `CompiledInvariants.java`, `PlanInstanceComposer.java` with PLAN-CL-62, PLAN-CL-40, PLAN-CL-42, PLAN-CL-43 (planning lanes and phases).
 
 ## Hand-Off Command

@@ -163,3 +163,80 @@ Settled by the orchestrator (at or above 70 %), not asked; the full register wit
 - **Specification conformance.** CL-82's change set per kind and per landing variant, validator stages 3–4 clamp-and-flag, exact reconciler predicates (G-1–G-4); CL-66 writes the primary checkout only under `landing.files` (G-2); CL-47 D3 starts the job and judges its end outcome (E-14); CL-32 types the counters (C-11); CL-34 names the allocated decision id (C-14); CL-74's `s` job prefix and provider-bound consent (A-15, A-16); CL-73 reuses `WorkerEgressProxy` with an amended exemption reason (A-13); CL-52 `PM-WATCH-DSL-21`, not `-3` (F-3); CL-51 strict codec (F-1).
 - **Edges.** Added CL-37 → CL-36 (C-18), CL-79 → CL-32 (B-27), CL-87 → CL-40 (E-4), CL-74 → CL-01 (A-17), CL-88 → CL-83, CL-41 (J2); dropped CL-83 → CL-47 (E-13) and CL-48 → CL-42 (E-24). CL-55 → CL-54 kept with its use stated (F-14). CL-04/CL-70 overlap on `IsolationStage` declared (A-5).
 - **Facts and stale text.** About 40 corrections (counts, paths, rule lists R13/R15/R16, surface entries, stale overlap and sequencing lines), and the workstream files WS-04, WS-08 and WS-09 refreshed from the specs.
+
+## Operator answers of 2026-12-11 (grilling pass 5 over all 86 specs; operator: "all as proposed")
+
+Ten read-only reviewers re-read every spec against `origin/main` (5e1cef34e, unchanged since pass 3) and against the other specs and the sibling epics. They returned 158 findings (A-1 … L-20). Fully clean: PLAN-CL-02, -36, -64 and -86. Before the pass, the mechanical checks held: the graph was acyclic (depth 7), every spec had a `Depends on:` line and a queue row, and no spec was over five deliverables.
+
+The orchestrator settled every finding at or above 70 % (the operator's threshold for this pass). Eight questions went to the operator as M1–M8; the letter M avoids a clash with the reviewer ids K-n. Each settlement is written into its spec's Standing Constraints as `Orchestrator (2026-12-11, grilling pass 5, <id>, ~NN %)` or `Operator (2026-12-11, grilling pass 5, M<n>)`.
+
+Questions put to the operator:
+
+- **M1 (L-1)**, revises H28. A chat accept is refused `conflict` only while another revision of the plan is queued, from any chat including the same one. Open proposals of different chats coexist, as the specification says (`state-catalogue.adoc:140`, `phase-workflows/08:133`). Applies to PLAN-CL-77 D1/D3 and PLAN-CL-80 D3/D4.
+- **M2 (C-3)**. PLAN-CL-17 gets a fifth deliverable:
+  - the raisers of `integrity_breach`: `store_tampered`, `enrolment_tampered` and `git_metadata_changed`;
+  - the in-place change of the status schema's `integrity` member to a list of causes (R13).
+  
+  PLAN-CL-14 names CL-17 as the raiser.
+- **M3 (F-8)**. `replan.apply` and the re-gate after a loop-back to the outline are the only sanctioned re-derivations of `declared_files`. PLAN-CL-87 D4 exposes the re-derive entry and refuses every other write. PLAN-CL-43 D4 calls it inside the apply transaction. PLAN-CL-87 amends the immutability sentence of the specification to name both exceptions.
+- **M4 (E-3)**. The `corrected` decision-log records are appended at the closing sites:
+  - PLAN-CL-34 D1: `answered_differently`;
+  - PLAN-CL-37 D5: the quorum case and `reverted`;
+  - PLAN-CL-43 D4: `replanned`.
+  
+  PLAN-CL-38 D4 names them as its producers.
+- **M5 (A-14)**. The resume-gate decision of PLAN-CL-72 sits in `pm-workflow` beside `QuestionContinuation`. `pm-runtime` hands in session age, harness version, configuration digest and head as values, and starts the resumed generation.
+- **M6 (D-11)**. New PLAN-CL-30 D3: the recurring-waiver count over 90 days of `waiver_waived` audit records (cleanup task 9). CL-30 goes from two deliverables to three.
+- **M7 (D-8)**. PLAN-CL-23 D5 slices its wait rows by `PauseSlices`, over sleep spans read through a `core.spi` port; its adapter over `SleepSpanObserver` is owed to the assembly. PLAN-CL-26 keeps the move to `pm-core`.
+- **M8**. The sibling-epic findings are not edited here, because another session is editing those epics. They are handed over in `restructure/pass5-sibling-handover.md`. The closure-side halves are applied.
+
+Settled by the orchestrator (at or above 70 %), not asked. The full register, with each finding and its confidence, was the pass's working file.
+
+- **Single owners and unowned work placed.**
+  - Each next-work outcome is named with its owner in CL-08 D3, and the predicates come in as values (B-2).
+  - The archive act calls `EpicActGuard`, owned by CL-09 D1 (B-3). `cancel_landed → epic.aborted` goes to CL-09 (B-1).
+  - The `epic-auto` close goes to the later of CL-09 and CL-12 (B-5). `epic.ended` for a released epic goes to CL-13 D2 (B-11).
+  - The plan-end classification is one pure `pm-core` function built by CL-16 and called by CL-17 (C-4).
+  - There is one `WorkerEndPort`, declared by CL-14, and CL-09 adds `cancel` (C-6). `activity.changed` has a single producer, CL-23 (C-7).
+  - The `decision-engine` close goes to the last of CL-34, CL-37 and CL-76 (E-4).
+  - The full outcome list of `merge.gate-entry` goes to CL-55 D4. CL-54 rewrites `PM-WATCH-PHASE-79` and CL-55 deletes it (H-1).
+  - Wait rows:
+    - `merge_mutex` → CL-55 D1, `server_retry` → CL-23 D5 (D-6, H-2);
+    - `review_bot_window` → CL-51 D5 (D-7);
+    - `prerequisite` → CL-43 D5 (D-5).
+  - The `plan.hold_released` report on an act's release goes to CL-17 D4 (D-9).
+  - Lesson claims:
+    - `LessonClaimEnd` of CL-60 is the only release (K-1);
+    - storing `epic-row.md` goes to CL-08 D5 (K-3).
+  - `revised_intent` is applied by CL-43 D4 and only proposed by CL-77 D4 (L-4).
+  - The `follow_up` outcome of `start.open` goes to CL-76 D5 (L-11).
+  - The re-planning guards go to CL-87 D1 and CL-43 D4, and the outline-gate removal to CL-87 D2 (F-7, F-9).
+  - `{remediation_class, round}` is handed from CL-88 D4 to CL-85 (G-7).
+  - The `3600` floor constant is declared by CL-51 and referenced by CL-86 (G-16).
+  - The retention-step contract of `SweepStep` goes to CL-29 D1 (D-10).
+  - The decision-chat `queued_revision` set goes to CL-77 D3 (L-6).
+  - The `after_chat` writer is CL-34's answer transaction, and CL-79 follows CL-34 (L-8).
+  - Any plan may append its own lines to the owed-outside register, as shared bookkeeping (A-3; standing rules amended).
+- **Values and ports instead of edges.**
+  - The realized footprint comes as a value from CL-87 D5's resolver:
+    - CL-08: `unresolved` falls back to the declared surface (B-10);
+    - CL-54, -55 and -56 (H-7);
+    - CL-50 reads `unplanned_changes[]` from the record (G-8).
+  - Git inputs come as values:
+    - CL-57 and CL-58 (H-5);
+    - CL-54 D5's merge base (H-9);
+    - CL-82's `git.land-setup` takes the changed paths as an input (K-12).
+  - `ChainTailCommit` is a pure decision with no commit port (G-15).
+  - CL-46 D5 drops its submit-link port clause (F-10, G-2).
+  - The `pm-workflow` value types for CI refusals and pull-request observations are named in CL-55, and their mapping is owed (H-8).
+  - CL-78's reply sink and stop port go through `core.spi` (L-10).
+- **Edges.** Added CL-72 → CL-70 (A-13), CL-17 → CL-26 (C-8), CL-21 → CL-26 (D-12, revising pass 3's D-8), CL-85 → CL-88 (G-7), CL-68 → CL-29 (K-4), CL-83 → CL-52 (G-3) and CL-79 → CL-34 (L-8).
+- **Facts and stale text.** About 120 corrections:
+  - line numbers, counts and rule lists;
+  - `OBSERVED` labels on files that do not exist yet, which become `HYPOTHESIS` under R19 (CL-71, -76 to -80);
+  - the package task numbers of `runtime-control`, `cleanup` and `process-and-overview`: the deferred tasks of `runtime-control` are 5 and 6, not 6 and 7 (D-1);
+  - the epic-wide replacement of `doc/LogMessages.adoc` [append] by the generated listing `doc/log-messages/pm-*.adoc` (R12; F-6, K-7);
+  - wrong watch ids (B-7, G-9, F-11);
+  - the land-lane binding, which already ships in `composition-rules.json` (F-2);
+  - undeclared overlaps;
+  - the refresh of `plan-register.md`, WS-06 and WS-12.

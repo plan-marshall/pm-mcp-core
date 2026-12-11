@@ -97,7 +97,7 @@ PLAN-V2-141 replaced 25 hand-written builder classes by one generated check per 
 
 - Depends on: none
 - Waits outside this epic: none (the operator answered on 2026-12-10, see Standing Constraints).
-- Overlap: the three `GeneratedBuilderContractTest` copies cover every record of four or more components, so each plan that adds one is checked by this plan's stricter check: a plan landing after this one may need a named exception. `CLAUDE.md` is also touched by nobody else in the epic. The three test trees are otherwise disjoint from the other plans of WS-01.
+- Overlap: the three `GeneratedBuilderContractTest` copies cover every record of four or more components, so each plan that adds one is checked by this plan's stricter check: a plan landing after this one may need a named exception. `CLAUDE.md` is also touched by nobody else in the epic; PLAN-PV-05 (providers) edits `CLAUDE.md` (the module lists), this plan edits only `:200`; never concurrently, the later one rebases. The three test trees are otherwise disjoint from the other plans of WS-01.
 
 ## Hand-Off Command
 

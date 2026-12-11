@@ -27,7 +27,7 @@ The lesson store (record, codec, resolver, id allocation, revision, retirement, 
 - Package `lesson-lifecycle` T1 = deliverable 1; T2 = deliverables 2 (classification) and 3 (upstream release); T3 = deliverable 4.
 - Carried watch guards: PM-WATCH-STORE-19 (no label or override member in the front matter; the precision measure stays the item's), PM-WATCH-CLI-4 (a release renders and makes no provider call), PM-WATCH-STORE-20, PM-WATCH-STORE-34, PM-WATCH-STORE-58 (shared with PLAN-CL-60).
 - Package T4 to T7: PLAN-CL-68.
-- The calls of `start.create-scope` and of the plan end to the lesson store (the package's own `Left out`): the claim's write and its recovery inside the `start.create-scope` sequence are PLAN-CL-82 deliverable 3's; PLAN-CL-60 deliverable 4 keeps the refusal states and the end of the claim (Orchestrator (2026-12-11, grilling pass)).
+- The calls of `start.create-scope` and of the plan end to the lesson store (the package's own `Left out`): the claim's write and its recovery inside the `start.create-scope` sequence are PLAN-CL-82 deliverable 3's; PLAN-CL-60 deliverable 4 keeps the end of the claim; the refusal states are shipped in `LessonStore.claim` (G-4) (Orchestrator (2026-12-11, grilling pass)).
 
 ## Deliverables
 

@@ -11,7 +11,7 @@ package: lesson-lifecycle
 
 **Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
 
-Rules that apply to this plan: R01, R02, R05, R06, R07, R08, R10, R11, R12, R14, R15, R19, R20, R22. (R10: each act and its refusal is proved by a test that fails first; R12: a record for a removal or an act that logs.)
+Rules that apply to this plan: R01, R02, R05, R06, R07, R08, R10, R11, R12, R14, R15, R16, R19, R20, R22. (R10: each act and its refusal is proved by a test that fails first; R12: a record for a removal or an act that logs; R16: `RetiredLessonBodiesSweep` and `PeriodicSweep` are `pm-runtime`.)
 
 Plan parameters:
 
@@ -43,7 +43,7 @@ Build the second half of the lesson lifecycle on top of PLAN-CL-67: the maintena
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 
-Documentation inside the deliverables (R06): the lesson-store section of `core-store.adoc`, the retention step in `runtime-start.adoc`, one ADR per decision (the retention step selects by retirement, the explicit retirement's tombstone), the Traceability rows (PM-WF-31, PM-IMPL-7, PM-SEC-1), the watch items PM-WATCH-STORE-14 to 16 and 34 deleted where covered, the package file `lesson-lifecycle.adoc` deleted when T1 to T7 are built, the index row.
+Documentation inside the deliverables (R06): the lesson-store section of `core-store.adoc`, the retention step in `runtime-start.adoc`, one ADR per decision (the retention step selects by the recorded retirement, within the retention kind of step that `PLAN-CL-29`'s ADR records; the explicit retirement's tombstone), the Traceability rows (PM-WF-31, PM-IMPL-7, PM-SEC-1), the watch items PM-WATCH-STORE-14 to 16 and 34 deleted where covered, the package file `lesson-lifecycle.adoc` deleted when T1 to T7 are built, the index row.
 
 Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite in its own commit), `verify -Pcoverage` and the integration tests of `pm-core` and `pm-runtime` (targeted `-Dtest`, per-module, with `--timeout`). The Sonar open-finding read at the head is `0` or every remaining key is selected for dismissal by the operator (`unknown` for a failed read, never `0`).
 
@@ -53,7 +53,8 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 - **Owed outside (plan-marshall-mcp):** the recipe `lesson-cleanup` and its review task unit, `lessons.pmwf` and its `lessons.review` task, the `pm-operator accept-edit lesson` verb and the sweep verb `pm-operator sweep --apply`. **Owed outside (pm-mcp-clients):** the clients' act surface.
 - Operator decisions still owed (R07): none.
 - Orchestrator (2026-12-11, grilling pass 3, D-2/G-5, ~85 %): Deliverable 2 is the single owner of the retired-lesson-bodies sweep (`RetiredLessonBodiesSweep`); `PLAN-CL-29` no longer lists it (its deliverable 1 drops the retired lesson bodies).
-- Orchestrator (2026-12-11, grilling pass 4, G-22, ~70 %): deliverable 2's step follows `PLAN-CL-29`'s evidence and list-apply contract (one evidence pass for listing and run, one audit record per removal); the overlap with `PLAN-CL-29` (`SweepStep`, `PeriodicSweep`, `runtime-start.adoc`) is declared; no edge.
+- Orchestrator (2026-12-11, grilling pass 4, G-22, ~70 %): deliverable 2's step follows `PLAN-CL-29`'s evidence and list-apply contract (one evidence pass for listing and run, one audit record per removal); the overlap with `PLAN-CL-29` (`SweepStep`, `PeriodicSweep`, `runtime-start.adoc`) is declared (the "no edge" of this line is revised by K-4 below).
+- Orchestrator (2026-12-11, grilling pass 5, K-4, ~80 %): hard edge PLAN-CL-68 → PLAN-CL-29; deliverable 2's list-apply equality needs `PLAN-CL-29` deliverable 3's sweep run surface and listing, which `SweepStep` lacks at the head (`name()` and `run(projectId, at)` only).
 - ADR rule (R11): the next free number of each directory at outline time.
 - The lesson store is never wiped or bulk-mutated; a removal answering `absent` is reported with the store-resolution discriminator and never retried automatically.
 - `lesson-front-matter.schema.json` stays byte-stable; no dependency or plugin is added.
@@ -62,10 +63,10 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 
 - OBSERVED: `LessonStore` offers `revise` (`:381`), `retire` for a lesson resolving `found` and unclaimed (`:431`), `claim`, `release`, `endClaimApplied`, `claims()` with `Claims(claimed, unreadable)` (`:345, 639`); no merge, supersede, acceptance, retention or stalled-population method exists.
 - OBSERVED: `Retired.LessonState` already has `FOUND` and `PRESENT_UNREADABLE` (`LessonFrontMatter.java:752`) and the codec carries the member; `ScopeIntegrity.rebaseline` exists in `core.store` (`PendingEntryStore.java:52` cites it as the re-baseline).
-- OBSERVED: `SweepStep.Name` has the single member `PENDING_ENTRY_RECORDS` (`pm-runtime/.../start/SweepStep.java`), and the step's contract selects from positive evidence of the end and never from an age; a retention step selects from the recorded retirement and is a separate kind of step (decision for the ADR).
+- OBSERVED: `SweepStep.Name` has the single member `PENDING_ENTRY_RECORDS` (`pm-runtime/.../start/SweepStep.java`), and the step's contract selects from positive evidence of the end and never from an age; a retention step selects from the recorded retirement; the amendment of the `SweepStep` contract for the retention kind (positive end evidence plus a recorded instant older than the window) is `PLAN-CL-29` deliverable 1's, recorded in its ADR (D-10), and deliverable 2's step is of that kind.
 - OBSERVED: `retention.retired_lesson_bodies_days` is a registered key (`EffectiveConfigKeys.java:183`).
 - HYPOTHESIS: the removal of a body leaves a front matter that the codec still reads and a digest entry that stays consistent. Verify-first: `LessonCodec`, the schema (`body` is not required after retirement?) and `doc/specification/store-schemas/10-job-and-lesson-records.adoc` Retirement; if the schema requires a non-blank body, the specification and the codec are corrected in this plan and the correction is named.
-- HYPOTHESIS: the periodic sweep can host a retention step beside the residue steps. Verify-first: `PeriodicSweep.java` and `doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#periodic-sweep`; if the sweep forbids an age-selected step, the retention removal becomes an operator-sweep act (`pm-operator sweep --apply`) and says so.
+- HYPOTHESIS: the periodic sweep can host a retention step beside the residue steps. Verify-first: `PeriodicSweep.java`, `doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#periodic-sweep` and the retention kind `PLAN-CL-29` deliverable 1 added to the `SweepStep` contract (landed first by the edge, D-10); this plan does not amend the contract itself.
 - HYPOTHESIS: the stale claim population is a read of `claims()` split by state. Verify-first: `LessonStore.Claims` and the resolver's four states.
 
 ## Expected Surface
@@ -96,10 +97,10 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-CL-67
+- Depends on: PLAN-CL-67, PLAN-CL-29
 - Waits outside this epic: none.
 - Sequencing: PLAN-CL-67 edits `LessonStore.java` for the reinforcement only; this plan adds the acts and the stalled population there and rebases on it. PLAN-CL-60 deliverable 4 (the end of the claim; the refusal states are `LessonStore.claim`'s, shipped, grilling pass 3 G-4) and PLAN-CL-82 deliverable 3 (the claim's write and recovery in `start.create-scope`, `LessonClaimReconciler`) read `claims()`: the stalled population (deliverable 4) must keep `Claims` backward-readable for their use.
-- Overlap: `LessonStore.java` with PLAN-CL-67, PLAN-CL-59, PLAN-CL-60, PLAN-CL-82; `RuntimeLogMessages.java` and `PeriodicSweep.java` with every plan that adds a sweep step; `SweepStep.java`, `PeriodicSweep.java` and `runtime-start.adoc` with PLAN-CL-29 (its residue steps and its run surface, whose evidence and list-apply contract deliverable 2 follows, G-22; the later of the two rebases, no edge).
+- Overlap: `LessonStore.java` with PLAN-CL-67, PLAN-CL-59, PLAN-CL-60, PLAN-CL-82; `RuntimeLogMessages.java` and `PeriodicSweep.java` with every plan that adds a sweep step; `SweepStep.java`, `PeriodicSweep.java` and `runtime-start.adoc` with PLAN-CL-29 (its residue steps and its run surface, whose evidence and list-apply contract and amended `SweepStep` contract deliverable 2 follows, G-22, D-10; PLAN-CL-29 lands first by the edge, K-4).
 
 ## Hand-Off Command
 

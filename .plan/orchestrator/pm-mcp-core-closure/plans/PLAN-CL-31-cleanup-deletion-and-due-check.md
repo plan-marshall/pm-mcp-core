@@ -3,7 +3,7 @@
 epic: pm-mcp-core-closure
 workstream: WS-05-operator-surfaces
 lane: runbook
-package: cleanup (tasks 4 check, 5 and 6)
+package: cleanup (task 3, the check, and task 6, deleting)
 
 > Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-31-cleanup-deletion-and-due-check.md` and is queued as one row file, `queue/PLAN-CL-31.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
@@ -24,8 +24,8 @@ Make the cleanup find what is due and delete it on the operator's word. The firs
 
 ## Provenance
 
-- PLAN-V2-74 D4 (the due check and the job formation; package task 4): deliverable 1. The settings it reads are PLAN-CL-29's, the journal and the decisions PLAN-CL-30's.
-- PLAN-V2-74 D7 (the deletion, per kind; package tasks 5 and 6): deliverables 2 to 5, split by the engine and its first two kinds, the plan, the epic and the read reports.
+- PLAN-V2-74 D4 (the due check and the job formation; package task 3): deliverable 1. The settings it reads are PLAN-CL-29's, the journal and the decisions PLAN-CL-30's.
+- PLAN-V2-74 D7 (the deletion, per kind; package task 6): deliverables 2 to 5, split by the engine and its first two kinds, the plan, the epic and the read reports.
 - PLAN-V2-74 D1, D2, D3, D5, D6, D8, D9, D10: PLAN-CL-29, PLAN-CL-30 or dropped (see those plans).
 
 ## Deliverables
@@ -44,7 +44,7 @@ Five deliverables, one commit per concern, in this order. Each re-reads its poin
 4. **Epic deletion (tests first, R10, R14, R16).** An archived epic's machine store `epics/<epic_id>/` is replaced by the tombstone `epics/<epic_id>/deleted.json` likewise, after its usage aggregate row (the row carries `epic_id`, not `plan_id`). Done when: the same five properties as for a plan hold for an epic (tombstone valid, aggregate first and resumable, the id read as deleted through its tombstone, reports resolve to "deleted", figures unchanged); each fails at `820d9a5c`. The refusal of a reused epic id at creation is likewise not this plan's (PLAN-CL-59 deliverable 1's re-check, or owed).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-5. **Read reports through a journaled rewrite (tests first, R10, R14).** `JsonlStoreFile` is never rewritten (`JsonlStoreFile.java:38`), so the deletion of read reports needs a primitive of its own: `ReportJournal.removeRead(job)` writes the surviving events to a new file under the report journal's leaf lock, records the rewrite in a journal so a crash completes or discards it, replaces the journal atomically and appends one `deleted` event carrying `last_report_id`, so the next id follows the highest ever allocated. An unread report is never removed. One ADR records the primitive. Done when: read reports are gone and unread ones remain with their ids; the id after the rewrite follows `last_report_id`; a kill at each step of the rewrite leaves a journal that the next start completes or rolls back with no report lost; a concurrent append waits on the lock; each fails at `820d9a5c`. The documentation of the package goes with it: the guides, the condensed specification sections (One Cleanup, Cleanup Journal, usage-aggregate row), the Traceability rows, the package file closed and its row in `doc/plans/README.adoc` set to `done` only if every task of the package is built.
+5. **Read reports through a journaled rewrite (tests first, R10, R14).** `JsonlStoreFile` is never rewritten (`JsonlStoreFile.java:38`), so the deletion of read reports needs a primitive of its own: `ReportJournal.removeRead(job)` writes the surviving events to a new file under the report journal's leaf lock, records the rewrite in a journal so a crash completes or discards it, replaces the journal atomically and appends one `deleted` event carrying `last_report_id`, so the next id follows the highest ever allocated. An unread report is never removed. One ADR records the primitive. Done when: read reports are gone and unread ones remain with their ids; the id after the rewrite follows `last_report_id`; a kill at each step of the rewrite leaves a journal that the next start completes or rolls back with no report lost; a concurrent append waits on the lock; each fails at `820d9a5c`. The documentation of the package goes with it: the guides, the condensed specification sections (One Cleanup, Cleanup Journal, usage-aggregate row), the Traceability rows, the package file closed and its row in `doc/plans/README.adoc` set to `done` only if every task of the package is built (task 9, the recurring waivers, is PLAN-CL-30 deliverable 3's, landed through the edge; otherwise the landing names the remainder).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 
@@ -65,6 +65,7 @@ Five deliverables, one commit per concern, in this order. Each re-reads its poin
 - Orchestrator (2026-12-11, grilling pass 4, D-16, ~90 %): the aggregate row's figures come from `UsageAggregate`, not `PlanTokens`.
 - Orchestrator (2026-12-11, grilling pass 4, D-17, ~70 %): deliverables 3 and 4 prove that PLAN-CL-15's resolver (and the epic's tombstone) answers a deleted id as deleted; the refusal of a new scope that reuses the id is PLAN-CL-59 deliverable 1's re-check, or owed.
 - Orchestrator (2026-12-11, grilling pass 4, D-18, ~95 %): the `NeedsOperatorSource` declare-if-absent clause cites PLAN-CL-19 only; PLAN-CL-14 adds no kind.
+- Operator (2026-12-11, grilling pass 5, M6): cleanup task 9 (the recurring waivers) is PLAN-CL-30 deliverable 3's, so this plan's close of the package (deliverable 5) can fire once every other task is built.
 - **ADR rule (R11):** the next free number in `pm-core/doc/adr/core-store/` and `pm-runtime/doc/adr/runtime-start/` at outline time, renumbered against `origin/main` before finalize and after every rebase.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin is added; `pom.xml` is not edited. A deletion never follows a link out of the directory it removes.
 - Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed with a stated reason recorded as `{issue-key}: {reason}` and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
@@ -115,7 +116,7 @@ Declared by file. Exact names of new types are settled at the outline.
 - OBSERVED: `doc/specification/store-schemas/12-machine-stores.adoc` (the usage-aggregate row gains `epic_id`, `:292`)
 - OBSERVED: `doc/plans/cleanup.adoc`
 - OBSERVED: `doc/plans/README.adoc` [append]
-- OBSERVED: `doc/LogMessages.adoc` [append]
+- OBSERVED: `doc/log-messages/pm-core.adoc` and `doc/log-messages/pm-runtime.adoc`, the generated listings of the modules' log messages, regenerated by the holder tests (R12)
 - OBSERVED: `doc/Traceability.adoc` [append]
 
 Not surface (R19): `CleanupJournal.java` and `CleanupDecisions.java` (PLAN-CL-30's, called through their API), `CleanupSettings.java` (PLAN-CL-29's), `JsonlStoreFile.java` (never rewritten, the swap is its own primitive), the archive writer of PLAN-CL-15.

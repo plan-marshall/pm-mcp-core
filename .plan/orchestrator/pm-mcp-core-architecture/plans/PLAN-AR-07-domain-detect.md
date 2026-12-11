@@ -49,12 +49,12 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 
 - Out of scope: the phase calls of the detector (`init.classify`, `refine.analyze`, the light-lane acceptance) and the lane router (PLAN-CL-42); the finalize sanity-check phase that reads the detection (PLAN-CL-57); domain activation per module and profile resolution (Axis A, built); the setup state `setup.detect-domains` and the derived fact `domain_activation` (the setup state machine, `project-onboarding-unit`).
 - Owed outside: to `plan-marshall/plan-marshall-mcp`: the wiring of the detector into the phase units and the compiled descriptors' `provides_file_globs` content.
-- Operator decision or specification word owed (R07): the `narrative` leg has no matching rule in the specification (`01-planning-phases-1-2.adoc:413-414` names the source and the zero-match case only). The default of this plan: the detector takes the narrative matches as an input value (`domain_id`, `matches`) and does not decide what matches; ask at refine whether the specification should state a matching rule, so the file set does not change at implementation.
+- Operator decision or specification word owed (R07): the `narrative` leg has no matching rule in the specification (`01-planning-phases-1-2.adoc:413-414` names the source and the zero-match case only). Settled (grilling pass 6, 2026-12-11, over 70 %): the detector takes the narrative matches as an input value (`domain_id`, `matches`) and decides nothing about what matches; the specification's re-merge runs the detector over file paths alone (`01-planning-phases-1-2.adoc:410`), so the narrative leg is the caller's (PLAN-CL-42, PLAN-CL-44 D5), and this plan states that in the specification. No refine question.
 - ADR rule (R11): next free number at outline time, renumbered against `origin/main` before finalize; never assume a number.
 - No dependency or plugin is added; `pom.xml` is not edited; format version 1 stays (R13); no new hand-written test double.
 - Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` and per-module `pm-core` runs, `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` green.
 - Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is `0`, or each remaining finding's key is selected for dismissal by the operator and transmitted with `sonar_rest transition`; `unknown` for a failed read, never `0`.
-- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the `narrative` leg takes its matches from the caller; the plan builds no matching rule of its own (~70 %).
+- Operator-delegated decision (2026-12-10, operator: "decide all where you are more than 70% confident"): the `narrative` leg takes its matches from the caller; the plan builds no matching rule of its own (confirmed over 70 % by the grilling pass 6, 2026-12-11).
 
 ## Claim Labels
 
@@ -87,9 +87,9 @@ Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/config/` (the sch
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-AR-01
-- Waits outside this epic: none. PLAN-CL-42 and PLAN-CL-57 (closure epic) call the detector and wait on this plan, which the closure epic states on its side.
-- The register edge to PLAN-AR-01 sequences the shared `core.domain` guide and ADR directory; the detector's code is file-disjoint from AR-01. PLAN-AR-03 and PLAN-AR-02 append to `core-domain.adoc` as well (different sections; the plan that merges later merges the base branch first).
+- Depends on: none
+- Waits outside this epic: none. PLAN-CL-44 deliverable 5 (through its port `DomainDetectionPort`; a wait that does not hold its emit, H1) and PLAN-CL-57 (closure epic) call the detector; the closure epic states the waits on its side (closure grilling pass 5, F-13).
+- The edge to PLAN-AR-01 is dropped (grilling pass 6, 2026-12-11, over 70 %): the detector's code is file-disjoint from AR-01 and the shared `core-domain.adoc` and ADR directory are handled like PLAN-AR-03's, by merging the base and renumbering (R11). PLAN-AR-01, PLAN-AR-03 and PLAN-AR-02 append to `core-domain.adoc` as well (different sections; the plan that merges later merges the base branch first).
 
 ## Hand-Off Command
 

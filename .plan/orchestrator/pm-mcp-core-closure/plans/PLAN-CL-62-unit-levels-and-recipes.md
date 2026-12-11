@@ -29,7 +29,7 @@ Give a workflow unit its third level and give a recipe its own place. A unit res
 - Old 54 D2 (the recipe as a workflow: descriptor, sources, empty harvest, recipe states of Phases 1 and 3 removed, the simplify recipe) = deliverables 2, 3 and 4. The removal of the composition rule `simplify-recipe` is moot: no such rule or reason `recipe_override` exists at `820d9a5c` (VERIFIED below); it is not carried.
 - Old 54 D3 (the recipe start through `start.ready`) = deliverable 5.
 - Package `recipe-workflows` T1 to T3; package `process-designer` T1 (levels, resolver, header origin) and the recipes' places (T6).
-- Old 69 D1 ("Implements ..."), D11, D12: dropped (statements, negative note); the rest of 69 is PLAN-CL-63, 64, 65 and 66.
+- Old 69 D1 ("Implements ..."), D11, D12: dropped (statements, negative note); the rest of 69 is PLAN-CL-63 (D13 folded as its deliverable 5), 64 and 66.
 
 ## Deliverables
 

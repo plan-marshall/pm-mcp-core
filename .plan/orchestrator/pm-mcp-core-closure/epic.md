@@ -37,7 +37,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - CL-56 waits on AR-11 D2: deliverable 5 compiles against `BaseResultSource` (grilling pass 3, I5).
 - **Waits that do not hold an emit** (value or port; the adapter is reported as owed until the sibling plan lands):
   - CL-12 (PV `ci.pr-observe`).
-  - CL-16 and CL-19 (PV-02, PV-04).
+  - CL-16 (PV-04), CL-19 (PV-02, PV-04).
   - CL-43 (PV-09 trial merge; running it at the checkpoint is owed to plan-marshall-mcp).
   - CL-44 (AR build map, domain-detect, module graph).
   - CL-47 (PV-01).
@@ -50,12 +50,18 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - CL-60 (PV-02).
   - CL-82 (PV-01 to PV-04; PV-09 D4, the capture snapshot commit and its ref, grilling pass 4 G-7).
   - CL-51 (PV-01 D3, the blob read behind the commit-file adapter, grilling pass 4 F-2).
-  - CL-84 (PV-09 path-limited log; PV-01 `git status`, through its own port, grilling pass 3 B-9).
+  - CL-84 (PV-09 path-limited log; PV-09 D2 per-file diff (snapshot path list); PV-02–PV-04; PV-01 `git status`, through its own port, grilling pass 3 B-9).
   - CL-59 and CL-60 (PV-02: the pull request's `author`, grilling pass 3 I4; the operator's forge login already ships as `Identity.login`, grilling pass 4).
   - CL-83 (AR-09 D1 freshness, AR-11 baseline proof, PV-01: values or its own ports, grilling pass 3 E-5).
   - CL-85 (PV-09 diff hunks).
 
 ## Decisions
+
+- 2026-12-11 — **Grilling pass 5 over all 86 specs** (operator: "all as proposed"; threshold 70 %). Ten reviewers re-read every spec against `origin/main` 5e1cef34e (unchanged): 158 findings; fully clean: CL-02, -36, -64, -86. Eleven editors applied them. Eight questions were answered (M1–M8); the orchestrator settled the rest. The answers and settlements are in `restructure/decisions-2026-12-10.md` § grilling pass 5.
+  - **Operator answers.** M1 revises H28: a chat accept is refused only while another revision is queued (CL-77, CL-80). M2: CL-17 gets a fifth deliverable, the `integrity_breach` raisers and a list of causes in the status schema. M3: `replan.apply` and the re-gate are the only re-derivations of `declared_files` (CL-87, CL-43). M4: the `corrected` records are appended at the closing sites (CL-34, -37, -43). M5: CL-72's resume gate sits in `pm-workflow`. M6: CL-30 gets a third deliverable, the recurring-waiver count; the mirror's append is owed to plan-marshall-mcp. M7: CL-23 slices its wait rows by sleep spans through a port. M8: the sibling-epic findings were first handed over in `restructure/pass5-sibling-handover.md`, then applied in the PV and AR specs on the operator's word the same day.
+  - **Edges.** Added CL-72 → CL-70, CL-17 → CL-26, CL-21 → CL-26, CL-85 → CL-88, CL-68 → CL-29, CL-83 → CL-52 and CL-79 → CL-34. The graph stays acyclic (depth 7). No spec is over five deliverables.
+  - **Standing rules s2** (A-3): every plan may append its own owed-outside lines; the three copies are identical at s2.
+  - **Fact corrections.** The deferred tasks of `runtime-control` are 5 and 6, not 6 and 7. Every `doc/LogMessages.adoc` [append] is replaced by the generated listing `doc/log-messages/pm-*.adoc` (R12).
 
 - 2026-12-11 — **Grilling pass 4 over all 85 specs** (operator: "all as proposed"; threshold 70 %). Seven reviewers re-read every spec against `origin/main` 5e1cef34e (unchanged since pass 3): about 165 findings; seven editors applied them. Five questions were answered (J1–J5); the orchestrator settled the rest. The answers and settlements are in `restructure/decisions-2026-12-10.md` § grilling pass 4.
   - **New plan.** PLAN-CL-88 (WS-08, Phase 5 remediation routing; J2), following CL-83 and CL-41. The epic now has 86 plans.
@@ -80,7 +86,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 - 2026-12-11 — **Grilling pass over all 83 specs** (operator: "apply all as proposed"). Fifteen questions answered (G1–G15) and the orchestrator's settlements are recorded in `restructure/decisions-2026-12-10.md` § Operator answers of 2026-12-11 (grilling pass). New plans: PLAN-CL-85 (fix balance), PLAN-CL-86 (configuration model) and, in the providers epic, PLAN-PV-09 (trial merge, diff hunks, path-limited log). PLAN-CL-66 un-parked. About 40 stale lines, 14 dependency drifts and 15 duplicated or unowned items were corrected in the specs and in `restructure/plan-register.md`.
 - 2026-12-11 — **The park of milestones 10 and 12 (2026-11-10) is lifted** as of 2026-12-10, by the creation of this epic, which stages their work (grilling G11; cited by PLAN-CL-60).
 
-- 2026-12-11: PLAN-CL-28 (runtime update: check, fetch, switch, rollback) leaves this epic. The operator left the registry-credential question open until the runtime's first usage and moved the work into the project's milestone planning as a separate open issue. The row is transferred and archived; the package `runtime-control` keeps tasks 6 and 7 as its remainder; the documentation change is owed (see `closing-register.md`).
+- 2026-12-11: PLAN-CL-28 (runtime update: check, fetch, switch, rollback) leaves this epic. The operator left the registry-credential question open until the runtime's first usage and moved the work into the project's milestone planning as a separate open issue. The row is transferred and archived; the package `runtime-control` keeps tasks 5 and 6 as its remainder; the documentation change is owed (see `closing-register.md`).
 
 - 2026-12-10 — **Epic created.** The operator asked: "analyze all remaining plans, create a new epic, create a new plan-structure, so we can close this repo. As an alternative, consider extracting certain partial domains, so we can continue in parallel … there must be a new epic with at least 3/4 of the remaining deliverables."
   - **Re-grounding.** Seven read-only passes re-grounded the 43 staged and parked specs (236 deliverables), the 24 open packages without a spec, and the old open defects, watches and standing rules (`restructure/`).

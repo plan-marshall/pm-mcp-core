@@ -29,13 +29,13 @@ Implement the eight Axis C resolvers the specification permits: `maven`, `gradle
 - PLAN-V2-79 D3 (`lsp` and `project-script`): deliverable 3.
 - PLAN-V2-79 D4 (documentation) and the old "Python import resolver" deliverable: folded into deliverables 1 to 3 (R06) and dropped (void by the specification).
 - PM-WATCH-EXT-3 and PM-WATCH-EXT-4 (both slug forms; a dropped reference carries its identity): deliverable 2. The script half of PM-WATCH-EXT-42 (a failing `edge_resolver` script is `ERROR` with zero edges from that script, an empty `facts.edges` is `RAN`): deliverable 3.
-- regr-E carry, the maven/gradle discovery-job output that no plan owns: its parse into inter-module dependencies is part of deliverable 1; running the job and writing `job_facts` is owed outside.
+- regr-E carry, the maven/gradle discovery-job output: its parse into `DiscoveryJobOutput` and its write into `job_facts` are PLAN-AR-13 (grilling pass 6, 2026-12-11, operator, answer A); this plan reads the parsed value; running the job is owed outside.
 
 ## Deliverables
 
 Three deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found.
 
-1. **The build-system resolvers `maven`, `gradle`, `npm`, `pyproject` (tests first, R10).** `maven` and `gradle` take their inter-module edges from the build system's discovery job output, never from a parse of the build files: a pure function from the job's recorded output (the module's `job_facts` value, `dependency:tree` text for Maven, `dependencies` text for Gradle) to the edges between discovered modules; `npm` and `pyproject` join the dependencies the descriptors declare (`DiscoveredModuleFacts.declaredDependencies`) with the discovered workspace members. A module dependency that is not declared is no edge, and an import or a string that looks like one yields none (a fixture tree with both). A build system whose discovery output is absent reports `NOT_RUN` with its reason. Ported tests derive their expected values from the original resolvers at a recorded commit, committed as plain files; no test runs Python.
+1. **The build-system resolvers `maven`, `gradle`, `npm`, `pyproject` (tests first, R10).** `maven` and `gradle` take their inter-module edges from the build system's discovery job output, never from a parse of the build files: a pure function from the module's parsed `job_facts` value (`DiscoveryJobOutput` of PLAN-AR-13, its inter-module dependencies and its `outcome`) to the edges between discovered modules, never from the job's text (grilling pass 6, 2026-12-11, operator); an `outcome` other than `ran` is `NOT_RUN` with the matching `NonRunReason` (`failed_to_start` to `FAILED_TO_START`, `timeout` to `TIMEOUT`, `refused` to `FAILED_TO_START`), an absent entry `NOT_RUN`/`ABSENT`; the only input of a resolver is `deriveEdges(WorkspaceDiscoveryContext)` (`01-four-axis-architecture.adoc:59`), and PLAN-AR-01 builds that record with the repository root and the module facts alone, so this plan widens it with the per-module `job_facts` (template name to `DiscoveryJobOutput`) and the recorded outputs of the enrolled `edge_resolver` jobs, and states its body in the specification and the ADR (grilling pass 6, 2026-12-11, over 70 %); `npm` and `pyproject` join the dependencies the descriptors declare (`DiscoveredModuleFacts.declaredDependencies`) with the discovered workspace members. A module dependency that is not declared is no edge, and an import or a string that looks like one yields none (a fixture tree with both). A build system whose discovery output is absent reports `NOT_RUN` with its reason. Ported tests derive their expected values from the original resolvers at a recorded commit, committed as plain files; no test runs Python.
    - Done when: each resolver derives the expected edges for its fixture and stamps its id; an absent discovery output is `NOT_RUN`/`ABSENT`, never an empty list; an edge found by two resolvers carries both ids through `DerivationMerge` (PLAN-AR-01); the import-and-string fixture yields no edge from any of the four. Each fails at `820d9a5c` (no resolver) with a failing run id.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
@@ -51,9 +51,9 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 ## Standing Constraints
 
 - Out of scope: the contracts and merges (PLAN-AR-01); the build map and the resolver enablement binding (PLAN-AR-02); the graph and attribution queries (PLAN-AR-08); module discovery (PLAN-V2-14, landed #849; its hardening and the widening of `DiscoveredModuleFacts`, PLAN-AR-12) and the discovery jobs (the assembly).
-- Owed outside: to `plan-marshall/plan-marshall-mcp`: the registration of the eight resolvers, the discovery jobs of Maven and Gradle (`help:all-profiles dependency:tree`, `properties dependencies tasks`) that write `job_facts`, the job start and run of the enrolled `edge_resolver` scripts, and the compiled descriptor text of each resolver's domain.
+- Owed outside: to `plan-marshall/plan-marshall-mcp`: the registration of the eight resolvers, the start of the discovery jobs of Maven and Gradle (their templates, parse and `job_facts` write are PLAN-AR-13), the job start and run of the enrolled `edge_resolver` scripts, and the compiled descriptor text of each resolver's domain.
 - Fixtures, not the sibling checkout: expected values are derived from the original at a pinned commit of `../plan-marshall`, committed as plain files with the commit recorded; no test runs Python or reads the sibling checkout.
-- Operator decisions owed (R07): none. Settled (grilling 2026-12-11, over 70 %): the specification names the Maven and Gradle discovery jobs (`03-module-discovery.adoc:27,32`), so the `maven` and `gradle` resolvers are built as pure functions over fixtures of that output; this plan fixes the shape of `DiscoveryJobOutput` in its ADR and the specification; until the assembly runs the jobs, both resolvers answer `NOT_RUN`/`ABSENT` at run time, never an empty list.
+- Operator decisions owed (R07): none. Settled (grilling 2026-12-11, over 70 %): the specification names the Maven and Gradle discovery jobs (`03-module-discovery.adoc:27,32`), so the `maven` and `gradle` resolvers are built as pure functions over `DiscoveryJobOutput` values; PLAN-AR-13 fixes its shape (grilling pass 6, 2026-12-11, operator); until the assembly runs the jobs, both resolvers answer `NOT_RUN`/`ABSENT` at run time, never an empty list.
 - ADR rule (R11): next free number at outline time, renumbered against `origin/main` before finalize; never assume a number.
 - No dependency or plugin is added; `pom.xml` is not edited; format version 1 stays (R13); no new hand-written test double.
 - Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` and per-module `pm-core` runs, `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` green.
@@ -68,7 +68,7 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 - OBSERVED: the module discovery fact stores a discovery job's output as `job_facts` keyed by template name, each `{job_id, value}` with `value` an untyped object (`pm-core/src/main/resources/de/planmarshall/core/store/fact-module-discovery.schema.json`); `DiscoveredModuleFacts` carries `declaredDependencies` (`pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java`) and has no field for a module's own coordinates.
 - OBSERVED: the watch items EXT-3 (`doc/implementation-watch/domain-extensions.adoc:34`), EXT-4 (`:45`) and EXT-42 (`:393` at `5e1cef34`) state the guards of deliverables 2 and 3; `edge_resolver` output is `facts.edges` of `{from, to, detail}` (`05-recipes-and-extension-points.adoc:163-167`).
 - OBSERVED: `JobStarter` of `core.spi` is the engine port for the job states of a workflow and is no seam of a synchronous resolver; no class of `pm-core` starts a job.
-- OBSERVED (re-grounding 2026-12-11): no plan owns the parse of the Maven and Gradle discovery job output into inter-module dependencies, and `job_facts.*.value` is a bare object (`fact-module-discovery.schema.json:27-36`); no main code reads or writes `job_facts`. The shape this plan fixes is stated in the ADR and the specification.
+- OBSERVED (re-grounding 2026-12-11): `job_facts.*.value` is a bare object (`fact-module-discovery.schema.json:27-36`) and no main code reads or writes `job_facts`. Settled (grilling pass 6, 2026-12-11, operator): PLAN-AR-13 parses the job output into `DiscoveryJobOutput` and writes it; this plan reads it.
 - OBSERVED (re-grounding 2026-12-11): matching a Maven dependency coordinate to a reactor module needs the module's own coordinates, which `DiscoveredModuleFacts` does not carry at `5e1cef34` (`DiscoveredModuleFacts.java:41-43`); `PomDescriptorParser` parses them (`:67-68`). PLAN-AR-12 adds them; if they are still absent at the outline, the join stops and reports (R07).
 - Settled (grilling 2026-12-11, operator, Q2): the `markdown` and `documentation` resolvers read the `componentRefs` materialised at discovery time (`03-module-discovery.adoc:41,47`), carried in `DiscoveredModuleFacts` by PLAN-AR-12; they read no document below the workspace root themselves.
 
@@ -83,13 +83,11 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 - `pm-core/src/main/java/de/planmarshall/core/domain/DocumentationCrossRefResolver.java` (new)
 - `pm-core/src/main/java/de/planmarshall/core/domain/LspSymbolEdgeResolver.java` (new)
 - `pm-core/src/main/java/de/planmarshall/core/domain/ProjectScriptEdgeResolver.java` (new)
-- `pm-core/src/main/java/de/planmarshall/core/domain/DiscoveryJobOutput.java` (new)
+- `pm-core/src/main/java/de/planmarshall/core/domain/WorkspaceDiscoveryContext.java` (widened with the job facts and the `edge_resolver` outputs; built by PLAN-AR-01)
 - `pm-core/src/test/java/de/planmarshall/core/domain/BuildSystemEdgeResolversTest.java` (new)
 - `pm-core/src/test/java/de/planmarshall/core/domain/CrossRefResolversTest.java` (new)
 - `pm-core/src/test/java/de/planmarshall/core/domain/LspAndProjectScriptResolversTest.java` (new)
 - `pm-core/src/test/resources/ported/architecture/PROVENANCE.txt` (new)
-- `pm-core/src/test/resources/ported/architecture/maven-dependency-tree.txt` (new)
-- `pm-core/src/test/resources/ported/architecture/gradle-dependencies.txt` (new)
 - `pm-core/doc/developer/core-architecture.adoc` [append]
 - `pm-core/doc/adr/core-architecture/NNN-the-resolvers-are-pure-over-discovery-output.adoc` (new; number at outline, R11)
 - `doc/specification/domain-extensions/02-merge-algorithms.adoc`
@@ -102,9 +100,9 @@ Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/architecture/` (t
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-AR-01, PLAN-AR-12
+- Depends on: PLAN-AR-01, PLAN-AR-12, PLAN-AR-13
 - Waits outside this epic: none. PLAN-V2-14 has landed (#849); the coordinates, parent and component references it dropped arrive through PLAN-AR-12. The assembly (`plan-marshall-mcp`) owns the discovery jobs and the `edge_resolver` job runs (owed outside, R24).
-- Sibling plans: PLAN-AR-02 supplies the resolver enablement binding the dispatch reads; PLAN-AR-08 reads the merged graph the resolvers feed; PLAN-AR-01 and this plan both edit `EdgeDerivationAxis.java` and `02-merge-algorithms.adoc` (the second merges the base first).
+- Sibling plans: PLAN-AR-01 builds `WorkspaceDiscoveryContext` and this plan widens it (it merges the base first); PLAN-AR-02 supplies the resolver enablement binding the dispatch reads; PLAN-AR-08 reads the merged graph the resolvers feed; PLAN-AR-01 and this plan both edit `EdgeDerivationAxis.java` and `02-merge-algorithms.adoc` (the second merges the base first).
 
 ## Hand-Off Command
 

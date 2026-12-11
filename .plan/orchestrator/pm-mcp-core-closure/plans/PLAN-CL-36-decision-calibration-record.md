@@ -11,7 +11,7 @@ package: decision-quorum-and-calibration (Task 8, the decision calibration recor
 
 **Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states, and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run.**
 
-Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R13, R14, R19, R20. (R10: each claim is proved by a test that fails first; R13: the schema file is already shipped and stays byte-stable; R14: the record is written atomically.)
+Rules that apply to this plan: R01, R02, R05, R06, R07, R08, R10, R11, R12, R13, R14, R19, R20. (R10: each claim is proved by a test that fails first; R13: the schema file is already shipped and stays byte-stable; R14: the record is written atomically.)
 
 Plan parameters:
 

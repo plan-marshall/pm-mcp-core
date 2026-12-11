@@ -89,9 +89,9 @@ Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/build/GateFacts.j
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-AR-02, PLAN-AR-04
+- Depends on: PLAN-AR-04
 - Waits outside this epic: PLAN-PV-01 (providers epic) for the real ignored listing; the seam is tested with values, so the landing does not wait on it.
-- Sibling plans: PLAN-AR-04, PLAN-AR-09 and PLAN-AR-11 also edit `core.build` and `core-build.adoc`; PLAN-AR-04 and this plan both extend `ParsedBuild` and the four output parsers (AR-04 the skipped tests, this plan the module list): this plan merges the base after AR-04 and extends the record, never replaces it. The population needs the footprint-to-module mapping that PLAN-AR-02's build map and the discovery roots supply (the register edge to AR-02).
+- Sibling plans: PLAN-AR-04, PLAN-AR-09 and PLAN-AR-11 also edit `core.build` and `core-build.adoc`; PLAN-AR-04 and this plan both extend `ParsedBuild` and the four output parsers (AR-04 the skipped tests, this plan the module list): this plan merges the base after AR-04 and extends the record, never replaces it. The footprint-to-module mapping arrives as an input value (deliverable 1), computed by the caller with PLAN-AR-02's `OwningModule`; this plan compiles against no type of PLAN-AR-02, so the edge to it is dropped (grilling pass 6, 2026-12-11, over 70 %).
 
 ## Hand-Off Command
 
