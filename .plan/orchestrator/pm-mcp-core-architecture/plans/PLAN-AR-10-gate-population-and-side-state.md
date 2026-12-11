@@ -47,6 +47,7 @@ Two deliverables, one commit per concern, in this order. Each re-reads its point
 
 - Out of scope: the gate coverage facts, the test-scope divergence and the verdict engine (PLAN-AR-04); the baseline proof, the freshness gate and the settlement step that stamps the ledger (PLAN-AR-11); the second check of a pushed plan by CI (the finalize pipeline); the rendering of the side state (never rendered) and the completion-report listing (closure epic).
 - Owed outside: PLAN-PV-01 (providers epic): the git contract operation `git.status --ignored` that lists the ignored paths in both variants; `plan-marshall/plan-marshall-mcp`: the call of the operation and the registration of the settlement step.
+- `core.build` already holds `TestsPopulation` (`MEASURED`/`UNMEASURED`); the outline reuses it for the examined population or names in the ADR why the population needs its own type (grilling 2026-12-11).
 - Operator decisions owed (R07): none expected. The contents of the artifact pattern table beyond the three named families (build output, dependency caches, tool caches) are this plan's decision and are recorded in its ADR; an entry that would hide a worker-created file is rejected, not added.
 - ADR rule (R11): next free number at outline time, renumbered against `origin/main` before finalize; never assume a number.
 - No dependency or plugin is added; `pom.xml` is not edited; format version 1 stays (R13); no new hand-written test double.
@@ -88,9 +89,9 @@ Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/build/GateFacts.j
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-AR-02, PLAN-AR-04
+- Depends on: PLAN-AR-04
 - Waits outside this epic: PLAN-PV-01 (providers epic) for the real ignored listing; the seam is tested with values, so the landing does not wait on it.
-- Sibling plans: PLAN-AR-04, PLAN-AR-09 and PLAN-AR-11 also edit `core.build` and `core-build.adoc`; PLAN-AR-04 and this plan both extend `ParsedBuild` and the four output parsers (AR-04 the skipped tests, this plan the module list): this plan merges the base after AR-04 and extends the record, never replaces it. The population needs the footprint-to-module mapping that PLAN-AR-02's build map and the discovery roots supply (the register edge to AR-02).
+- Sibling plans: PLAN-AR-04, PLAN-AR-09 and PLAN-AR-11 also edit `core.build` and `core-build.adoc`; PLAN-AR-04 and this plan both extend `ParsedBuild` and the four output parsers (AR-04 the skipped tests, this plan the module list): this plan merges the base after AR-04 and extends the record, never replaces it. The footprint-to-module mapping arrives as an input value (deliverable 1), computed by the caller with PLAN-AR-02's `OwningModule`; this plan compiles against no type of PLAN-AR-02, so the edge to it is dropped (grilling pass 6, 2026-12-11, over 70 %).
 
 ## Hand-Off Command
 

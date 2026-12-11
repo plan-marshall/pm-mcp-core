@@ -1,13 +1,13 @@
 # PLAN-CL-66: The process designer: a unit placed at project level lands as a short landing
 
-status: parked — blocked outside: the short landing `git.land-unit` (a compiled sub-workflow of plan-marshall-mcp and its prepare step, which no plan of the three closure epics owns) and the landing logic shared with the intake's short landing `git.land-removal` (PLAN-CL-61)
+status: staged — un-parked by Operator decision (2026-12-11, grilling G1): PLAN-CL-82 builds the short-landing family (`git.land-unit` among it) with its prepare, commit, wait and hold; the unit text of `git.land-unit` stays owed to plan-marshall-mcp
 
 epic: pm-mcp-core-closure
 workstream: WS-10-start-sources-units-lessons-grants
 lane: runbook
 package: process-designer
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off once its blocker is lifted. Lives at `plans/PLAN-CL-66-process-designer-project-placing.md` and is queued as one row file, `queue/PLAN-CL-66.json`, in the epic ledger (lane `runbook`, status parked). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-66-process-designer-project-placing.md` and is queued as one row file, `queue/PLAN-CL-66.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -22,23 +22,20 @@ Plan parameters:
 
 ## Objective
 
-A unit placed or removed at project level is written to `.marshall/config/` (a recipe's workflow to `.marshall/recipes/`) and landed by one commit through the short landing `git.land-unit`, by the project's landing (`landing.pull-request`, `landing.main`, or left uncommitted with `landing.files`). The plan builds the engine side of that: the change to land, when a landed unit is in force for a new plan and for a running one, and the hold of a failed landing. The short landing's own unit text and its prepare step are the blocker. It runs when the blocker is lifted.
+A unit placed or removed at project level is written to `.marshall/config/` (a recipe's workflow to `.marshall/recipes/`) and landed by one commit through the short landing `git.land-unit`, by the project's landing (`landing.pull-request`, `landing.main`, or left uncommitted with `landing.files`). The short landing itself (the change set per landing variant, the prepare and commit, the wait for the merge, the hold `landing_failed` and its acts) is PLAN-CL-82's (deliverables 1 and 2) and is called here, not rebuilt. This plan builds what is specific to a unit: when a landed unit is in force for a new plan and for a running one, and the glue from a project-level placing decision (PLAN-CL-64) to a short landing of kind `unit`. The short landing's unit text stays owed to plan-marshall-mcp.
 
 ## Provenance
 
-- Old `PLAN-V2-69` D9 (project level as a short landing) = the three deliverables below (cut into three because the old text carries the change set, the in-force rule and the hold).
+- Old `PLAN-V2-69` D9 (project level as a short landing): its in-force rule = deliverable 1; its unit-specific glue = deliverable 2. Its change set per landing variant (the old deliverable 1 of this spec) and its hold of a failed landing (the old deliverable 3) are PLAN-CL-82 deliverables 1 and 2 and left this plan (Operator decision (2026-12-11, grilling G1)).
 - Package `process-designer` T5 (project level as a short landing).
-- The part of the old text that names `git.land-unit` and the hold `landing_failed`: the instance's unit text is owed to plan-marshall-mcp.
+- The part of the old text that names `git.land-unit` and the hold `landing_failed`: the instance's unit text is owed to plan-marshall-mcp; the hold is PLAN-CL-82's.
 
 ## Deliverables
 
-1. **The change a project-level placing lands.** From a placing decision (PLAN-CL-64) the change set of one commit: the unit written to or deleted from `.marshall/config/` (a recipe's workflow under `.marshall/recipes/`), with the files and their paths confined as in PLAN-CL-63, in the primary checkout for `landing.files` (uncommitted, left to the operator) and prepared for a short-lived worktree of the base branch otherwise. Done when: a placing and a removal at project level each yield exactly the files and the landing the project's landing variant names, with `landing.files` leaving the working tree changed and no commit requested (fails at `820d9a5c`: no such logic exists); a unit outside the confined directories yields nothing.
+1. **When a project unit is in force.** A pure verdict over facts passed in (the unit's level, the landing in force, whether the base branch's commit holds the unit, whether a running plan's worktree holds it after its sync): a new plan starts from the base branch and takes a project unit only once it has landed there; a running plan is due to adopt it once its worktree has it, at its next sync with the base branch; with `landing.files` no plan takes it until it is committed; a machine unit is in force from its placing. The verdict reads no git and raises nothing: raising `config_drift` at the phase handshake is owed outside (with the `config_hash` recomputation `PLAN-CL-86` already owes), and the adoption itself is the shipped `PlanInstanceComposer` path. Done when: for each of the three landing variants the verdict names the unit in force for a new plan only after the landing (before it the next level), and due for a running plan only after its sync (fails at `820d9a5c`: no such verdict exists); a `landing.files` unit is never in force for a plan before a commit contains it.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-2. **When a project unit is in force.** A new plan starts from the base branch and takes a project unit only once it has landed there; a running plan adopts it through `config_drift` once its worktree has it, at its next sync with the base branch; with `landing.files` no plan takes it until it is committed; a machine unit is in force from its placing. Done when: for each of the three landing variants a fixture shows a new plan taking the unit only after the landing (before it the plan resolves the next level), and a running plan raising `config_drift` only after its sync (fails at `820d9a5c`); a `landing.files` unit never reaches a plan before a commit contains it.
-   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
-   - Persona: implementer
-3. **A failed landing is a hold.** Until it has landed, a short landing shows in the project's running work, and a failed landing waits for the operator as the hold `landing_failed` with its cause (`git-land-unit.failed`); a retry returns to the prepare step. Done when: a failed landing yields the hold with the cause and a retry clears it (fails at `820d9a5c`: no `landing_failed` hold exists in code); a landing in flight is listed in the project's running work and not after it landed.
+2. **The glue from a project-level placing to the unit landing (verify first, tests first R10).** (a) Verify first: read PLAN-CL-82's `ShortLanding` and `ShortLandingWait` at the head of `main` (the kind `unit`, its change set below `.marshall/config/` and `.marshall/recipes/`, its hold `landing_failed` with `retry` only) and PLAN-CL-64's placing decision; say in the progress note what they already cover and build only the rest. (b) From an accepted project-level placing or removal decision of PLAN-CL-64, one landing of kind `unit` handed to `ShortLanding` (one landing per decision, never a batch of units): under `landing.files` the unit's file is written to or deleted from its confined path (PLAN-CL-63) in the primary checkout before the landing, whose prepare finds it there and leaves it uncommitted; under `landing.pull-request` and `landing.main` the primary checkout is not written, and the unit's text (or its removal) with its confined path is passed as the landing's change set, which `PLAN-CL-82`'s prepare writes in its short-lived worktree; a decision refused by PLAN-CL-64 starts no landing. Listing a landing in flight in the project's running work is not this plan's: PLAN-CL-24 deliverable 2's `RunningWork` lists short landings of all kinds. Done when: a placing and a removal at project level each start exactly one `unit` landing whose change set is the unit's file (fails at `820d9a5c`: no such logic exists); under `landing.pull-request` and `landing.main` the primary checkout is byte-equal before and after and the change set carries the unit's text, under `landing.files` the file is written there; a refused decision and a unit outside the confined directories start none (matched control).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 
@@ -48,41 +45,42 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 
 ## Standing Constraints
 
-- Out of scope: the decision of a placing (PLAN-CL-64), the confinement (PLAN-CL-63), the levels (PLAN-CL-62).
-- **Owed outside (plan-marshall-mcp):** the compiled sub-workflows `git-land-unit` and its sibling short landings (state catalogue 18), their routes and wiring; the registration of any primitive they need. **Owed outside (pm-provider-git, PLAN-PV):** any git operation the prepare step needs that the contract lacks (for the worktree of the base branch).
-- Operator decisions still owed (R07): who owns the short-landing family (`prepare`, `commit`, `await-merge` of `git-land-<kind>`): the register assigns it to none of the plans of the three epics. The decision unparks this plan.
+- Out of scope: the decision of a placing (PLAN-CL-64), the confinement (PLAN-CL-63), the levels (PLAN-CL-62); the short landing's change set per landing variant, prepare, commit, wait, hold `landing_failed` and its acts (PLAN-CL-82 deliverables 1 and 2); the listing of a short landing in flight in the project's running work (PLAN-CL-24 deliverable 2, `RunningWork`, all kinds).
+- **Owed outside (plan-marshall-mcp):** the unit text of the compiled sub-workflow `git-land-unit` (state catalogue 18), its routes and wiring; the registration of any primitive it needs; the raise of `config_drift` at the phase handshake from deliverable 1's verdict (with `PLAN-CL-86`'s owed `config_hash` recomputation).
+- Operator decision (2026-12-11, grilling G1): the plan is un-parked to `staged`, builds on PLAN-CL-64 and PLAN-CL-82, and is cut to the in-force rule plus the unit-specific glue PLAN-CL-82 does not cover.
+- Operator decisions still owed (R07): none.
+- Operator (2026-12-11, grilling pass 3, I15): the clause "list the short landing in running work" is dropped; PLAN-CL-24 deliverable 2's `RunningWork` lists short landings of all kinds.
+- Orchestrator (2026-12-11, grilling pass 4, G-19, ~75 %): deliverable 1 is a pure in-force verdict over passed-in facts; the raise of `config_drift` at the handshake is owed outside.
+- Orchestrator (2026-12-11, grilling pass 4, G-2, ~75 %): deliverable 2 writes the primary checkout only under `landing.files`; under `landing.pull-request` and `landing.main` it passes the unit's text as the change set, and `PLAN-CL-82`'s prepare writes it in the short-lived worktree.
 - ADR rule (R11): the next free number of each directory at outline time.
 - No dependency or plugin is added; no audit record is written by a placing.
 
 ## Claim Labels
 
-- OBSERVED: no class implements a short landing or a `git-land-<kind>` state; no code names `landing_failed` (`pm-*/src/main` has none); the specification defines both (`doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc:113-150`, `01-conventions-generic-conditions.adoc:281`).
-- OBSERVED: `git.commit_and_push` and the commit primitives exist in `pm-provider-git` (`GitStageAndCommitPrimitive`); the short landing's `prepare` step and the worktree of the base branch have no implementation.
-- HYPOTHESIS: the engine side of D9 is a pure change-set function plus an in-force function plus a hold record; the landing unit calls them. Verify-first: read the specification's item 5 of Designing a Process and `PlanInstanceComposer`'s `config_drift` path; reduce the deliverables if the blocker's owner builds part of it.
-- HYPOTHESIS: the hold kind `landing_failed` has a place in the plan-control hold records of PLAN-CL-17. Verify-first: `doc/specification/state-catalogue/01-conventions-generic-conditions.adoc#holds`.
+- OBSERVED (at `820d9a5c`): no class implements a short landing or a `git-land-<kind>` state; no code names `landing_failed` (`pm-*/src/main` has none); the specification defines both (`doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc:113-150`, `01-conventions-generic-conditions.adoc:281`). PLAN-CL-82 builds them (`ShortLanding`, `ShortLandingWait`); re-read at the head of `main`.
+- OBSERVED: the specification's prepare of a short landing writes the unit in the primary checkout only for `landing.files` and otherwise prepares in a short-lived worktree of the base branch (`doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc`, state `git-land-<kind>.prepare`).
+- HYPOTHESIS: the engine side of D9 left here is a pure in-force function plus the glue from a placing decision to a `unit` landing. Verify-first: read the specification's item 5 of Designing a Process, `PlanInstanceComposer`'s `config_drift` path and PLAN-CL-82's landing at the head of `main`; reduce deliverable 2 to what PLAN-CL-82 does not build.
 
 ## Expected Surface
 
-- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitChange.java` (new) — deliverable 1
-- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitInForce.java` (new) — deliverable 2
-- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/LandingHold.java` (new) — deliverable 3
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitInForce.java` (new) — deliverable 1
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLanding.java` (new) — deliverable 2
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java` — `config_drift` and `config_adopted`, read
-- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProjectUnitChangeTest.java` (new)
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/land/ShortLanding.java` (PLAN-CL-82) — called, read
 - HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitInForceTest.java` (new)
-- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/unit/LandingHoldTest.java` (new)
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProjectUnitLandingTest.java` (new)
 - OBSERVED: `pm-workflow/doc/developer/workflow-unit.adoc` — the placing section
 - OBSERVED: `doc/plans/process-designer.adoc` — deleted when T1 to T6 are built
 - OBSERVED: `doc/plans/README.adoc` [append]
 - OBSERVED: `doc/Traceability.adoc` [append]
-- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/log/WorkflowLogMessages.java` [append]
-- OBSERVED: `doc/log-messages/pm-workflow.adoc` [append]
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/log/WorkflowLogMessages.java` [append] — only where the outline finds a record owed
+- HYPOTHESIS: `doc/log-messages/pm-workflow.adoc` [append] — the generated listing of the module's log messages, regenerated by the holder test (R12), only with a record
 
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-CL-64, PLAN-CL-82
-- Waits outside this epic: the short landing `git.land-unit` of plan-marshall-mcp and an owner for its prepare step; the epic register names PLAN-CL-60 for the intake's short landings, but neither PLAN-CL-60 nor PLAN-CL-61 builds it: PLAN-CL-61 deliverable 1 builds only the request of the documents move, so the family has no builder yet (open question).
-- Sequencing note: deliverable 3 records its hold in the plan-control hold records of PLAN-CL-17 (a read of the head of that plan, not a declared dependency). The register states no in-epic dependency for this plan; `Relies on: PLAN-CL-64` is added because the placing decision it lands is built there (flagged to the orchestrator).
-- Sequencing: runs after the blocker is lifted; builds on PLAN-CL-62 (levels) through PLAN-CL-64.
+- Waits outside this epic: the unit text of `git.land-unit` (plan-marshall-mcp); the engine logic does not block on it.
+- Sequencing: runs after PLAN-CL-64 (the placing decision it lands) and PLAN-CL-82 (the short landing it calls); builds on PLAN-CL-62 (levels) through PLAN-CL-64. PLAN-CL-24 lists the `unit` landing in flight in the running work (I15); no edge.
 
 ## Hand-Off Command
 

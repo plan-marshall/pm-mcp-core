@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-CL-65",
-  "slug": "call-graph-keys-by-unit",
-  "workstream": "WS-10",
+  "id": "PLAN-CL-86",
+  "slug": "configuration-model",
+  "workstream": "WS-04",
   "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 65
+  "seq": 86
 }

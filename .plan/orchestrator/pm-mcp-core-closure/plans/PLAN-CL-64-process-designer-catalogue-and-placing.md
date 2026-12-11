@@ -47,7 +47,7 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 
 ## Standing Constraints
 
-- Out of scope: the designable set, `INV-AXIS-1`, no first copy, name confinement (PLAN-CL-63); the project-level landing and a landing's hold (PLAN-CL-66); the call-graph keys (PLAN-CL-65).
+- Out of scope: the designable set, `INV-AXIS-1`, no first copy, name confinement (PLAN-CL-63); the project-level landing and a landing's hold (PLAN-CL-66); the call-graph keys (PLAN-CL-63 deliverable 5, folded from PLAN-CL-65).
 - **Owed outside (plan-marshall-mcp):** the routes `GET .../workflows/catalogue`, `POST /api/v1/workflows/validate`, `PUT` and `DELETE` of a unit, on the web listeners with the device secret; the units themselves. **Owed outside (pm-mcp-clients):** the web app's designer, the `icon` display of a catalogue entry (the specification decides it).
 - Operator decisions still owed (R07): none.
 - ADR rule (R11): the next free number of each directory at outline time.
@@ -88,7 +88,7 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 
 - Depends on: PLAN-CL-63, PLAN-CL-23
 - Waits outside this epic: none.
-- Sequencing: PLAN-CL-23 (the plan's process tree and events) extends `PlanProcessStates`, the form of deliverable 2's composed process; this plan reads it after that plan lands. PLAN-CL-66 builds on deliverable 3 (parked).
+- Sequencing: PLAN-CL-23 (the plan's process tree and events) extends `PlanProcessStates`, the form of deliverable 2's composed process; this plan reads it after that plan lands. PLAN-CL-66 builds on deliverable 3 (staged; un-parked by Operator decision (2026-12-11, grilling G1)).
 - Overlap: `PrimitiveRegistry.java` and `RoleCatalog.java` with any plan that adds a registry accessor; `PlanProcessStates.java` with PLAN-CL-23 and PLAN-CL-24.
 
 ## Hand-Off Command

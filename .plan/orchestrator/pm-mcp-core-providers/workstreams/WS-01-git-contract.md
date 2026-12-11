@@ -9,21 +9,23 @@ epic: pm-mcp-core-providers
 
 ## Charter
 
-The git contract `GitOperations` of `pm-provider-git` and its native variant on JGit gain the three reads that the job-runtime and phase-workflow specifications name and that four planned plans of the other epics consume: the status with its ignored paths, the merge base and the tree at a revision. The workstream closes when the three operations are on the contract with tests and documentation; the CLI variant stays with the assembly.
+The git contract `GitOperations` of `pm-provider-git` and its native variant on JGit gain the four reads that the job-runtime and phase-workflow specifications name and that four planned plans of the other epics consume: the status with its ignored paths, the merge base, the tree at a revision and the blame at a revision (PLAN-PV-01). The workstream closes when the nine operations of PLAN-PV-01 (four) and PLAN-PV-09 (five) are on the contract with tests and documentation; the CLI variant stays with the assembly.
 
 ## Scope
 
 - In scope: `pm-providers/pm-provider-git` (`GitOperations`, `JGitOperations`, their tests, the module's developer guide and ADRs), the `git-local-budget` read-family list of the timeouts specification.
+- In scope: the trial merge `git.merge-preview`, the diff hunks between two revisions `git.diff`, and the path-limited log of the commits not on a base (PLAN-PV-09; operator 2026-12-11, grilling G3), for PLAN-CL-43, PLAN-CL-85 and PLAN-CL-84 of `pm-mcp-core-closure`; and the capture snapshot commit with its capture ref write (PLAN-PV-09 D4; closure grilling pass 4, G-7), whose adapter over PLAN-CL-82 D3's `pm-core` port is owed to the assembly.
 - Out of scope: the consumers and the ports through which `pm-core` and `pm-runtime` reach the operations (PLAN-AR-05, PLAN-AR-10, PLAN-AR-11 of `pm-mcp-core-architecture`, PLAN-CL-49 of `pm-mcp-core-closure`); the commit primitives of the module (PLAN-CL-53); the CI contract and the providers (WS-02); the CLI variant (`plan-marshall-mcp`).
 
 ## Plans
 
 | Plan | Status | Notes |
 |------|--------|-------|
-| PLAN-PV-01-git-status-merge-base-and-tree-listing | staged | `git.status` with the ignored listing, `git.merge-base` and the tree listing at a revision, native on JGit |
+| PLAN-PV-01-git-status-merge-base-and-tree-listing | staged | `git.status` with the ignored listing, `git.merge-base`, the tree listing and the blame at a revision, native on JGit; owns `NO_COMMON_ANCESTOR` and the shared `resolveCommit` |
+| PLAN-PV-09-git-trial-merge-diff-hunks-and-path-log | staged | `git.merge-preview` (trial merge, for PLAN-CL-43), `git.diff` hunks between two revisions (for PLAN-CL-85), path-limited log of commits not on a base (for PLAN-CL-84), the capture snapshot and ref write (D4, for the CL-82 D3 adapter), native on JGit; depends on PLAN-PV-01 D2; the trial merge detects renames natively (operator 2026-12-11) |
 
 ## Sequencing and Surface Notes
 
-- One plan, no internal order. It has no prerequisite and is module-disjoint from WS-02; it can run beside any plan of the epic.
-- It gates PLAN-AR-05 (the ignored-file count), PLAN-AR-10 (the side state), PLAN-AR-11 (the merge base of the baseline worktree) and PLAN-CL-49 (the change map's tree): each of those reads its operation from the contract after this plan has landed.
+- Order: PLAN-PV-01, then PLAN-PV-09 (a hard `Depends on`: PV-01 owns `resolveCommit`, the path rule and `NO_COMMON_ANCESTOR`; shared files `GitOperations`, `JGitOperations`, `GitOutcome`, the fixtures and the ADR directory; PV-09 merges `main` first and renumbers its ADRs after PV-01's). The workstream is module-disjoint from WS-02 and can run beside any plan of it.
+- PLAN-PV-01 unblocks (no emit hold) PLAN-AR-05 (the ignored-file count), PLAN-AR-10 (the side state), PLAN-AR-11 (the merge base of the baseline worktree) and PLAN-CL-49 (the change map's tree): each of those reads its operation from the contract after this plan has landed.
 - Surface overlap with other epics: none known. PLAN-CL-53 works in the same module at `CommitPaths` and the commit primitives, not at `GitOperations.java` or `JGitOperations.java`; the gate decides at emit.
