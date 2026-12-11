@@ -1,0 +1,42 @@
+= ADR core-discovery/003: A malformed descriptor is a diagnostic, not an abort
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-10.
+
+== Context
+
+One malformed descriptor in a project — a broken `pom.xml`, a truncated `package.json`, an unsupported `pyproject.toml`
+construct — must not hide every other module. The specification requires per-descriptor failure isolation: the failure
+is reported for its module with the parse diagnostic and the remaining modules are discovered.
+
+== Decision
+
+Each parser throws the package-private `DescriptorParseException` for a descriptor it cannot read. `ModuleDiscovery`
+catches it per descriptor, records a `DiscoveryDiagnostic` (the repository-relative descriptor path and the parse
+message, bounded to the 2000 characters the schema admits) and still records the module — with its fallback id, its
+build system and the diagnostic — so the failure is attributed to a module rather than lost. The crawl continues with
+the remaining descriptors.
+
+== Alternatives Considered
+
+* Abort the whole crawl on the first failure: rejected — one broken descriptor would hide the project's modules and the
+  caller would see an empty discovery, not a refusal.
+* Skip the failing module silently: rejected — the module exists on disk and must be visible with its failure.
+
+== Consequences
+
+A caller reads the `diagnostics` of the snapshot to learn which modules could not be fully described. A diagnostic is a
+value, never an exception that reaches the caller of `discover`. The parser boundary is the `DescriptorParseException`;
+a new parser adopts the same contract.
+
+== Source
+
+PLAN-V2-14 of the epic `pm-mcp-core-m2-m4-v2`; work package
+link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]; specification
+link:../../../../doc/specification/domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain Extensions § Server-Owned Module Discovery].

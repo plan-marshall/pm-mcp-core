@@ -1,0 +1,127 @@
+= Core Discovery Developer Guide (`core.discovery`)
+:toc: left
+:toclevels: 3
+:sectnums:
+:nofooter:
+
+|===
+|Module |`pm-core`
+|Specification |link:../../../doc/specification/domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain Extensions § Server-Owned Module Discovery & Enrolled Discovery Jobs],
+link:../../../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#derived-fact-kinds-discovery-calibration[Store Schemas § Derived Fact Kinds: `module_discovery`]
+|Decisions |link:../adr/core-discovery/001-the-crawl-reads-the-live-tree-and-keys-the-snapshot-by-the-descriptor-hash.adoc[ADR core-discovery/001],
+link:../adr/core-discovery/002-the-toml-reader-is-a-strict-subset-with-no-library.adoc[ADR core-discovery/002],
+link:../adr/core-discovery/003-a-malformed-descriptor-is-a-diagnostic-not-an-abort.adoc[ADR core-discovery/003],
+link:../adr/core-discovery/004-the-snapshot-returns-the-schema-members-and-the-store-writes-it.adoc[ADR core-discovery/004]
+|===
+
+== Purpose
+
+`de.planmarshall.core.discovery` is the server-owned module discovery of a project: the live crawl of a confined
+project root that produces the module facts Axis A evaluates, keyed by the live descriptor tree hash. It combines the
+compiled-in descriptor parsers, which read only what a file declares literally, with the file-tree scans of the
+`documentation` and `marshall-plugin` modules. The enrolled build-tool discovery jobs (the Maven and Gradle job
+templates of the specification) are jobs of the job runtime and are not part of this crawl.
+
+The package is framework-free (`PM-TECH-3`) and starts no child process. It reads only files and issues a refusal as a
+value.
+
+== The Live Crawl
+
+`ModuleDiscovery.discover(WorkspaceRoots, Path)` confines the project root through `core.store`'s `PathConfinement`
+(R09) and returns a `DiscoveryOutcome`:
+
+* `DiscoveryOutcome.Discovered(ModuleDiscoverySnapshot)` when the root lies inside the enrolled repository root or a
+  live linked worktree of it;
+* `DiscoveryOutcome.Refused(path, ConfinementOutcome.Rejected)` when it does not, carrying the closed outcome code
+  `path_traversal_rejected`. A refusal is a value, never a checked exception.
+
+The crawl always walks the live worktree, including uncommitted descriptors. Build output and version-control
+directories (`.git`, `.gradle`, `.idea`, `.plan`, `build`, `node_modules`, `out`, `target`) are not descended into.
+
+The descriptor tree hash is the SHA-256 over the repository-relative path and the live content of every descriptor the
+crawl read — the Maven, Gradle, npm and `pyproject` descriptors and the marketplace manifests — in path order. It
+covers the live content, not `HEAD`. The snapshot it keys is a denormalized cache, never the gatekeeper: a module
+directory present on disk is discovered whether or not a snapshot already names it
+(`ModuleDiscoveryTest.discoversAnUncommittedDescriptor`).
+
+The crawl merges the facts of one module path across every build system that attributes it: a directory that carries
+both a `pom.xml` and a `package.json` is one module attributed both `maven` and `npm`, as `pm-dev-frontend-cui`'s
+`javascript-cui` needs.
+
+== The Descriptor Parsers
+
+Each parser reads one descriptor and throws a package-private `DescriptorParseException` for a descriptor it cannot
+read; the crawl catches it per descriptor and continues (ADR core-discovery/003).
+
+* `PomDescriptorParser` reads `pom.xml` with StAX, DTD support, external entities and entity replacement off. It
+  extracts the module coordinates, the effective packaging (`jar` when absent), the parent and the `<modules>` reactor
+  hierarchy. Plugins, profiles, source sets and dependencies are never parsed from it.
+* `GradleDescriptorParser` reads the subset of `settings.gradle(.kts)` that declares the `rootProject.name` and the
+  `include` list, normalising `:a:b` to `a/b`. It is line-oriented; an unrecognised line declares no subproject.
+* `PackageJsonParser` reads `package.json` over the bounded `JsonTreeReader`: the name, version, `workspaces` globs (the
+  list or the object spelling), script names and the `dependencies` / `devDependencies` coordinates as `name@range`.
+* `PyprojectParser` reads `pyproject.toml` through `TomlSubsetReader`: the `[project]` metadata and dependencies, the
+  presence of the pytest, mypy and ruff tables, the declared test roots and the top-level package directories.
+  Python imports are deliberately no edges and are not scanned (Domain Extensions § What a File Declares, What the
+  Build Tool Computes).
+
+`JsonTreeReader` bounds an untrusted JSON document (at most 1 MiB, nested at most 32 deep, no member twice). It is the
+one reader `PackageJsonParser` and the marketplace scan share.
+
+== The TOML Subset Reader
+
+`TomlSubsetReader` is a strict subset reader in `pm-core`, with no TOML library and no new dependency (operator decision
+2026-10-29, decision 11B; ADR core-discovery/002). It supports tables (`[a.b]`), dotted keys, basic and literal strings,
+integers, floats, booleans, arrays and inline tables. Every other construct — an array of tables (`[[a]]`), a multi-line
+string, a date or time, hexadecimal, octal or binary integers, `inf` or `nan` — is refused with `unsupported TOML
+construct` for the file, and nothing is read from it: the reader never guesses.
+
+== The File-Tree Scans
+
+* `DocumentationScan` yields one `documentation` module for a `doc/` or `docs/` directory holding `.adoc` or `.md` files
+  at any depth, or for a root `README.adoc`, with its outbound cross-document references materialized from the
+  `link:`, `xref:` and Markdown links that name an existing file inside the project root. The crawl stores those
+  references relative to the documentation root, so `files` stays a module-relative set.
+* `MarshallPluginScan` yields one `marshall-plugin` module per bundle of
+  `marketplace/.claude-plugin/marketplace.json`, active only when the marketplace is named `plan-marshall`. Each bundle
+  carries its skills, agents and commands as packages with their frontmatter descriptions and the bundles it declares in
+  its `dependencies` as `component_refs`. The crawl records the skill, agent and command packages as module files; the
+  `component_refs` are the scan's value and are not part of the Axis A projection.
+
+== The Snapshot and Its Shape
+
+`ModuleDiscoverySnapshot(descriptorTreeHash, modules, diagnostics)` carries the three members the persisted
+`module_discovery` derived fact requires — `descriptor_tree_hash`, `modules` and `diagnostics`
+(`fact-module-discovery.schema.json`). Its `modules` are the Axis A projection `DiscoveredModuleFacts`: the module id,
+its path, its packaging, its declared dependencies, its build systems, whether it has a test directory and the
+module-relative paths that exist in it. A diagnostic names the descriptor path and the parse message, bounded to the
+2000 characters the schema admits.
+
+The snapshot is a value. Writing it through `DerivedFactStore` — mapping the module records into the persisted `facts`
+object — is the caller's (ADR core-discovery/004). `DiscoveredModuleFacts` is the Axis A projection and does not carry
+the Maven reactor parent or the declared coordinates; the Maven parser exposes them to a caller that reads it directly,
+and mapping them into the persisted module record is the store writer's task when a caller needs them.
+
+== Invariants and Failure Modes
+
+* A malformed descriptor is a diagnostic for its module and never aborts the remaining modules.
+* A module with no build system carries an empty `buildSystems` set; the `when.build_system` value `none` holds exactly
+  for it (`DiscoveredModuleFacts`).
+* A path outside the enrolled root is a `ConfinementOutcome` refusal, never an empty discovery.
+* The crawl starts no child process; the guard `DiscoveryProcessGuardTest` fails when a class of this package depends on
+  `ProcessBuilder`, `Process` or `ProcessHandle`.
+* A descriptor the crawl cannot read (an unreadable tree, an oversized JSON document) surfaces as a diagnostic or a
+  refusal; it is never silently skipped.
+
+== Extending the Crawl
+
+A new build system is one parser that returns its declared facts and one branch in `ModuleDiscovery.crawl` that merges
+them under its build-system value. The build-system values are the closed `build_systems` enumeration of the schema. A
+new file-tree module is a scan class beside `DocumentationScan`; it issues no child process and reports its own
+diagnostics through the crawl.
+
+== Related Documentation
+
+* link:core-domain.adoc[Core Domain Developer Guide] — the axes that evaluate `DiscoveredModuleFacts`.
+* link:core-store.adoc[Scope Stores Developer Guide] — `PathConfinement`, `WorkspaceRoots`, `ConfinementOutcome` and
+  `DerivedFactStore`.

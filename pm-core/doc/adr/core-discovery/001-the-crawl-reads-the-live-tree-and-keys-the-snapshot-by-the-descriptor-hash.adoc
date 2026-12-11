@@ -1,0 +1,45 @@
+= ADR core-discovery/001: The crawl reads the live tree and keys the snapshot by the live descriptor hash
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-10.
+
+== Context
+
+The `module_discovery` derived fact is a cache keyed by a descriptor tree hash. A cached index that a crawl trusted
+could hide a module directory that exists on disk but is absent from the snapshot, and a hash taken from `HEAD` would
+miss an uncommitted descriptor edit. The specification requires the opposite: discovery always crawls the live
+worktree, the hash covers the live descriptor content, and the persisted snapshot is a denormalized cache, never the
+gatekeeper (Domain Extensions § Live Crawl, Snapshot as Cache).
+
+== Decision
+
+`ModuleDiscovery` walks the live worktree and parses the descriptors it finds; it never reads a snapshot to decide what
+to discover. The descriptor tree hash is the SHA-256 over the repository-relative path and the live content of every
+descriptor the crawl read, in path order. A module directory present on disk is discovered whether or not a snapshot
+names it (`ModuleDiscoveryTest.discoversAnUncommittedDescriptor`) and the hash changes with the live content
+(`ModuleDiscoveryTest.hashCoversLiveContent`).
+
+== Alternatives Considered
+
+* Read the snapshot first and crawl only its modules: rejected — it is the hazard the specification names; an on-disk
+  module absent from the snapshot would be invisible.
+* Take the hash from `HEAD`: rejected — an uncommitted descriptor edit would not change the hash, and the cache would
+  keep stale facts.
+
+== Consequences
+
+The crawl cost grows with the size of the descriptor set, which the specification accepts as the price of freshness.
+A snapshot is always replaceable by a fresh crawl; no consumer may treat an absent snapshot as authority over the
+tree. The caller writes the snapshot through `DerivedFactStore` keyed by the returned hash.
+
+== Source
+
+PLAN-V2-14 of the epic `pm-mcp-core-m2-m4-v2`; work package
+link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]; specification
+link:../../../../doc/specification/domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain Extensions § Server-Owned Module Discovery].

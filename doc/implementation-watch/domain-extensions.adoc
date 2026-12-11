@@ -117,7 +117,9 @@ enrolled job of the job runtime with a build job's confinement, once per content
 asserts that a plain discovery issues no other child process, that a discovery job never starts outside the job
 runtime, that an unchanged descriptor hash reuses the cached output, and that a discovery job that cannot run leaves
 that build system's edges `unknown` and `derive-verification` widened to the whole tree for its paths, never an empty
-edge set); the freshness check is never weakened on an unmeasured cost claim.
+edge set); the freshness check is never weakened on an unmeasured cost claim. The no-child-process leg is covered by
+`DiscoveryProcessGuardTest`; the discovery-job caching and the `derive-verification` widening that this guard also names
+are not implemented by PLAN-V2-14 and remain.
 Source:: plan-marshall code-intelligence-substrate PLAN-CIS-054 D1 item 5 (300/G2).
 
 [#PM-WATCH-EXT-7]
@@ -125,8 +127,10 @@ Source:: plan-marshall code-intelligence-substrate PLAN-CIS-054 D1 item 5 (300/G
 
 Anchor:: link:../specification/domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain Extensions § Server-Owned Module Discovery]
 Hazard:: A cached index could hide a module that exists on disk.
-Guard:: Negative control: the test adds a module directory absent from the snapshot and asserts discovery; the
-mutation "the crawl reads the index" turns it red.
+Guard:: Negative control: the guard's test — add a module directory absent from the snapshot and assert discovery, the
+mutation "the crawl reads the index" turning it red — has no seam while the crawl reads no snapshot. The crawl of
+PLAN-V2-14 walks the live worktree and never consults an index (ADR `core-discovery/001`), so the item is retained until
+a consumer that reads the snapshot exists.
 Source:: plan-marshall code-intelligence-substrate PLAN-CIS-054 D2 item 1 (150/G18–G20).
 
 [#PM-WATCH-EXT-8]
