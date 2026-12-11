@@ -3,12 +3,13 @@
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/queue-row.json",
   "title": "EpicQueueRow",
   "type": "object",
-  "required": ["format_version", "plan_id", "ordinal", "workstream_id", "status", "held", "prerequisites", "declared_surface", "spec_section", "done_when", "staged_at", "started_at", "updated_at"],
+  "required": ["format_version", "plan_id", "ordinal", "position", "workstream_id", "status", "held", "prerequisites", "declared_surface", "spec_section", "done_when", "staged_at", "started_at", "updated_at"],
   "additionalProperties": false,
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
     "plan_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$", "description": "Key of the row and name of the file." },
     "ordinal": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Display only (for example PLAN-03); never addressed." },
+    "position": { "type": "integer", "description": "The order in which rows are admitted (Store Schemas § Queue Row, Staging Order); the store's create assigns it one past the greatest position of the epic under the epic lock, and the caller never passes it. Its uniqueness within the epic is a read-side invariant, not a write-side refusal." },
     "workstream_id": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$" },
     "status": {
       "type": "string",

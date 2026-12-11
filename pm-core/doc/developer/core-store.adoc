@@ -1823,8 +1823,8 @@ link:{spec}/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Mod
 Ledger]). Its records are the header `epic.json`, the queue rows `queue/<plan_id>.json`, the inbox `inbox.jsonl` with the
 plan mailbox, and the registers `register.jsonl`
 (link:{spec}/store-schemas/04-epic-and-change-ledger.adoc#epic-ledger-records[Store Schemas § Epic Ledger Records]).
-This section describes the header half: the record `EpicHeader` with its intent block, and `EpicHeaderStore`. The
-queue-row, inbox and register halves extend this section.
+This section describes the header half — the record `EpicHeader` with its intent block, and `EpicHeaderStore` — and the
+queue row with its record and its codec. The inbox and register halves extend this section.
 
 === The Header Record
 
@@ -1874,6 +1874,37 @@ ledger's integrity is the commit that carries it, and the directory is a paramet
 seam belongs to the epic packages (link:../adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095]).
 The records live in `core.store` because the lock-held atomic write needs the package-private `SyncedFiles` and
 `StoreLockGuard` (link:../adr/core-store/094-the-epic-ledger-records-live-in-core-store-under-the-epic-prefix.adoc[ADR core-store/094]).
+
+=== The Queue Row Record
+
+`EpicQueueRow` is the immutable record of `queue/<plan_id>.json` with every member of the schema file
+`pm-core/src/main/resources/de/planmarshall/core/store/queue-row.schema.json` in that file's order:
+`format_version` (1), `plan_id`, `ordinal`, `position`, `workstream_id`, `status`, `held`, `prerequisites[]`,
+`declared_surface`, `spec_section`, `done_when`, `intake`, `follow_up`, `disposition`, `staged_at`, `started_at` and
+`updated_at`. `intake`, `follow_up` and `disposition` are the only optional members; the nested types are `Held`,
+`DeclaredSurface`, `Intake`, `FollowUp` with its kind, `Disposition` with its kind, and `Status` with its `Partition`.
+
+The record's bounds and patterns are the file's, and `EpicQueueRowSchemaParityTest` derives them from the file in the
+pattern of `EpicHeaderSchemaParityTest`: the codec's members and required members are the file's in order, every
+enumeration is the file's closed set, the record accepts each length and numeric bound at the file's boundary and
+refuses one past it, and the patterns are the file's character for character. The statuses are the closed plan
+vocabulary of the specification
+(link:{spec}/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work § Git-Distributed Epic
+Ledger]) with its partition into `live`, `terminal.shipped` and `terminal.closed_unshipped`; `Status` carries the one
+derived fact the specification states beside the vocabulary, that `running`, `pausing` and `paused` count toward
+`parallelization_scope`. What a row waits for is derived on read and never stored, so the record carries no wait state.
+
+`position` is the store's member, never the staging caller's: the store's `create` assigns it one past the greatest
+`position` of the epic's rows under the epic lock. Its uniqueness within the epic is a read-side invariant — `list()`
+reports two rows that share a position and refuses neither — so no write refuses a duplicate position.
+
+A consumer changes a group of members through the row's copy method, as it does on the header:
+
+* `withStatus(status, updatedAt)` for a transition;
+* `withHeld(held, updatedAt)` for a hold and its clearing;
+* `withStaging(prerequisites, declaredSurface, updatedAt)` for the staging and admission writes;
+* `withPosition(position, updatedAt)` for a re-cut's re-order;
+* `disposed(disposition, updatedAt)` for what the row's work left behind.
 
 === Invariants and Failure Modes
 

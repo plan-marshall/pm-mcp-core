@@ -145,6 +145,9 @@
  * document without a lock and writes it under the epic lock, with no journal, sidecar or git: the ledger's integrity is
  * its git history, and the directory is a parameter because the epic ledger resolution seam belongs to the epic
  * packages.</li>
+ * <li><em>The epic ledger's queue row</em> (PM-WF-15): {@code queue/<plan_id>.json} of the same directory, the row
+ * {@link de.planmarshall.core.store.EpicQueueRow} with its closed status vocabulary and its partition, read and written
+ * by {@link de.planmarshall.core.store.EpicQueueRowCodec}.</li>
  * </ul>
  * <p>
  * The package also holds the path confinement to the workspace root and its worktrees (PM-SEC-2): a project path is
