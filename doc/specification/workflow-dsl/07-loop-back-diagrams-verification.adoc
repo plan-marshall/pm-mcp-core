@@ -54,9 +54,12 @@ _Implementation watch: link:../../implementation-watch/workflow-dsl.adoc#PM-WATC
 
 The layout of a diagram is computed on the server, without a model and without a renderer, and is served as data: a
 client draws the boxes, the lines and the labels at the positions it is given, in its own theme, and the server never
-sends drawing markup. See the
-link:../../../pm-workflow/doc/developer/workflow-diagram.adoc#_positioned_layout[Workflow Diagrams Developer Guide] for
-the two graphs it lays out, the layered layout, the width table, the form, determinism and the bound.
+sends drawing markup.
+
+* *Graphs*: (1) one unit of the plan instance in force, the plan unit or one phase sub-workflow, addressed by the `node_id` of the process tree: its states are the nodes, with the `node_id` of the tree and the state's kind; its outcome transitions are the edges, labelled with the outcome; a pruned state is left out, as in the tree. (2) The change map of a plan (link:../phase-workflows/05-finalize-review-metrics-descriptor.adoc#change-map[Phase Workflows Specification, Change Map]): its modules are the nodes, its module dependencies the edges of kind `kept`, `added`, or `removed`, a removed or replaced third-party coordinate a label line of its module's node.
+
+The layout itself — the layered layout, the width table, the form, determinism and the bound — is documented in the
+link:../../../pm-workflow/doc/developer/workflow-diagram.adoc#_positioned_layout[Workflow Diagrams Developer Guide].
 
 === Build-Time Drift Gate
 _Implementation watch: link:../../../../plan-marshall-documentation/doc/implementation-watch/cross-cutting.adoc#PM-WATCH-GEN-15[PM-WATCH-GEN-15], link:../../implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-19[PM-WATCH-DSL-19]_

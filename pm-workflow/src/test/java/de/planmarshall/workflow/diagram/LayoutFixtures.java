@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * The fixture graphs of the positioned-layout tests and the golden files they are laid out to.
@@ -53,8 +54,21 @@ final class LayoutFixtures {
     /** A graph declared in an order other than the order of its layers. */
     static final String LAYER_ORDER = "layer-order";
 
-    /** The fixtures every golden file and the determinism guard cover. */
-    static final List<String> NAMES = List.of(UNIT, BACK_EDGE, TIE, RIGHT, WIDE_LABEL, LAYER_ORDER);
+    /** A graph whose edge across a layer must not reach the barycentre of the layer it crosses. */
+    static final String LONG_EDGE = "long-edge";
+
+    /** The one registry of the fixtures: their names and the graph each of them builds. */
+    private static final List<Fixture> FIXTURES = List.of(
+            new Fixture(UNIT, LayoutFixtures::unit),
+            new Fixture(BACK_EDGE, LayoutFixtures::backEdge),
+            new Fixture(TIE, LayoutFixtures::tie),
+            new Fixture(RIGHT, LayoutFixtures::right),
+            new Fixture(WIDE_LABEL, LayoutFixtures::wideLabel),
+            new Fixture(LAYER_ORDER, LayoutFixtures::layerOrder),
+            new Fixture(LONG_EDGE, LayoutFixtures::longEdge));
+
+    /** The fixtures every golden file and the determinism guard cover, derived from {@link #FIXTURES}. */
+    static final List<String> NAMES = FIXTURES.stream().map(Fixture::name).toList();
 
     /** The system property that rewrites the golden files instead of comparing them. */
     static final String REGENERATE = "planmarshall.diagram.layout.regenerate";
@@ -65,17 +79,15 @@ final class LayoutFixtures {
     /**
      * @param name one of the fixture names, for example {@link #TIE}
      * @return that fixture graph
+     * @throws IllegalArgumentException if no fixture carries the name
      */
     static LayoutGraph graph(String name) {
-        return switch (name) {
-            case UNIT -> unit();
-            case BACK_EDGE -> backEdge();
-            case TIE -> tie();
-            case RIGHT -> right();
-            case WIDE_LABEL -> wideLabel();
-            case LAYER_ORDER -> layerOrder();
-            default -> throw new IllegalArgumentException("unknown layout fixture '%s'".formatted(name));
-        };
+        return FIXTURES.stream()
+                .filter(fixture -> fixture.name().equals(name))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("unknown layout fixture '%s'".formatted(name)))
+                .graph()
+                .get();
     }
 
     /**
@@ -114,6 +126,15 @@ final class LayoutFixtures {
             return;
         }
         assertEquals(read(golden(name)), actual, "the layout matches the golden file");
+    }
+
+    /**
+     * One fixture of the registry: its name and the graph it builds.
+     *
+     * @param name  the name the tests select it by
+     * @param graph the supplier of its graph
+     */
+    private record Fixture(String name, Supplier<LayoutGraph> graph) {
     }
 
     /**
@@ -224,6 +245,21 @@ final class LayoutFixtures {
                         new LayoutGraph.Node("mid", "auto", "declared third, layered second")),
                 List.of(new LayoutGraph.Edge("p", "mid", "next", null),
                         new LayoutGraph.Edge("mid", "deep", "done", null)),
+                LayoutDirection.DOWN);
+    }
+
+    private static LayoutGraph longEdge() {
+        return new LayoutGraph(
+                List.of(new LayoutGraph.Node("a", "entry", "the root"),
+                        new LayoutGraph.Node("b", "auto", "first of the middle layer"),
+                        new LayoutGraph.Node("c", "auto", "second of the middle layer"),
+                        new LayoutGraph.Node("d", "job", "reached only from c"),
+                        new LayoutGraph.Node("e", "terminal", "reached from a and from c")),
+                List.of(new LayoutGraph.Edge("a", "b", "next", null),
+                        new LayoutGraph.Edge("a", "c", "next", null),
+                        new LayoutGraph.Edge("a", "e", "skipped", null),
+                        new LayoutGraph.Edge("c", "d", "done", null),
+                        new LayoutGraph.Edge("c", "e", "done", null)),
                 LayoutDirection.DOWN);
     }
 }

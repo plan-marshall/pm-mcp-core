@@ -119,6 +119,15 @@ class PositionedLayoutTest {
             assertEquals(List.of("p", "mid", "deep"), order,
                     "the boxes follow the layers, not the declaration");
         }
+
+        @Test
+        @DisplayName("averages only the neighbours of the adjacent layer")
+        void averagesOnlyAdjacentNeighbours() {
+            var order = nodeOrder(LayoutFixtures.LONG_EDGE);
+
+            assertEquals(List.of("a", "b", "c", "d", "e"), order,
+                    "an edge across a layer does not reach the barycentre");
+        }
     }
 
     @Nested

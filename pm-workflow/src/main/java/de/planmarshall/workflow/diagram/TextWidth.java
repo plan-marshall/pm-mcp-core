@@ -218,9 +218,17 @@ final class TextWidth {
     }
 
     private static String ellipsise(String word, boolean bold) {
-        var end = word.length();
-        while (end > 0 && width(word.substring(0, end) + ELLIPSIS, bold) > MAX_BOX_WIDTH_PX) {
-            end -= Character.charCount(word.codePointBefore(end));
+        var ellipsisUnits = advance(ELLIPSIS.codePointAt(0), bold);
+        long units = 0;
+        var end = 0;
+        while (end < word.length()) {
+            var codePoint = word.codePointAt(end);
+            var candidate = units + advance(codePoint, bold);
+            if ((candidate + ellipsisUnits) * (long) FONT_SIZE_PX > (long) (MAX_BOX_WIDTH_PX + 1) * EM_UNITS - 1) {
+                break;
+            }
+            units = candidate;
+            end += Character.charCount(codePoint);
         }
         return word.substring(0, end) + ELLIPSIS;
     }

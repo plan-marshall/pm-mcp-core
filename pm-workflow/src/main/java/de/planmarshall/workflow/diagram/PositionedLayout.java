@@ -252,11 +252,11 @@ final class PositionedLayout {
             for (var sweep = 0; sweep < BARYCENTRE_SWEEPS; sweep++) {
                 if (sweep % 2 == 0) {
                     for (var index = 1; index < layers.size(); index++) {
-                        reorder(layers, index, predecessors);
+                        reorder(layers, index, predecessors, index - 1);
                     }
                 } else {
                     for (var index = layers.size() - 2; index >= 0; index--) {
-                        reorder(layers, index, successors);
+                        reorder(layers, index, successors, index + 1);
                     }
                 }
             }
@@ -277,10 +277,12 @@ final class PositionedLayout {
         }
 
         /**
-         * Reorders one layer by the barycentre of each node's neighbours in the adjacent layer the given adjacency
-         * names, comparing the barycentres as integer ratios and breaking every tie by declaration order.
+         * Reorders one layer by the barycentre of each node's neighbours in the adjacent layer, comparing the
+         * barycentres as integer ratios and breaking every tie by declaration order. A neighbour outside that layer —
+         * the far end of an edge that crosses several layers, or a self-loop — is left out, so the sweep averages only
+         * the layer the nodes are ordered against.
          */
-        private void reorder(List<List<Integer>> layers, int index, List<List<Integer>> adjacency) {
+        private void reorder(List<List<Integer>> layers, int index, List<List<Integer>> adjacency, int neighbourLayer) {
             var positions = new int[size];
             for (var nodes : layers) {
                 for (var position = 0; position < nodes.size(); position++) {
@@ -292,6 +294,9 @@ final class PositionedLayout {
                 long sum = 0;
                 var count = 0;
                 for (var neighbour : adjacency.get(node)) {
+                    if (layer[neighbour] != neighbourLayer) {
+                        continue;
+                    }
                     sum += positions[neighbour];
                     count++;
                 }

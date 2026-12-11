@@ -37,10 +37,11 @@ and `MAX_NODES` (200); `TextWidth.FONT_SIZE_PX` (14), `MAX_BOX_WIDTH_PX` (220) a
 assigned by longest path over the edges the search did not reverse, so an edge the search left in place always spans at
 least one layer and points from a lower layer to a higher one; an edge the search reversed is drawn against the
 direction of its layers, and a self-loop — which it also marks, because it closes a cycle over its own node — is drawn
-as a loop beside its box. A layer is ordered by alternating downward and upward barycentre sweeps; a barycentre is
-compared as the integer ratio `sum / count` (cross-multiplied in a `long`) and every tie is broken by the node's
-declaration index, which for a graph without a start state is the order its caller supplied — the change-map adapter
-supplies it by node id.
+as a loop beside its box. A layer is ordered by alternating downward and upward barycentre sweeps; a node's barycentre
+is the integer ratio `sum / count` over the positions of its neighbours in the adjacent layer only (an edge that
+crosses several layers, and a self-loop, take no part), compared by cross-multiplying in a `long`, and every tie is
+broken by the node's declaration index, which for a graph without a start state is the order its caller supplied — the
+change-map adapter supplies it by node id.
 
 The label is wrapped greedily at spaces to `MAX_BOX_WIDTH_PX`; a single word wider than the box is cut and given
 `…` (U+2026), which the table does not name and which therefore takes the fixed width. The advance widths are those of
