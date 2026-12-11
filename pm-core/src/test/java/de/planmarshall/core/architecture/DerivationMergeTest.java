@@ -21,7 +21,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -61,8 +63,13 @@ class DerivationMergeTest {
 
     private final DerivationMerge merge = new DerivationMerge();
 
+    private static final AtomicInteger SEQUENCE = new AtomicInteger();
+
+    /**
+     * @return a generated word made unique by a counter, so no two ids of one test can collide
+     */
     private static String word() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
+        return CoreGenerators.lowerCaseWords(3, 12).next() + "-" + SEQUENCE.incrementAndGet();
     }
 
     private static ResolverCall call(String resolverId, ResolverExecutionResult result) throws ResolverException {
@@ -240,6 +247,27 @@ class DerivationMergeTest {
         }
 
         @Test
+        @DisplayName("drops the candidates a non-run resolver carries and reports them")
+        void dropsTheCandidatesOfANonRunResolver() {
+            var resolverId = word();
+            var from = word();
+            var to = word();
+
+            var result = merge.merge(Set.of(from, to), List.of(ResolverExecutionResult.builder()
+                    .resolverId(resolverId)
+                    .status(ResolverStatus.NOT_RUN)
+                    .nonRunReason(NonRunReason.TIMEOUT)
+                    .edges(List.of(new RawEdge(from, to, null)))
+                    .notes(List.of())
+                    .build()));
+
+            assertAll("The candidates of a resolver that did not run",
+                    () -> assertTrue(result.edges().isEmpty(), "A non-run resolver contributes no edge"),
+                    () -> assertTrue(report(result, resolverId).notes().getFirst().startsWith("merge: "),
+                            "The dropped candidate of a non-run resolver is reported"));
+        }
+
+        @Test
         @DisplayName("distinguishes a zero-edge scan from a merge in which no resolver ran")
         void distinguishesAZeroEdgeScanFromNoResolver() {
             var ranButFoundNothing = merge.merge(Set.of(word(), word()), List.of(ResolverExecutionResult.ran(word(),
@@ -338,6 +366,20 @@ class DerivationMergeTest {
             var backward = merge.merge(known, List.of(two, one));
 
             assertEquals(render(forward), render(backward), "Two runs over one input serialise identically");
+        }
+
+        @Test
+        @DisplayName("sorts and deduplicates the resolver ids of a directly built edge")
+        void sortsTheResolverIdsOfADirectEdge() {
+            var from = word();
+            var to = word();
+            var lower = word();
+            var higher = word();
+            var sorted = Stream.of(lower, higher).sorted().toList();
+
+            var edge = new MergedDependencyEdge(from, to, List.of(higher, lower, higher), Map.of());
+
+            assertEquals(sorted, edge.resolverIds(), "A directly built edge carries the sorted union");
         }
     }
 

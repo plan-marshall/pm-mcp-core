@@ -49,6 +49,12 @@ public final class PathAttributionMerge {
 
     private static final Set<String> ROOT_LEVEL_PREFIXES = Set.of("", ".", "..");
 
+    /** The lookup order of the surviving claims: the longest prefix first, ties by prefix. */
+    private static final Comparator<ActivePathClaim> CLAIM_ORDER =
+            Comparator.comparingInt((ActivePathClaim claim) -> claim.normalizedPrefix().length())
+                    .reversed()
+                    .thenComparing(ActivePathClaim::normalizedPrefix);
+
     /**
      * The status of one attributor's report (Domain Extensions § Path Attribution Merge, rules 3 and 5).
      *
@@ -145,7 +151,7 @@ public final class PathAttributionMerge {
          */
         public AttributionTable {
             claimsByDescendingLength = List.copyOf(Objects.requireNonNull(claimsByDescendingLength,
-                    "claimsByDescendingLength"));
+                    "claimsByDescendingLength")).stream().sorted(CLAIM_ORDER).toList();
             collisions = List.copyOf(Objects.requireNonNull(collisions, "collisions"));
             attributorReports = List.copyOf(Objects.requireNonNull(attributorReports, "attributorReports"));
         }
@@ -313,9 +319,7 @@ public final class PathAttributionMerge {
             }
         });
 
-        active.sort(Comparator.comparingInt((ActivePathClaim claim) -> claim.normalizedPrefix().length())
-                .reversed()
-                .thenComparing(ActivePathClaim::normalizedPrefix));
+        active.sort(CLAIM_ORDER);
 
         List<AttributorReport> reports = statusById.entrySet().stream()
                 .map(entry -> new AttributorReport(entry.getKey(), entry.getValue(),

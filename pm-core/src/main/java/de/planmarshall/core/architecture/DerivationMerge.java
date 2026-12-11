@@ -68,7 +68,7 @@ public final class DerivationMerge {
         public MergedDependencyEdge {
             Objects.requireNonNull(fromModule, "fromModule");
             Objects.requireNonNull(toModule, "toModule");
-            resolverIds = List.copyOf(Objects.requireNonNull(resolverIds, "resolverIds"));
+            resolverIds = List.copyOf(new TreeSet<>(Objects.requireNonNull(resolverIds, "resolverIds")));
             detailsByResolver = orderedDetails(detailsByResolver);
         }
     }
@@ -199,6 +199,10 @@ public final class DerivationMerge {
             }
             List<String> notes = new ArrayList<>(result.notes());
             if (result.status() != ResolverStatus.RAN) {
+                if (!result.edges().isEmpty()) {
+                    notes.add(MERGE_NOTE + "dropped " + result.edges().size()
+                            + " candidate(s) of a resolver that did not run (status " + result.status() + ")");
+                }
                 reports.put(result.resolverId(), new ResolverStatusReport(result.resolverId(), result.status(),
                         result.nonRunReason(), result.diagnosticMessage(), 0, List.copyOf(notes)));
                 continue;

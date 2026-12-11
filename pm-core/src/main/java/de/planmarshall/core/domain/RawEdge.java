@@ -9,7 +9,6 @@
  */
 package de.planmarshall.core.domain;
 
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -27,15 +26,4 @@ import org.jspecify.annotations.Nullable;
  * @since 0.1
  */
 public record RawEdge(@Nullable String fromModule, @Nullable String toModule, @Nullable String detail) {
-
-    /**
-     * @param fromModule the module the edge starts at
-     * @param toModule   the module the edge points at
-     * @return the edge without a producer detail
-     * @throws NullPointerException if an endpoint is {@code null}
-     */
-    public static RawEdge of(String fromModule, String toModule) {
-        return new RawEdge(Objects.requireNonNull(fromModule, "fromModule"),
-                Objects.requireNonNull(toModule, "toModule"), null);
-    }
 }

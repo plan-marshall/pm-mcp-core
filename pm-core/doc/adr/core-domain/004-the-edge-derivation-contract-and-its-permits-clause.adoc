@@ -54,7 +54,7 @@ nonRunReason, diagnosticMessage, edges, notes)`, `RawEdge(fromModule, toModule, 
 `DISABLED`), `PathClaimSet`, `PathOwnershipClaim`, `ResolverException`, `AttributorException` and
 `WorkspaceDiscoveryContext`. `WorkspaceDiscoveryContext` is the repository root and the discovered facts of the modules,
 never the `core.discovery` snapshot: that package imports `core.domain`, so the reverse import would be a cycle. The
-specification names the type without a body, so this shape is recorded here and in the specification.
+specification names the type without a body, so this shape is recorded here and in the Core Domain Developer Guide.
 
 `PathOwnershipClaim` is deliberately distinct from the descriptor's `PathClaim`: the descriptor's claim is validated with
 its closed schema, while the attributor's submission states its validity as the merge's policy decision, so a malformed

@@ -37,8 +37,8 @@ with `DeclarativeBuildSystemAxisB`, Axis C `EdgeDerivationAxis`, and Axis D `Pat
 link:../../../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide].
 
 Axis A and Axis B are sealed with their one declarative implementation. Axis D is sealed, permitting `DeclarativeDomainAxisD`:
-the claims of a domain are constant metadata of its validated descriptor, so the descriptor is the attributor. Axis C is
-sealed by its resolvers, and its `permits` clause cannot name them before they exist: the eight resolver classes are
+the claims of a domain are constant metadata of its validated descriptor, so the descriptor is the attributor. Axis C will
+be sealed by its resolvers, and its `permits` clause cannot name them before they exist: the eight resolver classes are
 built by a later plan, so `EdgeDerivationAxis` stays unsealed until that plan seals it
 (link:../../../pm-core/doc/adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR
 core-domain/004]). A resolver is invoked by its explicit `resolverId`, never by a file pattern, and returns its

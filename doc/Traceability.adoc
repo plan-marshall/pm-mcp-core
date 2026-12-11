@@ -3516,6 +3516,13 @@ link:../pm-core/src/main/java/de/planmarshall/core/domain/EdgeDerivationAxis.jav
 link:../pm-core/src/main/java/de/planmarshall/core/domain/PathOwnershipAxis.java[PathOwnershipAxis],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DeclarativeDomainAxisD.java[DeclarativeDomainAxisD],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/ResolverExecutionResult.java[ResolverExecutionResult],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/RawEdge.java[RawEdge],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/ResolverStatus.java[ResolverStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/NonRunReason.java[NonRunReason],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/ResolverException.java[ResolverException],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/PathClaimSet.java[PathClaimSet],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/PathOwnershipClaim.java[PathOwnershipClaim],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/AttributorException.java[AttributorException],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/WorkspaceDiscoveryContext.java[WorkspaceDiscoveryContext]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorValidatorTest.java[DomainDescriptorValidatorTest],

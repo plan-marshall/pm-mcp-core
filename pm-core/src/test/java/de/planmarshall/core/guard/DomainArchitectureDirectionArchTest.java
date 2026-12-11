@@ -10,6 +10,7 @@
 package de.planmarshall.core.guard;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.architecture.DerivationMerge;
 import de.planmarshall.core.architecture.EnrichmentOffer;
 import de.planmarshall.core.domain.DeclarativeDomainAxisD;
 import de.planmarshall.core.domain.DomainArchitectureImportFixture;
@@ -120,10 +122,19 @@ class DomainArchitectureDirectionArchTest {
         }
 
         @Test
-        @DisplayName("holds on a class of core.architecture, which the rule does not select")
-        void holdsOnAnArchitectureClass() {
-            assertFalse(evaluate(EnrichmentOffer.class).hasViolation(),
-                    "The rule constrains the domain package alone");
+        @DisplayName("holds on a class of core.architecture only because the rule selects the domain package")
+        void constrainsTheDomainPackageAlone() {
+            var architectureSide = evaluate(DerivationMerge.class);
+            var widened = classes().that()
+                    .resideInAnyPackage(DOMAIN_PACKAGE + "..", ARCHITECTURE_PACKAGE + "..")
+                    .should(DEPENDS_ON_NO_ARCHITECTURE_CLASS)
+                    .evaluate(new ClassFileImporter().importClasses(DerivationMerge.class));
+
+            assertAll("The selector of the direction rule",
+                    () -> assertFalse(architectureSide.hasViolation(),
+                            "The domain-only rule is silent on an architecture class"),
+                    () -> assertTrue(widened.hasViolation(),
+                            "The same condition does fire on an architecture class"));
         }
     }
 }

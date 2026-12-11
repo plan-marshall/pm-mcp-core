@@ -56,6 +56,10 @@ from a `ResolverCall` to a result.
   bounded to 200 characters and never a stack trace. It counts as dispatched, and the siblings still contribute.
 * Every map is a `TreeMap`, the merged edges are sorted by `(from, to)` and the reports by resolver id, so two runs over
   the same input serialise byte-identically.
+* The per-resolver report is `ResolverStatusReport(resolverId, status, nonRunReason, diagnosticMessage,
+  contributedEdgeCount, notes)`, with `dispatched()` false only for `NOT_DISPATCHED`; the result is
+  `DerivationMergeResult(edges, resolverReports, dispatchedResolverCount)`. The constructor of a merged edge sorts and
+  deduplicates its `resolverIds` and orders `detailsByResolver`, so the documented order holds however the edge is built.
 
 == The Path Attribution Merge (`PathAttributionMerge`)
 
@@ -82,6 +86,10 @@ attributors)` answers an `AttributionTable(claimsByDescendingLength, collisions,
 * The lookup matches a path against a claim when it equals the prefix or continues it after a `/`
   (`p.startsWith(c + "/")`), so `.marshalls/x` never resolves through `.marshall`; among the matching claims the longest
   prefix wins.
+* The table's shapes are `AttributionTable(claimsByDescendingLength, collisions, attributorReports)` — whose constructor
+  orders the claims longest-prefix-first —, `ActivePathClaim(normalizedPrefix, targetModule, producers)` and
+  `PathClaimCollision(normalizedPrefix, producersByTargetModule)`, the last with the contending modules and their sorted
+  producing attributor ids by module id.
 
 == Invariants and Failure Modes
 * *Tokens, never money*: no type of the package holds or renders a currency amount, and a cost line always ends in the

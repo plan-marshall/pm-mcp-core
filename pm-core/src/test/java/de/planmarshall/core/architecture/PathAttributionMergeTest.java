@@ -10,6 +10,7 @@
 package de.planmarshall.core.architecture;
 
 import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createStrictMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -20,6 +21,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -51,8 +53,13 @@ class PathAttributionMergeTest {
 
     private final PathAttributionMerge merge = new PathAttributionMerge();
 
+    private static final AtomicInteger SEQUENCE = new AtomicInteger();
+
+    /**
+     * @return a generated word made unique by a counter, so no two ids of one test can collide
+     */
     private static String word() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
+        return CoreGenerators.lowerCaseWords(3, 12).next() + "-" + SEQUENCE.incrementAndGet();
     }
 
     private static PathClaimSet claimsOf(PathOwnershipClaim... claims) {
@@ -75,6 +82,18 @@ class PathAttributionMergeTest {
         AttributorCall call = createMock(AttributorCall.class);
         expect(call.attributorId()).andStubReturn(attributorId);
         expect(call.claimPaths()).andThrow(failure);
+        replay(call);
+        return call;
+    }
+
+    /**
+     * @param attributorId the id the call reports
+     * @return a strict call that answers its id and fails on any other invocation, so a test proves the call is not asked
+     *         for its claims
+     */
+    private static AttributorCall idOnly(String attributorId) {
+        AttributorCall call = createStrictMock(AttributorCall.class);
+        expect(call.attributorId()).andStubReturn(attributorId);
         replay(call);
         return call;
     }
@@ -345,7 +364,7 @@ class PathAttributionMergeTest {
 
             var table = merge.buildTable(Set.of(module), List.of(
                     call(attributorId, claimsOf(claim(prefix, module))),
-                    call(attributorId, PathClaimSet.empty())));
+                    idOnly(attributorId)));
 
             assertAll("The registration of a duplicate attributor id",
                     () -> assertEquals(1, table.attributorReports().size(), "The duplicate gets no report of its own"),
@@ -417,6 +436,20 @@ class PathAttributionMergeTest {
             assertEquals(List.of(longPrefix, shortPrefix),
                     table.claimsByDescendingLength().stream().map(ActivePathClaim::normalizedPrefix).toList(),
                     "The longest prefix is looked up first");
+        }
+
+        @Test
+        @DisplayName("orders the claims of a directly built table by descending prefix length")
+        void ordersADirectlyBuiltTable() {
+            var module = word();
+            var longPrefix = word() + "/" + word() + "/" + word();
+            var producers = List.of(word());
+
+            var table = new AttributionTable(List.of(new ActivePathClaim(word(), module, producers),
+                    new ActivePathClaim(longPrefix, module, producers)), List.of(), List.of());
+
+            assertEquals(longPrefix, table.claimsByDescendingLength().getFirst().normalizedPrefix(),
+                    "A directly built table holds its claims longest first");
         }
     }
 }
