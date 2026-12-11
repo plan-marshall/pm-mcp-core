@@ -31,8 +31,8 @@ public sealed interface QuestionRefusal
     String questionId();
 
     /**
-     * @return the code of the refusal; {@code already_answered} and {@code conflict} are codes the local API reports,
-     *         {@code unreadable} has no entry in the API's closed list of error codes yet, so the API has to map it
+     * @return the code of the refusal; {@code already_answered} and {@code conflict} are codes the local API reports, and
+     *         {@code unreadable} is the code the answer endpoint of {@code pm-runtime} reports for it
      */
     String code();
 

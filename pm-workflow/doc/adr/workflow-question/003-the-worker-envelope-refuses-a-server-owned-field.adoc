@@ -1,0 +1,47 @@
+= ADR 003: The Worker Envelope Refuses a Server-Owned Field
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-10
+
+== Context
+
+A worker supplies a decision as the model-supplied schema `decision-envelope-v1` (Model Work Specification, The
+Decision Structure). The server assigns the question id, the class, the origin, the source entity, the asking role and
+the phase, the question set, the plan task, the revision and the decision id. What the decision blocks is no stored
+field at all: the server derives it on every read from the scope's current runnable work, and a server-raised class keeps
+the value its declaration states. The schema is closed (`additionalProperties: false`) and carries no `blocks` member;
+the specification states that a payload carrying a server-owned field, or what the decision blocks, is rejected with
+`invalid_link_args`.
+
+== Decision
+
+`DecisionEnvelopeReader.read(document)` reads the model-supplied envelope and refuses a payload that carries any of the
+server-owned fields — `question_id`, `class`, `origin`, `source_entity`, `asking_role`, `phase`, `question_set`,
+`plan_task_id`, `revision`, `decision_id`, `at` — and `blocks`, with the code `invalid_link_args` and a detail that names
+the field. The parts are read through `DecisionPartReader` of `core.store`, so the same shape is read at the submit and
+once the server persisted it.
+
+== Alternatives Considered
+
+Relying on the schema validator alone was rejected: the schema is test input and the module validates no payload today,
+so the refusal needs an owner in the engine. Ignoring an unknown member was rejected for `blocks` in particular: the
+payload would look accepted while the value the operator is shown is derived elsewhere, and the worker would have
+supplied a field the record never keeps.
+
+== Consequences
+
+A worker cannot supply what the server owns, and the refusal names the field so a client can correct its payload. The
+reader is the seam the `submit` of a refine or outline task calls before it persists a decision; until that wiring
+exists, the refusal is a contract of the package that later plans use.
+
+== Source
+
+Pull request of `PLAN-V2-23-decision-engine` (work package `doc/plans/decision-engine.adoc`);
+`doc/specification/model-work/06-envelopes-questions-deadlines.adoc` § The Decision Structure;
+`pm-workflow/src/main/resources/de/planmarshall/workflow/question/decision-envelope-v1.schema.json`.

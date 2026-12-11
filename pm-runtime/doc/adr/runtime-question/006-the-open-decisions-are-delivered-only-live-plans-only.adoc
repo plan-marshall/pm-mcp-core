@@ -1,0 +1,51 @@
+= ADR 006: The Open Decisions Are Delivered Only, First Question Closed, Live Plans Only
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-10
+
+== Context
+
+The needs-operator list shows the open decisions across all scopes of a project, each with since when it waits (Model
+Work Specification, Delivery to the Operator; Runtime & Interaction Model Specification, What Needs the Operator). The
+question log holds every line of every scope; the decision log is a separate store this plan does not write. The
+specification fixes three facts the listing has to interpret: a decision is open until its first question is closed; a
+decision is delivered only when `delivered_at` is recorded; and enumerations of live plans list only the directories
+whose workflow state exists (Store Schemas Specification, Pending Entry).
+
+== Decision
+
+`OpenDecisions` lists a decision when the current line of its first question is no closing line and its revision in force
+was delivered — a decision asked but never delivered is not listed, because no client showed it. It lists the plans,
+the epics, the pending entries and the workspace scope; a plan is listed only while its `mcp/status.json` exists. What a
+decision blocks is derived per scope from `ScopeActivity`, never stored. The support per option is derived by
+`DecisionStructure` from the votes it is given; the listing passes none, because the decision log that holds them is
+written by the second half of the package (`PLAN-V2-295`). A scope whose log cannot be read, or holds a line refused when
+read, contributes none of its decisions rather than failing the list.
+
+== Alternatives Considered
+
+Listing every decision the log holds, delivered or not, was rejected: the list is what needs the operator, and a
+decision no client showed is not waiting on anyone. Failing the whole listing on one unreadable scope was rejected: the
+operator would lose the other scopes' decisions to one damaged store. Reading the decision log here to fill the support
+was rejected: the log is not written by this plan, and deriving it from a store that does not exist yet would be a
+guess.
+
+== Consequences
+
+A delivered decision disappears from the list when its first question is answered, withdrawn or cancelled, even while a
+dependent part of its set stays open; how the decision unit closes such a part is `PLAN-V2-295`'s. The listing shows no
+support until the decision log exists, and shows it without a change to this read path once the votes are passed in. A
+plan whose state is absent is no live plan and is skipped, so a directory a manual copy left behind never appears.
+
+== Source
+
+Pull request of `PLAN-V2-23-decision-engine` (work package `doc/plans/decision-engine.adoc`);
+`doc/specification/model-work/06-envelopes-questions-deadlines.adoc` § Delivery to the Operator;
+`doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc` § Question Record;
+`doc/specification/store-schemas/01-format-and-session-log.adoc` § Pending Entry.

@@ -1,4 +1,4 @@
-= Question Record Reader (`runtime.question`) Developer Guide
+= Question Side of the Operator Decisions (`runtime.question`) Developer Guide
 :toc:
 :toclevels: 3
 :nofooter:
@@ -10,18 +10,22 @@
 
 == Purpose
 
-_Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-4[PM-ARCH-4], link:{req}/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]
+_Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-4[PM-ARCH-4], link:{req}/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5],
+link:{req}/08-security.adoc#PM-SEC-3[PM-SEC-3]
 
-Package `de.planmarshall.runtime.question` of `pm-runtime` holds the adapter of the engine port
-`de.planmarshall.core.spi.QuestionRecordReader` over the question store of `pm-core`. The engine's `question` state
-waits on a persisted record; the adapter reads that record for the scope the request addresses and answers with the
-port's tri-state read (`Open`, `Resolved` with the closed resolution outcome, `Unreadable`). No class of `pm-core`
-implements the port (PM-IMPL-5); this adapter is the sole implementation in the product code, and it lives in its own
-package (link:../adr/runtime-question/004-the-adapter-lives-in-its-own-package.adoc[ADR 004]).
+Package `de.planmarshall.runtime.question` of `pm-runtime` holds the runtime side of the operator's decisions: the
+adapter of the engine port `de.planmarshall.core.spi.QuestionRecordReader` over the question store of `pm-core`, the
+listing of the open decisions across the scopes of a project, and the one scope-qualified answer endpoint both clients
+answer through. The engine's `question` state waits on a persisted record; the adapter reads that record for the scope
+the request addresses and answers with the port's tri-state read (`Open`, `Resolved` with the closed resolution
+outcome, `Unreadable`). No class of `pm-core` implements the port (PM-IMPL-5); this adapter is the sole implementation in
+the product code, and it lives in its own package
+(link:../adr/runtime-question/004-the-adapter-lives-in-its-own-package.adoc[ADR 004]).
 
 The question log itself, its record, its codec and its append invariants stay in `pm-core` package `core.store`
 (link:../../../pm-core/doc/adr/core-store/032-question-store-in-core-store-read-through-a-runtime-adapter.adoc[ADR
-core-store/032]); this package only reads it.
+core-store/032]); this package reads it, and the answer endpoint writes its answered lines into the caller's transaction
+of the decision's scope.
 
 == Core Types
 
@@ -95,6 +99,63 @@ a symbolic link is `Unreadable` as well
 The base the constructor is given is canonicalized where it exists, so a symlinked ancestor of the runtime base does
 not turn every read into a refusal.
 
+== The Open Decisions across Scopes
+
+_Requirements:_ link:{req}/08-security.adoc#PM-SEC-3[PM-SEC-3]
+
+`OpenDecisions(base, projectId).list(activity)` reads the question log of every scope of the project store — the plans,
+the epics, the pending entries and the workspace scope — and answers the decisions the operator meets, the earliest
+waiting first. A decision is open when the current line of its first question is no closing line, and it waits since
+the moment its revision in force was delivered; a decision that was never delivered is not listed, because no client
+showed it, and a decision whose log holds a line refused when read is not announced at all.
+
+What a decision blocks is derived per scope from `ScopeActivity`: the runtime answers whether that scope has other
+runnable work, whether the asking task waits, and the value a server-raised class declares. The support per option is
+derived from the votes; this listing passes none yet, because the decision log that holds them is written by the second
+half of the package (`PLAN-V2-295`), and `DecisionStructure` takes them as soon as it is. `OpenDecision` carries the
+`DecisionStructure` of `core.store`, the scope type and `since`.
+
+The listing takes no lock and writes nothing; a scope whose log cannot be read contributes nothing rather than failing
+the whole list, so the operator still sees the other scopes' decisions. A scope contributes none of its decisions while
+its log holds a line refused when read, and only a live plan (one whose `mcp/status.json` exists) is listed. The choices
+are recorded in
+link:../adr/runtime-question/006-the-open-decisions-are-delivered-only-live-plans-only.adoc[ADR 006].
+
+== The One Answer Endpoint
+
+_Requirements:_ link:{req}/08-security.adoc#PM-SEC-3[PM-SEC-3]
+
+`DecisionAnswerEndpoint(base, projectId, clock)` is the one scope-qualified answer endpoint both clients answer through
+(link:../adr/runtime-question/005-one-answer-endpoint-validates-and-records-under-the-scope-lock.adoc[ADR 005]).
+`resolve(scopeId)` answers the `QuestionScope` — the workspace, a plan, an epic, or a pending entry of the workspace
+store; empty when the id names no scope or names a plan and an epic.
+
+`answer(scope, transaction, request)` validates the answer and adds its answered lines to the caller's
+`ScopeTransaction`, which holds the lock of the decision's scope. The check and the append happen under that one lock,
+so the first valid answer of either channel wins, also when two answers arrive at once; the caller commits the
+transaction together with the decision-log record of the answer, so the record of the decision taken and the answered
+lines are one write.
+
+[horizontal]
+`AnswerRequest`:: The decision (`scopeId`, the first question id, the revision answered), the answer per question id
+(`PartAnswer`), the channel the runtime recorded from the transport (`web` with the paired `deviceId`, `cli`, or
+`quorum`), the decision-log record the answered lines name, whether the answer followed a chat and the chat it took, and
+whether the decision offers _none fits_ — raised by the runtime from the declaration, never sent by a client.
+`PartAnswer`:: The chosen options or the value, the operator's own words, a note, and the confirmed interpretation.
+`AnswerOutcome`:: `Accepted(lines)`, or `Refused(reason, currentRevision, detail)` with the code the clients receive:
+`conflict`, `already_answered`, `invalid_answer`, `dependency_unanswered` or `unreadable`. A refusal adds nothing to the
+transaction, so the record does not change.
+
+The validation reads the current revision of every part each supplied answer names and each part's persisted envelope
+(`DecisionPartReader`): an answer to an older revision is `conflict` with the current revision, a closed part
+`already_answered`, an unknown option, a value outside the part's `value_schema`, an answer against the part's answer
+type, a confirmed interpretation that names an option the part does not offer, and own words, a note, a delegation or
+none-fits where the part does not allow them `invalid_answer`, and a part whose dependency is unanswered or answered with
+an option the dependency does not name `dependency_unanswered`. Every part the answer offers must be answered, and a part
+it does not offer must be omitted; a part whose dependency is not taken stays open in the log, so the decision closes on
+the parts that apply (an open question the specification's dependency rule leaves for the decision unit of
+`PLAN-V2-295`).
+
 == Testing
 
 _Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-4[PM-ARCH-4]
@@ -123,6 +184,18 @@ grammar bounds, the scope id at both valid bounds and one below, a log of one re
 deliveries before the closing line, and the refused closing line that must never read open.
 link:{test}/QuestionFixtures.java[`QuestionFixtures`]:: the shared record builders, the appending fixtures and the two
 line endings.
+link:{test}/DecisionAnswerEndpointTest.java[`DecisionAnswerEndpointTest`]:: one accepted answer with a line per part and
+the recorded channel; the `conflict` with the current revision; the second answer as `already_answered`; an unknown
+option, a value outside the schema, own words where they are not allowed and an interpretation of an unoffered option as
+`invalid_answer`; a part whose dependency is unanswered or names another option as `dependency_unanswered`; none fits
+offered on the asking role's word and on the runtime's declaration; a quorum answer; a web answer with its device; an
+answer that followed a chat with the chat it took; a part the answer does not open staying open; two answers that arrive
+at once, of which exactly one wins. Every refusal is asserted not to change the log's size.
+link:{test}/OpenDecisionsTest.java[`OpenDecisionsTest`]:: the plans, the epic, the entry and the workspace listed, the
+earliest first; an undelivered and a closed decision not listed; what a decision blocks derived from the scope's work
+and from a declared value.
+link:{test}/DecisionStore.java[`DecisionStore`]:: the envelopes, the asked and delivered lines and the append of the
+decision fixtures.
 
 == Pitfalls
 
