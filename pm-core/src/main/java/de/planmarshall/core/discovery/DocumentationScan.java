@@ -165,6 +165,8 @@ public final class DocumentationScan {
         return targets;
     }
 
+    // One cursor advances across both macros; splitting it would obscure the shared position state.
+    @SuppressWarnings("java:S3776")
     private static List<String> asciidocTargets(String text) {
         var targets = new ArrayList<String>();
         var nextLink = text.indexOf(LINK);

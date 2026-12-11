@@ -106,7 +106,7 @@ public final class PomDescriptorParser {
             switch (reader.next()) {
                 case XMLStreamConstants.START_ELEMENT -> pom.start(reader.getLocalName(), stack);
                 case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA ->
-                    pom.text(stack.peek(), stack, reader.getText());
+                    pom.text(stack.peek(), reader.getText());
                 case XMLStreamConstants.END_ELEMENT -> pom.end(reader.getLocalName(), stack);
                 default -> {
                     // Comments, processing instructions and whitespace carry no declared module fact.
@@ -148,7 +148,7 @@ public final class PomDescriptorParser {
             }
         }
 
-        private void text(String local, Deque<String> stack, String text) {
+        private void text(String local, String text) {
             if (module != null && MODULE.equals(local)) {
                 module.append(text);
                 return;

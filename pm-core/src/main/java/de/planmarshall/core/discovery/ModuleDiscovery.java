@@ -74,6 +74,9 @@ public final class ModuleDiscovery {
     private static final String TEST_JAVA = "src/test/java";
     private static final String ROOT = ".";
 
+    /** The prefix of a read-failure diagnostic. */
+    private static final String NOT_READABLE = "not readable: ";
+
     /** The largest descriptor the crawl reads, in bytes. */
     static final long MAX_DESCRIPTOR_BYTES = 1024L * 1024;
 
@@ -126,34 +129,39 @@ public final class ModuleDiscovery {
             if (path.isBlank()) {
                 diagnostics.add(new DiscoveryDiagnostic(descriptor.toString(),
                         "the module path is not representable in the snapshot"));
-                continue;
-            }
-            var name = descriptor.getFileName().toString();
-            var content = confinedRead(root, descriptor, path, diagnostics);
-            if (content.isEmpty()) {
-                fallback(root, descriptor.getParent(), modules, buildSystem(name));
-                continue;
-            }
-            descriptors.put(path, content.get());
-            try {
-                switch (name) {
-                    case POM -> maven(root, descriptor, path, content.get(), modules);
-                    case SETTINGS_GRADLE, SETTINGS_GRADLE_KTS ->
-                        gradle(root, descriptor.getParent(), path, content.get(), modules);
-                    case PACKAGE_JSON -> npm(root, descriptor.getParent(), path, content.get(), modules);
-                    case PYPROJECT -> pyproject(root, descriptor.getParent(), path, content.get(), modules);
-                    default -> {
-                        // A descriptor the crawl does not read here.
-                    }
+            } else {
+                var name = descriptor.getFileName().toString();
+                var content = confinedRead(root, descriptor, path, diagnostics);
+                if (content.isEmpty()) {
+                    fallback(root, descriptor.getParent(), modules, buildSystem(name));
+                } else {
+                    descriptors.put(path, content.get());
+                    parse(root, descriptor, path, name, content.get(), modules, diagnostics);
                 }
-            } catch (DescriptorParseException e) {
-                diagnostics.add(new DiscoveryDiagnostic(path, e.getMessage()));
-                fallback(root, descriptor.getParent(), modules, buildSystem(name));
             }
         }
         documentation(root, modules, diagnostics);
         marshallPlugins(root, descriptors, modules, diagnostics);
         return new ModuleDiscoverySnapshot(digest(descriptors), values(modules), diagnostics);
+    }
+
+    private static void parse(Path root, Path descriptor, String path, String name, byte[] content,
+            Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {
+        try {
+            switch (name) {
+                case POM -> maven(root, descriptor, path, content, modules);
+                case SETTINGS_GRADLE, SETTINGS_GRADLE_KTS ->
+                    gradle(root, descriptor.getParent(), path, content, modules);
+                case PACKAGE_JSON -> npm(root, descriptor.getParent(), path, content, modules);
+                case PYPROJECT -> pyproject(root, descriptor.getParent(), path, content, modules);
+                default -> {
+                    // A descriptor the crawl does not read here.
+                }
+            }
+        } catch (DescriptorParseException e) {
+            diagnostics.add(new DiscoveryDiagnostic(path, e.getMessage()));
+            fallback(root, descriptor.getParent(), modules, buildSystem(name));
+        }
     }
 
     private static void maven(Path root, Path descriptor, String path, byte[] content, Map<String, Facts> modules) {
@@ -279,10 +287,12 @@ public final class ModuleDiscovery {
                 }
 
                 @Override
+                // The JDK calls postVisitDirectory with a null exception on success; the parameter is unannotated.
+                @SuppressWarnings("java:S2589")
                 public FileVisitResult postVisitDirectory(Path directory, IOException exception) {
                     if (exception != null) {
                         diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, directory),
-                                "not readable: " + exception.getMessage()));
+                                NOT_READABLE + exception.getMessage()));
                     }
                     return FileVisitResult.CONTINUE;
                 }
@@ -290,7 +300,7 @@ public final class ModuleDiscovery {
                 @Override
                 public FileVisitResult visitFileFailed(Path file, IOException exception) {
                     diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, file),
-                            "not readable: " + exception.getMessage()));
+                            NOT_READABLE + exception.getMessage()));
                     return FileVisitResult.CONTINUE;
                 }
             });
@@ -474,7 +484,7 @@ public final class ModuleDiscovery {
             }
             return Optional.of(Files.readAllBytes(canonical.get()));
         } catch (IOException e) {
-            diagnostics.add(new DiscoveryDiagnostic(path, "not readable: " + e.getMessage()));
+            diagnostics.add(new DiscoveryDiagnostic(path, NOT_READABLE + e.getMessage()));
             return Optional.empty();
         }
     }

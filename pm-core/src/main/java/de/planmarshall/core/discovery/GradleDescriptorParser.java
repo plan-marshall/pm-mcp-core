@@ -150,6 +150,8 @@ public final class GradleDescriptorParser {
         return !Character.isLetterOrDigit(next) && next != '_';
     }
 
+    // One pass over the text keeps the block-comment and quote state; splitting it would obscure the state machine.
+    @SuppressWarnings("java:S3776")
     private static String stripBlockComments(String text) {
         var builder = new StringBuilder(text.length());
         var quote = 0;
