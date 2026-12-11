@@ -10,23 +10,28 @@
 link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_core_architectural_invariants[Domain Extensions § Core Architectural Invariants],
 link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_sealed_java_interfaces_for_axes_ad[Domain Extensions § Sealed Java Interfaces for Axes A–D],
 link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_declarative_domain_descriptor_schema_domain_id_json[Domain Extensions § Declarative Domain Descriptor Schema],
+link:../../../doc/specification/domain-extensions/02-merge-algorithms.adoc#merge-algorithms[Domain Extensions § Provenance-Preserving Merge Algorithms],
 link:../../../doc/specification/domain-extensions/03-module-discovery.adoc#build-map[Domain Extensions § Build Map & Deterministic `derive-verification`]
 |Decisions |link:../adr/core-domain/001-the-module-record-carries-a-build-systems-array.adoc[ADR core-domain/001],
 link:../adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
-link:../adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003]
+link:../adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003],
+link:../adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004]
 |===
 
 == Purpose
 
-`de.planmarshall.core.domain` holds the declarative domain descriptor of a deployment, its closed validation, and
-Axes A and B over the validated descriptor: the applicability of a domain to a discovered module with its profile skill
-resolution (Axis A), and the file-to-build classification of a build system (Axis B). The package is framework-free
-(`PM-TECH-3`): the descriptors are compiled-in content, and the GraalVM native-image closed world needs no runtime
-plugin loading.
+`de.planmarshall.core.domain` holds the declarative domain descriptor of a deployment, its closed validation, and the
+four axes over the validated descriptor: the applicability of a domain to a discovered module with its profile skill
+resolution (Axis A), the file-to-build classification of a build system (Axis B), the edge-derivation contract and its
+result values (Axis C), and the path-ownership contract with its one declarative adapter (Axis D). The package is
+framework-free (`PM-TECH-3`): the descriptors are compiled-in content, and the GraalVM native-image closed world needs no
+runtime plugin loading.
 
-Axes C and D are their own plans. The descriptor carries their declared members (`edge_resolvers`, `claim_paths`) so
-the closed schema is validated as a whole, and the Axis C and D implementations read them from the validated
-descriptor; this package applies none of them.
+The two merges over the Axis C and D values live in `core.architecture`, never here: what a resolver returns is part of
+this package's contract, the merge over it is not, and the domain package imports nothing of the architecture package
+(`DomainArchitectureDirectionArchTest`). The eight concrete Axis-C resolvers are PLAN-AR-06's classes, which seal
+`EdgeDerivationAxis`; the descriptor carries their declared ids (`edge_resolvers`) and the Axis-D claims (`claim_paths`)
+so the closed schema is validated as a whole.
 
 == The Descriptor and Its Validation
 
@@ -120,6 +125,34 @@ without a `/` is a bare basename and matches that file name at any depth; `**` i
 stay apart by two entry points and one rule: a build-map route never carries `**`, so a route that does is refused,
 while the detection dialect reads `**` as the two single stars it is.
 
+== Axes C and D: The Contracts and Their Result Values
+
+`PathOwnershipAxis` is a sealed contract permitting `DeclarativeDomainAxisD` alone; `EdgeDerivationAxis` is the Axis-C
+contract and is not sealed yet, because its `permits` clause names the eight resolvers of PLAN-AR-06 (ADR
+core-domain/004). A resolver is invoked by its `resolverId` and never by a file pattern.
+
+The values of the two axes are records of this package:
+
+* `ResolverExecutionResult(resolverId, status, nonRunReason, diagnosticMessage, edges, notes)` is one resolver's report.
+  `ResolverStatus` is `RAN`, `NOT_RUN`, `NOT_DISPATCHED` or `ERROR`, and `NonRunReason` is `NONE`, `ABSENT`,
+  `FAILED_TO_START`, `TIMEOUT`, `UNSUPPORTED` or `DISABLED`. Only `RAN` carries edges, and zero edges from it is a
+  measured scan; the other three statuses report their reason or their diagnostic, never an empty list posing as a clean
+  scan.
+* `RawEdge(fromModule, toModule, detail)` is one candidate edge as the resolver submitted it, with the resolver's own
+  detail. It validates nothing: the merge drops a malformed candidate with a `merge: ` note on the producer's report, so a
+  missing endpoint is representable and never throws.
+* `PathClaimSet(claims, notes)` and `PathOwnershipClaim(pathPrefix, targetModule)` are the Axis-D submission. The claim
+  is distinct from the descriptor's `PathClaim`, whose validity the closed schema already settled.
+* `WorkspaceDiscoveryContext(repositoryRoot, modules)` is what a resolver reads of a workspace: the root and the
+  discovered facts of its modules, never the `core.discovery` snapshot, which imports this package and would make the
+  reverse import a cycle.
+* `ResolverException` and `AttributorException` are the specification's checked producer failures; the merges fold them
+  into a report and let the siblings contribute.
+
+`DeclarativeDomainAxisD` answers the descriptor's `domain_id` as its `attributorId()` and turns each `claim_paths` entry
+into a `PathOwnershipClaim` in declaration order, with no note of its own: the closed schema validated the claims, so the
+adapter has nothing to suppress.
+
 == Invariants and Failure Modes
 
 * *Fail-closed, never partial*: a descriptor that breaks a rule is refused as a whole with its file and key; there is no
@@ -130,6 +163,11 @@ while the detection dialect reads `**` as the two single stars it is.
   keep their descriptor order, so a rendering never depends on map iteration.
 * *A blocking violation*: `DomainDescriptorRefusal` is a `RuntimeException` carrying the file, the outcome code, the
   pointer and the detail; a caller that cannot proceed stops with it, and nothing of the descriptor is applied.
+* *A producer result is a report, not a verdict*: a resolver reports its status, its non-run reason and its notes, and a
+  non-`RAN` result carries no edge; whether a candidate survives is the merge's decision, recorded as its own `merge: `
+  note, so a suppression of the producer is never read as one of the merge.
+* *One direction between the packages*: nothing of `core.domain` imports `core.architecture`; the guard
+  `DomainArchitectureDirectionArchTest` fails the build when a class of this package does.
 
 == Specification Tracing
 
@@ -138,7 +176,9 @@ while the detection dialect reads `**` as the two single stars it is.
 * link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_core_architectural_invariants[Domain
   Extensions § Core Architectural Invariants], the fail-closed loading and the absence rule
 * link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_sealed_java_interfaces_for_axes_ad[Domain
-  Extensions § Sealed Java Interfaces for Axes A–D], Axes A and B
+  Extensions § Sealed Java Interfaces for Axes A–D], Axes A, B, C and D
+* link:../../../doc/specification/domain-extensions/02-merge-algorithms.adoc#merge-algorithms[Domain Extensions §
+  Provenance-Preserving Merge Algorithms], the result values of Axis C and the claim set of Axis D
 * link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_declarative_domain_descriptor_schema_domain_id_json[Domain
   Extensions § Declarative Domain Descriptor Schema]
 * link:../../../doc/specification/domain-extensions/03-module-discovery.adoc#build-map[Domain Extensions § Build Map &
@@ -163,6 +203,10 @@ while the detection dialect reads `**` as the two single stars it is.
 * `DeclarativeBuildSystemAxisBTest` — the role-to-class defaults, the exact-path override, `none` for an unknown role,
   the production, test and configuration classification with its specificity, the equal-length tie, the refused
   recursive glob and the argument template's `{module}` rule.
+* `DeclarativeDomainAxisDTest` — the descriptor's `domain_id` as the attributor id, the claims in declaration order, the
+  empty claim set, the permits clause, and the refusal of a null descriptor.
+* `DomainArchitectureDirectionArchTest` — the direction rule over the real `core.domain` tree, its failure on a fixture
+  that imports `core.architecture` from the domain package, and its silence on the architecture side.
 
 == Decisions
 
@@ -174,3 +218,6 @@ while the detection dialect reads `**` as the two single stars it is.
 * link:../adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003]:
   Axes A and B are sealed interfaces whose one implementation reads a validated descriptor, and the additive chain is
   resolved by a catalog over a deployment's descriptors.
+* link:../adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004]: the Axis-C
+  contract carries its `permits` clause from PLAN-AR-06 on, Axis D is sealed here, and the merges invoke a producer through
+  the unsealed `ResolverCall`/`AttributorCall` so a failing producer is never an implementation of a sealed axis.
