@@ -535,11 +535,26 @@ class GitLabClientTest {
             String branch = word();
             on("GET", train(branch), json(200, "[{\"merge_request\":{\"iid\":" + other + "}}]"));
 
+            var result = client.mergeTrainMembership(held, branch);
+
             assertAll("the absent membership",
-                    () -> assertEquals(Boolean.FALSE, client.mergeTrainMembership(held, branch).value(),
+                    () -> assertEquals(Boolean.FALSE, result.value(),
                             "a complete list without the car is no membership"),
-                    () -> assertTrue(client.mergeTrainMembership(held, branch).complete(),
-                            "a complete list is complete"));
+                    () -> assertTrue(result.complete(), "a complete list is complete"));
+        }
+
+        @Test
+        @DisplayName("reports a list the page cap cut as incomplete")
+        void reportsACutList() {
+            String branch = word();
+            on("GET", train(branch), response(200, "[{\"merge_request\":{\"iid\":1}}]",
+                    Map.of("Link", "<https://elsewhere.invalid/merge_trains?page=2>; rel=\"next\"")));
+
+            var result = client.mergeTrainMembership(2, branch);
+
+            assertAll("the cut list",
+                    () -> assertEquals(Boolean.FALSE, result.value(), "a cut list lists no car for the iid"),
+                    () -> assertFalse(result.complete(), "a cut list is incomplete"));
         }
 
         @Test

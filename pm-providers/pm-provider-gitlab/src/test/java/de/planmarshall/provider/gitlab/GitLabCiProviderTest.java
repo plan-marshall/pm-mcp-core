@@ -45,6 +45,7 @@ import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
 import de.planmarshall.provider.ci.IssueRef;
 import de.planmarshall.provider.ci.PullRequest;
+import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.TokenKind;
@@ -1193,6 +1194,22 @@ class GitLabCiProviderTest {
         subject.prObserve(MERGE_REQUEST);
 
         assertEquals(4, server.getRequestCount(), "each call reads the merge request and its project");
+    }
+
+    @Test
+    @DisplayName("prObserve reports a merge train cut by the page cap as UNOBSERVABLE")
+    void cutTrainIsUnobservable(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false));
+        primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null, Boolean.TRUE));
+        prime(TRAIN_PATH, new MockResponse.Builder().code(200).addHeader("Content-Type", "application/json")
+                .addHeader("Link", "<https://elsewhere.invalid/merge_trains?page=2>; rel=\"next\"")
+                .body(Json.write(List.of(Map.of("merge_request", Map.of("iid", MERGE_REQUEST.number()))))).build());
+
+        var observation = provider(server).prObserve(MERGE_REQUEST).value();
+
+        assertEquals(PullRequestObservation.QueueState.UNOBSERVABLE, observation.queueState(),
+                "a cut train lists no complete membership");
     }
 
     @Test

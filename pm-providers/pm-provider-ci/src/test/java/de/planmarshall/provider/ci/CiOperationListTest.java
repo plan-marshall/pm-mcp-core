@@ -109,14 +109,20 @@ class CiOperationListTest {
         var operations = operationsOf(specification());
         var listed = listedOperations(read(GUIDE));
 
-        var foreignClasses = listed.stream()
+        assertEquals(List.of(), foreignClassesOf(listed), "every row names one of three classes");
+        assertEquals(List.of(), notInSpecification(listed, operations), "a row is spelled or cited");
+    }
+
+    /**
+     * @param listed the rows of the list
+     * @return the rows whose class is none of the three
+     */
+    static List<String> foreignClassesOf(List<ListedOperation> listed) {
+        return listed.stream()
                 .filter(row -> !CLASSES.contains(row.javaClass()))
                 .map(ListedOperation::operation)
                 .sorted()
                 .toList();
-
-        assertEquals(List.of(), foreignClasses, "every row names one of three classes");
-        assertEquals(List.of(), notInSpecification(listed, operations), "a row is spelled or cited");
     }
 
     /**
@@ -240,8 +246,8 @@ class CiOperationListTest {
         void foreignClassIsReported() {
             var listed = listedOperations(row("known", "remaining", "state-catalogue/04.adoc:1"));
 
-            assertEquals(List.of("remaining"), listed.stream().map(ListedOperation::javaClass).toList(),
-                    "the row's class is read from its second cell");
+            assertEquals(List.of("known"), foreignClassesOf(listed),
+                    "a class outside the three is reported by name");
         }
 
         @Test
