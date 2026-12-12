@@ -105,11 +105,11 @@ public enum MergeRefusal {
      *
      * @param forge  the forge id the adapter is bound to
      * @param status the HTTP status of the refusal
-     * @param text   the refusal text the forge answered; {@code null} when it answered none
+     * @param text   the refusal text the forge answered, empty when it gave none
      * @return the member of the first matching row; empty when no row matches
      */
     public static Optional<MergeRefusal> bySignature(String forge, int status, String text) {
-        String lowered = text == null ? "" : text.toLowerCase(Locale.ROOT);
+        String lowered = text.toLowerCase(Locale.ROOT);
         return ROWS.stream()
                 .filter(row -> row.forge().equals(forge))
                 .filter(row -> row.status() == status)

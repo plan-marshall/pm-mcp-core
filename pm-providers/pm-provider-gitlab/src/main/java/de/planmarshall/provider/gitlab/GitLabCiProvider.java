@@ -296,8 +296,8 @@ public final class GitLabCiProvider implements CiProvider {
         if (!answer.isOk()) {
             return answer.asFailure();
         }
-        if (answer.value() instanceof GitLabClient.WriteAnswer.Refused refused) {
-            return Result.ok(refusedOutcome(client, refused, pullRequest.number()));
+        if (answer.value() instanceof GitLabClient.WriteAnswer.Refused(var status, var reason)) {
+            return Result.ok(refusedOutcome(client, status, reason, pullRequest.number()));
         }
         // the accepted call is never the answer: the merge train's cars count the enqueue
         Result<QueueMembership> membership = queueMembership(pullRequest);
@@ -331,14 +331,15 @@ public final class GitLabCiProvider implements CiProvider {
 
     private MergeOutcome outcomeOf(GitLabClient client, GitLabClient.WriteAnswer answer, long iid) {
         return switch (answer) {
-            case GitLabClient.WriteAnswer.Accepted accepted -> MergeOutcome.accepted(accepted.mergeCommitSha());
-            case GitLabClient.WriteAnswer.Refused refused -> refusedOutcome(client, refused, iid);
+            case GitLabClient.WriteAnswer.Accepted(var commit) -> MergeOutcome.accepted(commit);
+            case GitLabClient.WriteAnswer.Refused(var status, var reason) ->
+                refusedOutcome(client, status, reason, iid);
         };
     }
 
-    private MergeOutcome refusedOutcome(GitLabClient client, GitLabClient.WriteAnswer.Refused refused, long iid) {
-        return headMoved(refused.status(), refused.reason()) ? MergeOutcome.headMoved()
-                : MergeOutcome.notMergeable(refusalOf(client, refused.status(), refused.reason(), iid));
+    private MergeOutcome refusedOutcome(GitLabClient client, int status, String reason, long iid) {
+        return headMoved(status, reason) ? MergeOutcome.headMoved()
+                : MergeOutcome.notMergeable(refusalOf(client, status, reason, iid));
     }
 
     private static boolean headMoved(int status, String reason) {

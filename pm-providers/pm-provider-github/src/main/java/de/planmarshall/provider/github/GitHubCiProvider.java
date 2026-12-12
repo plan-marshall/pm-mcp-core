@@ -85,6 +85,8 @@ public final class GitHubCiProvider implements CiProvider {
     /** The provider id, equal to the derived fact {@code ci_provider} and the credential key. */
     public static final String PROVIDER_ID = "github";
 
+    /** The message of a required pull-request repository, the parameter name the null contract names. */
+    private static final String REPOSITORY = "repository";
     /** The reason of a {@code 404} of the files read after the pull request was read. */
     private static final String FILES_UNAVAILABLE =
             "the changed-files read of the pull request answered not found";
@@ -223,7 +225,7 @@ public final class GitHubCiProvider implements CiProvider {
     @Override
     public Result<PullRequest> prView(PullRequestRef pullRequest) {
         // a pull-request reference always carries its repository; refusalFor also accepts the absent one of whoami
-        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), "repository");
+        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), REPOSITORY);
         Optional<String> refusal = refusalFor(repository);
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
@@ -271,7 +273,7 @@ public final class GitHubCiProvider implements CiProvider {
 
     @Override
     public Result<PullRequestObservation> prObserve(PullRequestRef pullRequest) {
-        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), "repository");
+        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), REPOSITORY);
         Optional<String> refusal = refusalFor(repository);
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
@@ -298,7 +300,7 @@ public final class GitHubCiProvider implements CiProvider {
 
     @Override
     public Result<MergeOutcome> merge(PullRequestRef pullRequest, String expectedHeadSha, MergeMethod method) {
-        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), "repository");
+        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), REPOSITORY);
         Optional<String> refusal = refusalFor(repository);
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
@@ -319,7 +321,7 @@ public final class GitHubCiProvider implements CiProvider {
 
     @Override
     public Result<MergeOutcome> enqueue(PullRequestRef pullRequest, String expectedHeadSha) {
-        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), "repository");
+        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), REPOSITORY);
         Optional<String> refusal = refusalFor(repository);
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
@@ -342,8 +344,8 @@ public final class GitHubCiProvider implements CiProvider {
         if (!answer.isOk()) {
             return answer.asFailure();
         }
-        if (answer.value() instanceof GitHubClient.WriteAnswer.Refused refused) {
-            return Result.ok(refusedOutcome(refused, owner, name, pullRequest.number()));
+        if (answer.value() instanceof GitHubClient.WriteAnswer.Refused(var status, var reason)) {
+            return Result.ok(refusedOutcome(status, reason, owner, name, pullRequest.number()));
         }
         // the accepted call is never the answer: the membership read counts the enqueue, and a moved head read none
         Result<QueueMembership> membership = queueMembership(pullRequest);
@@ -353,7 +355,7 @@ public final class GitHubCiProvider implements CiProvider {
 
     @Override
     public Result<QueueMembership> queueMembership(PullRequestRef pullRequest) {
-        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), "repository");
+        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), REPOSITORY);
         Optional<String> refusal = refusalFor(repository);
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
@@ -370,15 +372,15 @@ public final class GitHubCiProvider implements CiProvider {
 
     private MergeOutcome outcomeOf(GitHubClient.WriteAnswer answer, String owner, String name, int number) {
         return switch (answer) {
-            case GitHubClient.WriteAnswer.Accepted accepted -> MergeOutcome.accepted(accepted.mergeCommitSha());
-            case GitHubClient.WriteAnswer.Refused refused -> refusedOutcome(refused, owner, name, number);
+            case GitHubClient.WriteAnswer.Accepted(var commit) -> MergeOutcome.accepted(commit);
+            case GitHubClient.WriteAnswer.Refused(var status, var reason) ->
+                refusedOutcome(status, reason, owner, name, number);
         };
     }
 
-    private MergeOutcome refusedOutcome(GitHubClient.WriteAnswer.Refused refused, String owner, String name,
-            int number) {
-        return headMoved(refused.status(), refused.reason()) ? MergeOutcome.headMoved()
-                : MergeOutcome.notMergeable(refusalOf(refused.status(), refused.reason(), owner, name, number));
+    private MergeOutcome refusedOutcome(int status, String reason, String owner, String name, int number) {
+        return headMoved(status, reason) ? MergeOutcome.headMoved()
+                : MergeOutcome.notMergeable(refusalOf(status, reason, owner, name, number));
     }
 
     private static boolean headMoved(int status, String reason) {

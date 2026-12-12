@@ -442,7 +442,7 @@ class GitHubClientTest {
 
         @Test
         @DisplayName("merges bound to the expected head and the requested method")
-        void merges() throws Exception {
+        void merges() {
             int pullRequest = number();
             String head = word();
             String commit = word();

@@ -51,6 +51,10 @@ public final class GitHubClient {
     /** The GraphQL path relative to {@code https://api.github.com/}. */
     public static final String GRAPHQL_PATH = "graphql";
     private static final String PAGE_INFO = "pageInfo";
+    /** The member name of a connection's node list in GitHub's GraphQL wire format. */
+    private static final String NODES = "nodes";
+    /** The member name of a connection's next-page flag in GitHub's GraphQL wire format. */
+    private static final String HAS_NEXT_PAGE = "hasNextPage";
     /** Page cap of the review-thread read (100 threads per page). */
     static final int MAX_THREAD_PAGES = 20;
     /**
@@ -311,8 +315,8 @@ public final class GitHubClient {
             if (connection == null) {
                 return Result.of(Result.Outcome.NOT_FOUND, owner + "/" + name + "#" + number);
             }
-            Json.list(connection, "nodes").forEach(node -> threads.add(thread(node)));
-            if (!Json.bool(connection, PAGE_INFO, "hasNextPage")) {
+            Json.list(connection, NODES).forEach(node -> threads.add(thread(node)));
+            if (!Json.bool(connection, PAGE_INFO, HAS_NEXT_PAGE)) {
                 return Result.ok(List.copyOf(threads), true);
             }
             cursor = Json.string(connection, PAGE_INFO, "endCursor").orElse(null);
@@ -438,13 +442,13 @@ public final class GitHubClient {
                 // the branch has no merge queue: a confirmed absence, not an unknown one
                 return Result.ok(QueueMembership.absent(true));
             }
-            boolean member = Json.list(connection, "nodes").stream()
+            boolean member = Json.list(connection, NODES).stream()
                     .anyMatch(node -> Json.string(node, MEMBER_PULL_REQUEST, MEMBER_NUMBER)
                             .flatMap(GitHubClient::count).filter(held -> held == number).isPresent());
             if (member) {
                 return Result.ok(QueueMembership.queued(true));
             }
-            if (!Json.bool(connection, PAGE_INFO, "hasNextPage")) {
+            if (!Json.bool(connection, PAGE_INFO, HAS_NEXT_PAGE)) {
                 return Result.ok(QueueMembership.absent(true));
             }
             cursor = Json.string(connection, PAGE_INFO, "endCursor").orElse(null);
@@ -792,7 +796,7 @@ public final class GitHubClient {
     }
 
     private static ReviewThread thread(Object node) {
-        var comments = Json.list(node, "comments", "nodes").stream()
+        var comments = Json.list(node, "comments", NODES).stream()
                 .map(comment -> ReviewComment.builder()
                         .id(Json.string(comment, "id").orElse(""))
                         .databaseId(Json.string(comment, "databaseId").orElse(""))
@@ -808,7 +812,7 @@ public final class GitHubClient {
                 .path(Json.string(node, "path").orElse(""))
                 .line(Json.string(node, "line").orElse(null))
                 .comments(comments)
-                .complete(!Json.bool(node, "comments", PAGE_INFO, "hasNextPage"))
+                .complete(!Json.bool(node, "comments", PAGE_INFO, HAS_NEXT_PAGE))
                 .build();
     }
 
