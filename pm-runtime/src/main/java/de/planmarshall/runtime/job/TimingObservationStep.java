@@ -82,10 +82,13 @@ public final class TimingObservationStep implements SettlementStep {
 
     /**
      * The step of a run whose record carries its own duration: the child wall time of a process run. A worker's
-     * durations are its attempts', which the record does not carry, so a worker settled through this factory is ignored
-     * rather than fed the wall time of its whole run; register a worker through
-     * {@link #TimingObservationStep(BuildTimingsStore, ResidueProbe, ColdStartProbe, long, Function)} with its attempts.
-     * An in-process operation has no process instant either, so its caller supplies the measured duration the same way.
+     * durations are decided by its form — a fresh worker's is the run's, a warm worker's are its attempts' — and this
+     * record-only view cannot tell them apart, so a worker settled through this factory is ignored rather than fed the
+     * wall time of its whole run. Register a worker through
+     * {@link #TimingObservationStep(BuildTimingsStore, ResidueProbe, ColdStartProbe, long, Function)} with
+     * {@link TimingFeedFacts#of(Duration)} for a fresh worker and {@link TimingFeedFacts#ofWarmAttempts(List)} for a
+     * warm one. An in-process operation has no process instant either, so its caller supplies the measured duration the
+     * same way.
      *
      * @param store                the build timings store of the run's project
      * @param residueProbe         the seam of the worktree's git-ignored build output
@@ -101,9 +104,11 @@ public final class TimingObservationStep implements SettlementStep {
 
     /**
      * The facts a record carries: the child wall time of a process run is its spawn-to-exit duration. A worker's
-     * durations are its attempts', which the record does not carry, so a worker settled through this factory is ignored
-     * rather than fed the wall time of its whole run — idle time between tasks included. The attempts of a warm worker
-     * and the deferral of a rate limit arrive through the caller's function.
+     * durations are decided by its form, which this record-only view cannot read — a fresh worker's is the run's, a warm
+     * worker's are its attempts' — so a worker settled through this factory is ignored rather than fed a figure that may
+     * be the idle time between its tasks. The assembly registers a worker through the facts-function constructor, with
+     * {@link TimingFeedFacts#of(Duration)} for a fresh worker and {@link TimingFeedFacts#ofWarmAttempts(List)} for a
+     * warm one; an in-process operation supplies its measured duration the same way.
      *
      * @param job the record of the run
      * @return the facts of the run
@@ -154,7 +159,8 @@ public final class TimingObservationStep implements SettlementStep {
                 store.observe(key, duration, residue, endedAt);
             }
             var measured = durations.size() == 1 ? durations.getFirst().toString()
-                    : durations.size() + " attempts";
+                    : durations.size() + " attempts (" + durations.stream().map(Duration::toString)
+                            .collect(java.util.stream.Collectors.joining(", ")) + ")";
             return new Outcome.Done("observed %s %s of %s".formatted(residue.wireName(), measured, key));
         } catch (UncheckedIOException | StoreRefusal e) {
             return new Outcome.Failed("the timing observation of %s failed: %s".formatted(key, e.getMessage()));
@@ -184,6 +190,6 @@ public final class TimingObservationStep implements SettlementStep {
      * @throws UncheckedIOException if the store exists and cannot be read
      */
     private Optional<Instant> previousObservation(String key) {
-        return store.timings(key).map(KeyTimings::lastObservedAt).filter(Objects::nonNull);
+        return store.timings(key).map(KeyTimings::lastObservedAt);
     }
 }

@@ -352,10 +352,12 @@ var step = TimingObservationStep.of(buildTimingsStore, residueProbe, coldStartPr
 var settlement = JobSettlement.of(records, lockManager, Map.of(Name.TIMING_OBSERVATION, step));
 ----
 
-A worker must be registered with the facts-function constructor instead, because its durations are the attempts' and
-the job record carries none of them: `new TimingObservationStep(store, residueProbe, coldStartProbe, cap, job ->
-TimingFeedFacts.ofWarmAttempts(attemptsOf(job)))`. Registered through `TimingObservationStep.of`, a worker is ignored —
-never fed the wall time of its whole run, idle time between tasks included.
+A worker must be registered with the facts-function constructor instead, because its durations depend on its form and
+the job record carries no attempts: `new TimingObservationStep(store, residueProbe, coldStartProbe, cap, job ->
+TimingFeedFacts.of(Duration.ofMillis(wallTimeOf(job))))` for a fresh worker, and
+`new TimingObservationStep(..., job -> TimingFeedFacts.ofWarmAttempts(attemptsOf(job)))` for a warm one. Registered
+through `TimingObservationStep.of`, a worker is ignored — never fed the wall time of its whole run, idle time between
+tasks included.
 
 `TimingFeedRule.decide(JobRecord, TimingFeedFacts)` is the pure decision the step maps to a store call: `Feed` feeds the
 baseline of the run's kind with the measured duration (`BuildTimingsStore.observe`), `Escalate` sets the one-shot
@@ -373,10 +375,14 @@ escalation of the key (`BuildTimingsStore.escalate`, with the run's budget and t
 |a fresh worker that ended `succeeded` |`Feed` its spawn-to-exit duration
 |a fresh worker of any other fate |`Ignore`: a worker feeds only successful work
 |a warm worker whose attempt ended `closed` |`Feed` the attempt's offer-to-end duration; its idle time never counts
+|a warm worker's attempts, some `closed` and some not |`Feed` exactly the closed ones, in the run's order
 |a warm worker whose attempt ended any other way |`Ignore`
 |an in-process operation |`Feed` its measured time less the time a provider rate limit deferred it
-|a `project_script` job or a `probe:` key |`Ignore`: the key's budget is fixed and is never learned or escalated
+|a `project_script` job or a `probe:` key |`Ignore`: the key's budget is fixed and is never learned or escalated, whatever the fate
 |===
+
+The fixed-budget row is decided before the `timed_out` row: a timed-out `project_script` or probe never escalates. A
+warm worker's durations are fed one after the other, each in its own transaction of the store.
 
 A run that is not fed is never fed with a guessed figure: a duration the step cannot measure, and one below the one
 second the store records, are ignored with their reason.

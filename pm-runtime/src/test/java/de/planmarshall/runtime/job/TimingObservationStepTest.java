@@ -56,6 +56,8 @@ import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.WorkerState;
 import de.planmarshall.core.store.WorkerStateCodec;
+import de.planmarshall.core.queue.QueueTaskRecord.Attempt;
+import de.planmarshall.core.queue.QueueTaskRecord.AttemptEnd;
 import de.planmarshall.runtime.job.SettlementStep.Name;
 import de.planmarshall.runtime.job.SettlementStep.Outcome;
 import de.planmarshall.runtime.job.SettlementStep.Settled;
@@ -136,6 +138,14 @@ class TimingObservationStepTest {
                 .pid(Generators.longs(2, 4_000_000).next()).processStartedAt(startedAt)
                 .confinement(Confinement.UNAVAILABLE).createdAt(startedAt).spawnedAt(startedAt)
                 .endedAt(startedAt.plusMillis(60_000L)).childWallMs(60_000L).clampedValues(List.of()).build();
+    }
+
+    /** @return an attempt of a warm worker that ended at that instant in that way */
+    private static Attempt attempt(AttemptEnd end, Instant offeredAt, Instant endedAt) {
+        var worker = RuntimeGenerators.jobIds(JobId.Kind.LLM).next();
+        return Attempt.builder().attempt(1).generationId(worker).jobId(worker)
+                .configurationDigest(RuntimeGenerators.sha256Digests().next()).offeredAt(offeredAt)
+                .endedAt(endedAt).end(end).counts(end.counts()).build();
     }
 
     /** Answers the two seams for one run: a measured count and a cold start, both as the test states them. */
@@ -343,7 +353,31 @@ class TimingObservationStepTest {
             assertAll(
                     () -> assertEquals(new Outcome.Done("no timing observation: the run measured no duration"),
                             outcome, "a worker is never fed its whole wall time"),
-                    () -> assertTrue(store.timings(KEY).isEmpty(), "no timing was written for the worker"));
+                    () -> assertTrue(store.timings("llm:implementer").isEmpty(),
+                            "no timing was written for the worker"));
+        }
+
+        @Test
+        @DisplayName("feeds every attempt of a warm worker through the facts function")
+        void feedsEveryAttemptOfAWarmWorker() {
+            var run = workerRun();
+            seamsAnswer(run, OptionalInt.of(0), Optional.empty());
+            var warm = new TimingObservationStep(store, residueProbe, coldStartProbe, CAP,
+                    job -> TimingFeedFacts.ofWarmAttempts(List.of(
+                            attempt(AttemptEnd.CLOSED, startedAt.plusSeconds(35), startedAt.plusSeconds(50)),
+                            attempt(AttemptEnd.CLOSED, startedAt.plusSeconds(10), startedAt.plusSeconds(20)))));
+
+            var outcome = warm.run(new Settled(run, null));
+
+            assertAll(
+                    () -> assertEquals(new Outcome.Done(
+                                    "observed clean 2 attempts (PT15S, PT10S) of llm:implementer"),
+                            outcome, "the step reports both measured durations"),
+                    () -> assertEquals(14L, store.timings("llm:implementer").orElseThrow().clean()
+                                    .learnedSeconds(),
+                            "the store blended both attempts in their order"),
+                    () -> assertEquals(2, store.timings("llm:implementer").orElseThrow().clean()
+                            .observations(), "both attempts are observations"));
         }
 
         @Test

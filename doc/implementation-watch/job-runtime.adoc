@@ -634,9 +634,9 @@ the role, so a stalled worker is detected ever later.
 Guard:: Fixture of one warm worker serving three tasks with idle gaps, one attempt ending without its submission: the
 learned value receives exactly the two offer-to-attempt-end durations of the attempts with `end: closed`; a fresh
 worker that ended `succeeded` feeds its spawn-to-exit duration; matched control: a fresh worker that ended `failed`,
-`killed`, or `timed_out` feeds nothing. The table rows of `TimingFeedRuleTest.rows` pin each fate and kind, and
-`TimingObservationStepTest` feeds a real store; the item is kept for the three-task fixture with idle gaps, which the
-table rows do not spell out.
+`killed`, or `timed_out` feeds nothing. The durations themselves are pinned by the feed table's rows and the step's
+`feedsEveryAttemptOfAWarmWorker`; the item is kept for the queue-record fixture through the step and for the wiring of
+the fresh and warm worker forms by the assembly, which this repository does not carry.
 Source:: design review.
 
 [#PM-WATCH-JOB-49]
