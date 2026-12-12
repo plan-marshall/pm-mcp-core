@@ -60,7 +60,7 @@
     },
     "phase": {
       "type": "string",
-      "enum": ["phase-1-init", "phase-2-refine", "phase-3-outline", "phase-4-plan", "phase-5-execute", "phase-6-finalize", "completed", "aborted", "epic", "workspace", "machine"],
+      "enum": ["phase-1-init", "phase-2-refine", "phase-3-outline", "phase-4-plan", "phase-5-execute", "phase-sanity-check", "phase-6-finalize", "completed", "aborted", "epic", "workspace", "machine"],
       "description": "For a running plan the phase value of the phase sub-workflow on its call stack (store-schemas/03, Phases as Sub-Workflows), written by the transition that calls a phase; completed for every plan that ended through finalize.archive-plan, whatever its outcome (merged, handed_back, returned, no_change), and for an epic ended in epic.archived; aborted for a plan that ended through plan.aborted (cancelled, abandoned, released, aborted) and for an epic ended in epic.aborted; epic, workspace, and machine for those scopes while they live."
     },
     "outcome": {

@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -201,6 +202,20 @@ class FindingSchemaParityTest {
                 collect(element, types);
             }
         }
+    }
+
+    @Test
+    @DisplayName("the phase value round-trips through its wire name and an unknown value is refused")
+    void phaseWireNames() {
+        assertAll(
+                () -> assertTrue(Arrays.stream(FindingPhase.values()).allMatch(phase -> FindingPhase
+                                .fromWireName(phase.wireName()).filter(phase::equals).isPresent()),
+                        "every phase value should round-trip"),
+                () -> assertEquals(Optional.of(FindingPhase.PHASE_SANITY_CHECK),
+                        FindingPhase.fromWireName("phase-sanity-check"),
+                        "the sanity-check phase value should resolve"),
+                () -> assertEquals(Optional.empty(), FindingPhase.fromWireName("phase-7-unknown"),
+                        "an undeclared phase value should be refused"));
     }
 
     @Test

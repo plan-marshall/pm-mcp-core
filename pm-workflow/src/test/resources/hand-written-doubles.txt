@@ -67,6 +67,7 @@ de/planmarshall/workflow/verify/InvariantFixtures.java#OfferOutcome#1
 de/planmarshall/workflow/verify/InvariantFixtures.java#PushOutcome#1
 de/planmarshall/workflow/verify/InvariantFixtures.java#QgateOutcome#1
 de/planmarshall/workflow/verify/InvariantFixtures.java#RouteOutcome#1
+de/planmarshall/workflow/verify/InvariantFixtures.java#SanityOutcome#1
 de/planmarshall/workflow/verify/InvariantFixtures.java#WaiverWaitOutcome#1
 de/planmarshall/workflow/verify/ReasonVerifyPrimitives.java#CheckOutcome#1
 de/planmarshall/workflow/verify/ReasonVerifyPrimitives.java#FailedReason#1

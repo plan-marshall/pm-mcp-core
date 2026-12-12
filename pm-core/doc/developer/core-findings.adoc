@@ -36,7 +36,10 @@ no codec; writing the ledger is not part of this package.
 |`FindingSourceKind`, `Severity`, `FindingStatus`, `Resolution`, `ScopeClass`, `TransmitOutcome`, `TransmitReason`,
 `ResolveState`, `FindingPhase`
 |The closed enumerations of the ledger record. Each constant carries its name on the wire (`wireName()`,
-`fromWireName(String)`); the values are those of the code and of the schema and are not repeated here.
+`fromWireName(String)`); the values are those of the code and of the schema and are not repeated here. `FindingPhase`
+holds the phase sub-workflows' values, the sanity-check phase (`phase-sanity-check`) among them, because the sanity check
+reports its items as findings (link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#phase-sub-workflows[Store
+Schemas § Phases as Sub-Workflows]).
 
 |link:{src}/Disposition.java[`Disposition`]
 |The closed dispositions of triage: what a reviewer decided about a finding.

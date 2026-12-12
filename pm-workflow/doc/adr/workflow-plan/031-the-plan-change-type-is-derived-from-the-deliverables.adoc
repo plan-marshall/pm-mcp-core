@@ -1,0 +1,70 @@
+= ADR 031: The Plan's `change_type` Is Derived from Its Deliverables
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-12.
+
+== Context
+
+The specification states one writer of a plan's `status.metadata.change_type`: the server, which derives it when the
+outline is accepted and again whenever an accepted revision changes the deliverables. The plan's type is the first
+mutating type of its deliverables in the compiled priority order (`feature`, `enhancement`, `bug_fix`, `tech_debt`);
+only when every deliverable is read-only is it `analysis` if one deliverable is an analysis, else `verification`. The
+derivation appends an `outline.change-type` decision-log record with the deliverables' types as its evidence (Phase
+Workflows Specification, Server-Derived `change_type`).
+
+At the head, `ChangeType.priorityOrder()` had no reader but its own test, no derivation existed, and `OutlineValidator`
+did not refuse a read-only deliverable that declares a mutating intent. The decision log's writer does not exist yet in
+this repository (`PLAN-CL-32` builds it), and `pm-workflow` may not depend on a store that does not exist.
+
+The classification package documents itself as deciding no type from content.
+
+== Decision
+
+`ChangeTypeDerivation.derive(OutlineRecord)` is the one derivation: a pure function of the outline record, returning
+`OutlineChangeTypeDecision` — the plan's `change_type` and the deliverables' declared types in the compiled priority
+order. The derived type is the `workflow.classification.ChangeType`; the deliverables' types are the outline record's
+own `ChangeType`, mapped by wire name. `ChangeType.fromWireName` is the mapping's reader.
+
+`OutlineChangeTypeRecorder` is the port the acceptance appends the record through. This module declares it and
+`ChangeTypeDerivation.append(outline, recorder)` derives and calls it; the decision log's writer (`PLAN-CL-32`)
+implements it, and the caller wires it into the transaction that accepts the outline. The package holds no store, no
+transaction and no writer.
+
+`OutlineValidator` refuses a deliverable of type `verification` or `analysis` that carries `write-new`,
+`write-replace` or `delete` with the rule key `change_type_scope_disagreement`; `write-conditional` is admitted, because
+it writes only when a named gate fires.
+
+== Alternatives Considered
+
+* *Derive the type in the assembly that accepts the outline.* Rejected: the derivation is a server rule of the workflow
+  engine and is tested here; the assembly would repeat it or leave it untested.
+* *Append the decision record through `PLAN-CL-32`'s writer directly.* Rejected: the writer does not exist yet, and a
+  hard dependency would keep this plan from starting; the port carries the content and lets the caller wire the writer
+  when it lands (edge policy G4 of the plan).
+* *Let a rule or a model classify the plan.* Rejected by the specification: no model classifies the plan and no heuristic
+  reads the request text.
+* *Refuse `write-conditional` too.* Rejected: the specification names only the three mutating intents; a
+  write-conditional entry states a file that is written if a gate fires, not a change the deliverable makes by itself.
+
+== Consequences
+
+* The plan's type follows the deliverables it was planned with; a revised outline derives again and may change it.
+* `OutlineChangeTypeRecorder` is the extension point the assembly wires; a caller that accepts an outline without it
+  appends no record, which the specification's decision-log rule forbids, so the wiring is part of the acceptance.
+* The classification guide's statement that the package decides no type from content is narrowed to the deliverables'
+  types; the plan's type is derived here.
+
+== Source
+
+* Specification: link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#change-type-derivation[Phase
+  Workflows § Server-Derived `change_type`], link:../../../../doc/specification/model-work/11-decision-records.adoc#decision-points[Model
+  Work Specification § Decision Points], link:../../../../doc/specification/store-schemas/06-task-and-references.adoc#outline-record-store[Store
+  Schemas § Outline Record]
+* Work package: link:../../../../doc/plans/phase-sub-workflows.adoc[`phase-sub-workflows`], Tasks 4 and 5
+* Requirement: link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-11[PM-WF-11], link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-5[PM-IMPL-5]
