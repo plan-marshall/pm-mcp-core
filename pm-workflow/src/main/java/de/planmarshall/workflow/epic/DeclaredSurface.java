@@ -19,9 +19,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.EpicQueueRow;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A queue row's declared surface, resolved against a {@link WorkspaceView} (Model Work § Staging-Time Surface
