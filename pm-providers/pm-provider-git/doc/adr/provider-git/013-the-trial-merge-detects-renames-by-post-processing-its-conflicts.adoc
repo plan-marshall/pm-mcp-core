@@ -21,11 +21,11 @@ operator settled the answer on 2026-12-11 (option B).
 
 After the merge, each delete/modify conflict is post-processed. The path is a delete/modify conflict when it exists in
 the merge base and is absent on exactly one side. `RenameDetector` runs on the deleting side against the merge base with
-git's defaults — 50 % similarity and a rename limit of 7000 files; above the limit only exact renames are paired — and
-the rename target of the path is taken from its `RENAME` entry. The other side's edit is then three-way merged into the
-rename target with `MergeAlgorithm` and the default comparator, and the path leaves the conflict list only when that
-content merge is clean; anything else keeps its path. The post-processing is the second commit inside Deliverable 1, not
-a separate operation.
+git's defaults — 50 % similarity and a rename limit of 7000 files, which JGit counts as the larger of the added and the
+deleted side; above the limit only exact renames are paired — and the rename target of the path is taken from its
+`RENAME` entry. The other side's edit is then three-way merged into the rename target with `MergeAlgorithm` and the
+default comparator, and the path leaves the conflict list only when that content merge is clean; anything else keeps its
+path. The post-processing is the second commit inside Deliverable 1, not a separate operation.
 
 Directory renames are not detected (git's `ort` strategy does), which is a known divergence recorded here and in the
 narrowed `PM-WATCH-PHASE-86`.

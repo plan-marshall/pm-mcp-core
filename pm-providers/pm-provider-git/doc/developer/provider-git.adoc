@@ -238,8 +238,8 @@ size of that list. The native variant runs JGit's recursive merger in core, alwa
 handled; an explicit merge-base probe runs first, so two unrelated histories are `NO_COMMON_ANCESTOR`, never a clean
 merge. A delete/modify conflict whose deleting side renamed the file is post-processed: the other side's edit is
 three-way merged into the rename target and the path leaves the list only when that merge is clean, at git's 50 %
-similarity and its rename limit of 7000 files (above the limit only exact renames are paired, and directory renames are
-not detected)
+similarity and its rename limit of 7000 files (JGit counts the larger of the added and the deleted side; above the limit
+only exact renames are paired, and directory renames are not detected)
 (link:../adr/provider-git/012-the-trial-merge-uses-the-recursive-merger-and-writes-no-object.adoc[ADR 012],
 link:../adr/provider-git/013-the-trial-merge-detects-renames-by-post-processing-its-conflicts.adoc[ADR 013]). Nothing is
 written to the worktree, the index or the object database: the merge's inserts stay in the package-private

@@ -29,8 +29,8 @@ import de.planmarshall.provider.git.GitOperations.LoggedCommit;
  * equal to the base, a missing base ref, a path outside every prefix, a glob prefix, the base as a full ref name and as a
  * full commit id, and the ambiguous and unknown refusals.
  * <p>
- * The branch names, the paths and the contents are generated; the prefix {@code .marshall/epics/} and the ref spelling
- * {@code refs/heads/} are the specification's contract (the stranded-change guard of the shared epic worktree).
+ * The branch names and the contents are generated; the paths, the prefix and the ref spellings are the fixture's
+ * contract (the prefix is the stranded-change guard's, `.marshall/epics/`).
  */
 @EnableGeneratorController
 @DisplayName("JGitOperations (native git variant): the range log")

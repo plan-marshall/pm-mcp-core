@@ -24,11 +24,11 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The builders of the value records of {@link GitOperations} build the value the canonical constructor builds. The input
- * records that validate their components ({@code FetchCommitInput}, {@code WorktreeAddInput}, {@code StatusInput},
- * {@code MergeBaseInput}, {@code ReadTreeAtInput}, {@code BlameInput}) validate them in the canonical constructor; the
- * builder carries the same refusal for the two builder inputs proved here, and {@code BlameInput}'s for the record this
- * change added. Every value is generated; the component names the refusal tests assert are contract vocabulary rather
- * than test data.
+ * records that validate their components — {@code FetchCommitInput}, {@code WorktreeAddInput}, {@code StatusInput},
+ * {@code MergeBaseInput}, {@code ReadTreeAtInput}, {@code BlameInput}, {@code DiffInput}, {@code LogRangeInput},
+ * {@code MergePreviewInput} and {@code CaptureRefWriteInput} — validate them in the canonical constructor; the builder
+ * carries the same refusal for the builder inputs proved here. Every value is generated; the component names the refusal
+ * tests assert are contract vocabulary rather than test data.
  */
 @EnableGeneratorController
 @DisplayName("GitOperations value records")

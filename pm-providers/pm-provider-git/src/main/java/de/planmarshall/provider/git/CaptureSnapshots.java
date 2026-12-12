@@ -182,6 +182,14 @@ final class CaptureSnapshots {
     }
 
     /**
+     * Whether the repository holds the object, and holds it as a commit: a capture ref names a commit, so a blob or a
+     * tree id is no pin.
+     */
+    private static boolean isCommit(Repository repository, ObjectId id) throws IOException {
+        return repository.getObjectDatabase().has(id) && repository.open(id).getType() == Constants.OBJ_COMMIT;
+    }
+
+    /**
      * Sets {@code refs/pm-mcp/captures/<plan_id>} to a commit: created only while absent, idempotent for the id it
      * already carries, refused when it holds another.
      *
@@ -199,7 +207,7 @@ final class CaptureSnapshots {
             return GitResult.of(GitOutcome.UNKNOWN_REVISION, "not a full commit id: " + input.commit());
         }
         var commit = ObjectId.fromString(input.commit());
-        if (!repository.getObjectDatabase().has(commit)) {
+        if (!isCommit(repository, commit)) {
             return GitResult.of(GitOutcome.UNKNOWN_REVISION, input.commit());
         }
         Ref existing = repository.exactRef(ref);

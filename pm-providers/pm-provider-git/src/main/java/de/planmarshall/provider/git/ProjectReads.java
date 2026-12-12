@@ -65,7 +65,7 @@ import de.planmarshall.provider.git.GitOperations.TreeEntryKind;
 /**
  * The project operations the native variant serves over an opened repository: the merge base, the tree at a revision, the
  * blame, the trial merge, the diff between two revisions and the range log.
-  
+ *
  * <p>
  * They live beside {@link JGitOperations} rather than inside it so the variant stays within its class-dependency budget
  * (ADR provider-git/010, whose rule adds a future read to this helper; ADR provider-git/012 records the trial merge).
@@ -356,7 +356,7 @@ final class ProjectReads {
     private static boolean renameMerge(Repository repository, RevTree base, RevTree ours, RevTree theirs, String path)
             throws IOException, GitAPIException {
         boolean oursAbsent = !contains(repository, ours, path);
-        if (oursAbsent == !contains(repository, theirs, path)) {
+        if (!contains(repository, base, path) || oursAbsent == !contains(repository, theirs, path)) {
             return false;
         }
         var renamingSide = oursAbsent ? ours : theirs;

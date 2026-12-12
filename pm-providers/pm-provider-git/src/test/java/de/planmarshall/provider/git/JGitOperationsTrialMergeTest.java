@@ -40,9 +40,9 @@ import de.planmarshall.provider.git.GitOperations.MergePreviewInput;
  * unrelated histories ({@code NO_COMMON_ANCESTOR}), the ambiguous, abbreviated and unknown refusals, and the untouched
  * worktree and object database.
  * <p>
- * The branch names, the file names and the contents are generated; the merge shape of each case is the fixture's
- * contract. The loose objects are counted from the object directories, which is how a write to the object database would
- * show.
+ * The branch names and the contents are generated; the file names and the merge shape of each case are the fixture's
+ * contract, and the loose-object directories are git's. The objects are counted from the object directories, which is how
+ * a write to the object database would show.
  */
 @EnableGeneratorController
 @DisplayName("JGitOperations (native git variant): the trial merge")
@@ -51,8 +51,11 @@ class JGitOperationsTrialMergeTest extends JGitOperationsFixtures {
     /** The length of an abbreviated commit id: a boundary of the identity rule. */
     private static final int ABBREVIATED = 8;
 
-    /** The number of the churned files of the rename-limit fixture; the pairs exceed git's limit of 7000. */
-    private static final int CHURN = 100;
+    /** The number of added paths of the above-limit fixture: git's rename limit counts the larger side, so one more. */
+    private static final int RENAME_LIMIT_PATHS = 7001;
+
+    /** The content of the file both rename cases start from: three lines, two of them shared by every side. */
+    private static final String RENAMED = "one\ntwo\nthree\n";
 
     @Test
     @DisplayName("a clean merge writes nothing and reports no conflict")
@@ -148,26 +151,15 @@ class JGitOperationsTrialMergeTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("above the rename limit only exact renames are paired")
     void renameLimitFallback() throws Exception {
-        var churned = churnNames("churn", CHURN);
-        var baseFiles = new LinkedHashMap<String, String>();
-        baseFiles.put("renamed.txt", "one\ntwo\nthree\n");
-        for (var name : churned) {
-            baseFiles.put(name, text());
-        }
-        var base = commitFiles(names.next(), baseFiles);
-        var added = new LinkedHashMap<String, String>();
-        added.put("target.txt", "changed\ntwo\nthree\n");
-        for (var name : churnNames("added", CHURN)) {
-            added.put(name, text());
-        }
-        var left = commitOn(base, added, with(churned, "renamed.txt"));
-        var right = commitOn(base, Map.of("renamed.txt", "anotheredit\ntwo\nthree\n"));
-
-        var result = preview(left, right);
+        var base = commitFiles(names.next(), Map.of("renamed.txt", RENAMED));
+        var control = preview(renameSide(base, false), editedSide(base));
+        var fallback = preview(renameSide(base, true), editedSide(base));
 
         assertAll(
-                () -> assertEquals(GitOutcome.OK, result.outcome(), "the over-limit merge is a preview"),
-                () -> assertEquals(List.of("renamed.txt"), result.value().conflictedPaths(),
+                () -> assertEquals(GitOutcome.OK, control.outcome(), "the control rename merge is a preview"),
+                () -> assertTrue(control.value().clean(), "below the limit the clean rename leaves the list"),
+                () -> assertEquals(GitOutcome.OK, fallback.outcome(), "the over-limit merge is a preview"),
+                () -> assertEquals(List.of("renamed.txt"), fallback.value().conflictedPaths(),
                         "above the rename limit no inexact rename is found"));
     }
 
@@ -194,13 +186,17 @@ class JGitOperationsTrialMergeTest extends JGitOperationsFixtures {
         var right = commitOn(base, Map.of("b.txt", "right\n"));
         var first = merge(left, right);
         var second = merge(right, left);
+        var objectsBefore = looseObjects(repo);
 
         var result = preview(first, second);
+        var objectsAfter = looseObjects(repo);
 
         assertAll(
                 () -> assertEquals(GitOutcome.OK, result.outcome(), "the criss-cross preview is answered"),
                 () -> assertEquals(List.of(), result.value().conflictedPaths(),
-                        "a criss-cross history merges on the recursive base"));
+                        "a criss-cross history merges on the recursive base"),
+                () -> assertEquals(objectsBefore, objectsAfter,
+                        "the virtual base of the criss-cross writes no object"));
     }
 
     @Test
@@ -338,6 +334,23 @@ class JGitOperationsTrialMergeTest extends JGitOperationsFixtures {
         return git.open(repo).value().head();
     }
 
+    /** The head of the branch that renames {@code renamed.txt} to {@code target.txt}, with the above-limit churn beside it. */
+    private String renameSide(String base, boolean aboveLimit) throws Exception {
+        var added = new LinkedHashMap<String, String>();
+        added.put("target.txt", "ours\ntwo\nthree\n");
+        if (aboveLimit) {
+            for (var index = 0; index < RENAME_LIMIT_PATHS; index++) {
+                added.put("added-" + index + ".txt", text());
+            }
+        }
+        return commitOn(base, added, List.of("renamed.txt"));
+    }
+
+    /** The head of the other side: an edit of the renamed file that merges cleanly into the rename target. */
+    private String editedSide(String base) throws Exception {
+        return commitOn(base, Map.of("renamed.txt", "one\ntwo\ntheirs\n"));
+    }
+
     /** The 21 lines of the two-hunk fixture. */
     private static String lines() {
         var lines = new ArrayList<String>();
@@ -366,22 +379,6 @@ class JGitOperationsTrialMergeTest extends JGitOperationsFixtures {
     /** The contents of a binary file, with a NUL byte so JGit's heuristic reports it binary. */
     private static String binary(int marker) {
         return "bin\u0000" + marker + "\u0000tail";
-    }
-
-    /** The names of the churned files of the rename-limit fixture. */
-    private static List<String> churnNames(String prefix, int count) {
-        var churned = new ArrayList<String>();
-        for (var index = 0; index < count; index++) {
-            churned.add(prefix + "-" + index + ".txt");
-        }
-        return churned;
-    }
-
-    /** The paths with one more path appended. */
-    private static List<String> with(List<String> paths, String path) {
-        var added = new ArrayList<>(paths);
-        added.add(path);
-        return added;
     }
 
     /**

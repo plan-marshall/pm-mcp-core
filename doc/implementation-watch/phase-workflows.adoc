@@ -103,8 +103,8 @@ git output, all triaged rejected while the real one was buried; duplicate and fa
 inflated the drift classification (8 findings for 2 real conflicts).
 Guard:: Conflicted paths come from structured output in both variants (native: the conflicted paths of the recursive
 merger's merge result, after the rename post-processing; CLI: `git merge-tree` machine output); the native half is proved
-by `JGitOperationsTrialMergeTest` — one conflicted path per distinct path, with a duplicate-message fixture — and the CLI
-half, with its run under a non-English git locale, is owed outside (`plan-marshall/plan-marshall-mcp`).
+by `JGitOperationsTrialMergeTest` — one conflicted path per distinct path, a file conflicting in two hunks among the cases
+— and the CLI half, with its run under a non-English git locale, is owed outside (`plan-marshall/plan-marshall-mcp`).
 Fixture:: a 1-file drift reported `conflict_count: 5` from German merge-tree lines `automatischer Merge von …` and
 `KONFLIKT (Inhalt): Merge-Konflikt in …`; real finding `739b0f`; `conflict_count: 12` vs 3 real conflicts at
 `cc5ea40a1`.

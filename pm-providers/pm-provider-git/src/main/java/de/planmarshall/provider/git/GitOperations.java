@@ -182,7 +182,8 @@ public interface GitOperations {
      * file and a delete against a modify count their path. A delete/modify conflict whose deleting side renamed the file is
      * post-processed: the other side's edit is three-way merged into the rename target, and the path leaves the list only
      * when that merge is clean (JGit's {@code RenameDetector} at git's defaults). Nothing is written to the worktree, the
-     * index or the object database: the merger is given an {@code ObjectInserter.Formatter} and nothing is flushed.
+     * index or the object database: the merger's own inserter keeps every object the merge computes in memory, so the
+     * virtual base of a criss-cross history reaches the database no more than the merge result does.
      *
      * @param input the input
      * @return {@code OK} with the preview, {@code NO_COMMON_ANCESTOR}, {@code UNKNOWN_REVISION},

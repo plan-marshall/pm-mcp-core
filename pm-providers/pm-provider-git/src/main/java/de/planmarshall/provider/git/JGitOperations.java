@@ -791,7 +791,7 @@ public final class JGitOperations implements GitOperations {
             return ProjectReads.mergePreview(repository, input);
         } catch (RepositoryNotFoundException _) {
             return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
-        } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
+        } catch (GitAPIException | IOException | RevWalkException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
     }

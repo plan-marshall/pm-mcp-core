@@ -41,8 +41,9 @@ import de.planmarshall.provider.git.testing.generators.GitGenerators;
  * is written, written again with the same id without a change and refused with another id; an unborn {@code HEAD} is
  * {@code UNBORN_HEAD}.
  * <p>
- * The paths, the contents and the plan id are generated; the ref namespace {@code refs/pm-mcp/captures/} is the
- * specification's contract. The repository's identity is configured by the fixture, so the snapshot commit carries one.
+ * The contents and the plan id are generated; the paths and the ref namespace {@code refs/pm-mcp/captures/} are the
+ * fixture's contract (the namespace is the specification's). The repository's identity is configured by the fixture, so the
+ * snapshot commit carries one.
  */
 @EnableGeneratorController
 @DisplayName("JGitOperations (native git variant): the capture snapshot and its ref")
@@ -182,6 +183,17 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
                 GitGenerators.commitIds().next()));
 
         assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "an absent commit is an unknown revision");
+    }
+
+    @Test
+    @DisplayName("a full id that is no commit is refused")
+    void nonCommitId() {
+        var blob = git.readTreeAt(new ReadTreeAtInput(repo, HEAD, null)).value().stream()
+                .filter(entry -> "README.md".equals(entry.path())).findFirst().orElseThrow().objectId();
+
+        var result = git.captureRefWrite(new CaptureRefWriteInput(repo, names.next(), blob));
+
+        assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "a blob id is no commit for the capture ref");
     }
 
     private static boolean has(List<TreeEntry> entries, String path) {
