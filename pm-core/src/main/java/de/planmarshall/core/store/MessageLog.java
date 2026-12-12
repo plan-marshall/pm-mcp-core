@@ -108,6 +108,7 @@ public final class MessageLog {
      * @param body        the body, or {@code null}
      * @param payload     the raw JSON object of a kind-specific payload, or {@code null}
      * @return the event as it was written, with the allocated {@code message_id}
+     * @throws IllegalStateException if the log holds an id too large for the next identity
      */
     public MessageEvent appendMessage(LockTransaction transaction, AuditSink auditSink, Instant at, Sender sender,
             Kind kind, String summary, @Nullable String body, @Nullable String payload) {
@@ -310,7 +311,8 @@ public final class MessageLog {
         MESSAGES,
         /** The log holds messages, and every one is terminal in its vocabulary. */
         ALL_PROCESSED,
-        /** At least one complete line is refused, or a transition references no message. */
+        /** At least one complete line is refused, a transition references no message, or a transition belongs to the
+         * other vocabulary. */
         UNREADABLE
     }
 

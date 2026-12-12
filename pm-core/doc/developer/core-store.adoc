@@ -2165,7 +2165,8 @@ record with the other `register`.
 * `list()` names a row it cannot read and returns the others, and it returns two rows that share a `position` and reports
   the position; neither row is refused, because uniqueness is a read-side invariant.
 * An absent log, an empty one, an all-processed one and an unreadable one are four different answers; a torn tail is
-  never a line, and a malformed complete line keeps its place and its number while the other lines stay readable.
+  never a line, and a malformed complete line keeps its place and its number while the other lines stay readable. A
+  transition that references no message or belongs to the other vocabulary makes the log unreadable as well.
 * A message id and an item id are never reused, an id of a line the codec cannot parse included; the next number is one
   above the highest ever written, and a number too large for the next identity is refused rather than wrapped.
 * An event for an unknown, unreadable or terminal message is refused and writes nothing; only an annotation on a

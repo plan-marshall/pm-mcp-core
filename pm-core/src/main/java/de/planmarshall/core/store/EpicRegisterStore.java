@@ -92,6 +92,7 @@ public final class EpicRegisterStore {
      * @param auditSink where the record of a tail repair is handed over
      * @return the item as it was written, with the allocated {@code item_id}
      * @throws IllegalArgumentException if the record's cross-member rules are broken
+     * @throws IllegalStateException    if the register holds an id too large for the next identity
      * @throws UncheckedIOException     if the register cannot be created, read or appended to
      * @throws InternalFaultException   if the lock of the register must not be acquired by the transaction
      */
