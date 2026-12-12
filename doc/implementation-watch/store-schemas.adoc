@@ -257,12 +257,13 @@ Source:: design review.
 
 Anchor:: link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-inbox-record[Store Schemas § Epic Inbox & Plan Mailbox Records],
 link:../specification/model-work/08-epic-coordination.adoc#plan-scope-outbox-link[Model Work § Plan-Scope Outbox Link]
-Hazard:: A per-sender sequence re-opened at allocation, and a second message from the same sender silently replaced
-the first live one.
-Guard:: Two `outbox:send` calls from the same plan (also after a runtime restart and after a git merge of the
-ledger) yield two distinct `message_id` values and two `message` events; a `message` event with an existing id is
-refused; the same test runs against the plan mailbox (`mailbox_send`), whose allocation takes the mailbox leaf lock
-under the epic lock and races the plan's own consumption events on that lock. No line of either log is ever rewritten.
+Hazard:: The plan's outbox link re-opens a per-sender sequence at allocation, so a second message from the same sender
+silently replaces the first live one.
+Guard:: Two `outbox:send` calls from the same plan, also after a runtime restart and after a git merge of the ledger, yield
+two distinct `message_id` values and two `message` events; the same test covers the outbox link's own write. The inbox's
+and the mailbox's own allocation is guarded by `MessageLogTest`, `EpicInboxTest` and `PlanMailboxTest` (PLAN-CL-06);
+what remains here is the outbox link's sequence, and `PLAN-CL-81` deletes this item when its outbox test covers that
+half.
 Fixture:: same-sender double write replacing the first live message (sender-reported, not reproduced).
 Source:: plan-marshall process-compliance PLAN-10 § Claim Labels (second same-sender inbox write replaced the first).
 

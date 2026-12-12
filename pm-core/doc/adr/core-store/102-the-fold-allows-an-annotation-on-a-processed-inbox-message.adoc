@@ -1,0 +1,58 @@
+= ADR 102: The Fold Allows an Annotation on a Processed Inbox Message
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-12
+
+== Context
+
+A message's current state is the fold of its events, and the specification states that a `claimed`, `processed`,
+`consumed` or `annotation` event for an unknown or already-folded-terminal message is refused
+(link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-inbox-record[Store Schemas § Epic
+Inbox & Plan Mailbox Records]). The same section describes `annotation` as "a correction referencing the original
+message, which is never rewritten". A correction of a message the epic has already processed is therefore the one case
+in which the two sentences pull against each other: the message is terminal, and the correction is exactly what an
+annotation is for.
+
+The operator decided on 2026-10-29, asked for the narrowest reading (the plan records it at ~75 % confidence), and the
+decision is delegated to this plan ("a processed message is annotated in the narrowest reading recorded on 2026-10-29").
+
+== Decision
+
+`MessageLog.appendTransition` refuses an event for an unknown message, for a message whose fold is `unknown` because a
+referencing line is unreadable, and for a message whose fold is terminal — with one exception: an `annotation` on a
+`processed` inbox message is accepted. Nothing else is: a `claimed`, `processed` or `consumed` event on a `processed`
+message is refused, and an `annotation` on a `consumed` mailbox message is refused, because the mailbox vocabulary names
+no correction of a consumed message.
+
+== Alternatives Considered
+
+1. *Refuse every event on a terminal message, the annotation included.*
+_Rejected_: it makes the schema's own description of `annotation` unusable on the only state in which a message can need
+a correction, and the operator chose the narrow reading.
+2. *Allow an annotation on any terminal message, the consumed mailbox message included.*
+_Rejected_: the narrowest reading names the `processed` message, and the mailbox has no consumer of a correction; the
+wider reading would widen the exception beyond the decision.
+
+== Consequences
+
+* The fold stays the single answer: an annotation changes no state, so a processed message stays processed.
+* The fold is monotonic: a terminal state (`processed` for the inbox, `consumed` for the mailbox) is never replaced by a
+  transition a merge of two ledgers brought in after it. A merged log whose lines order `processed` before `claimed`
+  therefore reads `processed`, and a later transition for that message is refused. The specification's fold bullet states
+  a correction of a message is never a rewrite; this is the merge half of the same rule.
+* A correction of a message is never a rewrite; it is one more line, and the original line stays byte-identical.
+* A later plan that needs an annotation of a consumed mailbox message states that need against this ADR rather than
+  reinterpreting it.
+
+== Source
+
+* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], task 2
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-inbox-record[Store Schemas § Epic Inbox & Plan Mailbox Records]
+* Operator-delegated decision 2026-12-10 (the narrowest reading of 2026-10-29, ~75 %)
+* `pm-core/src/main/java/de/planmarshall/core/store/MessageLog.java`
