@@ -1,0 +1,118 @@
+= ADR 017: The Refusal Class Is One Closed Type with a Table per Forge
+:nofooter:
+
+== Status
+
+Accepted. The table's rows rest on the forges' published refusal pages and on the wire messages the module already
+records in its client tests. Where no recorded response shows a body, the row is an **assumption** and is marked so
+below and in the landing message; the tests prove the classification mechanism, never that a live forge sends a text.
+
+== Date
+
+2026-12-12.
+
+== Context
+
+`finalize.merge-refused` routes by `facts.reason`, "a closed class: `conflict`, `behind`, `queue_required`,
+`checks_pending`, `checks_failed`, `review_required`, `blocked`, `draft`, `method_not_allowed`, `closed`, `merged`,
+`unknown`" (`doc/specification/state-catalogue/07-plan-finalize-merge-post-run.adoc:129`). The contract had no such type,
+and the two forges answer a refusal with a status and a text, not with the class.
+
+A status alone cannot decide the class: GitHub answers `405` "Pull Request is not mergeable" for a missing approval, a
+pending check, a draft and a blocked base alike, and GitLab's generic `405` names nothing. A text alone cannot either:
+`behind`, `closed`, `merged` and `draft` are states of the pull request, not sentences of the refusal.
+
+== Decision
+
+`MergeRefusal` is one closed type of the contract, its twelve constants named with the specification's wire names. The
+classification is a status-and-text table per forge plus **one** follow-up read on an ambiguous refusal:
+
+* The table (`MergeRefusal.rows()`) names, per forge, the status and the part of the text the refusal carries. A refusal
+  with a matching row is classified without a further read.
+* A `405` or `422` (the ambiguous statuses) whose text matches no row is re-read once — on GitHub through the GraphQL
+  pull-request observation (its `mergeStateStatus` and `state`), on GitLab through the merge request's
+  `detailed_merge_status` and `state` — and classified from that state. A case neither the table nor the follow-up read
+  recognises is `unknown`.
+* The not-mergeable members of `ci.merge` and of `ci.enqueue` carry the member (ADR 016).
+
+The table is data, so a test walks it: every row maps to its member through its forge's adapter, and the set of statuses
+a client answers as a refusal equals the forge's table statuses. A refusal added to a client without a row fails that
+test, and so does a row whose status no client answers.
+
+=== The Table
+
+[cols="1,1,3,1",options="header"]
+|===
+|Forge |Status |Text the row matches |Member
+
+|`github` |405 |`required status check` |`checks_pending`
+|`github` |405 |`is expected` (a required check not reported) |`checks_pending`
+|`github` |405 |`review required` |`review_required`
+|`github` |405 |`approving review` |`review_required`
+|`github` |405 |`draft` |`draft`
+|`github` |405 |`merge queue` |`queue_required`
+|`github` |405 |`not allowed` (a merge method the repository forbids) |`method_not_allowed`
+|`github` |422 |`not allowed` (a merge method the repository forbids) |`method_not_allowed`
+|`gitlab` |400 |`merge trains are not enabled` |`queue_required`
+|`gitlab` |405 |`merge trains are not enabled` |`queue_required`
+|`gitlab` |405 |`not allowed to merge` |`blocked`
+|`gitlab` |406 |`cannot be merged` |`conflict`
+|`gitlab` |406 |`conflict` |`conflict`
+|`gitlab` |400 |`not mergeable` |`blocked`
+|`gitlab` |422 |`cannot be merged` |`conflict`
+|===
+
+`409` is not a row of either forge's table: a moved head is the `head_moved` member of the outcome, not a refusal of
+the class.
+
+=== The Follow-Up Read
+
+[cols="1,3,3",options="header"]
+|===
+|Forge |Source |Mapping
+
+|`github`
+|the GraphQL observation document
+|`state` `CLOSED` is `closed`, `MERGED` is `merged`; `mergeStateStatus` `BEHIND` is `behind`, `DIRTY` `conflict`, `DRAFT`
+`draft`, `BLOCKED` and `HAS_HOOKS` `blocked`, `UNSTABLE` `checks_failed`; `CLEAN`, `UNKNOWN` and an absent member are
+`unknown`
+
+|`gitlab`
+|`GET /projects/{id}/merge_requests/{iid}`
+|`state` `closed` is `closed`, `merged` is `merged`; `detailed_merge_status` `need_rebase` is `behind`, `conflict`
+`conflict`, `draft_status` `draft`, `ci_still_running`, `checking`, `preparing`, `status_checks_must_pass`,
+`external_status_checks` and `approvals_syncing` `checks_pending`, `ci_must_pass` `checks_failed`, `not_approved` and
+`requested_changes` `review_required`, `blocked_status`, `discussions_not_resolved`, `security_policy_violations`,
+`locked_paths`, `title_regex`, `jira_association_missing` and `merge_time` `blocked`; every other status is `unknown`
+|===
+
+`method_not_allowed` on GitLab comes from the adapter's comparison with the derived fact `merge_methods_allowed` before
+anything is sent (ADR 016), not from a row: GitLab's endpoint carries no method.
+
+== Alternatives Considered
+
+* *No follow-up read; classify by the status and the text alone.* Rejected: a `405` body alone cannot yield `behind`,
+  `queue_required`, `closed`, `merged`, `checks_pending` or `draft` (settled at the grilling of 2026-12-11), and the
+  routing of `behind` and `closed` differs from a refusal's.
+* *One string vocabulary instead of a type.* Rejected: the specification names a closed class, and a free-form string
+  would let a new value reach the routing unclassified.
+* *A follow-up read per forge with more than one request.* Rejected: exactly one read classifies the case, so the mock
+  server sees one further request (GitHub's GraphQL observation, GitLab's merge-request read), and a refusal that
+  repeats costs one read.
+
+== Consequences
+
+* Every refusal a client answers has a row; a new status or a reworded message is a change of the table and of the client
+  together, caught by the table-walk test.
+* The rows whose text no recorded response shows are assumptions (the GitHub `405` texts and the GitLab `400`/`422`
+  texts); a live forge that words a row differently falls to `unknown`, which is safe (not waivable, not retried) but
+  loses the specific routing until the row is corrected.
+* `UNSTABLE` is read as `checks_failed` and `HAS_HOOKS` as `blocked`; GitHub's merge state cannot separate a pending
+  from a failing check, and a pre-receive hook is a block.
+* A follow-up read that fails leaves the refusal `unknown`, never a guessed member.
+
+== Source
+
+* Work package: `doc/plans/ci-contract-finalize-operations.adoc`, tasks 2 and 3.
+* Specification: `doc/specification/state-catalogue/07-plan-finalize-merge-post-run.adoc` § `finalize.merge-refused`.
+* Sibling decisions: link:016-the-merge-and-the-enqueue-carry-the-expected-head-to-the-forge.adoc[ADR 016].

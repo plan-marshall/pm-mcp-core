@@ -29,8 +29,10 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1]_
 |Type |What it does
 
 |link:{src}/CiProvider.java[`CiProvider`]
-|The contract: `id()`, `whoami(RepositoryRef)`, `issueView(IssueRef)`, `issueComment(IssueRef, String)` and
-`prView(PullRequestRef)`, each operation returning the closed `Result` of the shared HTTP base.
+|The contract: `id()`, `whoami(RepositoryRef)`, `issueView(IssueRef)`, `issueComment(IssueRef, String)`,
+`prView(PullRequestRef)`, `prObserve(PullRequestRef)`, `merge(PullRequestRef, String, MergeMethod)`,
+`enqueue(PullRequestRef, String)` and `queueMembership(PullRequestRef)`, each operation returning the closed `Result` of
+the shared HTTP base.
 
 |link:{src}/CiProviders.java[`CiProviders`]
 |The explicit registry of a runtime: the members are the ones passed to the constructor, nothing is discovered on the
@@ -76,6 +78,23 @@ deleted fork).
 
 |link:{src}/PullRequestRef.java[`PullRequestRef`]
 |The address of a pull request: its repository and the number the forge assigns, at least 1.
+
+|link:{src}/MergeMethod.java[`MergeMethod`]
+|The merge method of `ci.merge`: `SQUASH`, `MERGE`, `REBASE`, the value domain of the project key `merge_method`
+({@code squash}, {@code merge}, {@code rebase}), read through `wireName()`.
+
+|link:{src}/MergeOutcome.java[`MergeOutcome`]
+|The closed outcome of `ci.merge` and of `ci.enqueue`: `ACCEPTED` with an optional merge commit, `ENQUEUED`,
+`ENQUEUED_INDETERMINATE`, `HEAD_MOVED` and `NOT_MERGEABLE` with a `MergeRefusal`. Every member is an `OK` value.
+
+|link:{src}/MergeRefusal.java[`MergeRefusal`]
+|The closed class of a refusal: `CONFLICT`, `BEHIND`, `QUEUE_REQUIRED`, `CHECKS_PENDING`, `CHECKS_FAILED`,
+`REVIEW_REQUIRED`, `BLOCKED`, `DRAFT`, `METHOD_NOT_ALLOWED`, `CLOSED`, `MERGED`, `UNKNOWN`, with the status-and-text
+table per forge (`rows()`) the adapters walk.
+
+|link:{src}/QueueMembership.java[`QueueMembership`]
+|The answer of `ci.queue-membership`: whether the pull request holds an entry of the base branch's queue, and whether the
+read reached the end of the queue.
 |===
 
 `RepositoryRef` and `ForgeUrl` are the origin-pinning seam: a provider is bound to one web origin, and an `IssueRef`
@@ -395,6 +414,99 @@ commit is no "unknown pull request". A pull request the forge does not know is `
 origin or of another forge is `REJECTED` before anything is sent. The observation is read-only: it sends no write to a
 forge.
 
+[#the-merge-and-the-enqueue]
+== The Merge and the Enqueue (`ci.merge`, `ci.enqueue`, `ci.queue-membership`)
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13]_
+
+`merge(PullRequestRef, String expectedHeadSha, MergeMethod)` and `enqueue(PullRequestRef, String expectedHeadSha)` are
+the two write acts of `finalize.merge-dispatch`, both bound to the `HEAD` the pre-merge barrier evaluated (module ADR
+`provider-ci/016`). Each answers `Result<MergeOutcome>`, whose members are all `OK` values:
+
+[cols="1,3",options="header"]
+|===
+|Member |What it is
+
+|`ACCEPTED`
+|the forge took the merge; the merge commit is optional (`mergeCommit()` is empty for a fast-forward or auto-merge
+GitLab project)
+
+|`ENQUEUED`
+|the forge took the enqueue **and** the membership read the adapter performs itself found the pull request
+
+|`ENQUEUED_INDETERMINATE`
+|the forge took the enqueue, but the membership read is empty or failed; never counted as enqueued
+
+|`HEAD_MOVED`
+|the head is no longer the expected head; nothing was merged or enqueued
+
+|`NOT_MERGEABLE`
+|the forge refused; `refusal()` names the closed class of <<the-closed-refusal-class>>
+|===
+
+`REJECTED` stays for a pull request on another origin and for a blank expected head, both before anything is sent. A
+pull request the forge does not know is `NOT_FOUND`. `merged` is deliberately not a member: a merge counts as merged
+only from `ci.pr-observe`, an enqueue only from `ci.queue-membership`.
+
+*The head bind is the forge's, not a check followed by a call.* The expected head travels in the merge request itself
+(GitHub's `sha`, GitLab's `sha`) and in the enqueue (GitHub's `expectedHeadOid`, GitLab's `sha`). A forge answer that
+says the head moved is `HEAD_MOVED`, never a merge. No operation merges on a branch name alone and none merges through
+an administrator override.
+
+`queueMembership(PullRequestRef)` is its own read: whether the pull request holds an entry of the base branch's queue
+now, with `complete` `false` when a page cap cut the read. A cut or failed read is never "not queued". The adapter reads
+it again on every call; it keeps no cache.
+
+*What the forges carry.*
+
+[cols="1,3",options="header"]
+|===
+|Forge |Calls
+
+|GitHub
+|`PUT /repos/{owner}/{repo}/pulls/{n}/merge` with `sha` and `merge_method` (`GitHubOperation.MERGE`), written with the
+user access token of an App (the token of a token provider otherwise); the enqueue's `enqueuePullRequest` mutation with
+the pull request's GraphQL `node_id` (read from the REST pull-request payload) and `expectedHeadOid`; the membership
+from `repository.mergeQueue(branch:).entries` (document `graphql/merge-queue-entries.graphql`,
+`GitHubOperation.MERGE_QUEUE_READ`), paged
+
+|GitLab
+|`PUT /projects/{id}/merge_requests/{iid}/merge` with the expected `sha`; the merge method is compared with the project's
+derived fact `merge_methods_allowed` because GitLab's call carries none, and a method the fact does not allow is
+`NOT_MERGEABLE`/`method_not_allowed` before anything is sent; `merge_commit_sha` is optional. The enqueue is
+`POST .../merge_trains/merge_requests/{iid}`, the membership the target branch's active cars
+(`GET .../merge_trains/{branch}?scope=active`)
+|===
+
+[#the-closed-refusal-class]
+=== The Closed Refusal Class
+
+A refusal is classified by a status-and-text table per forge plus one follow-up read on an ambiguous refusal (module ADR
+`provider-ci/017`). The table is data (`MergeRefusal.rows()`) and a test walks it: a refusal a client answers without a
+row fails the walk, and so does a row whose status no client answers.
+
+[cols="1,1,2,1",options="header"]
+|===
+|Forge |Status |Text the row matches |Member
+
+|GitHub |405 |`required status check`, `is expected` |`checks_pending`
+|GitHub |405 |`review required`, `approving review` |`review_required`
+|GitHub |405 |`draft` |`draft`
+|GitHub |405 |`merge queue` |`queue_required`
+|GitHub |405, 422 |`not allowed` |`method_not_allowed`
+|GitLab |400, 405 |`merge trains are not enabled` |`queue_required`
+|GitLab |405 |`not allowed to merge` |`blocked`
+|GitLab |406, 422 |`cannot be merged`, `conflict` |`conflict`
+|GitLab |400 |`not mergeable` |`blocked`
+|===
+
+A `405` or `422` whose text no row matches is re-read once and classified from the pull request's state: GitHub's
+`mergeStateStatus` and `state` (the observation document), GitLab's `detailed_merge_status` and `state`. The
+not-mergeable outcomes of the merge and of the enqueue carry the member, so `finalize.merge-refused` routes by the
+class, never by a forge string. `method_not_allowed` on GitLab comes from the derived fact, not from a row.
+
+Where no recorded response shows a refusal body, the row is an assumption of ADR 017; a text a live forge words
+differently falls to `unknown`, which is not waivable and not retried.
+
 === The Operator's Login
 
 `Identity` is not changed for the operator's login, and no separate read is added. The operator's login is
@@ -461,6 +573,12 @@ link:{test}/PullRequestObservationTest.java[`PullRequestObservationTest`]:: the 
 every component carried, the three-valued members absent when the forge reports none, a blank base branch, head commit
 or merge commit refused, a null required component refused, and the closed names of the pull-request states and the
 queue states.
+link:{test}/MergeOutcomeTest.java[`MergeOutcomeTest`]:: the merge method's wire names and lookup, the members of
+`MergeOutcome` with the optional merge commit and the carried refusal, the refused shapes that carry a value they do not
+own, and the queue membership's completeness.
+link:{test}/MergeRefusalTest.java[`MergeRefusalTest`]:: the twelve wire names of the closed class, the table's coverage of
+every member but `unknown`, the well-formedness of every row, the statuses of each forge and a walk of every row to its
+member, the case-insensitive match and the cases with no row.
 link:{test}/CiOperationListTest.java[`CiOperationListTest`]:: the guard of <<ci-operations>>: the `ci.` operation
 names of the specification and the table of this guide read against each other, with the negative controls of a name in
 no class, a list-only name without its citation and the suffix of a state name.
@@ -498,7 +616,10 @@ link:../../../../doc/adr/012-generator-artifacts.adoc[repository ADR 012].
   Credential File (`token_kind`)], link:{spec}/state-catalogue/09-bootstrap-and-lessons.adoc#issues[State Catalogue § Issues
   by Number or URL], link:{spec}/state-catalogue/09-bootstrap-and-lessons.adoc#state-source-pr.observe[State Catalogue §
   `source-pr.observe`], link:{spec}/phase-workflows/01-planning-phases-1-2.adoc#_plan_source_contracts[Phase Workflows §
-  Plan Source Contracts (`pr`)], link:{spec}/job-runtime.adoc[Job Runtime § Outcome Derivation]
+  Plan Source Contracts (`pr`)], link:{spec}/job-runtime.adoc[Job Runtime § Outcome Derivation],
+  link:{spec}/state-catalogue/07-plan-finalize-merge-post-run.adoc#state-finalize.merge-dispatch[State Catalogue §
+  `finalize.merge-dispatch`], link:{spec}/state-catalogue/07-plan-finalize-merge-post-run.adoc#state-finalize.merge-refused[§
+  `finalize.merge-refused`]
 * The shared base: link:../../../pm-provider-http/doc/developer/provider-http.adoc[`provider.http`]
 * The adapters: link:../../../pm-provider-github/doc/developer/provider-github.adoc[`provider.github`],
   link:../../../pm-provider-gitlab/doc/developer/provider-gitlab.adoc[`provider.gitlab`]
@@ -514,5 +635,7 @@ link:../../../../doc/adr/012-generator-artifacts.adoc[repository ADR 012].
   link:../adr/provider-ci/013-the-observation-values-are-closed-types.adoc[module ADR 013],
   link:../adr/provider-ci/014-behind-is-three-valued.adoc[module ADR 014],
   link:../adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[module ADR 015],
+  link:../adr/provider-ci/016-the-merge-and-the-enqueue-carry-the-expected-head-to-the-forge.adoc[module ADR 016],
+  link:../adr/provider-ci/017-the-refusal-class-is-one-closed-type-with-a-table-per-forge.adoc[module ADR 017],
   link:../../../../doc/adr/013-the-null-contract-of-the-null-marked-packages.adoc[repository ADR 013],
   link:../../../../doc/adr/014-the-ci-contract-is-the-module-pm-provider-ci.adoc[repository ADR 014]

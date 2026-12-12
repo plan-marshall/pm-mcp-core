@@ -1,0 +1,93 @@
+= ADR 016: The Merge and the Enqueue Carry the Expected Head to the Forge
+:nofooter:
+
+== Status
+
+Accepted. The plan's hypotheses — that GitHub's REST merge call accepts `sha` and answers `409` for a moved head, that
+GitLab's merge call answers `409` for a moved `sha`, and that GitHub's merge-queue entries are readable through
+`repository.mergeQueue(branch:).entries` — are confirmed against the forges' published API documentation. No recorded
+response of a live forge was available to this run: the adapters' tests pin the request shape and the refusal mapping
+against fixtures of the documented shapes. Where a row of the refusal table rests on a body no recorded response shows,
+ADR 017 names it an assumption.
+
+== Date
+
+2026-12-12.
+
+== Context
+
+`finalize.merge-dispatch` decides at the act between `ci.enqueue` (when `ci.pr-observe` reports
+`merge_queue_required: true`, or the plan's last dispatch was refused `queue_required`) and `ci.merge`, "both bound to
+the expected head SHA, the `HEAD` the barrier evaluated" (`doc/specification/state-catalogue/07-plan-finalize-merge-post-run.adoc:121`).
+`merged` counts only from `ci.pr-observe`; an enqueue only from the observed `ci.queue-membership`.
+
+Neither operation existed in the contract. The clients held the forge calls (`GitLabClient.merge` and
+`mergeTrainAdd`, `GitHubClient.enqueue`), but nothing wrapped them, no type carried the expected head to the contract,
+and `GitLabClient.merge` failed a response without `merge_commit_sha`, which a fast-forward or auto-merge project
+returns. `Result.failed` maps `405`, `406`, `409` and `422` all to `REJECTED`, so a moved head and a not-mergeable
+refusal could not be told apart from the shared result.
+
+== Decision
+
+`CiProvider` gains `merge(PullRequestRef, String expectedHeadSha, MergeMethod)`,
+`enqueue(PullRequestRef, String expectedHeadSha)` and `queueMembership(PullRequestRef)`. Each answers
+`Result<MergeOutcome>` (the membership read `Result<QueueMembership>`), whose members — `accepted{mergeCommitSha?}`,
+`enqueued`, `enqueued_indeterminate`, `head_moved`, `not_mergeable{refusal}` — are all `OK` values. `REJECTED` stays
+for a pull request on another origin and for blank input, both before anything is sent. `merged` is not a member:
+`ci.merge` answers `accepted`, and a merge counts as merged only from `ci.pr-observe`.
+
+The head bind is the forge's, not a check followed by a call: GitHub's merge request carries `sha` and `merge_method`,
+GitLab's carries `sha`, and the enqueue carries GitHub's `expectedHeadOid` and GitLab's `sha`. A forge answer that says
+the head moved is `head_moved`, never a merge.
+
+*GitHub.* The merge is `PUT /repos/{owner}/{repo}/pulls/{number}/merge` (`GitHubClient.merge`) with the user access
+token, the credential that authors every write; a new `MERGE` row of `GitHubOperation` carries its permission set. The
+enqueue needs the pull request's GraphQL node id, so `GitHubClient.pullRequest` reads the REST `node_id`. The queue
+membership is a new paged GraphQL read (`repository.mergeQueue(branch:).entries`, document
+`graphql/merge-queue-entries.graphql`) under the new `MERGE_QUEUE_READ` permission set.
+
+*GitLab.* The merge is `PUT /projects/{id}/merge_requests/{iid}/merge`. GitLab's merge call carries no method — the
+project's setting decides — so the adapter compares the requested method with the project's derived fact
+`merge_methods_allowed` and answers `not_mergeable{method_not_allowed}` before anything is sent; a provider constructed
+without the fact passes every method and lets GitLab refuse. `merge_commit_sha` is optional. The enqueue is the merge
+train's add (`POST .../merge_trains/merge_requests/{iid}`), the membership the branch's active cars
+(`GET .../merge_trains/{branch}?scope=active`).
+
+An enqueue is counted only from the membership read the adapter performs itself after an accepted call — the same read
+as `ci.queue-membership` — never from the enqueue call's answer; an empty or failed membership read is
+`enqueued_indeterminate`.
+
+No operation merges on a branch name alone and none merges through an administrator override. The single deliberate
+difference to `plan-marshall`, which can merge with `--admin`, is kept.
+
+== Alternatives Considered
+
+* *Merge on the branch name and check the head before it.* Rejected by the specification: the bind must be the forge's,
+  because a check followed by a call is a race.
+* *Fail a merge refusal as `REJECTED` with the forge's text.* Rejected: the shared base maps `405`, `406`, `409` and
+  `422` all to `REJECTED`, so the caller could not tell a moved head from a not-mergeable refusal, and the state's
+  `head_moved` retry could not be distinguished from a refusal that is not retried.
+* *Derive `enqueued` from the enqueue call's return value.* Rejected by the specification: `merged` counts only from
+  `ci.pr-observe`, an enqueue only from `ci.queue-membership`.
+* *Carry the merge method to GitLab in the call.* Rejected: GitLab's merge endpoint takes no method; the project's
+  setting decides, which is why the derived fact is read instead of sent.
+
+== Consequences
+
+* The merge path's two writes share one outcome type, so a consumer's switch over the members is exhaustive for both.
+* A forge whose call cannot bind the expected head stops its deliverable instead of weakening the bind; the lane reports
+  it.
+* The GitHub write credential is the user access token of an App (the token of a token provider otherwise); an
+  installation token narrowed to the operation still reads. Changing the write credential is a change here.
+* The GitLab adapter takes `Set<MergeMethod>`; a caller that does not supply the derived fact cannot refuse a method
+  before sending, and GitLab refuses it. The assembly's wiring of the fact is `plan-marshall-mcp`'s.
+* `ci.queue-membership` is a read of its own; a page cap cut it reports `complete=false`, never "not queued".
+
+== Source
+
+* Work package: `doc/plans/ci-contract-finalize-operations.adoc`, tasks 2 and 3.
+* Specification: `doc/specification/state-catalogue/07-plan-finalize-merge-post-run.adoc` § `finalize.merge-dispatch`,
+  § `finalize.merge-queue-wait`; `doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc` § Cross-Plan
+  Merge Mutex.
+* Sibling decisions: link:008-a-non-open-pull-request-is-a-value.adoc[ADR 008],
+  link:017-the-refusal-class-is-one-closed-type-with-a-table-per-forge.adoc[ADR 017].

@@ -30,11 +30,14 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1]_
 
 |link:{src}/GitHubClient.java[`GitHubClient`]
 |The operations of the review and merge path: `reviewThreads(owner, name, number)` (with `ReviewComment`,
-`ReviewThread`), `resolveReviewThread(threadId)`, `enqueue(pullRequestId, expectedHeadOid)` (with `MergeQueueEntry`) and
-`postComment(owner, name, number, body)`. The first three use fixed GraphQL documents shipped as resources; the comment
-uses REST. Every body travels in memory. The reads of the CI contract are REST too: `issue(owner, name, number)`
-(`IssuePayload`), `isPullRequest(owner, name, number)` for the comment guard, and for the pull-request read `pullRequest(owner, name, number)` (`PullRequestPayload`,
-`HeadRepository`), `pullRequestFiles(owner, name, number)` and `canPush(owner, name)`.
+`ReviewThread`), `resolveReviewThread(threadId)`, `enqueue(pullRequestId, expectedHeadOid)`, the merge
+`merge(owner, name, number, expectedHeadSha, method)` and the queue membership
+`mergeQueueEntries(owner, name, branch, number)`, each write answering a `WriteAnswer` (`Accepted` or `Refused`), and
+`postComment(owner, name, number, body)`. The first three use fixed GraphQL documents shipped as resources; the merge and
+the comment use REST. Every body travels in memory. The reads of the CI contract are REST too: `issue(owner, name,
+number)` (`IssuePayload`), `isPullRequest(owner, name, number)` for the comment guard, and for the pull-request read
+`pullRequest(owner, name, number)` (`PullRequestPayload`, `HeadRepository`, with the GraphQL `node_id` the enqueue
+reads), `pullRequestFiles(owner, name, number)` and `canPush(owner, name)`.
 
 |link:{src}/InstallationTokens.java[`InstallationTokens`]
 |Mints GitHub App installation tokens through `POST /app/installations/{id}/access_tokens`, narrowed to one repository and
@@ -52,7 +55,9 @@ read, `PULL_REQUEST_READ`, because the read's `headWritable` rule depends on it.
 |link:{src}/GitHubCiProvider.java[`GitHubCiProvider`]
 |The adapter of the CI contract: `ci.whoami` (a personal access token's kind from its prefix and its expiry and scopes
 from the response headers; a GitHub App's bot identity beside the operator login), `ci.issue-view` (a pull request is
-refused), `ci.issue-comment` and `ci.pr-view` (<<_the_pull_request_read>>).
+refused), `ci.issue-comment`, `ci.pr-view` (<<_the_pull_request_read>>), `ci.pr-observe`
+(<<_the_pull_request_observation>>), and the merge path `ci.merge`, `ci.enqueue` and `ci.queue-membership`
+(<<_the_merge_the_enqueue_and_the_membership>>).
 |===
 
 == Authentication
@@ -241,6 +246,35 @@ about ancestry and are `null`
 indistinguishable (settled at the grilling of 2026-12-11). The enum value exists in the contract, so a consumer's
 mapping over it stays exhaustive.
 
+[#_the_merge_the_enqueue_and_the_membership]
+=== The Merge, the Enqueue and the Membership
+
+`merge`, `enqueue` and `queueMembership` answer the contract's closed outcome (module ADR
+`provider-ci/016`). A pull request on another origin is `REJECTED` before a request is sent.
+
+*The merge.* `PUT /repos/{owner}/{repo}/pulls/{n}/merge` (`GitHubClient.merge`) sends `sha` and `merge_method` in the
+body, so the head bind is GitHub's. A `200` is `Accepted` with the answer's `sha` (optional); `405`, `409` and `422` are
+`Refused` with their status and `message`, so the adapter can tell a moved head (`409`) from a not-mergeable refusal. A
+`401`, `403` or `5xx` stays a failed result. The call uses the credential that authors the writes — the user access
+token of a GitHub App, the token of a token provider otherwise — and an installation token minted for the new
+`GitHubOperation.MERGE` covers the write.
+
+*The enqueue.* `enqueuePullRequest` with the pull request's GraphQL `node_id` (read from the REST `node_id` member) and
+`expectedHeadOid`. A GraphQL refusal is a `Refused` with status `0`, classified by its text and, when no text names it,
+by one follow-up observation read. The accepted call is never the answer on its own: the adapter reads the queue
+membership and answers `ENQUEUED` only when it finds the pull request; an empty or failed read is
+`ENQUEUED_INDETERMINATE`, and a moved head reads no membership.
+
+*The membership.* `repository.mergeQueue(branch:).entries`
+(`graphql/merge-queue-entries.graphql`, `GitHubOperation.MERGE_QUEUE_READ`, paged to `MAX_QUEUE_PAGES`). A branch without
+a merge queue, or a complete read without the pull request, is a confirmed absence; a read the page cap cut is
+`complete=false`, never "not queued". The read needs the pull request's base branch, so it reads the pull request first.
+
+*The refusal.* A `405` or `422` whose text matches no row of the closed class's table is re-read once through the GraphQL
+observation document and classified from its `state` and `mergeStateStatus` (`BEHIND` is `behind`, `DIRTY` `conflict`,
+`DRAFT` `draft`, `BLOCKED` and `HAS_HOOKS` `blocked`, `UNSTABLE` `checks_failed`); a case neither recognises is
+`unknown`. The table and its assumptions are ADR `provider-ci/017`'s.
+
 == Extending the Client
 
 . Add the operation to `GitHubOperation` with the narrowest permission set it needs.
@@ -266,10 +300,16 @@ instant, a malformed pull-request body and files page, a changed-files entry wit
 provider's `push` read with the user access token; and the observation: each `behind` value of the merge state, each
 state, a queue entry as `QUEUED`, the state that would be ejected as `UNOBSERVABLE`, the queue requirement `true`,
 `false` and `null` (the rules read refused), two calls reaching the forge twice, an answer without the head commit, a
-pull request GitHub does not know, and one of another origin.
+pull request GitHub does not know, and one of another origin; and the merge path: an accepted merge with the head and the
+method on the wire, every merge method as its own request, a moved head as `HEAD_MOVED` with no further read, a table
+refusal without a follow-up, an ambiguous refusal classified by exactly one follow-up read, the enqueue counted only from
+the membership, an empty membership as `ENQUEUED_INDETERMINATE`, a moved head reading no membership, the membership
+read's base branch and completeness, another origin refused before sending, and the walk of GitHub's refusal rows and
+its status set.
 link:{test}/GitHubClientTest.java[`GitHubClientTest`]:: each GraphQL operation with its fixed document and its typed
-result (the observation read among them), the branch rules three ways, the REST comment, the App identity and the issue
-read, and an error status mapped to its outcome.
+result (the observation read among them), the branch rules three ways, the merge with its expected head and method, the
+merge refusals and the credential refusal, the node id read, the merge-queue entries across pages and the absent queue,
+the REST comment, the App identity and the issue read, and an error status mapped to its outcome.
 link:{test}/InstallationTokensTest.java[`InstallationTokensTest`]:: a mint with a fresh JWT, reuse until the margin, a
 fresh mint after it, the key read per mint, the redaction registration, and a failed mint.
 link:{test}/GitHubAppJwtTest.java[`GitHubAppJwtTest`]:: the JWT header and claims, the RS256 signature verified with the
@@ -306,5 +346,7 @@ comment-endpoint rule.
   link:../../../pm-provider-ci/doc/adr/provider-ci/013-the-observation-values-are-closed-types.adoc[`provider.ci` ADR 013],
   link:../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[`provider.ci` ADR 014],
   link:../../../pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[`provider.ci` ADR 015],
+  link:../../../pm-provider-ci/doc/adr/provider-ci/016-the-merge-and-the-enqueue-carry-the-expected-head-to-the-forge.adoc[`provider.ci` ADR 016],
+  link:../../../pm-provider-ci/doc/adr/provider-ci/017-the-refusal-class-is-one-closed-type-with-a-table-per-forge.adoc[`provider.ci` ADR 017],
   link:../../../../doc/adr/017-http-tests-through-mock-response-config-and-module-dispatcher.adoc[repository ADR 017],
   link:../../../../doc/adr/014-the-ci-contract-is-the-module-pm-provider-ci.adoc[repository ADR 014]
