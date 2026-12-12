@@ -113,7 +113,7 @@ Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/store/ChangeLedge
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-AR-02, PLAN-AR-04, PLAN-AR-10
+- Depends on: PLAN-AR-02, PLAN-AR-04, PLAN-AR-14, PLAN-AR-10
 - Waits outside this epic: PLAN-PV-01 (providers epic) for the real git answers behind the seams; the landing does not wait on it, the seams are tested with values.
 - Sibling plans: PLAN-AR-04 defines `GateFacts` and the fingerprint that deliverables 2 and 3 reuse (dependency above); PLAN-AR-10 and PLAN-AR-11 edit `core.build` and `core-build.adoc` as well; PLAN-AR-11 reads this plan's `FreshnessGate` and adds the `baseline_red` acceptance for the same `worktree_sha`. The plans touching `core.build`, `GateFacts.java` and `job-record.schema.json` run one after another, never in parallel.
 
