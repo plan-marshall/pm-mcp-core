@@ -23,9 +23,11 @@ import org.jspecify.annotations.Nullable;
  * The failure fingerprint the baseline proof compares by (Job Runtime § Evidence Gathering; Gate Honesty Verification,
  * item 4).
  * <p>
- * The fingerprint is the SHA-256 of the failure's class, its kind, its file and its normalised message — the same value
- * the failure envelope's {@code fingerprint} carries — so a repeated failure is recognised however the tool worded it
- * around a volatile detail. The framing is one line each, {@code class}, {@code kind}, {@code file} and
+ * The fingerprint is the SHA-256 of the failure's class, its kind, its file and its normalised message — the definition
+ * the failure envelope's {@code fingerprint} uses — so a repeated failure is recognised however the tool worded it
+ * around a volatile detail. A build diagnostic's kind is its category name in the parser's vocabulary; a producer that
+ * emits a failure envelope of the closed build kind set passes that kind to {@link #of(String, String, String, String)},
+ * so the envelope's value and this one are computed by one function. The framing is one line each, {@code class}, {@code kind}, {@code file} and
  * {@code normalised message}, joined by line feeds, so no component can run into another; the digest is the lower-case
  * hex of the 32 bytes. An absent file is the empty line.
  * <p>

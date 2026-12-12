@@ -656,10 +656,10 @@ whole-tree run with no filter and no skip property is the matched control.
 read the test under, and with the reason the log printed (`null` where it printed none), cut to the schema's bound when
 it is longer (ADR `core-build/015`). The settlement maps that label to the module of the realized footprint. A recorded skip blocks
 nothing, changes no `gate_coverage` and is never rendered. The parsers record what their log names: Gradle's
-`<class> > <test> SKIPPED` under the last segment of its test task's project path, Jest's `○ skipped` line under the
-first segment of its suite path, and pytest's `SKIPPED [1] <path>:<line>: <reason>` short-summary line under the first
-segment of its path. Surefire and Failsafe print a skipped count and no name, so the Maven parser records none and says
-so.
+`<class> > <test> SKIPPED` (the display name may carry spaces) under the last segment of its current task's project path,
+cleared by a non-test task; Jest's `○ skipped` line under the first segment of its suite path, with or without the
+reporter's timing suffix; and pytest's `SKIPPED [1] <path>[:<line>]: <reason>` short-summary line under the first segment
+of its path. Surefire and Failsafe print a skipped count and no name, so the Maven parser records none and says so.
 
 `resolve` recognises the marketplace layout the ported original derives from (`marketplace/bundles/<bundle>/…` and a
 test root's `<module>/…`); every other footprint path is unresolved, so it falls back to the whole tree rather than to a
@@ -667,8 +667,9 @@ confident scoped target.
 
 === The failure fingerprint and the baseline verdict
 
-`FailureFingerprint` is the SHA-256 of the failure's class, kind, file and normalised message — the value the failure
-envelope's `fingerprint` carries. The framing is one line each (`class`, `kind`, `file`, normalised message) joined by
+`FailureFingerprint` is the SHA-256 of the failure's class, kind, file and normalised message — the definition the
+failure envelope's `fingerprint` uses. A build diagnostic's kind is its category name; a failure envelope passes its own
+closed kind to the general overload. The framing is one line each (`class`, `kind`, `file`, normalised message) joined by
 line feeds, so no component runs into another, and an absent file is the empty line. The normalisation, stated once here
 and in ADR `core-build/016` and the specification, puts the message in Unicode NFC, turns every whitespace run into one
 space and strips the ends; nothing else is normalised, so a message that differs by one visible character is a different
@@ -678,7 +679,8 @@ failure.
 fingerprint) and `planCaused` (the rest). A base run or result that could not be obtained or parsed is no evidence: the
 verdict is `failClosed`, every diagnostic is plan-caused and its `facts` say so. A coverage threshold failure in a module
 whose main sources the plan did not change is `BaselineDebt`: one non-blocking finding of severity `info` per module,
-never fanned out.
+never fanned out. The caller hands a coverage failure as a `CoverageFailure` and not also as a diagnostic (the
+`BaselineInput` contract), so one shortfall is either plan-caused or debt, never both.
 
 == Invariants and Failure Modes
 

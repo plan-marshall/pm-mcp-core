@@ -27,10 +27,10 @@ import org.jspecify.annotations.Nullable;
  */
 public record SkippedTest(String module, String test, @Nullable String reason) {
 
-    /** The schema's bound on the test name. */
+    /** The schema's bound on the test name, counted in code points. */
     public static final int MAX_TEST = 512;
 
-    /** The schema's bound on the skip reason. */
+    /** The schema's bound on the skip reason, counted in code points. */
     public static final int MAX_REASON = 1000;
 
     /**
@@ -48,13 +48,13 @@ public record SkippedTest(String module, String test, @Nullable String reason) {
         if (test.isBlank()) {
             throw new IllegalArgumentException("a skipped test needs its test name");
         }
-        if (test.length() > MAX_TEST) {
+        if (codePoints(test) > MAX_TEST) {
             throw new IllegalArgumentException("a skipped test name is at most " + MAX_TEST + " characters");
         }
         if (reason != null && reason.isBlank()) {
             reason = null;
         }
-        if (reason != null && reason.length() > MAX_REASON) {
+        if (reason != null && codePoints(reason) > MAX_REASON) {
             throw new IllegalArgumentException("a skip reason is at most " + MAX_REASON + " characters");
         }
     }
@@ -76,6 +76,14 @@ public record SkippedTest(String module, String test, @Nullable String reason) {
     }
 
     private static String cut(String value, int max) {
-        return value.length() <= max ? value : value.substring(0, max);
+        int codePoints = codePoints(value);
+        if (codePoints <= max) {
+            return value;
+        }
+        return value.substring(0, value.offsetByCodePoints(0, max));
+    }
+
+    private static int codePoints(String value) {
+        return value.codePointCount(0, value.length());
     }
 }

@@ -57,8 +57,13 @@ public class BaselineVerdictEngine {
 
     /**
      * The inputs of one baseline comparison.
+     * <p>
+     * A coverage threshold failure is part of {@code coverageFailures} and is NOT also handed in {@code planDiagnostics}:
+     * the diagnostic list carries the build's located diagnostics, so one coverage shortfall is either plan-caused or
+     * baseline debt, never both. The caller owns that separation because only it knows which diagnostic belongs to a
+     * coverage failure.
      *
-     * @param planDiagnostics  the plan run's diagnostics
+     * @param planDiagnostics  the plan run's located diagnostics, without its coverage threshold failures
      * @param baseDiagnostics  the base run's diagnostics, or {@code null} when the base run or result could not be
      *                         obtained or parsed
      * @param coverageFailures the coverage threshold failures of the plan run

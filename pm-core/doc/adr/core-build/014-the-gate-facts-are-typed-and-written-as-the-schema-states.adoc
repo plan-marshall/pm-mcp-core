@@ -59,7 +59,7 @@ structural limits, the uncovered split and the parity population, and renders th
 == Source
 
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 2]
-* Schema: link:../../main/resources/de/planmarshall/core/store/job-record.schema.json[`job-record.schema.json` § `gate_facts`]
-* Developer guide: link:../developer/core-build.adoc[`core.build`]
+* Schema: link:../../../src/main/resources/de/planmarshall/core/store/job-record.schema.json[`job-record.schema.json` § `gate_facts`]
+* Developer guide: link:../../developer/core-build.adoc[`core.build`]
 * Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1
 * Original: `plan-marshall` `script-shared/scripts/build/_gate_coverage.py` at `88fcfc9ef`

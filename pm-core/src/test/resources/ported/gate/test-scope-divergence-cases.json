@@ -341,6 +341,56 @@
       "reason": null
     },
     {
+      "id": "a_gradle_display_name_keeps_its_spaces",
+      "parser": "gradle",
+      "log": [
+        "> Task :app:test",
+        "ExampleTest > handles empty input() SKIPPED",
+        "2 tests completed, 1 skipped"
+      ],
+      "module": "app",
+      "test": "ExampleTest > handles empty input()",
+      "reason": null
+    },
+    {
+      "id": "a_gradle_task_boundary_moves_the_module",
+      "parser": "gradle",
+      "log": [
+        "> Task :a:test",
+        "> Task :b:integrationTest",
+        "ExampleTest > off SKIPPED",
+        "2 tests completed, 1 skipped"
+      ],
+      "module": "b",
+      "test": "ExampleTest > off",
+      "reason": null
+    },
+    {
+      "id": "a_gradle_non_test_task_clears_the_module",
+      "parser": "gradle",
+      "log": [
+        "> Task :a:test",
+        "> Task :a:jar",
+        "ExampleTest > off SKIPPED",
+        "2 tests completed, 1 skipped"
+      ],
+      "module": null,
+      "test": null,
+      "reason": null
+    },
+    {
+      "id": "a_jest_timed_suite_header_keeps_its_module",
+      "parser": "jest",
+      "log": [
+        "PASS b/second.test.js (6 s)",
+        "  ○ skipped off",
+        "Tests:       1 skipped, 2 passed, 3 total"
+      ],
+      "module": "b",
+      "test": "off",
+      "reason": null
+    },
+    {
       "id": "a_jest_skipped_line_carries_the_suite_module",
       "parser": "jest",
       "log": [
@@ -351,6 +401,17 @@
       "module": "packages",
       "test": "renders the empty state",
       "reason": null
+    },
+    {
+      "id": "a_pytest_skip_without_a_line_keeps_its_path",
+      "parser": "pytest",
+      "log": [
+        "SKIPPED [1] tests/test_gate.py: unavailable",
+        "1 skipped in 0.12s"
+      ],
+      "module": "tests",
+      "test": "tests/test_gate.py",
+      "reason": "unavailable"
     },
     {
       "id": "a_maven_log_names_no_skipped_test",

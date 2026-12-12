@@ -60,8 +60,8 @@ public class JestOutputParser {
     /** Jest's verbose line for a test it skipped, {@code ○ skipped <name>}. */
     private static final String SKIPPED_MARKER = "○ skipped";
 
-    /** Jest's suite header, {@code PASS <path>} or {@code FAIL <path>}, whose path names the module. */
-    private static final Pattern SUITE_HEADER = Pattern.compile("^\\s*(?:PASS|FAIL)\\s+(\\S+)\\s*$");
+    /** Jest's suite header, {@code PASS <path>}, optionally followed by its timing in parentheses. */
+    private static final Pattern SUITE_HEADER = Pattern.compile("^\\s*(?:PASS|FAIL)\\s+(\\S+)(?:\\s+\\(.*\\))?\\s*$");
 
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern FAIL_HEADER = Pattern.compile("^\\s*FAIL\\s+(.+)$");

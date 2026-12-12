@@ -114,10 +114,10 @@ public class PyprojectOutputParser {
 
     private static final Pattern SKIPPED_COUNT = Pattern.compile("\\b(\\d+) skipped\\b");
 
-    /** A pytest short-summary skipped line, {@code SKIPPED [1] <path>:<line>: <reason>}. */
+    /** A pytest short-summary skipped line, {@code SKIPPED [1] <path>[:<line>]: <reason>}. */
     @SuppressWarnings("java:S8786") // ported short-summary shape; the fixtures pin its behaviour
     private static final Pattern SKIPPED_TEST =
-            Pattern.compile("^SKIPPED(?:\\s+\\[\\d+\\])?\\s+(\\S+?):(\\d+):\\s*(.*)$");
+            Pattern.compile("^SKIPPED(?:\\s+\\[\\d+\\])?\\s+(\\S+?)(?::(\\d+))?:\\s*(.*)$");
 
     /**
      * The metacharacters that make a pattern of the original's Python table a regular expression rather than a literal.
@@ -202,8 +202,9 @@ public class PyprojectOutputParser {
                 continue;
             }
             String path = match.group(1);
+            String lineNumber = match.group(2);
             String reason = match.group(3).strip();
-            skipped.add(SkippedTest.recorded(moduleOf(path), path + ":" + match.group(2),
+            skipped.add(SkippedTest.recorded(moduleOf(path), lineNumber == null ? path : path + ":" + lineNumber,
                     reason.isEmpty() ? null : reason));
         }
         return List.copyOf(skipped);

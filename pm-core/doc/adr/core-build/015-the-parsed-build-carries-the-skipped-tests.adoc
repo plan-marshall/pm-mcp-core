@@ -32,10 +32,13 @@ port; the difference is recorded here.
   thrown: the parsers read untrusted text whose per-line cap admits a longer value, and a throwing parse would lose every
   diagnostic of the run for one hostile line.
 * Each parser records what its log names and nothing more, under the module label the parser reads; the settlement maps
-  that label to the module of the realized footprint. Gradle records a `<class> > <test> SKIPPED` line under the last
-  segment of its `> Task :<module>:test`; Jest records a `○ skipped <name>` line under the first segment of its suite
-  path; pytest records a `SKIPPED [1] <path>:<line>: <reason>` short-summary line under the first segment of its path.
-  Surefire and Failsafe print a skipped count and no name, so the Maven parser records none and says so.
+  that label to the module of the realized footprint. Gradle records a `<class> > <test> SKIPPED` line (the display name
+  may carry spaces) under the last segment of the project path of its current task, and a task line that is not a test
+  task clears the context, so a later line is never attributed to an earlier module; the root task records `root`. Jest
+  records a `○ skipped <name>` line under the first segment of its suite path, with or without the reporter's timing
+  suffix. pytest records a `SKIPPED [1] <path>[:<line>]: <reason>` short-summary line under the first segment of its
+  path, the line number optional (the path is the identity when it is absent). Surefire and Failsafe print a skipped count
+  and no name, so the Maven parser records none and says so.
 * `TestScopeDivergence` carries the ported `resolve` and `classifyDivergence` beside `detectExclusion`, which decides the
   specification's question from the invocation's `Selection`: a skipped-test property, a test-name filter, or a module
   scope that leaves a modified module out is a divergence; a whole-tree run with no filter and no skip property is the
@@ -67,6 +70,6 @@ port; the difference is recorded here.
 == Source
 
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 3]
-* Developer guide: link:../developer/core-build.adoc[`core.build` § The test-scope divergence and the recorded skips]
+* Developer guide: link:../../developer/core-build.adoc[`core.build` § The test-scope divergence and the recorded skips]
 * Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1
 * Original: `plan-marshall` `script-shared/scripts/build/_test_scope_divergence.py` at `88fcfc9ef`

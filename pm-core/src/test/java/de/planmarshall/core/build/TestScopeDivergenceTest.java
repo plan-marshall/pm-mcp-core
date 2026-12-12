@@ -213,6 +213,8 @@ class TestScopeDivergenceTest {
         void recordInvariants() {
             var tooLongName = "x".repeat(SkippedTest.MAX_TEST + 1);
             var tooLongReason = "x".repeat(SkippedTest.MAX_REASON + 1);
+            var atTheBound = "x".repeat(SkippedTest.MAX_TEST - 1) + "😀";
+            var overTheBound = "x".repeat(SkippedTest.MAX_TEST) + "😀";
             assertAll("the skipped-test invariants",
                     () -> assertEquals(IllegalArgumentException.class,
                             assertThrows(IllegalArgumentException.class,
@@ -227,7 +229,12 @@ class TestScopeDivergenceTest {
                             "an over-long test name is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> new SkippedTest("pm-core", "test", tooLongReason),
-                            "an over-long skip reason is refused"));
+                            "an over-long skip reason is refused"),
+                    () -> assertEquals(atTheBound, SkippedTest.recorded("pm-core", atTheBound, null).test(),
+                            "a name at the code-point bound is kept"),
+                    () -> assertEquals("x".repeat(SkippedTest.MAX_TEST),
+                            SkippedTest.recorded("pm-core", overTheBound, null).test(),
+                            "the cut keeps the code point whole"));
         }
 
         private static ParsedBuild parse(String parser, String log) {
