@@ -1,0 +1,33 @@
+Fixture provenance
+==================
+
+The expected values in this directory are derived by hand from the originals of the sibling checkout
+`plan-marshall` and their pytest suites, and are committed as plain files so no test runs Python or
+reads the sibling checkout (PLAN-AR-04 Standing Constraints).
+
+Source repository: plan-marshall
+Pinned commit:      88fcfc9ef
+
+Original modules
+----------------
+marketplace/bundles/plan-marshall/skills/script-shared/scripts/build/_gate_coverage.py
+marketplace/bundles/plan-marshall/skills/script-shared/scripts/build/_test_scope_divergence.py
+
+Original suites
+---------------
+test/plan-marshall/build-pyproject/test_gate_coverage.py
+test/plan-marshall/build-pyproject/test_gate_coverage_parity_substrate.py
+test/plan-marshall/build-pyproject/test_test_scope_divergence.py
+
+Files
+-----
+gate-coverage-cases.json          the coverage verdict, structural-limit, uncovered and parity cases of
+                                  _gate_coverage.py and its suites
+test-scope-divergence-cases.json  the scope-resolution, divergence-classification and test-filter cases of
+                                  _test_scope_divergence.py, its suite, and the specification's item 3
+baseline-verdict-cases.json       the baseline separation cases of the Job Runtime specification, item 4
+                                  (this plan defines the fingerprint normalisation; the expected digests are
+                                  precomputed here)
+
+The baseline-verdict fixture has no Python original: PLAN-V2-55 D1 designed the verdict engine in
+PM-MCP's terms, and the fixture records the cases the Job Runtime specification states.
