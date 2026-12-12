@@ -446,7 +446,8 @@ public final class GitHubClient {
                     .anyMatch(node -> Json.string(node, MEMBER_PULL_REQUEST, MEMBER_NUMBER)
                             .flatMap(GitHubClient::count).filter(held -> held == number).isPresent());
             if (member) {
-                return Result.ok(QueueMembership.queued(true));
+                // the entry is found, but a page that has a successor was not read to the queue's end
+                return Result.ok(QueueMembership.queued(!Json.bool(connection, PAGE_INFO, HAS_NEXT_PAGE)));
             }
             if (!Json.bool(connection, PAGE_INFO, HAS_NEXT_PAGE)) {
                 return Result.ok(QueueMembership.absent(true));
@@ -786,9 +787,11 @@ public final class GitHubClient {
         List<Object> errors = Json.list(json, "errors");
         if (!errors.isEmpty()) {
             Object first = errors.getFirst();
-            Result.Outcome outcome = Json.string(first, "type").filter("NOT_FOUND"::equals).isPresent()
-                    ? Result.Outcome.NOT_FOUND
-                    : Result.Outcome.REJECTED;
+            Result.Outcome outcome = switch (Json.string(first, "type").orElse("")) {
+                case "NOT_FOUND" -> Result.Outcome.NOT_FOUND;
+                case "FORBIDDEN", "INSUFFICIENT_SCOPES", "UNAUTHORIZED" -> Result.Outcome.PERMISSION_DENIED;
+                default -> Result.Outcome.REJECTED;
+            };
             return Result.of(outcome, Json.string(first, "message").orElse("GraphQL error"));
         }
         return Json.at(json, "data").map(Result::ok)

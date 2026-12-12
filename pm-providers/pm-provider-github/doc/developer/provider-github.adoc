@@ -260,15 +260,19 @@ token of a GitHub App, the token of a token provider otherwise — and a new `Gi
 permission set the assembly mints for the operation.
 
 *The enqueue.* `enqueuePullRequest` with the pull request's GraphQL `node_id` (read from the REST `node_id` member) and
-`expectedHeadOid`. A GraphQL refusal is a `Refused` with status `0`: it carries no row of the closed class's table and
-takes the one follow-up observation read, and its text is checked only for the moved-head markers. The accepted call is
-never the answer on its own: the adapter reads the queue membership and answers `ENQUEUED` only when it finds the pull
-request; an empty or failed read is `ENQUEUED_INDETERMINATE`, and a moved head reads no membership.
+`expectedHeadOid`. A GraphQL merge refusal (`UNPROCESSABLE`) is a `Refused` with status `0`: it carries no row of the
+closed class's table and takes the one follow-up observation read, and its text is checked only for the moved-head
+markers. A GraphQL permission failure (`FORBIDDEN`, `INSUFFICIENT_SCOPES`, `UNAUTHORIZED`) is `PERMISSION_DENIED`, a
+failed result, never a merge refusal. The accepted call is never the answer on its own: the adapter reads the queue
+membership and answers `ENQUEUED` only when it finds the pull request; an empty or failed read is
+`ENQUEUED_INDETERMINATE`, and a moved head reads no membership.
 
 *The membership.* `repository.mergeQueue(branch:).entries`
 (`graphql/merge-queue-entries.graphql`, `GitHubOperation.MERGE_QUEUE_READ`, paged to `MAX_QUEUE_PAGES`). A branch without
 a merge queue, or a complete read without the pull request, is a confirmed absence; a read the page cap cut is
-`complete=false`, never "not queued". The read needs the pull request's base branch, so it reads the pull request first.
+`complete=false`, never "not queued". A pull request found on a page that has a successor is `queued` with
+`complete=false`, because the read did not reach the queue's end. The read needs the pull request's base branch, so it
+reads the pull request first.
 
 *The refusal.* A `405` or `422` whose text matches no row of the closed class's table is re-read once through the GraphQL
 observation document and classified from its `state` and `mergeStateStatus` (`BEHIND` is `behind`, `DIRTY` `conflict`,

@@ -173,7 +173,8 @@ class GitLabCiProviderTest {
     }
 
     private GitLabCiProvider provider(MockWebServer server) {
-        return new GitLabCiProvider(WEB_ORIGIN, http(server));
+        return new GitLabCiProvider(WEB_ORIGIN, http(server),
+                Set.of(MergeMethod.SQUASH, MergeMethod.MERGE, MergeMethod.REBASE));
     }
 
     private IssueRef issue(String origin, String forge, String ownerOrPath, String name, int number) {
@@ -648,6 +649,20 @@ class GitLabCiProviderTest {
     }
 
     @Test
+    @DisplayName("ci.merge fails closed when the derived fact is not supplied")
+    void mergeWithoutFactIsRefused(MockWebServer server) {
+        var result = new GitLabCiProvider(WEB_ORIGIN, http(server))
+                .merge(MERGE_REQUEST, comment(), MergeMethod.SQUASH);
+
+        assertAll("the missing fact",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the merge is not mergeable"),
+                () -> assertEquals(MergeRefusal.METHOD_NOT_ALLOWED, result.value().refusal(),
+                        "the method is refused"),
+                () -> assertEquals(0, server.getRequestCount(), "nothing is sent without the fact"));
+    }
+
+    @Test
     @DisplayName("ci.merge refuses a method the derived fact does not allow before sending")
     void mergeMethodNotAllowed(MockWebServer server) {
         var restricted = new GitLabCiProvider(WEB_ORIGIN, http(server), Set.of(MergeMethod.MERGE));
@@ -822,6 +837,19 @@ class GitLabCiProviderTest {
 
         assertEquals(new QueueMembership(false, true), result.value(),
                 "a complete train without the car is not queued");
+    }
+
+    @Test
+    @DisplayName("ci.queue-membership answers a 404 of the train read as incomplete")
+    void queueMembershipNotFoundIncomplete(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(MERGE_REQUEST_PATH, json(200, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false)));
+        prime(trainMembershipPath(fixture.baseBranch()), json(404, Map.of("message", "404 Not Found")));
+
+        var result = provider(server).queueMembership(MERGE_REQUEST);
+
+        assertEquals(new QueueMembership(false, false), result.value(),
+                "a missing train route is an incomplete absence");
     }
 
     /** @return the GitLab rows of the closed class's table, as the parameter source of the walk */

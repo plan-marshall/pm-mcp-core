@@ -46,10 +46,12 @@ enqueue needs the pull request's GraphQL node id, so `GitHubClient.pullRequest` 
 membership is a new paged GraphQL read (`repository.mergeQueue(branch:).entries`, document
 `graphql/merge-queue-entries.graphql`) under the new `MERGE_QUEUE_READ` permission set.
 
-*GitLab.* The merge is `PUT /projects/{id}/merge_requests/{iid}/merge`. GitLab's merge call carries no method — the
-project's setting decides — so the adapter compares the requested method with the project's derived fact
-`merge_methods_allowed` and answers `not_mergeable{method_not_allowed}` before anything is sent; a provider constructed
-without the fact passes every method and lets GitLab refuse. `merge_commit_sha` is optional. The enqueue is the merge
+*GitLab.* The merge is `PUT /projects/{id}/merge_requests/{iid}/merge` with the expected `sha` and an explicit
+`squash` (true for a `SQUASH` request, false otherwise), so an optional-squash project applies the requested shape. The
+method itself is the project's setting, which GitLab's call does not carry, so the adapter compares the requested method
+with the project's derived fact `merge_methods_allowed` and answers `not_mergeable{method_not_allowed}` before anything
+is sent; a provider constructed without the fact fails closed on every merge write (the reads, the enqueue and the
+membership stay available). `merge_commit_sha` is optional. The enqueue is the merge
 train's add (`POST .../merge_trains/merge_requests/{iid}`), the membership the branch's active cars
 (`GET .../merge_trains/{branch}?scope=active`).
 

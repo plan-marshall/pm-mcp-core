@@ -36,6 +36,7 @@ import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 import de.cuioss.test.mockwebserver.mockresponse.MockResponseConfig;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
+import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Result;
@@ -169,12 +170,14 @@ class GitLabClientTest {
             on("PUT", mergeRequest(iid) + "/merge",
                     json(200, "{\"state\":\"merged\",\"merge_commit_sha\":\"" + mergeCommit + "\"}"));
 
-            Result<GitLabClient.WriteAnswer> result = client.merge(iid, head);
+            Result<GitLabClient.WriteAnswer> result = client.merge(iid, head, MergeMethod.SQUASH);
 
             assertAll("the merge",
                     () -> assertEquals(new GitLabClient.WriteAnswer.Accepted(mergeCommit), result.value(),
                             "the merge commit is returned"),
                     () -> assertEquals(Optional.of(head), Json.string(body(0), "sha"), "the expected head is sent"),
+                    () -> assertEquals(Optional.of("true"), Json.string(body(0), "squash"),
+                            "a squash merge asks for a squash"),
                     () -> assertEquals("Bearer " + token, requests().getFirst().getHeaders().get("Authorization"),
                             "the token is sent as a bearer token"));
         }
@@ -192,16 +195,18 @@ class GitLabClientTest {
             on("PUT", mergeRequest(autoMerge) + "/merge", json(202, "{\"state\":\"opened\"}"));
             on("PUT", mergeRequest(anomalous) + "/merge", json(200, "{}"));
 
-            var refused = client.merge(moved, word());
-            var empty = client.merge(fastForward, word());
-            var autoMerged = client.merge(autoMerge, word());
-            var anomaly = client.merge(anomalous, word());
+            var refused = client.merge(moved, word(), MergeMethod.MERGE);
+            var empty = client.merge(fastForward, word(), MergeMethod.MERGE);
+            var autoMerged = client.merge(autoMerge, word(), MergeMethod.MERGE);
+            var anomaly = client.merge(anomalous, word(), MergeMethod.MERGE);
 
             assertAll("the merges",
                     () -> assertEquals(new GitLabClient.WriteAnswer.Refused(409, message), refused.value(),
                             "a moved head is a refusal carrying GitLab's text"),
                     () -> assertEquals(new GitLabClient.WriteAnswer.Accepted(null), empty.value(),
                             "a fast-forward answer is an accepted merge"),
+                    () -> assertEquals(Optional.of("false"), Json.string(body(1), "squash"),
+                            "a merge-commit request asks for no squash"),
                     () -> assertEquals(new GitLabClient.WriteAnswer.Accepted(null), autoMerged.value(),
                             "an auto-merge answer is an accepted merge"),
                     () -> assertEquals(Result.Outcome.FAILED, anomaly.outcome(),

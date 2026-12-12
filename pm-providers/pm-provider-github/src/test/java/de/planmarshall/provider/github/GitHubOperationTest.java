@@ -60,9 +60,9 @@ class GitHubOperationTest {
                 () -> assertEquals(Map.of("contents", "read", "pull_requests", "read"),
                         GitHubOperation.MERGE_QUEUE_READ.permissions(),
                         "the merge-queue read needs contents and pull_requests read"),
-                () -> assertEquals(Map.of("contents", "write", "pull_requests", "write"),
+                () -> assertEquals(Map.of("contents", "write"),
                         GitHubOperation.MERGE.permissions(),
-                        "merging needs contents and pull_requests write"),
+                        "merging needs the documented contents write"),
                 () -> assertEquals(Map.of("pull_requests", "read", "contents", "read", "metadata", "read"),
                         GitHubOperation.PULL_REQUEST_READ.permissions(),
                         "a pull-request read needs three read permissions"));

@@ -205,10 +205,12 @@ request on another origin is `REJECTED` before a request is sent.
 *The merge.* `PUT /projects/{id}/merge_requests/{iid}/merge` with the expected `sha`, so the head bind is GitLab's. The
 merge call carries no method — the project's setting decides — so the adapter compares the requested `MergeMethod` with
 the project's derived fact `merge_methods_allowed`: a method outside it is `NOT_MERGEABLE`/`method_not_allowed` before
-anything is sent. The two-argument constructor is that case: every method reaches GitLab and GitLab refuses the one its
-setting forbids. A `200` is
+anything is sent. The two-argument constructor is the fail-closed case: without the fact the adapter cannot know which
+method the project allows, so it refuses every merge write with `method_not_allowed` before anything is sent, while the
+reads, the enqueue and the membership stay available. A `200` is
 `Accepted`; `merge_commit_sha` is optional, because a fast-forward or auto-merge project returns none, and an answer that
-names neither a commit nor one of the states `merged`, `locked` or `opened` is `FAILED`. `400`, `405`,
+names neither a commit nor one of the states `merged`, `locked` or `opened` is `FAILED`. The request sends
+`squash: true` for a `SQUASH` merge and `false` otherwise, so an optional-squash project applies the requested shape. `400`, `405`,
 `406`, `409` and `422` are `Refused` with their status and `message`; a moved head (`409`) is `HEAD_MOVED`, a table row
 decides the rest, and an ambiguous `405` or `422` is re-read once through the merge request's `detailed_merge_status`
 and `state`.
@@ -219,7 +221,9 @@ same read as `ci.queue-membership`) and answers `ENQUEUED` only when a car names
 read is `ENQUEUED_INDETERMINATE`, and a moved head reads no membership.
 
 *The membership.* The target branch's active cars, page-capped at 50; a merge request outside a complete list is a
-confirmed absence, a cut list `complete=false`. A branch without a train answers a confirmed absence.
+confirmed absence, a cut list `complete=false`. A `404` of the train read is an **incomplete** membership
+(`complete=false`): it can mean an unavailable route or a project the credential cannot see. An empty list on a branch
+without a train is the confirmed absence.
 
 *The refusal class.* The table and the follow-up read are the contract's (module ADR `provider-ci/017`); GitLab's
 `detailed_merge_status` maps `need_rebase` to `behind`, `conflict` to `conflict`, `draft_status` to `draft`, the running

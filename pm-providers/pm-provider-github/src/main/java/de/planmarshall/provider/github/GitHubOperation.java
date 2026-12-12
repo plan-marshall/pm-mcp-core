@@ -38,7 +38,7 @@ public enum GitHubOperation {
     /** Reading the entries of a branch's merge queue ({@code ci.queue-membership}). */
     MERGE_QUEUE_READ(Map.of(Permission.CONTENTS, Permission.READ, Permission.PULL_REQUESTS, Permission.READ)),
     /** Merging a pull request ({@code ci.merge}). */
-    MERGE(Map.of(Permission.CONTENTS, Permission.WRITE, Permission.PULL_REQUESTS, Permission.WRITE)),
+    MERGE(Map.of(Permission.CONTENTS, Permission.WRITE)),
     /**
      * Reading one pull request ({@code ci.pr-view}): the permission set the specification names for this read.
      */

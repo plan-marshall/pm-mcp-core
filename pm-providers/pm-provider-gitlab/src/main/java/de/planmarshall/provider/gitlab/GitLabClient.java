@@ -12,6 +12,7 @@ package de.planmarshall.provider.gitlab;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -19,6 +20,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import de.planmarshall.provider.ci.Issue;
+import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
@@ -229,19 +231,26 @@ public final class GitLabClient {
     }
 
     /**
-     * Merges a merge request if its head is still {@code sha}.
+     * Merges a merge request if its head is still {@code sha}, and makes the squash decision explicit.
+     * <p>
+     * The request sends {@code squash: true} for a {@link MergeMethod#SQUASH} merge and {@code false} otherwise, so an
+     * optional-squash project applies the requested shape instead of its merge request's setting. The method itself is
+     * the project's setting, which GitLab's call does not carry.
      * <p>
      * {@code merge_commit_sha} is optional: a fast-forward or auto-merge project returns none, and that is an accepted
      * merge, not a failure. The refusal statuses {@code 400}, {@code 405}, {@code 406}, {@code 409} and {@code 422} are
      * {@link WriteAnswer.Refused} values; a credential refusal and a transport failure stay failed results.
      *
-     * @param iid the merge request iid
-     * @param sha the expected head
+     * @param iid    the merge request iid
+     * @param sha    the expected head
+     * @param method the requested merge method
      * @return the answer; {@code NOT_FOUND} when no merge request has the iid
      */
-    public Result<WriteAnswer> merge(long iid, String sha) {
-        Response response = http.send("PUT", project + MERGE_REQUESTS + iid + "/merge",
-                Json.write(Map.of("sha", sha)), null);
+    public Result<WriteAnswer> merge(long iid, String sha, MergeMethod method) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("sha", sha);
+        body.put("squash", method == MergeMethod.SQUASH);
+        Response response = http.send("PUT", project + MERGE_REQUESTS + iid + "/merge", Json.write(body), null);
         if (response.isOk()) {
             if (!(Json.parseOrNull(response.body()).orElse(null) instanceof Map<?, ?> answer)) {
                 return Result.of(Result.Outcome.FAILED, "the merge answer is no JSON object");

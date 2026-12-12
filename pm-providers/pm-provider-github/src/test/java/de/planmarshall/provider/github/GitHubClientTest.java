@@ -420,16 +420,18 @@ class GitHubClientTest {
         }
 
         @Test
-        @DisplayName("reports a refused enqueue and an empty answer")
+        @DisplayName("reports a refused enqueue, a permission failure and an empty answer")
         void refusedEnqueue() {
             String message = word();
             String node = word();
             graphql(json(200, "{\"errors\":[{\"type\":\"UNPROCESSABLE\",\"message\":\"" + message + "\"}]}"));
             graphql(json(200, "{\"data\":{\"enqueuePullRequest\":null}}"));
+            graphql(json(200, "{\"errors\":[{\"type\":\"FORBIDDEN\",\"message\":\"" + message + "\"}]}"));
             graphql(json(200, "{}"));
 
             var refused = client.enqueue(node, word());
             var nullEntry = client.enqueue(node, word());
+            var forbidden = client.enqueue(node, word());
             var empty = client.enqueue(node, word());
 
             assertAll("the refused enqueues",
@@ -437,6 +439,8 @@ class GitHubClientTest {
                             "a GraphQL refusal is a value carrying its text"),
                     () -> assertEquals(new GitHubClient.WriteAnswer.Refused(0, "enqueue returned no merge queue entry"),
                             nullEntry.value(), "a null entry is a refusal with no status"),
+                    () -> assertEquals(Result.Outcome.PERMISSION_DENIED, forbidden.outcome(),
+                            "a permission failure stays a failed result"),
                     () -> assertEquals(Result.Outcome.FAILED, empty.outcome(), "an empty answer is a failure"));
         }
 

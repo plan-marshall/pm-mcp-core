@@ -15,7 +15,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -99,17 +98,17 @@ public final class GitLabCiProvider implements CiProvider {
     private final Set<MergeMethod> mergeMethodsAllowed;
 
     /**
-     * A provider that was not given the project's derived fact {@code merge_methods_allowed}: every merge method of the
-     * contract is passed to the merge endpoint, and GitLab refuses one its project setting does not allow with its own
-     * {@code 405}, which the refusal class maps. A caller that holds the fact uses the three-argument constructor, which
-     * refuses the method before anything is sent.
+     * A provider without the project's derived fact {@code merge_methods_allowed}: it cannot know which merge methods
+     * the project allows, so a merge write is refused with {@link MergeRefusal#METHOD_NOT_ALLOWED} before anything is
+     * sent (fail closed). The reads, the enqueue and the membership read are unaffected. A caller that holds the fact
+     * uses the three-argument constructor.
      *
      * @param origin the forge's web origin the provider is bound to
      * @param http   the HTTP base on the {@code /api/v4/} origin, authenticated with the credential
      * @throws IllegalArgumentException if the origin is not an https origin without a path
      */
     public GitLabCiProvider(String origin, HttpClient http) {
-        this(origin, http, EnumSet.allOf(MergeMethod.class));
+        this(origin, http, Set.of());
     }
 
     /**
@@ -274,7 +273,7 @@ public final class GitLabCiProvider implements CiProvider {
             return Result.ok(MergeOutcome.notMergeable(MergeRefusal.METHOD_NOT_ALLOWED));
         }
         GitLabClient client = client(repository);
-        Result<GitLabClient.WriteAnswer> answer = client.merge(pullRequest.number(), expectedHeadSha);
+        Result<GitLabClient.WriteAnswer> answer = client.merge(pullRequest.number(), expectedHeadSha, method);
         if (!answer.isOk()) {
             return answer.asFailure();
         }
@@ -320,9 +319,9 @@ public final class GitLabCiProvider implements CiProvider {
         Result<Boolean> membership = client.mergeTrainMembership(pullRequest.number(),
                 Objects.requireNonNull(read.value()).baseBranch());
         if (!membership.isOk()) {
-            // a branch without a train has no car of this merge request: a confirmed absence, not a failed read
+            // a 404 can mean an unavailable route or a hidden project: the absence is not complete
             return membership.outcome() == Result.Outcome.NOT_FOUND
-                    ? Result.ok(QueueMembership.absent(true)) : membership.asFailure();
+                    ? Result.ok(QueueMembership.absent(false)) : membership.asFailure();
         }
         boolean queued = Boolean.TRUE.equals(membership.value());
         return Result.ok(queued ? QueueMembership.queued(membership.complete())

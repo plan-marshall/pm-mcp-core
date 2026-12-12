@@ -884,8 +884,8 @@ class GitHubCiProviderTest {
         body.put("head", head);
         body.put("maintainer_can_modify", maintainerCanModify);
         body.put("changed_files", changedFiles);
-        // the GraphQL node id an enqueue needs, as GitHub's REST pull-request payload carries it
-        body.put("node_id", fixture.headSha());
+        // the GraphQL node id an enqueue needs, as GitHub's REST pull-request payload carries it; distinct from the head
+        body.put("node_id", "PR_" + fixture.headSha());
         return body;
     }
 
@@ -1715,17 +1715,25 @@ class GitHubCiProviderTest {
 
     @Test
     @DisplayName("ci.enqueue answers ENQUEUED only when the membership read finds the pull request")
-    void enqueueCountedByMembership(MockWebServer server) {
+    void enqueueCountedByMembership(MockWebServer server) throws Exception {
         var fixture = CiGenerators.pullRequests().next();
         prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
         graphqlQueue.add(enqueueAnswer());
         graphqlQueue.add(queueEntries(List.of(PULL_REQUEST.number()), false, null));
 
         var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, fixture.headSha());
+        server.takeRequest(5, TimeUnit.SECONDS);
+        var enqueue = server.takeRequest(5, TimeUnit.SECONDS);
 
         assertAll("the counted enqueue",
                 () -> assertEquals(MergeOutcome.Kind.ENQUEUED, result.value().kind(),
                         "the membership read counts the enqueue"),
+                () -> assertEquals(Optional.of("PR_" + fixture.headSha()),
+                        Json.string(requestJson(enqueue), "variables", "pullRequestId"),
+                        "the pull request's node id is sent"),
+                () -> assertEquals(Optional.of(fixture.headSha()),
+                        Json.string(requestJson(enqueue), "variables", "expectedHeadOid"),
+                        "the expected head is sent"),
                 () -> assertEquals(4, server.getRequestCount(),
                         "the pull, the enqueue and two membership reads are sent"));
     }

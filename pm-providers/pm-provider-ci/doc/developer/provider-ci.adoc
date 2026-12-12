@@ -470,9 +470,10 @@ from `repository.mergeQueue(branch:).entries` (document `graphql/merge-queue-ent
 `GitHubOperation.MERGE_QUEUE_READ`), paged
 
 |GitLab
-|`PUT /projects/{id}/merge_requests/{iid}/merge` with the expected `sha`; the merge method is compared with the project's
-derived fact `merge_methods_allowed` because GitLab's call carries none, and a method the fact does not allow is
-`NOT_MERGEABLE`/`method_not_allowed` before anything is sent; `merge_commit_sha` is optional. The enqueue is
+|`PUT /projects/{id}/merge_requests/{iid}/merge` with the expected `sha` and an explicit `squash`; the merge method is
+compared with the project's derived fact `merge_methods_allowed` because GitLab's call carries none, and a method the
+fact does not allow is `NOT_MERGEABLE`/`method_not_allowed` before anything is sent (a provider without the fact fails
+closed on every merge write); `merge_commit_sha` is optional. The enqueue is
 `POST .../merge_trains/merge_requests/{iid}`, the membership the target branch's active cars
 (`GET .../merge_trains/{branch}?scope=active`)
 |===
