@@ -12,210 +12,329 @@ package de.planmarshall.core.spi.validation;
 import static de.planmarshall.core.spi.validation.ValidationFixtures.criterion;
 import static de.planmarshall.core.spi.validation.ValidationFixtures.intent;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.findings.Severity;
 import de.planmarshall.core.spi.validation.SelfReviewSubmission.Accepted;
-import de.planmarshall.core.spi.validation.SelfReviewSubmission.ItemResult;
+import de.planmarshall.core.spi.validation.SelfReviewSubmission.ConflictItem;
+import de.planmarshall.core.spi.validation.SelfReviewSubmission.CriterionItem;
+import de.planmarshall.core.spi.validation.SelfReviewSubmission.CriterionResult;
+import de.planmarshall.core.spi.validation.SelfReviewSubmission.Outcome;
 import de.planmarshall.core.spi.validation.SelfReviewSubmission.Refused;
-import de.planmarshall.core.spi.validation.SelfReviewSubmission.Status;
-import de.planmarshall.core.spi.validation.SelfReviewSubmission.Verdict;
+import de.planmarshall.core.spi.validation.SelfReviewSubmission.RoundOutcome;
+import de.planmarshall.core.spi.validation.SelfReviewSubmission.UnclaimedItem;
 import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
 import de.planmarshall.core.store.IntentRecord.VerifiedBy;
 
 @EnableGeneratorController
-@DisplayName("The self-review over the intent's constraints and non-goals")
+@DisplayName("The self-review's submission of criteria, unclaimed and conflicts")
 class SelfReviewSubmissionTest {
+
+    // static: arbitrary non-blank evidence and reasons, only checked for presence.
+    private static final String EVIDENCE = Generators.letterStrings(5, 30).next();
+    private static final String REASON = Generators.letterStrings(5, 30).next();
+    private static final Set<String> NO_OWN_CALLS = Set.of();
 
     @BeforeEach
     void reseedFixtures() {
         ValidationFixtures.reseed();
     }
 
-    // static: arbitrary non-blank evidence, only checked for presence.
-    private static final String EVIDENCE = Generators.letterStrings(5, 30).next();
+    @Nested
+    @DisplayName("The criteria row: one item per criterion, judged once")
+    class Criteria {
 
-    @Test
-    @DisplayName("the fixture hub refuses a read before its reseed")
-    void unseededHubRefused() {
-        ValidationFixtures.clearFixtures();
+        @Test
+        @DisplayName("a clean submission is accepted and the round is clean")
+        void cleanSubmissionIsClean() {
+            var accepted = assertInstanceOf(Accepted.class, validate(clean()),
+                    "the clean submission over both criteria is accepted");
 
-        var refusal = assertThrows(IllegalStateException.class, ValidationFixtures::intent,
-                "an unseeded hub refuses an intent record");
+            assertEquals(RoundOutcome.CLEAN, accepted.outcome(), "the round outcome is clean");
+            assertTrue(accepted.outcome().clean(), "a clean outcome counts as clean");
+        }
 
-        assertTrue(refusal.getMessage().contains("call ValidationFixtures.reseed()"),
-                "the refusal names the missing reseed");
+        @Test
+        @DisplayName("a submission that omits a criterion is refused, naming it")
+        void omittedCriterionIsRefused() {
+            var withoutFirst = assertInstanceOf(Refused.class,
+                    validate(new SelfReviewSubmission(List.of(met("AC-2")), List.of(), null)),
+                    "omitting the criterion AC-1 is refused");
+            assertTrue(withoutFirst.detail().contains("AC-1"), "the refusal names the omitted AC-1");
+
+            var withoutSecond = assertInstanceOf(Refused.class,
+                    validate(new SelfReviewSubmission(List.of(met("AC-1")), List.of(), null)),
+                    "omitting the criterion AC-2 is refused");
+            assertTrue(withoutSecond.detail().contains("AC-2"), "the refusal names the omitted AC-2");
+        }
+
+        @Test
+        @DisplayName("a criterion judged twice is refused, naming it")
+        void duplicateCriterionIsRefused() {
+            var refused = assertInstanceOf(Refused.class,
+                    validate(withCriteria(met("AC-1"), met("AC-1"), met("AC-2"))),
+                    "judging the criterion AC-1 twice is refused");
+
+            assertTrue(refused.detail().contains("AC-1"), "the refusal names the duplicate AC-1");
+        }
+
+        @Test
+        @DisplayName("a criterion the record does not hold is refused, naming it")
+        void unknownCriterionIsRefused() {
+            var refused = assertInstanceOf(Refused.class,
+                    validate(withCriteria(met("AC-1"), met("AC-2"), met("AC-9"))),
+                    "a criterion the record does not hold is refused");
+
+            assertTrue(refused.detail().contains("AC-9"), "the refusal names the unknown AC-9");
+        }
+
+        @Test
+        @DisplayName("a met criterion without evidence is refused, naming it")
+        void metWithoutEvidenceIsRefused() {
+            var refused = assertInstanceOf(Refused.class, validate(withCriteria(
+                    new CriterionItem("AC-1", CriterionResult.MET, " ", null), met("AC-2"))),
+                    "a met criterion without evidence is refused");
+
+            assertTrue(refused.detail().contains("AC-1"), "the refusal names the evidence-less AC-1");
+        }
+
+        @Test
+        @DisplayName("a not_verified criterion without a reason is refused, naming it")
+        void notVerifiedWithoutReasonIsRefused() {
+            var refused = assertInstanceOf(Refused.class, validate(withCriteria(
+                    new CriterionItem("AC-1", CriterionResult.NOT_VERIFIED, null, null), met("AC-2"))),
+                    "a not_verified criterion without a reason is refused");
+
+            assertTrue(refused.detail().contains("AC-1"), "the refusal names the reason-less AC-1");
+        }
     }
 
-    @DisplayName("A clean round judges every criterion, constraint, non-goal and decision")
-    @Test
-    void cleanRound() {
-        var accepted = assertInstanceOf(Accepted.class, SelfReviewSubmission.validate(clean(), intentRecord()),
-                "the clean round over all five items is accepted");
-        assertEquals(Status.CLEAN, accepted.round().status(), "the round's status is reported as clean");
-        assertTrue(accepted.round().clean(), "the round itself counts as clean");
-        assertTrue(accepted.round().findings().isEmpty(), "a clean round raises no finding");
-        assertEquals(5, accepted.round().results().size(), "all five items of the record are reviewed");
+    @Nested
+    @DisplayName("The unclaimed row: required, may be empty, each with its severity")
+    class Unclaimed {
+
+        @Test
+        @DisplayName("a submission without the unclaimed list is refused")
+        void absentUnclaimedIsRefused() {
+            var refused = assertInstanceOf(Refused.class,
+                    validate(new SelfReviewSubmission(List.of(met("AC-1"), met("AC-2")), null, null)),
+                    "without the required unclaimed list the submission is refused");
+
+            assertTrue(refused.detail().contains("unclaimed"), "the refusal names the missing unclaimed list");
+        }
+
+        @Test
+        @DisplayName("an empty unclaimed list states that none was found")
+        void emptyUnclaimedStatesNoneFound() {
+            var accepted = assertInstanceOf(Accepted.class,
+                    validate(new SelfReviewSubmission(List.of(met("AC-1"), met("AC-2")), List.of(), null)),
+                    "an empty unclaimed list is accepted as none found");
+
+            assertEquals(RoundOutcome.CLEAN, accepted.outcome(), "an empty unclaimed list keeps the round clean");
+        }
+
+        @Test
+        @DisplayName("an unclaimed behaviour without a severity is refused, naming its file")
+        void unclaimedWithoutSeverityIsRefused() {
+            var file = "pm-core/src/main/java/de/planmarshall/core/Example.java";
+            var refused = assertInstanceOf(Refused.class, validate(new SelfReviewSubmission(
+                    List.of(met("AC-1"), met("AC-2")),
+                    List.of(new UnclaimedItem(file, "changes a default", null)), null)),
+                    "an unclaimed behaviour without a severity is refused");
+
+            assertTrue(refused.detail().contains(file), "the refusal names the severity-less file");
+        }
+
+        @Test
+        @DisplayName("an unclaimed behaviour carries the severity of its effect")
+        void unclaimedBehaviourCarriesItsSeverity() {
+            var file = "pm-core/src/main/java/de/planmarshall/core/Example.java";
+            var submission = new SelfReviewSubmission(List.of(met("AC-1"), met("AC-2")),
+                    List.of(new UnclaimedItem(file, "deletes existing rows", Severity.BLOCKER)), null);
+
+            var accepted = assertInstanceOf(Accepted.class, validate(submission),
+                    "an unclaimed behaviour with its severity is accepted");
+            assertEquals(RoundOutcome.FINDINGS, accepted.outcome(),
+                    "an unclaimed behaviour makes the round findings");
+            assertSame(Severity.BLOCKER, submission.unclaimed().getFirst().severity(),
+                    "the unclaimed behaviour carries the severity of its effect");
+        }
     }
 
-    @DisplayName("A round that omits an item is refused, naming the item")
-    @ParameterizedTest
-    @ValueSource(strings = {"CN-1", "NG-1", "DC-1"})
-    void refusesOmittedItem(String omitted) {
-        var results = new ArrayList<>(clean().results());
-        results.removeIf(result -> omitted.equals(result.itemId()));
+    @Nested
+    @DisplayName("The conflicts row: optional, each naming a held record and a severity")
+    class Conflicts {
 
-        var refused = assertInstanceOf(Refused.class, SelfReviewSubmission.validate(
-                        new SelfReviewSubmission(results), intentRecord()),
-                "a round omitting a held item is refused");
-        assertTrue(refused.detail().contains(omitted), "the refusal names the omitted item");
+        @ParameterizedTest
+        @ValueSource(strings = {"CN-1", "NG-1", "DC-1"})
+        @DisplayName("a conflict against a held record is accepted and makes the round findings")
+        void heldRecordConflictIsAccepted(String item) {
+            var accepted = assertInstanceOf(Accepted.class,
+                    validate(withConflict(new ConflictItem(item, "works against it", Severity.MAJOR))),
+                    "a conflict against a held record is accepted");
+
+            assertEquals(RoundOutcome.FINDINGS, accepted.outcome(), "a conflict makes the round findings");
+        }
+
+        @Test
+        @DisplayName("a submission without conflicts states that none was found")
+        void absentConflictsStatesNoneFound() {
+            var accepted = assertInstanceOf(Accepted.class,
+                    validate(new SelfReviewSubmission(List.of(met("AC-1"), met("AC-2")), List.of(), null)),
+                    "a submission without conflicts is accepted as none found");
+
+            assertEquals(RoundOutcome.CLEAN, accepted.outcome(), "no conflict keeps the round clean");
+        }
+
+        @Test
+        @DisplayName("a conflict naming an item the records do not hold is refused, naming it")
+        void unknownRecordConflictIsRefused() {
+            var refused = assertInstanceOf(Refused.class,
+                    validate(withConflict(new ConflictItem("CN-9", "works against it", Severity.MAJOR))),
+                    "a conflict against an unknown constraint is refused");
+
+            assertTrue(refused.detail().contains("CN-9"), "the refusal names the unknown CN-9");
+        }
+
+        @Test
+        @DisplayName("a conflict naming a criterion is refused, naming it")
+        void criterionConflictIsRefused() {
+            var refused = assertInstanceOf(Refused.class,
+                    validate(withConflict(new ConflictItem("AC-1", "works against it", Severity.MAJOR))),
+                    "a criterion is no record a conflict may name");
+
+            assertTrue(refused.detail().contains("AC-1"), "the refusal names the criterion AC-1");
+        }
+
+        @Test
+        @DisplayName("a conflict naming an own call in the given set is accepted")
+        void ownCallConflictInTheSetIsAccepted() {
+            var submission = withConflict(new ConflictItem("D-3", "works against it", Severity.MAJOR));
+
+            var accepted = assertInstanceOf(Accepted.class,
+                    SelfReviewSubmission.validate(submission, intentRecord(), Set.of("D-3")),
+                    "an own call the given set holds is accepted");
+            assertEquals(RoundOutcome.FINDINGS, accepted.outcome(), "the own-call conflict makes the round findings");
+        }
+
+        @Test
+        @DisplayName("a conflict naming an own call the given set does not hold is refused")
+        void ownCallConflictNotInTheSetIsRefused() {
+            var refused = assertInstanceOf(Refused.class,
+                    validate(withConflict(new ConflictItem("D-3", "works against it", Severity.MAJOR))),
+                    "an own call no record holds is refused");
+
+            assertTrue(refused.detail().contains("D-3"), "the refusal names the unknown own call D-3");
+        }
+
+        @Test
+        @DisplayName("a conflict without a severity is refused, naming its record")
+        void conflictWithoutSeverityIsRefused() {
+            var refused = assertInstanceOf(Refused.class,
+                    validate(withConflict(new ConflictItem("CN-1", "works against it", null))),
+                    "a conflict without a severity is refused");
+
+            assertTrue(refused.detail().contains("CN-1"), "the refusal names the severity-less CN-1");
+        }
+
+        @Test
+        @DisplayName("a conflict without the change it opposes is refused, naming its record")
+        void conflictWithoutAgainstIsRefused() {
+            var refused = assertInstanceOf(Refused.class,
+                    validate(withConflict(new ConflictItem("CN-1", " ", Severity.MAJOR))),
+                    "a conflict without its against text is refused");
+
+            assertTrue(refused.detail().contains("CN-1"), "the refusal names the against-less CN-1");
+        }
     }
 
-    @DisplayName("A respected constraint without evidence is refused")
-    @Test
-    void refusesRespectedConstraintWithoutEvidence() {
-        var results = replace(clean(), new ItemResult("CN-1", Verdict.RESPECTED, null));
+    @Nested
+    @DisplayName("The round outcome derived from the new shape")
+    class Outcomes {
 
-        var refused = assertInstanceOf(Refused.class, SelfReviewSubmission.validate(
-                        new SelfReviewSubmission(results), intentRecord()),
-                "a respected constraint without evidence is refused");
-        assertTrue(refused.detail().contains("CN-1"), "the refusal names the respected constraint CN-1");
-        assertTrue(refused.detail().contains("evidence"), "and says the evidence is missing");
+        @Test
+        @DisplayName("one not_verified criterion makes the round clean_unverified")
+        void notVerifiedIsCleanUnverified() {
+            var accepted = assertInstanceOf(Accepted.class,
+                    validate(withCriteria(met("AC-1"), notVerified("AC-2", "two_readings: " + REASON))),
+                    "a not_verified criterion keeps the submission accepted");
+
+            assertEquals(RoundOutcome.CLEAN_UNVERIFIED, accepted.outcome(),
+                    "the round outcome is clean_unverified");
+        }
+
+        @Test
+        @DisplayName("an unmet criterion makes the round findings")
+        void unmetIsFindings() {
+            var accepted = assertInstanceOf(Accepted.class,
+                    validate(withCriteria(unmet("AC-1"), met("AC-2"))),
+                    "an unmet criterion keeps the submission accepted");
+
+            assertEquals(RoundOutcome.FINDINGS, accepted.outcome(), "the round outcome is findings");
+        }
+
+        @Test
+        @DisplayName("a clean and a clean_unverified half combine to clean_unverified, never clean")
+        void combinationTakesTheWeakerOutcome() {
+            assertEquals(RoundOutcome.CLEAN_UNVERIFIED, RoundOutcome.CLEAN.combine(RoundOutcome.CLEAN_UNVERIFIED),
+                    "a clean_unverified half never combines to clean");
+            assertEquals(RoundOutcome.CLEAN_UNVERIFIED, RoundOutcome.CLEAN_UNVERIFIED.combine(RoundOutcome.CLEAN),
+                    "the weaker outcome wins in either order");
+            assertEquals(RoundOutcome.FINDINGS, RoundOutcome.CLEAN_UNVERIFIED.combine(RoundOutcome.FINDINGS),
+                    "a findings half wins over clean_unverified");
+        }
+
+        @Test
+        @DisplayName("every refusal carries the invalid_link_args code")
+        void refusalCarriesInvalidLinkArgs() {
+            var refused = assertInstanceOf(Refused.class, validate(withCriteria(met("AC-1"))),
+                    "a submission omitting AC-2 is refused");
+
+            assertEquals(SelfReviewSubmission.INVALID_LINK_ARGS, refused.code(),
+                    "the refusal is the invalid_link_args of the submission");
+        }
     }
 
-    @DisplayName("A followed decision without evidence is refused")
-    @Test
-    void refusesFollowedDecisionWithoutEvidence() {
-        var results = replace(clean(), new ItemResult("DC-1", Verdict.FOLLOWED, "  "));
-        assertInstanceOf(Refused.class, SelfReviewSubmission.validate(new SelfReviewSubmission(results),
-                intentRecord()), "a followed decision without evidence is refused");
-    }
-
-    @DisplayName("A violated constraint is a finding and the round is not clean")
-    @Test
-    void violatedConstraintIsAFinding() {
-        var results = replace(clean(), new ItemResult("CN-1", Verdict.VIOLATED, null));
-        var accepted = assertInstanceOf(Accepted.class,
-                SelfReviewSubmission.validate(new SelfReviewSubmission(results), intentRecord()),
-                "a violated constraint still yields an accepted round");
-
-        assertEquals(Status.FINDINGS, accepted.round().status(), "the round's status is findings, not clean");
-        assertFalse(accepted.round().clean(), "a violated constraint leaves the round unclean");
-        assertEquals(List.of("CN-1"), accepted.round().findings().stream().map(ItemResult::itemId).toList(),
-                "the finding names exactly the violated CN-1");
-    }
-
-    @DisplayName("A crossed non-goal and a departed decision are findings")
-    @Test
-    void crossedNonGoalAndDepartedDecisionAreFindings() {
-        var crossed = replace(clean(), new ItemResult("NG-1", Verdict.CROSSED, null));
-        var departed = replace(clean(), new ItemResult("DC-1", Verdict.DEPARTED, null));
-
-        assertEquals(Status.FINDINGS, assertInstanceOf(Accepted.class,
-                        SelfReviewSubmission.validate(new SelfReviewSubmission(crossed), intentRecord()),
-                        "a crossed non-goal still yields an accepted round").round().status(),
-                "the crossed non-goal makes the round findings");
-        assertEquals(Status.FINDINGS, assertInstanceOf(Accepted.class,
-                        SelfReviewSubmission.validate(new SelfReviewSubmission(departed), intentRecord()),
-                        "a departed decision still yields an accepted round").round().status(),
-                "the departed decision makes the round findings");
-    }
-
-    @DisplayName("A not_verified item is a non-blocking finding: the round is clean_unverified")
-    @Test
-    void notVerifiedIsCleanUnverified() {
-        var results = replace(clean(), new ItemResult("CN-1", Verdict.NOT_VERIFIED, null));
-        var accepted = assertInstanceOf(Accepted.class,
-                SelfReviewSubmission.validate(new SelfReviewSubmission(results), intentRecord()),
-                "a not_verified item keeps the round accepted");
-
-        assertEquals(Status.CLEAN_UNVERIFIED, accepted.round().status(),
-                "the status is clean_unverified, not findings");
-        assertTrue(accepted.round().clean(), "a non-blocking finding leaves the round clean");
-        assertEquals(1, accepted.round().unverified().size(), "exactly one item is counted as unverified");
-        assertTrue(accepted.round().findings().isEmpty(), "an unverified item is not a finding");
-    }
-
-    @DisplayName("A record without constraints is unaffected, and a verdict of another kind is refused")
-    @Test
-    void recordWithoutConstraintsIsUnaffected() {
-        var withoutConstraints = ValidationFixtures.intentWithoutConstraints(
-                criterion("AC-1", CriterionKind.NEW, VerifiedBy.TEST),
-                criterion("AC-2", CriterionKind.UNCHANGED, VerifiedBy.TEST));
-        var results = List.of(
-                new ItemResult("AC-1", Verdict.MET, EVIDENCE),
-                new ItemResult("AC-2", Verdict.MET, EVIDENCE),
-                new ItemResult("NG-1", Verdict.RESPECTED, null),
-                new ItemResult("DC-1", Verdict.FOLLOWED, EVIDENCE));
-        assertInstanceOf(Accepted.class,
-                SelfReviewSubmission.validate(new SelfReviewSubmission(results), withoutConstraints),
-                "a record without constraints accepts the review");
-
-        var wrongVerdict = replace(clean(), new ItemResult("AC-1", Verdict.RESPECTED, EVIDENCE));
-        assertInstanceOf(Refused.class, SelfReviewSubmission.validate(new SelfReviewSubmission(wrongVerdict),
-                intentRecord()), "a verdict of another kind is refused");
-    }
-
-    @DisplayName("A result the record does not hold, or a duplicate result, is refused")
-    @Test
-    void refusesUnknownAndDuplicateResults() {
-        var unknown = new ArrayList<>(clean().results());
-        unknown.add(new ItemResult("AC-9", Verdict.MET, null));
-        assertTrue(assertInstanceOf(Refused.class, SelfReviewSubmission.validate(
-                                new SelfReviewSubmission(unknown), intentRecord()),
-                        "a round naming an unknown item is refused").detail().contains("AC-9"),
-                "the refusal names the unknown criterion AC-9");
-
-        var duplicate = new ArrayList<>(clean().results());
-        duplicate.add(new ItemResult("AC-1", Verdict.MET, null));
-        assertInstanceOf(Refused.class, SelfReviewSubmission.validate(new SelfReviewSubmission(duplicate),
-                intentRecord()), "a round listing the same item twice is refused");
-    }
-
-    @DisplayName("A met criterion without evidence is refused")
-    @Test
-    void refusesMetCriterionWithoutEvidence() {
-        var results = replace(clean(), new ItemResult("AC-1", Verdict.MET, " "));
-        assertInstanceOf(Refused.class, SelfReviewSubmission.validate(new SelfReviewSubmission(results),
-                intentRecord()), "a met criterion without evidence is refused");
-    }
-
-    @DisplayName("A not-met criterion is a finding")
-    @Test
-    void notMetCriterionIsAFinding() {
-        var results = replace(clean(), new ItemResult("AC-1", Verdict.NOT_MET, null));
-        assertEquals(Status.FINDINGS, assertInstanceOf(Accepted.class,
-                        SelfReviewSubmission.validate(new SelfReviewSubmission(results), intentRecord()),
-                        "a not-met criterion still yields an accepted round").round().status(),
-                "the not-met criterion makes the round findings");
+    private static Outcome validate(SelfReviewSubmission submission) {
+        return SelfReviewSubmission.validate(submission, intentRecord(), NO_OWN_CALLS);
     }
 
     private static SelfReviewSubmission clean() {
-        return new SelfReviewSubmission(List.of(
-                new ItemResult("AC-1", Verdict.MET, EVIDENCE),
-                new ItemResult("AC-2", Verdict.MET, EVIDENCE),
-                new ItemResult("CN-1", Verdict.RESPECTED, EVIDENCE),
-                new ItemResult("NG-1", Verdict.RESPECTED, null),
-                new ItemResult("DC-1", Verdict.FOLLOWED, EVIDENCE)));
+        return new SelfReviewSubmission(List.of(met("AC-1"), met("AC-2")), List.of(), null);
     }
 
-    private static List<ItemResult> replace(SelfReviewSubmission submission, ItemResult replacement) {
-        return submission.results().stream()
-                .map(result -> result.itemId().equals(replacement.itemId()) ? replacement : result)
-                .toList();
+    private static SelfReviewSubmission withCriteria(CriterionItem... criteria) {
+        return new SelfReviewSubmission(List.of(criteria), List.of(), null);
+    }
+
+    private static SelfReviewSubmission withConflict(ConflictItem conflict) {
+        return new SelfReviewSubmission(List.of(met("AC-1"), met("AC-2")), List.of(), List.of(conflict));
+    }
+
+    private static CriterionItem met(String id) {
+        return new CriterionItem(id, CriterionResult.MET, EVIDENCE, null);
+    }
+
+    private static CriterionItem unmet(String id) {
+        return new CriterionItem(id, CriterionResult.UNMET, null, null);
+    }
+
+    private static CriterionItem notVerified(String id, String reason) {
+        return new CriterionItem(id, CriterionResult.NOT_VERIFIED, null, reason);
     }
 
     private static IntentRecord intentRecord() {
