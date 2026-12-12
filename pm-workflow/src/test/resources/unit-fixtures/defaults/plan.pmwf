@@ -18,7 +18,9 @@ author: plan-marshall
 # straight into the land entry of execute (no refine, outline or plan phase) and `adopt` into the adopt entry of
 # finalize. The light outline's `escalate_to_deep` exit, the light -> deep ratchet, calls refine at its entry `start`
 # (refine.analyze), so the deep pipeline runs fresh; the outline calls of the deep route never reach that exit and
-# route it to the fallback.
+# route it to the fallback. The adopt lane calls no execute and so cannot re-enter it: its finalize call routes the
+# phase's `reentry` outcome to the kept hand-back terminal, never to the capped re-entry gate whose retry targets the
+# pruned execute call (a pruned call must not be the only target of a runtime-possible outcome).
 workflow plan version 1 format 1
 scope plan
 start phases.init
@@ -110,7 +112,7 @@ state phases.finalize.adopt
         completed -> completed
         handed_back -> handed_back
         returned -> returned
-        reentry -> phases.reentry-gate
+        reentry -> handed_back
         stepped_out -> plan.return
 
 state phases.reentry-gate

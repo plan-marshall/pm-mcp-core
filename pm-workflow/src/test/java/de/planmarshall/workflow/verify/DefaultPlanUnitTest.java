@@ -192,6 +192,21 @@ class DefaultPlanUnitTest {
     }
 
     @Test
+    @DisplayName("the adopt lane's finalize call cannot re-enter the pruned execute call")
+    void adoptLaneRoutesReentryToTheHandBack() {
+        var adopt = (StateBehavior.SubWorkflowCall) unit("plan").states().get("phases.finalize.adopt").behavior();
+
+        assertAll(
+                () -> assertEquals("handed_back", adopt.transitions().stream()
+                                .filter(transition -> "reentry".equals(transition.outcomeName())).findFirst()
+                                .orElseThrow().targetStateId(),
+                        "the adopt finalize call routes reentry to the hand-back"),
+                () -> assertFalse(adopt.transitions().stream()
+                                .anyMatch(transition -> "phases.execute.reentry".equals(transition.targetStateId())),
+                        "the adopt finalize call targets no pruned state"));
+    }
+
+    @Test
     @DisplayName("the land lane enters none of refine, outline and plan")
     void landLaneSkipsThePlanningPhases() {
         var walked = phasesOf(walk(defaults(), "land"));
