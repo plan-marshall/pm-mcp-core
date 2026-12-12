@@ -191,6 +191,24 @@ public interface GitOperations {
     GitResult<MergePreview> mergePreview(MergePreviewInput input);
 
     /**
+     * {@code git.diff}: the changed files and their hunks between two revisions, read from the git objects.
+     * <p>
+     * Both trees are read from the objects and nothing is checked out. Rename detection is off, so a rename is a deletion
+     * and an addition, and the hunks carry no context line. Each changed file carries its path, its change kind (added,
+     * deleted, modified), its entry kind ({@link TreeEntryKind}), whether it is binary, the number of lines added and
+     * removed, and its hunks as (old start, old count, new start, new count). A mode-only change is {@code MODIFIED} with
+     * no hunk. A binary file has no hunks and counts no lines; a symbolic link or a submodule is listed with its entry kind
+     * and no hunks. The listed paths follow the shared path rule of {@link GitPathRule}; an empty list lists the whole
+     * tree, and a path absent at both revisions is not listed. Both revisions go through
+     * {@link GitIdentity#resolveCommit}.
+     *
+     * @param input the input
+     * @return {@code OK} with the changed files, {@code UNKNOWN_REVISION}, {@code GIT_IDENTITY_AMBIGUOUS},
+     *         {@code GIT_IDENTITY_MISMATCH}, {@code PATH_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<List<ChangedFile>> diff(DiffInput input);
+
+    /**
      * {@code git.fetch} from a configured remote.
      *
      * @param input the input
@@ -567,6 +585,79 @@ public interface GitOperations {
         public MergePreview {
             conflictedPaths = List.copyOf(conflictedPaths);
         }
+    }
+
+    /**
+     * Input of {@code git.diff}.
+     *
+     * @param root        the worktree root
+     * @param oldRevision the revision on the old side
+     * @param newRevision the revision on the new side
+     * @param paths       the repository-relative paths or segment-bounded prefixes to narrow the diff to; empty for the
+     *                    whole tree
+     */
+    @Builder
+    record DiffInput(Path root, String oldRevision, String newRevision, List<String> paths) {
+
+        /**
+         * Requires the root and both revisions, and copies the paths into an immutable list; a builder without paths
+         * reads the whole tree.
+         */
+        public DiffInput {
+            Objects.requireNonNull(root, "DiffInput.root");
+            Objects.requireNonNull(oldRevision, "DiffInput.oldRevision");
+            Objects.requireNonNull(newRevision, "DiffInput.newRevision");
+            paths = paths == null ? List.of() : List.copyOf(paths);
+        }
+    }
+
+    /**
+     * One changed file of {@code git.diff}.
+     *
+     * @param path         the repository-relative path
+     * @param changeKind   whether the file was added, deleted or modified
+     * @param entryKind    the kind of the entry; a binary file, a symbolic link and a submodule carry no hunk
+     * @param binary       whether the file is binary
+     * @param linesAdded   the number of lines added
+     * @param linesRemoved the number of lines removed
+     * @param hunks        the hunks without context lines, empty for a binary file, a link and a submodule
+     */
+    @Builder
+    record ChangedFile(String path, ChangeKind changeKind, TreeEntryKind entryKind, boolean binary, int linesAdded,
+    int linesRemoved, List<DiffHunk> hunks) {
+
+        /**
+         * Copies the hunks into an immutable list.
+         */
+        public ChangedFile {
+            hunks = hunks == null ? List.of() : List.copyOf(hunks);
+        }
+    }
+
+    /**
+     * One hunk of {@code git.diff}, in the coordinates of a unified diff header without context lines.
+     *
+     * @param oldStart the first line of the hunk on the old side, counted from 1, and 0 for an empty range
+     * @param oldCount the number of lines of the hunk on the old side
+     * @param newStart the first line of the hunk on the new side, counted from 1, and 0 for an empty range
+     * @param newCount the number of lines of the hunk on the new side
+     */
+    @Builder
+    record DiffHunk(int oldStart, int oldCount, int newStart, int newCount) {
+    }
+
+    /**
+     * The kind of change of one file of {@code git.diff}.
+     *
+     * @since 0.1
+     */
+    enum ChangeKind {
+        /** The file is only on the new side. */
+        ADDED,
+        /** The file is only on the old side. */
+        DELETED,
+        /** The file exists on both sides and changed. */
+        MODIFIED
     }
 
     /**

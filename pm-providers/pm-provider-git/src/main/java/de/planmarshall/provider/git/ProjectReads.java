@@ -11,6 +11,7 @@ package de.planmarshall.provider.git;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -21,6 +22,7 @@ import org.eclipse.jgit.api.BlameCommand;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.blame.BlameResult;
 import org.eclipse.jgit.diff.DiffEntry;
+import org.eclipse.jgit.diff.DiffFormatter;
 import org.eclipse.jgit.diff.RawText;
 import org.eclipse.jgit.diff.RawTextComparator;
 import org.eclipse.jgit.diff.RenameDetector;
@@ -32,15 +34,21 @@ import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.merge.MergeAlgorithm;
 import org.eclipse.jgit.merge.MergeStrategy;
 import org.eclipse.jgit.merge.ResolveMerger;
+import org.eclipse.jgit.patch.FileHeader;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevTree;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.revwalk.filter.RevFilter;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.treewalk.filter.PathFilterGroup;
+import org.eclipse.jgit.util.io.DisabledOutputStream;
 
 import de.planmarshall.provider.git.GitOperations.BlameInput;
 import de.planmarshall.provider.git.GitOperations.BlameLine;
+import de.planmarshall.provider.git.GitOperations.ChangeKind;
+import de.planmarshall.provider.git.GitOperations.ChangedFile;
+import de.planmarshall.provider.git.GitOperations.DiffHunk;
+import de.planmarshall.provider.git.GitOperations.DiffInput;
 import de.planmarshall.provider.git.GitOperations.LineRange;
 import de.planmarshall.provider.git.GitOperations.MergeBaseInput;
 import de.planmarshall.provider.git.GitOperations.MergePreview;
@@ -370,5 +378,89 @@ final class ProjectReads {
         try (TreeWalk walk = TreeWalk.forPath(repository, path, tree)) {
             return walk != null;
         }
+    }
+
+    /**
+     * The changed files between two revisions, read from the objects, with zero context and no rename detection.
+     *
+     * @param repository the opened repository
+     * @param input      the input
+     * @return the changed files, or the refusal
+     * @throws IOException if the object store cannot be read
+     */
+    static GitResult<List<ChangedFile>> diff(Repository repository, DiffInput input) throws IOException {
+        for (var path : input.paths()) {
+            if (GitPathRule.isRefused(path)) {
+                return GitResult.of(GitOutcome.PATH_REFUSED, path);
+            }
+        }
+        var oldSide = GitIdentity.resolveCommit(repository, input.oldRevision());
+        if (!oldSide.isOk()) {
+            return GitResult.of(oldSide.outcome(), oldSide.detail());
+        }
+        var newSide = GitIdentity.resolveCommit(repository, input.newRevision());
+        if (!newSide.isOk()) {
+            return GitResult.of(newSide.outcome(), newSide.detail());
+        }
+        try (RevWalk walk = new RevWalk(repository); var formatter = new DiffFormatter(DisabledOutputStream.INSTANCE)) {
+            formatter.setRepository(repository);
+            formatter.setDetectRenames(false);
+            formatter.setContext(0);
+            if (!input.paths().isEmpty()) {
+                formatter.setPathFilter(PathFilterGroup.createFromStrings(input.paths()));
+            }
+            var oldTree = walk.parseCommit(Objects.requireNonNull(oldSide.value(), "old")).getTree();
+            var newTree = walk.parseCommit(Objects.requireNonNull(newSide.value(), "new")).getTree();
+            var files = new ArrayList<ChangedFile>();
+            for (var entry : formatter.scan(oldTree, newTree)) {
+                files.add(changedFile(formatter, entry));
+            }
+            files.sort(Comparator.comparing(ChangedFile::path));
+            return GitResult.ok(List.copyOf(files));
+        }
+    }
+
+    /** One changed file of a scanned diff. */
+    private static ChangedFile changedFile(DiffFormatter formatter, DiffEntry entry) throws IOException {
+        var changeKind = switch (entry.getChangeType()) {
+            case ADD -> ChangeKind.ADDED;
+            case DELETE -> ChangeKind.DELETED;
+            case MODIFY, RENAME, COPY -> ChangeKind.MODIFIED;
+        };
+        var mode = changeKind == ChangeKind.DELETED ? entry.getOldMode() : entry.getNewMode();
+        var entryKind = kindOf(mode.getBits()).orElse(TreeEntryKind.FILE);
+        var path = changeKind == ChangeKind.DELETED ? entry.getOldPath() : entry.getNewPath();
+        if (entryKind != TreeEntryKind.FILE) {
+            return ChangedFile.builder().path(path).changeKind(changeKind).entryKind(entryKind).binary(false)
+                    .linesAdded(0).linesRemoved(0).hunks(List.of()).build();
+        }
+        var header = formatter.toFileHeader(entry);
+        var binary = header.getPatchType() != FileHeader.PatchType.UNIFIED;
+        var hunks = binary ? List.<DiffHunk>of() : hunksOf(header);
+        return ChangedFile.builder().path(path).changeKind(changeKind).entryKind(entryKind).binary(binary)
+                .linesAdded(hunks.stream().mapToInt(DiffHunk::newCount).sum())
+                .linesRemoved(hunks.stream().mapToInt(DiffHunk::oldCount).sum())
+                .hunks(hunks).build();
+    }
+
+    /**
+     * The hunks of a file header in the coordinates of a unified diff header without context lines: the start is the
+     * edit's first line, counted from 1, and 0 for an empty range, as git prints it.
+     */
+    private static List<DiffHunk> hunksOf(FileHeader header) {
+        var hunks = new ArrayList<DiffHunk>();
+        for (var hunk : header.getHunks()) {
+            for (var edit : hunk.toEditList()) {
+                int oldCount = edit.getEndA() - edit.getBeginA();
+                int newCount = edit.getEndB() - edit.getBeginB();
+                hunks.add(DiffHunk.builder()
+                        .oldStart(oldCount == 0 ? edit.getBeginA() : edit.getBeginA() + 1)
+                        .oldCount(oldCount)
+                        .newStart(newCount == 0 ? edit.getBeginB() : edit.getBeginB() + 1)
+                        .newCount(newCount)
+                        .build());
+            }
+        }
+        return List.copyOf(hunks);
     }
 }

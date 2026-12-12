@@ -55,8 +55,8 @@ public enum GitOutcome {
     /** {@code merge-base} and {@code merge-preview}: the two histories have no common ancestor. */
     NO_COMMON_ANCESTOR,
     /**
-     * A derived path lies outside the permitted root, is the main worktree, or breaks the path rule of a tree read or a
-     * blame.
+     * A derived path lies outside the permitted root, is the main worktree, or breaks the path rule of a tree read, a
+     * diff or a blame.
      */
     PATH_REFUSED,
     /**

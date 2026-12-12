@@ -798,6 +798,17 @@ public final class JGitOperations implements GitOperations {
     }
 
     @Override
+    public GitResult<List<ChangedFile>> diff(DiffInput input) {
+        try (Repository repository = openRepository(input.root())) {
+            return ProjectReads.diff(repository, input);
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (IOException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
+        }
+    }
+
+    @Override
     public GitResult<List<RefUpdate>> fetch(RemoteInput input) {
         try (Repository repository = openRepository(input.root()); Git git = Git.wrap(repository)) {
             Optional<GitResult<List<RefUpdate>>> refused = checkRemote(repository, input.remote(), false);
