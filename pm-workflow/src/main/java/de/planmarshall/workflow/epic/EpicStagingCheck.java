@@ -65,9 +65,9 @@ public class EpicStagingCheck {
         Objects.requireNonNull(view, "view");
         return switch (DeclaredSurface.resolve(view, candidate.declaredSurface())) {
             case DeclaredSurface.Undeclared(String refusal, Set<String> entries) ->
-                    new Outcome.Refused(refusal, List.of(candidate.planId()), entries);
+                new Outcome.Refused(refusal, List.of(candidate.planId()), entries);
             case DeclaredSurface.Resolved(DeclaredSurface candidateSurface) ->
-                    checkAgainst(candidateSurface, candidate, epicRows, view);
+                checkAgainst(candidateSurface, candidate, epicRows, view);
         };
     }
 
