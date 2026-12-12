@@ -656,9 +656,11 @@ link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/g
 Verified by: link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiOperationListTest.java[CiOperationListTest],
 link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/PullRequestObservationTest.java[PullRequestObservationTest],
 link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/PullRequestTest.java[PullRequestTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/MergeRefusalTest.java[MergeRefusalTest],
 link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiProviderTest.java[GitHubCiProviderTest],
 link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubClientTest.java[GitHubClientTest],
 link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabMergeStatusTest.java[GitLabMergeStatusTest],
 link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabClientTest.java[GitLabClientTest]
 
 Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[The CI Provider Contract Developer Guide],
