@@ -21,9 +21,14 @@
  * judge before it grades a rubric item, and {@link JudgeCheckStore} holds its measurements. A grading run is offered
  * through {@link GradingHarness} and assembled by the model caller's grader.
  * <p>
+ * {@link DecisionCalibrationRecord} is the calibration of one quorum declaration, its measurements of the declaration's
+ * automatic decisions included, and {@link DecisionCalibrationRecordCodec} its one wire shape (Store Schemas § Decision
+ * Calibration Record).
+ * <p>
  * Specification: {@code doc/specification/model-work/01-roles-and-configuration.adoc} (Role Qualification, Qualification
  * Records, Constant Baseline, Corpus Topics of a Role, Grading, Judge Instrument Check) and
- * {@code doc/specification/store-schemas/16-task-queue.adoc} (Role Qualification Record, Judge Check Record).
+ * {@code doc/specification/store-schemas/16-task-queue.adoc} (Role Qualification Record, Judge Check Record, Decision
+ * Calibration Record).
  */
 @NullMarked
 package de.planmarshall.core.role.qualification;

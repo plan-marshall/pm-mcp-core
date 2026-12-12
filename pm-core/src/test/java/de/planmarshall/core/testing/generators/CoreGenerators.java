@@ -14,6 +14,7 @@ import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.profile.EndpointProfile;
 import de.planmarshall.core.role.RoleSkill;
+import de.planmarshall.core.role.qualification.DecisionCalibrationRecord;
 import de.planmarshall.core.spi.Command;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicIntent;
@@ -66,6 +67,11 @@ public class CoreGenerators {
     /** @return a generator of valid epic queue rows with every member set */
     public static TypedGenerator<EpicQueueRow> epicQueueRows() {
         return new EpicQueueRowGenerator();
+    }
+
+    /** @return a generator of valid decision calibration records with every member set */
+    public static TypedGenerator<DecisionCalibrationRecord> decisionCalibrationRecords() {
+        return new DecisionCalibrationRecordGenerator();
     }
 
     /** @return a generator of valid commands */
