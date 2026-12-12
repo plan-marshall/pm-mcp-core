@@ -209,6 +209,34 @@ public interface GitOperations {
     GitResult<List<ChangedFile>> diff(DiffInput input);
 
     /**
+     * {@code git.capture-snapshot}: a snapshot commit of the worktree, writing neither the index nor a ref.
+     * <p>
+     * The commit's parent is {@code HEAD} and its tree is the worktree's staged, unstaged and untracked (not ignored)
+     * state, built without the repository's index: the index is read, never locked. The index, {@code HEAD} and every ref
+     * are left untouched; the commit and its objects are written, because they are what the capture pins. A clean tree
+     * still answers a commit (the caller decides {@code no_local_changes}). An unborn {@code HEAD} is
+     * {@code UNBORN_HEAD}, never an exception.
+     *
+     * @param root the worktree root
+     * @return {@code OK} with the commit id, {@code UNBORN_HEAD}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<String> captureSnapshot(Path root);
+
+    /**
+     * {@code git.capture-ref-write}: sets {@code refs/pm-mcp/captures/<plan_id>} to a commit, conditionally.
+     * <p>
+     * The ref is created only while absent, and a call with the id it already carries changes nothing, so the recovery
+     * re-creates a missing ref from the snapshot's commit id and a repeated call is idempotent. A ref that holds another
+     * commit is {@code ALREADY_EXISTS}, never overwritten.
+     *
+     * @param input the input
+     * @return {@code OK} with the ref name, {@code ALREADY_EXISTS} when the ref holds another commit,
+     *         {@code UNKNOWN_REVISION} when the commit is not a full id of the repository, {@code PATH_REFUSED} when the
+     *         plan id derives no capture ref name, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<String> captureRefWrite(CaptureRefWriteInput input);
+
+    /**
      * {@code git.fetch} from a configured remote.
      *
      * @param input the input
@@ -658,6 +686,25 @@ public interface GitOperations {
         DELETED,
         /** The file exists on both sides and changed. */
         MODIFIED
+    }
+
+    /**
+     * Input of {@code git.capture-ref-write}.
+     *
+     * @param root   the worktree root
+     * @param planId the plan id the capture ref is named for, {@code refs/pm-mcp/captures/<plan_id>}
+     * @param commit the full commit id the ref is set to
+     */
+    record CaptureRefWriteInput(Path root, String planId, String commit) {
+
+        /**
+         * Requires every value.
+         */
+        public CaptureRefWriteInput {
+            Objects.requireNonNull(root, "CaptureRefWriteInput.root");
+            Objects.requireNonNull(planId, "CaptureRefWriteInput.planId");
+            Objects.requireNonNull(commit, "CaptureRefWriteInput.commit");
+        }
     }
 
     /**

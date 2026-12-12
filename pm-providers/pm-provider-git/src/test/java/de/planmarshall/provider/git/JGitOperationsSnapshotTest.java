@@ -1,0 +1,210 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.provider.git;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.Ref;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.provider.git.GitOperations.CaptureRefWriteInput;
+import de.planmarshall.provider.git.GitOperations.ReadFileInput;
+import de.planmarshall.provider.git.GitOperations.ReadTreeAtInput;
+import de.planmarshall.provider.git.GitOperations.TreeEntry;
+
+/**
+ * {@code git.capture-snapshot} and {@code git.capture-ref-write}: a staged, an unstaged and an untracked file are all in
+ * the snapshot's tree and an ignored file is not; the index file, {@code HEAD} and the ref list stay byte-equal; the ref
+ * is written, written again with the same id without a change and refused with another id; an unborn {@code HEAD} is
+ * {@code UNBORN_HEAD}.
+ * <p>
+ * The paths, the contents and the plan id are generated; the ref namespace {@code refs/pm-mcp/captures/} is the
+ * specification's contract. The repository's identity is configured by the fixture, so the snapshot commit carries one.
+ */
+@EnableGeneratorController
+@DisplayName("JGitOperations (native git variant): the capture snapshot and its ref")
+class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
+
+    @BeforeEach
+    void configureIdentity() throws Exception {
+        try (var jgit = Git.open(repo.toFile())) {
+            var config = jgit.getRepository().getConfig();
+            config.setString("user", null, "name", author.name());
+            config.setString("user", null, "email", author.email());
+            config.save();
+        }
+    }
+
+    @Test
+    @DisplayName("the snapshot holds the staged, the unstaged and the untracked state, never an ignored file")
+    void snapshotHoldsTheWorktreeState() throws Exception {
+        write(".gitignore", "ignored.txt\n");
+        commit(text());
+        var staged = text();
+        write("staged.txt", staged);
+        try (var jgit = Git.open(repo.toFile())) {
+            jgit.add().addFilepattern("staged.txt").call();
+        }
+        var unstaged = text();
+        write("README.md", unstaged);
+        var untracked = text();
+        write("untracked.txt", untracked);
+        write("ignored.txt", text());
+
+        var result = git.captureSnapshot(repo);
+        var tree = git.readTreeAt(new ReadTreeAtInput(repo, result.value(), null)).value();
+        var info = git.open(repo).value();
+
+        assertAll(result.detail(),
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "the snapshot commit is written"),
+                () -> assertTrue(has(tree, "staged.txt"), "the staged file is in the snapshot tree"),
+                () -> assertTrue(has(tree, "untracked.txt"), "the untracked file is in the snapshot tree"),
+                () -> assertTrue(has(tree, "README.md"), "the tracked file is in the snapshot tree"),
+                () -> assertFalse(has(tree, "ignored.txt"), "the ignored file is not in the snapshot tree"),
+                () -> assertEquals(unstaged, content(info.commonDir(), result.value(), "README.md"),
+                        "the unstaged content is the worktree content"),
+                () -> assertEquals(untracked, content(info.commonDir(), result.value(), "untracked.txt"),
+                        "the untracked content is the worktree content"),
+                () -> assertEquals(staged, content(info.commonDir(), result.value(), "staged.txt"),
+                        "the staged content is the worktree content"));
+    }
+
+    @Test
+    @DisplayName("the snapshot leaves the index, HEAD and the ref list untouched")
+    void snapshotLeavesTheRepositoryState() throws Exception {
+        write("staged.txt", text());
+        try (var jgit = Git.open(repo.toFile())) {
+            jgit.add().addFilepattern("staged.txt").call();
+        }
+        write("README.md", text());
+        write("untracked.txt", text());
+        var info = git.open(repo).value();
+        var indexBefore = Files.readAllBytes(info.gitDir().resolve("index"));
+        var headBefore = Files.readAllBytes(info.gitDir().resolve(Constants.HEAD));
+        var refsBefore = refs();
+
+        var result = git.captureSnapshot(repo);
+        var indexAfter = Files.readAllBytes(info.gitDir().resolve("index"));
+        var headAfter = Files.readAllBytes(info.gitDir().resolve(Constants.HEAD));
+        var refsAfter = refs();
+
+        assertAll(
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "the snapshot commit is written"),
+                () -> assertArrayEquals(indexBefore, indexAfter,
+                        "the index file is byte-equal before and after"),
+                () -> assertArrayEquals(headBefore, headAfter, "HEAD is byte-equal before and after"),
+                () -> assertEquals(refsBefore, refsAfter, "the ref list is unchanged by the snapshot"));
+    }
+
+    @Test
+    @DisplayName("a clean tree still answers a commit")
+    void cleanTreeAnswersACommit() {
+        var result = git.captureSnapshot(repo);
+
+        assertAll(result.detail(),
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "a clean tree still answers a snapshot"),
+                () -> assertTrue(result.value().matches("[0-9a-f]{40}"), "the snapshot is a full commit id"));
+    }
+
+    @Test
+    @DisplayName("the capture ref is written, idempotent and refused on another id")
+    void captureRefWrite() throws Exception {
+        var planId = names.next();
+        var snapshot = git.captureSnapshot(repo).value();
+        var other = git.open(repo).value().head();
+
+        var written = git.captureRefWrite(new CaptureRefWriteInput(repo, planId, snapshot));
+        var repeated = git.captureRefWrite(new CaptureRefWriteInput(repo, planId, snapshot));
+        var refused = git.captureRefWrite(new CaptureRefWriteInput(repo, planId, other));
+
+        assertAll(
+                () -> assertEquals(GitOutcome.OK, written.outcome(), "the capture ref is written"),
+                () -> assertEquals("refs/pm-mcp/captures/" + planId, written.value(), "the ref carries its namespace"),
+                () -> assertEquals(GitOutcome.OK, repeated.outcome(), "a repeated write is idempotent"),
+                () -> assertEquals(snapshot, refValue("refs/pm-mcp/captures/" + planId),
+                        "the ref still names the snapshot"),
+                () -> assertEquals(GitOutcome.ALREADY_EXISTS, refused.outcome(),
+                        "another id is refused, never overwritten"),
+                () -> assertEquals(snapshot, refValue("refs/pm-mcp/captures/" + planId),
+                        "the refused write leaves the ref as it was"));
+    }
+
+    @Test
+    @DisplayName("an unborn HEAD is a closed outcome")
+    void unbornHead() throws Exception {
+        var root = Files.createDirectory(temp.resolve(names.next()));
+        git.init(root, names.next());
+
+        var result = git.captureSnapshot(root);
+
+        assertEquals(GitOutcome.UNBORN_HEAD, result.outcome(), "an unborn HEAD is a closed outcome");
+    }
+
+    @Test
+    @DisplayName("a plan id that derives no ref name is refused")
+    void refusedPlanId() {
+        var head = git.open(repo).value().head();
+
+        var result = git.captureRefWrite(new CaptureRefWriteInput(repo, "a/../b", head));
+
+        assertEquals(GitOutcome.PATH_REFUSED, result.outcome(), "a plan id that derives no ref is refused");
+    }
+
+    @Test
+    @DisplayName("a commit the repository does not hold is an unknown revision")
+    void unknownCommit() {
+        var planId = names.next();
+
+        var result = git.captureRefWrite(new CaptureRefWriteInput(repo, planId,
+                de.planmarshall.provider.git.testing.generators.GitGenerators.commitIds().next()));
+
+        assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "an absent commit is an unknown revision");
+    }
+
+    private static boolean has(List<TreeEntry> entries, String path) {
+        return entries.stream().anyMatch(entry -> entry.path().equals(path));
+    }
+
+    private String content(Path commonDir, String commit, String path) {
+        return new String(git.readFile(new ReadFileInput(commonDir, commit, path)).value(), StandardCharsets.UTF_8);
+    }
+
+    private String refValue(String ref) throws Exception {
+        try (var jgit = Git.open(repo.toFile())) {
+            Ref found = jgit.getRepository().exactRef(ref);
+            return found == null || found.getObjectId() == null ? "" : found.getObjectId().name();
+        }
+    }
+
+    private Map<String, String> refs() throws Exception {
+        try (var jgit = Git.open(repo.toFile())) {
+            var listed = new TreeMap<String, String>();
+            for (var ref : jgit.getRepository().getRefDatabase().getRefs()) {
+                listed.put(ref.getName(), ref.getObjectId() == null ? "" : ref.getObjectId().name());
+            }
+            return listed;
+        }
+    }
+}

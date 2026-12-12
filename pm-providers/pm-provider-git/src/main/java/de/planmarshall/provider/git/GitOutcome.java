@@ -35,7 +35,7 @@ public enum GitOutcome {
     REMOTE_ORIGIN_MISMATCH,
     /** The operation needs a capability the native variant does not serve, e.g. a repository hook. */
     CAPABILITY_MISSING,
-    /** {@code worktree-add}: the target path or the branch already exists. */
+    /** {@code worktree-add}: the target path or the branch already exists; {@code capture-ref-write}: the ref holds another commit. */
     ALREADY_EXISTS,
     /** {@code worktree-add}: the branch is checked out in another worktree. */
     BRANCH_CHECKED_OUT,
@@ -55,8 +55,8 @@ public enum GitOutcome {
     /** {@code merge-base} and {@code merge-preview}: the two histories have no common ancestor. */
     NO_COMMON_ANCESTOR,
     /**
-     * A derived path lies outside the permitted root, is the main worktree, or breaks the path rule of a tree read, a
-     * diff or a blame.
+     * A derived path lies outside the permitted root, is the main worktree, breaks the path rule of a tree read, a diff
+     * or a blame, or a plan id derives no capture ref name.
      */
     PATH_REFUSED,
     /**
@@ -68,6 +68,8 @@ public enum GitOutcome {
     BINARY_FILE,
     /** {@code blame}: the line range lies outside the file. */
     RANGE_REFUSED,
+    /** {@code capture-snapshot}: the repository's {@code HEAD} is unborn, so no snapshot commit has a parent. */
+    UNBORN_HEAD,
     /** {@code worktree-sha}: no digest could be produced (fail-closed). */
     UNAVAILABLE,
     /** An I/O or transport failure outside the domain outcomes. */

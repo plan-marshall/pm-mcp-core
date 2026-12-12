@@ -1,0 +1,223 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.provider.git;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import lombok.experimental.UtilityClass;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.dircache.DirCache;
+import org.eclipse.jgit.dircache.DirCacheEntry;
+import org.eclipse.jgit.lib.CommitBuilder;
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.FileMode;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.ObjectInserter;
+import org.eclipse.jgit.lib.PersonIdent;
+import org.eclipse.jgit.lib.Ref;
+import org.eclipse.jgit.lib.RefUpdate;
+import org.eclipse.jgit.lib.Repository;
+
+import de.planmarshall.provider.git.GitOperations.CaptureRefWriteInput;
+
+/**
+ * The capture of a worktree the native variant serves: the snapshot commit of its staged, unstaged and untracked (not
+ * ignored) state, and the conditional write of its capture ref.
+ * <p>
+ * They live beside {@link JGitOperations} rather than inside it so the variant stays within its class-dependency budget
+ * (ADRs provider-git/010 and 015). The tree is built in an in-core {@link DirCache} from the repository's index as it is
+ * read, never locked, so neither the index, nor {@code HEAD}, nor a ref is written; the snapshot's own objects are
+ * written, because they are what the capture pins.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+final class CaptureSnapshots {
+
+    /** The namespace of the capture refs, {@code refs/pm-mcp/captures/<plan_id>}. */
+    static final String CAPTURE_REFS = "refs/pm-mcp/captures/";
+
+    /** The message of a snapshot commit: it names the capture, never a plan decision. */
+    private static final String SNAPSHOT_MESSAGE = "capture: snapshot of the working tree";
+
+    private static final String NO_IDENTITY = "no commit identity: user.name and user.email are unset";
+
+    /** The configuration section and keys of the identity git reads: git's configuration contract. */
+    private static final String USER_SECTION = "user";
+
+    private static final String NAME_KEY = "name";
+
+    private static final String EMAIL_KEY = "email";
+
+    /**
+     * A snapshot commit of the worktree: its parent is {@code HEAD}, its tree the staged, unstaged and untracked (not
+     * ignored) state.
+     *
+     * @param repository the opened repository
+     * @return {@code OK} with the commit id, or the refusal
+     * @throws IOException     if the object store or the worktree cannot be read
+     * @throws GitAPIException if the status of the worktree cannot be read
+     */
+    static GitResult<String> snapshot(Repository repository) throws IOException, GitAPIException {
+        ObjectId head = repository.resolve(Constants.HEAD + "^{commit}");
+        if (head == null) {
+            return GitResult.of(GitOutcome.UNBORN_HEAD, Constants.HEAD);
+        }
+        var identity = identity(repository);
+        if (identity.isEmpty()) {
+            return GitResult.of(GitOutcome.FAILED, NO_IDENTITY);
+        }
+        try (var inserter = repository.newObjectInserter()) {
+            ObjectId tree = worktreeState(repository, inserter).writeTree(inserter);
+            var commit = new CommitBuilder();
+            commit.setTreeId(tree);
+            commit.setParentId(head);
+            commit.setAuthor(identity.get());
+            commit.setCommitter(identity.get());
+            commit.setMessage(SNAPSHOT_MESSAGE);
+            ObjectId snapshot = inserter.insert(commit);
+            inserter.flush();
+            return GitResult.ok(snapshot.name());
+        }
+    }
+
+    /**
+     * The index the worktree state describes: the repository's stage-0 entries, with every path the status reports read
+     * again from the worktree, and every untracked (not ignored) file added.
+     */
+    private static DirCache worktreeState(Repository repository, ObjectInserter inserter)
+            throws IOException, GitAPIException {
+        var entries = new TreeMap<String, DirCacheEntry>();
+        var index = repository.readDirCache();
+        for (var position = 0; position < index.getEntryCount(); position++) {
+            var entry = index.getEntry(position);
+            if (entry.getStage() == DirCacheEntry.STAGE_0) {
+                entries.put(entry.getPathString(), new DirCacheEntry(entry));
+            }
+        }
+        Path workTree = repository.getWorkTree().toPath();
+        for (var path : touchedPaths(repository)) {
+            var tracked = entries.get(path);
+            if (tracked != null && tracked.getFileMode() == FileMode.GITLINK) {
+                continue;
+            }
+            Path file = workTree.resolve(path);
+            if (Files.isSymbolicLink(file)) {
+                insert(inserter, entries, path, tracked, FileMode.SYMLINK,
+                        Files.readSymbolicLink(file).toString().getBytes(StandardCharsets.UTF_8));
+            } else if (Files.isRegularFile(file)) {
+                insert(inserter, entries, path, tracked,
+                        Files.isExecutable(file) ? FileMode.EXECUTABLE_FILE : FileMode.REGULAR_FILE,
+                        Files.readAllBytes(file));
+            } else {
+                entries.remove(path);
+            }
+        }
+        return inCoreIndex(entries.values());
+    }
+
+    /** The paths the status reports as changed, added, removed, missing, untracked or conflicting. */
+    private static TreeSet<String> touchedPaths(Repository repository) throws GitAPIException {
+        var status = Git.wrap(repository).status().call();
+        var touched = new TreeSet<String>();
+        touched.addAll(status.getAdded());
+        touched.addAll(status.getChanged());
+        touched.addAll(status.getModified());
+        touched.addAll(status.getRemoved());
+        touched.addAll(status.getMissing());
+        touched.addAll(status.getUntracked());
+        touched.addAll(status.getConflicting());
+        return touched;
+    }
+
+    /** Writes the worktree content as a blob and records the entry with its mode. */
+    private static void insert(ObjectInserter inserter, Map<String, DirCacheEntry> entries, String path,
+            DirCacheEntry tracked, FileMode mode, byte[] content) throws IOException {
+        var entry = tracked != null ? tracked : new DirCacheEntry(path);
+        entry.setObjectId(inserter.insert(Constants.OBJ_BLOB, content));
+        entry.setFileMode(mode);
+        entries.put(path, entry);
+    }
+
+    /** The in-core index of the entries, in the index order. */
+    private static DirCache inCoreIndex(Iterable<DirCacheEntry> entries) {
+        var dirCache = DirCache.newInCore();
+        var builder = dirCache.builder();
+        var ordered = new ArrayList<DirCacheEntry>();
+        entries.forEach(ordered::add);
+        ordered.sort((first, second) -> Arrays.compareUnsigned(first.getRawPath(), second.getRawPath()));
+        for (var entry : ordered) {
+            builder.add(entry);
+        }
+        builder.finish();
+        return dirCache;
+    }
+
+    /**
+     * The identity a snapshot commit carries: the repository's configured {@code user.name} and {@code user.email}, the
+     * same effective configuration git reads, empty when none is set. The section and keys are git's configuration
+     * contract.
+     */
+    private static Optional<PersonIdent> identity(Repository repository) {
+        var config = repository.getConfig();
+        String name = config.getString(USER_SECTION, null, NAME_KEY);
+        String email = config.getString(USER_SECTION, null, EMAIL_KEY);
+        return name == null || email == null ? Optional.empty() : Optional.of(new PersonIdent(name, email));
+    }
+
+    /**
+     * Sets {@code refs/pm-mcp/captures/<plan_id>} to a commit: created only while absent, idempotent for the id it
+     * already carries, refused when it holds another.
+     *
+     * @param repository the opened repository
+     * @param input      the input
+     * @return {@code OK} with the ref name, or the refusal
+     * @throws IOException if the ref database cannot be written
+     */
+    static GitResult<String> writeRef(Repository repository, CaptureRefWriteInput input) throws IOException {
+        String ref = CAPTURE_REFS + input.planId();
+        if (!Repository.isValidRefName(ref)) {
+            return GitResult.of(GitOutcome.PATH_REFUSED, input.planId());
+        }
+        if (!ObjectId.isId(input.commit())) {
+            return GitResult.of(GitOutcome.UNKNOWN_REVISION, "not a full commit id: " + input.commit());
+        }
+        var commit = ObjectId.fromString(input.commit());
+        if (!repository.getObjectDatabase().has(commit)) {
+            return GitResult.of(GitOutcome.UNKNOWN_REVISION, input.commit());
+        }
+        Ref existing = repository.exactRef(ref);
+        if (existing != null) {
+            String current = existing.getObjectId() == null ? "" : existing.getObjectId().name();
+            if (current.equalsIgnoreCase(commit.name())) {
+                return GitResult.ok(ref);
+            }
+            return GitResult.of(GitOutcome.ALREADY_EXISTS, ref + " is at " + current + ", not " + commit.name());
+        }
+        var update = repository.updateRef(ref);
+        update.setNewObjectId(commit);
+        update.setExpectedOldObjectId(ObjectId.zeroId());
+        update.setRefLogMessage("capture: " + input.planId(), false);
+        RefUpdate.Result result = update.update();
+        if (result != RefUpdate.Result.NEW) {
+            return GitResult.of(GitOutcome.FAILED, "ref creation: " + result);
+        }
+        return GitResult.ok(ref);
+    }
+}

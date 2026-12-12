@@ -809,6 +809,28 @@ public final class JGitOperations implements GitOperations {
     }
 
     @Override
+    public GitResult<String> captureSnapshot(Path root) {
+        try (Repository repository = openRepository(root)) {
+            return CaptureSnapshots.snapshot(repository);
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, root.toString());
+        } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
+        }
+    }
+
+    @Override
+    public GitResult<String> captureRefWrite(CaptureRefWriteInput input) {
+        try (Repository repository = openRepository(input.root())) {
+            return CaptureSnapshots.writeRef(repository, input);
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (IOException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
+        }
+    }
+
+    @Override
     public GitResult<List<RefUpdate>> fetch(RemoteInput input) {
         try (Repository repository = openRepository(input.root()); Git git = Git.wrap(repository)) {
             Optional<GitResult<List<RefUpdate>>> refused = checkRemote(repository, input.remote(), false);
