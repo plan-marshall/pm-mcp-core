@@ -89,7 +89,7 @@ public class MessageEventCodec {
      * @return the document, UTF-8 encoded
      */
     public static byte[] write(MessageEvent event) {
-        Objects.requireNonNull(event, "event");
+        Objects.requireNonNull(event, FIELD_EVENT);
         var out = new ByteArrayOutputStream();
         try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
             generator.writeStartObject();

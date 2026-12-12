@@ -58,7 +58,7 @@ import de.planmarshall.core.store.MessageEvent.Sender;
 public final class MessageLog {
 
     /** The pattern of a message id inside a line, whatever else the line says. */
-    private static final Pattern MESSAGE_ID = Pattern.compile("\"message_id\"\\s*:\\s*\"(msg-[0-9]{4,})\"");
+    private static final Pattern MESSAGE_ID = Pattern.compile("\"message_id\"\\s*:\\s*\"(msg-\\d{4,})\"");
 
     private final JsonlStoreFile store;
     private final Direction direction;
@@ -110,6 +110,7 @@ public final class MessageLog {
      * @return the event as it was written, with the allocated {@code message_id}
      * @throws IllegalStateException if the log holds an id too large for the next identity
      */
+    @SuppressWarnings("java:S107") // one parameter per member of the message the schema declares
     public MessageEvent appendMessage(LockTransaction transaction, AuditSink auditSink, Instant at, Sender sender,
             Kind kind, String summary, @Nullable String body, @Nullable String payload) {
         Objects.requireNonNull(transaction, "transaction");
@@ -184,6 +185,7 @@ public final class MessageLog {
         return state == MessageState.PROCESSED && event == Event.ANNOTATION;
     }
 
+    @SuppressWarnings("java:S3776") // one state per line kind and vocabulary, in the fold's one pass by design
     private Fold fold(JsonlStoreFile.Content content) {
         var lines = content.lines();
         var entries = content.decode(MessageEvent.FORMAT_VERSION,

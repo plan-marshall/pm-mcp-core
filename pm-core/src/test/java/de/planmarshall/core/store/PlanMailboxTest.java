@@ -42,6 +42,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * held on the mailbox's sidecar (Wa26, the guard of PM-WATCH-DISP-26).
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds the value under test in the assertion, by design
 @DisplayName("Plan mailbox")
 class PlanMailboxTest {
 

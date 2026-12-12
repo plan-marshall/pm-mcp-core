@@ -31,6 +31,8 @@ import org.junit.jupiter.api.io.TempDir;
  * rather than wrapping it.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds the value under test in the assertion, by design
 @DisplayName("Epic ledger identities")
 class EpicLedgerIdsTest {
 

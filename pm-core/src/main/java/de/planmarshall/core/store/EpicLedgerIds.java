@@ -32,10 +32,10 @@ import de.planmarshall.core.store.JsonlStoreFile.Line;
 public class EpicLedgerIds {
 
     /** The pattern of a message id inside a line, whatever else the line says. */
-    private static final Pattern MESSAGE_ID = Pattern.compile("\"message_id\"\\s*:\\s*\"msg-([0-9]{4,})\"");
+    private static final Pattern MESSAGE_ID = Pattern.compile("\"message_id\"\\s*:\\s*\"msg-(\\d{4,})\"");
 
     /** The pattern of a register item id inside a line, whatever else the line says. */
-    private static final Pattern ITEM_ID = Pattern.compile("\"item_id\"\\s*:\\s*\"EI-([0-9]+)\"");
+    private static final Pattern ITEM_ID = Pattern.compile("\"item_id\"\\s*:\\s*\"EI-(\\d+)\"");
 
     /** The prefix of a message id. */
     public static final String MESSAGE_PREFIX = "msg-";

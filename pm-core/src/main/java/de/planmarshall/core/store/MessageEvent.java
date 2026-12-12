@@ -62,6 +62,7 @@ public record MessageEvent(int formatVersion, Event event, String messageId, Ins
     public static final int FORMAT_VERSION = 1;
 
     /** The grammar of a message id, the schema file's pattern. */
+    @SuppressWarnings("java:S6353") // the schema file's pattern character for character; the parity test pins it
     static final Pattern MESSAGE_ID = Pattern.compile("^msg-[0-9]{4,}$");
 
     /** The grammar of a sender or scope id, the schema file's pattern. */

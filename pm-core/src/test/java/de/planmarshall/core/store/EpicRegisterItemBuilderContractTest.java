@@ -26,6 +26,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * refused with the constructor's refusal.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds the value under test in the assertion, by design
 @DisplayName("Epic register item builder")
 class EpicRegisterItemBuilderContractTest {
 

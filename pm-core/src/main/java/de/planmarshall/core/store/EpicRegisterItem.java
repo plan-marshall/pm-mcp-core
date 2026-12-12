@@ -60,6 +60,7 @@ List<String> rules, Origin origin, State state, @Nullable String dropReason, @Nu
     public static final int FORMAT_VERSION = 1;
 
     /** The grammar of an item id, the schema file's pattern. */
+    @SuppressWarnings("java:S6353") // the schema file's pattern character for character; the parity test pins it
     static final Pattern ITEM_ID = Pattern.compile("^EI-[0-9]+$");
 
     /** The grammar of a plan id, the schema file's pattern. */
@@ -78,6 +79,7 @@ List<String> rules, Origin origin, State state, @Nullable String dropReason, @Nu
      * @throws IllegalArgumentException if a member is out of its bound or a cross-member rule is broken
      * @throws NullPointerException     if a non-nullable value is {@code null}
      */
+    @SuppressWarnings("java:S3776") // one check per member and cross-member rule of the schema, by design
     public EpicRegisterItem {
         if (formatVersion != FORMAT_VERSION) {
             throw new IllegalArgumentException("'format_version' is %d: %d".formatted(FORMAT_VERSION, formatVersion));
