@@ -109,11 +109,11 @@ public final class DecisionCalibrationStore {
         return directory;
     }
 
-    private static DecisionCalibrationRecord named(Path file, String digest, DecisionCalibrationRecord record) {
-        if (!record.declarationDigest().equals(digest)) {
+    private static DecisionCalibrationRecord named(Path file, String digest, DecisionCalibrationRecord entry) {
+        if (!entry.declarationDigest().equals(digest)) {
             throw StoreRefusal.unreadable(file, DecisionCalibrationRecord.FORMAT_VERSION,
                     "'declaration_digest' does not name the file: " + digest, null);
         }
-        return record;
+        return entry;
     }
 }

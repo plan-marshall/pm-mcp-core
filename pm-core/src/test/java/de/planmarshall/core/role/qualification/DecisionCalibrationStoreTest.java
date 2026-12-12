@@ -48,6 +48,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * that does not parse, and refuses a file whose name is not its record's declaration digest.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds the value under test in the assertion, by design
 @DisplayName("Decision calibration store")
 class DecisionCalibrationStoreTest {
 
@@ -63,7 +65,7 @@ class DecisionCalibrationStoreTest {
     @DisplayName("a written record is read back from the project set")
     void writeAndRead() {
         var store = store();
-        var entry = record(digest());
+        var entry = calibration(digest());
 
         store.write(entry);
 
@@ -84,7 +86,7 @@ class DecisionCalibrationStoreTest {
     @DisplayName("a write failure the test causes leaves the old record byte-identical")
     void writeFailureLeavesTheOldRecord() throws Exception {
         var store = store();
-        var entry = record(digest());
+        var entry = calibration(digest());
         store.write(entry);
         var before = Files.readAllBytes(expectedFile(entry.declarationDigest()));
         var changed = withItemsGraded(entry, entry.itemsGraded() + 1);
@@ -111,7 +113,7 @@ class DecisionCalibrationStoreTest {
     @DisplayName("a torn write that left its staged file keeps the old record")
     void tornWriteLeavesTheOldRecord() throws Exception {
         var store = store();
-        var entry = record(digest());
+        var entry = calibration(digest());
         store.write(entry);
         var before = Files.readAllBytes(expectedFile(entry.declarationDigest()));
         var staged = expectedFile(entry.declarationDigest())
@@ -147,7 +149,7 @@ class DecisionCalibrationStoreTest {
     @DisplayName("a file whose name is not its record's declaration digest is refused")
     void renamedFileRefused() throws Exception {
         var store = store();
-        var entry = record(digest());
+        var entry = calibration(digest());
         var other = otherDigest(entry.declarationDigest());
         Files.createDirectories(store.directory());
         Files.write(expectedFile(other), DecisionCalibrationRecordCodec.write(entry));
@@ -165,7 +167,7 @@ class DecisionCalibrationStoreTest {
     @DisplayName("a second write of the same digest replaces the record whole")
     void replacement() {
         var store = store();
-        var first = record(digest());
+        var first = calibration(digest());
         var second = withItemsGraded(first, first.itemsGraded() + 1);
         store.write(first);
 
@@ -182,7 +184,7 @@ class DecisionCalibrationStoreTest {
     @DisplayName("a link in place of the record is refused as the other stores refuse it")
     void danglingLinkRefused() throws Exception {
         var store = store();
-        var entry = record(digest());
+        var entry = calibration(digest());
         Files.createDirectories(store.directory());
         Files.createSymbolicLink(expectedFile(entry.declarationDigest()),
                 base.resolve("nowhere-" + CoreGenerators.lowerCaseWords(3, 10).next()));
@@ -220,7 +222,7 @@ class DecisionCalibrationStoreTest {
         }
     }
 
-    private static DecisionCalibrationRecord record(String digest) {
+    private static DecisionCalibrationRecord calibration(String digest) {
         var role = new RoleConfig("review-code", RoleForm.FRESH, digest(), "opencode",
                 "model-" + Generators.integers(1_000, 999_999).next());
         return new DecisionCalibrationRecord(DecisionKind.APPROACH, digest,

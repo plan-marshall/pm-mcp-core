@@ -38,6 +38,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * the bounds are the record's own limits.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds the value under test in the assertion, by design
 @DisplayName("Decision calibration record schema parity")
 class DecisionCalibrationRecordSchemaParityTest {
 

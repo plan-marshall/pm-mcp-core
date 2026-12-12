@@ -43,21 +43,21 @@ class DeclarationDigestTest {
     @Test
     @DisplayName("the same declaration read twice gives one digest")
     void sameDeclarationSameDigest() {
-        var record = record(KIND, List.of(role("review-code", RoleForm.FRESH), role("review-plan", RoleForm.WARM)),
+        var entry = calibration(KIND, List.of(role("review-code", RoleForm.FRESH), role("review-plan", RoleForm.WARM)),
                 score());
 
         assertAll(
-                () -> assertEquals(DeclarationDigest.of(record), DeclarationDigest.of(record),
+                () -> assertEquals(DeclarationDigest.of(entry), DeclarationDigest.of(entry),
                         "a declaration read twice gives one digest"),
-                () -> assertEquals(DeclarationDigest.of(record),
-                        DeclarationDigest.of(copy(record)),
+                () -> assertEquals(DeclarationDigest.of(entry),
+                        DeclarationDigest.of(copy(entry)),
                         "the same declaration gives one digest"));
     }
 
     @Test
     @DisplayName("two units with identical declarations share one digest")
     void identicalDeclarationsShare() {
-        var project = record(KIND, List.of(role("review-code", RoleForm.FRESH)), score());
+        var project = calibration(KIND, List.of(role("review-code", RoleForm.FRESH)), score());
         var binary = copy(project);
 
         assertAll(
@@ -72,31 +72,31 @@ class DeclarationDigestTest {
     void eachMemberChangesTheDigest() {
         var fresh = role("review-code", RoleForm.FRESH);
         var warm = role("review-plan", RoleForm.WARM);
-        var base = record(KIND, List.of(fresh, warm), score());
+        var base = calibration(KIND, List.of(fresh, warm), score());
         var digest = DeclarationDigest.of(base);
 
         assertAll(
                 () -> assertNotEquals(digest,
-                        DeclarationDigest.of(record(DecisionKind.SCOPE, List.of(fresh, warm), base.declaration().score())),
+                        DeclarationDigest.of(calibration(DecisionKind.SCOPE, List.of(fresh, warm), base.declaration().score())),
                         "a change of the decision kind changes the digest"),
                 () -> assertNotEquals(digest,
-                        DeclarationDigest.of(record(KIND, List.of(renamed(fresh, "review-other"), warm),
+                        DeclarationDigest.of(calibration(KIND, List.of(renamed(fresh, "review-other"), warm),
                                 base.declaration().score())),
                         "a change of a role changes the digest"),
                 () -> assertNotEquals(digest,
-                        DeclarationDigest.of(record(KIND, List.of(warm, fresh), base.declaration().score())),
+                        DeclarationDigest.of(calibration(KIND, List.of(warm, fresh), base.declaration().score())),
                         "a change of the declared order changes the digest"),
                 () -> assertNotEquals(digest,
-                        DeclarationDigest.of(record(KIND,
+                        DeclarationDigest.of(calibration(KIND,
                                 List.of(redigested(fresh, otherDigest(fresh.qualificationDigest())), warm),
                                 base.declaration().score())),
                         "a change of a qualification digest changes the digest"),
                 () -> assertNotEquals(digest,
-                        DeclarationDigest.of(record(KIND, List.of(reform(fresh, RoleForm.WARM), warm),
+                        DeclarationDigest.of(calibration(KIND, List.of(reform(fresh, RoleForm.WARM), warm),
                                 base.declaration().score())),
                         "a change of a form changes the digest"),
                 () -> assertNotEquals(digest,
-                        DeclarationDigest.of(record(KIND, List.of(fresh, warm),
+                        DeclarationDigest.of(calibration(KIND, List.of(fresh, warm),
                                 otherScore(base.declaration().score()))),
                         "a change of the score changes the digest"));
     }
@@ -104,17 +104,17 @@ class DeclarationDigestTest {
     @Test
     @DisplayName("the digest of a declaration equals the one its record carries")
     void declarationFormEqualsTheRecordForm() {
-        var record = record(KIND, List.of(role("review-code", RoleForm.FRESH)), score());
+        var entry = calibration(KIND, List.of(role("review-code", RoleForm.FRESH)), score());
 
-        assertEquals(DeclarationDigest.of(record),
-                DeclarationDigest.of(record.decisionKind(), record.roles(), record.declaration().score()),
+        assertEquals(DeclarationDigest.of(entry),
+                DeclarationDigest.of(entry.decisionKind(), entry.roles(), entry.declaration().score()),
                 "the declaration form gives the record's digest");
     }
 
     @Test
     @DisplayName("a change outside the declaration leaves the digest unchanged")
     void measurementChangesKeepTheDigest() {
-        var base = record(KIND, List.of(role("review-code", RoleForm.FRESH), role("review-plan", RoleForm.WARM)),
+        var base = calibration(KIND, List.of(role("review-code", RoleForm.FRESH), role("review-plan", RoleForm.WARM)),
                 score());
         var changed = new DecisionCalibrationRecord(base.decisionKind(), base.declarationDigest(), base.declaration(),
                 base.roles(), base.corpusRevision() + "-changed", base.itemsGraded() + 1,
@@ -130,7 +130,7 @@ class DeclarationDigestTest {
     @Test
     @DisplayName("the digest is 64 lower-case hexadecimal digits without a scheme prefix")
     void digestShape() {
-        var digest = DeclarationDigest.of(record(KIND, List.of(role("review-code", RoleForm.FRESH)), score()));
+        var digest = DeclarationDigest.of(calibration(KIND, List.of(role("review-code", RoleForm.FRESH)), score()));
 
         assertAll(
                 () -> assertTrue(digest.matches("[0-9a-f]{64}"), "the digest is 64 lower-case hex digits"),
@@ -138,7 +138,7 @@ class DeclarationDigestTest {
                 () -> assertEquals(64, digest.length(), "the digest has 64 digits"));
     }
 
-    private static DecisionCalibrationRecord record(DecisionKind kind, List<RoleConfig> roles, int score) {
+    private static DecisionCalibrationRecord calibration(DecisionKind kind, List<RoleConfig> roles, int score) {
         return new DecisionCalibrationRecord(kind, digest(), new Declaration(names(roles), score), roles,
                 "corpus-" + number(), number(), share(), share(), share(),
                 Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next()), List.of());

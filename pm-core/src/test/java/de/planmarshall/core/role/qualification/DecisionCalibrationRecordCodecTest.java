@@ -40,6 +40,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * contract, so the documents of this test are their literals.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds the value under test in the assertion, by design
 @DisplayName("Decision calibration record codec")
 class DecisionCalibrationRecordCodecTest {
 

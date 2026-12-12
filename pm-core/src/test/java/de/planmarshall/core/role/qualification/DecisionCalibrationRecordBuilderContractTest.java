@@ -30,13 +30,15 @@ import de.planmarshall.core.store.DecisionPart.DecisionKind;
  * component is refused with the same refusal.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds the value under test in the assertion, by design
 @DisplayName("Decision calibration record builders")
 class DecisionCalibrationRecordBuilderContractTest {
 
     @Test
     @DisplayName("the record builder builds the constructor's value and refuses an absent digest alike")
     void shouldBuildRecordLikeTheConstructorAndRefuseAnAbsentDigestAlike() {
-        var canonical = record();
+        var canonical = calibration();
         var built = DecisionCalibrationRecord.builder()
                 .decisionKind(canonical.decisionKind())
                 .declarationDigest(canonical.declarationDigest())
@@ -145,7 +147,7 @@ class DecisionCalibrationRecordBuilderContractTest {
                 });
     }
 
-    private static DecisionCalibrationRecord record() {
+    private static DecisionCalibrationRecord calibration() {
         return new DecisionCalibrationRecord(DecisionKind.APPROACH, digest(),
                 new DecisionCalibrationRecord.Declaration(List.of("review-code"), score()),
                 List.of(roleConfig()), "corpus-" + word(), itemsGraded(), share(), share(), share(),

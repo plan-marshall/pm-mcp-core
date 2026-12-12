@@ -45,14 +45,15 @@ import de.planmarshall.core.store.DecisionPart.DecisionKind;
 public final class DeclarationDigest {
 
     private static final HexFormat HEX = HexFormat.of();
+    private static final String ROLES = "roles";
 
     /**
-     * @param record the calibration record whose declaration the digest covers
+     * @param entry the calibration record whose declaration the digest covers
      * @return the declaration digest, 64 lower-case hexadecimal digits
      */
-    public static String of(DecisionCalibrationRecord record) {
-        Objects.requireNonNull(record, "record");
-        return of(record.decisionKind(), record.roles(), record.declaration().score());
+    public static String of(DecisionCalibrationRecord entry) {
+        Objects.requireNonNull(entry, "entry");
+        return of(entry.decisionKind(), entry.roles(), entry.declaration().score());
     }
 
     /**
@@ -66,10 +67,10 @@ public final class DeclarationDigest {
      */
     public static String of(DecisionKind decisionKind, List<RoleConfig> roles, int score) {
         Objects.requireNonNull(decisionKind, "decisionKind");
-        Objects.requireNonNull(roles, "roles");
+        Objects.requireNonNull(roles, ROLES);
         var inputs = new ArrayList<JsonNode>();
         for (var config : roles) {
-            Objects.requireNonNull(config, "roles");
+            Objects.requireNonNull(config, ROLES);
             var members = new LinkedHashMap<String, JsonNode>();
             members.put("role", JsonNode.string(config.role()));
             members.put("qualification_digest", JsonNode.string(config.qualificationDigest()));
@@ -78,7 +79,7 @@ public final class DeclarationDigest {
         }
         var input = new LinkedHashMap<String, JsonNode>();
         input.put("decision_kind", JsonNode.string(decisionKind.wireName()));
-        input.put("roles", JsonNode.array(inputs));
+        input.put(ROLES, JsonNode.array(inputs));
         input.put("score", JsonNode.integer(score));
         try {
             var digest = MessageDigest.getInstance("SHA-256");
