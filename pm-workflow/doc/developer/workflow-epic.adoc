@@ -66,7 +66,8 @@ size of two surfaces' overlap, the value the admission compares with the epic's 
 `EpicAct` is the closed list of the operator's acts on an epic (Model Work § An Epic's Actions): next plan, decompose
 again, the automatic switch, the overlap and parallelization settings, review, archive and cancel, with chat listed
 read-only because it writes nothing. `EpicActGuard.offers` answers whether an epic offers an act; an epic that has ended
-refuses every one (link:../adr/workflow-epic/003-an-ended-epic-refuses-every-act.adoc[ADR workflow-epic/003]).
+refuses every writing act, while chat stays read-only and offered (State Catalogue § Chatting with the Planning Role;
+link:../adr/workflow-epic/003-an-ended-epic-refuses-every-act.adoc[ADR workflow-epic/003]).
 
 An epic has ended when its header's lifecycle is `terminal` or its machine scope records a terminal reason
 (`completed`, `cancelled` or `released`). The header alone is not the test: a released epic keeps its ledger header

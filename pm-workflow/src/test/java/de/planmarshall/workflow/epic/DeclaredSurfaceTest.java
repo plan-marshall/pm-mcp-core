@@ -118,6 +118,20 @@ class DeclaredSurfaceTest {
         }
 
         @Test
+        @DisplayName("? and a character class match one segment character")
+        void globWildcards() {
+            var question = resolved(DeclaredSurface.resolve(view(), surface(List.of(
+                    EPIC_DIR + "/EpicToken?.java"), List.of())));
+            var characterClass = resolved(DeclaredSurface.resolve(view(), surface(List.of(
+                    EPIC_DIR + "/EpicToken[sx].java"), List.of())));
+
+            assertAll(
+                    () -> assertEquals(Set.of(EPIC_TOKENS), question.trackedFiles(), "? matches one character"),
+                    () -> assertEquals(Set.of(EPIC_TOKENS), characterClass.trackedFiles(),
+                            "a class matches one char"));
+        }
+
+        @Test
         @DisplayName("a root module covers an untracked entry")
         void rootModule() {
             var root = resolved(DeclaredSurface.resolve(view(), surface(List.of(), List.of("root"))));
@@ -235,6 +249,15 @@ class DeclaredSurfaceTest {
             var refused = undeclared(DeclaredSurface.resolve(view(), surface(List.of(), List.of("empty"))));
 
             assertTrue(refused.entries().contains("empty"), "the refusal names the empty module");
+        }
+
+        @Test
+        @DisplayName("a whitespace-padded entry is refused")
+        void whitespace() {
+            var entry = " pom.xml";
+            var refused = undeclared(DeclaredSurface.resolve(view(), surface(List.of(entry), List.of())));
+
+            assertTrue(refused.entries().contains(entry), "the refusal names the padded entry");
         }
     }
 }

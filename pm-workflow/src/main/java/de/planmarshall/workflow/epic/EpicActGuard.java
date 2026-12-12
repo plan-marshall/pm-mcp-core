@@ -19,8 +19,8 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Answers whether an epic offers an act of Model Work § An Epic's Actions: an epic that has ended refuses every act,
- * and an active or a decomposing epic offers them.
+ * Answers whether an epic offers an act of Model Work § An Epic's Actions: an epic that has ended refuses every writing
+ * act, while chat stays read-only and offered, and an active or a decomposing epic offers them all.
  * <p>
  * An epic has ended when its header's lifecycle is {@code terminal} or its machine scope records a terminal reason
  * ({@code completed}, {@code cancelled} or {@code released}). The header alone is not the test: a released epic keeps
@@ -29,8 +29,8 @@ import org.jspecify.annotations.Nullable;
  * landed already reads ended here.
  * <p>
  * The acts refused on an ended epic are the closed list {@link #refusedWhenEnded()}; the completeness test asserts that
- * it covers {@link EpicAct} at run time, so an act added without its rule fails the test rather than opening a path on an
- * ended epic. The guard builds and calls nothing: each engine caller adds the call with its own refusal test.
+ * it covers {@link EpicAct} at run time, so a writing act added without its rule fails the test rather than opening a
+ * path on an ended epic. The guard builds and calls nothing: each engine caller adds the call with its own refusal test.
  *
  * @since 0.1
  */
@@ -47,10 +47,9 @@ public class EpicActGuard {
             EpicAct.SETTINGS,
             EpicAct.REVIEW,
             EpicAct.ARCHIVE,
-            EpicAct.CANCEL,
-            EpicAct.CHAT);
+            EpicAct.CANCEL);
 
-    /** @return the acts an ended epic refuses, a copy of the closed rule set */
+    /** @return the writing acts an ended epic refuses, a copy of the closed rule set; chat is not one */
     public static Set<EpicAct> refusedWhenEnded() {
         return Collections.unmodifiableSet(EnumSet.copyOf(REFUSED_WHEN_ENDED));
     }

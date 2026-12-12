@@ -19,7 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.EpicQueueRow;
 
@@ -185,13 +185,16 @@ public record DeclaredSurface(List<DeclaredPath> paths, Map<String, String> modu
 
     private static void resolveGlob(WorkspaceView view, String raw, String entry, List<DeclaredPath> paths,
             Set<String> offenders) {
-        if (!isValidGlob(entry)) {
+        List<GlobToken> tokens;
+        try {
+            tokens = parseGlob(entry);
+        } catch (IllegalArgumentException _) {
             offenders.add(raw);
             return;
         }
         var matched = new TreeSet<String>();
         for (var file : view.trackedFiles()) {
-            if (matches(entry, file)) {
+            if (matches(tokens, file)) {
                 matched.add(file);
             }
         }
@@ -225,7 +228,10 @@ public record DeclaredSurface(List<DeclaredPath> paths, Map<String, String> modu
     }
 
     private static Optional<String> normalize(String raw) {
-        var text = raw.strip();
+        if (!raw.equals(raw.strip())) {
+            return Optional.empty();
+        }
+        var text = raw;
         while (text.startsWith("./")) {
             text = text.substring(2);
         }
@@ -256,75 +262,110 @@ public record DeclaredSurface(List<DeclaredPath> paths, Map<String, String> modu
         return entry.indexOf('*') >= 0 || entry.indexOf('?') >= 0 || entry.indexOf('[') >= 0;
     }
 
-    private static boolean isValidGlob(String glob) {
-        try {
-            Pattern.compile(toRegex(glob));
-            return true;
-        } catch (IllegalArgumentException _) {
-            return false;
-        }
-    }
-
     private static boolean matches(String glob, String path) {
-        return Pattern.compile(toRegex(glob)).matcher(path).matches();
+        return matches(parseGlob(glob), path);
     }
 
-    private static String toRegex(String glob) {
-        var regex = new StringBuilder(glob.length() * 2);
+    private static boolean matches(List<GlobToken> tokens, String path) {
+        var previous = new boolean[path.length() + 1];
+        previous[0] = true;
+        for (var token : tokens) {
+            var current = new boolean[path.length() + 1];
+            var anyPrevious = false;
+            for (var index = 0; index <= path.length(); index++) {
+                var existsBefore = anyPrevious;
+                anyPrevious |= previous[index];
+                current[index] = switch (token.kind()) {
+                    case LITERAL, CLASS -> index > 0 && previous[index - 1]
+                            && token.matches(path.charAt(index - 1));
+                    case ONE -> index > 0 && previous[index - 1] && path.charAt(index - 1) != '/';
+                    case STAR -> previous[index]
+                            || (index > 0 && path.charAt(index - 1) != '/' && current[index - 1]);
+                    case ANY -> previous[index] || (index > 0 && current[index - 1]);
+                    case SEGMENTS -> previous[index]
+                            || (index > 0 && path.charAt(index - 1) == '/' && existsBefore);
+                };
+            }
+            previous = current;
+        }
+        return previous[path.length()];
+    }
+
+    private static List<GlobToken> parseGlob(String glob) {
+        var tokens = new ArrayList<GlobToken>();
         var index = 0;
         while (index < glob.length()) {
             var current = glob.charAt(index);
-            index = switch (current) {
-                case '*' -> appendWildcard(glob, index, regex);
-                case '?' -> {
-                    regex.append("[^/]");
-                    yield index + 1;
+            if (current == '*') {
+                if (index + 1 < glob.length() && glob.charAt(index + 1) == '*') {
+                    if (index + 2 < glob.length() && glob.charAt(index + 2) == '/') {
+                        tokens.add(new GlobToken(GlobKind.SEGMENTS, null, '\0'));
+                        index += 3;
+                    } else {
+                        tokens.add(new GlobToken(GlobKind.ANY, null, '\0'));
+                        index += 2;
+                    }
+                } else {
+                    tokens.add(new GlobToken(GlobKind.STAR, null, '\0'));
+                    index++;
                 }
-                case '[' -> appendCharacterClass(glob, index, regex);
-                case ']' -> throw new IllegalArgumentException("unexpected character class close in glob: " + glob);
-                case '.', '(', ')', '+', '|', '^', '$', '{', '}', '\\' -> {
-                    regex.append('\\').append(current);
-                    yield index + 1;
+            } else if (current == '?') {
+                tokens.add(new GlobToken(GlobKind.ONE, null, '\0'));
+                index++;
+            } else if (current == '[') {
+                var close = glob.indexOf(']', index + 1);
+                if (close < 0) {
+                    throw new IllegalArgumentException("unclosed character class in glob: " + glob);
                 }
-                default -> {
-                    regex.append(current);
-                    yield index + 1;
+                var characterClass = glob.substring(index + 1, close);
+                if (characterClass.isEmpty()) {
+                    throw new IllegalArgumentException("empty character class in glob: " + glob);
                 }
+                tokens.add(new GlobToken(GlobKind.CLASS, characterClass, '\0'));
+                index = close + 1;
+            } else if (current == ']') {
+                throw new IllegalArgumentException("unexpected character class close in glob: " + glob);
+            } else {
+                tokens.add(new GlobToken(GlobKind.LITERAL, null, current));
+                index++;
+            }
+        }
+        return tokens;
+    }
+
+    private static boolean matchesClass(@Nullable String characterClass, char value) {
+        if (characterClass == null) {
+            return false;
+        }
+        var negated = characterClass.charAt(0) == '!';
+        var body = negated ? characterClass.substring(1) : characterClass;
+        var matched = false;
+        for (var index = 0; index < body.length(); index++) {
+            if (index + 2 < body.length() && body.charAt(index + 1) == '-') {
+                if (value >= body.charAt(index) && value <= body.charAt(index + 2)) {
+                    matched = true;
+                }
+                index += 2;
+            } else if (body.charAt(index) == value) {
+                matched = true;
+            }
+        }
+        return negated != matched;
+    }
+
+    private record GlobToken(GlobKind kind, @Nullable String characterClass, char literal) {
+
+        private boolean matches(char value) {
+            return switch (kind) {
+                case LITERAL -> value == literal;
+                case CLASS -> matchesClass(characterClass, value);
+                default -> false;
             };
         }
-        return regex.toString();
     }
 
-    private static int appendWildcard(String glob, int index, StringBuilder regex) {
-        if (index + 1 < glob.length() && glob.charAt(index + 1) == '*') {
-            if (index + 2 < glob.length() && glob.charAt(index + 2) == '/') {
-                regex.append("(?:.*/)?");
-                return index + 3;
-            }
-            regex.append(".*");
-            return index + 2;
-        }
-        regex.append("[^/]*");
-        return index + 1;
-    }
-
-    private static int appendCharacterClass(String glob, int index, StringBuilder regex) {
-        var close = glob.indexOf(']', index + 1);
-        if (close < 0) {
-            throw new IllegalArgumentException("unclosed character class in glob: " + glob);
-        }
-        var characterClass = glob.substring(index + 1, close);
-        if (characterClass.isEmpty()) {
-            throw new IllegalArgumentException("empty character class in glob: " + glob);
-        }
-        regex.append('[');
-        if (characterClass.charAt(0) == '!') {
-            regex.append('^').append(characterClass.substring(1));
-        } else {
-            regex.append(characterClass);
-        }
-        regex.append(']');
-        return close + 1;
+    private enum GlobKind {
+        LITERAL, ONE, STAR, ANY, SEGMENTS, CLASS
     }
 
     /** One resolved path entry: its normalized form, its kind and the tracked files it matches. */

@@ -61,20 +61,22 @@ class EpicActGuardTest {
     class Ended {
 
         @Test
-        @DisplayName("a terminal epic refuses every act")
+        @DisplayName("a terminal epic refuses every writing act and keeps chat")
         void terminal() {
             var header = header(Lifecycle.TERMINAL);
             for (var act : EpicAct.values()) {
-                assertFalse(EpicActGuard.offers(header, null, act), "every act is refused on a terminal epic");
+                assertEquals(act == EpicAct.CHAT, EpicActGuard.offers(header, null, act),
+                        "only chat stays offered on a terminal epic");
             }
         }
 
         @Test
-        @DisplayName("an epic ended released refuses every act, its header still active")
+        @DisplayName("an epic ended released refuses every writing act, its header still active")
         void released() {
             var header = header(Lifecycle.ACTIVE);
             for (var act : EpicAct.values()) {
-                assertFalse(EpicActGuard.offers(header, "released", act), "every act is refused on a released epic");
+                assertEquals(act == EpicAct.CHAT, EpicActGuard.offers(header, "released", act),
+                        "only chat stays offered on a released epic");
             }
         }
     }
@@ -107,10 +109,19 @@ class EpicActGuardTest {
     class Completeness {
 
         @Test
-        @DisplayName("every act of the closed list carries a rule for an ended epic")
-        void everyActHasARule() {
-            assertEquals(EnumSet.allOf(EpicAct.class), EnumSet.copyOf(EpicActGuard.refusedWhenEnded()),
-                    "every act carries a rule for an ended epic");
+        @DisplayName("every writing act carries a rule for an ended epic")
+        void everyWritingActHasARule() {
+            var expected = EnumSet.allOf(EpicAct.class);
+            expected.remove(EpicAct.CHAT);
+            assertEquals(expected, EnumSet.copyOf(EpicActGuard.refusedWhenEnded()),
+                    "every writing act carries an ended rule");
+        }
+
+        @Test
+        @DisplayName("chat stays offered on an ended epic")
+        void chatStaysOffered() {
+            assertTrue(EpicActGuard.offers(header(Lifecycle.TERMINAL), null, EpicAct.CHAT),
+                    "chat stays offered on an ended epic");
         }
 
         @Test
