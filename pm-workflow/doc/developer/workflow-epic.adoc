@@ -38,3 +38,22 @@ The resolved value answers the overlap of two surfaces through `overlap` and `sh
 match plus the untracked entries they share, where an untracked entry of one that the other names or covers by a
 directory or a glob is shared. The staging check consumes this value (<<The staging check>>), and the admission of a
 plan compares `sharedFileCount` with the epic's `overlap_max_files`.
+
+== The staging check
+
+`EpicStagingCheck.check` compares a candidate row's resolved surface with the surface of every other non-terminal row
+of the epic, under the epic lock the caller holds, and answers `Outcome.Admitted` or `Outcome.Refused` (Model Work §
+Staging-Time Surface Disjointness, item 2). It carries no lock and writes nothing; the caller writes the row only on
+`Admitted` (link:../adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR
+workflow-epic/002]).
+
+Two surfaces overlap in the tracked files both match plus the untracked entries they share. An overlap is admitted only
+when one row depends, transitively over `prerequisites`, on the other, so it can only start after the other reached
+`terminal.shipped`. An unordered overlap is refused `surface_overlap` naming the overlapping plans and paths and the
+recovery "re-cut the plans or declare the ordering".
+
+The population is exactly the rows the caller read, filtered to the live partition of `EpicQueueRow.Status`: a terminal
+row, a transferred row and the epic's own archive are never members, so one unrelated member never blocks every
+candidate. An undeclarable candidate or member is refused `surface_undeclared` naming its entries, never read as empty
+or disjoint. `EpicStagingCheck.sharedFileCount` exposes the size of two surfaces' overlap, the value the admission
+compares with the epic's `overlap_max_files`.

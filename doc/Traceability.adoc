@@ -836,6 +836,24 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowSchemaParit
 Documentation (the queue row): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
 link:../pm-core/doc/adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]
 
+Implementation (of the staging-time surface disjointness of an epic's staged plans: the declared surface of a row
+resolved against a workspace view of the files git tracks at the epic's `HEAD`, the module directories of module
+discovery and the ignored paths, with the `surface_undeclared` refusal naming its offending entries; and the staging
+check comparing a candidate with the epic's live rows, refusing `surface_overlap` when an overlap is not ordered through
+`prerequisites` and exposing the shared-file count the admission compares with `overlap_max_files`; the assembly's
+construction of the workspace view and the admission at start are not implemented here):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/WorkspaceView.java[WorkspaceView],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DeclaredSurface.java[DeclaredSurface],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicStagingCheck.java[EpicStagingCheck]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/DeclaredSurfaceTest.java[DeclaredSurfaceTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicStagingCheckTest.java[EpicStagingCheckTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_declared_surface_of_a_queue_row[Epic Package Developer Guide § The Declared Surface of a Queue Row],
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_staging_check[Epic Package Developer Guide § The Staging Check],
+link:../pm-workflow/doc/adr/workflow-epic/001-the-surface-check-takes-the-workspace-as-a-value.adoc[ADR workflow-epic/001],
+link:../pm-workflow/doc/adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR workflow-epic/002]
+
 [#PM-WF-16]
 === PM-WF-16: Reusable Compound Sub-Workflows & Config-Driven Git Commit/Push
 

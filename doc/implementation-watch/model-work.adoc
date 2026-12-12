@@ -698,22 +698,6 @@ Guard:: A `mailbox_send` of kind `spec_amendment` to a running plan changes neit
 an ordering is refused `surface_overlap`.
 Source:: epic F0b/D14.
 
-[#PM-WATCH-DISP-16]
-=== PM-WATCH-DISP-16: A fail-closed epic gate needs a correct population and a recovery path
-
-Anchor:: link:../specification/model-work/08-epic-coordination.adoc#epic-surface-disjointness[Model Work § Staging-Time Surface Disjointness]
-Hazard:: One unrelated indeterminate member blocked every candidate: sibling-epic staged specs and a plan-less live
-entry blocked all emission, and a parse failure read as disjoint.
-Guard:: Disjointness is checked when a plan is staged, not at runtime: the comparison population is exactly the other
-non-terminal rows of the staging epic, and staged specs and rows of other epics, queue entries without a plan (the
-plan-marshall placeholder row `NO_PLAN`; in PM-MCP `NO_PLAN` is only the scope sentinel and never a queue row), plans
-started without an epic and the epic's own dated archive are never members. An unordered overlap refuses `surface_overlap` naming every overlapping plan and path; an overlap ordered through prerequisites is admitted; an undeclarable surface refuses `surface_undeclared` and is never read as empty or disjoint. A start compares the row's declared surface only with the same epic's running plans, so no member outside the epic can block a start, and every refusal names its recovery (re-cut the plans or declare the ordering).
-Fixture:: 95 of 581 sibling-epic-spec candidates across 25 epics plus one plan-marshall `NO_PLAN` placeholder row blocked
-emission;
-94 indeterminate candidates, about half from a self-collision; 12 of 62 case-variant headings → 0 overlaps (69
-after the fix); 154 table claims parsed to 0; partition 104 / 0 / 26 / 201 = 331.
-Source:: PLAN-11 D3; code-intelligence D10, D11, D13.
-
 [#PM-WATCH-DISP-18]
 === PM-WATCH-DISP-18: Citations are verified when written
 
@@ -766,9 +750,11 @@ link:../specification/filesystem-layout/03-project-store.adoc#archives[Filesyste
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-2[PM-TEST-2]
 Hazard:: Ported-primitive and gate tests over store ports alone never meet an archived root that holds dated snapshots of
 live epics.
-Guard:: Real-corpus ported-primitive and staging-check fixture: every dated snapshot maps to its live
-`epic_id`, and staging a row of a live epic compares it only against that epic's own non-terminal rows; a surface the
-check cannot declare refuses with `surface_undeclared` per row, never as a population-wide indeterminate count.
+Guard:: Remaining: a real-corpus fixture over dated snapshots — every dated snapshot maps to its live `epic_id`, and
+staging a row of a live epic compares it only against that epic's own non-terminal rows. The engine half is covered by
+`EpicStagingCheckTest` and `DeclaredSurfaceTest`: the population is exactly the live rows handed in, and a surface the
+check cannot declare refuses `surface_undeclared` per row, never as a population-wide indeterminate count. The
+enumeration of dated snapshots is not built here; it belongs to the assembly's epic reads.
 Fixture:: `code-intelligence-substrate-26-09-21`, `review-apparatus-26-09-21`, `test-quality-26-09-21`,
 `truthful-signals-26-09-21` (4 of 9 live epics); review-apparatus measured `candidates_indeterminate: 96`, of which
 `sibling_epic_spec indeterminate: 94`, `candidate_comparison_determinate: false`.
