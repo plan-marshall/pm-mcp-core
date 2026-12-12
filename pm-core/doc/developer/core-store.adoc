@@ -2019,7 +2019,7 @@ written, and then replaces that one row, so a re-cut's re-order stays crash-resu
 
 Both writes are one transaction on the epic lock and replace the row through `AtomicStoreFile`, so a reader sees the old
 or the new row and never a part of one. The create is an absent check under the epic lock, never an exclusive create,
-because the lock decides the absence and the position together (link:../adr/core-store/098-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/098]).
+because the lock decides the absence and the position together (link:../adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]).
 The store uses no journal, no digest sidecar and no git, as the header store does (link:../adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095]).
 
 === Invariants and Failure Modes
