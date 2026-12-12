@@ -2071,6 +2071,26 @@ or the new row and never a part of one. The create is an absent check under the 
 because the lock decides the absence and the position together (link:../adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]).
 The store uses no journal, no digest sidecar and no git, as the header store does (link:../adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095]).
 
+=== The Message Event Record
+
+`MessageEvent` is the immutable record of one line of the epic inbox `inbox.jsonl` or of a plan mailbox
+`mcp/mailbox.jsonl`, with every member of the schema file
+`pm-core/src/main/resources/de/planmarshall/core/store/message-event.schema.json` in that file's order:
+`format_version` (1), `event`, `message_id`, `at`, `sender`, `kind`, `summary`, `body`, `payload`, `by`, `outcome` and
+`note`. The first four are required; every other member is optional and is omitted from the document while it is unset.
+`MessageEventCodec` reads and writes it in the pattern of `EpicHeaderCodec`, and `MessageEventSchemaParityTest` derives
+the members, required members, the five events, the fifteen kinds, the two sender scopes, the two patterns and the three
+length bounds from the file.
+
+The record's one invariant group is the schema's "message events only" and its siblings: `sender`, `kind`, `summary`,
+`body` and `payload` belong to a `message` event, `outcome` to `processed`, `note` to `annotation`, and `by` to the four
+events that name the scope which appended them. A `claimed` event with a `kind`, or a `message` event with a `by`, is
+refused by the constructor before it can be written.
+
+`payload` is the raw text of its JSON object, kept exactly as it was read, because the schema declares it as a free
+object whose members belong to the message's kind; the writer emits it with `writeRawValue`, so the document reads back
+byte for byte. The same pattern carries the raw members of `JobRecordCodec`.
+
 === Invariants and Failure Modes
 
 * An absent header and an unreadable one are different answers; neither is read as the other, and an absent header is

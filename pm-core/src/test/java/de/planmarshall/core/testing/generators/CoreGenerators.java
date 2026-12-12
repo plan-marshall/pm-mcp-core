@@ -19,6 +19,7 @@ import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.LeaseRecord;
+import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.ProjectEnrolment;
 
 /**
@@ -66,6 +67,11 @@ public class CoreGenerators {
     /** @return a generator of valid epic queue rows with every member set */
     public static TypedGenerator<EpicQueueRow> epicQueueRows() {
         return new EpicQueueRowGenerator();
+    }
+
+    /** @return a generator of valid message events with every optional member set */
+    public static TypedGenerator<MessageEvent> messageEvents() {
+        return new MessageEventGenerator();
     }
 
     /** @return a generator of valid commands */
