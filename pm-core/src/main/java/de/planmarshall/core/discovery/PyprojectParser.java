@@ -56,12 +56,13 @@ public final class PyprojectParser {
      * @param ruffConfigured     whether a {@code [tool.ruff]} table is configured
      * @param packageDirectories the top-level package directories
      * @param testRoots          the declared or conventional test roots
+     * @param members            the workspace member globs from {@code [tool.uv.workspace].members}
      * @since 0.1
      */
     @Builder
     public record PyprojectDescriptor(@Nullable String projectName, @Nullable String version,
     List<String> dependencies, boolean pytestConfigured, boolean mypyConfigured, boolean ruffConfigured,
-    List<String> packageDirectories, List<String> testRoots) {
+    List<String> packageDirectories, List<String> testRoots, List<String> members) {
 
         /**
          * @param projectName        the project name
@@ -72,11 +73,13 @@ public final class PyprojectParser {
          * @param ruffConfigured     whether ruff is configured
          * @param packageDirectories the top-level package directories
          * @param testRoots          the test roots
+         * @param members            the workspace member globs
          */
         public PyprojectDescriptor {
             dependencies = List.copyOf(dependencies);
             packageDirectories = List.copyOf(packageDirectories);
             testRoots = List.copyOf(testRoots);
+            members = List.copyOf(members);
         }
     }
 
@@ -97,7 +100,13 @@ public final class PyprojectParser {
         return new PyprojectDescriptor(text(project, "name"), text(project, "version"),
                 strings(project.member("dependencies").orElse(null)), tool.table(PYTEST).isPresent(),
                 tool.table(MYPY).isPresent(), tool.table(RUFF).isPresent(), packageDirectories(moduleRoot),
-                declaredTestRoots.isEmpty() ? conventionalTestRoots(moduleRoot) : declaredTestRoots);
+                declaredTestRoots.isEmpty() ? conventionalTestRoots(moduleRoot) : declaredTestRoots,
+                members(tool));
+    }
+
+    private static List<String> members(TomlTable tool) {
+        return table(tool, "uv", "workspace").flatMap(settings -> settings.member("members"))
+                .flatMap(TomlValue::asArray).map(PyprojectParser::strings).orElseGet(List::of);
     }
 
     private static List<String> testRoots(TomlTable tool) {

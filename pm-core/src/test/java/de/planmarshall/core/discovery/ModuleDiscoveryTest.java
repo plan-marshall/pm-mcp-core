@@ -52,6 +52,21 @@ class ModuleDiscoveryTest {
                 """.formatted(artifactId, packaging);
     }
 
+    private static String reactor(String... modules) {
+        var declared = new StringBuilder();
+        for (var module : modules) {
+            declared.append("<module>").append(module).append("</module>");
+        }
+        return """
+                <project>
+                  <groupId>de.planmarshall</groupId>
+                  <artifactId>reactor</artifactId>
+                  <packaging>pom</packaging>
+                  <modules>%s</modules>
+                </project>
+                """.formatted(declared);
+    }
+
     @Nested
     @DisplayName("of each build system")
     class PerBuildSystem {
@@ -204,7 +219,7 @@ class ModuleDiscoveryTest {
         @Test
         @DisplayName("reports a malformed descriptor and discovers the rest")
         void reportsMalformedAndContinues(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, "pom.xml", mavenPom("reactor", "pom"));
+            DiscoveryFixtures.file(root, "pom.xml", reactor("one", "two"));
             DiscoveryFixtures.file(root, "one/pom.xml", "<project><artifactId>one</artifactId>");
             DiscoveryFixtures.file(root, "two/pom.xml", mavenPom("two", "jar"));
 
@@ -223,7 +238,7 @@ class ModuleDiscoveryTest {
         void discoversAnUncommittedDescriptor(@TempDir Path root) throws Exception {
             DiscoveryFixtures.file(root, "pom.xml", mavenPom("reactor", "pom"));
             var before = discover(root);
-            DiscoveryFixtures.file(root, "later/pom.xml", mavenPom("later", "jar"));
+            DiscoveryFixtures.file(root, "frontend/package.json", "{ \"name\": \"later\" }");
 
             var after = discover(root);
 
@@ -320,28 +335,32 @@ class ModuleDiscoveryTest {
         @Test
         @DisplayName("keeps two colliding module ids distinct")
         void keepsCollidingIdsDistinct(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, "package.json", "{ \"name\": \"@scope/pkg\" }");
-            DiscoveryFixtures.file(root, "scope-pkg/package.json", "{ \"name\": \"scope-pkg\" }");
+            DiscoveryFixtures.file(root, "package.json",
+                    "{ \"name\": \"root\", \"workspaces\": [\"packages/*\"] }");
+            DiscoveryFixtures.file(root, "packages/x/package.json", "{ \"name\": \"@scope/pkg\" }");
+            DiscoveryFixtures.file(root, "packages/y/package.json", "{ \"name\": \"@scope/pkg\" }");
 
             var modules = discover(root).modules().stream().map(module -> module.moduleId()).toList();
 
             assertAll(
-                    () -> assertEquals(2, modules.size(), "Both colliding modules are discovered"),
-                    () -> assertEquals(2, modules.stream().distinct().count(), "The module ids are distinct"));
+                    () -> assertEquals(3, modules.size(), "Both colliding modules are discovered"),
+                    () -> assertEquals(3, modules.stream().distinct().count(), "The module ids are distinct"));
         }
 
         @Test
         @DisplayName("keeps long colliding ids within the schema limit")
         void keepsLongCollidingIdsWithinLimit(@TempDir Path root) throws Exception {
             var name = "a".repeat(57);
-            DiscoveryFixtures.file(root, "package.json", "{ \"name\": \"" + name + "\" }");
-            DiscoveryFixtures.file(root, "sub/package.json", "{ \"name\": \"" + name + "\" }");
+            DiscoveryFixtures.file(root, "package.json",
+                    "{ \"name\": \"root\", \"workspaces\": [\"packages/*\"] }");
+            DiscoveryFixtures.file(root, "packages/x/package.json", "{ \"name\": \"" + name + "\" }");
+            DiscoveryFixtures.file(root, "packages/y/package.json", "{ \"name\": \"" + name + "\" }");
 
             var modules = discover(root).modules();
 
             assertAll(
-                    () -> assertEquals(2, modules.size(), "Both long-named modules are discovered"),
-                    () -> assertEquals(2, modules.stream().map(module -> module.moduleId()).distinct().count(),
+                    () -> assertEquals(3, modules.size(), "Both long-named modules are discovered"),
+                    () -> assertEquals(3, modules.stream().map(module -> module.moduleId()).distinct().count(),
                             "The long module ids are distinct"),
                     () -> assertTrue(modules.stream().allMatch(module -> module.moduleId().length() <= 57),
                             "Every module id fits the schema limit"));
@@ -360,9 +379,118 @@ class ModuleDiscoveryTest {
     }
 
     @Nested
+    @DisplayName("the module-set rule")
+    class ModuleSetRule {
+
+        @Test
+        @DisplayName("discovers the reactor modules and no unnamed descriptor")
+        void discoversReactorModulesOnly(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", reactor("pm-core"));
+            DiscoveryFixtures.file(root, "pm-core/pom.xml", mavenPom("pm-core", "jar"));
+            DiscoveryFixtures.file(root, "src/guard-controls/one/pom.xml", mavenPom("fixture-one", "jar"));
+            DiscoveryFixtures.file(root, "src/guard-controls/two/pom.xml", mavenPom("fixture-two", "jar"));
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.module("pm-core").isPresent(),
+                            "The reactor module is discovered"),
+                    () -> assertTrue(snapshot.module("fixture-one").isEmpty(),
+                            "A guard-control fixture is no module"),
+                    () -> assertTrue(snapshot.module("fixture-two").isEmpty(),
+                            "The second fixture is no module"),
+                    () -> assertEquals(2, snapshot.diagnostics().size(),
+                            "Each excluded descriptor is a diagnostic"));
+        }
+
+        @Test
+        @DisplayName("does not crawl a virtual environment")
+        void doesNotCrawlAVirtualEnvironment(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, ".venv/pyvenv.cfg", "home = /usr/bin\n");
+            DiscoveryFixtures.file(root, ".venv/lib/pkg/package.json", "{ \"name\": \"venv-package\" }");
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.module("venv-package").isEmpty(),
+                            "A virtual environment is not crawled"),
+                    () -> assertTrue(snapshot.diagnostics().isEmpty(),
+                            "A third-party tree yields no diagnostic"));
+        }
+
+        @Test
+        @DisplayName("does not crawl a node_modules tree")
+        void doesNotCrawlNodeModules(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "node_modules/pkg/package.json", "{ \"name\": \"dependency\" }");
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.module("dependency").isEmpty(),
+                            "A node_modules package is no module"),
+                    () -> assertTrue(snapshot.diagnostics().isEmpty(),
+                            "A node_modules tree yields no diagnostic"));
+        }
+
+        @Test
+        @DisplayName("discovers a reactor module below build output and reports an unnamed one")
+        void handlesBuildOutput(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", reactor("build/generated"));
+            DiscoveryFixtures.file(root, "build/generated/pom.xml", mavenPom("generated", "jar"));
+            DiscoveryFixtures.file(root, "build/other/pom.xml", mavenPom("stray", "jar"));
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.module("generated").isPresent(),
+                            "The reactor names the module below build output"),
+                    () -> assertTrue(snapshot.module("stray").isEmpty(),
+                            "An unnamed descriptor below build output is no module"),
+                    () -> assertTrue(snapshot.diagnostics().stream()
+                                    .anyMatch(diagnostic -> diagnostic.path().endsWith("build/other/pom.xml")),
+                            "The unnamed build-output descriptor is a diagnostic"));
+        }
+
+        @Test
+        @DisplayName("discovers a package below a Maven reactor")
+        void discoversPackageBelowMaven(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", mavenPom("reactor", "pom"));
+            DiscoveryFixtures.file(root, "frontend/package.json", "{ \"name\": \"frontend\" }");
+
+            var snapshot = discover(root);
+
+            var frontend = snapshot.module("frontend").orElseThrow();
+            assertAll(
+                    () -> assertTrue(frontend.hasBuildSystem("npm"),
+                            "The frontend is an npm module"),
+                    () -> assertTrue(snapshot.module("reactor").isPresent(),
+                            "The Maven root is a module"));
+        }
+
+        @Test
+        @DisplayName("discovers a pyproject workspace member")
+        void discoversPyprojectWorkspaceMember(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pyproject.toml", """
+                    [project]
+                    name = "root"
+                    [tool.uv.workspace]
+                    members = ["packages/*"]
+                    """);
+            DiscoveryFixtures.file(root, "packages/a/pyproject.toml", """
+                    [project]
+                    name = "member-a"
+                    """);
+
+            var snapshot = discover(root);
+
+            assertTrue(snapshot.module("member-a").isPresent(),
+                    "The reactor names the workspace member");
+        }
+    }
+
+    @Nested
     @DisplayName("confinement")
     class Confinement {
-
         @Test
         @DisplayName("refuses a symlinked descriptor and reads nothing")
         void refusesASymlinkedDescriptor(@TempDir Path root, @TempDir Path outside) throws Exception {

@@ -21,6 +21,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -91,9 +92,17 @@ public final class ModuleDiscovery {
     private static final Map<String, String> DESCRIPTORS = Map.of(POM, MAVEN, SETTINGS_GRADLE, GRADLE,
             SETTINGS_GRADLE_KTS, GRADLE, PACKAGE_JSON, NPM, PYPROJECT, PYPROJECT_SYSTEM);
 
-    /** The directories a crawl does not descend into: build output, version-control and plan state. */
-    private static final Set<String> SKIPPED_DIRECTORIES = Set.of(".git", ".gradle", ".idea", ".plan", "build",
-            "node_modules", "out", "target");
+    /** The directories a crawl never descends into: version control and plan state. */
+    private static final Set<String> SKIPPED_DIRECTORIES = Set.of(".git", ".gradle", ".idea", ".plan");
+
+    /** The directories that hold third-party content of a build system and are not crawled. */
+    private static final Set<String> THIRD_PARTY_DIRECTORIES = Set.of("node_modules");
+
+    /** The marker file of a Python virtual environment, a third-party tree the crawl does not descend into. */
+    private static final String PYVENV_MARKER = "pyvenv.cfg";
+
+    /** The build-output directories whose descriptors are only modules when a reactor names them. */
+    private static final Set<String> BUILD_OUTPUT_DIRECTORIES = Set.of("build", "out", "target");
 
     /**
      * Discovers the modules of a project.
@@ -114,8 +123,6 @@ public final class ModuleDiscovery {
     }
 
     private static ModuleDiscoverySnapshot crawl(Path root) {
-        var descriptors = new TreeMap<String, byte[]>();
-        var modules = new LinkedHashMap<String, Facts>();
         var diagnostics = new ArrayList<DiscoveryDiagnostic>();
         List<Path> descriptorFiles;
         try {
@@ -124,25 +131,228 @@ public final class ModuleDiscovery {
             diagnostics.add(new DiscoveryDiagnostic(ROOT, e.getMessage()));
             descriptorFiles = List.of();
         }
-        for (var descriptor : descriptorFiles) {
-            var path = repositoryPath(root, descriptor);
+        var descriptors = new LinkedHashMap<String, Descriptor>();
+        for (var file : descriptorFiles) {
+            var path = repositoryPath(root, file);
             if (path.isBlank()) {
-                diagnostics.add(new DiscoveryDiagnostic(descriptor.toString(),
+                diagnostics.add(new DiscoveryDiagnostic(file.toString(),
                         "the module path is not representable in the snapshot"));
-            } else {
-                var name = descriptor.getFileName().toString();
-                var content = confinedRead(root, descriptor, path, diagnostics);
-                if (content.isEmpty()) {
-                    fallback(root, descriptor.getParent(), modules, buildSystem(name));
-                } else {
-                    descriptors.put(path, content.get());
-                    parse(root, descriptor, path, name, content.get(), modules, diagnostics);
-                }
+                continue;
             }
+            var content = ConfinedFiles.readBounded(root, file, MAX_DESCRIPTOR_BYTES);
+            descriptors.put(path, new Descriptor(file, path, file.getFileName().toString(), content.orElse(null)));
+        }
+        var reactorMembers = reactorMembers(root, descriptors.values());
+        var modules = new LinkedHashMap<String, Facts>();
+        var treeDescriptors = new TreeMap<String, byte[]>();
+        for (var descriptor : descriptors.values()) {
+            var buildSystem = buildSystem(descriptor.name());
+            if (!isModule(root, descriptor.file(), buildSystem, reactorMembers)) {
+                diagnostics.add(new DiscoveryDiagnostic(descriptor.path(),
+                        exclusionMessage(root, descriptor.file(), buildSystem)));
+                continue;
+            }
+            var content = descriptor.content();
+            if (content == null) {
+                diagnostics.add(new DiscoveryDiagnostic(descriptor.path(),
+                        "the descriptor is not a readable regular file inside the project root, or is larger than %d bytes"
+                                .formatted(MAX_DESCRIPTOR_BYTES)));
+                fallback(root, descriptor.file().getParent(), modules, buildSystem);
+                continue;
+            }
+            treeDescriptors.put(descriptor.path(), content);
+            parse(root, descriptor.file(), descriptor.path(), descriptor.name(), content, modules, diagnostics);
         }
         documentation(root, modules, diagnostics);
-        marshallPlugins(root, descriptors, modules, diagnostics);
-        return new ModuleDiscoverySnapshot(digest(descriptors), values(modules), diagnostics);
+        marshallPlugins(root, treeDescriptors, modules, diagnostics);
+        return new ModuleDiscoverySnapshot(digest(treeDescriptors), values(modules), diagnostics);
+    }
+
+    /**
+     * The module set rule of the specification: a descriptor is a module when a reactor of its own build system names
+     * it, or when no ancestor directory up to the project root holds a descriptor of the same build system. A
+     * descriptor below build output is a module only when a reactor names it.
+     */
+    private static boolean isModule(Path root, Path descriptor, String buildSystem,
+            Map<String, Set<String>> reactorMembers) {
+        var directory = descriptor.getParent();
+        if (reactorMembers.getOrDefault(buildSystem, Set.of()).contains(repositoryPath(root, directory))) {
+            return true;
+        }
+        if (isBelowBuildOutput(root, directory)) {
+            return false;
+        }
+        for (var ancestor = directory.getParent(); ancestor != null && ancestor.startsWith(root);
+                ancestor = ancestor.getParent()) {
+            if (holdsDescriptor(ancestor, buildSystem)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean holdsDescriptor(Path directory, String buildSystem) {
+        return switch (buildSystem) {
+            case MAVEN -> Files.isRegularFile(directory.resolve(POM));
+            case GRADLE -> Files.isRegularFile(directory.resolve(SETTINGS_GRADLE))
+                    || Files.isRegularFile(directory.resolve(SETTINGS_GRADLE_KTS));
+            case NPM -> Files.isRegularFile(directory.resolve(PACKAGE_JSON));
+            case PYPROJECT_SYSTEM -> Files.isRegularFile(directory.resolve(PYPROJECT));
+            default -> false;
+        };
+    }
+
+    private static boolean isBelowBuildOutput(Path root, Path directory) {
+        for (var segment : root.relativize(directory)) {
+            if (BUILD_OUTPUT_DIRECTORIES.contains(segment.toString())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String exclusionMessage(Path root, Path descriptor, String buildSystem) {
+        if (isBelowBuildOutput(root, descriptor.getParent())) {
+            return "the descriptor lies below build output and no reactor names it";
+        }
+        return "the descriptor is not a module: no reactor of its build system names it, and an ancestor "
+                + "directory holds a %s descriptor".formatted(buildSystem);
+    }
+
+    private static Map<String, Set<String>> reactorMembers(Path root, Collection<Descriptor> descriptors) {
+        var members = new TreeMap<String, Set<String>>();
+        for (var descriptor : descriptors) {
+            if (descriptor.content() == null) {
+                continue;
+            }
+            try {
+                switch (descriptor.name()) {
+                    case POM -> mavenMembers(root, descriptor, members);
+                    case SETTINGS_GRADLE, SETTINGS_GRADLE_KTS ->
+                        gradleMembers(root, descriptor, members);
+                    case PACKAGE_JSON -> npmMembers(root, descriptor, members, descriptors);
+                    case PYPROJECT -> pyprojectMembers(root, descriptor, members, descriptors);
+                    default -> {
+                        // A descriptor that is no reactor of the crawl.
+                    }
+                }
+            } catch (DescriptorParseException _) {
+                // The parse failure is reported at the descriptor's own turn; an unreadable reactor names no module.
+            }
+        }
+        return members;
+    }
+
+    private static void mavenMembers(Path root, Descriptor descriptor, Map<String, Set<String>> members) {
+        var pom = PomDescriptorParser.parse(descriptor.content(), descriptor.path());
+        for (var module : pom.modules()) {
+            var directory = ConfinedFiles.canonicalUnder(root, descriptor.file().getParent(), module);
+            if (directory.isPresent() && Files.isRegularFile(directory.get().resolve(POM))) {
+                addMember(root, members, MAVEN, directory.get());
+            }
+        }
+    }
+
+    private static void gradleMembers(Path root, Descriptor descriptor, Map<String, Set<String>> members) {
+        var settings = GradleDescriptorParser.parse(descriptor.content(), descriptor.path());
+        for (var included : settings.includedProjects()) {
+            ConfinedFiles.canonicalUnder(root, descriptor.file().getParent(), included)
+                    .ifPresent(directory -> addMember(root, members, GRADLE, directory));
+        }
+    }
+
+    private static void npmMembers(Path root, Descriptor descriptor, Map<String, Set<String>> members,
+            Collection<Descriptor> descriptors) {
+        var npm = PackageJsonParser.parse(descriptor.content(), descriptor.path());
+        if (npm.workspaces().isEmpty()) {
+            return;
+        }
+        var base = descriptor.file().getParent();
+        for (var candidate : descriptors) {
+            if (!PACKAGE_JSON.equals(candidate.name()) || candidate.content() == null) {
+                continue;
+            }
+            var directory = candidate.file().getParent();
+            if (!directory.startsWith(base) || directory.equals(base)) {
+                continue;
+            }
+            var relative = base.relativize(directory).toString().replace('\\', '/');
+            if (npm.workspaces().stream().anyMatch(glob -> matchesGlob(glob, relative))) {
+                addMember(root, members, NPM, directory);
+            }
+        }
+    }
+
+    private static void pyprojectMembers(Path root, Descriptor descriptor, Map<String, Set<String>> members,
+            Collection<Descriptor> descriptors) {
+        var pyproject = PyprojectParser.parse(descriptor.content(), descriptor.file().getParent(), descriptor.path());
+        if (pyproject.members().isEmpty()) {
+            return;
+        }
+        var base = descriptor.file().getParent();
+        for (var candidate : descriptors) {
+            if (!PYPROJECT.equals(candidate.name()) || candidate.content() == null) {
+                continue;
+            }
+            var directory = candidate.file().getParent();
+            if (!directory.startsWith(base) || directory.equals(base)) {
+                continue;
+            }
+            var relative = base.relativize(directory).toString().replace('\\', '/');
+            if (pyproject.members().stream().anyMatch(glob -> matchesGlob(glob, relative))) {
+                addMember(root, members, PYPROJECT_SYSTEM, directory);
+            }
+        }
+    }
+
+    private static void addMember(Path root, Map<String, Set<String>> members, String buildSystem, Path directory) {
+        members.computeIfAbsent(buildSystem, key -> new TreeSet<>()).add(repositoryPath(root, directory));
+    }
+
+    /**
+     * @param glob a workspace member glob, where {@code *} matches one path segment and {@code **} any number of them
+     * @param path a repository-relative directory path
+     * @return whether the glob matches the whole path
+     */
+    static boolean matchesGlob(String glob, String path) {
+        var pattern = glob.replace('\\', '/').split("/");
+        var segments = path.split("/");
+        return matchesSegments(pattern, 0, segments, 0);
+    }
+
+    private static boolean matchesSegments(String[] pattern, int patternIndex, String[] segments, int segmentIndex) {
+        if (patternIndex == pattern.length) {
+            return segmentIndex == segments.length;
+        }
+        if ("**".equals(pattern[patternIndex])) {
+            for (var skip = segmentIndex; skip <= segments.length; skip++) {
+                if (matchesSegments(pattern, patternIndex + 1, segments, skip)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (segmentIndex == segments.length) {
+            return false;
+        }
+        return wildcardSegment(pattern[patternIndex], segments[segmentIndex])
+                && matchesSegments(pattern, patternIndex + 1, segments, segmentIndex + 1);
+    }
+
+    private static boolean wildcardSegment(String pattern, String segment) {
+        var expression = new StringBuilder("^");
+        for (var index = 0; index < pattern.length(); index++) {
+            var character = pattern.charAt(index);
+            if (character == '*') {
+                expression.append("[^/]*");
+            } else if (character == '?') {
+                expression.append("[^/]");
+            } else {
+                expression.append(java.util.regex.Pattern.quote(String.valueOf(character)));
+            }
+        }
+        expression.append('$');
+        return segment.matches(expression.toString());
     }
 
     private static void parse(Path root, Path descriptor, String path, String name, byte[] content,
@@ -275,9 +485,12 @@ public final class ModuleDiscovery {
             Files.walkFileTree(root, new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
-                    if (!directory.equals(root)
-                            && SKIPPED_DIRECTORIES.contains(directory.getFileName().toString())) {
-                        return FileVisitResult.SKIP_SUBTREE;
+                    if (!directory.equals(root)) {
+                        var name = directory.getFileName().toString();
+                        if (SKIPPED_DIRECTORIES.contains(name) || THIRD_PARTY_DIRECTORIES.contains(name)
+                                || Files.isRegularFile(directory.resolve(PYVENV_MARKER))) {
+                            return FileVisitResult.SKIP_SUBTREE;
+                        }
                     }
                     return FileVisitResult.CONTINUE;
                 }
@@ -484,6 +697,10 @@ public final class ModuleDiscovery {
     @Builder
     private record ModuleInput(@Nullable String moduleId, @Nullable String packaging, String buildSystem,
     List<String> declaredDependencies, boolean testDirectoryPresent, Set<String> files) {
+    }
+
+    /** One descriptor the crawl read: its file, its repository-relative path and its live content when accepted. */
+    private record Descriptor(Path file, String path, String name, @Nullable byte[] content) {
     }
 
     /** The accumulating facts of one module path, merged across the build systems that attribute it. */
