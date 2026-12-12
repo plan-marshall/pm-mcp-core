@@ -1663,6 +1663,39 @@ class GitHubCiProviderTest {
     }
 
     @Test
+    @DisplayName("ci.merge re-reads an ambiguous 422 once before it classifies")
+    void mergeAmbiguous422(MockWebServer server) {
+        primeMerge(422, "Validation failed, or the endpoint has been spammed.");
+        graphqlQueue.add(observation("OPEN", "DIRTY"));
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, comment(), MergeMethod.SQUASH);
+
+        assertAll("the ambiguous 422",
+                () -> assertEquals(MergeRefusal.CONFLICT, result.value().refusal(),
+                        "the follow-up read decides the 422's member"),
+                () -> assertEquals(2, server.getRequestCount(),
+                        "exactly one follow-up read follows the 422"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue answers a not-mergeable refusal with its class and reads no membership")
+    void enqueueNotMergeable(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
+        graphqlQueue.add(enqueueRefusal("Pull request is not mergeable"));
+        graphqlQueue.add(observation("OPEN", "DRAFT"));
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, fixture.headSha());
+
+        assertAll("the refused enqueue",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the refusal is not mergeable"),
+                () -> assertEquals(MergeRefusal.DRAFT, result.value().refusal(),
+                        "the follow-up read decides the member"),
+                () -> assertEquals(3, server.getRequestCount(), "no membership read follows the refusal"));
+    }
+
+    @Test
     @DisplayName("ci.merge and ci.enqueue refuse another origin before sending")
     void mergeForeignOrigin(MockWebServer server) {
         var foreign = new PullRequestRef(new RepositoryRef(FORGE, "https://github.example.com", OWNER, NAME),

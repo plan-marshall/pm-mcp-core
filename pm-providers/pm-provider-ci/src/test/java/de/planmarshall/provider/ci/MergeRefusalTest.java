@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
-import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -54,10 +53,7 @@ class MergeRefusalTest {
                                 MergeRefusal.DRAFT, MergeRefusal.METHOD_NOT_ALLOWED), mapped,
                         "the text-classifiable members have a row"),
                 () -> assertFalse(mapped.contains(MergeRefusal.UNKNOWN),
-                        "unknown is the fallback, never a row"),
-                () -> assertFalse(mapped.containsAll(EnumSet.of(MergeRefusal.BEHIND, MergeRefusal.CHECKS_FAILED,
-                                MergeRefusal.CLOSED, MergeRefusal.MERGED)),
-                        "the state members come from the follow-up read"));
+                        "unknown is the fallback, never a row"));
     }
 
     @Test
@@ -67,8 +63,8 @@ class MergeRefusalTest {
             assertAll("the row of " + row.forge(),
                     () -> assertTrue(Set.of(MergeRefusal.GITHUB, MergeRefusal.GITLAB).contains(row.forge()),
                             "a row names GitHub or GitLab"),
-                    () -> assertTrue(row.status() == 0 || row.status() >= 400,
-                            "a row's status is a refusal status or text-only"),
+                    () -> assertTrue(row.status() >= 400,
+                            "a row's status is a refusal status"),
                     () -> assertFalse(row.fragment().isBlank(), "a row's fragment is never blank"),
                     () -> assertEquals(row.fragment().toLowerCase(), row.fragment(),
                             "a row's fragment is lower case"));
@@ -102,16 +98,14 @@ class MergeRefusalTest {
     }
 
     @Test
-    @DisplayName("answers no row for a case neither the table nor a text row recognises")
+    @DisplayName("answers no row for a case the table does not recognise")
     void unknownCases() {
         assertAll("the cases without a row",
                 () -> assertEquals(Optional.empty(),
                         MergeRefusal.bySignature(MergeRefusal.GITHUB, 418, "a teapot"),
                         "an unknown status reads no row"),
                 () -> assertEquals(Optional.empty(),
-                        MergeRefusal.byText(MergeRefusal.GITHUB, "a text no row shows"),
-                        "a text no row shows reads no row"),
-                () -> assertTrue(MergeRefusal.statuses(MergeRefusal.GITLAB).contains(400),
-                        "GitLab's disabled-train refusal is a table status"));
+                        MergeRefusal.bySignature(MergeRefusal.GITHUB, 405, "a text no row shows"),
+                        "a text no row shows reads no row"));
     }
 }

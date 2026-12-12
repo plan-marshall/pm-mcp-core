@@ -242,7 +242,18 @@ public final class GitLabClient {
     public Result<WriteAnswer> merge(long iid, String sha) {
         Response response = http.send("PUT", project + MERGE_REQUESTS + iid + "/merge",
                 Json.write(Map.of("sha", sha)), null);
-        return writeAnswer(response);
+        if (response.isOk()) {
+            if (!(Json.parseOrNull(response.body()).orElse(null) instanceof Map<?, ?> answer)) {
+                return Result.of(Result.Outcome.FAILED, "the merge answer is no JSON object");
+            }
+            Optional<String> commit = text(answer, "merge_commit_sha");
+            String state = Json.string(answer, STATE).orElse("");
+            if (commit.isEmpty() && !"merged".equals(state) && !"locked".equals(state)) {
+                return Result.of(Result.Outcome.FAILED, "the merge answer names neither a commit nor a merged state");
+            }
+            return Result.ok(new WriteAnswer.Accepted(commit.orElse(null)));
+        }
+        return refusalOrFailed(response);
     }
 
     /**
@@ -258,14 +269,10 @@ public final class GitLabClient {
     public Result<WriteAnswer> mergeTrainAdd(long iid, String sha) {
         Response response = http.send("POST", project + "/merge_trains/merge_requests/" + iid,
                 Json.write(Map.of("sha", sha)), null);
-        return writeAnswer(response);
+        return response.isOk() ? Result.ok(new WriteAnswer.Accepted(null)) : refusalOrFailed(response);
     }
 
-    private static Result<WriteAnswer> writeAnswer(Response response) {
-        if (response.isOk()) {
-            Object json = Json.parseOrNull(response.body()).orElse(null);
-            return Result.ok(new WriteAnswer.Accepted(text(json, "merge_commit_sha").orElse(null)));
-        }
+    private static Result<WriteAnswer> refusalOrFailed(Response response) {
         if (response.outcome() == Response.Outcome.HTTP_ERROR && REFUSAL_STATUSES.contains(response.status())) {
             return Result.ok(new WriteAnswer.Refused(response.status(), reasonOf(response.body())));
         }

@@ -99,8 +99,10 @@ public final class GitLabCiProvider implements CiProvider {
     private final Set<MergeMethod> mergeMethodsAllowed;
 
     /**
-     * A provider that does not know the project's derived fact {@code merge_methods_allowed}: every merge method of the
-     * contract is passed to the merge endpoint, and GitLab refuses one its project setting does not allow.
+     * A provider that was not given the project's derived fact {@code merge_methods_allowed}: every merge method of the
+     * contract is passed to the merge endpoint, and GitLab refuses one its project setting does not allow with its own
+     * {@code 405}, which the refusal class maps. A caller that holds the fact uses the three-argument constructor, which
+     * refuses the method before anything is sent.
      *
      * @param origin the forge's web origin the provider is bound to
      * @param http   the HTTP base on the {@code /api/v4/} origin, authenticated with the credential
@@ -356,7 +358,7 @@ public final class GitLabCiProvider implements CiProvider {
         if (row.isPresent()) {
             return row.get();
         }
-        if (AMBIGUOUS_REFUSAL_STATUSES.contains(status) || status == 0) {
+        if (AMBIGUOUS_REFUSAL_STATUSES.contains(status)) {
             Result<GitLabClient.MergeRequestPayload> read = client.mergeRequest(iid);
             if (read.isOk()) {
                 return refusalOf(Objects.requireNonNull(read.value()));
@@ -384,8 +386,8 @@ public final class GitLabCiProvider implements CiProvider {
             case "need_rebase" -> MergeRefusal.BEHIND;
             case "conflict" -> MergeRefusal.CONFLICT;
             case "draft_status" -> MergeRefusal.DRAFT;
-            case "ci_still_running", "checking", "preparing", "status_checks_must_pass",
-                "external_status_checks", "approvals_syncing" -> MergeRefusal.CHECKS_PENDING;
+            case "ci_still_running", "status_checks_must_pass",
+                "external_status_checks" -> MergeRefusal.CHECKS_PENDING;
             case "ci_must_pass" -> MergeRefusal.CHECKS_FAILED;
             case "not_approved", "requested_changes" -> MergeRefusal.REVIEW_REQUIRED;
             case "blocked_status", "discussions_not_resolved", "security_policy_violations", "locked_paths",

@@ -701,6 +701,23 @@ class GitLabCiProviderTest {
     }
 
     @Test
+    @DisplayName("ci.merge re-reads an ambiguous 422 once before it classifies")
+    void mergeAmbiguous422(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeMerge(422, Map.of("message", "Validation failed"));
+        prime(MERGE_REQUEST_PATH, json(200, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false,
+                "conflict", null, fixture.author())));
+
+        var result = provider(server).merge(MERGE_REQUEST, fixture.headSha(), MergeMethod.MERGE);
+
+        assertAll("the ambiguous 422",
+                () -> assertEquals(MergeRefusal.CONFLICT, result.value().refusal(),
+                        "the follow-up read decides the 422's member"),
+                () -> assertEquals(2, server.getRequestCount(),
+                        "exactly one follow-up read follows the 422"));
+    }
+
+    @Test
     @DisplayName("ci.merge, ci.enqueue and ci.queue-membership refuse another origin before sending")
     void mergeForeignOrigin(MockWebServer server) {
         var foreign = new PullRequestRef(new RepositoryRef(FORGE, "https://gitlab.example.com", OWNER, NAME),
@@ -761,6 +778,22 @@ class GitLabCiProviderTest {
                 () -> assertEquals(MergeOutcome.Kind.HEAD_MOVED, result.value().kind(),
                         "a 409 is the head-moved outcome"),
                 () -> assertEquals(1, server.getRequestCount(), "no membership read follows the moved head"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue answers a not-mergeable refusal with its class and reads no membership")
+    void enqueueNotMergeable(MockWebServer server) {
+        primeWrite("POST", trainAddPath(),
+                json(405, Map.of("message", "Merge trains are not enabled for this project")));
+
+        var result = provider(server).enqueue(MERGE_REQUEST, comment());
+
+        assertAll("the refused enqueue",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the refusal is not mergeable"),
+                () -> assertEquals(MergeRefusal.QUEUE_REQUIRED, result.value().refusal(),
+                        "the table maps the refusal to its member"),
+                () -> assertEquals(1, server.getRequestCount(), "no membership read follows the refusal"));
     }
 
     @Test

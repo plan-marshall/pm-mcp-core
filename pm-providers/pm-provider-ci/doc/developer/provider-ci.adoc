@@ -481,8 +481,9 @@ derived fact `merge_methods_allowed` because GitLab's call carries none, and a m
 === The Closed Refusal Class
 
 A refusal is classified by a status-and-text table per forge plus one follow-up read on an ambiguous refusal (module ADR
-`provider-ci/017`). The table is data (`MergeRefusal.rows()`) and a test walks it: a refusal a client answers without a
-row fails the walk, and so does a row whose status no client answers.
+`provider-ci/017`). The table is data (`MergeRefusal.rows()`) and a test walks it: a refusal status a client answers
+without a row fails the walk, and so does a row whose status no client answers. A forge message reworded at a covered
+status is not caught by the walk; it falls to `unknown` until its row is corrected.
 
 [cols="1,1,2,1",options="header"]
 |===
@@ -495,14 +496,16 @@ row fails the walk, and so does a row whose status no client answers.
 |GitHub |405, 422 |`not allowed` |`method_not_allowed`
 |GitLab |400, 405 |`merge trains are not enabled` |`queue_required`
 |GitLab |405 |`not allowed to merge` |`blocked`
-|GitLab |406, 422 |`cannot be merged`, `conflict` |`conflict`
+|GitLab |406 |`cannot be merged`, `conflict` |`conflict`
+|GitLab |422 |`cannot be merged` |`conflict`
 |GitLab |400 |`not mergeable` |`blocked`
 |===
 
-A `405` or `422` whose text no row matches is re-read once and classified from the pull request's state: GitHub's
+A refusal status whose text no row matches is re-read once and classified from the pull request's state: GitHub's
 `mergeStateStatus` and `state` (the observation document), GitLab's `detailed_merge_status` and `state`. The
 not-mergeable outcomes of the merge and of the enqueue carry the member, so `finalize.merge-refused` routes by the
-class, never by a forge string. `method_not_allowed` on GitLab comes from the derived fact, not from a row.
+class, never by a forge string. `method_not_allowed` on GitLab comes from the derived fact, not from a row. A refusal the
+forge answers without an HTTP status (GitHub's GraphQL enqueue error) carries no row and takes the follow-up read too.
 
 Where no recorded response shows a refusal body, the row is an assumption of ADR 017; a text a live forge words
 differently falls to `unknown`, which is not waivable and not retried.

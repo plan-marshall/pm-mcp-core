@@ -464,22 +464,27 @@ class GitHubClientTest {
         }
 
         @Test
-        @DisplayName("reports a merge refusal as a value and a credential refusal as its outcome")
+        @DisplayName("reports a merge refusal as a value, a credential refusal and an anomaly as outcomes")
         void mergeRefusals() {
             int moved = number();
             int denied = moved + 1;
+            int anomalous = moved + 2;
             String message = word();
             on("PUT", pullPath(moved) + "/merge", json(409, "{\"message\":\"" + message + "\"}"));
             on("PUT", pullPath(denied) + "/merge", json(403, "{\"message\":\"Resource not accessible\"}"));
+            on("PUT", pullPath(anomalous) + "/merge", json(200, "{}"));
 
             var refused = client.merge(owner, repository, moved, word(), MergeMethod.MERGE);
             var deniedResult = client.merge(owner, repository, denied, word(), MergeMethod.REBASE);
+            var anomaly = client.merge(owner, repository, anomalous, word(), MergeMethod.MERGE);
 
             assertAll("the refused merges",
                     () -> assertEquals(new GitHubClient.WriteAnswer.Refused(409, message), refused.value(),
                             "a moved head is a refusal carrying its text"),
                     () -> assertEquals(Result.Outcome.PERMISSION_DENIED, deniedResult.outcome(),
-                            "a credential refusal stays a failed result"));
+                            "a credential refusal stays a failed result"),
+                    () -> assertEquals(Result.Outcome.FAILED, anomaly.outcome(),
+                            "an answer naming no merge is a failure"));
         }
 
         @Test

@@ -180,22 +180,27 @@ class GitLabClientTest {
         }
 
         @Test
-        @DisplayName("reports a moved head as a refusal and accepts an answer without a merge commit")
+        @DisplayName("reports a moved head as a refusal and accepts a fast-forward answer")
         void rejects() {
             int moved = number();
             int noCommit = moved + 1;
+            int anomalous = moved + 2;
             String message = "SHA does not match HEAD of source branch";
             on("PUT", mergeRequest(moved) + "/merge", json(409, "{\"message\":\"" + message + "\"}"));
-            on("PUT", mergeRequest(noCommit) + "/merge", json(200, "{}"));
+            on("PUT", mergeRequest(noCommit) + "/merge", json(200, "{\"state\":\"merged\"}"));
+            on("PUT", mergeRequest(anomalous) + "/merge", json(200, "{}"));
 
             var refused = client.merge(moved, word());
             var empty = client.merge(noCommit, word());
+            var anomaly = client.merge(anomalous, word());
 
             assertAll("the merges",
                     () -> assertEquals(new GitLabClient.WriteAnswer.Refused(409, message), refused.value(),
                             "a moved head is a refusal carrying GitLab's text"),
                     () -> assertEquals(new GitLabClient.WriteAnswer.Accepted(null), empty.value(),
-                            "an answer without a merge commit is an accepted merge"));
+                            "a fast-forward answer is an accepted merge"),
+                    () -> assertEquals(Result.Outcome.FAILED, anomaly.outcome(),
+                            "an answer without a commit or state is a failure"));
         }
 
         @Test

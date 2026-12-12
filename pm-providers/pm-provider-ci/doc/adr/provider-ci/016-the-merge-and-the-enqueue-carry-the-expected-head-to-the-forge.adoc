@@ -77,8 +77,8 @@ difference to `plan-marshall`, which can merge with `--admin`, is kept.
 * The merge path's two writes share one outcome type, so a consumer's switch over the members is exhaustive for both.
 * A forge whose call cannot bind the expected head stops its deliverable instead of weakening the bind; the lane reports
   it.
-* The GitHub write credential is the user access token of an App (the token of a token provider otherwise); an
-  installation token narrowed to the operation still reads. Changing the write credential is a change here.
+* The GitHub write credential is the user access token of an App (the token of a token provider otherwise); the `MERGE`
+  row declares the permission set the assembly mints for the operation. Changing the write credential is a change here.
 * The GitLab adapter takes `Set<MergeMethod>`; a caller that does not supply the derived fact cannot refuse a method
   before sending, and GitLab refuses it. The assembly's wiring of the fact is `plan-marshall-mcp`'s.
 * `ci.queue-membership` is a read of its own; a page cap cut it reports `complete=false`, never "not queued".

@@ -30,9 +30,9 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1]_
 
 |link:{src}/GitHubClient.java[`GitHubClient`]
 |The operations of the review and merge path: `reviewThreads(owner, name, number)` (with `ReviewComment`,
-`ReviewThread`), `resolveReviewThread(threadId)`, `enqueue(pullRequestId, expectedHeadOid)`, the merge
-`merge(owner, name, number, expectedHeadSha, method)` and the queue membership
-`mergeQueueEntries(owner, name, branch, number)`, each write answering a `WriteAnswer` (`Accepted` or `Refused`), and
+`ReviewThread`), `resolveReviewThread(threadId)`, `enqueue(pullRequestId, expectedHeadOid)` and the merge
+`merge(owner, name, number, expectedHeadSha, method)`, each write answering a `WriteAnswer` (`Accepted` or `Refused`), the
+queue membership `mergeQueueEntries(owner, name, branch, number)` answering a `QueueMembership`, and
 `postComment(owner, name, number, body)`. The first three use fixed GraphQL documents shipped as resources; the merge and
 the comment use REST. Every body travels in memory. The reads of the CI contract are REST too: `issue(owner, name,
 number)` (`IssuePayload`), `isPullRequest(owner, name, number)` for the comment guard, and for the pull-request read
@@ -256,8 +256,8 @@ mapping over it stays exhaustive.
 body, so the head bind is GitHub's. A `200` is `Accepted` with the answer's `sha` (optional); `405`, `409` and `422` are
 `Refused` with their status and `message`, so the adapter can tell a moved head (`409`) from a not-mergeable refusal. A
 `401`, `403` or `5xx` stays a failed result. The call uses the credential that authors the writes — the user access
-token of a GitHub App, the token of a token provider otherwise — and an installation token minted for the new
-`GitHubOperation.MERGE` covers the write.
+token of a GitHub App, the token of a token provider otherwise — and a new `GitHubOperation.MERGE` row declares the
+permission set the assembly mints for the operation.
 
 *The enqueue.* `enqueuePullRequest` with the pull request's GraphQL `node_id` (read from the REST `node_id` member) and
 `expectedHeadOid`. A GraphQL refusal is a `Refused` with status `0`, classified by its text and, when no text names it,

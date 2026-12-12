@@ -371,7 +371,7 @@ public final class GitHubClient {
      * ({@code PUT /repos/{owner}/{repo}/pulls/{number}/merge}).
      * <p>
      * The expected head and the method travel in the merge request itself, so the bind is GitHub's: a {@code 409} is
-     * GitHub's moved-head answer. The refusal statuses {@code 405}, {@code 406}, {@code 409} and {@code 422} are
+     * GitHub's moved-head answer. The refusal statuses {@code 405}, {@code 409} and {@code 422} are
      * {@link WriteAnswer.Refused} values, kept apart from a credential refusal ({@code 401}, {@code 403}) and a failure,
      * which stay failed results.
      *
@@ -390,8 +390,14 @@ public final class GitHubClient {
         Response response = http.send("PUT", REPOS + owner + "/" + name + PULLS + number + "/merge",
                 Json.write(body), null);
         if (response.outcome() == Response.Outcome.OK) {
-            Object json = Json.parseOrNull(response.body()).orElse(null);
-            return Result.ok(new WriteAnswer.Accepted(text(json, "sha").orElse(null)));
+            if (!(Json.parseOrNull(response.body()).orElse(null) instanceof Map<?, ?> answer)) {
+                return Result.of(Result.Outcome.FAILED, "the merge answer is no JSON object");
+            }
+            Optional<String> commit = text(answer, "sha");
+            if (commit.isEmpty() && !Json.bool(answer, "merged")) {
+                return Result.of(Result.Outcome.FAILED, "the merge answer names neither a commit nor a merge");
+            }
+            return Result.ok(new WriteAnswer.Accepted(commit.orElse(null)));
         }
         if (response.outcome() == Response.Outcome.HTTP_ERROR
                 && MERGE_REFUSAL_STATUSES.contains(response.status())) {
