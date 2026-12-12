@@ -270,25 +270,20 @@ public record DeclaredSurface(List<DeclaredPath> paths, Map<String, String> modu
         var previous = new boolean[path.length() + 1];
         previous[0] = true;
         for (var token : tokens) {
-            var current = new boolean[path.length() + 1];
-            var anyPrevious = false;
-            for (var index = 0; index <= path.length(); index++) {
-                var existsBefore = anyPrevious;
-                anyPrevious |= previous[index];
-                current[index] = switch (token.kind()) {
-                    case LITERAL, CLASS -> index > 0 && previous[index - 1]
-                            && token.matches(path.charAt(index - 1));
-                    case ONE -> index > 0 && previous[index - 1] && path.charAt(index - 1) != '/';
-                    case STAR -> previous[index]
-                            || (index > 0 && path.charAt(index - 1) != '/' && current[index - 1]);
-                    case ANY -> previous[index] || (index > 0 && current[index - 1]);
-                    case SEGMENTS -> previous[index]
-                            || (index > 0 && path.charAt(index - 1) == '/' && existsBefore);
-                };
-            }
-            previous = current;
+            previous = nextRow(token, previous, path);
         }
         return previous[path.length()];
+    }
+
+    private static boolean[] nextRow(GlobToken token, boolean[] previous, String path) {
+        var current = new boolean[path.length() + 1];
+        var anyPrevious = false;
+        for (var index = 0; index <= path.length(); index++) {
+            var existsBefore = anyPrevious;
+            anyPrevious |= previous[index];
+            current[index] = token.accepts(previous, current, index, path, existsBefore);
+        }
+        return current;
     }
 
     private static List<GlobToken> parseGlob(String glob) {
@@ -296,64 +291,81 @@ public record DeclaredSurface(List<DeclaredPath> paths, Map<String, String> modu
         var index = 0;
         while (index < glob.length()) {
             var current = glob.charAt(index);
-            if (current == '*') {
-                if (index + 1 < glob.length() && glob.charAt(index + 1) == '*') {
-                    if (index + 2 < glob.length() && glob.charAt(index + 2) == '/') {
-                        tokens.add(new GlobToken(GlobKind.SEGMENTS, null, '\0'));
-                        index += 3;
-                    } else {
-                        tokens.add(new GlobToken(GlobKind.ANY, null, '\0'));
-                        index += 2;
-                    }
-                } else {
-                    tokens.add(new GlobToken(GlobKind.STAR, null, '\0'));
-                    index++;
+            index = switch (current) {
+                case '*' -> appendWildcard(glob, index, tokens);
+                case '?' -> {
+                    tokens.add(new GlobToken(GlobKind.ONE, null, '\0'));
+                    yield index + 1;
                 }
-            } else if (current == '?') {
-                tokens.add(new GlobToken(GlobKind.ONE, null, '\0'));
-                index++;
-            } else if (current == '[') {
-                var close = glob.indexOf(']', index + 1);
-                if (close < 0) {
-                    throw new IllegalArgumentException("unclosed character class in glob: " + glob);
+                case '[' -> appendClass(glob, index, tokens);
+                case ']' -> throw new IllegalArgumentException("unexpected character class close in glob: " + glob);
+                default -> {
+                    tokens.add(new GlobToken(GlobKind.LITERAL, null, current));
+                    yield index + 1;
                 }
-                var characterClass = glob.substring(index + 1, close);
-                if (characterClass.isEmpty()) {
-                    throw new IllegalArgumentException("empty character class in glob: " + glob);
-                }
-                tokens.add(new GlobToken(GlobKind.CLASS, characterClass, '\0'));
-                index = close + 1;
-            } else if (current == ']') {
-                throw new IllegalArgumentException("unexpected character class close in glob: " + glob);
-            } else {
-                tokens.add(new GlobToken(GlobKind.LITERAL, null, current));
-                index++;
-            }
+            };
         }
         return tokens;
     }
 
-    private static boolean matchesClass(@Nullable String characterClass, char value) {
-        if (characterClass == null) {
-            return false;
-        }
-        var negated = characterClass.charAt(0) == '!';
-        var body = negated ? characterClass.substring(1) : characterClass;
-        var matched = false;
-        for (var index = 0; index < body.length(); index++) {
-            if (index + 2 < body.length() && body.charAt(index + 1) == '-') {
-                if (value >= body.charAt(index) && value <= body.charAt(index + 2)) {
-                    matched = true;
-                }
-                index += 2;
-            } else if (body.charAt(index) == value) {
-                matched = true;
+    private static int appendWildcard(String glob, int index, List<GlobToken> tokens) {
+        if (index + 1 < glob.length() && glob.charAt(index + 1) == '*') {
+            if (index + 2 < glob.length() && glob.charAt(index + 2) == '/') {
+                tokens.add(new GlobToken(GlobKind.SEGMENTS, null, '\0'));
+                return index + 3;
             }
+            tokens.add(new GlobToken(GlobKind.ANY, null, '\0'));
+            return index + 2;
         }
-        return negated != matched;
+        tokens.add(new GlobToken(GlobKind.STAR, null, '\0'));
+        return index + 1;
+    }
+
+    private static int appendClass(String glob, int index, List<GlobToken> tokens) {
+        var close = glob.indexOf(']', index + 1);
+        if (close < 0) {
+            throw new IllegalArgumentException("unclosed character class in glob: " + glob);
+        }
+        var characterClass = glob.substring(index + 1, close);
+        if (characterClass.isEmpty()) {
+            throw new IllegalArgumentException("empty character class in glob: " + glob);
+        }
+        tokens.add(new GlobToken(GlobKind.CLASS, characterClass, '\0'));
+        return close + 1;
     }
 
     private record GlobToken(GlobKind kind, @Nullable String characterClass, char literal) {
+
+        private boolean accepts(boolean[] previous, boolean[] current, int index, String path,
+                boolean existsBefore) {
+            return switch (kind) {
+                case LITERAL, CLASS -> literalAt(previous, index, path);
+                case ONE -> oneAt(previous, index, path);
+                case STAR -> starAt(previous, current, index, path);
+                case ANY -> anyAt(previous, current, index);
+                case SEGMENTS -> segmentsAt(previous, index, path, existsBefore);
+            };
+        }
+
+        private boolean literalAt(boolean[] previous, int index, String path) {
+            return index > 0 && previous[index - 1] && matches(path.charAt(index - 1));
+        }
+
+        private boolean oneAt(boolean[] previous, int index, String path) {
+            return index > 0 && previous[index - 1] && path.charAt(index - 1) != '/';
+        }
+
+        private boolean starAt(boolean[] previous, boolean[] current, int index, String path) {
+            return previous[index] || (index > 0 && path.charAt(index - 1) != '/' && current[index - 1]);
+        }
+
+        private boolean anyAt(boolean[] previous, boolean[] current, int index) {
+            return previous[index] || (index > 0 && current[index - 1]);
+        }
+
+        private boolean segmentsAt(boolean[] previous, int index, String path, boolean existsBefore) {
+            return previous[index] || (index > 0 && path.charAt(index - 1) == '/' && existsBefore);
+        }
 
         private boolean matches(char value) {
             return switch (kind) {
@@ -361,6 +373,30 @@ public record DeclaredSurface(List<DeclaredPath> paths, Map<String, String> modu
                 case CLASS -> matchesClass(characterClass, value);
                 default -> false;
             };
+        }
+
+        private static boolean matchesClass(@Nullable String characterClass, char value) {
+            if (characterClass == null) {
+                return false;
+            }
+            var negated = characterClass.charAt(0) == '!';
+            var body = negated ? characterClass.substring(1) : characterClass;
+            var matched = false;
+            var index = 0;
+            while (index < body.length()) {
+                if (index + 2 < body.length() && body.charAt(index + 1) == '-') {
+                    if (value >= body.charAt(index) && value <= body.charAt(index + 2)) {
+                        matched = true;
+                    }
+                    index += 3;
+                } else {
+                    if (body.charAt(index) == value) {
+                        matched = true;
+                    }
+                    index++;
+                }
+            }
+            return negated != matched;
         }
     }
 
