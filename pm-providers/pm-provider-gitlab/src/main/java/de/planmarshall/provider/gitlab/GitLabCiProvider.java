@@ -50,8 +50,9 @@ import org.jspecify.annotations.Nullable;
  * {@code ci.pr-observe} reads the merge request (its {@code detailed_merge_status}, its author and, when merged, its
  * merge commit), the target project (its {@code merge_trains_enabled} is {@code merge_queue_required}) and, on a
  * project that uses merge trains, the target branch's merge train for this merge request's car. {@code behind} is
- * {@code detailed_merge_status} three-valued: {@code need_rebase} is {@code true}, an answer without the member is
- * {@code null}; {@code merge_queue_required} is {@code null} where the project states none, and an unreadable train is
+ * {@code detailed_merge_status} three-valued: {@code need_rebase} is {@code true}, {@code mergeable} is {@code false},
+ * every other status and an answer without the member is {@code null} (module ADR {@code provider-ci/014});
+ * {@code merge_queue_required} is {@code null} where the project states none, and an unreadable train is
  * {@code QUEUED} state {@code UNOBSERVABLE}, never {@code NOT_QUEUED}.
  * <p>
  * {@code ci.pr-view} reads the merge request, its diffs and the projects that decide the head, for every state:
@@ -369,7 +370,8 @@ public final class GitLabCiProvider implements CiProvider {
 
     /**
      * The refusal the follow-up read yields: the merge request's state decides {@code closed} and {@code merged}, and
-     * GitLab's detailed merge status the rest; a status the mapping does not recognise is {@code unknown}.
+     * GitLab's detailed merge status the rest; a status the catalogue maps to no refusal, and one it does not know,
+     * are {@code unknown}.
      */
     private static MergeRefusal refusalOf(GitLabClient.MergeRequestPayload payload) {
         if (payload.state() == PullRequest.State.CLOSED) {
@@ -378,22 +380,7 @@ public final class GitLabCiProvider implements CiProvider {
         if (payload.state() == PullRequest.State.MERGED) {
             return MergeRefusal.MERGED;
         }
-        String mergeStatus = payload.mergeStatus();
-        if (mergeStatus == null) {
-            return MergeRefusal.UNKNOWN;
-        }
-        return switch (mergeStatus) {
-            case "need_rebase" -> MergeRefusal.BEHIND;
-            case "conflict" -> MergeRefusal.CONFLICT;
-            case "draft_status" -> MergeRefusal.DRAFT;
-            case "ci_still_running", "status_checks_must_pass",
-                "external_status_checks" -> MergeRefusal.CHECKS_PENDING;
-            case "ci_must_pass" -> MergeRefusal.CHECKS_FAILED;
-            case "not_approved", "requested_changes" -> MergeRefusal.REVIEW_REQUIRED;
-            case "blocked_status", "discussions_not_resolved", "security_policy_violations", "locked_paths",
-                "title_regex", "jira_association_missing", "merge_time" -> MergeRefusal.BLOCKED;
-            default -> MergeRefusal.UNKNOWN;
-        };
+        return statusAnswer(payload.mergeStatus()).map(StatusAnswer::refusal).orElse(MergeRefusal.UNKNOWN);
     }
 
     /**
@@ -426,17 +413,73 @@ public final class GitLabCiProvider implements CiProvider {
     }
 
     /**
-     * GitLab's detailed merge status as the three-valued {@code behind}: {@code need_rebase} is {@code true}, the
-     * statuses GitLab computes without a rebase answer are {@code false}, and an answer without the member — or with
-     * {@code unchecked}, {@code checking} or {@code preparing}, the statuses that precede GitLab's rebase answer — is
-     * {@code null}, because it names none (module ADR {@code provider-ci/014}).
+     * One {@code detailed_merge_status} GitLab documents, with the answers the adapter derives from it.
+     *
+     * @param status  GitLab's {@code detailed_merge_status}
+     * @param behind  {@code true} where the status proves the head lacks base commits, {@code false} where it proves the
+     *                opposite, {@code null} where it says nothing about ancestry
+     * @param refusal the refusal the status states, {@code null} where it states none
+     */
+    record StatusAnswer(String status, @Nullable Boolean behind, @Nullable MergeRefusal refusal) {
+    }
+
+    /**
+     * GitLab's documented {@code detailed_merge_status} values and the answer each one gives; {@code blocked_status} and
+     * {@code external_status_checks} are the names an older GitLab answers. Only {@code need_rebase} proves that the
+     * head lacks base commits and only {@code mergeable} proves that it does not: every other status says nothing about
+     * ancestry, because GitLab reports it before or beside the rebase requirement.
+     */
+    private static final List<StatusAnswer> STATUS_ANSWERS = List.of(
+            new StatusAnswer("need_rebase", Boolean.TRUE, MergeRefusal.BEHIND),
+            new StatusAnswer("mergeable", Boolean.FALSE, null),
+            new StatusAnswer("approvals_syncing", null, null),
+            new StatusAnswer("blocked_status", null, MergeRefusal.BLOCKED),
+            new StatusAnswer("checking", null, null),
+            new StatusAnswer("ci_must_pass", null, MergeRefusal.CHECKS_FAILED),
+            new StatusAnswer("ci_still_running", null, MergeRefusal.CHECKS_PENDING),
+            new StatusAnswer("commits_status", null, null),
+            new StatusAnswer("conflict", null, MergeRefusal.CONFLICT),
+            new StatusAnswer("discussions_not_resolved", null, MergeRefusal.BLOCKED),
+            new StatusAnswer("draft_status", null, MergeRefusal.DRAFT),
+            new StatusAnswer("external_status_checks", null, MergeRefusal.CHECKS_PENDING),
+            new StatusAnswer("jira_association_missing", null, MergeRefusal.BLOCKED),
+            new StatusAnswer("locked_lfs_files", null, null),
+            new StatusAnswer("locked_paths", null, MergeRefusal.BLOCKED),
+            new StatusAnswer("merge_request_blocked", null, null),
+            new StatusAnswer("merge_time", null, MergeRefusal.BLOCKED),
+            new StatusAnswer("not_approved", null, MergeRefusal.REVIEW_REQUIRED),
+            new StatusAnswer("not_open", null, null),
+            new StatusAnswer("preparing", null, null),
+            new StatusAnswer("requested_changes", null, MergeRefusal.REVIEW_REQUIRED),
+            new StatusAnswer("security_policy_pipeline_check", null, null),
+            new StatusAnswer("security_policy_violations", null, MergeRefusal.BLOCKED),
+            new StatusAnswer("status_checks_must_pass", null, MergeRefusal.CHECKS_PENDING),
+            new StatusAnswer("title_regex", null, MergeRefusal.BLOCKED),
+            new StatusAnswer("unchecked", null, null));
+
+    /**
+     * GitLab's detailed merge status as the three-valued {@code behind}: {@code need_rebase} is {@code true},
+     * {@code mergeable} is {@code false}, and every other status — and an answer without the member — is {@code null},
+     * because the status says nothing about ancestry (module ADR {@code provider-ci/014}).
      */
     private static @Nullable Boolean behindOf(@Nullable String mergeStatus) {
-        if (mergeStatus == null || "unchecked".equals(mergeStatus) || "checking".equals(mergeStatus)
-                || "preparing".equals(mergeStatus)) {
-            return null;
-        }
-        return "need_rebase".equals(mergeStatus) ? Boolean.TRUE : Boolean.FALSE;
+        return statusAnswer(mergeStatus).map(StatusAnswer::behind).orElse(null);
+    }
+
+    /**
+     * @return the catalogue of GitLab's documented {@code detailed_merge_status} values, in the documented order
+     */
+    static List<StatusAnswer> statusAnswers() {
+        return STATUS_ANSWERS;
+    }
+
+    /**
+     * @param mergeStatus GitLab's {@code detailed_merge_status}, {@code null} where the answer carries none
+     * @return the catalogue's answer for the status, empty where GitLab does not document it
+     */
+    private static Optional<StatusAnswer> statusAnswer(@Nullable String mergeStatus) {
+        return mergeStatus == null ? Optional.empty()
+                : STATUS_ANSWERS.stream().filter(answer -> answer.status().equals(mergeStatus)).findFirst();
     }
 
     /**

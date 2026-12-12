@@ -1448,10 +1448,16 @@ class GitLabCiProviderTest {
     }
 
     @ParameterizedTest(name = "detailed_merge_status {0} is behind {1}")
-    @DisplayName("prObserve maps GitLab's detailed merge status to the three-valued behind")
-    @CsvSource({"need_rebase, true", "mergeable, false", "conflict, false", "checking, null", "unchecked, null",
-            "preparing, null"})
-    // the status names are GitLab's wire format; null is the contract's answered absence
+    @DisplayName("prObserve walks every detailed_merge_status the adapter names")
+    @CsvSource({"need_rebase, true", "mergeable, false", "approvals_syncing, null", "blocked_status, null",
+            "checking, null", "ci_must_pass, null", "ci_still_running, null", "commits_status, null",
+            "conflict, null", "discussions_not_resolved, null", "draft_status, null", "external_status_checks, null",
+            "jira_association_missing, null", "locked_lfs_files, null", "locked_paths, null",
+            "merge_request_blocked, null", "merge_time, null", "not_approved, null", "not_open, null",
+            "preparing, null", "requested_changes, null", "security_policy_pipeline_check, null",
+            "security_policy_violations, null", "status_checks_must_pass, null", "title_regex, null",
+            "unchecked, null"})
+    // the status names are GitLab's wire format; the second cell is the three-valued answer, null the answered absence
     void mapsBehindThreeValued(String mergeStatus, String expected, MockWebServer server) {
         var fixture = CiGenerators.pullRequests().next();
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false,

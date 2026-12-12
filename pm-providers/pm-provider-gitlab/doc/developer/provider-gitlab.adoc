@@ -179,9 +179,9 @@ a project on a bot token has no operator identity, and a consumer that needs one
 |`merge_commit_sha`; `null` unless the merge request is merged
 
 |`behind`
-|`detailed_merge_status`: `need_rebase` is `true`, the statuses GitLab computes without a rebase answer are `false`, and
-an answer without the member — or with `unchecked`, `checking` or `preparing`, the statuses that precede GitLab's rebase
-answer — is `null`
+|`detailed_merge_status`: `need_rebase` is `true`, `mergeable` is `false`, and every other status — and an answer
+without the member — is `null`, because the status says nothing about ancestry; the adapter keeps the table of every
+documented status and its answer in one catalogue
 (link:../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[`provider.ci` ADR 014])
 
 |`queue_state`
