@@ -493,6 +493,38 @@ class WorkflowEngineTest {
         }
 
         @Test
+        @DisplayName("a non-plan unit's state named after a phase keeps the scope's phase")
+        void nonPlanScopeIgnoresThePhasePrefix() {
+            var engine = fixtures.engine(parse("entity.pmwf", """
+                    ---
+                    name: ent.sanity
+                    description: A unit written for the tests of pm-workflow.
+                    type: system
+                    icon: workflow.default
+                    modification_date: 2026-01-15
+                    version: 0.1.0
+                    author: plan-marshall
+                    ---
+                    workflow ent.sanity version 1 format 1
+                    scope entity
+                    start sanity.wait
+
+                    state sanity.wait
+                        job test.build
+                            succeeded -> sanity.done
+                            failed -> sanity.done
+                            cancelled -> sanity.done
+
+                    state sanity.done terminal done success
+                    """));
+
+            var resting = engine.start(JournalScopeType.WORKSPACE, null);
+
+            assertEquals("workspace", resting.status().phase(),
+                    "a non-plan unit keeps the workspace phase");
+        }
+
+        @Test
         @DisplayName("Should start a unit that carries no phase at the workspace phase")
         void shouldInheritWorkspacePhaseAtStart() {
             var engine = fixtures.engine(parse("entity.pmwf", """
