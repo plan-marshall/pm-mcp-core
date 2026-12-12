@@ -14,17 +14,26 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import lombok.experimental.UtilityClass;
 import org.eclipse.jgit.api.BlameCommand;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.blame.BlameResult;
+import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.diff.RawText;
+import org.eclipse.jgit.diff.RawTextComparator;
+import org.eclipse.jgit.diff.RenameDetector;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.merge.MergeAlgorithm;
+import org.eclipse.jgit.merge.MergeStrategy;
+import org.eclipse.jgit.merge.ResolveMerger;
 import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevTree;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.revwalk.filter.RevFilter;
 import org.eclipse.jgit.treewalk.TreeWalk;
@@ -34,22 +43,32 @@ import de.planmarshall.provider.git.GitOperations.BlameInput;
 import de.planmarshall.provider.git.GitOperations.BlameLine;
 import de.planmarshall.provider.git.GitOperations.LineRange;
 import de.planmarshall.provider.git.GitOperations.MergeBaseInput;
+import de.planmarshall.provider.git.GitOperations.MergePreview;
+import de.planmarshall.provider.git.GitOperations.MergePreviewInput;
 import de.planmarshall.provider.git.GitOperations.ReadTreeAtInput;
 import de.planmarshall.provider.git.GitOperations.TreeEntry;
 import de.planmarshall.provider.git.GitOperations.TreeEntryKind;
 
 /**
- * The three project reads the native variant serves — the merge base, the tree at a revision and the blame — over an
- * opened repository.
+ * The project operations the native variant serves over an opened repository: the merge base, the tree at a revision, the
+ * blame and the trial merge.
+
  * <p>
  * They live beside {@link JGitOperations} rather than inside it so the variant stays within its class-dependency budget
- * (ADR provider-git/010): the operations open the repository, catch the outcome and delegate here, and every read still
- * goes through {@link GitIdentity#resolveCommit} and {@link GitPathRule} and reads the objects without a checkout.
+ * (ADRs provider-git/010 and 012): the operations open the repository, catch the outcome and delegate here, and every read
+ * still goes through {@link GitIdentity#resolveCommit} and {@link GitPathRule} and reads the objects without a checkout.
  *
  * @since 0.1
  */
 @UtilityClass
 final class ProjectReads {
+
+    /** git's default similarity of a rename, in percent. */
+    private static final int RENAME_SIMILARITY = 50;
+
+    /** git's default rename limit of one detection; above it only exact renames are paired. */
+    private static final int RENAME_LIMIT = 7000;
+
 
     /**
      * The merge base of two revisions, the first base of {@code RevFilter.MERGE_BASE} under the deterministic tie-break.
@@ -213,13 +232,143 @@ final class ProjectReads {
      */
     private static Optional<byte[]> blobAt(Repository repository, ObjectId commitId, String path) throws IOException {
         try (RevWalk walk = new RevWalk(repository)) {
-            RevCommit commit = walk.parseCommit(commitId);
-            try (TreeWalk tree = TreeWalk.forPath(repository, path, commit.getTree())) {
-                if (tree == null || (tree.getRawMode(0) & FileMode.TYPE_MASK) != FileMode.TYPE_FILE) {
-                    return Optional.empty();
-                }
-                return Optional.of(repository.open(tree.getObjectId(0), Constants.OBJ_BLOB).getBytes());
+            return blob(repository, walk.parseCommit(commitId).getTree(), path);
+        }
+    }
+
+    /**
+     * The bytes of a regular file at a tree, empty when the path is absent or no file.
+     */
+    private static Optional<byte[]> blob(Repository repository, RevTree tree, String path) throws IOException {
+        try (TreeWalk walk = TreeWalk.forPath(repository, path, tree)) {
+            if (walk == null || (walk.getRawMode(0) & FileMode.TYPE_MASK) != FileMode.TYPE_FILE) {
+                return Optional.empty();
             }
+            return Optional.of(repository.open(walk.getObjectId(0), Constants.OBJ_BLOB).getBytes());
+        }
+    }
+
+    /**
+     * The trial merge of two revisions, in memory and writing nothing.
+     *
+     * @param repository the opened repository
+     * @param input      the input
+     * @return the preview, or the refusal
+     * @throws IOException       if the object store cannot be read
+     * @throws GitAPIException   if the rename detection of the delete/modify post-processing is cancelled
+     */
+    static GitResult<MergePreview> mergePreview(Repository repository, MergePreviewInput input)
+            throws IOException, GitAPIException {
+        var ours = GitIdentity.resolveCommit(repository, input.revision());
+        if (!ours.isOk()) {
+            return GitResult.of(ours.outcome(), ours.detail());
+        }
+        var theirs = GitIdentity.resolveCommit(repository, input.other());
+        if (!theirs.isOk()) {
+            return GitResult.of(theirs.outcome(), theirs.detail());
+        }
+        var base = mergeBase(repository, new MergeBaseInput(input.root(), input.revision(), input.other()));
+        if (!base.isOk()) {
+            return GitResult.of(base.outcome(), base.detail());
+        }
+        ObjectId baseId = ObjectId.fromString(Objects.requireNonNull(base.value(), "base"));
+        ObjectId oursId = Objects.requireNonNull(ours.value(), "ours");
+        ObjectId theirsId = Objects.requireNonNull(theirs.value(), "theirs");
+        ResolveMerger merger = (ResolveMerger) MergeStrategy.RECURSIVE.newMerger(repository, true);
+        var conflicts = new TreeSet<String>();
+        try (var inserter = new InMemoryInserter(repository)) {
+            // the inserter keeps every object the merge computes in memory, so neither the merge result nor the virtual
+            // base of a criss-cross history reaches the object database (the loose-object count of the fixture proves it)
+            merger.setObjectInserter(inserter);
+            merger.merge(oursId, theirsId);
+            merger.getMergeResults().forEach((path, result) -> {
+                if (result.containsConflicts()) {
+                    conflicts.add(path);
+                }
+            });
+            conflicts.addAll(merger.getUnmergedPaths());
+            if (merger.getFailingPaths() != null) {
+                conflicts.addAll(merger.getFailingPaths().keySet());
+            }
+        }
+        dischargeRenamedDeletes(repository, baseId, oursId, theirsId, conflicts);
+        return GitResult.ok(new MergePreview(conflicts.isEmpty(), List.copyOf(conflicts)));
+    }
+
+    /**
+     * The rename post-processing of the trial merge: a delete/modify conflict whose deleting side renamed the file leaves
+     * the conflict list when the other side's edit merges cleanly into the rename target.
+     */
+    private static void dischargeRenamedDeletes(Repository repository, ObjectId baseId, ObjectId oursId,
+            ObjectId theirsId, Set<String> conflicts) throws IOException, GitAPIException {
+        if (conflicts.isEmpty()) {
+            return;
+        }
+        try (RevWalk walk = new RevWalk(repository)) {
+            var base = walk.parseCommit(baseId).getTree();
+            var ours = walk.parseCommit(oursId).getTree();
+            var theirs = walk.parseCommit(theirsId).getTree();
+            for (var path : List.copyOf(conflicts)) {
+                if (renameMerge(repository, base, ours, theirs, path)) {
+                    conflicts.remove(path);
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether the path's delete/modify conflict is discharged by a rename of the deleting side: the file was renamed
+     * there, and the other side's edit merges cleanly into the rename target.
+     */
+    private static boolean renameMerge(Repository repository, RevTree base, RevTree ours, RevTree theirs, String path)
+            throws IOException, GitAPIException {
+        boolean oursAbsent = !contains(repository, ours, path);
+        if (oursAbsent == !contains(repository, theirs, path)) {
+            return false;
+        }
+        var renamingSide = oursAbsent ? ours : theirs;
+        var otherSide = oursAbsent ? theirs : ours;
+        var target = renamedTarget(repository, base, renamingSide, path);
+        if (target.isEmpty()) {
+            return false;
+        }
+        var baseContent = blob(repository, base, path);
+        var renamedContent = blob(repository, renamingSide, target.get());
+        var editedContent = blob(repository, otherSide, path);
+        if (baseContent.isEmpty() || renamedContent.isEmpty() || editedContent.isEmpty()) {
+            return false;
+        }
+        var merged = new MergeAlgorithm().merge(RawTextComparator.DEFAULT, new RawText(baseContent.get()),
+                new RawText(renamedContent.get()), new RawText(editedContent.get()));
+        return !merged.containsConflicts();
+    }
+
+    /**
+     * The path the deleting side renamed {@code path} to, empty when the file was deleted without a rename.
+     */
+    private static Optional<String> renamedTarget(Repository repository, RevTree base, RevTree renamingSide,
+            String path) throws IOException, GitAPIException {
+        var detector = new RenameDetector(repository);
+        detector.setRenameScore(RENAME_SIMILARITY);
+        detector.setRenameLimit(RENAME_LIMIT);
+        try (TreeWalk walk = new TreeWalk(repository)) {
+            walk.addTree(base);
+            walk.addTree(renamingSide);
+            walk.setRecursive(true);
+            detector.addAll(DiffEntry.scan(walk));
+        }
+        for (var entry : detector.compute()) {
+            if (entry.getChangeType() == DiffEntry.ChangeType.RENAME && path.equals(entry.getOldPath())) {
+                return Optional.of(entry.getNewPath());
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Whether the tree holds an entry at the path. */
+    private static boolean contains(Repository repository, RevTree tree, String path) throws IOException {
+        try (TreeWalk walk = TreeWalk.forPath(repository, path, tree)) {
+            return walk != null;
         }
     }
 }

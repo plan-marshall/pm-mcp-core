@@ -787,6 +787,17 @@ public final class JGitOperations implements GitOperations {
     }
 
     @Override
+    public GitResult<MergePreview> mergePreview(MergePreviewInput input) {
+        try (Repository repository = openRepository(input.root())) {
+            return ProjectReads.mergePreview(repository, input);
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
+        }
+    }
+
+    @Override
     public GitResult<List<RefUpdate>> fetch(RemoteInput input) {
         try (Repository repository = openRepository(input.root()); Git git = Git.wrap(repository)) {
             Optional<GitResult<List<RefUpdate>>> refused = checkRemote(repository, input.remote(), false);
@@ -1057,8 +1068,7 @@ public final class JGitOperations implements GitOperations {
                 .build();
     }
 
-    private static Optional<String> id(@Nullable ObjectId id) {
-        return id == null || ObjectId.zeroId().equals(id) ? Optional.empty() : Optional.of(id.name());
+    private static Optional<String> id(@Nullable ObjectId id) {        return id == null || ObjectId.zeroId().equals(id) ? Optional.empty() : Optional.of(id.name());
     }
 
     /**

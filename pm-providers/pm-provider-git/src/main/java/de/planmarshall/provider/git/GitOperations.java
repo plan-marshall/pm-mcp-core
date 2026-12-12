@@ -170,6 +170,27 @@ public interface GitOperations {
     GitResult<List<BlameLine>> blame(BlameInput input);
 
     /**
+     * {@code git.merge-preview}: the trial merge of two revisions, computed in memory, writing nothing.
+     * <p>
+     * The merge runs on JGit's recursive merger in core, always, so a criss-cross history is handled; its merge bases are
+     * the ones {@code git.merge-base} answers (ADR provider-git/007). An explicit merge-base probe runs first: two
+     * unrelated histories are {@code NO_COMMON_ANCESTOR}, never a clean merge. Both revisions follow the identity rules of
+     * {@code log} ({@link GitIdentity#resolveCommit}).
+     * <p>
+     * The answer is whether the merge is clean and the distinct conflicted paths, sorted, each named once whatever the
+     * number of conflict messages; the conflict count is the size of that list. A content conflict, a conflicting binary
+     * file and a delete against a modify count their path. A delete/modify conflict whose deleting side renamed the file is
+     * post-processed: the other side's edit is three-way merged into the rename target, and the path leaves the list only
+     * when that merge is clean (JGit's {@code RenameDetector} at git's defaults). Nothing is written to the worktree, the
+     * index or the object database: the merger is given an {@code ObjectInserter.Formatter} and nothing is flushed.
+     *
+     * @param input the input
+     * @return {@code OK} with the preview, {@code NO_COMMON_ANCESTOR}, {@code UNKNOWN_REVISION},
+     *         {@code GIT_IDENTITY_AMBIGUOUS}, {@code GIT_IDENTITY_MISMATCH}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<MergePreview> mergePreview(MergePreviewInput input);
+
+    /**
      * {@code git.fetch} from a configured remote.
      *
      * @param input the input
@@ -511,6 +532,41 @@ public interface GitOperations {
      */
     @Builder
     record BlameLine(int number, String originalPath, String commit, Identity author, Instant committedAt) {
+    }
+
+    /**
+     * Input of {@code git.merge-preview}.
+     *
+     * @param root     the worktree root
+     * @param revision the revision of our side, the plan's {@code HEAD}
+     * @param other    the revision of the other side, the base commit
+     */
+    record MergePreviewInput(Path root, String revision, String other) {
+
+        /**
+         * Requires every value.
+         */
+        public MergePreviewInput {
+            Objects.requireNonNull(root, "MergePreviewInput.root");
+            Objects.requireNonNull(revision, "MergePreviewInput.revision");
+            Objects.requireNonNull(other, "MergePreviewInput.other");
+        }
+    }
+
+    /**
+     * The preview of a trial merge: whether it is clean and the distinct conflicted paths, sorted, each named once.
+     *
+     * @param clean           whether the merge is clean, that is whether the list is empty
+     * @param conflictedPaths the sorted distinct conflicted paths; the conflict count is the size of the list
+     */
+    record MergePreview(boolean clean, List<String> conflictedPaths) {
+
+        /**
+         * Copies the paths into an immutable list.
+         */
+        public MergePreview {
+            conflictedPaths = List.copyOf(conflictedPaths);
+        }
     }
 
     /**
