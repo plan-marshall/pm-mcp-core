@@ -208,7 +208,7 @@ the project's derived fact `merge_methods_allowed`: a method outside it is `NOT_
 anything is sent. The two-argument constructor is that case: every method reaches GitLab and GitLab refuses the one its
 setting forbids. A `200` is
 `Accepted`; `merge_commit_sha` is optional, because a fast-forward or auto-merge project returns none, and an answer that
-names neither a commit nor a merged state is `FAILED`. `400`, `405`,
+names neither a commit nor one of the states `merged`, `locked` or `opened` is `FAILED`. `400`, `405`,
 `406`, `409` and `422` are `Refused` with their status and `message`; a moved head (`409`) is `HEAD_MOVED`, a table row
 decides the rest, and an ambiguous `405` or `422` is re-read once through the merge request's `detailed_merge_status`
 and `state`.
