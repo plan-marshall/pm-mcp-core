@@ -189,7 +189,7 @@ class GateFactsSchemaParityTest {
     @DisplayName("the job record keeps the written text as the gate facts it was given")
     void jobRecordKeepsTheTextUnchanged() {
         String text = written();
-        var record = JobRecord.builder()
+        var jobRecord = JobRecord.builder()
                 .jobId(new JobId("b-0123456789abcdef"))
                 .execution(Execution.PROCESS)
                 .scope(new Scope(Scope.Type.PROJECT, null))
@@ -204,10 +204,10 @@ class GateFactsSchemaParityTest {
                 .gateFacts(text)
                 .build();
 
-        var reread = JobRecordCodec.read(Path.of("job.json"), JobRecordCodec.write(record));
+        var reread = JobRecordCodec.read(Path.of("job.json"), JobRecordCodec.write(jobRecord));
 
         assertAll("the job record keeps the text",
-                () -> assertEquals(text, record.gateFacts(), "the record holds the written text"),
+                () -> assertEquals(text, jobRecord.gateFacts(), "the record holds the written text"),
                 () -> assertEquals(SchemaParity.document(text.getBytes(StandardCharsets.UTF_8)),
                         SchemaParity.document(reread.gateFacts().getBytes(StandardCharsets.UTF_8)),
                         "the codec round-trips the object unchanged"));

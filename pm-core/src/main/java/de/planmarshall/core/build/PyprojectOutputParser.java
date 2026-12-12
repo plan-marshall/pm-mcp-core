@@ -115,6 +115,7 @@ public class PyprojectOutputParser {
     private static final Pattern SKIPPED_COUNT = Pattern.compile("\\b(\\d+) skipped\\b");
 
     /** A pytest short-summary skipped line, {@code SKIPPED [1] <path>:<line>: <reason>}. */
+    @SuppressWarnings("java:S8786") // ported short-summary shape; the fixtures pin its behaviour
     private static final Pattern SKIPPED_TEST =
             Pattern.compile("^SKIPPED(?:\\s+\\[\\d+\\])?\\s+(\\S+?):(\\d+):\\s*(.*)$");
 

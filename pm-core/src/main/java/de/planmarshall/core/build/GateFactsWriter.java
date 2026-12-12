@@ -34,6 +34,12 @@ public class GateFactsWriter {
 
     private static final JsonFactory JSON = new JsonFactory();
 
+    private static final String DIMENSION = "dimension";
+
+    private static final String REASON = "reason";
+
+    private static final String TEST = "test";
+
     /**
      * Writes the facts as JSON text.
      *
@@ -65,8 +71,8 @@ public class GateFactsWriter {
         generator.writeArrayFieldStart("degraded");
         for (GateFacts.DegradedDimension entry : facts.degraded()) {
             generator.writeStartObject();
-            generator.writeStringField("dimension", entry.dimension());
-            generator.writeStringField("reason", entry.reason());
+            generator.writeStringField(DIMENSION, entry.dimension());
+            generator.writeStringField(REASON, entry.reason());
             generator.writeEndObject();
         }
         generator.writeEndArray();
@@ -100,7 +106,7 @@ public class GateFactsWriter {
         generator.writeArrayFieldStart("parity_population");
         for (GateFacts.ParityDimension cell : facts.parityPopulation()) {
             generator.writeStartObject();
-            generator.writeStringField("dimension", cell.dimension());
+            generator.writeStringField(DIMENSION, cell.dimension());
             generator.writeStringField("relation", cell.relation().wire());
             generator.writeEndObject();
         }
@@ -112,11 +118,11 @@ public class GateFactsWriter {
         for (SkippedTest skipped : facts.skippedTests()) {
             generator.writeStartObject();
             generator.writeStringField("module", skipped.module());
-            generator.writeStringField("test", skipped.test());
+            generator.writeStringField(TEST, skipped.test());
             if (skipped.reason() == null) {
-                generator.writeNullField("reason");
+                generator.writeNullField(REASON);
             } else {
-                generator.writeStringField("reason", skipped.reason());
+                generator.writeStringField(REASON, skipped.reason());
             }
             generator.writeEndObject();
         }

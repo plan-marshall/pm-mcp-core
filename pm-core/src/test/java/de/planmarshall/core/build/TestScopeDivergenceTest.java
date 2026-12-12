@@ -211,6 +211,8 @@ class TestScopeDivergenceTest {
         @Test
         @DisplayName("the skipped-test record refuses a blank module or name and normalises a blank reason")
         void recordInvariants() {
+            var tooLongName = "x".repeat(SkippedTest.MAX_TEST + 1);
+            var tooLongReason = "x".repeat(SkippedTest.MAX_REASON + 1);
             assertAll("the skipped-test invariants",
                     () -> assertEquals(IllegalArgumentException.class,
                             assertThrows(IllegalArgumentException.class,
@@ -220,11 +222,11 @@ class TestScopeDivergenceTest {
                             "a blank reason is normalised to null"),
                     () -> assertNotNull(new SkippedTest("pm-core", "test", "reason").reason(),
                             "a read reason is kept"),
-                    () -> org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                            () -> new SkippedTest("pm-core", "x".repeat(SkippedTest.MAX_TEST + 1), null),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new SkippedTest("pm-core", tooLongName, null),
                             "an over-long test name is refused"),
-                    () -> org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                            () -> new SkippedTest("pm-core", "test", "x".repeat(SkippedTest.MAX_REASON + 1)),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new SkippedTest("pm-core", "test", tooLongReason),
                             "an over-long skip reason is refused"));
         }
 
