@@ -134,6 +134,44 @@ class WorkflowEngineTest {
                     cancelled -> handed_back
             """;
 
+    /** A plan unit whose start is the call state of the phase {@code sanity-check}. */
+    private static final String PHASES_SANITY_CHECK = """
+            state phases.sanity-check
+                call phase-sanity-check entry start
+                    passed -> completed
+                    hand_back -> handed_back
+                    stepped_out -> plan.return
+            """;
+
+    /** The sanity-check phase unit, written for these tests. */
+    private static final String PHASE_SANITY_CHECK = """
+            ---
+            name: phase-sanity-check
+            description: A unit written for the tests of pm-workflow.
+            type: subworkflow
+            icon: phase.plan
+            entry: start
+            exit: passed
+            exit: hand_back
+            modification_date: 2026-01-15
+            version: 0.1.0
+            author: plan-marshall
+            ---
+            workflow phase-sanity-check version 1 format 1
+            scope subworkflow
+            entry start -> sanity.run
+
+            state sanity.run
+                job test.build
+                    succeeded -> sanity.passed
+                    failed -> sanity.hand-back
+                    cancelled -> sanity.hand-back
+
+            state sanity.passed terminal passed success
+
+            state sanity.hand-back terminal hand_back failure
+            """;
+
     private final EngineFixtures fixtures = new EngineFixtures();
 
     // static: the same project id is stubbed into the mock expectation and returned by the port
@@ -437,6 +475,53 @@ class WorkflowEngineTest {
                     () -> assertEquals(title, advanced.title(), "the title stays after the phase change"),
                     () -> assertEquals(started.createdAt(), started.phaseEnteredAt(),
                             "no phase change keeps the two instants equal"));
+        }
+
+        @Test
+        @DisplayName("a state of the sanity-check phase reports that phase to the engine")
+        void reportsTheSanityCheckPhase() {
+            var engine = fixtures.engine(callingPlan("phases.sanity-check", PHASES_SANITY_CHECK),
+                    parse("phase-sanity-check.pmwf", PHASE_SANITY_CHECK));
+
+            var started = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
+
+            assertAll(
+                    () -> assertEquals("phase-sanity-check", started.phase(),
+                            "the call reports the sanity-check phase"),
+                    () -> assertEquals("sanity.run", started.state(),
+                            "the call rests in the phase unit's start state"));
+        }
+
+        @Test
+        @DisplayName("a non-plan unit's state named after a phase keeps the scope's phase")
+        void nonPlanScopeIgnoresThePhasePrefix() {
+            var engine = fixtures.engine(parse("entity.pmwf", """
+                    ---
+                    name: ent.sanity
+                    description: A unit written for the tests of pm-workflow.
+                    type: system
+                    icon: workflow.default
+                    modification_date: 2026-01-15
+                    version: 0.1.0
+                    author: plan-marshall
+                    ---
+                    workflow ent.sanity version 1 format 1
+                    scope entity
+                    start sanity.wait
+
+                    state sanity.wait
+                        job test.build
+                            succeeded -> sanity.done
+                            failed -> sanity.done
+                            cancelled -> sanity.done
+
+                    state sanity.done terminal done success
+                    """));
+
+            var resting = engine.start(JournalScopeType.WORKSPACE, null);
+
+            assertEquals("workspace", resting.status().phase(),
+                    "a non-plan unit keeps the workspace phase");
         }
 
         @Test

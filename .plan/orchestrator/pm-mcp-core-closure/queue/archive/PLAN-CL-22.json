@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-22",
+  "slug": "plan-status-parity",
+  "workstream": "WS-05",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "cl-22-plan-status-parity",
+  "pr": "862",
+  "landing": "landings/PLAN-CL-22.md",
+  "seq": 22
+}

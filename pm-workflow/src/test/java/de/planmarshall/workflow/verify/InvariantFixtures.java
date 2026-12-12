@@ -42,15 +42,15 @@ import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.LaneClass;
 /**
  * The passing units of the compiled-invariant tests and their inputs, read from {@code unit-fixtures/defaults/}. The
  * units are written for the tests and never copied from the shipped content of the product (PM-IMPL-5): the plan unit
- * {@code plan}, the six phase sub-workflows it calls (PM-WF-16), the land lane as a sub-workflow of the execute phase,
+ * {@code plan}, the seven phase sub-workflows it calls (PM-WF-16), the land lane as a sub-workflow of the execute phase,
  * and the project-ownable sub-workflows {@code adjudicate.decisions}, {@code replan}, {@code git.commit_and_push} and
  * {@code remediation.qgate-findings}. No phase file is merged into another: every phase is a unit of its own, and the
  * compiled invariants are decided over the call-resolved graph of the plan.
  * <p>
- * The plan unit routes the four lanes at {@code phases.init}: {@code deep} through refine, outline, plan, execute and
- * finalize; {@code light} through the light entry of outline, plan, execute and finalize; {@code land} straight into
- * the land entry of execute and then finalize, passing no refine, outline or plan phase; {@code adopt} into the adopt
- * entry of finalize alone.
+ * The plan unit routes the four lanes at {@code phases.init}: {@code deep} through refine, outline, plan, execute,
+ * sanity-check and finalize; {@code light} through the light entry of outline, plan, execute, sanity-check and
+ * finalize; {@code land} straight into the land entry of execute, then sanity-check and finalize, passing no refine,
+ * outline or plan phase; {@code adopt} into the adopt entry of finalize alone.
  * <p>
  * The units name the primitives of {@link #registry()} and the entity kinds of {@link #entityKinds()}, which are
  * written for the tests as well. A refusing unit is the passing source with one named {@link Mutation}: a text that
@@ -71,7 +71,7 @@ public final class InvariantFixtures {
 
     /** The phase sub-workflows of the plan unit, in phase order. */
     public static final List<String> PLAN_FILES = List.of("init.pmwf", "refine.pmwf", "outline.pmwf",
-            "phase-4-plan.pmwf", "execute.pmwf", "land.pmwf", "finalize.pmwf");
+            "phase-4-plan.pmwf", "execute.pmwf", "land.pmwf", "phase-sanity-check.pmwf", "finalize.pmwf");
 
     /** The file of the adjudication unit. */
     public static final String ADJUDICATION_FILE = "adjudicate-decisions.pmwf";
@@ -362,6 +362,7 @@ public final class InvariantFixtures {
                 new Declared<>("test.evaluate-decision", DecisionOutcome.class),
                 new Declared<>(TestPrimitives.CHECK_BUDGETS, BudgetOutcome.class),
                 new Declared<>("test.conservative", ConservativeOutcome.class),
+                new Declared<>("test.sanity", SanityOutcome.class),
                 new Declared<>("remediation.offer-actions", OfferOutcome.class),
                 new Declared<>("test.gather", GatherOutcome.class, AwaitedEvent.NONE, Set.of("qgate")),
                 new Declared<>("test.waiver-wait", WaiverWaitOutcome.class, AwaitedEvent.OPERATOR_WAIVER,
@@ -761,6 +762,29 @@ public final class InvariantFixtures {
         @Override
         public OutcomeClass outcomeClass() {
             return OutcomeClass.SUCCESS;
+        }
+    }
+
+    /** The outcomes of the sanity-check phase's bounded verdict: it passes or hands the plan back. */
+    enum SanityOutcome implements PrimitiveOutcome {
+        PASSED("passed", OutcomeClass.SUCCESS), HAND_BACK("hand_back", OutcomeClass.FAILURE);
+
+        private final String wireName;
+        private final OutcomeClass outcomeClass;
+
+        SanityOutcome(String wireName, OutcomeClass outcomeClass) {
+            this.wireName = wireName;
+            this.outcomeClass = outcomeClass;
+        }
+
+        @Override
+        public String wireName() {
+            return wireName;
+        }
+
+        @Override
+        public OutcomeClass outcomeClass() {
+            return outcomeClass;
         }
     }
 

@@ -32,7 +32,13 @@ import de.planmarshall.provider.http.Result;
  * request is not read as an issue, and {@link #prView(PullRequestRef)} is the read for a pull request;</li>
  * <li>{@code ci.issue-comment} ({@link #issueComment(IssueRef, String)}): one comment on an issue;</li>
  * <li>{@code ci.pr-view} ({@link #prView(PullRequestRef)}): one pull request (a merge request on GitLab);</li>
- * <li>{@code ci.pr-observe} ({@link #prObserve(PullRequestRef)}): the re-observing read of one pull request.</li>
+ * <li>{@code ci.pr-observe} ({@link #prObserve(PullRequestRef)}): the re-observing read of one pull request;</li>
+ * <li>{@code ci.merge} ({@link #merge(PullRequestRef, String, MergeMethod)}): the merge of one pull request, bound to
+ * the expected head;</li>
+ * <li>{@code ci.enqueue} ({@link #enqueue(PullRequestRef, String)}): adding one pull request to the base branch's merge
+ * queue, bound to the expected head, counted only from the membership read;</li>
+ * <li>{@code ci.queue-membership} ({@link #queueMembership(PullRequestRef)}): whether one pull request is in the base
+ * branch's queue now.</li>
  * </ul>
  *
  * The closed list of the operations, with the owner of every name the specification names and this contract does not
@@ -127,4 +133,59 @@ public interface CiProvider {
      * @return the observation
      */
     Result<PullRequestObservation> prObserve(PullRequestRef pullRequest);
+
+    /**
+     * The operation {@code ci.merge}: the merge of one pull request (a merge request on GitLab) with the expected merge
+     * method, bound to the head the barrier evaluated.
+     * <p>
+     * The expected head travels to the forge in the merge request itself where the forge accepts it, so the bind is the
+     * forge's and not a check followed by a call. The merge counts as merged only from {@link #prObserve(PullRequestRef)},
+     * so this operation answers {@link MergeOutcome.Kind#ACCEPTED} and never {@code merged}; the merge commit is
+     * optional, because a fast-forward or auto-merge GitLab project returns none.
+     * <p>
+     * A head the forge reports as moved is {@link MergeOutcome.Kind#HEAD_MOVED}; a refused merge is
+     * {@link MergeOutcome.Kind#NOT_MERGEABLE} with its {@link MergeRefusal closed class}, classified by the forge's
+     * status-and-text table plus one follow-up read on an ambiguous refusal. A method the forge's derived fact
+     * {@code merge_methods_allowed} does not allow is {@link MergeRefusal#METHOD_NOT_ALLOWED} before anything is sent.
+     * <p>
+     * No operation merges on a branch name alone and none merges through an administrator override.
+     *
+     * @param pullRequest     the pull request
+     * @param expectedHeadSha the head commit the barrier evaluated; never blank
+     * @param method          the merge method
+     * @return the outcome; {@code REJECTED} when the pull request is on another origin or the expected head is blank,
+     *         before anything is sent; {@code NOT_FOUND} when the forge does not know the pull request
+     */
+    Result<MergeOutcome> merge(PullRequestRef pullRequest, String expectedHeadSha, MergeMethod method);
+
+    /**
+     * The operation {@code ci.enqueue}: adding one pull request (a merge request on GitLab) to the base branch's merge
+     * queue, bound to the head the barrier evaluated.
+     * <p>
+     * The forge's accepted call is never the answer on its own: the operation reads the queue membership itself after
+     * an accepted call (the same read as {@link #queueMembership(PullRequestRef)}) and answers
+     * {@link MergeOutcome.Kind#ENQUEUED} only when that read finds the pull request.
+     * {@link MergeOutcome.Kind#ENQUEUED_INDETERMINATE} is the answer when the membership read is empty or fails, and is
+     * never counted as enqueued. A moved head is {@link MergeOutcome.Kind#HEAD_MOVED} and reads no membership; a
+     * refused enqueue is {@link MergeOutcome.Kind#NOT_MERGEABLE} with its closed class.
+     *
+     * @param pullRequest     the pull request
+     * @param expectedHeadSha the head commit the barrier evaluated; never blank
+     * @return the outcome; {@code REJECTED} when the pull request is on another origin or the expected head is blank,
+     *         before anything is sent; {@code NOT_FOUND} when the forge does not know the pull request
+     */
+    Result<MergeOutcome> enqueue(PullRequestRef pullRequest, String expectedHeadSha);
+
+    /**
+     * The operation {@code ci.queue-membership}: whether one pull request (a merge request on GitLab) is in the base
+     * branch's queue now.
+     * <p>
+     * The read is its own operation and returns the membership with its completeness: a read the page cap cut is
+     * {@code complete} {@code false}, never presented as "not queued".
+     *
+     * @param pullRequest the pull request
+     * @return the membership; {@code REJECTED} when the pull request is on another origin, before anything is sent;
+     *         {@code NOT_FOUND} when the forge does not know the pull request
+     */
+    Result<QueueMembership> queueMembership(PullRequestRef pullRequest);
 }

@@ -184,6 +184,13 @@ Five of the members the codec types are scope properties rather than position (P
 * `setup_aspect` — the aspect a workspace's setup run is limited to (`^[a-z][a-z0-9_]*$`), typed and round-tripped;
   this plan wires no writer of it.
 
+The `phase` member is one value of the closed set `WorkflowStatus.PHASES`: the seven phase values (`phase-1-init` …
+`phase-5-execute`, `phase-sanity-check` between `execute` and `finalize`, `phase-6-finalize`) and the non-plan values
+(`completed`, `aborted`, `epic`, `workspace`, `machine`). The same phase value set is `MetricsRow.Phase`,
+`FindingPhase` and the `phase` enumerations of the `status`, `metrics`, `finding-record` and `references` schemas
+(link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#phase-sub-workflows[Store Schemas §
+Phases as Sub-Workflows]); a value the code does not know is refused by the codec and by every schema.
+
 `WorkflowStatusSchemaParityTest` runs the member parity again, with `pause` and `outline_review_revisions` the only
 exclusions, and compares the terminal reasons, the title's maximum and the setup aspect's grammar with the schema's;
 `WorkflowStatusCodecTest` round-trips the five members and refuses a missing instant, a non-epic terminal

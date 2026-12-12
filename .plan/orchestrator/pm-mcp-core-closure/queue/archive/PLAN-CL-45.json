@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-45",
+  "slug": "task-envelope-and-diff-packages",
+  "workstream": "WS-08",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "cl-45-task-envelope-and-diff-packages",
+  "pr": "857",
+  "landing": "landings/PLAN-CL-45.md",
+  "seq": 45
+}

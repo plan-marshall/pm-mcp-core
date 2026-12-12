@@ -65,7 +65,7 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   - L3-3 `FailureFingerprint.java:58`: `of(Diagnostic)` fixes class `build` and kind = the category name, so it never equals an envelope fingerprint built with the envelope's closed kind; the ADR's "same value" does not hold.
   - L3-4 `JestOutputParser.java:141-144`, `PyprojectOutputParser.java:213-216`, `SkippedTest.java:45-47`: a leading-slash path gives module `""` and `SkippedTest.recorded` throws, losing the whole parse.
   - L1-1 / L2-1: the spec asked for a fingerprint "the same value as the envelope's" and `skipped_tests` "per module of the realized footprint"; neither is met (labels do not align with `TestScopeDivergence.moduleForPath`; the mapping is deferred to AR-11).
-  - PLAN-AR-10 depends on AR-04 and AR-11 on AR-04, AR-10, AR-09 and AR-05, so these are their inputs. Open until the operator stages a fix plan or folds the corrections into the AR-10 and AR-11 specs.
+  - PLAN-AR-10 depends on AR-04 and AR-11 on AR-04, AR-10, AR-09 and AR-05, so these are their inputs. **Operator's word 2026-12-12: stage the fix plan.** Staged as PLAN-AR-14 (`plans/PLAN-AR-14-baseline-and-skipped-test-fixes.md`, WS-03, three deliverables: L3-1 with L3-2, L3-3, L3-4); PLAN-AR-09, -10 and -11 now declare it a dependency. The label-to-module mapping (L1-1, L2-1) stays PLAN-AR-11's. Close this defect when PLAN-AR-14 lands and its landing is reconciled. AR-14 overlaps the running PLAN-AR-05 at `03-parsers-and-gates.adoc` and `Traceability.adoc`: emit it after AR-05 lands or on the operator's overlap answer.
 
 ## Watches
 

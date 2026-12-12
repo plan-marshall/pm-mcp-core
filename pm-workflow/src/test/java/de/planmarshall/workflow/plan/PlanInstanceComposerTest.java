@@ -437,7 +437,10 @@ class PlanInstanceComposerTest {
                             "the land rule binds the call to retry"),
                     () -> assertEquals(new CallValue.EnumList(List.of("retry")),
                             remediationState(instance).paramBindings().get("actions"),
-                            "the composed call binds actions to retry"));
+                            "the composed call binds actions to retry"),
+                    () -> assertEquals(BoundArgument.fromCompositionRule(new CallValue.IntValue(0)),
+                            remediationCall(instance).args().get("fix_budget"),
+                            "the land rule binds the fix budget to zero"));
         }
 
         @Test

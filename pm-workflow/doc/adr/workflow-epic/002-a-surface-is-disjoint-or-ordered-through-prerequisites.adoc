@@ -1,0 +1,49 @@
+= ADR 002: A surface is disjoint or ordered through prerequisites
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-12.
+
+== Context
+
+Model Work § Staging-Time Surface Disjointness, item 2, makes disjointness an invariant the epic establishes when it
+cuts its work into plans, not a property the server re-evaluates at runtime. The engine has to compare a candidate row's
+declared surface with the other rows of the epic and decide whether the write may proceed. The comparison must be
+fail-closed without letting one unrelated member block every candidate (PM-WATCH-DISP-16), and it must not read an
+undeclarable surface as empty or disjoint.
+
+== Decision
+
+`de.planmarshall.workflow.epic.EpicStagingCheck` compares the candidate's resolved surface with the surface of every
+other row of the live partition handed in, and answers `Outcome.Admitted` or `Outcome.Refused`. Two surfaces overlap in
+the tracked files both match plus the untracked entries they share. An overlap is admitted only when one row depends,
+transitively over `prerequisites`, on the other; an unordered overlap is refused `surface_overlap` naming the
+overlapping plans and paths and the recovery "re-cut the plans or declare the ordering". The population is exactly the
+rows handed in, filtered to the live partition: a terminal row, a transferred row and the epic's own archive are never
+members. An undeclarable candidate or member is refused `surface_undeclared` naming its entries, never skipped.
+`sharedFileCount` exposes the overlap size the admission compares with `overlap_max_files`.
+
+== Alternatives Considered
+
+Comparing only the rows the caller already resolved was rejected: the check owns the comparison, and a caller that
+resolved a different population would decide by another rule. Reading a terminal row as a member was rejected: a
+transferred row or the epic's own archive would block every candidate, the failure PM-WATCH-DISP-16 records. Treating an
+undeclarable surface as disjoint was rejected: a surface is either declared and comparable, or the staging is refused.
+
+== Consequences
+
+The check carries no lock and writes nothing; the caller holds the epic lock and writes the row only on `Admitted`. The
+population is the caller's read of one epic's queue, filtered to the live partition: the check carries no epic identity,
+so a live row of a sibling epic that a caller hands in would be compared, and the caller's read is the boundary. A
+terminal row, a transferred row and the epic's own archive are never members. A future non-terminal state joins the live
+partition on the closed vocabulary, never in this class.
+
+== Source
+
+Work package `epic-surface-and-ended-acts`; Model Work § Staging-Time Surface Disjointness, items 2 and 4;
+PM-WATCH-DISP-16 (deleted when this guard landed) and PM-WATCH-DISP-21 (its engine half).
