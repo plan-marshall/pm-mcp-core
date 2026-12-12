@@ -73,9 +73,9 @@ List<SkippedTest> skippedTests) {
      *                                  tests are null
      */
     public ParsedBuild {
-        diagnostics = List.copyOf(diagnostics);
-        skippedTests = skippedTests == null ? List.of() : List.copyOf(skippedTests);
         Objects.requireNonNull(status, "status");
+        diagnostics = List.copyOf(diagnostics);
+        skippedTests = List.copyOf(Objects.requireNonNull(skippedTests, "skippedTests"));
         if (noTestsRan
                 && (status != BuildStatus.SUCCESS || !successMarker || testCounts != null)) {
             throw new IllegalArgumentException(

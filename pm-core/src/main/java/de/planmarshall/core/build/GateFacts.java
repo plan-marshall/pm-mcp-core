@@ -144,9 +144,10 @@ SideState sideState) {
      * The RECORDED local-gate-versus-CI parity population, ported from {@code _gate_coverage.py} (verified at
      * {@code plan-marshall} commit {@code 88fcfc9ef}).
      * <p>
-     * The cells are a recorded literal, not a derivation: they were established by reading both sides, and nothing
-     * recomputes them. The type records only the dimension and the relation, the members the schema requires; the
-     * evidence each cell rests on is the ported suite's, not a persisted value.
+     * The cells are a recorded literal, not a derivation: they were established by reading both sides of the ported
+     * gate, and nothing recomputes them. The type records only the dimension and the relation, the members the schema
+     * requires; no cell is re-checked here, and the original's substrate cross-check was not carried, so a stale cell is
+     * possible and is a spec-level observation rather than a property of this type.
      *
      * @return the recorded cells, never empty
      */
@@ -341,11 +342,14 @@ SideState sideState) {
         /** The schema's bound on the listed paths. */
         public static final int MAX_PATHS = 100;
 
+        /** The schema's bound on one listed path. */
+        public static final int MAX_PATH = 1024;
+
         /**
          * Validates the state.
          *
-         * @throws IllegalArgumentException if a path is blank, the list exceeds the bound, or the total is below the
-         *                                  listed count
+         * @throws IllegalArgumentException if a path is blank or longer than the schema's bound, the list exceeds the
+         *                                  bound, or the total is below the listed count
          */
         public SideState {
             paths = List.copyOf(paths);
@@ -355,6 +359,9 @@ SideState sideState) {
             for (String path : paths) {
                 if (path == null || path.isBlank()) {
                     throw new IllegalArgumentException("a side-state path must not be blank");
+                }
+                if (path.length() > MAX_PATH) {
+                    throw new IllegalArgumentException("a side-state path is at most " + MAX_PATH + " characters");
                 }
             }
             if (total < paths.size()) {

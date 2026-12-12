@@ -219,7 +219,13 @@ class TestScopeDivergenceTest {
                     () -> assertNull(new SkippedTest("pm-core", "test", " ").reason(),
                             "a blank reason is normalised to null"),
                     () -> assertNotNull(new SkippedTest("pm-core", "test", "reason").reason(),
-                            "a read reason is kept"));
+                            "a read reason is kept"),
+                    () -> org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                            () -> new SkippedTest("pm-core", "x".repeat(SkippedTest.MAX_TEST + 1), null),
+                            "an over-long test name is refused"),
+                    () -> org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                            () -> new SkippedTest("pm-core", "test", "x".repeat(SkippedTest.MAX_REASON + 1)),
+                            "an over-long skip reason is refused"));
         }
 
         private static ParsedBuild parse(String parser, String log) {

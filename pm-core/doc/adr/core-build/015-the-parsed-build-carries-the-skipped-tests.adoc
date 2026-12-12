@@ -28,8 +28,9 @@ port; the difference is recorded here.
 * `ParsedBuild` gains a `skippedTests` component, a frozen `List<SkippedTest>`; the five-member constructor keeps working
   and passes an empty list, so a parse that names no skip is unchanged.
 * `SkippedTest` is `(module, test, reason)`; the reason is nullable and a blank reason is normalised to `null`.
-* Each parser records what its log names and nothing more. Gradle records a `<class> > <test> SKIPPED` line under the
-  module of its `> Task :<module>:test`; Jest records a `○ skipped <name>` line under the first segment of its suite
+* Each parser records what its log names and nothing more, under the module label the parser reads; the settlement maps
+  that label to the module of the realized footprint. Gradle records a `<class> > <test> SKIPPED` line under the last
+  segment of its `> Task :<module>:test`; Jest records a `○ skipped <name>` line under the first segment of its suite
   path; pytest records a `SKIPPED [1] <path>:<line>: <reason>` short-summary line under the first segment of its path.
   Surefire and Failsafe print a skipped count and no name, so the Maven parser records none and says so.
 * `TestScopeDivergence` carries the ported `resolve` and `classifyDivergence` beside `detectExclusion`, which decides the

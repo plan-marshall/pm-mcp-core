@@ -154,8 +154,7 @@ class GateCoverageTest {
                 if ("UNKNOWN".equals(expected)) {
                     assertEquals(StructuralLimits.UNKNOWN, actual, "an unregistered kind is UNKNOWN, not omitted");
                 } else {
-                    assertTrue(actual.contains("it cannot evaluate "),
-                            "the registered limit is rendered as its sentence");
+                    assertEquals(expected, actual, "the registered limit is the fixture's sentence");
                 }
             }
         }

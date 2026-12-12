@@ -141,7 +141,8 @@ public class TapOutputParser {
         boolean successMarker = printsPassingSummary(status, testCounts, finishedPlan(lines));
         return ParsedBuild.builder().diagnostics(diagnostics).status(status).successMarker(successMarker)
                 .testCounts(testCounts)
-                .noTestsRan(ParsedBuild.noTestsRanFrom(status, successMarker, testCounts, false)).build();
+                .noTestsRan(ParsedBuild.noTestsRanFrom(status, successMarker, testCounts, false))
+                .skippedTests(List.of()).build();
     }
 
     /**

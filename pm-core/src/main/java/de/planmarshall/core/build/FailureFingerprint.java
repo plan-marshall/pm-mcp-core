@@ -30,9 +30,8 @@ import org.jspecify.annotations.Nullable;
  * hex of the 32 bytes. An absent file is the empty line.
  * <p>
  * The normalisation is stated here once and in the ADR and the specification, because no source defined it before: the
- * message is put in Unicode NFC, every run of whitespace (a character {@link Character#isWhitespace(char)} or a space
- * separator) becomes one space, and the ends are stripped. Nothing else is normalised, so a message that differs by one
- * visible character is a different failure.
+ * message is put in Unicode NFC, every run of Unicode whitespace becomes one space, and the ends are stripped. Nothing
+ * else is normalised, so a message that differs by one visible character is a different failure.
  *
  * @since 0.1
  */
@@ -46,7 +45,7 @@ public class FailureFingerprint {
 
     private static final String SEPARATOR = "\n";
 
-    private static final Pattern WHITESPACE_RUN = Pattern.compile("[\\s\\p{Z}]+");
+    private static final Pattern WHITESPACE_RUN = Pattern.compile("(?U)\\s+");
 
     /**
      * Fingerprints a parsed build diagnostic.

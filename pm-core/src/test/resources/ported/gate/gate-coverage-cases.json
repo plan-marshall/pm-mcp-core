@@ -89,25 +89,35 @@
       "id": "narrow_run_states_one_limit",
       "checked": ["ruff [marketplace/bundles]"],
       "stems": ["ruff"],
-      "rendered": ["registered"]
+      "rendered": [
+        "matches the enabled lint-rule set against the AST; it cannot evaluate any defect no enabled rule encodes, and the semantics of the code its patterns do match — a rule family absent from the select list is not a clean result, it is an un-asked question"
+      ]
     },
     {
       "id": "wide_run_states_every_analysed_kind",
       "checked": ["ruff [marketplace/bundles]", "module-tests [whole-tree pytest]"],
       "stems": ["ruff", "module-tests"],
-      "rendered": ["registered", "registered"]
+      "rendered": [
+        "matches the enabled lint-rule set against the AST; it cannot evaluate any defect no enabled rule encodes, and the semantics of the code its patterns do match — a rule family absent from the select list is not a clean result, it is an un-asked question",
+        "executes the tests that exist; it cannot evaluate behaviour under inputs no test supplies. A green suite is evidence about the cases it encodes and is silent on every other one, so it cannot distinguish \"correct\" from \"never exercised\""
+      ]
     },
     {
       "id": "duplicate_stems_collapse",
       "checked": ["ruff [marketplace/bundles]", "ruff [test]"],
       "stems": ["ruff"],
-      "rendered": ["registered"]
+      "rendered": [
+        "matches the enabled lint-rule set against the AST; it cannot evaluate any defect no enabled rule encodes, and the semantics of the code its patterns do match — a rule family absent from the select list is not a clean result, it is an un-asked question"
+      ]
     },
     {
       "id": "unregistered_kind_is_unknown_not_omitted",
       "checked": ["ruff [marketplace/bundles]", "novel-analysis [whole-tree]"],
       "stems": ["ruff", "novel-analysis"],
-      "rendered": ["registered", "UNKNOWN"]
+      "rendered": [
+        "matches the enabled lint-rule set against the AST; it cannot evaluate any defect no enabled rule encodes, and the semantics of the code its patterns do match — a rule family absent from the select list is not a clean result, it is an un-asked question",
+        "UNKNOWN"
+      ]
     },
     {
       "id": "every_registered_kind_has_a_limit",
@@ -127,7 +137,14 @@
         "plugin-doctor",
         "module-tests"
       ],
-      "rendered": ["registered", "registered", "registered", "registered", "registered", "registered"]
+      "rendered": [
+        "infers and checks type consistency across declarations, call sites and returns; it cannot evaluate whether a well-typed value is the correct one. A binary read of a three-valued observable type-checks exactly as the three-way read does, so coercing an unknown into a positive passes this dimension",
+        "checks type consistency across the test tree; it cannot evaluate whether a well-typed test asserts anything meaningful. A test driven by a stub that encodes the retired behaviour type-checks and passes, so it cannot show that the test exercises the real code path",
+        "matches the enabled lint-rule set against the AST; it cannot evaluate any defect no enabled rule encodes, and the semantics of the code its patterns do match — a rule family absent from the select list is not a clean result, it is an un-asked question",
+        "checks that each in-scope file carries the literal header line; it cannot evaluate anything whatsoever about the file content below that line",
+        "statically lints marketplace structure, frontmatter, and skill-body shape; it cannot evaluate whether a documented claim is true. It checks that a workflow doc has the required shape, never that the remedy the doc prescribes is reachable, is invoked, or describes what the code does",
+        "executes the tests that exist; it cannot evaluate behaviour under inputs no test supplies. A green suite is evidence about the cases it encodes and is silent on every other one, so it cannot distinguish \"correct\" from \"never exercised\""
+      ]
     }
   ],
   "uncovered_cases": [

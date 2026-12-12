@@ -121,7 +121,7 @@ public class GradleOutputParser {
             Matcher task = TEST_TASK.matcher(stripped);
             if (task.matches()) {
                 String name = task.group(1);
-                module = name.isEmpty() ? "root" : name.substring(1);
+                module = name.isEmpty() ? "root" : name.substring(name.lastIndexOf(':') + 1);
                 continue;
             }
             Matcher test = SKIPPED_TEST.matcher(stripped);

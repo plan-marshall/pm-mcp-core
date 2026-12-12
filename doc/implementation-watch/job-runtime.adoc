@@ -555,8 +555,8 @@ diagnostic the plan introduced still routes to `triage_required`.
 Fixture:: whole-tree gate red on the plan worktree (3×) and on a pristine `origin/main` scratch worktree, per-bundle gates green, CI green;
 Token-Sheriff #744 (JaCoCo 0.70 / 0.57 against 0.80) fanning out into 5 findings.
 _Kept: the pure half is covered by `BaselineVerdictEngineTest` (the fingerprint comparison separates baseline from
-plan-caused diagnostics, a message one visible character apart is plan-caused, and an unchanged module yields exactly one
-`baseline_debt` finding of severity `info`, never fanned out). The `baseline_red` row, the routing to
+plan-caused diagnostics, a message one visible character apart is plan-caused, and an unchanged module yields one
+non-blocking `info` finding per module by the type's contract, never fanned out). The `baseline_red` row, the routing to
 `remediation.build-failure` and the freshness acceptance of the row are PLAN-AR-11's settlement, so the item stays._
 Source:: plan-marshall process-compliance inbox `truth-179-opencode-target-detection-landed-005`; truthful-signals
 PLAN-TRUTH-145 item -062.

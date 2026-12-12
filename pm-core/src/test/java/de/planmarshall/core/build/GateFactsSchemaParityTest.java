@@ -126,6 +126,17 @@ class GateFactsSchemaParityTest {
                         SchemaParity.bound(SchemaResource.object(sideState.get("properties")).get("paths"),
                                 "maxItems"),
                         "the side state lists at most the schema's paths"),
+                () -> assertEquals(GateFacts.SideState.MAX_PATH,
+                        SchemaParity.bound(SchemaResource.object(SchemaResource.object(
+                                SchemaResource.object(sideState.get("properties")).get("paths")).get("items")),
+                                "maxLength"),
+                        "a side-state path is at most the schema's length"),
+                () -> assertEquals(SkippedTest.MAX_TEST,
+                        SchemaParity.bound(SchemaResource.object(skippedProperties.get("test")), "maxLength"),
+                        "a skipped-test name is at most the schema's length"),
+                () -> assertEquals(SkippedTest.MAX_REASON,
+                        SchemaParity.bound(SchemaResource.object(skippedProperties.get("reason")), "maxLength"),
+                        "a skip reason is at most the schema's length"),
                 () -> assertEquals(Set.of("module", "test", "reason"), skippedProperties.keySet().stream()
                                 .map(String::valueOf).collect(Collectors.toUnmodifiableSet()),
                         "a skipped test names module, test and reason"),

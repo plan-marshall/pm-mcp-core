@@ -21,12 +21,11 @@ must not.
 
 * The fingerprint is the SHA-256 of four components, one per line, joined by a line feed: the failure class, the kind,
   the file (the empty line where the failure names none) and the normalised message. The digest is written as lower-case
-  hex. The line framing keeps one component from running into another, and no component may contain a line feed after
-  normalisation.
-* The normalisation is: put the message in Unicode NFC, replace every run of whitespace — a character
-  `Character.isWhitespace` answers true for, or a space separator — with one space, and strip the ends. Nothing else is
-  normalised: case, punctuation and every visible character are part of the value, so a message that differs by one
-  visible character is a different failure.
+  hex. The line framing keeps one component from running into another; the normalised message never contains a line
+  feed, and the class, kind and file are the producers' own single-line values.
+* The normalisation is: put the message in Unicode NFC, replace every run of Unicode whitespace (a Unicode-aware `\s`)
+  with one space, and strip the ends. Nothing else is normalised: case, punctuation and every visible character are part
+  of the value, so a message that differs by one visible character is a different failure.
 * `FailureFingerprint` states the rule once; `of(Diagnostic)` uses the diagnostic's category name as the kind and
   `build` as the class, and `of(class, kind, file, message)` is the form every later producer of a failure envelope uses.
 * The engine compares by the fingerprint: a plan diagnostic whose fingerprint is in the base's set is `baseline`, every

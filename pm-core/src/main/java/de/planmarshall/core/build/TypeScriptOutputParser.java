@@ -72,7 +72,7 @@ public class TypeScriptOutputParser {
         List<Diagnostic> diagnostics = DiagnosticCollector.collect(lines, TypeScriptOutputParser::filedDiagnostic);
         BuildStatus status = diagnostics.isEmpty() ? BuildStatus.SUCCESS : BuildStatus.FAILURE;
         return ParsedBuild.builder().diagnostics(diagnostics).status(status).successMarker(false).testCounts(null)
-                .noTestsRan(ParsedBuild.noTestsRanFrom(status, false, null, false)).build();
+                .noTestsRan(ParsedBuild.noTestsRanFrom(status, false, null, false)).skippedTests(List.of()).build();
     }
 
     private static Optional<Diagnostic> filedDiagnostic(String rawLine) {

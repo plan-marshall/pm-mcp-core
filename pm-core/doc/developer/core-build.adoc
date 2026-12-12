@@ -652,12 +652,17 @@ run did not. `detectExclusion` decides the specification's question from the inv
 property, a test-name filter, or a module scope that leaves a modified module out excludes that module's tests; a
 whole-tree run with no filter and no skip property is the matched control.
 
-`ParsedBuild` carries `skipped_tests`: the tests that skipped themselves at run time, per module, with the reason the log
-printed or `null` where it printed none (ADR `core-build/015`). A recorded skip blocks nothing, changes no
+`ParsedBuild` carries `skipped_tests`: the tests that skipped themselves at run time, with the module label the parser
+read the test under, and with the reason the log printed or `null` where it printed none (ADR `core-build/015`). The
+settlement maps that label to the module of the realized footprint. A recorded skip blocks nothing, changes no
 `gate_coverage` and is never rendered. The parsers record what their log names: Gradle's `<class> > <test> SKIPPED`
-under the module of its test task, Jest's `○ skipped` line under the first segment of its suite path, and pytest's
-`SKIPPED [1] <path>:<line>: <reason>` short-summary line. Surefire and Failsafe print a skipped count and no name, so the
-Maven parser records none and says so.
+under the last segment of its test task's project path, Jest's `○ skipped` line under the first segment of its suite
+path, and pytest's `SKIPPED [1] <path>:<line>: <reason>` short-summary line under the first segment of its path.
+Surefire and Failsafe print a skipped count and no name, so the Maven parser records none and says so.
+
+`resolve` recognises the marketplace layout the ported original derives from (`marketplace/bundles/<bundle>/…` and a
+test root's `<module>/…`); every other footprint path is unresolved, so it falls back to the whole tree rather than to a
+confident scoped target.
 
 === The failure fingerprint and the baseline verdict
 

@@ -22,7 +22,10 @@ test/plan-marshall/build-pyproject/test_test_scope_divergence.py
 Files
 -----
 gate-coverage-cases.json          the coverage verdict, structural-limit, uncovered and parity cases of
-                                  _gate_coverage.py and its suites
+                                  _gate_coverage.py and its suites; the scope cases come from the
+                                  specification (Job Runtime § Gate Honesty Verification, item 2), and
+                                  the `undeclared` candidate list is PM-MCP's encoding of a caller that
+                                  states no scope (the original renders an UNKNOWN text instead)
 test-scope-divergence-cases.json  the scope-resolution, divergence-classification and test-filter cases of
                                   _test_scope_divergence.py, its suite, and the specification's item 3
 baseline-verdict-cases.json       the baseline separation cases of the Job Runtime specification, item 4
