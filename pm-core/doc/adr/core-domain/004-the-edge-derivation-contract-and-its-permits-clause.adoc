@@ -1,0 +1,92 @@
+= ADR core-domain/004: The Edge-Derivation Contract Carries Its Permits Clause Later
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-11.
+
+== Context
+
+Domain Extensions § Sealed Java Interfaces for Axes A–D sketches `EdgeDerivationAxis` and `PathOwnershipAxis` as sealed
+interfaces and lists eight Axis-C resolver classes in the `permits` clause of the first (`MavenEdgeResolver`,
+`GradleEdgeResolver`, `NpmEdgeResolver`, `PyprojectEdgeResolver`, `MarkdownCrossRefResolver`,
+`DocumentationCrossRefResolver`, `LspSymbolEdgeResolver`, `ProjectScriptEdgeResolver`). No plan has built those eight
+classes: PLAN-AR-06 builds them, and PLAN-AR-01 builds the contracts, the result types and the one Axis-D adapter.
+
+Two facts bound the choice, and both were measured through the build:
+
+* `pm-core` has no `module-info.java`, so the unnamed module's rule holds: a permitted subtype of a sealed interface must
+  sit in the same package as the interface. A `permits` clause naming a class that does not exist does not compile
+  (`Symbol nicht gefunden` at the permitted name).
+* A class outside the `permits` clause cannot implement the sealed interface (`Klasse darf nicht verschlüsselte Klasse
+  erweitern: … nicht in der "permits"-Klausel enthalten`). A test class therefore cannot implement a sealed axis, because
+  the production `permits` clause cannot name a class of the test tree.
+
+The merges of PLAN-AR-01 must be testable for the failure isolation the specification requires: a resolver and an
+attributor that throw have to be supplied to the merge, and the merge has to report them as `ERROR` while the siblings
+contribute. If the merges took the axes directly, those fixtures would have to implement a sealed interface — which the
+language forbids.
+
+== Decision
+
+`PathOwnershipAxis` is sealed here and permits `DeclarativeDomainAxisD` alone: the Axis-D claims are constant metadata of
+a validated `DomainDescriptor`, so the descriptor is the attributor and there is no second implementation. `PathOwnershipAxis`
+carries `attributorId()` and `claimPaths()`, the latter throwing the checked `AttributorException`.
+
+`EdgeDerivationAxis` stays unsealed in this plan. Its eight permitted resolver classes are PLAN-AR-06's, and a `permits`
+clause may name no class that does not exist; PLAN-AR-06 seals the interface with its eight resolvers. Until then the
+interface carries `resolverId()` and `deriveEdges(WorkspaceDiscoveryContext) throws ResolverException` without a `permits`
+clause.
+
+Each merge is split into a pure merge over result values and an invoker over an unsealed call in
+`de.planmarshall.core.architecture`: `ResolverCall` (a resolver id and a call that may throw `ResolverException`) and
+`AttributorCall` (an attributor id and a call that may throw `AttributorException`). The dispatch that runs an axis adapts
+it to its call. The failing-producer fixtures of the merges are calls, never axis implementations, so PLAN-AR-06's
+sealing changes no test of this plan.
+
+The contract and result values live in `de.planmarshall.core.domain`: `ResolverExecutionResult(resolverId, status,
+nonRunReason, diagnosticMessage, edges, notes)`, `RawEdge(fromModule, toModule, detail)`, `ResolverStatus` (`RAN`,
+`NOT_RUN`, `NOT_DISPATCHED`, `ERROR`), `NonRunReason` (`NONE`, `ABSENT`, `FAILED_TO_START`, `TIMEOUT`, `UNSUPPORTED`,
+`DISABLED`), `PathClaimSet`, `PathOwnershipClaim`, `ResolverException`, `AttributorException` and
+`WorkspaceDiscoveryContext`. `WorkspaceDiscoveryContext` is the repository root and the discovered facts of the modules,
+never the `core.discovery` snapshot: that package imports `core.domain`, so the reverse import would be a cycle. The
+specification names the type without a body, so this shape is recorded here and in the Core Domain Developer Guide.
+
+`PathOwnershipClaim` is deliberately distinct from the descriptor's `PathClaim`: the descriptor's claim is validated with
+its closed schema, while the attributor's submission states its validity as the merge's policy decision, so a malformed
+claim is representable and is dropped with a `merge: ` note instead of throwing.
+
+== Alternatives Considered
+
+* *Seal `EdgeDerivationAxis` here with the eight resolver names*: not taken. The clause does not compile while the classes
+  do not exist, and the classes are PLAN-AR-06's work.
+* *Seal `EdgeDerivationAxis` with a placeholder resolver in this plan*: not taken. It would add a production class no
+  consumer reads and that PLAN-AR-06 would move; the specification names the eight resolvers, not a ninth.
+* *Let the failing fixtures implement the sealed axis*: not taken. It does not compile, and a `permits` clause naming a
+  test class would put the test tree into the production contract.
+* *Return the resolver result as a generic `(status, data)` pair*: not taken. The specification names
+  `ResolverExecutionResult` with its six members, and the merge reads the non-run reason and the notes beside the edges.
+
+== Consequences
+
+* PLAN-AR-06 seals `EdgeDerivationAxis` with its eight resolvers; it needs no change to the merge or to the tests of this
+  plan, because both work through `ResolverCall`.
+* The compiler does not enumerate the Axis-C implementations until PLAN-AR-06 lands; a resolver outside the eventual
+  `permits` clause surfaces then, not now.
+* A later attributor is no longer an implementation of `PathOwnershipAxis`: it is a call, or a change of this ADR's
+  permits clause. The Axis-D claims of a domain stay constant descriptor metadata.
+* The domain package depends on nothing of the architecture package, and `DomainArchitectureDirectionArchTest` fails the
+  build when a class of `core.domain` imports `core.architecture`.
+
+== Source
+
+The pull request of PLAN-AR-01 (`feature/ar-01-axis-contracts-and-merges`), work package
+link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`], task 2;
+link:../../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_sealed_java_interfaces_for_axes_ad[Domain
+Extensions § Sealed Java Interfaces for Axes A–D];
+link:../../../../doc/specification/domain-extensions/02-merge-algorithms.adoc#_edge_derivation_merge_derivationmerge[Domain
+Extensions § Edge Derivation Merge]; the operator's answers of the grilling of 2026-12-11 (Q1, Q2).
