@@ -193,10 +193,10 @@ final class InstancePruner {
         var prunedPhases = LanePhases.pruned(lane);
         return prunedPhases.isEmpty() ? List.of()
                 : template.states().values().stream()
-                        .filter(state -> state.behavior() instanceof StateBehavior.SubWorkflowCall call
-                                && Phase.ofUnit(call.subWorkflowId()).filter(prunedPhases::contains).isPresent())
-                        .map(StateNode::id)
-                        .toList();
+                .filter(state -> state.behavior() instanceof StateBehavior.SubWorkflowCall call
+                        && Phase.ofUnit(call.subWorkflowId()).filter(prunedPhases::contains).isPresent())
+                .map(StateNode::id)
+                .toList();
     }
 
     /**

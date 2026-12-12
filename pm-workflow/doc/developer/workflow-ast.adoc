@@ -289,15 +289,21 @@ copies it to and from the store frame `WorkflowStatus.CallFrame` of `pm-core`
 == The Phase of a Unit
 _Requirements: link:{docs}/requirements/02-workflow.adoc#PM-WF-16[PM-WF-16], link:{docs}/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
 
-`Phase` is the closed list of the six phases of a plan, each named by the unit that carries it: `phase-1-init`,
-`phase-2-refine`, `phase-3-outline`, `phase-4-plan`, `phase-5-execute` and `phase-6-finalize`. A phase is never a
-member of a state and never a frontmatter value: it is the fact that a phase sub-workflow is on the call stack, and
-every sub-workflow called within a phase (the land lane, a remediation unit, a chat) has the phase of the frame that
-called it (link:../adr/workflow-ast/003-the-phase-is-the-phase-unit-on-the-call-stack.adoc[ADR 003]).
+`Phase` is the closed list of the seven phases of a plan, each named by the unit that carries it: `phase-1-init`,
+`phase-2-refine`, `phase-3-outline`, `phase-4-plan`, `phase-5-execute`, `phase-sanity-check` and `phase-6-finalize`.
+The sanity-check phase sits between `execute` and `finalize`; a `land` plan and a local-only plan call it too. A phase
+is never a member of a state and never a frontmatter value: it is the fact that a phase sub-workflow is on the call
+stack, and every sub-workflow called within a phase (the land lane, a remediation unit, a chat) has the phase of the
+frame that called it (link:../adr/workflow-ast/003-the-phase-is-the-phase-unit-on-the-call-stack.adoc[ADR 003],
+link:../adr/workflow-ast/005-the-seventh-phase-is-sanity-check.adoc[ADR 005]).
 
 [horizontal]
 `Phase.ofUnit(unitId)`:: the phase a unit carries, empty for a unit that is no phase sub-workflow.
 `Phase.ofCallState(stateId)`:: the phase the plan unit's call state `phases.<name>` enters, empty for another state.
+`Phase.ofStatePrefix(segment)`:: the phase whose states carry the short prefix as their first id segment; the
+  sanity-check phase's states carry `sanity`, every other phase's the phase's own name.
+`callStateId()`:: the plan unit's call state that enters the phase, `phases.<name>`; the sanity-check phase's is
+  `phases.sanity-check`, hyphenated like its unit id.
 `wireName()` / `unitId()`:: the phase unit's identifier, the value the status store records for the phase of a scope.
 
 The plan unit calls each phase through the call state `phases.<name>` and names the entry it enters; a loop-back is
@@ -374,6 +380,8 @@ _Requirements: link:{docs}/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL
   optional, absent for a unit with entries, with no empty-string stand-in.
 * link:../adr/workflow-ast/003-the-phase-is-the-phase-unit-on-the-call-stack.adoc[ADR 003]: the phase is the phase
   unit on the call stack; no state and no frontmatter declares one.
+* link:../adr/workflow-ast/005-the-seventh-phase-is-sanity-check.adoc[ADR 005]: the seventh phase `phase-sanity-check`
+  between `execute` and `finalize`, with the hyphenated call state and the short state prefix `sanity`.
 * link:../adr/workflow-input/001-commit-message-is-a-closed-type-of-its-own.adoc[ADR workflow-input/001]: `text`,
   `commit_message`, `path` and `list<path>` are types of their own, and `commit_message` is never an attribute of `text`.
 * link:../../../pm-core/doc/adr/core-store/078-a-call-frame-is-a-command-and-carries-its-identity.adoc[ADR core-store/078]: a persisted

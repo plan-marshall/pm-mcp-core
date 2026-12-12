@@ -951,6 +951,31 @@ link:../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification Dev
 link:../pm-workflow/doc/developer/workflow-verify.adoc#interface-rules[Workflow Verification Developer Guide § Interface Rules and Unit Types],
 link:../pm-core/doc/developer/core-store.adoc#_the_call_stack[Scope Stores Developer Guide § The Call Stack]
 
+Implementation (the seventh phase: `Phase.SANITY_CHECK` with the unit `phase-sanity-check`, the call state `phases.sanity-check` and the state prefix `sanity`, the value admitted by `WorkflowStatus.PHASES`, `MetricsRow.Phase`, `FindingPhase` and the four phase schemas; a lane as the plan unit's choice of phases, `LanePhases`, whose pruned phases `InstancePruner` records as `other_lane` calls; and the land lane's bindings of `actions=[retry]` and `fix_budget=0`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/Phase.java[Phase],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/LanePhases.java[LanePhases],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/InstancePruner.java[InstancePruner],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRules.java[CompositionRules],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/MetricsRow.java[MetricsRow],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingPhase.java[FindingPhase]
+
+Verified by (the seventh phase): link:../pm-workflow/src/test/java/de/planmarshall/workflow/ast/PhaseTest.java[PhaseTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/DefaultPlanUnitTest.java[DefaultPlanUnitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/InstancePrunerTest.java[InstancePrunerTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/CompositionRuleEvaluatorTest.java[CompositionRuleEvaluatorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/WorkflowEngineTest.java[WorkflowEngineTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/MetricsSchemaParityTest.java[MetricsSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingSchemaParityTest.java[FindingSchemaParityTest]
+
+Documentation (the seventh phase): link:../pm-workflow/doc/developer/workflow-ast.adoc#_the_phase_of_a_unit[Workflow AST Developer Guide § The Phase of a Unit],
+link:../pm-workflow/doc/developer/workflow-plan.adoc#_lane_pruning[Plan Instance Developer Guide § Lane Pruning],
+link:../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc[Scope Stores Developer Guide],
+link:../pm-core/doc/developer/core-findings.adoc[Findings Contract Developer Guide],
+link:../pm-workflow/doc/adr/workflow-ast/005-the-seventh-phase-is-sanity-check.adoc[ADR workflow-ast/005],
+link:../pm-workflow/doc/adr/workflow-plan/030-a-lane-prunes-the-phases-it-does-not-call.adoc[ADR workflow-plan/030]
+
 Implementation (the reason of a primitive's result inside a called unit: a reason that maps to a condition raises it on the callee's state with the call stack unchanged, and a reason never enters the result a sub-workflow returns to its caller): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine]
 
 Verified by (the reason inside a called unit): link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReasonConditionTest.java[ReasonConditionTest]
@@ -3794,6 +3819,18 @@ link:../pm-core/doc/adr/core-store/057-a-stale-entry-keeps-its-last-good-digest.
 link:../pm-core/doc/adr/core-store/058-the-reading-fails-closed.adoc[ADR core-store/058],
 link:../pm-core/doc/adr/core-store/059-an-unreadable-store-is-a-refusal.adoc[ADR core-store/059],
 link:../pm-core/doc/adr/core-store/060-the-operator-only-exclusion-is-a-property-of-the-kind.adoc[ADR core-store/060]
+
+Implementation (the plan's server-derived `change_type`: one pure derivation of the first mutating type of the deliverables in the compiled priority order, `analysis` or `verification` for an all-read-only set, the content of the `outline.change-type` decision record as `OutlineChangeTypeDecision`, and the recorder port the acceptance appends through; the read-only deliverable that declares a mutating intent refused by `OutlineValidator` with the detail `change_type_scope_disagreement`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/ChangeTypeDerivation.java[ChangeTypeDerivation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/OutlineChangeTypeDecision.java[OutlineChangeTypeDecision],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/OutlineChangeTypeRecorder.java[OutlineChangeTypeRecorder],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/ChangeType.java[ChangeType],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/OutlineValidator.java[OutlineValidator]
+
+Verified by (the derived `change_type`): link:../pm-workflow/src/test/java/de/planmarshall/workflow/classification/ChangeTypeDerivationTest.java[ChangeTypeDerivationTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/OutlineCoverageTest.java[OutlineCoverageTest]
+
+Documentation (the derived `change_type`): link:../pm-workflow/doc/developer/workflow-classification.adoc#_the_plans_derived_type[Change Classification Developer Guide § The Plan's Derived Type],
+link:../pm-workflow/doc/adr/workflow-plan/031-the-plan-change-type-is-derived-from-the-deliverables.adoc[ADR workflow-plan/031]
 
 [#PM-EXT-7]
 === PM-EXT-7: Configuration Versioning, Validation & Zero-CoT Upgrades

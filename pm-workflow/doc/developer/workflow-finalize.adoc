@@ -99,6 +99,12 @@ every run of at least `CloneCandidate.MIN_TOKENS` (`50`) tokens that repeats the
 `accepted`, every other open one `declined`, and `ApplyResult.applied()` tells the caller to route the change through
 `finalize.settle-commit`; an accepted id that is no open proposal of the firing is refused.
 
+The roster wiring needs nothing beside this class: the step's order is `5` in the descriptor and in the composed step
+list of a fixture plan, the review task carries no write tool and never takes the writer slot, and the apply's change
+routes through `finalize.settle-commit`. `SimplifyStepPlanTest` composes a fixture plan and runs the step end to end
+(candidates, proposals, accepted subset, settle); a `land` plan prunes it with the reason `land_lane` through the shipped
+`land-lane` rule (`composition-rules.json`), which the same test asserts.
+
 == The Change-Size Writer
 
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-7[PM-IMPL-7]_
