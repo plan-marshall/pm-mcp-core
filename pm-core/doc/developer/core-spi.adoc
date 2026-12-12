@@ -537,14 +537,16 @@ previous section. They return the accepted value or a refusal that names the ite
   a question that names a constraint or more than one criterion is the operator's, never the builder's own call. Its
   `facts` carry the intent record only, and a `minor` question becomes a choice of decider `role`, marked as the
   builder check's.
-* `SelfReviewSubmission` — the `review-requirement` task's submission as the specification states it: one item per
-  criterion with its `id` and `result` (`met` with its evidence, `unmet`, or `not_verified` with a reason), the
-  behaviours no criterion claims (`unclaimed`, each with its file, its effect and a severity), and the records the
-  change works against (`conflicts`, each with its record, its `against` and a severity). A submission that omits a
-  criterion, carries an unclaimed item without a severity, or names a conflict record no item holds is refused, its
-  `invalid_link_args` detail naming the item. The round outcome (`clean`, `clean_unverified`, `findings`) is derived
-  from the submission; the two review halves combine by the weaker outcome, so a `clean_unverified` half never yields
-  `clean`.
+* `SelfReviewSubmission` — the `review-requirement` task's submission: one item per criterion with its `id` and
+  `result` (`met` with its evidence, `unmet`, or `not_verified` with a reason), the behaviours no criterion claims
+  (`unclaimed`, each with its file, its effect and a severity), and the records the change works against (`conflicts`,
+  each with its record, its `against` and a severity). The specification's table fixes the criterion's `id` and
+  `result`, the unclaimed item's `file` and effect, and the conflict's `item`, `against` and `severity`; the
+  settlement of `PLAN-CL-39` (E-7) makes the unclaimed item's severity a required member as well, like a conflict. A
+  submission that omits a criterion, carries an unclaimed item without its required members, or names a conflict
+  record no item holds is refused, its `invalid_link_args` detail naming the item. The round outcome (`clean`,
+  `clean_unverified`, `findings`) is derived from the submission; the two review halves combine by the weaker outcome,
+  so a `clean_unverified` half never yields `clean`.
 
 == Specification Tracing
 

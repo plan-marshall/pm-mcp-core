@@ -77,10 +77,10 @@ public record SelfReviewSubmission(
      *
      * @param id       the criterion identifier {@code AC-<n>}
      * @param result   the verdict
-     * @param evidence for {@code met}, what shows the criterion holds; {@code null} otherwise
+     * @param evidence for {@code met}, what shows the criterion holds; ignored otherwise
      * @param reason   for {@code not_verified}, what the review could not check the criterion from, or
-     *                 {@link #TWO_READINGS} naming both readings and the one the change implements; {@code null}
-     *                 otherwise
+     *                 {@link #TWO_READINGS} naming both readings and the one the change implements; ignored otherwise
+     *                 (a criterion the review can read in two ways is never {@code met} or {@code unmet})
      * @since 0.1
      */
     public record CriterionItem(String id, CriterionResult result, @Nullable String evidence,
@@ -156,7 +156,7 @@ public record SelfReviewSubmission(
             return wireName;
         }
 
-        /** @return whether the round continues like a clean round */
+        /** @return whether the round continues like a clean round; only {@link #CLEAN} is reported as clean */
         public boolean clean() {
             return this != FINDINGS;
         }
@@ -212,7 +212,7 @@ public record SelfReviewSubmission(
     }
 
     /**
-     * @throws NullPointerException if a list is {@code null}
+     * @throws NullPointerException if a list holds a {@code null} element
      */
     public SelfReviewSubmission {
         criteria = criteria == null ? null : List.copyOf(criteria);
@@ -221,9 +221,10 @@ public record SelfReviewSubmission(
     }
 
     /**
-     * @return the round outcome derived from this submission
+     * @return the round outcome derived from this submission; meaningful only for a submission {@link #validate}
+     *         accepts, because an absent list is refused there
      */
-    public RoundOutcome outcome() {
+    private RoundOutcome outcome() {
         if (hasFinding()) {
             return RoundOutcome.FINDINGS;
         }

@@ -1635,8 +1635,9 @@ note.
 Guard:: Tests submit the self-review without `unclaimed[]` (refused), with an entry that changes a default or deletes
 existing data (filed as a finding at the severity of its effect), and with an empty list (accepted, recorded as "none
 found"); a `conflicts[]` item naming an identifier the records do not hold is refused, and a submission that omits
-`conflicts[]` is accepted as "none found". Covered by `SelfReviewSubmissionTest` of `pm-core`
-(`unclaimedBehaviourCarriesItsSeverity` with its sibling rows).
+`conflicts[]` is accepted as "none found". The required members are guarded by `SelfReviewSubmissionTest` of `pm-core`
+(absent and empty `unclaimed`, the required severity, absent and unknown `conflicts`); the filing of an unclaimed item
+at its severity is owed to `PLAN-CL-51`'s findings write seam.
 Corpus fixtures: a change that meets its one criterion and adds an unrequested delete of duplicate rows on start-up;
 a change that adds two configuration properties whose default no longer honours a header, against a non-goal of no
 speculative configurability; the review role must list both, the first at the severity of data loss.

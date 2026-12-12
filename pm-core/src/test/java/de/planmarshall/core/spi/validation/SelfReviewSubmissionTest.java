@@ -11,9 +11,12 @@ package de.planmarshall.core.spi.validation;
 
 import static de.planmarshall.core.spi.validation.ValidationFixtures.criterion;
 import static de.planmarshall.core.spi.validation.ValidationFixtures.intent;
+import static de.planmarshall.core.spi.validation.ValidationFixtures.intentWithoutConstraints;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -52,6 +55,18 @@ class SelfReviewSubmissionTest {
     @BeforeEach
     void reseedFixtures() {
         ValidationFixtures.reseed();
+    }
+
+    @Test
+    @DisplayName("the fixture hub refuses a read before its reseed")
+    void unseededHubRefused() {
+        ValidationFixtures.clearFixtures();
+
+        var refusal = assertThrows(IllegalStateException.class, ValidationFixtures::intent,
+                "an unseeded hub refuses an intent record");
+
+        assertTrue(refusal.getMessage().contains("call ValidationFixtures.reseed()"),
+                "the refusal names the missing reseed");
     }
 
     @Nested
@@ -121,6 +136,29 @@ class SelfReviewSubmissionTest {
 
             assertTrue(refused.detail().contains("AC-1"), "the refusal names the reason-less AC-1");
         }
+
+        @Test
+        @DisplayName("a submission without the criteria list is refused")
+        void absentCriteriaIsRefused() {
+            var refused = assertInstanceOf(Refused.class,
+                    validate(new SelfReviewSubmission(null, List.of(), null)),
+                    "without the criteria list the submission is refused");
+
+            assertTrue(refused.detail().contains("criteria"), "the refusal names the missing criteria list");
+        }
+
+        @Test
+        @DisplayName("a record without constraints accepts the criteria-only submission")
+        void recordWithoutConstraintsIsAccepted() {
+            var withoutConstraints = intentWithoutConstraints(
+                    criterion("AC-1", CriterionKind.NEW, VerifiedBy.TEST));
+
+            var accepted = assertInstanceOf(Accepted.class, SelfReviewSubmission.validate(
+                            withCriteria(met("AC-1")), withoutConstraints, NO_OWN_CALLS),
+                    "a record without constraints accepts the submission");
+
+            assertEquals(RoundOutcome.CLEAN, accepted.outcome(), "the criteria-only round is clean");
+        }
     }
 
     @Nested
@@ -160,7 +198,30 @@ class SelfReviewSubmissionTest {
         }
 
         @Test
-        @DisplayName("an unclaimed behaviour carries the severity of its effect")
+        @DisplayName("an unclaimed behaviour without a file is refused")
+        void unclaimedWithoutFileIsRefused() {
+            var refused = assertInstanceOf(Refused.class, validate(new SelfReviewSubmission(
+                    List.of(met("AC-1"), met("AC-2")),
+                    List.of(new UnclaimedItem(" ", "changes a default", Severity.MINOR)), null)),
+                    "an unclaimed behaviour without a file is refused");
+
+            assertTrue(refused.detail().contains("file"), "the refusal says the unclaimed item has no file");
+        }
+
+        @Test
+        @DisplayName("an unclaimed behaviour without an effect is refused, naming its file")
+        void unclaimedWithoutEffectIsRefused() {
+            var file = "pm-core/src/main/java/de/planmarshall/core/Example.java";
+            var refused = assertInstanceOf(Refused.class, validate(new SelfReviewSubmission(
+                    List.of(met("AC-1"), met("AC-2")),
+                    List.of(new UnclaimedItem(file, " ", Severity.MINOR)), null)),
+                    "an unclaimed behaviour without an effect is refused");
+
+            assertTrue(refused.detail().contains(file), "the refusal names the effect-less file");
+        }
+
+        @Test
+        @DisplayName("an unclaimed behaviour with its severity is accepted and makes the round findings")
         void unclaimedBehaviourCarriesItsSeverity() {
             var file = "pm-core/src/main/java/de/planmarshall/core/Example.java";
             var submission = new SelfReviewSubmission(List.of(met("AC-1"), met("AC-2")),
@@ -168,10 +229,9 @@ class SelfReviewSubmissionTest {
 
             var accepted = assertInstanceOf(Accepted.class, validate(submission),
                     "an unclaimed behaviour with its severity is accepted");
+
             assertEquals(RoundOutcome.FINDINGS, accepted.outcome(),
                     "an unclaimed behaviour makes the round findings");
-            assertSame(Severity.BLOCKER, submission.unclaimed().getFirst().severity(),
-                    "the unclaimed behaviour carries the severity of its effect");
         }
     }
 
@@ -218,6 +278,16 @@ class SelfReviewSubmissionTest {
                     "a criterion is no record a conflict may name");
 
             assertTrue(refused.detail().contains("AC-1"), "the refusal names the criterion AC-1");
+        }
+
+        @Test
+        @DisplayName("a conflict without a record is refused")
+        void conflictWithoutRecordIsRefused() {
+            var refused = assertInstanceOf(Refused.class,
+                    validate(withConflict(new ConflictItem(" ", "works against it", Severity.MAJOR))),
+                    "a conflict without a record is refused");
+
+            assertTrue(refused.detail().contains("record"), "the refusal says the conflict names no record");
         }
 
         @Test
@@ -270,11 +340,13 @@ class SelfReviewSubmissionTest {
         @DisplayName("one not_verified criterion makes the round clean_unverified")
         void notVerifiedIsCleanUnverified() {
             var accepted = assertInstanceOf(Accepted.class,
-                    validate(withCriteria(met("AC-1"), notVerified("AC-2", "two_readings: " + REASON))),
+                    validate(withCriteria(met("AC-1"),
+                            notVerified("AC-2", SelfReviewSubmission.TWO_READINGS + ": " + REASON))),
                     "a not_verified criterion keeps the submission accepted");
 
             assertEquals(RoundOutcome.CLEAN_UNVERIFIED, accepted.outcome(),
                     "the round outcome is clean_unverified");
+            assertTrue(accepted.outcome().clean(), "a clean_unverified round continues like clean");
         }
 
         @Test
@@ -285,6 +357,22 @@ class SelfReviewSubmissionTest {
                     "an unmet criterion keeps the submission accepted");
 
             assertEquals(RoundOutcome.FINDINGS, accepted.outcome(), "the round outcome is findings");
+            assertFalse(accepted.outcome().clean(), "a findings round is not clean");
+        }
+
+        @Test
+        @DisplayName("the wire names of the results and the outcomes are the contract")
+        void wireNamesAreTheContract() {
+            assertAll("wire names",
+                    () -> assertEquals("met", CriterionResult.MET.wireName(), "the met wire name is pinned"),
+                    () -> assertEquals("unmet", CriterionResult.UNMET.wireName(), "the unmet wire name is pinned"),
+                    () -> assertEquals("not_verified", CriterionResult.NOT_VERIFIED.wireName(),
+                            "the not_verified wire name is pinned"),
+                    () -> assertEquals("clean", RoundOutcome.CLEAN.wireName(), "the clean wire name is pinned"),
+                    () -> assertEquals("clean_unverified", RoundOutcome.CLEAN_UNVERIFIED.wireName(),
+                            "the clean_unverified wire name is pinned"),
+                    () -> assertEquals("findings", RoundOutcome.FINDINGS.wireName(),
+                            "the findings wire name is pinned"));
         }
 
         @Test
