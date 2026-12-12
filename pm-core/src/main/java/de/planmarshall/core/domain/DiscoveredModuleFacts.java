@@ -46,7 +46,7 @@ import org.jspecify.annotations.Nullable;
  * @param coordinates          the module's coordinate per build system, keyed by the build-system value
  * @param parent               the module id of the Maven reactor parent; {@code null} where none is declared
  * @param componentRefs        the outbound component references of a documentation or plugin-bundle module
- * @param descriptorHash       the SHA-256 over the module's descriptor content, lowercase hexadecimal
+ * @param descriptorHash       the SHA-256 over the module's descriptor paths and content hashes, lowercase hexadecimal
  * @since 0.1
  */
 @Builder

@@ -382,6 +382,22 @@ class ModuleDiscoveryTest {
         }
     }
 
+    @Test
+    @DisplayName("matches a workspace glob without over-matching")
+    void matchesWorkspaceGlob() {
+        assertAll(
+                () -> assertTrue(ModuleDiscovery.matchesGlob("packages/*", "packages/a"),
+                        "A single segment matches"),
+                () -> assertTrue(ModuleDiscovery.matchesGlob("./packages/*/", "packages/a"),
+                        "The glob spelling is normalized"),
+                () -> assertTrue(ModuleDiscovery.matchesGlob("packages/**", "packages/a/b"),
+                        "A subtree matches"),
+                () -> assertFalse(ModuleDiscovery.matchesGlob("packages/**", "packages"),
+                        "The base of a subtree is no member"),
+                () -> assertTrue(ModuleDiscovery.matchesGlob("**/x", "a/b/x"),
+                        "A leading subtree matches"));
+    }
+
     @Nested
     @DisplayName("the module-set rule")
     class ModuleSetRule {

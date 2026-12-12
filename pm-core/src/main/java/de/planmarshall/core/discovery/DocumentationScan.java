@@ -111,9 +111,10 @@ public final class DocumentationScan {
                     return new ScanResult(new DocumentedModule(documentationRoot,
                             references(root, files, diagnostics)), diagnostics);
                 }
-            } else if (Files.isSymbolicLink(candidate)) {
+            } else if (Files.isSymbolicLink(candidate)
+                    && ConfinedFiles.canonicalUnder(root, candidate).isEmpty()) {
                 diagnostics.add(new DiscoveryDiagnostic(name,
-                        "the documentation directory resolves outside the project root"));
+                        "the documentation directory does not resolve inside the project root"));
             }
         }
         var readme = ConfinedFiles.canonicalUnder(root, root.resolve(README));

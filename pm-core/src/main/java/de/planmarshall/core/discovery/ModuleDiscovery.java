@@ -346,7 +346,8 @@ public final class ModuleDiscovery {
             return segmentIndex == segments.length;
         }
         if ("**".equals(pattern[patternIndex])) {
-            for (var skip = segmentIndex; skip <= segments.length; skip++) {
+            var start = patternIndex == pattern.length - 1 ? segmentIndex + 1 : segmentIndex;
+            for (var skip = start; skip <= segments.length; skip++) {
                 if (matchesSegments(pattern, patternIndex + 1, segments, skip)) {
                     return true;
                 }

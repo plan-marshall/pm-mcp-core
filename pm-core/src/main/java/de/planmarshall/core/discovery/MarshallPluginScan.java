@@ -117,9 +117,9 @@ public final class MarshallPluginScan {
 
     /**
      * Scans a project root. A malformed marketplace or bundle manifest is a diagnostic and never aborts the remaining
-     * bundles (ADR core-discovery/003). A bundle manifest a confined read refuses yields the bundle's skeleton — its
-     * marketplace name, path and packages, with no description and no references — and the crawl reports the refused
-     * file through its own {@code ConfinedFiles} read.
+     * bundles (ADR core-discovery/003). A bundle manifest a confined read refuses yields the bundle from its marketplace
+     * entry — its name, path, description and its on-disk packages — with no references, and the crawl reports the
+     * refused file through its own {@code ConfinedFiles} read.
      *
      * @param projectRoot the project root, canonical or not
      * @return the bundles and the per-manifest failures
