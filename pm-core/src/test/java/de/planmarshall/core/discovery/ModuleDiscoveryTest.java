@@ -506,7 +506,7 @@ class ModuleDiscoveryTest {
                     () -> assertTrue(snapshot.module("one").isPresent(),
                             "The member survives the malformed reactor"),
                     () -> assertTrue(snapshot.diagnostics().stream()
-                                    .anyMatch(diagnostic -> diagnostic.path().equals("pom.xml")),
+                                    .anyMatch(diagnostic -> "pom.xml".equals(diagnostic.path())),
                             "The malformed reactor is a diagnostic"));
         }
     }
@@ -603,7 +603,7 @@ class ModuleDiscoveryTest {
 
             var snapshot = discover(root);
 
-            assertTrue(snapshot.diagnostics().stream().anyMatch(diagnostic -> diagnostic.path().equals("doc")),
+            assertTrue(snapshot.diagnostics().stream().anyMatch(diagnostic -> "doc".equals(diagnostic.path())),
                     "The escaping documentation directory is a diagnostic");
         }
 
