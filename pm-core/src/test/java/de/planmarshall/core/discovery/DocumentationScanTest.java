@@ -121,6 +121,7 @@ class DocumentationScanTest {
         DiscoveryFixtures.file(root, "doc/node_modules/pkg/readme.md", "[x](x.md)\n");
         DiscoveryFixtures.file(root, "doc/node_modules/pkg/x.md", "x\n");
         DiscoveryFixtures.file(root, "doc/guide.md", "guide\n");
+        DiscoveryFixtures.file(root, "doc/x.md", "x\n");
         DiscoveryFixtures.symlink(root, "doc/linked.md", root.resolve("doc/node_modules/pkg/readme.md"));
 
         var result = DocumentationScan.scan(root);
@@ -130,8 +131,8 @@ class DocumentationScanTest {
                 () -> assertTrue(result.diagnostics().stream()
                                 .anyMatch(diagnostic -> "doc/linked.md".equals(diagnostic.path())),
                         "The third-party link is a diagnostic"),
-                () -> assertFalse(module.componentRefs().stream().anyMatch(ref -> ref.contains("node_modules")),
-                        "No third-party reference is materialized"));
+                () -> assertFalse(module.componentRefs().contains("doc/x.md"),
+                        "The refused document's link is not materialized"));
     }
 
     @Test

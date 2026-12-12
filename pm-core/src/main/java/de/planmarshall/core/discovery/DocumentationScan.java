@@ -251,7 +251,7 @@ public final class DocumentationScan {
                 if (query >= 0) {
                     cut = Math.min(cut, query);
                 }
-                add(projectRoot, file, target.substring(0, cut), references);
+                add(projectRoot, file, target.substring(0, cut), references, diagnostics);
             }
         }
         return List.copyOf(references);
@@ -261,14 +261,19 @@ public final class DocumentationScan {
         return root.relativize(path).toString().replace('\\', '/');
     }
 
-    private static void add(Path root, Path file, String path, TreeSet<String> references) {
+    private static void add(Path root, Path file, String path, TreeSet<String> references,
+            List<DiscoveryDiagnostic> diagnostics) {
         if (path.isEmpty() || path.startsWith("/") || SCHEME.matcher(path).matches()) {
             return;
         }
         try {
-            var resolved = ConfinedFiles.canonicalUnder(root, file.getParent().resolve(path).normalize());
+            var candidate = file.getParent().resolve(path).normalize();
+            var resolved = ConfinedFiles.canonicalUnder(root, candidate);
             if (resolved.isPresent() && Files.isRegularFile(resolved.get())) {
                 references.add(root.relativize(resolved.get()).toString().replace('\\', '/'));
+            } else if (resolved.isEmpty() && Files.isSymbolicLink(candidate)) {
+                diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, file),
+                        "the link target does not resolve inside the project root"));
             }
         } catch (InvalidPathException _) {
             // A target that is no path of the platform names no document.

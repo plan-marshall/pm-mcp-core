@@ -220,7 +220,8 @@ public final class MarshallPluginScan {
         var manifestContent = ConfinedFiles.readBounded(projectRoot, pluginJson, ModuleDiscovery.MAX_DESCRIPTOR_BYTES);
         if (manifestContent.isEmpty() && Files.exists(pluginJson, LinkOption.NOFOLLOW_LINKS)) {
             diagnostics.add(new DiscoveryDiagnostic(repositoryPath(projectRoot, pluginJson),
-                    "the bundle manifest does not resolve inside the project root"));
+                    "the bundle manifest is not a readable regular file inside the project root, or is larger than %d bytes"
+                            .formatted(ModuleDiscovery.MAX_DESCRIPTOR_BYTES)));
         }
         if (manifestContent.isPresent()) {
             if (!(JsonTreeReader.read(manifestContent.get(), repositoryPath(projectRoot, pluginJson))
@@ -246,10 +247,12 @@ public final class MarshallPluginScan {
 
     private static List<PluginPackage> nestedPackages(Path root, Path directory,
             List<DiscoveryDiagnostic> diagnostics) {
-        if (!Files.isDirectory(directory)) {
+        var confined = ConfinedFiles.canonicalUnder(root, directory);
+        if (confined.isEmpty() || !Files.isDirectory(confined.get())) {
+            reportRefusedDirectory(root, directory, diagnostics);
             return List.of();
         }
-        try (Stream<Path> children = Files.list(directory)) {
+        try (Stream<Path> children = Files.list(confined.get())) {
             var packages = new ArrayList<PluginPackage>();
             children.filter(Files::isDirectory)
                     .sorted()
@@ -276,10 +279,12 @@ public final class MarshallPluginScan {
 
     private static List<PluginPackage> markdownPackages(Path root, Path directory,
             List<DiscoveryDiagnostic> diagnostics) {
-        if (!Files.isDirectory(directory)) {
+        var confined = ConfinedFiles.canonicalUnder(root, directory);
+        if (confined.isEmpty() || !Files.isDirectory(confined.get())) {
+            reportRefusedDirectory(root, directory, diagnostics);
             return List.of();
         }
-        try (Stream<Path> children = Files.list(directory)) {
+        try (Stream<Path> children = Files.list(confined.get())) {
             var packages = new ArrayList<PluginPackage>();
             children.filter(child -> child.getFileName().toString().endsWith(MARKDOWN))
                     .filter(child -> Files.isRegularFile(child) || Files.isSymbolicLink(child))
@@ -298,6 +303,13 @@ public final class MarshallPluginScan {
             return List.copyOf(packages);
         } catch (IOException | UncheckedIOException e) {
             throw new DescriptorParseException(NOT_READABLE.formatted(directory, e.getMessage()), e);
+        }
+    }
+
+    private static void reportRefusedDirectory(Path root, Path directory, List<DiscoveryDiagnostic> diagnostics) {
+        if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+            diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, directory),
+                    "the package directory does not resolve inside the project root"));
         }
     }
 

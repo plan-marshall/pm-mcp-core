@@ -10,6 +10,7 @@
 package de.planmarshall.core.discovery;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -152,7 +153,7 @@ public final class PyprojectParser {
                     .map(child -> prefix + child.getFileName())
                     .sorted()
                     .forEach(found::add);
-        } catch (IOException _) {
+        } catch (IOException | UncheckedIOException _) {
             // An unreadable layout contributes no package directory; the descriptor parse still stands.
         }
     }

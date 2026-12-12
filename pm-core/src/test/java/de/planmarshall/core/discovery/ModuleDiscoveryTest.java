@@ -541,6 +541,50 @@ class ModuleDiscoveryTest {
         }
 
         @Test
+        @DisplayName("accepts a reactor module that names its POM")
+        void acceptsAModuleNamingItsPom(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", reactor("child/pom.xml"));
+            DiscoveryFixtures.file(root, "child/pom.xml", mavenPom("child", "jar"));
+
+            var snapshot = discover(root);
+
+            assertTrue(snapshot.module("child").isPresent(),
+                    "A module naming its POM is discovered");
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("keeps a named child whose descriptor link dangles")
+        void keepsANamedChildWithADanglingDescriptor(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", reactor("child"));
+            DiscoveryFixtures.symlink(root, "child/pom.xml", root.resolve("missing.xml"));
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.module("child").isPresent(),
+                            "The named child survives the refused read"),
+                    () -> assertTrue(snapshot.diagnostics().stream()
+                                    .anyMatch(diagnostic -> "child/pom.xml".equals(diagnostic.path())),
+                            "The refused child descriptor is a diagnostic"));
+        }
+
+        @Test
+        @DisplayName("does not crawl a third-party project root")
+        void doesNotCrawlAThirdPartyRoot(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pyvenv.cfg", "home = /usr\n");
+            DiscoveryFixtures.file(root, "pom.xml", mavenPom("reactor", "pom"));
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.modules().isEmpty(),
+                            "A third-party root is not crawled"),
+                    () -> assertFalse(snapshot.diagnostics().isEmpty(),
+                            "The refused root is a diagnostic"));
+        }
+
+        @Test
         @DisplayName("reports the parse failure of an excluded reactor")
         void reportsTheParseFailureOfAnExcludedReactor(@TempDir Path root) throws Exception {
             DiscoveryFixtures.file(root, "pom.xml", mavenPom("reactor", "pom"));

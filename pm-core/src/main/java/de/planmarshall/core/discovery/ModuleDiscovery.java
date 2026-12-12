@@ -124,6 +124,10 @@ public final class ModuleDiscovery {
 
     private static ModuleDiscoverySnapshot crawl(Path root) {
         var diagnostics = new ArrayList<DiscoveryDiagnostic>();
+        if (ThirdPartyTrees.contains(root, root)) {
+            diagnostics.add(new DiscoveryDiagnostic(ROOT, "the project root is a third-party tree"));
+            return new ModuleDiscoverySnapshot(digest(Map.of(), Set.of()), List.of(), diagnostics);
+        }
         var descriptors = descriptors(root, diagnostics);
         var readable = readable(root, descriptors, diagnostics);
         var reactor = reactorMembers(root, readable.contents(), descriptors, diagnostics);
@@ -150,7 +154,7 @@ public final class ModuleDiscovery {
             fallback(root, descriptor.file().getParent(), modules, buildSystem(descriptor.name()), null, null);
         }
         documentation(root, modules, diagnostics);
-        marshallPlugins(root, treeDescriptors, modules, diagnostics);
+        marshallPlugins(root, treeDescriptors, refusedDescriptors, modules, diagnostics);
         return new ModuleDiscoverySnapshot(digest(treeDescriptors, refusedDescriptors), values(modules), diagnostics);
     }
 
@@ -307,10 +311,12 @@ public final class ModuleDiscovery {
 
     private static void mavenMembers(Path root, Descriptor descriptor, byte[] content, Map<String, Set<String>> members) {
         var pom = PomDescriptorParser.parse(content, descriptor.path());
+        var base = descriptor.file().getParent();
         for (var module : pom.modules()) {
-            var directory = ConfinedFiles.canonicalUnder(root, descriptor.file().getParent(), module);
-            if (directory.isPresent() && Files.isRegularFile(directory.get().resolve(POM))) {
-                addMember(root, members, MAVEN, directory.get());
+            var declared = base.resolve(module).normalize();
+            var pomPath = POM.equals(declared.getFileName().toString()) ? declared : declared.resolve(POM);
+            if (pomPath.startsWith(root) && Files.exists(pomPath, LinkOption.NOFOLLOW_LINKS)) {
+                addMember(root, members, MAVEN, pomPath.getParent());
             }
         }
     }
@@ -606,14 +612,18 @@ public final class ModuleDiscovery {
                 .build());
     }
 
-    private static void marshallPlugins(Path root, Map<String, byte[]> descriptors, Map<String, Facts> modules,
-            List<DiscoveryDiagnostic> diagnostics) {
+    private static void marshallPlugins(Path root, Map<String, byte[]> descriptors, Set<String> refused,
+            Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {
         var marketplace = root.resolve(MARKETPLACE_JSON);
         var scan = MarshallPluginScan.scan(root);
         diagnostics.addAll(scan.diagnostics());
         if (Files.exists(marketplace, LinkOption.NOFOLLOW_LINKS)) {
-            ConfinedFiles.readBounded(root, marketplace, MAX_DESCRIPTOR_BYTES)
-                    .ifPresent(bytes -> descriptors.put(MARKETPLACE_JSON, bytes));
+            var content = ConfinedFiles.readBounded(root, marketplace, MAX_DESCRIPTOR_BYTES);
+            if (content.isPresent()) {
+                descriptors.put(MARKETPLACE_JSON, content.get());
+            } else {
+                refused.add(MARKETPLACE_JSON);
+            }
         }
         for (var bundle : scan.bundles()) {
             var manifest = root.resolve(bundle.path()).resolve(PLUGIN_JSON);
@@ -624,6 +634,8 @@ public final class ModuleDiscovery {
                 if (content.isPresent()) {
                     descriptors.put(manifestPath, content.get());
                     manifestHash = hash(content.get());
+                } else {
+                    refused.add(manifestPath);
                 }
             }
             var files = new TreeSet<String>();
