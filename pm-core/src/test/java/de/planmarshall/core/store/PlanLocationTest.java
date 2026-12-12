@@ -176,7 +176,7 @@ class PlanLocationTest {
         var answer = location.locate(planId);
 
         assertInstanceOf(PlanLocation.Unreadable.class, answer,
-                "an existing live directory without a status must be unreadable");
+                "a live directory without a status must be unreadable");
     }
 
     @Test
