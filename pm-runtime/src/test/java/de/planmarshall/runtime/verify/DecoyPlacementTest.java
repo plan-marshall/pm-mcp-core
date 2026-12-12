@@ -943,16 +943,29 @@ class DecoyPlacementTest {
      * @param relative the location of the file
      * @return the manifest path
      */
+    /**
+     * Materializes the state a killed placement leaves behind — its canary file, the directories it created and the
+     * manifest of ADR runtime-worker/034 that names them — with no live placement holding the manifest's lock. The
+     * manifest records the home's real path, the form the production placement derives its entries from, so a home
+     * that is a temporary directory below a symbolic link is recorded as the production records it.
+     *
+     * @param home     the home the placement wrote below
+     * @param canary   the canary the file carries
+     * @param relative the location of the file
+     * @return the manifest path
+     */
     private static Path killedPlacement(Path home, String canary, Path relative) throws IOException {
+        var realHome = home.toRealPath();
         var target = home.resolve(relative);
-        var created = new ArrayList<Path>();
-        for (var current = target.getParent(); current != null && !Files.exists(current); current = current.getParent()) {
-            created.add(0, current);
-        }
         Files.createDirectories(target.getParent());
         Files.writeString(target, canary);
+        var created = new ArrayList<Path>();
+        for (var current = realHome.resolve(relative).getParent(); current != null && !current.equals(realHome);
+                current = current.getParent()) {
+            created.add(0, current);
+        }
         var manifest = manifest(home);
-        crashManifest(manifest, canary, List.of(target), created);
+        crashManifest(manifest, canary, List.of(realHome.resolve(relative)), created);
         return manifest;
     }
 

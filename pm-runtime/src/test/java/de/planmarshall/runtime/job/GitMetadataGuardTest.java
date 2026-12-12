@@ -30,6 +30,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
@@ -64,8 +65,20 @@ class GitMetadataGuardTest {
     /** The configuration a push writes: the remote and the branch-tracking section it advances. */
     private static final String PUSH_SECTION = "[branch \"m\"]\n\tremote = origin\n\tmerge = refs/heads/m\n";
 
+    /**
+     * The temporary directory, resolved into its real path before any repository is created below it: the guard takes
+     * the canonical enrolled project root, and a host whose temporary directory is reached through a symbolic link
+     * (macOS' {@code /var}) would otherwise build its tree under a path the guard never sees.
+     */
     @TempDir
-    Path base;
+    Path temp;
+
+    private Path base;
+
+    @BeforeEach
+    void resolveBase() throws IOException {
+        base = temp.toRealPath();
+    }
 
     @Test
     @DisplayName("Should answer unchanged for a tree it recorded and one that did not change")

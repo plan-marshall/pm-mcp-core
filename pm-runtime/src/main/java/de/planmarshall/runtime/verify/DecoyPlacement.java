@@ -199,6 +199,7 @@ public final class DecoyPlacement implements AutoCloseable {
         // that link are both placed under one containment root that the sweep can compare against.
         var realHome = home.toRealPath();
         refuseManifestInsideHome(manifest, realHome);
+        var homeForm = home.toAbsolutePath().normalize();
         // One placement holds the manifest for its lifetime, so a second placement or a sweep is refused while this one
         // is live; a process that died releases the lock and its entries are the ones a later sweep recovers.
         var manifestLock = ManifestLock.acquire(manifest);
@@ -207,7 +208,7 @@ public final class DecoyPlacement implements AutoCloseable {
             // Recover the killed placement's eligible entries first, so a retry with the same canary and layout finds its
             // own decoy swept before the collision check refuses it; a changed file it does not authorize stays and is
             // refused.
-            var swept = sweep(readManifest(manifest, realHome), realHome);
+            var swept = sweep(readManifest(manifest, realHome), realHome, homeForm);
             var targets = validatedTargets(realHome, relativePaths, canary);
             var draft = new Draft(canary, realHome, manifest, swept, manifestLock, beforeCreate);
             try {
@@ -429,9 +430,10 @@ public final class DecoyPlacement implements AutoCloseable {
         Objects.requireNonNull(home, "home");
         var realHome = home.toRealPath();
         refuseManifestInsideHome(manifest, realHome);
+        var homeForm = home.toAbsolutePath().normalize();
         var manifestLock = ManifestLock.acquire(manifest);
         try {
-            writeManifest(manifest, sweep(readManifest(manifest, realHome), realHome));
+            writeManifest(manifest, sweep(readManifest(manifest, realHome), realHome, homeForm));
         } finally {
             manifestLock.release();
         }
@@ -443,15 +445,16 @@ public final class DecoyPlacement implements AutoCloseable {
      * @return the entries that could not be removed: a file that changed, is not a regular file, names another canary,
      *         or a directory that still holds something
      */
-    private static Manifest sweep(Manifest manifest, Path realHome) {
-        return new Manifest(sweepFiles(manifest.files(), realHome), sweepDirectories(manifest.directories(), realHome));
+    private static Manifest sweep(Manifest manifest, Path realHome, Path homeForm) {
+        return new Manifest(sweepFiles(manifest.files(), realHome, homeForm),
+                sweepDirectories(manifest.directories(), realHome, homeForm));
     }
 
-    private static List<FileEntry> sweepFiles(List<FileEntry> files, Path realHome) {
+    private static List<FileEntry> sweepFiles(List<FileEntry> files, Path realHome, Path homeForm) {
         var survivors = new ArrayList<FileEntry>();
         for (var entry : files) {
             var path = entry.path().toAbsolutePath().normalize();
-            if (outsideHome(path, realHome) || !physicallyInside(path, realHome)
+            if (outsideHome(path, realHome, homeForm) || !physicallyInside(path, realHome)
                     || (!Files.notExists(path, LinkOption.NOFOLLOW_LINKS)
                     && !(removableFile(path, entry.canary()) && deleteQuietly(path)))) {
                 // Outside the home, an indeterminate or changed file, or a file that could not be removed.
@@ -461,12 +464,12 @@ public final class DecoyPlacement implements AutoCloseable {
         return survivors;
     }
 
-    private static List<DirEntry> sweepDirectories(List<DirEntry> directories, Path realHome) {
+    private static List<DirEntry> sweepDirectories(List<DirEntry> directories, Path realHome, Path homeForm) {
         var survivors = new ArrayList<DirEntry>();
         for (var index = directories.size() - 1; index >= 0; index--) {
             var entry = directories.get(index);
             var path = entry.path().toAbsolutePath().normalize();
-            if (outsideHome(path, realHome) || !physicallyInside(path, realHome)
+            if (outsideHome(path, realHome, homeForm) || !physicallyInside(path, realHome)
                     || (!Files.notExists(path, LinkOption.NOFOLLOW_LINKS)
                     && !(Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) && deleteQuietly(path)))) {
                 // Outside the home, an indeterminate or non-empty directory: it stays; prepending keeps creation order.
@@ -476,9 +479,12 @@ public final class DecoyPlacement implements AutoCloseable {
         return survivors;
     }
 
-    /** @return whether the path lies outside the real home, so the sweep must not touch it */
-    private static boolean outsideHome(Path path, Path realHome) {
-        return !path.startsWith(realHome) || path.equals(realHome);
+    /** @return whether the path lies outside the home, so the sweep must not touch it */
+    private static boolean outsideHome(Path path, Path realHome, Path homeForm) {
+        if (path.startsWith(realHome)) {
+            return path.equals(realHome);
+        }
+        return !path.startsWith(homeForm) || path.equals(homeForm);
     }
 
     /**
