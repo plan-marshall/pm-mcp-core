@@ -13,14 +13,12 @@ import java.io.Serial;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -1088,8 +1086,7 @@ public final class WorkflowEngine {
         if (PLAN_UNIT_OWN_STATES.contains(stateId)) {
             return Optional.empty();
         }
-        return Arrays.stream(Phase.values())
-                .filter(phase -> phase.name().toLowerCase(Locale.ROOT).equals(segment)).findFirst();
+        return Phase.ofStatePrefix(segment);
     }
 
     private static String phaseOf(WorkflowDefinition currentUnit, String stateId, CallStack stack,
