@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-PV-03",
-  "slug": "ci-merge-enqueue-and-refusals",
+  "id": "PLAN-PV-11",
+  "slug": "ci-queue-state-and-refusal-corrections",
   "workstream": "WS-02",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 3
+  "seq": 11
 }
