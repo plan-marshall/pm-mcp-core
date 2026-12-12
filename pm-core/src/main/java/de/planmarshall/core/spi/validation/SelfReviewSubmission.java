@@ -9,67 +9,60 @@
  */
 package de.planmarshall.core.spi.validation;
 
-import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.findings.Severity;
 import de.planmarshall.core.store.IntentRecord;
 
 /**
- * The result of the pre-submission self-review over the plan's intent record (Phase Workflows § Finalize Step Ordering
- * Bands, {@code pre-submission-self-review}; the former implementation-watch item `PM-WATCH-PHASE-111`, retired by this
- * change): one result per criterion {@code AC-<n>}, constraint
- * {@code CN-<n>}, non-goal {@code NG-<n>} and decision {@code DC-<n>} of the record, beside the criteria.
+ * The submission of the {@code review-requirement} task of {@code finalize.self-review} (Phase Workflows § Self-Review
+ * Submission): one item per criterion {@code AC-<n>} of the intent record, the behaviours the change adds that no
+ * criterion and no deliverable claims, and the conflicts the review found against the record. A submission that does
+ * not fit the record is refused as its {@code invalid_link_args}, the detail naming the item.
  * <p>
- * A submission that omits one of them is refused, its detail naming the item: a constraint rules out what no
- * criterion states, so a review that judges the criteria alone passes a plan that meets every criterion and breaks a
- * constraint. A {@code respected} constraint and a {@code followed} decision carry their evidence; a
- * {@code not_verified} result is a non-blocking finding, so a round that holds one is {@code clean_unverified}, never
- * clean.
+ * The round outcome is derived from the submission: an {@code unmet} criterion, an unclaimed behaviour or a conflict
+ * makes it {@code findings}; without one, a {@code not_verified} criterion makes it {@code clean_unverified}; otherwise
+ * it is {@code clean}. The self-review round is clean only when both halves ({@code review-requirement} and
+ * {@code review-code}) are, so the combination takes the weaker of the two outcomes and a {@code clean_unverified}
+ * half never yields {@code clean}.
  *
- * @param results one result per judged item
+ * @param criteria  one item per criterion {@code AC-<n>} of the record; required
+ * @param unclaimed the behaviours no criterion claims; required, may be empty
+ * @param conflicts the records the change works against; optional, {@code null} or empty states that none was found
  * @since 0.1
  */
-public record SelfReviewSubmission(List<ItemResult> results) {
+public record SelfReviewSubmission(
+@Nullable List<CriterionItem> criteria,
+@Nullable List<UnclaimedItem> unclaimed,
+@Nullable List<ConflictItem> conflicts) {
 
-    /** The kinds of item a result covers. */
-    public enum ItemKind {
-        /** An acceptance criterion {@code AC-<n>}. */
-        CRITERION,
-        /** A constraint {@code CN-<n>}. */
-        CONSTRAINT,
-        /** A non-goal {@code NG-<n>}. */
-        NON_GOAL,
-        /** A decision {@code DC-<n>}. */
-        DECISION
-    }
+    /** The refusal code of a submission that does not fit the record. */
+    public static final String INVALID_LINK_ARGS = "invalid_link_args";
 
-    /** The verdict of one item. */
-    public enum Verdict {
-        /** A criterion the change holds. */
+    /**
+     * The reason of a criterion the review can read in two ways that the change treats differently; its text names both
+     * readings and the one the change implements.
+     */
+    public static final String TWO_READINGS = "two_readings";
+
+    /** The verdict of one criterion. */
+    public enum CriterionResult {
+        /** The criterion holds; its item names the evidence. */
         MET("met"),
-        /** A criterion the change misses. */
-        NOT_MET("not_met"),
-        /** A constraint the change keeps. */
-        RESPECTED("respected"),
-        /** A constraint the change breaks. */
-        VIOLATED("violated"),
-        /** A non-goal the change keeps. */
-        CROSSED("crossed"),
-        /** A decision the change follows. */
-        FOLLOWED("followed"),
-        /** A decision the change departs from. */
-        DEPARTED("departed"),
-        /** The review could not judge the item. */
+        /** The change misses the criterion; a finding. */
+        UNMET("unmet"),
+        /** The review could not judge the criterion; a non-blocking finding. */
         NOT_VERIFIED("not_verified");
 
         private final String wireName;
 
-        Verdict(String wireName) {
+        CriterionResult(String wireName) {
             this.wireName = wireName;
         }
 
@@ -77,79 +70,103 @@ public record SelfReviewSubmission(List<ItemResult> results) {
         public String wireName() {
             return wireName;
         }
+    }
 
-        /** @return whether the verdict is a finding */
-        public boolean isFinding() {
-            return this == NOT_MET || this == VIOLATED || this == CROSSED || this == DEPARTED;
+    /**
+     * One criterion's result.
+     *
+     * @param id       the criterion identifier {@code AC-<n>}
+     * @param result   the verdict
+     * @param evidence for {@code met}, what shows the criterion holds; ignored otherwise
+     * @param reason   for {@code not_verified}, what the review could not check the criterion from, or
+     *                 {@link #TWO_READINGS} naming both readings and the one the change implements; ignored otherwise
+     *                 (a criterion the review can read in two ways is never {@code met} or {@code unmet})
+     * @since 0.1
+     */
+    public record CriterionItem(String id, CriterionResult result, @Nullable String evidence,
+    @Nullable String reason) {
+
+        /**
+         * @throws NullPointerException if {@code id} or {@code result} is {@code null}
+         */
+        @Builder
+        public CriterionItem {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(result, "result");
         }
     }
 
-    /** The round's outcome. */
-    public enum Status {
-        /** No finding and no unverified item. */
-        CLEAN,
-        /** No finding, at least one {@code not_verified} item: a non-blocking finding. */
-        CLEAN_UNVERIFIED,
+    /**
+     * A behaviour the change adds that no criterion and no deliverable claims (Phase Workflows § Self-Review
+     * Submission, {@code unclaimed}; Implementation watch {@code PM-WATCH-PHASE-112}).
+     *
+     * @param file     the file the behaviour lives in
+     * @param effect   what the behaviour does
+     * @param severity the severity of its effect, a value of the findings' enumeration
+     * @since 0.1
+     */
+    public record UnclaimedItem(String file, String effect, @Nullable Severity severity) {
+
+        /**
+         * @throws NullPointerException if {@code file} or {@code effect} is {@code null}
+         */
+        public UnclaimedItem {
+            Objects.requireNonNull(file, "file");
+            Objects.requireNonNull(effect, "effect");
+        }
+    }
+
+    /**
+     * A record the change works against (Phase Workflows § Self-Review Submission, {@code conflicts}).
+     *
+     * @param item     the record: a constraint {@code CN-<n>}, a non-goal {@code NG-<n>}, a choice {@code DC-<n>} or an
+     *                 own call by its decision-log record id {@code D-<n>}
+     * @param against  what in the change works against it, with its file and line
+     * @param severity the severity of the conflict, a value of the findings' enumeration
+     * @since 0.1
+     */
+    public record ConflictItem(String item, String against, @Nullable Severity severity) {
+
+        /**
+         * @throws NullPointerException if {@code item} or {@code against} is {@code null}
+         */
+        public ConflictItem {
+            Objects.requireNonNull(item, "item");
+            Objects.requireNonNull(against, "against");
+        }
+    }
+
+    /** The outcome of a self-review round, derived from its submission. */
+    public enum RoundOutcome {
+        /** Every criterion is {@code met} and no unclaimed behaviour and no conflict was submitted. */
+        CLEAN("clean"),
+        /** No finding, at least one {@code not_verified} criterion: a non-blocking finding. */
+        CLEAN_UNVERIFIED("clean_unverified"),
         /** At least one finding: the round is not clean and blocks. */
-        FINDINGS
-    }
+        FINDINGS("findings");
 
-    /**
-     * One item's result.
-     *
-     * @param itemId  the identifier of the record's item
-     * @param verdict the verdict
-     * @param evidence for {@code respected} and {@code followed}, the evidence; may be {@code null} otherwise
-     * @since 0.1
-     */
-    public record ItemResult(String itemId, Verdict verdict, @Nullable String evidence) {
+        private final String wireName;
 
-        /**
-         * @throws NullPointerException if {@code itemId} or {@code verdict} is {@code null}
-         */
-        public ItemResult {
-            Objects.requireNonNull(itemId, "itemId");
-            Objects.requireNonNull(verdict, "verdict");
-        }
-    }
-
-    /**
-     * The round's results.
-     *
-     * @param results one result per judged item
-     * @since 0.1
-     */
-    public record Round(List<ItemResult> results) {
-
-        /**
-         * @throws NullPointerException if a value is {@code null}
-         */
-        public Round {
-            Objects.requireNonNull(results, "results");
-            results = List.copyOf(results);
+        RoundOutcome(String wireName) {
+            this.wireName = wireName;
         }
 
-        /** @return the results that are findings */
-        public List<ItemResult> findings() {
-            return results.stream().filter(result -> result.verdict().isFinding()).toList();
+        /** @return the name of the outcome in a submission */
+        public String wireName() {
+            return wireName;
         }
 
-        /** @return the results the review could not judge */
-        public List<ItemResult> unverified() {
-            return results.stream().filter(result -> result.verdict() == Verdict.NOT_VERIFIED).toList();
-        }
-
-        /** @return whether the round blocks */
-        public Status status() {
-            if (!findings().isEmpty()) {
-                return Status.FINDINGS;
-            }
-            return unverified().isEmpty() ? Status.CLEAN : Status.CLEAN_UNVERIFIED;
-        }
-
-        /** @return whether the round is clean, with or without unverified items */
+        /** @return whether the round continues like a clean round; only {@link #CLEAN} is reported as clean */
         public boolean clean() {
-            return status() != Status.FINDINGS;
+            return this != FINDINGS;
+        }
+
+        /**
+         * @param other the outcome of the other half of the round
+         * @return the weaker of this outcome and the other
+         */
+        public RoundOutcome combine(RoundOutcome other) {
+            return compareTo(other) >= 0 ? this : other;
         }
     }
 
@@ -158,23 +175,23 @@ public record SelfReviewSubmission(List<ItemResult> results) {
     }
 
     /**
-     * The submission covers every item of the record.
+     * The submission fits the record, with the round outcome it derives.
      *
-     * @param round the round's results
+     * @param outcome the round outcome
      * @since 0.1
      */
-    public record Accepted(Round round) implements Outcome {
+    public record Accepted(RoundOutcome outcome) implements Outcome {
 
         /**
-         * @throws NullPointerException if the round is {@code null}
+         * @throws NullPointerException if the outcome is {@code null}
          */
         public Accepted {
-            Objects.requireNonNull(round, "round");
+            Objects.requireNonNull(outcome, "outcome");
         }
     }
 
     /**
-     * The submission cannot be read against the record.
+     * The submission cannot be read against the record; its {@link #INVALID_LINK_ARGS} detail names the item.
      *
      * @param detail the reason, naming the item
      * @since 0.1
@@ -187,104 +204,173 @@ public record SelfReviewSubmission(List<ItemResult> results) {
         public Refused {
             Objects.requireNonNull(detail, "detail");
         }
+
+        /** @return the refusal code of the submission */
+        public String code() {
+            return INVALID_LINK_ARGS;
+        }
     }
 
     /**
-     * @throws NullPointerException if the list is {@code null}
+     * @throws NullPointerException if a list holds a {@code null} element
      */
     public SelfReviewSubmission {
-        Objects.requireNonNull(results, "results");
-        results = List.copyOf(results);
+        criteria = criteria == null ? null : List.copyOf(criteria);
+        unclaimed = unclaimed == null ? null : List.copyOf(unclaimed);
+        conflicts = conflicts == null ? null : List.copyOf(conflicts);
+    }
+
+    /**
+     * @return the round outcome derived from this submission; meaningful only for a submission {@link #validate}
+     *         accepts, because an absent list is refused there
+     */
+    private RoundOutcome outcome() {
+        if (hasFinding()) {
+            return RoundOutcome.FINDINGS;
+        }
+        return hasNotVerified() ? RoundOutcome.CLEAN_UNVERIFIED : RoundOutcome.CLEAN;
     }
 
     /**
      * Checks a submission against the record and derives the round's outcome.
      *
-     * @param submission   the submitted results
+     * @param submission  the submitted criteria, unclaimed behaviours and conflicts
      * @param intentRecord the record the plan carries
-     * @return the accepted round, or the refusal naming the item
+     * @param ownCallIds  the decision-log record ids ({@code D-<n>}) of the plan's own calls; empty until the plan
+     *                    records own calls
+     * @return the accepted round outcome, or the refusal naming the item
      */
-    public static Outcome validate(SelfReviewSubmission submission, IntentRecord intentRecord) {
+    public static Outcome validate(SelfReviewSubmission submission, IntentRecord intentRecord,
+            Set<String> ownCallIds) {
         Objects.requireNonNull(submission, "submission");
         Objects.requireNonNull(intentRecord, "intentRecord");
-        var seen = new HashSet<String>();
-        for (var result : submission.results()) {
-            var refusal = refusal(result, intentRecord, seen);
-            if (refusal.isPresent()) {
-                return new Refused(refusal.get());
+        Objects.requireNonNull(ownCallIds, "ownCallIds");
+        var criteriaRefusal = criteriaRefusal(submission.criteria(), intentRecord);
+        if (criteriaRefusal.isPresent()) {
+            return new Refused(criteriaRefusal.get());
+        }
+        if (submission.unclaimed() == null) {
+            return new Refused(
+                    "the self-review has no unclaimed list: an empty list states that none was found");
+        }
+        var unclaimedRefusal = unclaimedRefusal(submission.unclaimed());
+        if (unclaimedRefusal.isPresent()) {
+            return new Refused(unclaimedRefusal.get());
+        }
+        var conflictsRefusal = conflictsRefusal(submission.conflicts(), intentRecord, ownCallIds);
+        if (conflictsRefusal.isPresent()) {
+            return new Refused(conflictsRefusal.get());
+        }
+        return new Accepted(submission.outcome());
+    }
+
+    private boolean hasFinding() {
+        if (unclaimed != null && !unclaimed.isEmpty()) {
+            return true;
+        }
+        if (conflicts != null && !conflicts.isEmpty()) {
+            return true;
+        }
+        return criteria != null
+                && criteria.stream().anyMatch(item -> item.result() == CriterionResult.UNMET);
+    }
+
+    private boolean hasNotVerified() {
+        return criteria != null
+                && criteria.stream().anyMatch(item -> item.result() == CriterionResult.NOT_VERIFIED);
+    }
+
+    private static Optional<String> criteriaRefusal(@Nullable List<CriterionItem> items,
+            IntentRecord intentRecord) {
+        if (items == null) {
+            return Optional.of("the self-review has no criteria: one item per criterion is required");
+        }
+        var expected = intentRecord.criteria().stream().map(IntentRecord.Criterion::id).toList();
+        var seen = new LinkedHashSet<String>();
+        for (var item : items) {
+            if (!seen.add(item.id())) {
+                return Optional.of("the criterion '%s' is judged more than once".formatted(item.id()));
+            }
+            if (!expected.contains(item.id())) {
+                return Optional.of("the criterion result names '%s', which is no criterion of the record"
+                        .formatted(item.id()));
+            }
+            var resultRefusal = criterionResultRefusal(item);
+            if (resultRefusal.isPresent()) {
+                return resultRefusal;
             }
         }
-        var missing = missingItem(intentRecord, seen);
-        if (missing.isPresent()) {
-            return new Refused("the self-review omits the item '%s'".formatted(missing.get()));
-        }
-        return new Accepted(new Round(submission.results()));
-    }
-
-    /**
-     * @param id an item identifier
-     * @return the kind of the item; empty when the identifier is none of the record's
-     */
-    public static Optional<ItemKind> kindOf(@Nullable String id) {
-        if (id == null) {
-            return Optional.empty();
-        }
-        return switch (id.substring(0, Math.min(3, id.length()))) {
-            case "AC-" -> Optional.of(ItemKind.CRITERION);
-            case "CN-" -> Optional.of(ItemKind.CONSTRAINT);
-            case "NG-" -> Optional.of(ItemKind.NON_GOAL);
-            case "DC-" -> Optional.of(ItemKind.DECISION);
-            default -> Optional.empty();
-        };
-    }
-
-    private static Optional<String> refusal(ItemResult result, IntentRecord intentRecord, HashSet<String> seen) {
-        if (!seen.add(result.itemId())) {
-            return Optional.of("the item '%s' is judged more than once".formatted(result.itemId()));
-        }
-        if (!intentRecord.holds(result.itemId())) {
-            return Optional.of("the result names '%s', which the record does not hold"
-                    .formatted(result.itemId()));
-        }
-        var kind = kindOf(result.itemId());
-        if (kind.isEmpty()) {
-            return Optional.of("the result names '%s', which is no criterion, constraint, non-goal or decision"
-                    .formatted(result.itemId()));
-        }
-        if (!admitted(kind.orElseThrow(), result.verdict())) {
-            return Optional.of("the %s '%s' cannot be '%s'".formatted(kind.orElseThrow().name().toLowerCase(
-                    Locale.ROOT), result.itemId(), result.verdict().wireName()));
-        }
-        var needsEvidence = kind.orElseThrow() == ItemKind.CRITERION && result.verdict() == Verdict.MET
-                || kind.orElseThrow() == ItemKind.CONSTRAINT && result.verdict() == Verdict.RESPECTED
-                || kind.orElseThrow() == ItemKind.DECISION && result.verdict() == Verdict.FOLLOWED;
-        if (needsEvidence && (result.evidence() == null || result.evidence().isBlank())) {
-            return Optional.of("the %s '%s' is '%s' and names its evidence".formatted(
-                    kind.orElseThrow().name().toLowerCase(Locale.ROOT), result.itemId(),
-                    result.verdict().wireName()));
+        for (var id : expected) {
+            if (!seen.contains(id)) {
+                return Optional.of("the self-review omits the criterion '%s'".formatted(id));
+            }
         }
         return Optional.empty();
     }
 
-    private static boolean admitted(ItemKind kind, Verdict verdict) {
-        return switch (kind) {
-            case CRITERION -> verdict == Verdict.MET || verdict == Verdict.NOT_MET
-                    || verdict == Verdict.NOT_VERIFIED;
-            case CONSTRAINT -> verdict == Verdict.RESPECTED || verdict == Verdict.VIOLATED
-                    || verdict == Verdict.NOT_VERIFIED;
-            case NON_GOAL -> verdict == Verdict.RESPECTED || verdict == Verdict.CROSSED
-                    || verdict == Verdict.NOT_VERIFIED;
-            case DECISION -> verdict == Verdict.FOLLOWED || verdict == Verdict.DEPARTED
-                    || verdict == Verdict.NOT_VERIFIED;
+    private static Optional<String> criterionResultRefusal(CriterionItem item) {
+        return switch (item.result()) {
+            case MET -> blank(item.evidence())
+                    ? Optional.of("the criterion '%s' is 'met' and names its evidence".formatted(item.id()))
+                    : Optional.empty();
+            case NOT_VERIFIED -> blank(item.reason())
+                    ? Optional.of("the criterion '%s' is 'not_verified' and names its reason"
+                    .formatted(item.id()))
+                    : Optional.empty();
+            case UNMET -> Optional.empty();
         };
     }
 
-    private static Optional<String> missingItem(IntentRecord intentRecord, HashSet<String> seen) {
-        var ids = new ArrayList<String>();
-        intentRecord.criteria().forEach(criterion -> ids.add(criterion.id()));
-        intentRecord.constraints().forEach(constraint -> ids.add(constraint.id()));
-        intentRecord.nonGoals().forEach(nonGoal -> ids.add(nonGoal.id()));
-        intentRecord.choices().forEach(decision -> ids.add(decision.id()));
-        return ids.stream().filter(id -> !seen.contains(id)).findFirst();
+    private static Optional<String> unclaimedRefusal(List<UnclaimedItem> items) {
+        for (var item : items) {
+            if (blank(item.file())) {
+                return Optional.of("an unclaimed behaviour names no file");
+            }
+            if (blank(item.effect())) {
+                return Optional.of("the unclaimed behaviour '%s' names no effect".formatted(item.file()));
+            }
+            if (item.severity() == null) {
+                return Optional.of("the unclaimed behaviour '%s' names no severity".formatted(item.file()));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> conflictsRefusal(@Nullable List<ConflictItem> items,
+            IntentRecord intentRecord, Set<String> ownCallIds) {
+        if (items == null) {
+            return Optional.empty();
+        }
+        for (var item : items) {
+            if (blank(item.item())) {
+                return Optional.of("a conflict names no record");
+            }
+            if (!held(item.item(), intentRecord, ownCallIds)) {
+                return Optional.of("the conflict names '%s', which the records do not hold"
+                        .formatted(item.item()));
+            }
+            if (blank(item.against())) {
+                return Optional.of("the conflict against '%s' names no change".formatted(item.item()));
+            }
+            if (item.severity() == null) {
+                return Optional.of("the conflict against '%s' names no severity".formatted(item.item()));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static boolean held(String item, IntentRecord intentRecord, Set<String> ownCallIds) {
+        if (ownCallIds.contains(item)) {
+            return true;
+        }
+        return isConflictRecord(item) && intentRecord.holds(item);
+    }
+
+    private static boolean isConflictRecord(String item) {
+        return item.startsWith("CN-") || item.startsWith("NG-") || item.startsWith("DC-");
+    }
+
+    private static boolean blank(@Nullable String value) {
+        return value == null || value.isBlank();
     }
 }

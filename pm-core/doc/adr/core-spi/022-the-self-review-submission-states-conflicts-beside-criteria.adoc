@@ -1,0 +1,79 @@
+= ADR 022: The Self-Review's Submission States the Conflicts Beside the Criteria
+:nofooter:
+
+== Status
+
+Accepted. Supersedes ADR 004.
+
+== Date
+
+2026-12-12
+
+== Context
+
+The specification now fixes the submission of the `review-requirement` task of `finalize.self-review` as three
+parameters — `criteria`, `unclaimed` and the optional `conflicts` (Phase Workflows § Self-Review Submission,
+`PM-WF-29`) — and states the round outcome in terms of them. ADR 004 had built the older shape: one result per
+criterion, constraint, non-goal and decision of the intent record, each with a per-kind verdict (`met`/`not_met`,
+`respected`/`violated`, `crossed`, `followed`/`departed`).
+
+That shape judges every constraint, non-goal and decision individually and has no place for a behaviour no criterion
+claims. A change can meet every criterion and pass every test and still break a constraint, cross a non-goal, work
+against a decision or an own call, or do what nobody asked for. A per-kind result list also ties the submission's
+shape to the record's item kinds, so a constraint cannot be contradicted by a specific change without judging the
+constraint as a whole.
+
+== Decision
+
+`SelfReviewSubmission` carries the specification's three parameters:
+
+* `criteria` — one item per criterion `AC-<n>` of the intent record, with `id` and `result`: `met` with its
+  `evidence`, `unmet`, or `not_verified` with a `reason` (the reason `two_readings` names both readings and the one the
+  change implements). A criterion omitted, judged twice or unknown is refused; a `met` item without evidence and a
+  `not_verified` item without a reason are refused.
+* `unclaimed` — required, may be empty; each item carries its `file`, its effect and a `severity` of the findings'
+  enumeration. An absent list is refused; an empty list states that the review found none.
+* `conflicts` — optional; each item names a record the plan holds (a constraint `CN-<n>`, a non-goal `NG-<n>`, a
+  choice `DC-<n>`, or an own call by its decision-log record id `D-<n>`), its `against` with the file and line, and a
+  `severity` of the findings' enumeration. An item the records do not hold is refused.
+
+Every refusal is the submission's `invalid_link_args`, `detail` naming the item. The validation takes the plan's
+own-call record ids as an input value; until the plan records own calls that set is empty, so a conflict naming an own
+call is refused as one the records do not hold.
+
+The round outcome is derived from the new shape: `findings` where an `unmet` criterion, an unclaimed item or a
+conflict is submitted; else `clean_unverified` where a criterion is `not_verified`; else `clean`. The self-review
+round is clean only when both halves (`review-requirement` and `review-code`) are, so `RoundOutcome.combine` takes the
+weaker of the two outcomes and a `clean_unverified` half never yields `clean`.
+
+The per-kind result lists, the per-kind verdict enumeration and the old `Round` with its per-kind `status()` are
+removed with the code that read them. Filing the submitted items as findings goes through the findings write seam
+(`PLAN-CL-51`) and is not built here.
+
+== Alternatives Considered
+
+1. **Keep the per-kind result lists beside the three parameters**: *Rejected*: the specification fixes the three
+   parameters, and a conflict names what the change works against; a verdict on the constraint as a whole does not
+   carry that.
+2. **Make `conflicts` required**: *Rejected*: the specification makes the parameter optional; an absent or empty list
+   states that the review found none.
+3. **Derive the round outcome from the old per-kind statuses**: *Rejected*: no per-kind results remain; the outcome
+   is derived from the three parameters, and the two halves combine by the weaker outcome.
+
+== Consequences
+
+* The submission no longer depends on the record's item kinds: a criterion is `met`, `unmet` or `not_verified`, and a
+  constraint, non-goal, decision or own call is named only through `conflicts`.
+* An unclaimed behaviour and a conflict carry a severity, so the effect of a data-deleting or default-changing
+  behaviour travels with the submission (`PM-WATCH-PHASE-112`).
+* The two halves combine by the weaker outcome, so a `clean_unverified` half is never reported as `clean`.
+* Until `PLAN-CL-48` records own calls, a conflict that names an own call by its decision-log record id is refused as
+  one the records do not hold; the validation already accepts the ids as an input value.
+* Filing the submitted items as findings is owed to `PLAN-CL-51`'s findings write seam.
+
+== Source
+
+* Pull request: the one that carries this decision (`PLAN-CL-39`)
+* Work package: `self-review-submission-shape` (the row of link:../../../../doc/plans/README.adoc[`doc/plans/README.adoc`])
+* link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#self-review-submission[Phase Workflows § Self-Review Submission]
+* link:../../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-112[Implementation watch, `PM-WATCH-PHASE-112`]
