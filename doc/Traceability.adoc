@@ -869,6 +869,34 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowSchemaParit
 Documentation (the queue row): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
 link:../pm-core/doc/adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]
 
+Implementation (of the inbox, the mailbox and the registers of the first bullet: the message-event record with every
+member of its schema file and its strict codec, the append-and-fold log with the store-assigned identity, the writers
+under the epic lock and the mailbox leaf lock, the register item record with its codec, and the register store whose
+current record of an item is its last readable line; the consumers — the operator's acts, the outbox link, the landing
+and the review — are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/store/MessageEvent.java[MessageEvent],
+link:../pm-core/src/main/java/de/planmarshall/core/store/MessageEventCodec.java[MessageEventCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/MessageLog.java[MessageLog],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicInbox.java[EpicInbox],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanMailbox.java[PlanMailbox],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicLedgerIds.java[EpicLedgerIds],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicRegisterItem.java[EpicRegisterItem],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicRegisterItemCodec.java[EpicRegisterItemCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicRegisterStore.java[EpicRegisterStore]
+
+Verified by (the inbox, the mailbox and the registers): link:../pm-core/src/test/java/de/planmarshall/core/store/MessageEventCodecTest.java[MessageEventCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/MessageEventSchemaParityTest.java[MessageEventSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/MessageLogTest.java[MessageLogTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicInboxTest.java[EpicInboxTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanMailboxTest.java[PlanMailboxTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicRegisterItemCodecTest.java[EpicRegisterItemCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicRegisterItemSchemaParityTest.java[EpicRegisterItemSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicRegisterStoreTest.java[EpicRegisterStoreTest]
+
+Documentation (the inbox, the mailbox and the registers): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
+link:../pm-core/doc/adr/core-store/101-the-epic-ledgers-append-only-logs-grow-through-the-shared-jsonl-path.adoc[ADR core-store/101],
+link:../pm-core/doc/adr/core-store/102-the-fold-allows-an-annotation-on-a-processed-inbox-message.adoc[ADR core-store/102],
+link:../pm-core/doc/adr/core-store/103-the-register-item-is-its-last-readable-line-and-its-identity-is-its-opening.adoc[ADR core-store/103]
+
 Implementation (of the staging-time surface disjointness of an epic's staged plans: the declared surface of a row
 resolved against a workspace view of the files git tracks at the epic's `HEAD`, the module directories of module
 discovery and the ignored paths, with the `surface_undeclared` refusal naming its offending entries; and the staging
@@ -943,7 +971,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest
 link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaParityTest.java[WorkflowStatusSchemaParityTest],
 link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsPathTest.java[JGitOperationsPathTest]
 
-Implementation (the planning phases' records and their checks: the plan's intent record `intent.json` with its `intent-record` schema, its true deciders, the epic's required claims, the non-goal a `submit:refine` record carries (check 7) and its revision history in `history[]`; the outline record `outline.json` with its `outline-record` schema and the `outline.md` rendered from it; the outline's `satisfies` coverage and the refusal of an `unchanged` guard downstream of the change it guards; the builder check's submission and its conversation-free facts; the self-review's constraint, non-goal and decision results; and the read-only simplify step with the clone candidates the server computes and the apply of the accepted subset): link:../pm-core/src/main/java/de/planmarshall/core/store/IntentRecord.java[IntentRecord],
+Implementation (the planning phases' records and their checks: the plan's intent record `intent.json` with its `intent-record` schema, its true deciders, the epic's required claims, the non-goal a `submit:refine` record carries (check 7) and its revision history in `history[]`; the outline record `outline.json` with its `outline-record` schema and the `outline.md` rendered from it; the outline's `satisfies` coverage and the refusal of an `unchanged` guard downstream of the change it guards; the builder check's submission and its conversation-free facts; the self-review's submission of `criteria`, `unclaimed` and `conflicts` with the round outcome derived from them; and the read-only simplify step with the clone candidates the server computes and the apply of the accepted subset): link:../pm-core/src/main/java/de/planmarshall/core/store/IntentRecord.java[IntentRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/IntentStore.java[IntentStore],
 link:../pm-core/src/main/java/de/planmarshall/core/store/IntentStoreFile.java[IntentStoreFile],
 link:../pm-core/src/main/java/de/planmarshall/core/store/IntentCodec.java[IntentCodec],
@@ -973,7 +1001,7 @@ link:../pm-core/doc/developer/core-store.adoc#_the_outline_record[§ The Outline
 link:../pm-core/doc/developer/core-spi.adoc#_model_submission_validators[Core SPI Developer Guide § Model Submission Validators],
 link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_simplify_step[Finalize Pipeline Developer Guide § The Simplify Step],
 link:../pm-core/doc/adr/core-store/049-intent-and-outline-records-are-revision-stores.adoc[ADR core-store/049],
-link:../pm-core/doc/adr/core-spi/004-the-self-review-judges-constraints-beside-criteria.adoc[ADR core-spi/004],
+link:../pm-core/doc/adr/core-spi/022-the-self-review-submission-states-conflicts-beside-criteria.adoc[ADR core-spi/022],
 link:../pm-workflow/doc/adr/workflow-finalize/004-clone-candidates-are-evidence-never-findings.adoc[ADR workflow-finalize/004]
 
 Implementation (the entries of a called unit, as far as the library modules carry them: the `entry <name> -> <state>` bindings of a unit with entries and the entry a `call` names, parsed into and printed from the tree; a call enters the callee at the state its entry binds, the entry it names or the callee's sole entry, and the frame it pushes records that entry, which the workflow state store writes and reads in every `call_stack` frame in format version 1; the verifier refuses a call to a unit without entries and a call that names an unknown entry or omits the entry of a callee with several, and checks every call against the exits its callee declares plus `stepped_out`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/StateBehavior.java[StateBehavior],
@@ -1159,6 +1187,18 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvari
 
 Documentation: link:../pm-workflow/doc/developer/workflow-verify.adoc#_declaration_bounds[Workflow Verification Developer Guide § Declaration Bounds],
 link:../pm-workflow/doc/adr/workflow-verify/020-declaration-bounds-in-workflow-verify.adoc[ADR workflow-verify/020]
+
+Implementation (in part: the read the `merge_conflict` trigger measures with — `git.merge-preview` of the git contract,
+natively on JGit's recursive merger with the rename post-processing and the unrelated-history probe
+(`NO_COMMON_ANCESTOR`); the checkpoints, the threshold evaluation and the decision-log records are not implemented yet):
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/ProjectReads.java[ProjectReads]
+
+Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsTrialMergeTest.java[JGitOperationsTrialMergeTest] (the conflicted paths of the named fixtures, the unrelated history and the rename post-processing)
+
+Documentation: link:../pm-providers/pm-provider-git/doc/developer/provider-git.adoc#the-trial-merge-the-diff-the-range-log-and-the-capture[`provider-git` Developer Guide § The Trial Merge, the Diff, the Range Log and the Capture],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/012-the-trial-merge-uses-the-recursive-merger-and-writes-no-object.adoc[ADR provider-git/012],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/013-the-trial-merge-detects-renames-by-post-processing-its-conflicts.adoc[ADR provider-git/013]
 
 [#PM-WF-18]
 === PM-WF-18: Question Recommendation Score & Decision Quorum
@@ -1755,6 +1795,28 @@ link:../pm-providers/pm-provider-git/doc/adr/provider-git/006-the-new-reads-shar
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/007-the-merge-base-of-a-criss-cross-history-and-the-unrelated-outcome.adoc[ADR provider-git/007],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/008-the-tree-listing-entry-shape-and-no-blob-read.adoc[ADR provider-git/008],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/009-the-blame-follows-renames-and-names-its-closed-outcomes.adoc[ADR provider-git/009]
+
+Implementation (the trial merge, the diff between two revisions, the range log and the capture of the git contract, served
+natively in process on JGit with typed inputs and closed outcomes: `git.merge-preview` on the recursive merger with the
+rename post-processing and no write to the object database, `git.diff` with zero context and no rename detection, the
+range log `git.log-range` with literal path prefixes, and `git.capture-snapshot` with `git.capture-ref-write`; the CLI
+variants, the differential test and the assembly wiring are owed outside): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/JGitOperations.java[JGitOperations],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/ProjectReads.java[ProjectReads],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/CaptureSnapshots.java[CaptureSnapshots],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/InMemoryInserter.java[InMemoryInserter]
+
+Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsTrialMergeTest.java[JGitOperationsTrialMergeTest] (a clean merge, the content, rename, delete/modify, binary and criss-cross conflicts, unrelated histories, the refusals, the unchanged worktree and loose-object count),
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsDiffTest.java[JGitOperationsDiffTest] (the hunk coordinates, the change and entry kinds, the mode-only change, the binary file, the path filter and the refusals),
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsRangeLogTest.java[JGitOperationsRangeLogTest] (the prefix-limited range, the merge commit, the missing base, the ref spelling and the refusals),
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsSnapshotTest.java[JGitOperationsSnapshotTest] (the worktree state, the untouched index and refs, the capture ref and the unborn head)
+
+Documentation: link:../pm-providers/pm-provider-git/doc/developer/provider-git.adoc#the-trial-merge-the-diff-the-range-log-and-the-capture[`provider-git` Developer Guide § The Trial Merge, the Diff, the Range Log and the Capture],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/012-the-trial-merge-uses-the-recursive-merger-and-writes-no-object.adoc[ADR provider-git/012],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/013-the-trial-merge-detects-renames-by-post-processing-its-conflicts.adoc[ADR provider-git/013],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/014-the-diff-names-change-and-entry-kinds-and-detects-no-renames.adoc[ADR provider-git/014],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/015-the-range-log-is-its-own-operation-with-path-prefixes.adoc[ADR provider-git/015],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/016-the-snapshot-is-a-commit-of-a-temporary-tree-and-the-capture-ref-is-conditional.adoc[ADR provider-git/016]
 
 Implementation (the CI contract's provider operations on the native variant: `ci.whoami`, `ci.issue-view`,
 `ci.issue-comment` and `ci.pr-view`, each returning the closed outcome; the CLI variant, the four cross-repository reads

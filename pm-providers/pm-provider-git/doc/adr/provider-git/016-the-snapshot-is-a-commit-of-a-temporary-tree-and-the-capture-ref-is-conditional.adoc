@@ -1,0 +1,69 @@
+= ADR provider-git 016: The Snapshot Is a Commit of a Temporary Tree and the Capture Ref Is Conditional
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-12
+
+== Context
+
+The `local_changes` source captures the operator's own changes of the main checkout at creation: a snapshot commit whose
+parent is the main checkout's `HEAD` and whose tree is its staged, unstaged and untracked (not ignored) state, without
+touching the index or the refs, pinned by `refs/pm-mcp/captures/<plan_id>` and recorded as `captured_changes.snapshot_sha`;
+the recovery re-creates a missing ref of a non-terminal plan from that id
+(link:../../../../../doc/specification/phase-workflows/01-planning-phases-1-2.adoc#_plan_source_contracts[Phase Workflows §
+Plan Source Contracts, `local_changes`]). The capture mechanism itself is the caller's; the git contract serves the two
+operations it needs.
+
+== Decision
+
+`git.capture-snapshot` takes the worktree root and answers the id of a new commit whose parent is `HEAD` and whose tree is
+the worktree's staged, unstaged and untracked (not ignored) state.
+
+The tree is built in an in-core `DirCache`: the repository's stage-0 entries are copied, every path the status reports as
+added, changed, modified, removed, missing, untracked or conflicting is read again from the worktree (a regular file as a
+blob with its executable bit, a symbolic link as its target, a gitlink left as the index has it, an absent path removed),
+and untracked (not ignored) files are added. The index is read with `readDirCache`, never locked, so the index file,
+`HEAD` and every ref stay byte-equal; the snapshot's own objects are written, because they are what the capture pins. A
+clean tree still answers a commit — the caller decides `no_local_changes` — and an unborn `HEAD` is the closed outcome
+`UNBORN_HEAD`, never an exception. The commit's identity is the repository's configured `user.name` and `user.email`, the
+same effective configuration git reads; without one the call is `FAILED`.
+
+`git.capture-ref-write` sets `refs/pm-mcp/captures/<plan_id>` to a given full commit id. The ref is created only while
+absent (`setExpectedOldObjectId` with the zero id), a call with the id it already carries changes nothing, and a ref that
+holds another commit is `ALREADY_EXISTS` — never overwritten. A commit the repository does not hold is
+`UNKNOWN_REVISION`; a plan id that derives no valid ref name is `PATH_REFUSED`.
+
+Both operations live in the package-private `CaptureSnapshots` beside the variant, so `JGitOperations` keeps its
+class-dependency budget (link:010-the-project-reads-live-in-a-helper.adoc[ADR 010]'s rule, applied to a write).
+
+== Alternatives Considered
+
+* *Stage the worktree with `git add`, commit, and reset the index.* Refused: it rewrites the index and can lose a staged
+  entry, and the operator's checkout must be untouched.
+* *`DirCache.lock` on the real index.* Refused: a lock is a write of the index file's lock, and a concurrent git command
+  would meet it.
+* *Overwrite the capture ref unconditionally.* Refused: a second capture under the same plan id would lose the first
+  capture's recovery point, which the tombstone rule keeps addressable.
+* *Return `NOTHING_TO_COMMIT` for a clean tree.* Refused: the caller decides `no_local_changes` from the capture's own
+  comparison; a clean tree still has a snapshot the land lane can start from.
+
+== Consequences
+
+The capture leaves the operator's checkout as it was, except for the objects of the snapshot commit, and the ref is a
+recovery point that a repeated call cannot move. The land lane starts its branch at the snapshot and restores the
+captured paths by their digests; the port that writes the ref from `pm-core` and the CLI variant's temporary index
+(`GIT_INDEX_FILE`, `git add -A`, `git write-tree`, `git commit-tree`, `git update-ref`) are owed outside.
+
+== Source
+
+* link:../../../../../doc/specification/phase-workflows/01-planning-phases-1-2.adoc#_plan_source_contracts[Phase Workflows
+  Specification § Plan Source Contracts, `local_changes`], the capture mechanic and the tombstone rule
+* link:../../../../../doc/specification/store-schemas/01-format-and-session-log.adoc#transaction-journal[Store Schemas
+  Specification § Transaction Journal], writes outside the scope
+* The closure epic's grilling pass 4 (G-7, 2026-12-11)
+* `PLAN-PV-09` Deliverable 4

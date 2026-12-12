@@ -35,7 +35,7 @@ public enum GitOutcome {
     REMOTE_ORIGIN_MISMATCH,
     /** The operation needs a capability the native variant does not serve, e.g. a repository hook. */
     CAPABILITY_MISSING,
-    /** {@code worktree-add}: the target path or the branch already exists. */
+    /** {@code worktree-add}: the target path or the branch already exists; {@code capture-ref-write}: the ref holds another commit. */
     ALREADY_EXISTS,
     /** {@code worktree-add}: the branch is checked out in another worktree. */
     BRANCH_CHECKED_OUT,
@@ -46,17 +46,17 @@ public enum GitOutcome {
     /** {@code worktree-remove}: the worktree is locked. */
     WORKTREE_LOCKED,
     /**
-     * {@code worktree-add}, {@code log}, {@code merge-base}, {@code read-tree-at} and {@code blame}: a revision names
-     * both a ref and an object id, or two refs.
+     * {@code worktree-add}, {@code log}, {@code merge-base}, {@code merge-preview}, {@code read-tree-at} and
+     * {@code blame}: a revision names both a ref and an object id, or two refs.
      */
     GIT_IDENTITY_AMBIGUOUS,
     /** The commit an operation reached differs from the pinned commit it was meant to reach. */
     GIT_IDENTITY_MISMATCH,
-    /** {@code merge-base}: the two histories have no common ancestor. */
+    /** {@code merge-base} and {@code merge-preview}: the two histories have no common ancestor. */
     NO_COMMON_ANCESTOR,
     /**
-     * A derived path lies outside the permitted root, is the main worktree, or breaks the path rule of a tree read or a
-     * blame.
+     * A derived path lies outside the permitted root, is the main worktree, breaks the path rule of a tree read, a diff
+     * or a blame, or a plan id derives no capture ref name.
      */
     PATH_REFUSED,
     /**
@@ -68,6 +68,8 @@ public enum GitOutcome {
     BINARY_FILE,
     /** {@code blame}: the line range lies outside the file. */
     RANGE_REFUSED,
+    /** {@code capture-snapshot}: the repository's {@code HEAD} is unborn, so no snapshot commit has a parent. */
+    UNBORN_HEAD,
     /** {@code worktree-sha}: no digest could be produced (fail-closed). */
     UNAVAILABLE,
     /** An I/O or transport failure outside the domain outcomes. */

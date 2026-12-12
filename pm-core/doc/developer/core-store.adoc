@@ -2078,6 +2078,77 @@ or the new row and never a part of one. The create is an absent check under the 
 because the lock decides the absence and the position together (link:../adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]).
 The store uses no journal, no digest sidecar and no git, as the header store does (link:../adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095]).
 
+=== The Message Event Record
+
+`MessageEvent` is the immutable record of one line of the epic inbox `inbox.jsonl` or of a plan mailbox
+`mcp/mailbox.jsonl`, with every member of the schema file
+`pm-core/src/main/resources/de/planmarshall/core/store/message-event.schema.json` in that file's order:
+`format_version` (1), `event`, `message_id`, `at`, `sender`, `kind`, `summary`, `body`, `payload`, `by`, `outcome` and
+`note`. The first four are required; every other member is optional and is omitted from the document while it is unset.
+`MessageEventCodec` reads and writes it in the pattern of `EpicHeaderCodec`, and `MessageEventSchemaParityTest` derives
+the members, required members, the five events, the fifteen kinds, the two sender scopes, the two patterns and the three
+length bounds from the file.
+
+The record's one invariant group is the schema's "message events only" and its siblings: `sender`, `kind`, `summary`,
+`body` and `payload` belong to a `message` event, `outcome` to `processed`, `note` to `annotation`, and `by` to the four
+events that name the scope which appended them. A `claimed` event with a `kind`, or a `message` event with a `by`, is
+refused by the constructor before it can be written.
+
+`payload` is the raw text of its JSON object, kept exactly as it was read, because the schema declares it as a free
+object whose members belong to the message's kind; the writer emits it with `writeRawValue`, so the document reads back
+byte for byte. The same pattern carries the raw members of `JobRecordCodec`.
+
+=== The Inbox and the Mailbox
+
+`EpicInbox` owns `inbox.jsonl` of the epic's ledger directory and takes the ledger directory, the epic's lock key
+(`LockKey.epic`) and the `LockManager`, as the other ledger stores do. `PlanMailbox` owns `mcp/mailbox.jsonl` of the
+plan's directory in the per-project machine store and takes that directory, the epic's key and the mailbox's leaf key
+(`LockKey.mailbox`), which must name the mailbox file itself. Both append through `MessageLog`, the one append-and-fold
+type of the two.
+
+An append is one transaction that allocates the identity, checks the event against the fold and appends one line through
+`JsonlStoreFile`: the epic inbox and the register under the epic lock; a mailbox message under the epic lock and then the
+mailbox leaf lock; the plan's `consumed` event under the leaf lock alone. `EpicLedgerIds` allocates `message_id` as the
+next number above the highest ever written — read from the decoded record, so a JSON escape counts as the id it spells,
+and never from a value nested in another member — and falls back to the raw text only for a line the codec refuses, so a
+restart and a git merge of the ledger never re-open a sequence (`PM-WATCH-STORE-32`; ADR `core-store/101`). The read of
+both is lock-free (`MessageLog.fold()`). A payload is parsed and written compactly at the log boundary, so a
+pretty-printed object never splits a record into several JSONL lines.
+
+The fold answers the states of the specification. An inbox message is `pending`, `claimed` or `processed`; a mailbox
+message is `unconsumed` or `consumed`, or `unknown` when a referencing line is unreadable. The log states `no_file`,
+`empty_file`, `all_processed` (every message terminal in its vocabulary) and `unreadable` (with the failing line) are
+distinct results and are never read as each other. An event for an unknown message, for one whose fold is unreadable, or
+for a terminal one is refused and writes nothing; the one exception is an `annotation` on a `processed` inbox message,
+the narrowest reading of the operator's decision of 2026-10-29 (ADR `core-store/102`).
+
+=== The Register Item Record
+
+`EpicRegisterItem` is the immutable record of one line of `register.jsonl` with every member of the schema file
+`pm-core/src/main/resources/de/planmarshall/core/store/register-item.schema.json` in that file's order:
+`format_version` (1), `item_id`, `register`, `statement`, `rules[]`, `origin`, `state`, `drop_reason`, `trigger`,
+`promoted_to`, `opened_at` and `updated_at`. `drop_reason` is the only optional member; `trigger` and `promoted_to` are
+required-but-nullable, so a document always states them. `EpicRegisterItemCodec` reads and writes it in the pattern of
+`EpicHeaderCodec`, and `EpicRegisterItemSchemaParityTest` derives the members, required members, the two registers, the
+four states, the three origin kinds, the two trigger kinds, the identifier patterns and the statement, rule and
+drop-reason bounds from the file.
+
+The record holds the cross-member rules of the schema's descriptions: a watch has a `trigger` and a finding has none;
+`promoted_to` is set exactly when the state is `promoted`; `drop_reason` is set exactly when the state is `dropped`; and
+a `trigger` names only the members its kind's description declares. `rules` is the specification's `submit:register_item`
+bound of 512 (ADR `core-store/103`).
+
+=== The Register Store
+
+`EpicRegisterStore` owns `register.jsonl` of the epic's ledger directory and takes the ledger directory, `LockKey.epic`
+and the `LockManager`. `open(...)` allocates the next `item_id` through `EpicLedgerIds` and appends the record in the
+state `open`; `change(item)` appends the full record of an existing item again, after refusing an unknown `item_id` and a
+change that does not keep the item's identity — its `item_id` and its `opened_at`. Both writes are one transaction on the
+epic lock through `JsonlStoreFile`. `current()` takes no lock and returns every item at its last readable line, in the
+order of its first line, with the refused lines; `openFindings()` is the filter the epic's archive and its
+`needs_operator` summary read — only an `open` finding. Keeping an item as a finding or moving it to the watches is a new
+record with the other `register`.
+
 === Invariants and Failure Modes
 
 * An absent header and an unreadable one are different answers; neither is read as the other, and an absent header is
@@ -2102,10 +2173,27 @@ The store uses no journal, no digest sidecar and no git, as the header store doe
   `<plan_id>.json.tmp.<id>` file, which a reader and `list()` ignore.
 * `list()` names a row it cannot read and returns the others, and it returns two rows that share a `position` and reports
   the position; neither row is refused, because uniqueness is a read-side invariant.
+* An absent log, an empty one, an all-processed one and an unreadable one are four different answers; a torn tail is
+  never a line, and a malformed complete line keeps its place and its number while the other lines stay readable. A
+  transition that references no message or belongs to the other vocabulary makes the log unreadable as well.
+* A message id and an item id are never reused, an id of a line the codec cannot parse included; the next number is one
+  above the highest ever written — read from the decoded record, so an escaped spelling counts, and never from a value
+  nested in another member, while a recovered value outside the identifier grammar is no identity — and a number too
+  large for the next identity, `Long.MAX_VALUE` included, is refused rather than wrapped.
+* The fold is monotonic: a terminal state (`processed`, `consumed`) is never replaced by a transition a merge of two
+  ledgers brought in after it, so a merged log reads a processed message as processed.
+* An event for an unknown, unreadable or terminal message is refused and writes nothing; only an annotation on a
+  processed inbox message is the exception.
+* The mailbox's epic lock and its leaf lock are distinct files, and an append of the mailbox opens no channel on the leaf
+  lock's sidecar.
+* A register item's current record is its last readable line; a change keeps the item's `item_id` and `opened_at`.
 
 Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHeaderStoreTest`,
-`EpicHeaderSchemaParityTest`, `EpicQueueRowTest`, `EpicQueueRowCodecTest`, `EpicQueueStoreTest` and
-`EpicQueueRowSchemaParityTest`.
+`EpicHeaderSchemaParityTest`, `EpicQueueRowTest`, `EpicQueueRowCodecTest`, `EpicQueueStoreTest`,
+`EpicQueueRowSchemaParityTest`, `MessageEventTest`, `MessageEventCodecTest`, `MessageEventSchemaParityTest`,
+`MessageEventBuilderContractTest`, `MessageLogTest`, `EpicInboxTest`, `PlanMailboxTest`, `EpicLedgerIdsTest`,
+`EpicRegisterItemCodecTest`,
+`EpicRegisterItemSchemaParityTest`, `EpicRegisterItemBuilderContractTest` and `EpicRegisterStoreTest`.
 
 [#_the_store_substrate]
 == The Store Substrate

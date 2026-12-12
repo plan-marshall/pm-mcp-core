@@ -1,0 +1,55 @@
+= ADR provider-git 013: The Trial Merge Detects Renames by Post-Processing Its Conflicts
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-12
+
+== Context
+
+JGit's recursive merger resolves content, but a file renamed on one side and edited on the other is a delete/modify
+conflict for it: the merge reports the old path as conflicted even when the two sides never touched the same line.
+git's `ort` strategy detects the rename and merges the edit into the rename target, so the same history is conflict-free
+under git and would raise `merge_conflict` under the native variant — the divergence `PM-WATCH-PHASE-86` names. The
+operator settled the answer on 2026-12-11 (option B).
+
+== Decision
+
+After the merge, each delete/modify conflict is post-processed. The path is a delete/modify conflict when it exists in
+the merge base and is absent on exactly one side. `RenameDetector` runs on the deleting side against the merge base with
+git's defaults — 50 % similarity and a rename limit of 7000 files, which JGit counts as the larger of the added and the
+deleted side; above the limit only exact renames are paired — and the rename target of the path is taken from its
+`RENAME` entry. The other side's edit is then three-way merged into the rename target with `MergeAlgorithm` and the
+default comparator, and the path leaves the conflict list only when that content merge is clean; anything else keeps its
+path. The post-processing is the second commit inside Deliverable 1, not a separate operation.
+
+Directory renames are not detected (git's `ort` strategy does), which is a known divergence recorded here and in the
+narrowed `PM-WATCH-PHASE-86`.
+
+== Alternatives Considered
+
+* *Ship the plain recursive merger and accept the false conflicts.* Refused: a rename against an edit is common in a
+  rebased plan branch, and a false `merge_conflict` trigger spends re-planning budget on a history git merges cleanly.
+* *Detect renames before the merge and rewrite the trees.* Refused: it must decide the merge's shape from a guess about
+  the other side, and the merge already reports which path is the delete/modify conflict.
+* *A third-party three-way merge for the whole trial merge.* Refused: the recursive merger is JGit's, in process and
+  without a process; a rewrite would be a second merger.
+
+== Consequences
+
+The named rename fixtures answer the same conflicted paths as git's `ort`: a rename against a non-conflicting edit is
+clean, a rename against a conflicting edit keeps its path, and above the rename limit the inexact rename is not found.
+The divergence for directory renames stays open and is named in the narrowed watch item; the differential test against
+`git merge-tree` is owed outside.
+
+== Source
+
+* link:../../../../../doc/specification/phase-workflows/08-dynamic-re-planning.adoc#trial-merge[Phase Workflows
+  Specification § Trial Merge]
+* link:../../../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-86[PM-WATCH-PHASE-86]
+* The operator's decision of 2026-12-11 (option B), the grilling of the providers epic
+* `PLAN-PV-09` Deliverable 1
