@@ -12,7 +12,6 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 The specification sections named are the single statement of what each task builds; the members a consumer package adds are named beside it, because the record carries them from the start.
 
-. *The queue row* `queue/<plan_id>.json`: link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-queue-row[Store Schemas § Queue Row]. The members the consumer packages add are written, not added to the type: the status transitions, `replace`d by `plan-and-epic-control`; `prerequisites`, `declared_surface` and `held` at staging and admission (`epic-decomposition`, `epic-auto`); the intake and disposition members of a row moved between epics (`epic-review`).
 . *The epic inbox and the plan mailbox* `inbox.jsonl` and `mcp/mailbox.jsonl`: link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-inbox-record[Store Schemas § Epic Inbox & Plan Mailbox Records]. The events are appended by the plan-scope outbox link, `default:emit-landing`, the server's operator acts (`plan-and-epic-control`), the claim and processing transitions of the owning epic and the messages of another epic.
 . *The findings and watches registers* `register.jsonl`: link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[Store Schemas § Findings and Watches Registers]. The items are written by the epic's own tasks and the operator's dispositions, and read by `epic-review`.
 
@@ -28,6 +27,5 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* The queue row: a row with every member of `queue-row.schema.json` round-trips through its codec and its store, a create is refused when the row exists, and the parity test holds the codec to the status vocabulary of the schema file.
 * The inbox and the mailbox: an append-only event log whose fold answers the empty states distinctly from an unreadable line, and whose writer refuses an event for an unknown or folded-terminal message.
 * The registers: one versioned JSONL store whose item is the last readable line with its `item_id`, and whose allocation never reuses an id.

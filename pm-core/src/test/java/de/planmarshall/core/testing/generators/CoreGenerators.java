@@ -17,6 +17,7 @@ import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.spi.Command;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicIntent;
+import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.LeaseRecord;
 import de.planmarshall.core.store.ProjectEnrolment;
 
@@ -60,6 +61,11 @@ public class CoreGenerators {
     /** @return a generator of valid epic headers with every member set */
     public static TypedGenerator<EpicHeader> epicHeaders() {
         return new EpicHeaderGenerator();
+    }
+
+    /** @return a generator of valid epic queue rows with every member set */
+    public static TypedGenerator<EpicQueueRow> epicQueueRows() {
+        return new EpicQueueRowGenerator();
     }
 
     /** @return a generator of valid commands */

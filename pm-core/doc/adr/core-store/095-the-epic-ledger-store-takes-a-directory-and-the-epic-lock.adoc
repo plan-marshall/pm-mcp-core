@@ -39,6 +39,13 @@ refuses an absent document with `StoreRefusal.absent`, an unreadable one with th
 `epic_id` is not the epic lock's id: the ledger directory and the lock are the epic's, so the document's identity is
 theirs as well.
 
+`EpicHeaderStore.update` is the one owner of the header's read-modify-write. It reads the document, applies the
+caller's change and writes the result inside ONE transaction on the epic lock, and refuses an absent or unreadable
+document and a changed `epic_id` as `replace` does. A writer that read the header lock-free and then called `replace`
+would overwrite a change another writer made between the two calls: the settings, the decomposition and the archive
+write different members of one document, so two of them can lose each other's change without either seeing an error.
+The hazard is why the method exists and why a consumer adds no read-modify-write of its own.
+
 == Alternatives Considered
 
 1. *A journaled `ScopeTransaction` over the ledger directory.*
@@ -56,6 +63,8 @@ lifetime.
 
 * A caller that writes the ledger owns the directory and the lock and gets an atomic write; the store adds no
   location rule of its own.
+* A writer changes the header through `update` and holds both the values it acts on and the values it writes in one
+  transaction, so a settings, decomposition and archive write cannot overwrite each other's change.
 * A ledger write is not journaled: a process killed after the rename leaves the new document, and one killed before it
   leaves the old one plus a sibling `<epic.json>.tmp.<uuid>` file, which a reader ignores and which git shows as an
   untracked file to remove.

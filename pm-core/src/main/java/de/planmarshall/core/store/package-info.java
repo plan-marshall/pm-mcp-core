@@ -142,9 +142,14 @@
  * ({@link de.planmarshall.core.store.EpicHeader}, read and written by
  * {@link de.planmarshall.core.store.EpicHeaderCodec}; the intent block by
  * {@link de.planmarshall.core.store.EpicIntentCodec}). {@link de.planmarshall.core.store.EpicHeaderStore} reads the
- * document without a lock and writes it under the epic lock, with no journal, sidecar or git: the ledger's integrity is
+ * document without a lock and writes it under the epic lock, its {@code update} as the one read-modify-write a writer
+ * of any group of members uses, with no journal, sidecar or git: the ledger's integrity is
  * its git history, and the directory is a parameter because the epic ledger resolution seam belongs to the epic
  * packages.</li>
+ * <li><em>The epic ledger's queue row</em> (PM-WF-15): {@code queue/<plan_id>.json} of the same directory, the row
+ * {@link de.planmarshall.core.store.EpicQueueRow} with its closed status vocabulary and its partition, read and written
+ * by {@link de.planmarshall.core.store.EpicQueueRowCodec} and created and replaced by
+ * {@link de.planmarshall.core.store.EpicQueueStore} under the epic lock, which also assigns the row's position.</li>
  * </ul>
  * <p>
  * The package also holds the path confinement to the workspace root and its worktrees (PM-SEC-2): a project path is
