@@ -218,6 +218,10 @@ public final class MarshallPluginScan {
         var description = text(plugin.get(DESCRIPTION));
         var componentRefs = new TreeSet<String>();
         var manifestContent = ConfinedFiles.readBounded(projectRoot, pluginJson, ModuleDiscovery.MAX_DESCRIPTOR_BYTES);
+        if (manifestContent.isEmpty() && Files.exists(pluginJson, LinkOption.NOFOLLOW_LINKS)) {
+            diagnostics.add(new DiscoveryDiagnostic(repositoryPath(projectRoot, pluginJson),
+                    "the bundle manifest does not resolve inside the project root"));
+        }
         if (manifestContent.isPresent()) {
             if (!(JsonTreeReader.read(manifestContent.get(), repositoryPath(projectRoot, pluginJson))
                     instanceof Map<?, ?> manifest)) {

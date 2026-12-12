@@ -138,7 +138,7 @@ class DocumentationScanTest {
     @DisplayName("reads at most the documented number of documents")
     void readsAtMostTheDocumentedNumber(@TempDir Path root) throws Exception {
         DiscoveryFixtures.file(root, "doc/target.adoc", "target\n");
-        for (var index = 0; index < DocumentationScan.MAX_FILES; index++) {
+        for (var index = 0; index < DocumentationScan.MAX_FILES - 1; index++) {
             DiscoveryFixtures.file(root, "doc/a%04d.adoc".formatted(index), "");
         }
         DiscoveryFixtures.file(root, "doc/z-extra.adoc", "link:target.adoc[target]\n");

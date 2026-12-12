@@ -15,6 +15,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -28,7 +29,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -84,8 +84,8 @@ public final class ModuleDiscovery {
     /** The digest algorithm of every hash of the crawl. */
     private static final String SHA_256 = "SHA-256";
 
-    /** The marker the descriptor tree hash uses for a descriptor a confined read refused; no descriptor starts with it. */
-    private static final byte[] UNREADABLE_MARKER = {0};
+    /** The largest number of path segments a workspace glob may declare. */
+    private static final int MAX_GLOB_SEGMENTS = 64;
 
     private static final String MAVEN = "maven";
     private static final String GRADLE = "gradle";
@@ -125,12 +125,13 @@ public final class ModuleDiscovery {
     private static ModuleDiscoverySnapshot crawl(Path root) {
         var diagnostics = new ArrayList<DiscoveryDiagnostic>();
         var descriptors = descriptors(root, diagnostics);
-        var readable = readable(root, descriptors);
-        var reactor = reactorMembers(root, readable, descriptors);
-        var modulePaths = modulePaths(root, descriptors, reactor, diagnostics);
+        var readable = readable(root, descriptors, diagnostics);
+        var reactor = reactorMembers(root, readable.contents(), descriptors, diagnostics);
+        var modulePaths = modulePaths(root, descriptors, readable, reactor, diagnostics);
         var modules = new LinkedHashMap<String, Facts>();
         var treeDescriptors = new TreeMap<String, byte[]>();
-        for (var entry : readable.entrySet()) {
+        var refusedDescriptors = new TreeSet<String>();
+        for (var entry : readable.contents().entrySet()) {
             if (!modulePaths.contains(entry.getKey())) {
                 continue;
             }
@@ -139,10 +140,10 @@ public final class ModuleDiscovery {
             parse(root, descriptor.file(), descriptor.path(), descriptor.name(), entry.getValue(), modules, diagnostics);
         }
         for (var descriptor : descriptors.values()) {
-            if (!modulePaths.contains(descriptor.path()) || readable.containsKey(descriptor.path())) {
+            if (!modulePaths.contains(descriptor.path()) || readable.contents().containsKey(descriptor.path())) {
                 continue;
             }
-            treeDescriptors.put(descriptor.path(), UNREADABLE_MARKER);
+            refusedDescriptors.add(descriptor.path());
             diagnostics.add(new DiscoveryDiagnostic(descriptor.path(),
                     "the descriptor is not a readable regular file inside the project root, or is larger than %d bytes"
                             .formatted(MAX_DESCRIPTOR_BYTES)));
@@ -150,7 +151,7 @@ public final class ModuleDiscovery {
         }
         documentation(root, modules, diagnostics);
         marshallPlugins(root, treeDescriptors, modules, diagnostics);
-        return new ModuleDiscoverySnapshot(digest(treeDescriptors), values(modules), diagnostics);
+        return new ModuleDiscoverySnapshot(digest(treeDescriptors, refusedDescriptors), values(modules), diagnostics);
     }
 
     private static Map<String, Descriptor> descriptors(Path root, List<DiscoveryDiagnostic> diagnostics) {
@@ -174,18 +175,31 @@ public final class ModuleDiscovery {
         return descriptors;
     }
 
-    private static Map<String, byte[]> readable(Path root, Map<String, Descriptor> descriptors) {
-        var readable = new LinkedHashMap<String, byte[]>();
-        descriptors.forEach((path, descriptor) -> ConfinedFiles
-                .readBounded(root, descriptor.file(), MAX_DESCRIPTOR_BYTES)
-                .ifPresent(content -> readable.put(path, content)));
-        return readable;
+    private static Readable readable(Path root, Map<String, Descriptor> descriptors,
+            List<DiscoveryDiagnostic> diagnostics) {
+        var contents = new LinkedHashMap<String, byte[]>();
+        var thirdParty = new TreeSet<String>();
+        descriptors.forEach((path, descriptor) -> {
+            var canonical = ConfinedFiles.canonicalUnder(root, descriptor.file());
+            if (canonical.isPresent() && ThirdPartyTrees.contains(root, canonical.get())) {
+                thirdParty.add(path);
+                diagnostics.add(new DiscoveryDiagnostic(path,
+                        "the descriptor resolves into a third-party tree"));
+            } else {
+                ConfinedFiles.readBounded(root, descriptor.file(), MAX_DESCRIPTOR_BYTES)
+                        .ifPresent(content -> contents.put(path, content));
+            }
+        });
+        return new Readable(contents, thirdParty);
     }
 
-    private static Set<String> modulePaths(Path root, Map<String, Descriptor> descriptors, Reactor reactor,
-            List<DiscoveryDiagnostic> diagnostics) {
+    private static Set<String> modulePaths(Path root, Map<String, Descriptor> descriptors, Readable readable,
+            Reactor reactor, List<DiscoveryDiagnostic> diagnostics) {
         var paths = new TreeSet<String>();
         for (var descriptor : descriptors.values()) {
+            if (readable.thirdParty().contains(descriptor.path())) {
+                continue;
+            }
             var buildSystem = buildSystem(descriptor.name());
             if (isModule(root, descriptor.file(), buildSystem, reactor)) {
                 paths.add(descriptor.path());
@@ -195,6 +209,11 @@ public final class ModuleDiscovery {
                 var failure = reactor.failures().get(descriptor.path());
                 if (failure != null) {
                     diagnostics.add(new DiscoveryDiagnostic(descriptor.path(), failure));
+                }
+                if (!readable.contents().containsKey(descriptor.path())) {
+                    diagnostics.add(new DiscoveryDiagnostic(descriptor.path(),
+                            "the descriptor is not a readable regular file inside the project root, or is larger than %d bytes"
+                                    .formatted(MAX_DESCRIPTOR_BYTES)));
                 }
             }
         }
@@ -257,7 +276,8 @@ public final class ModuleDiscovery {
                 + "directory holds a %s descriptor".formatted(buildSystem);
     }
 
-    private static Reactor reactorMembers(Path root, Map<String, byte[]> readable, Map<String, Descriptor> descriptors) {
+    private static Reactor reactorMembers(Path root, Map<String, byte[]> readable, Map<String, Descriptor> descriptors,
+            List<DiscoveryDiagnostic> diagnostics) {
         var members = new TreeMap<String, Set<String>>();
         var unusable = new TreeSet<String>(descriptors.keySet());
         unusable.removeAll(readable.keySet());
@@ -265,13 +285,12 @@ public final class ModuleDiscovery {
         for (var entry : readable.entrySet()) {
             var descriptor = descriptors.get(entry.getKey());
             try {
-                switch (descriptor.name()) {
-                    case POM -> mavenMembers(root, descriptor, entry.getValue(), members);
-                    case SETTINGS_GRADLE, SETTINGS_GRADLE_KTS ->
-                        gradleMembers(root, descriptor, entry.getValue(), members);
-                    case PACKAGE_JSON -> npmMembers(root, descriptor, entry.getValue(), members, descriptors.values());
-                    case PYPROJECT -> pyprojectMembers(root, descriptor, entry.getValue(), members,
-                            descriptors.values());
+                switch (buildSystem(descriptor.name())) {
+                    case MAVEN -> mavenMembers(root, descriptor, entry.getValue(), members);
+                    case GRADLE -> gradleMembers(root, descriptor, entry.getValue(), members);
+                    case NPM -> npmMembers(root, descriptor, entry.getValue(), members, descriptors.values(), diagnostics);
+                    case PYPROJECT_SYSTEM -> pyprojectMembers(root, descriptor, entry.getValue(), members,
+                            descriptors.values(), diagnostics);
                     default -> {
                         // A descriptor that is no reactor of the crawl.
                     }
@@ -301,22 +320,25 @@ public final class ModuleDiscovery {
         var settings = GradleDescriptorParser.parse(content, descriptor.path());
         for (var included : settings.includedProjects()) {
             ConfinedFiles.canonicalUnder(root, descriptor.file().getParent(), included)
+                    .filter(directory -> !ThirdPartyTrees.contains(root, directory))
                     .ifPresent(directory -> addMember(root, members, GRADLE, directory));
         }
     }
 
     private static void npmMembers(Path root, Descriptor descriptor, byte[] content, Map<String, Set<String>> members,
-            Collection<Descriptor> descriptors) {
+            Collection<Descriptor> descriptors, List<DiscoveryDiagnostic> diagnostics) {
         var npm = PackageJsonParser.parse(content, descriptor.path());
-        if (npm.workspaces().isEmpty()) {
+        var globs = admissibleGlobs(npm.workspaces(), descriptor.path(), diagnostics);
+        if (globs.isEmpty()) {
             return;
         }
         var base = descriptor.file().getParent();
         for (var candidate : descriptors) {
             var directory = candidate.file().getParent();
-            if (PACKAGE_JSON.equals(candidate.name()) && directory.startsWith(base) && !directory.equals(base)) {
+            if (PACKAGE_JSON.equals(candidate.name()) && directory.startsWith(base) && !directory.equals(base)
+                    && !ThirdPartyTrees.contains(root, directory)) {
                 var relative = base.relativize(directory).toString().replace('\\', '/');
-                if (npm.workspaces().stream().anyMatch(glob -> matchesGlob(glob, relative))) {
+                if (globs.stream().anyMatch(glob -> matchesGlob(glob, relative))) {
                     addMember(root, members, NPM, directory);
                 }
             }
@@ -324,21 +346,38 @@ public final class ModuleDiscovery {
     }
 
     private static void pyprojectMembers(Path root, Descriptor descriptor, byte[] content,
-            Map<String, Set<String>> members, Collection<Descriptor> descriptors) {
+            Map<String, Set<String>> members, Collection<Descriptor> descriptors,
+            List<DiscoveryDiagnostic> diagnostics) {
         var pyproject = PyprojectParser.parse(content, descriptor.file().getParent(), descriptor.path());
-        if (pyproject.members().isEmpty()) {
+        var globs = admissibleGlobs(pyproject.members(), descriptor.path(), diagnostics);
+        if (globs.isEmpty()) {
             return;
         }
         var base = descriptor.file().getParent();
         for (var candidate : descriptors) {
             var directory = candidate.file().getParent();
-            if (PYPROJECT.equals(candidate.name()) && directory.startsWith(base) && !directory.equals(base)) {
+            if (PYPROJECT.equals(candidate.name()) && directory.startsWith(base) && !directory.equals(base)
+                    && !ThirdPartyTrees.contains(root, directory)) {
                 var relative = base.relativize(directory).toString().replace('\\', '/');
-                if (pyproject.members().stream().anyMatch(glob -> matchesGlob(glob, relative))) {
+                if (globs.stream().anyMatch(glob -> matchesGlob(glob, relative))) {
                     addMember(root, members, PYPROJECT_SYSTEM, directory);
                 }
             }
         }
+    }
+
+    private static List<String> admissibleGlobs(List<String> globs, String path,
+            List<DiscoveryDiagnostic> diagnostics) {
+        var admissible = new ArrayList<String>();
+        for (var glob : globs) {
+            if (glob.split("/").length > MAX_GLOB_SEGMENTS) {
+                diagnostics.add(new DiscoveryDiagnostic(path,
+                        "the workspace glob exceeds the %d segments of a glob".formatted(MAX_GLOB_SEGMENTS)));
+            } else {
+                admissible.add(glob);
+            }
+        }
+        return admissible;
     }
 
     private static void addMember(Path root, Map<String, Set<String>> members, String buildSystem, Path directory) {
@@ -421,12 +460,11 @@ public final class ModuleDiscovery {
     private static void parse(Path root, Path descriptor, String path, String name, byte[] content,
             Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {
         try {
-            switch (name) {
-                case POM -> maven(root, descriptor, path, content, modules);
-                case SETTINGS_GRADLE, SETTINGS_GRADLE_KTS ->
-                    gradle(root, descriptor.getParent(), path, content, modules);
-                case PACKAGE_JSON -> npm(root, descriptor.getParent(), path, content, modules);
-                case PYPROJECT -> pyproject(root, descriptor.getParent(), path, content, modules);
+            switch (buildSystem(name)) {
+                case MAVEN -> maven(root, descriptor, path, content, modules);
+                case GRADLE -> gradle(root, descriptor.getParent(), path, content, modules);
+                case NPM -> npm(root, descriptor.getParent(), path, content, modules);
+                case PYPROJECT_SYSTEM -> pyproject(root, descriptor.getParent(), path, content, modules);
                 default -> {
                     // A descriptor the crawl does not read here.
                 }
@@ -482,7 +520,8 @@ public final class ModuleDiscovery {
                 .descriptorHash(hash(content))
                 .build());
         for (var included : settings.includedProjects()) {
-            var projectDirectory = ConfinedFiles.canonicalUnder(root, directory, included);
+            var projectDirectory = ConfinedFiles.canonicalUnder(root, directory, included)
+                    .filter(candidate -> !ThirdPartyTrees.contains(root, candidate));
             if (projectDirectory.isPresent() && Files.isDirectory(projectDirectory.get())) {
                 var projectPath = repositoryPath(root, projectDirectory.get());
                 merge(modules, projectPath, ModuleInput.builder()
@@ -572,16 +611,16 @@ public final class ModuleDiscovery {
         var marketplace = root.resolve(MARKETPLACE_JSON);
         var scan = MarshallPluginScan.scan(root);
         diagnostics.addAll(scan.diagnostics());
-        if (Files.isRegularFile(marketplace)) {
-            confinedRead(root, marketplace, MARKETPLACE_JSON, diagnostics)
+        if (Files.exists(marketplace, LinkOption.NOFOLLOW_LINKS)) {
+            ConfinedFiles.readBounded(root, marketplace, MAX_DESCRIPTOR_BYTES)
                     .ifPresent(bytes -> descriptors.put(MARKETPLACE_JSON, bytes));
         }
         for (var bundle : scan.bundles()) {
             var manifest = root.resolve(bundle.path()).resolve(PLUGIN_JSON);
             var manifestPath = repositoryPath(root, manifest);
             String manifestHash = null;
-            if (Files.isRegularFile(manifest)) {
-                var content = confinedRead(root, manifest, manifestPath, diagnostics);
+            if (Files.exists(manifest, LinkOption.NOFOLLOW_LINKS)) {
+                var content = ConfinedFiles.readBounded(root, manifest, MAX_DESCRIPTOR_BYTES);
                 if (content.isPresent()) {
                     descriptors.put(manifestPath, content.get());
                     manifestHash = hash(content.get());
@@ -809,20 +848,29 @@ public final class ModuleDiscovery {
         return group == null || group.isBlank() ? artifactId : group + ":" + artifactId;
     }
 
-    private static String digest(Map<String, byte[]> descriptors) {
+    private static String digest(Map<String, byte[]> readable, Set<String> refused) {
         try {
             var digest = MessageDigest.getInstance(SHA_256);
-            descriptors.forEach((path, content) -> {
-                var pathBytes = path.getBytes(StandardCharsets.UTF_8);
-                digest.update(ByteBuffer.allocate(4).putInt(pathBytes.length).array());
-                digest.update(pathBytes);
+            readable.forEach((path, content) -> {
+                updatePath(digest, path);
+                digest.update((byte) 1);
                 digest.update(ByteBuffer.allocate(4).putInt(content.length).array());
                 digest.update(content);
             });
+            for (var path : refused) {
+                updatePath(digest, path);
+                digest.update((byte) 0);
+            }
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(SHA_256 + " is available on every JVM", e);
         }
+    }
+
+    private static void updatePath(MessageDigest digest, String path) {
+        var pathBytes = path.getBytes(StandardCharsets.UTF_8);
+        digest.update(ByteBuffer.allocate(4).putInt(pathBytes.length).array());
+        digest.update(pathBytes);
     }
 
     private static String repositoryPath(Path root, Path path) {
@@ -862,17 +910,6 @@ public final class ModuleDiscovery {
                 || character >= '0' && character <= '9';
     }
 
-    private static Optional<byte[]> confinedRead(Path root, Path file, String path,
-            List<DiscoveryDiagnostic> diagnostics) {
-        var content = ConfinedFiles.readBounded(root, file, MAX_DESCRIPTOR_BYTES);
-        if (content.isEmpty()) {
-            diagnostics.add(new DiscoveryDiagnostic(path,
-                    "the descriptor is not a readable regular file inside the project root, or is larger than %d bytes"
-                            .formatted(MAX_DESCRIPTOR_BYTES)));
-        }
-        return content;
-    }
-
     /** The facts one build system contributes to a module path. */
     @Builder
     private record ModuleInput(@Nullable String moduleId, @Nullable String packaging, String buildSystem,
@@ -892,6 +929,10 @@ public final class ModuleDiscovery {
 
     /** The reactor membership of a crawl, the descriptors whose reactor role could not be read, and their messages. */
     private record Reactor(Map<String, Set<String>> members, Set<String> unusable, Map<String, String> failures) {
+    }
+
+    /** The descriptors a confined read accepted, and those refused as third-party content by their target. */
+    private record Readable(Map<String, byte[]> contents, Set<String> thirdParty) {
     }
 
     /** The accumulating facts of one module path, merged across the build systems that attribute it. */

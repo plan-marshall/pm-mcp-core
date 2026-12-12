@@ -21,7 +21,9 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
@@ -105,26 +107,55 @@ public final class DocumentationScan {
     public static ScanResult scan(Path projectRoot) {
         var root = ConfinedFiles.canonicalRoot(projectRoot);
         var diagnostics = new ArrayList<DiscoveryDiagnostic>();
+        var module = documentationModule(root, diagnostics);
+        if (module == null) {
+            module = readme(root, diagnostics);
+        }
+        return new ScanResult(module, diagnostics);
+    }
+
+    private static @Nullable DocumentedModule documentationModule(Path root,
+            List<DiscoveryDiagnostic> diagnostics) {
+        var directories = new LinkedHashMap<String, Optional<Path>>();
         for (var name : List.of("doc", "docs")) {
             var candidate = root.resolve(name);
             var directory = ConfinedFiles.canonicalUnder(root, candidate);
-            if (directory.isPresent() && Files.isDirectory(directory.get())
-                    && ThirdPartyTrees.contains(root, directory.get())) {
-                diagnostics.add(new DiscoveryDiagnostic(name,
-                        "the documentation directory resolves into a third-party tree"));
-            } else if (directory.isPresent() && Files.isDirectory(directory.get())) {
-                var files = documents(root, directory.get(), diagnostics);
-                if (!files.isEmpty()) {
-                    var documentationRoot = root.relativize(directory.get()).toString().replace('\\', '/');
-                    return new ScanResult(new DocumentedModule(documentationRoot,
-                            references(root, files, diagnostics)), diagnostics);
-                }
-            } else if (Files.isSymbolicLink(candidate)
-                    && ConfinedFiles.canonicalUnder(root, candidate).isEmpty()) {
-                diagnostics.add(new DiscoveryDiagnostic(name,
-                        "the documentation directory does not resolve inside the project root"));
+            directories.put(name, directory);
+            reportDirectoryRefusal(root, candidate, name, directory, diagnostics);
+        }
+        for (var entry : directories.entrySet()) {
+            var directory = entry.getValue();
+            if (directory.isEmpty() || !Files.isDirectory(directory.get())
+                    || ThirdPartyTrees.contains(root, directory.get())) {
+                continue;
+            }
+            List<Path> files;
+            try {
+                files = documents(root, directory.get(), diagnostics);
+            } catch (DescriptorParseException e) {
+                diagnostics.add(new DiscoveryDiagnostic(entry.getKey(), e.getMessage()));
+                continue;
+            }
+            if (!files.isEmpty()) {
+                var documentationRoot = root.relativize(directory.get()).toString().replace('\\', '/');
+                return new DocumentedModule(documentationRoot, references(root, files, diagnostics));
             }
         }
+        return null;
+    }
+
+    private static void reportDirectoryRefusal(Path root, Path candidate, String name,
+            Optional<Path> directory, List<DiscoveryDiagnostic> diagnostics) {
+        if (directory.isPresent() && ThirdPartyTrees.contains(root, directory.get())) {
+            diagnostics.add(new DiscoveryDiagnostic(name,
+                    "the documentation directory resolves into a third-party tree"));
+        } else if (directory.isEmpty() && Files.isSymbolicLink(candidate)) {
+            diagnostics.add(new DiscoveryDiagnostic(name,
+                    "the documentation directory does not resolve inside the project root"));
+        }
+    }
+
+    private static @Nullable DocumentedModule readme(Path root, List<DiscoveryDiagnostic> diagnostics) {
         var readmePath = root.resolve(README);
         var readme = ConfinedFiles.canonicalUnder(root, readmePath);
         if (readme.isPresent() && Files.isRegularFile(readme.get())
@@ -132,13 +163,12 @@ public final class DocumentationScan {
             diagnostics.add(new DiscoveryDiagnostic(README,
                     "the documentation file resolves into a third-party tree"));
         } else if (readme.isPresent() && Files.isRegularFile(readme.get())) {
-            return new ScanResult(new DocumentedModule(".", references(root, List.of(readmePath), diagnostics)),
-                    diagnostics);
+            return new DocumentedModule(".", references(root, List.of(readmePath), diagnostics));
         } else if (Files.isSymbolicLink(readmePath)) {
             diagnostics.add(new DiscoveryDiagnostic(README,
                     "the documentation file does not resolve inside the project root"));
         }
-        return new ScanResult(null, diagnostics);
+        return null;
     }
 
     private static List<Path> documents(Path root, Path directory, List<DiscoveryDiagnostic> diagnostics) {
@@ -175,6 +205,9 @@ public final class DocumentationScan {
     private static void accept(Path root, Path file, List<Path> candidates,
             List<DiscoveryDiagnostic> diagnostics) {
         var canonical = ConfinedFiles.canonicalUnder(root, file);
+        if (canonical.isPresent() && !Files.isRegularFile(canonical.get())) {
+            return;
+        }
         if (canonical.isPresent() && ThirdPartyTrees.contains(root, canonical.get())) {
             diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, file),
                     "the document resolves into a third-party tree"));
