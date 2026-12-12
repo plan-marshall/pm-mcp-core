@@ -73,7 +73,7 @@ class UnitGraphCycleScaleTest {
     @DisplayName("Every default fixture enumerates exactly as the legacy implementation does")
     void fixturesMatchLegacy() {
         var fixtures = VerifyFixtures.list(FIXTURES);
-        assertEquals(12, fixtures.size(), "twelve default fixtures are read");
+        assertEquals(13, fixtures.size(), "thirteen default fixtures are read");
 
         for (var fixture : fixtures) {
             var unit = VerifyFixtures.parse(fixture);

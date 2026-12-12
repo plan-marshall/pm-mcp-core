@@ -139,7 +139,9 @@ class InstancePrunerTest {
         var pruned = prune(planTemplate(), new RuleEffects(List.of(adopt), List.of()), PlanInstanceHeader.Lane.ADOPT);
 
         assertAll(
-                () -> assertEquals(List.of(adopt), pruned.pruned(), "the prune is listed with its reason"),
+                () -> assertEquals(List.of(adopt), pruned.pruned().stream()
+                                .filter(element -> element.reason() == PruneReason.ADOPT).toList(),
+                        "the adopt prune is listed with its reason"),
                 () -> assertFalse(pruned.steps().phase6().contains("default:create-pr"),
                         "create-pr is left out of the kept steps"),
                 () -> assertTrue(pruned.steps().phase6().contains("default:branch-cleanup"),
@@ -200,21 +202,64 @@ class InstancePrunerTest {
     }
 
     @Test
-    @DisplayName("an absent lane and the land and adopt lanes prune no state")
-    void otherLaneGuardPrunesNothing() {
+    @DisplayName("an absent lane prunes no state")
+    void absentLanePrunesNothing() {
         var template = planTemplate();
-        var lanes = Stream.of(null, PlanInstanceHeader.Lane.LAND, PlanInstanceHeader.Lane.ADOPT);
 
-        assertAll("an absent or non-pruning lane drops no state",
-                lanes.map(lane -> () -> assertNoPrune(template, lane)));
+        var pruned = prune(template, NOTHING, null);
+
+        assertAll(
+                () -> assertEquals(template.states().keySet(), pruned.states().keySet(),
+                        "an absent lane drops no state of the template"),
+                () -> assertEquals(List.of(), pruned.pruned(), "an absent lane lists no prune"));
     }
 
-    private static void assertNoPrune(WorkflowDefinition template, PlanInstanceHeader.@Nullable Lane lane) {
-        var pruned = prune(template, NOTHING, lane);
+    @Test
+    @DisplayName("the deep and light lanes call all seven phases and prune none of them")
+    void deepAndLightPruneNoPhase() {
+        var template = planTemplate();
 
-        assertAll("lane " + lane,
-                () -> assertEquals(template.states().keySet(), pruned.states().keySet(),
-                        "no state of the template is dropped"),
-                () -> assertEquals(List.of(), pruned.pruned(), "no prune is listed for this lane"));
+        assertAll(Stream.of(PlanInstanceHeader.Lane.DEEP, PlanInstanceHeader.Lane.LIGHT).map(lane -> () -> assertAll(
+                () -> assertEquals(7, LanePhases.called(lane).size(), "the lane calls all seven phases"),
+                () -> assertEquals(List.of(), LanePhases.pruned(lane), "the lane prunes no phase"),
+                () -> assertEquals(List.of(), prune(template, NOTHING, lane).pruned(),
+                        "the lane's instance lists no prune"))));
+    }
+
+    @Test
+    @DisplayName("the land lane prunes the call states of refine, outline and plan, and keeps execute and"
+            + " sanity-check")
+    void landLanePrunesThePlanningPhases() {
+        var pruned = prune(planTemplate(), NOTHING, PlanInstanceHeader.Lane.LAND);
+
+        assertAll(
+                () -> assertEquals(List.of("phases.refine", "phases.outline", "phases.outline.light",
+                                "phases.outline.rework", "phases.plan"), prunedIds(pruned),
+                        "the land lane prunes the planning phases' call states"),
+                () -> assertTrue(pruned.pruned().stream().allMatch(element -> element.reason()
+                                == PruneReason.OTHER_LANE && "lane".equals(element.sourceFact())),
+                        "every pruned phase call names the lane as its source"),
+                () -> assertTrue(pruned.states().keySet().containsAll(List.of("phases.execute",
+                                "phases.execute.land", "phases.sanity-check", "phases.finalize")),
+                        "the land lane keeps execute, sanity-check and finalize"));
+    }
+
+    @Test
+    @DisplayName("the adopt lane prunes the call states of every phase but init and finalize")
+    void adoptLanePrunesExecuteAndSanityCheck() {
+        var pruned = prune(planTemplate(), NOTHING, PlanInstanceHeader.Lane.ADOPT);
+
+        assertAll(
+                () -> assertEquals(List.of("phases.refine", "phases.outline", "phases.outline.light",
+                                "phases.outline.rework", "phases.plan", "phases.execute", "phases.execute.land",
+                                "phases.execute.reentry", "phases.sanity-check"), prunedIds(pruned),
+                        "the adopt lane prunes every phase but init and finalize"),
+                () -> assertTrue(pruned.states().keySet().containsAll(List.of("phases.init", "phases.finalize",
+                                "phases.finalize.adopt")),
+                        "the adopt lane keeps init and the finalize calls"));
+    }
+
+    private static List<String> prunedIds(InstancePruner.Pruned pruned) {
+        return pruned.pruned().stream().map(PrunedElement::id).toList();
     }
 }

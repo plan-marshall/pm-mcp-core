@@ -84,11 +84,11 @@ class DefaultPlanUnitTest {
         assertAll(
                 () -> assertEquals(List.of("phase-1-init", "phase-2-refine", "phase-3-outline", "phase-3-outline",
                                 "phase-3-outline", "phase-4-plan", "phase-5-execute", "phase-5-execute", "phase-5-execute",
-                                "phase-6-finalize", "phase-6-finalize", "phase-6-finalize"), calls.stream()
-                                .map(StateBehavior.SubWorkflowCall::subWorkflowId).toList(),
+                                "phase-sanity-check", "phase-6-finalize", "phase-6-finalize", "phase-6-finalize"),
+                        calls.stream().map(StateBehavior.SubWorkflowCall::subWorkflowId).toList(),
                         "the plan unit calls the phases in declaration order"),
                 () -> assertEquals(List.of("start", "start", "start", "light", "rework", "start", "start", "land",
-                                "reentry", "start", "adopt", "hand_back"), calls.stream()
+                                "reentry", "start", "start", "adopt", "hand_back"), calls.stream()
                                 .map(StateBehavior.SubWorkflowCall::entry).toList(),
                         "each call names the entry it enters the phase at"));
     }
@@ -120,8 +120,8 @@ class DefaultPlanUnitTest {
                 () -> assertEquals(List.of("done", "rework", "returned", "stepped_out"),
                         landCall.transitions().stream().map(OutcomeTransition::outcomeName).toList(),
                         "the land call names its four outcomes"),
-                () -> assertEquals("phases.finalize", landCall.transitions().getFirst().targetStateId(),
-                        "a done land call returns to finalize"),
+                () -> assertEquals("phases.sanity-check", landCall.transitions().getFirst().targetStateId(),
+                        "a done land call enters the sanity check"),
                 () -> assertEquals(List.of("done", "handed_back", "stepped_out"),
                         landEntry.transitions().stream().map(OutcomeTransition::outcomeName).toList(),
                         "the land entry names its three outcomes"));
@@ -149,12 +149,25 @@ class DefaultPlanUnitTest {
                                 .filter(id -> Phase.ofUnit(id).isPresent()).toList(),
                         "the default units hold every phase unit"),
                 () -> assertEquals(WorkflowStatus.PHASES, Set.of("phase-1-init", "phase-2-refine", "phase-3-outline", "phase-4-plan",
-                                "phase-5-execute", "phase-6-finalize", "completed", "aborted", "epic", "workspace",
-                                "machine"),
+                                "phase-5-execute", "phase-sanity-check", "phase-6-finalize", "completed", "aborted",
+                                "epic", "workspace", "machine"),
                         "the workflow status lists every phase unit"),
                 () -> assertTrue(WorkflowStatus.PHASES.containsAll(Phase.unitIds()),
                         "the status holds every phase unit id"),
                 () -> assertTrue(Phase.ofUnit("plan").isEmpty(), "the plan unit is no phase unit"));
+    }
+
+    @Test
+    @DisplayName("a sub-workflow called within a phase reports the enclosing phase")
+    void subWorkflowsReportTheirPhase() {
+        var units = defaults();
+        var expansion = CallGraphExpansion.of(units.get("plan"), units);
+
+        assertAll(
+                () -> assertEquals(Phase.EXECUTE, expansion.phases().get("land"),
+                        "the land unit reports the execute phase of its caller"),
+                () -> assertEquals(Phase.SANITY_CHECK, expansion.phases().get("phase-sanity-check"),
+                        "the sanity-check unit reports its own phase"));
     }
 
     @ParameterizedTest(name = "lane {0}")
@@ -169,10 +182,11 @@ class DefaultPlanUnitTest {
     static Stream<Arguments> lanes() {
         return Stream.of(
                 Arguments.of("deep", List.of("phase-1-init@start", "phase-2-refine@start", "phase-3-outline@start",
-                        "phase-4-plan@start", "phase-5-execute@start", "phase-6-finalize@start")),
+                        "phase-4-plan@start", "phase-5-execute@start", "phase-sanity-check@start",
+                        "phase-6-finalize@start")),
                 Arguments.of("light", List.of("phase-1-init@start", "phase-3-outline@light", "phase-4-plan@start",
-                        "phase-5-execute@start", "phase-6-finalize@start")),
-                Arguments.of("land", List.of("phase-1-init@start", "phase-5-execute@land",
+                        "phase-5-execute@start", "phase-sanity-check@start", "phase-6-finalize@start")),
+                Arguments.of("land", List.of("phase-1-init@start", "phase-5-execute@land", "phase-sanity-check@start",
                         "phase-6-finalize@start")),
                 Arguments.of("adopt", List.of("phase-1-init@start", "phase-6-finalize@adopt")));
     }

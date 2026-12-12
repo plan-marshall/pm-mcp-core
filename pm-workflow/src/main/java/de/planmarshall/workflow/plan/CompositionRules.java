@@ -56,7 +56,9 @@ import org.jspecify.annotations.Nullable;
  * {@code retry_budget}, {@code fix_budget} or {@code waiver_wait_seconds}, read from its one definition
  * {@link CompiledInvariants#remediationBudgetParameters()}) or name a gate (a {@code gate} element or member); each of these three is refused by its
  * own {@link Refusal}, so the compiled invariants and the operator's waivers stay the only authority over gates and
- * budgets.
+ * budgets. The one admitted budget binding is the literal zero: it cannot raise a ceiling, and the shipped
+ * {@code land-lane} rule binds the remediation and sanity-check calls with {@code fix_budget=0} (Phase Workflows
+ * Specification, Land Lane, item 4).
  *
  * @param revision the revision of the rule file
  * @param digest   the SHA-256 of the file bytes, 64 lowercase hexadecimal characters
@@ -173,7 +175,7 @@ public record CompositionRules(String revision, String digest, List<CompositionR
         MALFORMED,
         /** A rule would add an element no template declares. */
         ADDS_ELEMENT,
-        /** A rule would bind a budget. */
+        /** A rule would bind a budget to a value other than zero, which could raise the ceiling. */
         RAISES_BUDGET,
         /** A rule names a gate. */
         NAMES_GATE
@@ -355,8 +357,10 @@ public record CompositionRules(String revision, String digest, List<CompositionR
             }
             var argument = text(members.get("argument"), name + " bind 'argument'");
             if (argument.isPresent()
-                    && CompiledInvariants.remediationBudgetParameters().contains(argument.get())) {
-                refuse(Refusal.RAISES_BUDGET, "%s binds the budget '%s'".formatted(name, argument.get()));
+                    && CompiledInvariants.remediationBudgetParameters().contains(argument.get())
+                    && !zero(members.get("value"))) {
+                refuse(Refusal.RAISES_BUDGET, "%s binds the budget '%s' above zero".formatted(name,
+                        argument.get()));
                 return Optional.empty();
             }
             if (argument.filter(GATE::equals).isPresent()) {
@@ -386,6 +390,15 @@ public record CompositionRules(String revision, String digest, List<CompositionR
                     yield Optional.empty();
                 }
             };
+        }
+
+        /**
+         * @param value the {@code value} of a binding
+         * @return whether the value is the literal integer zero, the one budget binding that cannot raise a ceiling
+         */
+        private static boolean zero(@Nullable Node value) {
+            return value instanceof NumberNode number && number.integral()
+                    && number.value().compareTo(BigDecimal.ZERO) == 0;
         }
 
         private boolean registered(String fact) {

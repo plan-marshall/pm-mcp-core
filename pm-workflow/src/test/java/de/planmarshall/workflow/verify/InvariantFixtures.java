@@ -71,7 +71,7 @@ public final class InvariantFixtures {
 
     /** The phase sub-workflows of the plan unit, in phase order. */
     public static final List<String> PLAN_FILES = List.of("init.pmwf", "refine.pmwf", "outline.pmwf",
-            "phase-4-plan.pmwf", "execute.pmwf", "land.pmwf", "finalize.pmwf");
+            "phase-4-plan.pmwf", "execute.pmwf", "land.pmwf", "phase-sanity-check.pmwf", "finalize.pmwf");
 
     /** The file of the adjudication unit. */
     public static final String ADJUDICATION_FILE = "adjudicate-decisions.pmwf";
@@ -362,6 +362,7 @@ public final class InvariantFixtures {
                 new Declared<>("test.evaluate-decision", DecisionOutcome.class),
                 new Declared<>(TestPrimitives.CHECK_BUDGETS, BudgetOutcome.class),
                 new Declared<>("test.conservative", ConservativeOutcome.class),
+                new Declared<>("test.sanity", SanityOutcome.class),
                 new Declared<>("remediation.offer-actions", OfferOutcome.class),
                 new Declared<>("test.gather", GatherOutcome.class, AwaitedEvent.NONE, Set.of("qgate")),
                 new Declared<>("test.waiver-wait", WaiverWaitOutcome.class, AwaitedEvent.OPERATOR_WAIVER,
@@ -761,6 +762,29 @@ public final class InvariantFixtures {
         @Override
         public OutcomeClass outcomeClass() {
             return OutcomeClass.SUCCESS;
+        }
+    }
+
+    /** The outcomes of the sanity-check phase's bounded verdict: it passes or hands the plan back. */
+    enum SanityOutcome implements PrimitiveOutcome {
+        PASSED("passed", OutcomeClass.SUCCESS), HAND_BACK("hand_back", OutcomeClass.FAILURE);
+
+        private final String wireName;
+        private final OutcomeClass outcomeClass;
+
+        SanityOutcome(String wireName, OutcomeClass outcomeClass) {
+            this.wireName = wireName;
+            this.outcomeClass = outcomeClass;
+        }
+
+        @Override
+        public String wireName() {
+            return wireName;
+        }
+
+        @Override
+        public OutcomeClass outcomeClass() {
+            return outcomeClass;
         }
     }
 

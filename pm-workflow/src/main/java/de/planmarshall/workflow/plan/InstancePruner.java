@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.LinkSpec;
 import de.planmarshall.workflow.ast.OutcomeTransition;
+import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
@@ -74,6 +75,11 @@ import org.jspecify.annotations.Nullable;
  * keeps the deep route, which its escalation from {@code outline.light} or {@link LaneEntryIds#LIGHT_GATE}
  * ({@code outline.light-gate}) enters at {@code refine.analyze}, and so prunes nothing by lane; a deep version holds no
  * state of the light route.
+ * <p>
+ * A lane is the plan unit's choice of phases ({@link LanePhases}), so the call state of every phase the lane does not
+ * call is a pruned call with the same reason and source fact: the {@code land} lane calls no refine, outline or plan
+ * phase, the {@code adopt} lane neither those nor {@code execute} and {@code sanity-check}, and the deep and light
+ * lanes call all seven.
  */
 @UtilityClass
 final class InstancePruner {
@@ -110,7 +116,7 @@ final class InstancePruner {
         var selection = new Selection(template, verificationSteps, finalizeSteps);
         selection.keepEntries();
         effects.prunes().forEach(selection::resolve);
-        otherLane(template, lane).forEach(state -> selection.resolve(PrunedElement.builder()
+        lanePruned(template, lane).forEach(state -> selection.resolve(PrunedElement.builder()
                 .element(PrunedElement.Kind.STATE)
                 .id(state)
                 .reason(PruneReason.OTHER_LANE)
@@ -159,6 +165,38 @@ final class InstancePruner {
         return transitions.stream().filter(transition -> removed.contains(transition.targetStateId()))
                 .map(OutcomeTransition::outcomeName).filter(outcome -> !kept.contains(outcome))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /**
+     * The call states of the phases the lane does not call ({@link LanePhases#pruned}) and the states of the other
+     * light/deep lane, in declaration order.
+     *
+     * @param template the unit, the plan unit among its callers
+     * @param lane     the lane whose pruned phases and other lane are left out; {@code null} where no lane is known
+     * @return the states to prune with the reason {@code other_lane}, in declaration order
+     */
+    private static List<String> lanePruned(WorkflowDefinition template, PlanInstanceHeader.@Nullable Lane lane) {
+        var pruned = new ArrayList<>(phaseCalls(template, lane));
+        pruned.addAll(otherLane(template, lane));
+        return pruned;
+    }
+
+    /**
+     * @param template the unit, the plan unit among its callers
+     * @param lane     the lane whose pruned phases are left out; {@code null} where no lane is known
+     * @return the call states of the phases {@link LanePhases#pruned} names, in declaration order
+     */
+    private static List<String> phaseCalls(WorkflowDefinition template, PlanInstanceHeader.@Nullable Lane lane) {
+        if (lane == null) {
+            return List.of();
+        }
+        var prunedPhases = LanePhases.pruned(lane);
+        return prunedPhases.isEmpty() ? List.of()
+                : template.states().values().stream()
+                        .filter(state -> state.behavior() instanceof StateBehavior.SubWorkflowCall call
+                                && Phase.ofUnit(call.subWorkflowId()).filter(prunedPhases::contains).isPresent())
+                        .map(StateNode::id)
+                        .toList();
     }
 
     /**
