@@ -34,7 +34,8 @@ import de.planmarshall.core.id.RoleName;
  * The status document {@code mcp/status.json} of one plan, epic, workspace or machine scope (PM-ARCH-6: the persisted
  * state machine position; PM-WF-16: the persisted call stack; PM-ARCH-4: every run state lives in the store).
  * <p>
- * The members the workflow engine owns are typed: the position ({@code scope_type}, {@code scope_id}, {@code title},
+ * The members the workflow engine owns are typed, and so are the scope members whose writers other plans own: the
+ * position ({@code scope_type}, {@code scope_id}, {@code title},
  * {@code phase}, {@code state}, {@code call_stack}), the scope's creation and phase instants ({@code created_at},
  * {@code phase_entered_at}), the epic's end ({@code terminal_reason}), the workspace's setup aspect
  * ({@code setup_aspect}), the loop-back accounting ({@code loop_back_iteration}, {@code outline_loop_backs},
@@ -47,14 +48,15 @@ import de.planmarshall.core.id.RoleName;
  * not carried yet, so a document carrying one is refused as an undeclared member.
  * <p>
  * The record is immutable; the engine updates it through its {@code with…} copies. Its closed values (the phase, the
- * job kinds and states, the task states and outcomes, the condition kinds, the policy classes) are checked when it is
+ * job kinds and states, the task states and outcomes, the condition kinds, the policy classes, the terminal reasons)
+ * and the title's bounds and the setup aspect's grammar are checked when it is
  * built, so a copy with a value outside the schema cannot be written.
  *
  * @param scopeType          the type of the scope: plan, epic, workspace or machine
  * @param scopeId            the plan or epic id; {@code null} for the workspace and the machine scope
  * @param title              the plan's title — one line of at most 200 code points, refused when blank; {@code null} for
- *                           every other scope, as the schema declares. The record types the shape only: which scope
- *                           writes a title is the writer's rule
+ *                           every other scope, as the schema's description declares. The record types the shape only:
+ *                           which scope writes a title is the writer's rule
  * @param phase              the phase of the state
  * @param state              the fully qualified identifier of the current state
  * @param callStack          the active sub-workflow call frames, bottom to top, at most {@value #MAX_CALL_DEPTH}
@@ -131,7 +133,8 @@ Map<String, String> retained) {
     /** The longest title the schema admits. */
     static final int MAX_TITLE_LENGTH = 200;
 
-    private static final Pattern SETUP_ASPECT = Pattern.compile("^[a-z][a-z0-9_]*$");
+    /** The grammar the schema admits for {@code setup_aspect}. */
+    static final Pattern SETUP_ASPECT = Pattern.compile("^[a-z][a-z0-9_]*$");
 
     private static final Pattern SCOPE_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
     private static final Pattern SCOPE_JOB_ID = Pattern.compile("^[bcgp]-[0-9a-f]{16}$");

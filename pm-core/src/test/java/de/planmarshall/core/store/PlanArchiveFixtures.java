@@ -89,6 +89,7 @@ class PlanArchiveFixtures {
     }
 
     private static WorkflowStatus statusWithRetained(String planId, String phase, Map<String, String> retained) {
+        var at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
         return WorkflowStatus.builder()
                 .scopeType(JournalScopeType.PLAN)
                 .scopeId(planId)
@@ -100,7 +101,9 @@ class PlanArchiveFixtures {
                 .retryCounters(RetryCounters.empty())
                 .activeJobs(Map.of())
                 .activeTasks(Map.of())
-                .updatedAt(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()))
+                .createdAt(at)
+                .phaseEnteredAt(at)
+                .updatedAt(at)
                 .retained(retained)
                 .build();
     }

@@ -49,7 +49,8 @@ link:core-id.adoc[`RoleName` and `HarnessId` of `core.id`].
 _Requirements: link:{docs}/Requirements.adoc#PM-ARCH-6[PM-ARCH-6], link:{docs}/Requirements.adoc#PM-ARCH-4[PM-ARCH-4], link:{docs}/Requirements.adoc#PM-WF-16[PM-WF-16]_
 
 [horizontal]
-`WorkflowStatus`:: The immutable record of one scope's status document. The members the engine owns are typed: the
+`WorkflowStatus`:: The immutable record of one scope's status document. The members the engine owns are typed, and so
+are the scope members whose writers other plans own: the
 position (`scope_type`, `scope_id`, `title`, `phase`, `state`, `call_stack` with its `CallFrame` records and `BoundArg`
 values), the scope's creation and phase instants (`created_at`, `phase_entered_at`), the epic's end
 (`terminal_reason`), the workspace's setup aspect (`setup_aspect`, see
@@ -173,7 +174,7 @@ Five of the members the codec types are scope properties rather than position (P
   (`WorkflowEngine`'s `enter`), the return from a called frame into a caller of another phase, and the end's move to
   `completed` or `aborted`. A state entry inside one phase keeps the instant.
 * `title` — the plan's title, one line of at most 200 code points that this codec refuses when blank; `null` for every
-  other scope, as the schema declares. The engine writes it at the plan's
+  other scope, as the schema's description declares. The engine writes it at the plan's
   creation from the title the creating caller hands in; the replacement of the title by the refine or outline phase is
   owed to the route that receives `submit:refine` and `submit:outline` in `plan-marshall-mcp`.
 * `terminal_reason` — how an epic ended, one of `completed`, `cancelled` and `released`. It is an epic member only: the
@@ -184,9 +185,11 @@ Five of the members the codec types are scope properties rather than position (P
   this plan wires no writer of it.
 
 `WorkflowStatusSchemaParityTest` runs the member parity again, with `pause` and `outline_review_revisions` the only
-exclusions; `WorkflowStatusCodecTest` round-trips the five members and refuses a missing instant, a non-epic terminal
+exclusions, and compares the terminal reasons, the title's maximum and the setup aspect's grammar with the schema's;
+`WorkflowStatusCodecTest` round-trips the five members and refuses a missing instant, a non-epic terminal
 reason and a malformed title or setup aspect; `WorkflowEngineTest` proves the start's three writes and that a phase
-change moves only `phase_entered_at`.
+change moves only `phase_entered_at`
+(link:../adr/core-store/099-the-scope-members-are-typed-and-the-terminal-reason-is-epic-only.adoc[ADR core-store 099]).
 
 === The Instance Version in Force
 

@@ -1,4 +1,4 @@
-= ADR 098: The Scope's Title, Its Instants and the Epic's Terminal Reason Are Typed Members
+= ADR 099: The Scope's Title, Its Instants and the Epic's Terminal Reason Are Typed Members
 :nofooter:
 
 == Status
@@ -16,9 +16,10 @@ refused as an undeclared member, not kept verbatim.
 The schema of the workflow state store declares seven members the codec neither read nor wrote — a document carrying one
 was refused as an undeclared member — among them the two the
 schema requires — `created_at` and `phase_entered_at` — and `terminal_reason`, which the schema reserves to the epic
-scope (Store Schemas § Workflow State Store). Because the codec did not carry them,
-`WorkflowStatusSchemaParityTest.membersEqualSchema` was `@Disabled`: a writer could put any text into a required instant
-or an epic's end and no reader would see it, and the process resource and the overview of the two following plans could
+scope (Store Schemas § Workflow State Store). Because the codec did not carry them, a status document could neither
+declare them nor provide them and the engine wrote neither of the two required instants; hence
+`WorkflowStatusSchemaParityTest.membersEqualSchema` was `@Disabled`, the schema's required members had neither reader
+nor writer, and the process resource and the overview of the two following plans could
 not read a plan's title or the instants at all.
 
 Two of the seven members belong to other plans: `pause` to PLAN-CL-14 (with the pause act) and
@@ -29,10 +30,12 @@ Two of the seven members belong to other plans: `pause` to PLAN-CL-14 (with the 
 `title`, `created_at`, `phase_entered_at`, `terminal_reason` and `setup_aspect` become typed members of
 `WorkflowStatus`, read and written by `WorkflowStatusCodec` in their schema positions:
 
-* `title` — the plan's title, one line of at most 200 code points that this codec refuses when blank; `null` for every
-  other scope, as the schema's description declares. The schema declares this member plan-only, so the store
-  specification's epic title stays the epic header's and is no member of this document. The engine writes the plan's
-  title at its creation from the title the creating caller hands in;
+* `title` — the plan's title, one line of at most 200 code points that this codec refuses when blank; `null` where a
+  scope has none. The schema's description names the plan and says null for the other scopes but declares no condition,
+  so the codec types the shape and leaves the scope rule to the writers. An epic's title is the epic header's (Store
+  Schemas § Titles and Names); whether an epic's status document carries it too is answered differently by that
+  section's sentence and by the schema's description, and it is left to the epic plans (PLAN-CL-09, PLAN-CL-13,
+  PLAN-CL-24). The engine writes the plan's title at its creation from the title the creating caller hands in;
   the replacement by the refine or outline phase stays owed to the `submit:refine`/`submit:outline` route of
   `plan-marshall-mcp`.
 * `created_at` — required; written once by the engine's start and never again.

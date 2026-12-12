@@ -171,7 +171,7 @@ public class WorkflowStatusCodec {
     private static final String DEVICE_ID = "device_id";
     private static final String AT = "at";
 
-    /** Every member of the closed schema, in the order it declares them. */
+    /** Every member of the closed schema that the codec carries, in the order it declares them. */
     static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
             PHASE_ENTERED_AT, "main_sha", "origin", PHASE, OUTCOME, TERMINAL_REASON, INSTANCE_VERSION, "setup_run",
             SETUP_ASPECT, "onboard_run", "onboard_steps", STATE, CALL_STACK, SLOTS,

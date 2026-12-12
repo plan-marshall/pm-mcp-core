@@ -103,7 +103,7 @@ link:../pm-core/doc/adr/core-store/038-per-project-machine-store-with-its-identi
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-6[PM-ARCH-6]
 
-Implementation (bullets 1, 2, 4 and 5 for the workflow state store `mcp/status.json` of a plan, an epic and the workspace, as far as the library modules carry it: the document with its `format_version` checked first, the members the engine owns typed — the plan's title, its creation and phase instants and the epic's terminal reason among them — and every other member of the closed schema kept verbatim, the retry counts of `retry_counters`, written only as a target of the caller's `ScopeTransaction`; the workflow engine, which keeps no state between two advances): link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+Implementation (bullets 1, 2, 4 and 5 for the workflow state store `mcp/status.json` of a plan, an epic and the workspace, as far as the library modules carry it: the document with its `format_version` checked first, the members the engine owns typed — the plan's title, its creation and phase instants and the epic's terminal reason among them — and every other member the codec carries of the closed schema kept verbatim, the retry counts of `retry_counters`, written only as a target of the caller's `ScopeTransaction`; the workflow engine, which keeps no state between two advances): link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusStore.java[WorkflowStatusStore],
 link:../pm-core/src/main/java/de/planmarshall/core/store/RetryCounters.java[RetryCounters],
@@ -118,7 +118,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/EngineResumeTe
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc[Workflow State Store and Engine Ports Developer Guide],
 link:../pm-workflow/doc/developer/workflow-engine.adoc[Workflow Engine Developer Guide],
-link:../pm-core/doc/adr/core-store/098-the-scope-members-are-typed-and-the-terminal-reason-is-epic-only.adoc[ADR core-store/098]
+link:../pm-core/doc/adr/core-store/099-the-scope-members-are-typed-and-the-terminal-reason-is-epic-only.adoc[ADR core-store/099]
 
 [#PM-ARCH-7]
 === PM-ARCH-7: Runtime & Relay Lifecycle, Crash Recovery & Job Drain

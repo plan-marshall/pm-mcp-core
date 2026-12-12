@@ -50,7 +50,9 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 /**
  * The closed lists of the status codec keep parity with the schema of the workflow state store (PM-ARCH-6, PM-WF-7):
  * the members {@link WorkflowStatusCodec#MEMBERS} the codec reads and writes are the schema's members in schema
- * order, the {@link RetryRule}s are the property names the schema admits for {@code retry_counters}, the
+ * order, minus the two the schema declares and the plans that own them add later ({@code pause}, PLAN-CL-14, and
+ * {@code outline_review_revisions}, PLAN-CL-42) — the only members the parity may find missing — the
+ * {@link RetryRule}s are the property names the schema admits for {@code retry_counters}, the
  * {@link WorkflowStatus#PHASES} are the values of the schema's {@code phase} enum, and the scope types of
  * {@link JournalScopeType} the status can carry are the values of its {@code scope_type} enum, and the members, the
  * required members and the closed values of a {@link WaiverRequest} are those of the schema of the waiver request
@@ -101,6 +103,24 @@ class WorkflowStatusSchemaParityTest {
                 () -> assertEquals(WorkflowStatusCodec.MEMBERS, expected, "the codec members should equal the schema"),
                 () -> assertTrue(OWED_MEMBERS.containsAll(missing),
                         "only the owed members may be missing"));
+    }
+
+    @Test
+    @DisplayName("the closed values of the typed scope members are the schema's")
+    void scopeMemberValuesEqualSchema() {
+        var terminalReason = SchemaResource.object(properties.get("terminal_reason"));
+        var expectedReasons = SchemaResource.array(terminalReason.get("enum")).stream().filter(Objects::nonNull)
+                .map(String::valueOf).collect(Collectors.toUnmodifiableSet());
+        var title = SchemaResource.object(properties.get("title"));
+        var setupAspect = SchemaResource.object(properties.get("setup_aspect"));
+
+        assertAll(
+                () -> assertEquals(WorkflowStatus.TERMINAL_REASONS, expectedReasons,
+                        "the terminal reasons should equal the schema enum"),
+                () -> assertEquals(WorkflowStatus.MAX_TITLE_LENGTH, maximumLength(title),
+                        "the title maximum should equal the schema's"),
+                () -> assertEquals(String.valueOf(setupAspect.get("pattern")), WorkflowStatus.SETUP_ASPECT.pattern(),
+                        "the setup aspect grammar should equal the schema's"));
     }
 
     @Test
@@ -480,6 +500,10 @@ class WorkflowStatusSchemaParityTest {
 
     private static int minimumLength(Object declaration) {
         return ((Number) SchemaResource.object(declaration).get("minLength")).intValue();
+    }
+
+    private static int maximumLength(Object declaration) {
+        return ((Number) SchemaResource.object(declaration).get("maxLength")).intValue();
     }
 
 }
