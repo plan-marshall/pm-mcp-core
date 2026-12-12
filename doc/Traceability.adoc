@@ -1557,6 +1557,7 @@ Implementation (the four project reads of the git contract, served natively in p
 closed outcomes — `git.status` with its ignored listing, `git.merge-base`, `git.read-tree-at` and `git.blame`; the CLI
 variants, the differential test and the assembly wiring are owed outside): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/JGitOperations.java[JGitOperations],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/ProjectReads.java[ProjectReads],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/WorktreeStatusReader.java[WorktreeStatusReader],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitIdentity.java[GitIdentity],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitPathRule.java[GitPathRule]
