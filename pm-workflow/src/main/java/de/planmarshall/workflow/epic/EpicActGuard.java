@@ -57,7 +57,10 @@ public class EpicActGuard {
 
     /**
      * @param header                 the epic's ledger header
-     * @param machineTerminalReason  the terminal reason the machine scope records, or {@code null} while it lives
+     * @param machineTerminalReason  the terminal reason the machine scope records, or {@code null} while it lives; the
+     *                               workflow state store validates it to {@code completed}, {@code cancelled} or
+     *                               {@code released}, and any non-null value reads as ended, so an unknown value fails
+     *                               closed
      * @return whether the epic has ended
      */
     public static boolean ended(EpicHeader header, @Nullable String machineTerminalReason) {

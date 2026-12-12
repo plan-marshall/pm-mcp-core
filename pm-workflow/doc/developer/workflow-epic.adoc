@@ -23,10 +23,12 @@ builds the view and hands it in (link:../adr/workflow-epic/001-the-surface-check
 workflow-epic/001]).
 
 A path entry is read by its shape. A tracked file is that file; a directory is prefix-matched over the tracked files; a
-glob is expanded against them, with `**` crossing directory separators and `*` and `?` staying inside one segment. A
-module id is resolved to its discovered directory, which contributes its tracked files. A path that git does not track
-is admitted only inside a tracked directory, as a file the plan will create; a path whose parent directory is not
-tracked, a directory that names no tracked file, and an ignored path are refused.
+glob is expanded against them, with `**` crossing directory separators (and matching zero of them, so `**/x` matches
+`x`) and `*` and `?` staying inside one segment. A module id is resolved to its discovered directory, which contributes
+its tracked files. A path that git does not track is admitted only inside a tracked directory, as a file the plan will
+create; a directory the plan will create is not declarable, so a plan names the files under it. A path whose parent
+directory is not tracked, a directory that names no tracked file, a module whose directory has no tracked file, and an
+ignored path are refused.
 
 `DeclaredSurface.resolve` answers one `Resolution` per row. `Resolved` carries the value; `Undeclared` carries the
 refusal `surface_undeclared` and names every offending entry. An empty surface (neither path nor module), an entry under

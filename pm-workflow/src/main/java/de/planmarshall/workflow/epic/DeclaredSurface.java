@@ -29,7 +29,8 @@ import de.planmarshall.core.store.EpicQueueRow;
  * <p>
  * A path entry is a tracked file, a directory prefix-matched over the tracked files, or a glob expanded against them;
  * a module entry is resolved to its discovered directory. An untracked path (a file the plan will create) is admitted
- * only inside a tracked directory. {@link #resolve(WorkspaceView, EpicQueueRow.DeclaredSurface)} answers one
+ * only inside a tracked directory; a directory the plan will create is not declarable, so a plan names the files under
+ * it. {@link #resolve(WorkspaceView, EpicQueueRow.DeclaredSurface)} answers one
  * {@link Resolution} per row: the {@link Resolved} surface, or an {@link Undeclared} refusal {@code
  * surface_undeclared} naming every offending entry. An undeclarable surface is never read as empty or disjoint, and a
  * refusal is per row, never a population-wide indeterminate count.
