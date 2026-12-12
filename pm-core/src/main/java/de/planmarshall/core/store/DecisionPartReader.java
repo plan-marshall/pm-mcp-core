@@ -12,7 +12,6 @@ package de.planmarshall.core.store;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -236,138 +235,140 @@ public class DecisionPartReader {
         }
 
         private static DecisionKind decisionKind(String wireName) {
-        return DecisionKind.fromWireName(wireName)
-                .orElseThrow(() -> StrictJson.unreadable("not a decision kind: " + wireName));
-    }
-
-    private static AnswerType answerType(String wireName) {
-        return AnswerType.fromWireName(wireName)
-                .orElseThrow(() -> StrictJson.unreadable("not an answer type: " + wireName));
-    }
-
-    private static <T> T required(@Nullable T value, String name) {
-        if (value == null) {
-            throw StrictJson.unreadable("the part lacks '%s'".formatted(name));
+            return DecisionKind.fromWireName(wireName)
+                    .orElseThrow(() -> StrictJson.unreadable("not a decision kind: " + wireName));
         }
-        return value;
-    }
 
-    private static boolean skipNull(JsonParser parser) {
-        return parser.currentToken() == JsonToken.VALUE_NULL;
-    }
+        private static AnswerType answerType(String wireName) {
+            return AnswerType.fromWireName(wireName)
+                    .orElseThrow(() -> StrictJson.unreadable("not an answer type: " + wireName));
+        }
 
-    private static PartOption readOption(JsonParser parser, String name) throws IOException {
-        StrictJson.requireObject(parser, name);
-        String branchKey = null;
-        String label = null;
-        var seen = new HashSet<String>();
-        while (parser.nextToken() == JsonToken.FIELD_NAME) {
-            var field = StrictJson.nextField(parser, seen);
-            switch (field) {
-                case FIELD_BRANCH_KEY -> branchKey = StrictJson.string(parser, field);
-                case FIELD_LABEL -> label = StrictJson.string(parser, field);
-                case FIELD_DESCRIPTION -> text(parser, field, 5, 240);
-                case FIELD_CONSEQUENCES -> text(parser, field, 5, 500);
-                case FIELD_PREVIEW -> preview(parser, field);
-                default -> throw StrictJson.undeclared(field);
+        private static <T> T required(@Nullable T value, String name) {
+            if (value == null) {
+                throw StrictJson.unreadable("the part lacks '%s'".formatted(name));
+            }
+            return value;
+        }
+
+        private static boolean skipNull(JsonParser parser) {
+            return parser.currentToken() == JsonToken.VALUE_NULL;
+        }
+
+        private static PartOption readOption(JsonParser parser, String name) throws IOException {
+            StrictJson.requireObject(parser, name);
+            String branchKey = null;
+            String label = null;
+            var seen = new HashSet<String>();
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var field = StrictJson.nextField(parser, seen);
+                switch (field) {
+                    case FIELD_BRANCH_KEY -> branchKey = StrictJson.string(parser, field);
+                    case FIELD_LABEL -> label = StrictJson.string(parser, field);
+                    case FIELD_DESCRIPTION -> text(parser, field, 5, 240);
+                    case FIELD_CONSEQUENCES -> text(parser, field, 5, 500);
+                    case FIELD_PREVIEW -> preview(parser, field);
+                    default -> throw StrictJson.undeclared(field);
+                }
+            }
+            StrictJson.requireFields(seen, name, FIELD_BRANCH_KEY, FIELD_LABEL, FIELD_DESCRIPTION, FIELD_CONSEQUENCES);
+            return new PartOption(Objects.requireNonNull(branchKey, FIELD_BRANCH_KEY),
+                    Objects.requireNonNull(label, FIELD_LABEL));
+        }
+
+        /** A preview is a diff, a text or a {@code pm://} URI, at most 4000 characters, or {@code null}. */
+        private static void preview(JsonParser parser, String field) throws IOException {
+            if (parser.currentToken() == JsonToken.VALUE_NULL) {
+                return;
+            }
+            text(parser, field, 0, 4000);
+        }
+
+        private static void text(JsonParser parser, String field, int min, int max) throws IOException {
+            var value = StrictJson.string(parser, field);
+            var length = value.codePointCount(0, value.length());
+            if (length < min || length > max) {
+                throw StrictJson.unreadable("'%s' has %d to %d characters, not %d".formatted(field, min, max, length));
             }
         }
-        StrictJson.requireFields(seen, name, FIELD_BRANCH_KEY, FIELD_LABEL, FIELD_DESCRIPTION, FIELD_CONSEQUENCES);
-        return new PartOption(Objects.requireNonNull(branchKey, FIELD_BRANCH_KEY),
-                Objects.requireNonNull(label, FIELD_LABEL));
-    }
 
-    /** A preview is a diff, a text or a {@code pm://} URI, at most 4000 characters, or {@code null}. */
-    private static void preview(JsonParser parser, String field) throws IOException {
-        if (parser.currentToken() == JsonToken.VALUE_NULL) {
-            return;
-        }
-        text(parser, field, 0, 4000);
-    }
-
-    private static void text(JsonParser parser, String field, int min, int max) throws IOException {
-        var value = StrictJson.string(parser, field);
-        var length = value.codePointCount(0, value.length());
-        if (length < min || length > max) {
-            throw StrictJson.unreadable("'%s' has %d to %d characters, not %d".formatted(field, min, max, length));
-        }
-    }
-
-    private static ValueSchema readValueSchema(JsonParser parser) throws IOException {
-        StrictJson.requireObject(parser, FIELD_VALUE_SCHEMA);
-        String type = null;
-        Long maxLength = null;
-        Long minimum = null;
-        Long maximum = null;
-        List<String> keys = null;
-        var seen = new HashSet<String>();
-        while (parser.nextToken() == JsonToken.FIELD_NAME) {
-            var field = StrictJson.nextField(parser, seen);
-            switch (field) {
-                case FIELD_TYPE -> type = StrictJson.string(parser, field);
-                case FIELD_MAX_LENGTH -> maxLength = StrictJson.integer(parser, field);
-                case FIELD_MINIMUM -> minimum = StrictJson.integer(parser, field);
-                case FIELD_MAXIMUM -> maximum = StrictJson.integer(parser, field);
-                case FIELD_KEYS -> keys = StrictJson.stringList(parser, field);
-                default -> throw StrictJson.undeclared(field);
+        private static ValueSchema readValueSchema(JsonParser parser) throws IOException {
+            StrictJson.requireObject(parser, FIELD_VALUE_SCHEMA);
+            String type = null;
+            Long maxLength = null;
+            Long minimum = null;
+            Long maximum = null;
+            List<String> keys = null;
+            var seen = new HashSet<String>();
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var field = StrictJson.nextField(parser, seen);
+                switch (field) {
+                    case FIELD_TYPE -> type = StrictJson.string(parser, field);
+                    case FIELD_MAX_LENGTH -> maxLength = StrictJson.integer(parser, field);
+                    case FIELD_MINIMUM -> minimum = StrictJson.integer(parser, field);
+                    case FIELD_MAXIMUM -> maximum = StrictJson.integer(parser, field);
+                    case FIELD_KEYS -> keys = StrictJson.stringList(parser, field);
+                    default -> throw StrictJson.undeclared(field);
+                }
             }
+            StrictJson.requireFields(seen, FIELD_VALUE_SCHEMA, FIELD_TYPE);
+            return switch (required(type, FIELD_TYPE)) {
+                case "text" -> new ValueSchema.Text(intOf(required(maxLength, FIELD_MAX_LENGTH), FIELD_MAX_LENGTH));
+                case "integer" -> new ValueSchema.IntegerRange(
+                        intOf(required(minimum, FIELD_MINIMUM), FIELD_MINIMUM),
+                        intOf(required(maximum, FIELD_MAXIMUM), FIELD_MAXIMUM));
+                case "key" -> new ValueSchema.ClosedKeys(required(keys, FIELD_KEYS));
+                default -> throw StrictJson.unreadable("not a value schema type: " + type);
+            };
         }
-        StrictJson.requireFields(seen, FIELD_VALUE_SCHEMA, FIELD_TYPE);
-        return switch (required(type, FIELD_TYPE)) {
-            case "text" -> new ValueSchema.Text(intOf(required(maxLength, FIELD_MAX_LENGTH), FIELD_MAX_LENGTH));
-            case "integer" -> new ValueSchema.IntegerRange(
-                    intOf(required(minimum, FIELD_MINIMUM), FIELD_MINIMUM),
-                    intOf(required(maximum, FIELD_MAXIMUM), FIELD_MAXIMUM));
-            case "key" -> new ValueSchema.ClosedKeys(required(keys, FIELD_KEYS));
-            default -> throw StrictJson.unreadable("not a value schema type: " + type);
-        };
-    }
 
-    /** A schema value is narrowed only when it is an integer of the Java range; anything else is refused. */
-    private static int intOf(Long value, String field) {
-        if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
-            throw StrictJson.unreadable("'%s' lies outside the integer range: %d".formatted(field, value));
+        /** A schema value is narrowed only when it is an integer of the Java range; anything else is refused. */
+        private static int intOf(Long value, String field) {
+            if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
+                throw StrictJson.unreadable("'%s' lies outside the integer range: %d".formatted(field, value));
+            }
+            return value.intValue();
         }
-        return value.intValue();
-    }
 
-    private static Recommendation readRecommendation(JsonParser parser) throws IOException {
-        StrictJson.requireObject(parser, FIELD_RECOMMENDATION);
-        String branchKey = null;
-        Long confidence = null;
-        String rationale = null;
-        var seen = new HashSet<String>();
-        while (parser.nextToken() == JsonToken.FIELD_NAME) {
-            var field = StrictJson.nextField(parser, seen);
-            switch (field) {
-                case FIELD_BRANCH_KEY -> branchKey = StrictJson.string(parser, field);
-                case FIELD_CONFIDENCE -> confidence = StrictJson.integer(parser, field);
-                case FIELD_RATIONALE -> rationale = StrictJson.string(parser, field);
-                default -> throw StrictJson.undeclared(field);
+        private static Recommendation readRecommendation(JsonParser parser) throws IOException {
+            StrictJson.requireObject(parser, FIELD_RECOMMENDATION);
+            String branchKey = null;
+            Long confidence = null;
+            String rationale = null;
+            var seen = new HashSet<String>();
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var field = StrictJson.nextField(parser, seen);
+                switch (field) {
+                    case FIELD_BRANCH_KEY -> branchKey = StrictJson.string(parser, field);
+                    case FIELD_CONFIDENCE -> confidence = StrictJson.integer(parser, field);
+                    case FIELD_RATIONALE -> rationale = StrictJson.string(parser, field);
+                    default -> throw StrictJson.undeclared(field);
+                }
             }
-        }
-        StrictJson.requireFields(seen, FIELD_RECOMMENDATION, FIELD_BRANCH_KEY, FIELD_CONFIDENCE, FIELD_RATIONALE);
-        var value = required(confidence, FIELD_CONFIDENCE);
-        if (value < 0 || value > 100) {
-            throw StrictJson.unreadable("'%s' lies between 0 and 100: %d".formatted(FIELD_CONFIDENCE, value));
-        }
-        return new Recommendation(branchKey, value.intValue(), rationale);
-    }
-    private static Dependency readDependency(JsonParser parser) throws IOException {        StrictJson.requireObject(parser, FIELD_DEPENDS_ON);
-        String partKey = null;
-        List<String> options = null;
-        var seen = new HashSet<String>();
-        while (parser.nextToken() == JsonToken.FIELD_NAME) {
-            var field = StrictJson.nextField(parser, seen);
-            switch (field) {
-                case FIELD_PART_KEY -> partKey = StrictJson.string(parser, field);
-                case FIELD_OPTIONS -> options = StrictJson.stringList(parser, field);
-                default -> throw StrictJson.undeclared(field);
+            StrictJson.requireFields(seen, FIELD_RECOMMENDATION, FIELD_BRANCH_KEY, FIELD_CONFIDENCE, FIELD_RATIONALE);
+            var value = required(confidence, FIELD_CONFIDENCE);
+            if (value < 0 || value > 100) {
+                throw StrictJson.unreadable("'%s' lies between 0 and 100: %d".formatted(FIELD_CONFIDENCE, value));
             }
+            return new Recommendation(branchKey, value.intValue(), rationale);
         }
-        StrictJson.requireFields(seen, FIELD_DEPENDS_ON, FIELD_PART_KEY, FIELD_OPTIONS);
-        return new Dependency(Objects.requireNonNull(partKey, FIELD_PART_KEY),
-                Objects.requireNonNull(options, FIELD_OPTIONS));
-    }
+
+        private static Dependency readDependency(JsonParser parser) throws IOException {
+            StrictJson.requireObject(parser, FIELD_DEPENDS_ON);
+            String partKey = null;
+            List<String> options = null;
+            var seen = new HashSet<String>();
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var field = StrictJson.nextField(parser, seen);
+                switch (field) {
+                    case FIELD_PART_KEY -> partKey = StrictJson.string(parser, field);
+                    case FIELD_OPTIONS -> options = StrictJson.stringList(parser, field);
+                    default -> throw StrictJson.undeclared(field);
+                }
+            }
+            StrictJson.requireFields(seen, FIELD_DEPENDS_ON, FIELD_PART_KEY, FIELD_OPTIONS);
+            return new Dependency(Objects.requireNonNull(partKey, FIELD_PART_KEY),
+                    Objects.requireNonNull(options, FIELD_OPTIONS));
+        }
     }
 }
