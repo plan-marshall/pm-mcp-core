@@ -1,0 +1,10 @@
+query MergeQueueEntries($owner: String!, $name: String!, $branch: String!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    mergeQueue(branch: $branch) {
+      entries(first: 100, after: $cursor) {
+        nodes { pullRequest { number } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}
