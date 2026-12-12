@@ -2167,7 +2167,7 @@ record with the other `register`.
 * An absent log, an empty one, an all-processed one and an unreadable one are four different answers; a torn tail is
   never a line, and a malformed complete line keeps its place and its number while the other lines stay readable.
 * A message id and an item id are never reused, an id of a line the codec cannot parse included; the next number is one
-  above the highest ever written.
+  above the highest ever written, and a number too large for the next identity is refused rather than wrapped.
 * An event for an unknown, unreadable or terminal message is refused and writes nothing; only an annotation on a
   processed inbox message is the exception.
 * The mailbox's epic lock and its leaf lock are distinct files, and an append of the mailbox opens no channel on the leaf
@@ -2177,7 +2177,8 @@ record with the other `register`.
 Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHeaderStoreTest`,
 `EpicHeaderSchemaParityTest`, `EpicQueueRowTest`, `EpicQueueRowCodecTest`, `EpicQueueStoreTest`,
 `EpicQueueRowSchemaParityTest`, `MessageEventTest`, `MessageEventCodecTest`, `MessageEventSchemaParityTest`,
-`MessageEventBuilderContractTest`, `MessageLogTest`, `EpicInboxTest`, `PlanMailboxTest`, `EpicRegisterItemCodecTest`,
+`MessageEventBuilderContractTest`, `MessageLogTest`, `EpicInboxTest`, `PlanMailboxTest`, `EpicLedgerIdsTest`,
+`EpicRegisterItemCodecTest`,
 `EpicRegisterItemSchemaParityTest`, `EpicRegisterItemBuilderContractTest` and `EpicRegisterStoreTest`.
 
 [#_the_store_substrate]

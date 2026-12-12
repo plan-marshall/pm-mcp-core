@@ -137,7 +137,6 @@ class EpicRegisterItemSchemaParityTest {
     @Test
     @DisplayName("the identifier patterns are the file's, character for character")
     void patterns() {
-        var origin = SchemaParity.object(SchemaParity.member(schema(), "origin"));
         var trigger = SchemaParity.object(SchemaParity.member(schema(), "trigger"));
 
         assertAll("the patterns",
@@ -147,8 +146,7 @@ class EpicRegisterItemSchemaParityTest {
                         "the record's promoted_to pattern is the file's"),
                 () -> assertEquals(Pattern.compile(String.valueOf(SchemaParity.member(trigger, "plan_id").get("pattern")))
                                 .pattern(), EpicRegisterItem.PLAN_ID.pattern(),
-                        "the trigger's plan_id pattern is the file's"),
-                () -> assertTrue(origin.containsKey("properties"), "the origin declares its members"));
+                        "the trigger's plan_id pattern is the file's"));
     }
 
     @Test

@@ -203,8 +203,13 @@ public final class MessageLog {
             var event = ((Accepted<MessageEvent>) entry).value();
             if (event.beginsMessage()) {
                 known.add(event.messageId());
-            } else if (!known.contains(event.messageId())) {
-                firstFailing = firstFailing < 0 ? entry.line() : firstFailing;
+            } else {
+                if (!belongsToVocabulary(event.event())) {
+                    firstFailing = firstFailing < 0 ? entry.line() : firstFailing;
+                }
+                if (!known.contains(event.messageId())) {
+                    firstFailing = firstFailing < 0 ? entry.line() : firstFailing;
+                }
             }
             messages.computeIfAbsent(event.messageId(), id -> new ArrayList<>()).add(event);
         }
@@ -246,6 +251,15 @@ public final class MessageLog {
             case CLAIMED -> direction == Direction.INBOX ? MessageState.CLAIMED : MessageState.UNKNOWN;
             case PROCESSED -> direction == Direction.INBOX ? MessageState.PROCESSED : MessageState.UNKNOWN;
             case CONSUMED -> direction == Direction.MAILBOX ? MessageState.CONSUMED : MessageState.UNKNOWN;
+        };
+    }
+
+    /** Whether a transition belongs to this direction's vocabulary; a foreign one makes the log unreadable. */
+    private boolean belongsToVocabulary(Event event) {
+        return switch (event) {
+            case MESSAGE, ANNOTATION -> true;
+            case CLAIMED, PROCESSED -> direction == Direction.INBOX;
+            case CONSUMED -> direction == Direction.MAILBOX;
         };
     }
 

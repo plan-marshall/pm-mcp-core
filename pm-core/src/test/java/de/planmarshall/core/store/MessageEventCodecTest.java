@@ -90,10 +90,13 @@ class MessageEventCodecTest {
                 .by("epic-one").note("a correction").build();
         var annotationWithout = MessageEvent.builder().formatVersion(1).event(Event.ANNOTATION).messageId("msg-0005")
                 .at(AT).build();
+        var messageWithoutOptionals = MessageEvent.builder().formatVersion(1).event(Event.MESSAGE)
+                .messageId("msg-0006").at(AT).build();
 
         assertAll("the round trips",
                 () -> assertAll("every event",
                         () -> assertRoundTrip(full),
+                        () -> assertRoundTrip(messageWithoutOptionals),
                         () -> assertRoundTrip(claimed),
                         () -> assertRoundTrip(claimedWithoutBy),
                         () -> assertRoundTrip(processed),

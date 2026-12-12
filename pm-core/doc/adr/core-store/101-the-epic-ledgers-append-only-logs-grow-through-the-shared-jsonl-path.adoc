@@ -61,8 +61,10 @@ on that file; the leaf key's OS lock lies on the sidecar (ADR core-store/068).
 * An append is durable when it returns: the block is written in one write and the file is forced to disk.
 * A torn tail left by an interrupted append is cut off by the next append, and the cut is audited once through the intent
   file of the store.
-* The mailbox's two locks are distinct files, and an append of the mailbox does not release the lock held on its
-  sidecar; a test pins both facts.
+* The mailbox's two locks are distinct files. `PlanMailboxTest` pins that, that a mailbox append and its tail repair run
+  under the leaf key, and that the store opens the mailbox and not its sidecar; that the OS lock on the sidecar survives
+  the append is proven at the OS level by `FileLockManagerTwoProcessIT` of `pm-runtime`, for the same leaf-key shape the
+  audit log uses.
 * A later record of the same ledger reuses `JsonlStoreFile`, `EpicLedgerIds` and the lock shape rather than a second
   append path.
 

@@ -129,16 +129,6 @@ List<String> rules, Origin origin, State state, @Nullable String dropReason, @Nu
     }
 
     /**
-     * @param register the register the item is kept in
-     * @return this item with its register changed; the caller supplies the matching trigger through the builder
-     */
-    public EpicRegisterItem movedTo(Register register) {
-        Objects.requireNonNull(register, "register");
-        return new EpicRegisterItem(formatVersion, itemId, register, statement, rules, origin, state, dropReason,
-                trigger, promotedTo, openedAt, updatedAt);
-    }
-
-    /**
      * The two registers of the epic (Store Schemas § Findings and Watches Registers, {@code register}).
      *
      * @since 0.1

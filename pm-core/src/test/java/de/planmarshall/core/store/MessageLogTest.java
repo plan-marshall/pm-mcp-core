@@ -184,6 +184,24 @@ class MessageLogTest {
                     () -> assertEquals(MessageState.UNKNOWN,
                             fold.message("msg-0001").orElseThrow().state(), "the message folds to unknown"));
         }
+
+        @Test
+        @DisplayName("a transition of the other vocabulary makes the log unreadable")
+        void foreignVocabulary() {
+            var mailbox = new MessageLog(new JsonlStoreFile(base.resolve("foreign.jsonl"), epicLock),
+                    Direction.MAILBOX);
+            writeMessage(mailbox.store());
+            appendRaw(mailbox.store(), "{\"format_version\":1,\"event\":\"claimed\","
+                    + "\"message_id\":\"msg-0001\",\"at\":\"2026-12-11T09:00:00Z\",\"by\":\"epic-one\"}");
+
+            var fold = mailbox.fold();
+
+            assertAll("the foreign vocabulary",
+                    () -> assertEquals(LogState.UNREADABLE, fold.state(), "a claimed line is no mailbox event"),
+                    () -> assertEquals(2L, fold.failingLine(), "the foreign line is the second"),
+                    () -> assertEquals(MessageState.UNKNOWN,
+                            fold.message("msg-0001").orElseThrow().state(), "the message folds to unknown"));
+        }
     }
 
     @Test
@@ -246,13 +264,14 @@ class MessageLogTest {
         void terminal() {
             var created = append("A message");
             transition(processed(created.messageId()));
+            var before = lineCount();
 
             var refusal = assertThrows(IllegalStateException.class, () -> transition(processed(created.messageId())),
                     "a second closing event is refused");
 
             assertAll("the terminal message",
                     () -> assertTrue(refusal.getMessage().contains("terminal"), "the refusal names the terminal fold"),
-                    () -> assertEquals(0, log.fold().refused().size(), "nothing unreadable was written"));
+                    () -> assertEquals(before, lineCount(), "the refused event wrote no line"));
             transition(annotation(created.messageId()));
             assertEquals(MessageState.PROCESSED,
                     log.fold().message(created.messageId()).orElseThrow().state(),

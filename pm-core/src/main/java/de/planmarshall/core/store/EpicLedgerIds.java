@@ -46,6 +46,7 @@ public class EpicLedgerIds {
     /**
      * @param store a message log
      * @return the next message id, one above the highest ever written in the store
+     * @throws IllegalStateException if a line holds a number too large for the next identity
      */
     public static String nextMessageId(JsonlStoreFile store) {
         return MESSAGE_PREFIX + "%04d".formatted(nextNumber(store, MESSAGE_ID));
@@ -54,6 +55,7 @@ public class EpicLedgerIds {
     /**
      * @param store a register store
      * @return the next item id, one above the highest ever written in the store
+     * @throws IllegalStateException if a line holds a number too large for the next identity
      */
     public static String nextItemId(JsonlStoreFile store) {
         return ITEM_PREFIX + nextNumber(store, ITEM_ID);
@@ -70,9 +72,22 @@ public class EpicLedgerIds {
             var text = new String(line.content(), StandardCharsets.UTF_8);
             var matcher = pattern.matcher(text);
             while (matcher.find()) {
-                highest = Math.max(highest, Long.parseLong(matcher.group(1)));
+                highest = Math.max(highest, number(matcher.group(1)));
             }
         }
         return highest;
+    }
+
+    /**
+     * Reads the number of an id. A number the log's own grammar allows but a {@code long} cannot hold is refused rather
+     * than wrapped: the next identity must stay above every id ever written, and an id beyond the representable range
+     * leaves no such identity.
+     */
+    private static long number(String digits) {
+        try {
+            return Long.parseLong(digits);
+        } catch (NumberFormatException _) {
+            throw new IllegalStateException("The store holds an id too large to allocate after: " + digits);
+        }
     }
 }

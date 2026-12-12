@@ -17,8 +17,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -120,18 +122,28 @@ class PlanMailboxTest {
     }
 
     @Test
-    @DisplayName("an append opens the mailbox, never the sidecar the lock is taken on")
-    void sidecarLockSurvivesAnAppend() {
+    @DisplayName("an append repairs a torn tail under the leaf lock and opens no sidecar")
+    void appendRepairsUnderTheLeafLockWithoutTouchingTheSidecar() throws Exception {
+        Files.createDirectories(mailbox.store().getParent());
+        Files.writeString(mailbox.store(), "{\"format_version\":1,\"event\":\"mess", StandardOpenOption.CREATE);
+        locks.reset();
+
         var created = mailbox.appendMessage(audit, AT, epic(epicId), Kind.ADVISORY, "An advisory", null, null);
         var sidecar = mailbox.store().resolveSibling(mailbox.store().getFileName() + ".lock");
 
-        assertAll("the sidecar lock",
-                () -> assertTrue(locks.acquisitions().contains(mailboxLock), "the leaf lock was taken"),
+        assertAll("the repair under the leaf lock",
+                () -> assertEquals(List.of(epicLock, mailboxLock), locks.acquisitions(),
+                        "the repair and the append run under the epic then leaf lock"),
+                () -> assertEquals(1, lineCount(), "the torn tail was cut off before the append"),
                 () -> assertTrue(Files.notExists(sidecar),
-                        "the append opened the mailbox and not its lock sidecar"),
+                        "the append opened the mailbox, not its sidecar"),
                 () -> assertEquals(MessageState.UNCONSUMED,
                         mailbox.fold().message(created.messageId()).orElseThrow().state(),
-                        "the append went through the mailbox file"));
+                        "the repaired mailbox holds the message"));
+    }
+
+    private int lineCount() throws IOException {
+        return Files.readAllLines(mailbox.store()).size();
     }
 
     @Test
