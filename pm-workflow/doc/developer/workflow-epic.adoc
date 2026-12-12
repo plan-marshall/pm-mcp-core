@@ -12,3 +12,72 @@ line, no projection and no comparison with one.
 
 The plan-side value and its tests are in link:workflow-plan.adoc[the plan composition guide]; the design decision is
 link:../adr/workflow-plan/018-plan-and-epic-token-facts-per-population.adoc[ADR workflow-plan/018].
+
+== The declared surface of a queue row
+
+A queue row declares its expected surface as `declared_surface {paths, modules}` (Model Work § Staging-Time Surface
+Disjointness, item 1). `DeclaredSurface.resolve` turns that declaration into a comparable value against a
+`WorkspaceView`, the one input value the caller hands in: the files git tracks at the epic's `HEAD`, the module id to
+directory map of module discovery, and the git-ignored paths. The engine reads no git and no machine store; the assembly
+builds the view and hands it in (link:../adr/workflow-epic/001-the-surface-check-takes-the-workspace-as-a-value.adoc[ADR
+workflow-epic/001]).
+
+A path entry is read by its shape. A tracked file is that file; a directory is prefix-matched over the tracked files; a
+glob is expanded against them, with `**` crossing directory separators (and matching zero of them, so `**/x` matches
+`x`) and `*` and `?` staying inside one segment. A module id is resolved to its discovered directory, which contributes
+its tracked files. A path that git does not track is admitted only inside a tracked directory, as a file the plan will
+create; a directory the plan will create is not declarable, so a plan names the files under it. A path whose parent
+directory is not tracked, a directory that names no tracked file, a module whose directory has no tracked file, and an
+ignored path are refused.
+
+`DeclaredSurface.resolve` answers one `Resolution` per row. `Resolved` carries the value; `Undeclared` carries the
+refusal `surface_undeclared` and names every offending entry. An empty surface (neither path nor module), an entry under
+a git-ignored tree, an entry outside the workspace, an untracked path whose directory is not tracked, and an entry that
+cannot be evaluated are the refusal classes. The refusal is per row, never a population-wide indeterminate count, and an
+undeclarable surface is never read as empty or disjoint.
+
+The resolved value answers the overlap of two surfaces through `overlap` and `sharedFileCount`: the tracked files both
+match plus the untracked entries they share, where an untracked entry of one that the other names or covers by a
+directory or a glob is shared. The staging check consumes this value (<<The staging check>>), and the admission of a
+plan compares `sharedFileCount` with the epic's `overlap_max_files`.
+
+== The staging check
+
+`EpicStagingCheck.check` compares a candidate row's resolved surface with the surface of every other non-terminal row
+of the epic, under the epic lock the caller holds, and answers `Outcome.Admitted` or `Outcome.Refused` (Model Work §
+Staging-Time Surface Disjointness, item 2). It carries no lock and writes nothing; the caller writes the row only on
+`Admitted` (link:../adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR
+workflow-epic/002]).
+
+Two surfaces overlap in the tracked files both match plus the untracked entries they share. An overlap is admitted only
+when one row depends, transitively over `prerequisites`, on the other, so it can only start after the other reached
+`terminal.shipped`. An unordered overlap is refused `surface_overlap` naming the overlapping plans and paths and the
+recovery "re-cut the plans or declare the ordering".
+
+The population is the rows the caller read, terminal rows included, filtered to the live partition of
+`EpicQueueRow.Status`: a terminal row, a transferred row and the epic's own archive are never members, so one unrelated
+member never blocks every candidate. The check carries no epic identity; the caller reads one epic's queue, so a row of
+another epic's ledger is never handed in, and that read is the boundary. An undeclarable candidate or member is refused
+`surface_undeclared` naming its entries, never read as empty or disjoint. `EpicStagingCheck.sharedFileCount` exposes the
+size of two surfaces' overlap, the value the admission compares with the epic's `overlap_max_files`.
+
+== The acts on an ended epic
+
+`EpicAct` is the closed list of the operator's acts on an epic (Model Work § An Epic's Actions): next plan, decompose
+again, the automatic switch, the overlap and parallelization settings, review, archive and cancel, with chat listed
+read-only because it writes nothing. `EpicActGuard.offers` answers whether an epic offers an act; an epic that has ended
+refuses every writing act, while chat stays read-only and offered (State Catalogue § Chatting with the Planning Role;
+link:../adr/workflow-epic/003-an-ended-epic-refuses-every-act.adoc[ADR workflow-epic/003]).
+
+An epic has ended when its header's lifecycle is `terminal` or its machine scope records a terminal reason
+(`completed`, `cancelled` or `released`). The header alone is not the test: a released epic keeps its ledger header
+unchanged, and the archive move sets `lifecycle` `terminal` with `archived_at` before it lands, so an archive committed
+but not yet landed already reads ended. The guard is stateless: a caller passes the header and the machine scope's
+terminal reason, or the ended fact it already read.
+
+The acts refused on an ended epic are the explicit rule set `EpicActGuard.refusedWhenEnded`; the completeness test
+derives its expected set from `EpicAct` at run time, so an act added without its rule fails the test. This package
+builds the guard and calls it nowhere; each engine caller adds the call with its own refusal test: the automatic switch
+and the settings in `PLAN-CL-08` deliverable 1, next plan in `PLAN-CL-08` deliverable 3, archive in `PLAN-CL-09`
+deliverable 1, cancel in `PLAN-CL-09` deliverable 3, decompose again in `PLAN-CL-10` deliverable 4, and review in
+`PLAN-CL-11` deliverable 3.

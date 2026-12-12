@@ -128,7 +128,7 @@ class GateFactsSchemaParityTest {
                         "the side state lists at most the schema's paths"),
                 () -> assertEquals(GateFacts.SideState.MAX_PATH,
                         SchemaParity.bound(SchemaResource.object(SchemaResource.object(
-                                SchemaResource.object(sideState.get("properties")).get("paths")).get("items")),
+                                        SchemaResource.object(sideState.get("properties")).get("paths")).get("items")),
                                 "maxLength"),
                         "a side-state path is at most the schema's length"),
                 () -> assertEquals(SkippedTest.MAX_TEST,
