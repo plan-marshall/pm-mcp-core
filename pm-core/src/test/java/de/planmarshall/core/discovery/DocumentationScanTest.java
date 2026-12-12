@@ -101,6 +101,40 @@ class DocumentationScanTest {
     }
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("reports an escaping directory link below the root")
+    void reportsEscapingDirectoryLink(@TempDir Path root, @TempDir Path outside) throws Exception {
+        DiscoveryFixtures.file(root, "doc/guide.md", "guide\n");
+        DiscoveryFixtures.file(outside, "x.md", "x\n");
+        DiscoveryFixtures.symlink(root, "doc/linked", outside);
+
+        var result = DocumentationScan.scan(root);
+
+        assertTrue(result.diagnostics().stream().anyMatch(diagnostic -> "doc/linked".equals(diagnostic.path())),
+                "The escaping directory link is a diagnostic");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("refuses a document that links into a third-party tree")
+    void refusesAThirdPartyDocument(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "doc/node_modules/pkg/readme.md", "[x](x.md)\n");
+        DiscoveryFixtures.file(root, "doc/node_modules/pkg/x.md", "x\n");
+        DiscoveryFixtures.file(root, "doc/guide.md", "guide\n");
+        DiscoveryFixtures.symlink(root, "doc/linked.md", root.resolve("doc/node_modules/pkg/readme.md"));
+
+        var result = DocumentationScan.scan(root);
+        var module = Objects.requireNonNull(result.module());
+
+        assertAll(
+                () -> assertTrue(result.diagnostics().stream()
+                                .anyMatch(diagnostic -> "doc/linked.md".equals(diagnostic.path())),
+                        "The third-party link is a diagnostic"),
+                () -> assertFalse(module.componentRefs().stream().anyMatch(ref -> ref.contains("node_modules")),
+                        "No third-party reference is materialized"));
+    }
+
+    @Test
     @DisplayName("reads at most the documented number of documents")
     void readsAtMostTheDocumentedNumber(@TempDir Path root) throws Exception {
         DiscoveryFixtures.file(root, "doc/target.adoc", "target\n");

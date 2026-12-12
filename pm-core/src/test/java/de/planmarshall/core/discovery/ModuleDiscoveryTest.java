@@ -407,7 +407,9 @@ class ModuleDiscoveryTest {
                 () -> assertFalse(ModuleDiscovery.matchesGlob("packages/**", "packages"),
                         "The base of a subtree is no member"),
                 () -> assertTrue(ModuleDiscovery.matchesGlob("**/x", "a/b/x"),
-                        "A leading subtree matches"));
+                        "A leading subtree matches"),
+                () -> assertTrue(ModuleDiscovery.matchesGlob("packages/*", "packages/*draft"),
+                        "A wildcard matches a literal star in the segment"));
     }
 
     @Nested

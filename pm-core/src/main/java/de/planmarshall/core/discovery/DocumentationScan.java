@@ -12,14 +12,18 @@ package de.planmarshall.core.discovery;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -104,7 +108,11 @@ public final class DocumentationScan {
         for (var name : List.of("doc", "docs")) {
             var candidate = root.resolve(name);
             var directory = ConfinedFiles.canonicalUnder(root, candidate);
-            if (directory.isPresent() && Files.isDirectory(directory.get())) {
+            if (directory.isPresent() && Files.isDirectory(directory.get())
+                    && ThirdPartyTrees.contains(root, directory.get())) {
+                diagnostics.add(new DiscoveryDiagnostic(name,
+                        "the documentation directory resolves into a third-party tree"));
+            } else if (directory.isPresent() && Files.isDirectory(directory.get())) {
                 var files = documents(root, directory.get(), diagnostics);
                 if (!files.isEmpty()) {
                     var documentationRoot = root.relativize(directory.get()).toString().replace('\\', '/');
@@ -119,11 +127,14 @@ public final class DocumentationScan {
         }
         var readmePath = root.resolve(README);
         var readme = ConfinedFiles.canonicalUnder(root, readmePath);
-        if (readme.isPresent() && Files.isRegularFile(readme.get())) {
+        if (readme.isPresent() && Files.isRegularFile(readme.get())
+                && ThirdPartyTrees.contains(root, readme.get())) {
+            diagnostics.add(new DiscoveryDiagnostic(README,
+                    "the documentation file resolves into a third-party tree"));
+        } else if (readme.isPresent() && Files.isRegularFile(readme.get())) {
             return new ScanResult(new DocumentedModule(".", references(root, List.of(readmePath), diagnostics)),
                     diagnostics);
-        }
-        if (Files.isSymbolicLink(readmePath)) {
+        } else if (Files.isSymbolicLink(readmePath)) {
             diagnostics.add(new DiscoveryDiagnostic(README,
                     "the documentation file does not resolve inside the project root"));
         }
@@ -131,26 +142,54 @@ public final class DocumentationScan {
     }
 
     private static List<Path> documents(Path root, Path directory, List<DiscoveryDiagnostic> diagnostics) {
-        try (Stream<Path> walk = Files.walk(directory)) {
-            var documents = new ArrayList<Path>();
-            var candidates = walk.filter(Files::isRegularFile)
-                    .filter(DocumentationScan::isDocument)
-                    .filter(file -> !ThirdPartyTrees.contains(root, file))
-                    .sorted()
-                    .iterator();
-            while (candidates.hasNext() && documents.size() < MAX_FILES) {
-                var file = candidates.next();
-                if (ConfinedFiles.canonicalUnder(root, file).isPresent()) {
-                    documents.add(file);
-                } else {
-                    diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, file),
-                            "the document resolves outside the project root"));
+        var candidates = new ArrayList<Path>();
+        try {
+            Files.walkFileTree(directory, new SimpleFileVisitor<>() {
+
+                @Override
+                public FileVisitResult preVisitDirectory(Path current, BasicFileAttributes attributes) {
+                    if (!current.equals(directory) && ThirdPartyTrees.contains(root, current)) {
+                        return FileVisitResult.SKIP_SUBTREE;
+                    }
+                    return FileVisitResult.CONTINUE;
                 }
-            }
-            return List.copyOf(documents);
+
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                    if (attributes.isSymbolicLink() && Files.isDirectory(file)) {
+                        reportRefused(root, file, diagnostics);
+                    } else if (isDocument(file)) {
+                        accept(root, file, candidates, diagnostics);
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+            });
         } catch (IOException | UncheckedIOException e) {
             throw new DescriptorParseException("%s: the documentation tree is not readable: %s"
                     .formatted(directory, e.getMessage()), e);
+        }
+        candidates.sort(Comparator.naturalOrder());
+        return List.copyOf(candidates.subList(0, Math.min(MAX_FILES, candidates.size())));
+    }
+
+    private static void accept(Path root, Path file, List<Path> candidates,
+            List<DiscoveryDiagnostic> diagnostics) {
+        var canonical = ConfinedFiles.canonicalUnder(root, file);
+        if (canonical.isPresent() && ThirdPartyTrees.contains(root, canonical.get())) {
+            diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, file),
+                    "the document resolves into a third-party tree"));
+        } else if (canonical.isPresent()) {
+            candidates.add(file);
+        } else if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+            diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, file),
+                    "the document resolves outside the project root"));
+        }
+    }
+
+    private static void reportRefused(Path root, Path file, List<DiscoveryDiagnostic> diagnostics) {
+        if (ConfinedFiles.canonicalUnder(root, file).isEmpty()) {
+            diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, file),
+                    "the documentation directory does not resolve inside the project root"));
         }
     }
 

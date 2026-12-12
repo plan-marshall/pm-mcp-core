@@ -277,8 +277,8 @@ public final class MarshallPluginScan {
         }
         try (Stream<Path> children = Files.list(directory)) {
             var packages = new ArrayList<PluginPackage>();
-            children.filter(Files::isRegularFile)
-                    .filter(child -> child.getFileName().toString().endsWith(MARKDOWN))
+            children.filter(child -> child.getFileName().toString().endsWith(MARKDOWN))
+                    .filter(child -> Files.isRegularFile(child) || Files.isSymbolicLink(child))
                     .sorted()
                     .forEach(child -> {
                         var name = child.getFileName().toString();

@@ -150,6 +150,21 @@ class MarshallPluginScanTest {
     }
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("reports a dangling Markdown package link")
+    void reportsDanglingMarkdownPackage(@TempDir Path root) throws Exception {
+        marketplace(root, "plan-marshall");
+        DiscoveryFixtures.symlink(root, "marketplace/bundles/one/commands/missing.md",
+                root.resolve("missing.md"));
+
+        var result = MarshallPluginScan.scan(root);
+
+        assertTrue(result.diagnostics().stream()
+                        .anyMatch(diagnostic -> diagnostic.path().endsWith("commands/missing.md")),
+                "The dangling package link is a diagnostic");
+    }
+
+    @Test
     @DisplayName("reports a refused package file and keeps the package")
     void reportsRefusedPackageFile(@TempDir Path root) throws Exception {
         marketplace(root, "plan-marshall");

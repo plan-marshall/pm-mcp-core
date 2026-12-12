@@ -398,13 +398,13 @@ public final class ModuleDiscovery {
         int star = -1;
         int mark = 0;
         while (segmentIndex < segment.length()) {
-            if (patternIndex < pattern.length() && (pattern.charAt(patternIndex) == '?'
+            if (patternIndex < pattern.length() && pattern.charAt(patternIndex) == '*') {
+                star = patternIndex++;
+                mark = segmentIndex;
+            } else if (patternIndex < pattern.length() && (pattern.charAt(patternIndex) == '?'
                     || pattern.charAt(patternIndex) == segment.charAt(segmentIndex))) {
                 patternIndex++;
                 segmentIndex++;
-            } else if (patternIndex < pattern.length() && pattern.charAt(patternIndex) == '*') {
-                star = patternIndex++;
-                mark = segmentIndex;
             } else if (star >= 0) {
                 patternIndex = star + 1;
                 segmentIndex = ++mark;
