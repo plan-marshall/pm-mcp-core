@@ -407,17 +407,18 @@ public final class GitLabClient {
     }
 
     /**
-     * Reads whether a merge request holds a car of its target branch's merge train: {@code GET
-     * projects/{id}/merge_trains?target_branch={branch}}, whose cars carry the merge request they hold.
+     * Reads whether a merge request holds an active car of its target branch's merge train: {@code GET
+     * projects/{id}/merge_trains/{branch}}, the branch-scoped read, restricted to the active cars so a completed car
+     * cannot report a merged merge request as queued.
      *
      * @param iid          the merge-request iid
      * @param targetBranch the merge request's target branch
-     * @return whether the train lists a car of that merge request; {@code complete} is {@code false} when the page cap
-     *         cut the list, so the caller never reads a cut list as "not queued"
+     * @return whether the train lists an active car of that merge request; {@code complete} is {@code false} when the
+     *         page cap cut the list, so the caller never reads a cut list as "not queued"
      */
     public Result<Boolean> mergeTrainMembership(long iid, String targetBranch) {
-        PagedResult pages = http.getAll(project + "/merge_trains?target_branch="
-                + URLEncoder.encode(targetBranch, StandardCharsets.UTF_8) + "&per_page=100", MAX_PAGES);
+        PagedResult pages = http.getAll(project + "/merge_trains/"
+                + URLEncoder.encode(targetBranch, StandardCharsets.UTF_8) + "?scope=active&per_page=100", MAX_PAGES);
         if (pages.pages().isEmpty()) {
             return Result.failed(pages.last());
         }

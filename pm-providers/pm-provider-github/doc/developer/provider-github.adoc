@@ -195,10 +195,11 @@ identity whose token authors every write. `Identity` carries both and no separat
   ADR 015]). A body without the state, the base ref or the head commit is `FAILED`; a `null` pull request is
   `NOT_FOUND`.
 . `GET /repos/{owner}/{repo}/rules/branches/{branch}` (`GitHubClient.branchRules`): the rules of the observed base
-  branch. A `merge_queue` rule makes `merge_queue_required` `true`, its absence `false`; a `403` (the credential may not
-  read the rules) and a `404` (the branch rules are not available) are `UNREADABLE`, and the observation carries
-  `merge_queue_required` `null`. No permission is added to the App's list for this read (settled at the grilling of
-  2026-12-11).
+  branch, read through the `Link` pagination of the shared base so a rule beyond the first page is not missed. A
+  `merge_queue` rule makes `merge_queue_required` `true`; the absence of one makes it `false` only after a complete read.
+  A `403` (the credential may not read the rules), a `404` (the branch rules are not available) and a read the page cap
+  cut are `UNREADABLE`, and the observation carries `merge_queue_required` `null`. No permission is added to the App's
+  list for this read (settled at the grilling of 2026-12-11).
 
 *The mapping.*
 
@@ -219,9 +220,10 @@ identity whose token authors every write. `Identity` carries both and no separat
 |`mergeCommit.oid`; `null` unless the pull request is merged
 
 |`behind`
-|`mergeStateStatus`: `BEHIND` is `true`, `UNKNOWN` (the state GitHub reports for a closed or merged pull request) is
-`null`, every other state `false` (link:../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[`provider.ci`
-ADR 014])
+|`mergeStateStatus`: `BEHIND` and `DIRTY` (a merge commit that cannot be created cleanly needs base commits the head
+does not hold) are `true`; `CLEAN`, `UNSTABLE` and `HAS_HOOKS` are `false`; `BLOCKED`, `DRAFT` and `UNKNOWN` say nothing
+about ancestry and are `null`
+(link:../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[`provider.ci` ADR 014])
 
 |`queue_state`
 |`mergeQueueEntry` present is `QUEUED`; absent is `NOT_QUEUED` only where the rules were read and require no queue, and

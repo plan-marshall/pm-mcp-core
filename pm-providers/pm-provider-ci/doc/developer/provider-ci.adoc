@@ -364,9 +364,10 @@ value.
 
 |`queueState`
 |`NOT_QUEUED`, `QUEUED`, `EJECTED` or `UNOBSERVABLE`. `EJECTED` is a value of the contract even where a forge cannot
-report it, so a consumer's mapping is exhaustive; a forge that cannot tell an ejection from an entry not yet made
-answers `UNOBSERVABLE` for that case, and so does one whose queue requirement it could not read, or whose queue read it
-could not complete — never `NOT_QUEUED`, which states that no queue applies.
+report it, so a consumer's mapping is exhaustive. `NOT_QUEUED` states a confirmed absence from the queue — the forge
+reported no entry, and either its base requires none or a complete read holds no car of the pull request; a forge that
+cannot tell an ejection from an entry not yet made, whose queue requirement it could not read, or whose queue read it
+could not complete answers `UNOBSERVABLE` instead. `mergeQueueRequired` is the separate statement of the requirement.
 
 |`behind`
 |Whether the head branch lacks commits of the base branch: `true`, `false`, or `null` where the forge reports none.
@@ -391,8 +392,8 @@ states none or the credential may not read it. A forge whose rules the credentia
 The observation's values are closed types of the contract, not strings (module ADR `provider-ci/013`). A response that
 lacks a member the observation requires is `FAILED`, never a defaulted value: a missing state, base branch or head
 commit is no "unknown pull request". A pull request the forge does not know is `NOT_FOUND`; a reference on another
-origin or of another forge is `REJECTED` before anything is sent. The observation is read-only: no operation of this
-contract writes to a forge.
+origin or of another forge is `REJECTED` before anything is sent. The observation is read-only: it sends no write to a
+forge.
 
 === The Operator's Login
 

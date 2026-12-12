@@ -1348,7 +1348,7 @@ class GitHubCiProviderTest {
 
     @ParameterizedTest(name = "mergeStateStatus {0} is behind {1}")
     @DisplayName("prObserve maps GitHub's merge state to the three-valued behind")
-    @CsvSource({"BEHIND, true", "CLEAN, false", "DIRTY, false", "UNKNOWN, null"})
+    @CsvSource({"BEHIND, true", "DIRTY, true", "CLEAN, false", "HAS_HOOKS, false", "BLOCKED, null", "DRAFT, null", "UNKNOWN, null"})
     // the merge-state names are GitHub's GraphQL wire format; null is the contract's answered absence
     void mapsBehindThreeValued(String mergeStateStatus, String expected, MockWebServer server) {
         var fixture = CiGenerators.pullRequests().next();
@@ -1383,7 +1383,7 @@ class GitHubCiProviderTest {
     @DisplayName("prObserve reads a queue entry as QUEUED")
     void observesQueueEntryAsQueued(MockWebServer server) {
         var fixture = CiGenerators.pullRequests().next();
-        primeObservation("OPEN", fixture.baseBranch(), fixture.headSha(), "BLOCKED", true, null);
+        primeObservation("OPEN", fixture.baseBranch(), fixture.headSha(), "CLEAN", true, null);
         rulesResponse.set(json(200, List.of(Map.of("type", "merge_queue"))));
 
         var observation = tokenProvider(server, CLASSIC_TOKEN).prObserve(PULL_REQUEST).value();

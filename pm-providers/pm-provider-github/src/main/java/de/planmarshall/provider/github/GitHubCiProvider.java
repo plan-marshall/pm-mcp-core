@@ -315,15 +315,21 @@ public final class GitHubCiProvider implements CiProvider {
     }
 
     /**
-     * GitHub's merge state as the three-valued {@code behind}: {@code BEHIND} is {@code true}, the states that say the
-     * head is not behind are {@code false}, and {@code UNKNOWN} — the state GitHub reports for a closed or merged pull
-     * request — is {@code null}, because it names none (module ADR {@code provider-ci/014}).
+     * GitHub's merge state as the three-valued {@code behind}: {@code BEHIND} and {@code DIRTY} say the head lacks
+     * commits of the base (a merge commit that cannot be created cleanly needs base commits the head does not hold),
+     * the mergeable states {@code CLEAN}, {@code UNSTABLE} and {@code HAS_HOOKS} say it does not, and {@code BLOCKED},
+     * {@code DRAFT} and {@code UNKNOWN} say nothing about ancestry — as an absent member — so they are {@code null}
+     * (module ADR {@code provider-ci/014}).
      */
     private static @Nullable Boolean behindOf(@Nullable String mergeStateStatus) {
-        if (mergeStateStatus == null || "UNKNOWN".equals(mergeStateStatus)) {
+        if (mergeStateStatus == null) {
             return null;
         }
-        return "BEHIND".equals(mergeStateStatus) ? Boolean.TRUE : Boolean.FALSE;
+        return switch (mergeStateStatus) {
+            case "BEHIND", "DIRTY" -> Boolean.TRUE;
+            case "CLEAN", "UNSTABLE", "HAS_HOOKS" -> Boolean.FALSE;
+            default -> null;
+        };
     }
 
     /**

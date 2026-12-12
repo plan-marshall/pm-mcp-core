@@ -151,10 +151,12 @@ a project on a bot token has no operator identity, and a consumer that needs one
   head commit is `FAILED`; a missing merge request is `NOT_FOUND`.
 . `GET /projects/{id}` (`GitLabClient.project`) by the target project's id: `merge_trains_enabled`, which is
   `merge_queue_required`; a body without the member states `null`, and the queue state is then `UNOBSERVABLE`.
-. `GET /projects/{id}/merge_trains?target_branch={branch}` (`GitLabClient.mergeTrainMembership`), only on a project
-  that uses merge trains: the cars of the target branch's train. A car of this merge request is `QUEUED`; a complete
-  list without one is `NOT_QUEUED`; a `403` or a `404` of the read, or a page cap that cut it, is `UNOBSERVABLE` — never
-  `NOT_QUEUED`, because a cut or refused read is no evidence of absence.
+. `GET /projects/{id}/merge_trains/{branch}?scope=active` (`GitLabClient.mergeTrainMembership`), only on a project
+  that uses merge trains: the active cars of the target branch's train. A car of this merge request is `QUEUED`; a
+  complete list without one is `NOT_QUEUED`; a `403` or a `404` of the read, or a page cap that cut it, is
+  `UNOBSERVABLE` — never `NOT_QUEUED`, because a cut or refused read is no evidence of absence. The branch selection is
+  the endpoint's own path segment, and `scope=active` keeps a completed car from reporting a merged merge request as
+  queued.
 
 *The mapping.*
 
@@ -176,7 +178,8 @@ a project on a bot token has no operator identity, and a consumer that needs one
 
 |`behind`
 |`detailed_merge_status`: `need_rebase` is `true`, the statuses GitLab computes without a rebase answer are `false`, and
-an answer without the member — or with `unchecked` or `checking`, GitLab's two "not decided yet" values — is `null`
+an answer without the member — or with `unchecked`, `checking` or `preparing`, the statuses that precede GitLab's rebase
+answer — is `null`
 (link:../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[`provider.ci` ADR 014])
 
 |`queue_state`

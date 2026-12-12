@@ -1123,21 +1123,23 @@ class GitLabCiProviderTest {
     }
 
     /** Primes the merge train the row's queue state needs: a car, a refused read, or an empty list. */
-    private void primeTrain(PullRequestObservationRows.Row row) {
+    private void primeTrain(PullRequestObservationRows.Row row, String branch) {
         if (!Boolean.TRUE.equals(row.mergeQueueRequired())) {
             return;
         }
+        String path = TRAIN_PATH + "/" + branch;
         switch (row.queueState()) {
-            case QUEUED -> prime(TRAIN_PATH,
+            case QUEUED -> prime(path,
                     json(200, List.of(Map.of("merge_request", Map.of("iid", MERGE_REQUEST.number())))));
-            case UNOBSERVABLE -> prime(TRAIN_PATH, json(403, Map.of("message", "Forbidden")));
-            default -> prime(TRAIN_PATH, json(200, List.of()));
+            case UNOBSERVABLE -> prime(path, json(403, Map.of("message", "Forbidden")));
+            default -> prime(path, json(200, List.of()));
         }
     }
 
     @ParameterizedTest(name = "detailed_merge_status {0} is behind {1}")
     @DisplayName("prObserve maps GitLab's detailed merge status to the three-valued behind")
-    @CsvSource({"need_rebase, true", "mergeable, false", "conflict, false", "checking, null", "unchecked, null"})
+    @CsvSource({"need_rebase, true", "mergeable, false", "conflict, false", "checking, null", "unchecked, null",
+            "preparing, null"})
     // the status names are GitLab's wire format; null is the contract's answered absence
     void mapsBehindThreeValued(String mergeStatus, String expected, MockWebServer server) {
         var fixture = CiGenerators.pullRequests().next();
@@ -1160,7 +1162,7 @@ class GitLabCiProviderTest {
                 row.author()));
         primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null,
                 row.mergeQueueRequired()));
-        primeTrain(row);
+        primeTrain(row, fixture.baseBranch());
         var subject = provider(server);
         Instant before = Instant.now();
 
@@ -1202,7 +1204,8 @@ class GitLabCiProviderTest {
         var fixture = CiGenerators.pullRequests().next();
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false));
         primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null, Boolean.TRUE));
-        prime(TRAIN_PATH, new MockResponse.Builder().code(200).addHeader("Content-Type", "application/json")
+        prime(TRAIN_PATH + "/" + fixture.baseBranch(), new MockResponse.Builder().code(200)
+                .addHeader("Content-Type", "application/json")
                 .addHeader("Link", "<https://elsewhere.invalid/merge_trains?page=2>; rel=\"next\"")
                 .body(Json.write(List.of(Map.of("merge_request", Map.of("iid", MERGE_REQUEST.number()))))).build());
 

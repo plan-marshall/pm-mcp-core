@@ -461,7 +461,7 @@ class GitHubClientTest {
         }
 
         private String rulesPath(String branch) {
-            return "/repos/" + owner + "/" + repository + "/rules/branches/" + branch;
+            return "/repos/" + owner + "/" + repository + "/rules/branches/" + branch + "?per_page=100";
         }
 
         @Test
@@ -491,10 +491,11 @@ class GitHubClientTest {
         }
 
         @Test
-        @DisplayName("reports a missing pull request and an incomplete answer")
+        @DisplayName("reports a missing pull request, an incomplete answer and an absent repository")
         void refusedObservations() {
             graphql(json(200, "{\"data\":{\"repository\":{\"pullRequest\":null}}}"));
             graphql(json(200, "{\"data\":{\"repository\":{\"pullRequest\":{\"state\":\"OPEN\"}}}}"));
+            graphql(json(200, "{\"data\":{}}"));
 
             assertAll("the refused observations",
                     () -> assertEquals(Result.Outcome.NOT_FOUND,
@@ -502,7 +503,10 @@ class GitHubClientTest {
                             "a null pull request is not found"),
                     () -> assertEquals(Result.Outcome.FAILED,
                             client.pullRequestObservation(owner, repository, number()).outcome(),
-                            "an answer without the base and head is a failure"));
+                            "an answer without the base and head is a failure"),
+                    () -> assertEquals(Result.Outcome.FAILED,
+                            client.pullRequestObservation(owner, repository, number()).outcome(),
+                            "an answer without the repository member is a failure"));
         }
 
         @Test
@@ -530,6 +534,17 @@ class GitHubClientTest {
                     () -> assertEquals(GitHubClient.BranchRules.UNREADABLE,
                             client.branchRules(owner, repository, absent).value(),
                             "an unavailable rules read is a value"));
+        }
+
+        @Test
+        @DisplayName("answers a rules read a next link outside the origin cut with UNREADABLE")
+        void cutRulesAreUnreadable() {
+            String branch = word();
+            on("GET", rulesPath(branch), response(200, "[]",
+                    Map.of("Link", "<https://elsewhere.invalid/rules?page=2>; rel=\"next\"")));
+
+            assertEquals(GitHubClient.BranchRules.UNREADABLE, client.branchRules(owner, repository, branch).value(),
+                    "a cut rules read states no requirement");
         }
 
         @Test

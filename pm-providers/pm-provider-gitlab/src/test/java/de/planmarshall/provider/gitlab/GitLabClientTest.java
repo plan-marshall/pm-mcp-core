@@ -511,7 +511,7 @@ class GitLabClientTest {
 
         /** @return the merge-train read of a branch, as the client addresses it (path and query) */
         private String train(String branch) {
-            return project() + "/merge_trains?target_branch=" + branch + "&per_page=100";
+            return project() + "/merge_trains/" + branch + "?scope=active&per_page=100";
         }
 
         @Test

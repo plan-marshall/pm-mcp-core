@@ -80,6 +80,8 @@ public final class GitHubClient {
     private static final String RULES = "/rules/branches";
     /** The rule type with which a base branch requires the merge queue. */
     private static final String MERGE_QUEUE_RULE = "merge_queue";
+    /** Page cap of the branch-rules read (100 rules per page). */
+    static final int MAX_RULE_PAGES = 5;
 
     static final String REVIEW_THREADS = document("review-threads");
     static final String RESOLVE_REVIEW_THREAD = document("resolve-review-thread");
@@ -331,7 +333,11 @@ public final class GitHubClient {
         if (!data.isOk()) {
             return data.asFailure();
         }
-        Object pullRequest = Json.at(Objects.requireNonNull(data.value()), "repository", "pullRequest").orElse(null);
+        Object answer = Objects.requireNonNull(data.value());
+        if (!(answer instanceof Map<?, ?> root) || !root.containsKey("repository")) {
+            return Result.of(Result.Outcome.FAILED, "the observation response carries no repository member");
+        }
+        Object pullRequest = Json.at(root, "repository", "pullRequest").orElse(null);
         if (pullRequest == null) {
             return Result.of(Result.Outcome.NOT_FOUND, owner + "/" + name + "#" + number);
         }
@@ -353,30 +359,38 @@ public final class GitHubClient {
 
     /**
      * Reads the rules of one base branch ({@code GET repos/{owner}/{repo}/rules/branches/{branch}}) and reports
-     * whether they require the merge queue. A credential that may not read them ({@code 403}) or a branch whose rules
-     * are not available ({@code 404}) is {@link BranchRules#UNREADABLE}, a value and not a failure: no permission is
-     * added to the App's list for this read.
+     * whether they require the merge queue. The read follows the {@code Link} pagination of the shared base, so a rule
+     * beyond the first page is not missed; a read the page cap cut is {@link BranchRules#UNREADABLE}, because a
+     * requirement is stated only after a complete read. A credential that may not read the rules ({@code 403}) or a
+     * branch whose rules are not available ({@code 404}) is {@link BranchRules#UNREADABLE} too, a value and not a
+     * failure: no permission is added to the App's list for this read.
      *
      * @param owner  the repository owner
      * @param name   the repository name
      * @param branch the base branch
-     * @return whether the branch requires the merge queue; {@code FAILED} when the answer is no JSON array
+     * @return whether the branch requires the merge queue; {@code FAILED} when a page is no JSON array
      */
     public Result<BranchRules> branchRules(String owner, String name, String branch) {
-        Response response = http.get(REPOS + owner + "/" + name + RULES + "/"
-                + URLEncoder.encode(branch, StandardCharsets.UTF_8));
-        if (response.outcome() == Response.Outcome.HTTP_ERROR
-                && (response.status() == 403 || response.status() == 404)) {
+        PagedResult pages = http.getAll(REPOS + owner + "/" + name + RULES + "/"
+                + URLEncoder.encode(branch, StandardCharsets.UTF_8) + "?per_page=100", MAX_RULE_PAGES);
+        if (pages.pages().isEmpty()) {
+            Response failed = pages.last();
+            return failed.outcome() == Response.Outcome.HTTP_ERROR
+                    && (failed.status() == 403 || failed.status() == 404)
+                    ? Result.ok(BranchRules.UNREADABLE)
+                    : Result.failed(failed);
+        }
+        if (!pages.complete()) {
             return Result.ok(BranchRules.UNREADABLE);
         }
-        if (!response.isOk()) {
-            return Result.failed(response);
+        boolean required = false;
+        for (String page : pages.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> rules)) {
+                return Result.of(Result.Outcome.FAILED, "the branch-rules response is not a JSON array");
+            }
+            required = required || rules.stream()
+                    .anyMatch(rule -> MERGE_QUEUE_RULE.equals(Json.string(rule, "type").orElse("")));
         }
-        if (!(Json.parseOrNull(response.body()).orElse(null) instanceof List<?> rules)) {
-            return Result.of(Result.Outcome.FAILED, "the branch-rules response is not a JSON array");
-        }
-        boolean required = rules.stream()
-                .anyMatch(rule -> MERGE_QUEUE_RULE.equals(Json.string(rule, "type").orElse("")));
         return Result.ok(required ? BranchRules.MERGE_QUEUE_REQUIRED : BranchRules.MERGE_QUEUE_NOT_REQUIRED);
     }
 

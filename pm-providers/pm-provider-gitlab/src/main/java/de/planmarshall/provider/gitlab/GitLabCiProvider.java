@@ -259,11 +259,12 @@ public final class GitLabCiProvider implements CiProvider {
     /**
      * GitLab's detailed merge status as the three-valued {@code behind}: {@code need_rebase} is {@code true}, the
      * statuses GitLab computes without a rebase answer are {@code false}, and an answer without the member — or with
-     * {@code unchecked} or {@code checking}, the two with which GitLab says it has not decided yet — is {@code null},
-     * because it names none (module ADR {@code provider-ci/014}).
+     * {@code unchecked}, {@code checking} or {@code preparing}, the statuses that precede GitLab's rebase answer — is
+     * {@code null}, because it names none (module ADR {@code provider-ci/014}).
      */
     private static @Nullable Boolean behindOf(@Nullable String mergeStatus) {
-        if (mergeStatus == null || "unchecked".equals(mergeStatus) || "checking".equals(mergeStatus)) {
+        if (mergeStatus == null || "unchecked".equals(mergeStatus) || "checking".equals(mergeStatus)
+                || "preparing".equals(mergeStatus)) {
             return null;
         }
         return "need_rebase".equals(mergeStatus) ? Boolean.TRUE : Boolean.FALSE;

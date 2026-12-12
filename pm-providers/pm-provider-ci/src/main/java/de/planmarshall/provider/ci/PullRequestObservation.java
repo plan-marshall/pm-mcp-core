@@ -22,7 +22,7 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The observation re-reads the forge on every call. It is the re-observing primitive of the Workflow DSL, so it keeps
  * no cache and no memo: two calls are two reads, and a value is only what the forge said at its own
- * {@link #observedAt()}.
+ * {@link #observedAt()}. It is read-only: it sends no write to a forge.
  * <p>
  * The closed values are types of the contract, not strings (module ADR {@code provider-ci/013}). {@link #prState()} is
  * the state the pull-request view already carries; {@link #queueState()} is this operation's own enumeration.
@@ -50,7 +50,10 @@ public record PullRequestObservation(PullRequest.State prState, String baseBranc
      * The state of a pull request in its forge's merge queue.
      */
     public enum QueueState {
-        /** The pull request is not in a merge queue, and its base branch requires none. */
+        /**
+         * The pull request is not in a merge queue: the forge reported no entry, and either its base requires none or a
+         * complete read holds no car of the merge request.
+         */
         NOT_QUEUED,
         /** The pull request holds an entry in the merge queue. */
         QUEUED,
