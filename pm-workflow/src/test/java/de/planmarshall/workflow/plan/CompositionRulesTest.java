@@ -88,7 +88,7 @@ class CompositionRulesTest {
             }
 
             assertAll(
-                    () -> assertEquals("3", rules.revision(), "the shipped file declares revision three"),
+                    () -> assertEquals("4", rules.revision(), "the shipped file declares revision four"),
                     () -> assertTrue(rules.digest().matches("[0-9a-f]{64}"),
                             "the digest is 64 lower-case hex digits"),
                     () -> assertEquals(PlanFacts.sha256(bytes), rules.digest(),
@@ -118,14 +118,19 @@ class CompositionRulesTest {
         }
 
         @Test
-        @DisplayName("binds no budget, adds no element and names no gate")
+        @DisplayName("binds only actions and a zero fix budget, adds no element and names no gate")
         void shippedRulesRestricted() {
             var rules = loaded(CompositionRules.shipped()).rules();
 
             assertAll(
                     () -> assertTrue(rules.stream().flatMap(rule -> rule.bindings().stream())
-                                    .allMatch(binding -> "actions".equals(binding.argument())),
-                            "every binding binds the actions argument"),
+                                    .filter(binding -> !"actions".equals(binding.argument()))
+                                    .allMatch(binding -> "fix_budget".equals(binding.argument())
+                                            && new CallValue.IntValue(0).equals(binding.value())),
+                            "a binding other than actions binds fix_budget to zero"),
+                    () -> assertTrue(rules.stream().flatMap(rule -> rule.bindings().stream())
+                                    .anyMatch(binding -> "actions".equals(binding.argument())),
+                            "the land rule binds the actions argument"),
                     () -> assertTrue(rules.stream().flatMap(rule -> rule.prunes().stream())
                             .noneMatch(prune -> prune.id().contains("gate")), "no shipped rule prunes a gate"));
         }
@@ -334,6 +339,18 @@ class CompositionRulesTest {
             assertAll(
                     () -> assertEquals(Refusal.RAISES_BUDGET, refused.refusal(), "the refusal is RAISES_BUDGET"),
                     () -> assertTrue(refused.detail().contains(argument), "the detail names the budget parameter"));
+        }
+
+        @Test
+        @DisplayName("a budget bound to the literal zero loads, because zero cannot raise a ceiling")
+        void zeroBudgetLoads() {
+            var rules = loaded(file("""
+                    {"id": "r", "when": {"fact": "lane", "equals": "land"}, "then": {
+                       "bind": [{"call_site": "*", "argument": "fix_budget", "value": 0}]}}""")).rules();
+
+            assertEquals(new CallValue.IntValue(0),
+                    rules.getFirst().bindings().getFirst().value(),
+                    "a zero budget binding loads as its integer value");
         }
 
         @Test

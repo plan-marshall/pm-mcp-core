@@ -36,7 +36,7 @@
       ]
     },
     "harness": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "harness_id of an enrolled harness (identifiers.adoc, harness_id), an operator-added harness included." },
-    "phase": { "type": "string", "enum": ["phase-1-init", "phase-2-refine", "phase-3-outline", "phase-4-plan", "phase-5-execute", "phase-6-finalize"] },
+    "phase": { "type": "string", "enum": ["phase-1-init", "phase-2-refine", "phase-3-outline", "phase-4-plan", "phase-5-execute", "phase-sanity-check", "phase-6-finalize"] },
     "taskRow": {
       "type": "object",
       "required": ["kind", "queue_task_id", "attempt", "role", "job_id", "generation_id", "harness", "harness_version", "model", "effort", "served_models", "form", "phase", "step_id", "envelope_id", "predicted_cost", "outcome", "continuation", "cause_class", "spend_class", "population", "total_tokens", "input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "reasoning_tokens", "tool_uses", "cost_usd", "unmeasured_reason", "duration_ms", "duration_basis", "queued_ms", "consultation_of", "recorded_at"],

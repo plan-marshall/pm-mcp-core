@@ -165,6 +165,13 @@ Seams: that the guarded field is a boolean or optional field of the callee's res
 === Rule 7: The Call Graph
 
 * `CALL_GRAPH_DAG`: the calls reached from a unit through the catalog form no cycle and nest at most five calls deep.
+  The depth is refused statically here, at the call path that crosses it (`WorkflowValidatorTest`'s
+  `call-graph-depth.pmwf` control), and at run time by `CallStack.push`, which refuses the sixth frame
+  (`SubWorkflowExecutionTest`); the phase level adds one frame to a plan's call path.
+
+`CallGraphExpansion` carries the phase of the calling frame into every sub-workflow that is no phase unit itself: the
+land lane, a remediation unit and a chat report the phase of the phase sub-workflow on the call stack. `phases()` is the
+one map a test or a renderer reads for that fact (`DefaultPlanUnitTest`).
 
 === Rule 8: Gate Producers
 

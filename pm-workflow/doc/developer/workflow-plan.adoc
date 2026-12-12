@@ -121,7 +121,7 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 +
 A selector that names nothing the template declares prunes nothing and is not listed; an element two rules prune is listed once, with the reason of the first rule.
 After the prunes of the rules come the states of the other lane (<<_lane_pruning>>), and every kept call site of an axis calls the variant bound on its axis, the other variants listed as pruned calls (<<_the_plan_behaviour_axes>>).
-The effective arguments of a policy call follow the precedence template, then the actions a prune removed, then the rule bindings, then the `raise` waivers; a binding or a raise only replaces an argument the call already binds, never adds one.
+The effective arguments of a call follow the precedence template, then the actions a prune removed, then the rule bindings, then the `raise` waivers; a binding or a raise only replaces an argument the call already binds, never adds one, and a rule binding reaches every call that declares the argument (not only a policy call).
 A `met` waiver adds its gate to `waived_gates`.
 For every kept state the pruner also records the outcomes whose every transition led into a state pruned with a prune record (<<_outcomes_settled_by_a_prune>>).
 . *Position rule.* The kept states must contain, per unit, the current `(unit, state)` and every calling `(unit, state)` of the call stack; a state id is judged only in the unit the position names, so a state pruned from its own unit is refused even when another unit declares the same id. Otherwise the result is `Refused(position_not_contained)` with one line per missing pair, each naming the state and its unit, and nothing else is checked (<<_verification_and_the_position_rule>>).
@@ -162,7 +162,14 @@ For every event after `start` whose facts know the lane `light` or `deep`, `Inst
 The two entry ids and the light gate are declared once in `LaneEntryIds` (`DEEP_ENTRY`, `LIGHT_ENTRY`, `LIGHT_GATE`); the pruner and the phase invariants read them from there, so a rename moves the split with it (link:../adr/workflow-verify/030-lane-entry-ids-in-one-holder.adoc[ADR 030], link:../adr/workflow-verify/044-the-lane-entries-follow-the-specification.adoc[ADR 044]).
 
 A `light` version keeps the deep route, which its escalation from `outline.light` or `outline.light-gate` enters at `refine.analyze`, and so prunes nothing by lane; a `deep` version holds no state of the light route.
-The lanes `land` and `adopt`, an unknown lane, and a template without both lane entries prune nothing by lane, and neither does `start`.
+
+A lane is the plan unit's *choice of phases*, and `LanePhases` is that choice's one definition: `called(lane)` and
+`pruned(lane)` answer, per lane, the phases the lane calls and the phases it does not. The `deep` and `light` lanes call
+all seven phases and prune none; the `land` lane calls no refine, outline or plan phase (it calls the `land.*`
+sub-workflow inside `execute`), and the `adopt` lane calls `init` and `finalize` only. From the `outline` event on,
+`InstancePruner` prunes the call state of every phase `LanePhases.pruned(lane)` names, each a pruned `state` with the
+reason `other_lane` and the source fact `lane`, so a `land` or `adopt` version carries no call state it can never enter.
+An unknown lane, and a template without both lane entries, prune nothing by lane, and neither does `start`.
 The reach of a lane is plain reachability: it works because the specification gives each lane its own rework and replan routes and no router reads the lane (link:../adr/workflow-plan/012-per-lane-routes-and-other-lane-pruning.adoc[ADR 012]).
 The other lane's prune removes the transitions into its states, among them the `light` exit of `init.ready` in a `deep` version; that outcome is settled by the prune record (<<_outcomes_settled_by_a_prune>>), and `INV-INIT-2` requires the `light -> deep` ratchet only where the lane is `light` or unknown (link:workflow-verify.adoc#_inv_init_2_per_lane[Workflow Verification § INV-INIT-2 per Lane]).
 
@@ -401,13 +408,13 @@ Its shape is closed: `format_version` 1, a non-empty `revision` and the list `ru
 A registered fact is a name of one of the sets `CompositionRules` checks a `when` against: the plan facts `PlanFacts.PLAN_FACT_NAMES`, the axis facts `PlanFacts.AXIS_FACT_NAMES` (the bound variant of each axis and the declarations of the compiled schemas of its variants, derived from those schemas), and the configuration keys `CompositionRules.CONFIGURATION_FACTS` and those starting with `CompositionRules.PROVIDER_FACT_PREFIX`.
 A rule over any other name, the former `merge.auto_merge` and `recipe_id` among them, is refused as `MALFORMED`.
 
-The shipped rules, revision `3`, in file order:
+The shipped rules, revision `4`, in file order:
 
 [cols="2,3,3"]
 |===
 |Rule |When |Then
 
-|`land-lane` |`lane` = `land` |prune `finalize.allocate-remediation`, `*/fix`, `*/loop_back`, `default:finalize-step-simplify` (`land_lane`); bind `actions` = `[retry]` at every policy call
+|`land-lane` |`lane` = `land` |prune `finalize.allocate-remediation`, `*/fix`, `*/loop_back`, `default:finalize-step-simplify` (`land_lane`); bind `actions` = `[retry]` at every policy call and `fix_budget` = `0` at every call that declares the argument (the remediation units and the sanity-check unit; its call site's argument is part of the unit text owed to `plan-marshall-mcp`)
 |`adopt-lane` |`lane` = `adopt` |prune `default:create-pr` (`adopt`)
 |`local-only` |`derived.push_remote` empty |prune `default:push`, `default:create-pr`, `default:ci-verify`, `default:automatic-review`, `default:analysis-roundtrip` (`local_only`)
 |`merge-by-operator` |`axes.asking.self_merge` = `false` |prune the states `finalize.merge-dispatch`, `finalize.merge-queue-wait`, `finalize.merge-queue-exit` (`merge_by_operator`, source fact `axes.asking`)
@@ -454,7 +461,7 @@ A malformed request is refused by `CompositionRequest`'s constructor, not return
 . Add the rule to `composition-rules.json` and raise its `revision`; the digest changes with the bytes.
 . A new fact name must be registered: a new plan fact in `PlanFacts` (its component, its name constant and `PLAN_FACT_NAMES`), a declaration of an axis variant's compiled schema in `DeclarationBounds`, which `PlanFacts.Axis.declarationNames()` reads, or a configuration key the rules already admit.
 . A new prune reason is a constant of `PruneReason` and a value of the header schema's enumeration; the schema is corrected in the specification first.
-. A rule never adds an element, never binds a budget parameter of the remediation schema (`retry_budget`, `fix_budget`, `waiver_wait_seconds`), and never names a gate; `CompositionRules` refuses such a file with `ADDS_ELEMENT`, `RAISES_BUDGET` or `NAMES_GATE`.
+. A rule never adds an element, never binds a budget parameter of the remediation schema (`retry_budget`, `fix_budget`, `waiver_wait_seconds`) to a value other than the literal zero, and never names a gate; `CompositionRules` refuses such a file with `ADDS_ELEMENT`, `RAISES_BUDGET` or `NAMES_GATE`. Zero is the one admitted budget binding because it cannot raise a ceiling: the `land-lane` rule binds every call that declares `fix_budget` — the remediation calls and the sanity-check unit — with `0`, so an item the operator answers `fix` hands a `land` plan back (link:../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#land-lane[Phase Workflows § Land Lane, item 4]). A binding reaches every call whose argument list declares the argument, not only a policy call; it never adds one, so the call site's argument is part of the unit text owed to `plan-marshall-mcp`.
 The refused budget parameters are not listed in this package: `CompositionRules` reads them from their one definition, `CompiledInvariants.remediationBudgetParameters()` of `workflow.verify`, which the remediation invariants (`INV-REM-1`, `INV-REM-5`) use as well, so a budget parameter added to the schema is refused by the rule file check without a second edit.
 . A rule whose prune leaves an outcome without a kept target needs no re-routing: the outcome is settled by the prune record (<<_outcomes_settled_by_a_prune>>), as long as the template routes the other outcome of the deciding state to a kept state.
 . Add a positive case and a matched negative control to `CompositionRuleEvaluatorTest`, and the rule's shape to `CompositionRulesTest`.
@@ -680,4 +687,6 @@ link:../adr/workflow-plan/020-a-version-is-a-set-of-composed-files.adoc[ADR 020]
   composer's `CompositionChecks`; ADR 011 is superseded by ADR 012; ADR 019 places the
   phase set's composition, and the lane pruning over it, outside this package; ADR 020 delivers it as the set of composed files;
   ADRs 024 to 027 record the per-unit position, the composed-set guards, the nested policy calls and the history read whole;
-  ADR 028 records the store's provenance guard
+  ADR 028 records the store's provenance guard;
+  link:../adr/workflow-plan/030-a-lane-prunes-the-phases-it-does-not-call.adoc[ADR 030] makes a lane its choice of phases and admits the zero budget binding of the `land` lane;
+  link:../adr/workflow-plan/031-the-plan-change-type-is-derived-from-the-deliverables.adoc[ADR 031] derives the plan's `change_type` from its deliverables and declares the recorder port
