@@ -285,7 +285,7 @@ public record SelfReviewSubmission(
         if (items == null) {
             return Optional.of("the self-review has no criteria: one item per criterion is required");
         }
-        var expected = intentRecord.criteria().stream().map(criterion -> criterion.id()).toList();
+        var expected = intentRecord.criteria().stream().map(IntentRecord.Criterion::id).toList();
         var seen = new LinkedHashSet<String>();
         for (var item : items) {
             if (!seen.add(item.id())) {
