@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.role.qualification;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -104,6 +105,42 @@ class DecisionCalibrationStoreTest {
                         "the old record is the one read"),
                 () -> assertEquals(List.of(expectedFile(entry.declarationDigest())), files(),
                         "no temporary file is left behind"));
+    }
+
+    @Test
+    @DisplayName("a torn write that left its staged file keeps the old record")
+    void tornWriteLeavesTheOldRecord() throws Exception {
+        var store = store();
+        var entry = record(digest());
+        store.write(entry);
+        var before = Files.readAllBytes(expectedFile(entry.declarationDigest()));
+        var staged = expectedFile(entry.declarationDigest())
+                .resolveSibling(entry.declarationDigest() + ".json.tmp."
+                        + CoreGenerators.lowerCaseWords(3, 10).next());
+        Files.writeString(staged, "{\"format_version\":1,\"decision_kind\":", UTF_8);
+
+        assertAll("a torn write",
+                () -> assertEquals(Optional.of(entry), store.lookup(entry.declarationDigest()),
+                        "the old record is the one read"),
+                () -> assertArrayEquals(before, Files.readAllBytes(expectedFile(entry.declarationDigest())),
+                        "the old record is byte-identical"));
+    }
+
+    @Test
+    @DisplayName("an unreadable record is refused, never answered as an absent one")
+    void unreadableRecordRefused() throws Exception {
+        var store = store();
+        var digest = digest();
+        Files.createDirectories(store.directory());
+        Files.writeString(expectedFile(digest), "{\"format_version\":1}", UTF_8);
+
+        var refused = assertThrows(StoreRefusal.class, () -> store.lookup(digest),
+                "an unreadable record is refused");
+
+        assertAll(
+                () -> assertEquals(expectedFile(digest), refused.file(), "the refusal names the record file"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, refused.outcome(),
+                        "the refusal names the unreadable content"));
     }
 
     @Test

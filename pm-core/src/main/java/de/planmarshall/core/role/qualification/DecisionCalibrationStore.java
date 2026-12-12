@@ -15,7 +15,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.regex.Pattern;
 
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockManager;
@@ -31,8 +30,8 @@ import de.planmarshall.core.store.StoreSnapshot;
  * replaces the record.
  * <p>
  * The store is the project set's writer and reader only. The shipped set's records lie on the classpath and are read by
- * another reader ({@code PLAN-CL-38}); a lookup that must see both reads the project set first, as
- * {@link QualificationRecordStore} does for a qualification record.
+ * another reader ({@code PLAN-CL-38}); a lookup that must see both reads the project set first through
+ * {@link QualificationRecords#firstOf(QualificationRecords...)}, as the qualification records do.
  *
  * @since 0.1
  */
@@ -40,8 +39,6 @@ public final class DecisionCalibrationStore {
 
     /** The directory below the qualification directory that holds the records, one per declaration digest. */
     public static final String DIRECTORY_NAME = "decisions";
-
-    private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
 
     private final Path directory;
     private final LockKey lockKey;
@@ -101,7 +98,7 @@ public final class DecisionCalibrationStore {
      */
     public Path file(String declarationDigest) {
         Objects.requireNonNull(declarationDigest, "declarationDigest");
-        if (!DIGEST.matcher(declarationDigest).matches()) {
+        if (!DecisionCalibrationRecord.DIGEST.matcher(declarationDigest).matches()) {
             throw new IllegalArgumentException("Not a declaration digest: " + declarationDigest);
         }
         return directory.resolve(declarationDigest + ".json");

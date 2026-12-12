@@ -13,7 +13,8 @@ decision date (PLAN-V2-43) and the assessment record is gone. The Context's "27 
 numbers at the decision date, and the decision is unchanged); amended 2026-12-03 (PLAN-V2-231: the rule of the
 Consequences now also covers the schema files of `pm-runtime` that no codec and no parity test reads, which
 `UnreadRuntimeSchemaFilesTest` pins, and the file store's deviation from `credential-file.schema.json`, which
-`CredentialFileSchemaDeviationTest` pins)
+`CredentialFileSchemaDeviationTest` pins); amended 2026-12-12 (PLAN-CL-36: `decision-calibration-record.schema.json`
+gained `DecisionCalibrationRecordCodec` and its parity test, so eight of the 26 files have no codec of their own)
 
 == Context
 
@@ -77,7 +78,7 @@ The placement of the 26 files, which this decision rests on:
 |16 |`queue-task.schema.json` |`QueueTaskRecordCodec` |`pm-core` `de/planmarshall/core/queue/`
 |16 |`activity-entry.schema.json` |`ActivityEntryCodec` |`pm-core` `de/planmarshall/core/queue/`
 |16 |`qualification-record.schema.json` |`QualificationRecordCodec` |`pm-core` `de/planmarshall/core/role/qualification/`
-|16 |`decision-calibration-record.schema.json` |none (sibling of the qualification records) |`pm-core` `de/planmarshall/core/role/qualification/`
+|16 |`decision-calibration-record.schema.json` |`DecisionCalibrationRecordCodec` |`pm-core` `de/planmarshall/core/role/qualification/`
 |16 |`judge-check-record.schema.json` |`JudgeCheckCodec` |`pm-core` `de/planmarshall/core/role/qualification/`
 |===
 

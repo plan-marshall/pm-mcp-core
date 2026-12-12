@@ -272,7 +272,7 @@ the roles' declared order and `score`, written as 64 bare lower-case hexadecimal
 which prefixes `sha256:`. The function takes the qualification digests as values and resolves no role, so identical
 declarations of the project's adjudication unit and the binary's default unit share one digest, and a member outside the
 declaration (the corpus revision, the item count, the shares, the graded instant and the items) never changes it
-(link:../adr/core-role/010-the-declaration-digest-is-canonical-json.adoc[ADR core-role/010]).
+(link:../adr/core-role/010-the-declaration-digest-input-is-canonical-json.adoc[ADR core-role/010]).
 
 `DecisionCalibrationRecordCodec` is the one wire shape of the record, read with the strict reading every store shares: an
 unknown member, a missing required member, a value outside its bound and a value of another type are a `StoreRefusal`
@@ -385,6 +385,6 @@ a harness that declares no tool
 * link:../adr/core-role/006-grading-records-persist-the-total-only.adoc[ADR core-role/006]
 * link:../adr/core-role/007-the-grading-adapter-offers-through-ports.adoc[ADR core-role/007]
 * link:../adr/core-role/008-the-judge-check-gates-the-grading.adoc[ADR core-role/008]
-* link:../adr/core-role/010-the-declaration-digest-is-canonical-json.adoc[ADR core-role/010]
+* link:../adr/core-role/010-the-declaration-digest-input-is-canonical-json.adoc[ADR core-role/010]
 * link:../adr/core-role/011-the-calibration-store-reads-the-project-set-only.adoc[ADR core-role/011]
 * link:../../../pm-workflow/doc/developer/workflow-model.adoc[The One Model Caller (`workflow.model`) Developer Guide]

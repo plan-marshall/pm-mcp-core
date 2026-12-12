@@ -162,6 +162,24 @@ class DecisionCalibrationRecordSchemaParityTest {
     }
 
     @Test
+    @DisplayName("the record refuses a digest outside the schema's pattern")
+    void digestGrammarFollowsTheSchema() {
+        var base = sample();
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new DecisionCalibrationRecord(base.decisionKind(), "a".repeat(63), base.declaration(),
+                                base.roles(), base.corpusRevision(), base.itemsGraded(), base.autoShare(),
+                                base.falseAutoShare(), base.constantBaseline(), base.gradedAt(), base.items()),
+                        "a short digest is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new DecisionCalibrationRecord(base.decisionKind(), "A".repeat(64), base.declaration(),
+                                base.roles(), base.corpusRevision(), base.itemsGraded(), base.autoShare(),
+                                base.falseAutoShare(), base.constantBaseline(), base.gradedAt(), base.items()),
+                        "an upper-case digest is refused"));
+    }
+
+    @Test
     @DisplayName("the bounds are the record's own limits")
     void boundsAreTheLimits() {
         var base = sample();

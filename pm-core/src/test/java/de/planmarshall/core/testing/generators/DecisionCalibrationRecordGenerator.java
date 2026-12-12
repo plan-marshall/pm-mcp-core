@@ -36,13 +36,14 @@ public final class DecisionCalibrationRecordGenerator implements TypedGenerator<
         var suffix = Generators.integers(1_000, 999_999).next();
         var configurations = new ArrayList<DecisionCalibrationRecord.RoleConfig>();
         var names = new ArrayList<String>();
-        for (var index = 0; index < Generators.integers(1, 3).next(); index++) {
+        var roleCount = Generators.integers(1, 3).next();
+        for (var index = 0; index < roleCount; index++) {
             var name = "role-" + suffix + "-" + index;
             names.add(name);
             configurations.add(new DecisionCalibrationRecord.RoleConfig(name,
                     Generators.enumValues(RoleForm.class).next(), digest(), "opencode", "model-" + suffix));
         }
-        var tokensIn = Generators.integers(0, 1_000).next();
+        var tokensIn = Generators.integers(1, 1_000).next();
         var tokensOut = Generators.integers(0, 1_000).next();
         var item = new DecisionCalibrationRecord.Item("item-" + suffix,
                 List.of(new DecisionCalibrationRecord.Vote(configurations.getFirst().role(),

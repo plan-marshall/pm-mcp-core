@@ -80,26 +80,35 @@ class DeclarationDigestTest {
                         DeclarationDigest.of(record(DecisionKind.SCOPE, List.of(fresh, warm), base.declaration().score())),
                         "a change of the decision kind changes the digest"),
                 () -> assertNotEquals(digest,
-                        DeclarationDigest.of(record(KIND,
-                                List.of(role("review-other", RoleForm.FRESH), warm), base.declaration().score())),
+                        DeclarationDigest.of(record(KIND, List.of(renamed(fresh, "review-other"), warm),
+                                base.declaration().score())),
                         "a change of a role changes the digest"),
                 () -> assertNotEquals(digest,
                         DeclarationDigest.of(record(KIND, List.of(warm, fresh), base.declaration().score())),
                         "a change of the declared order changes the digest"),
                 () -> assertNotEquals(digest,
                         DeclarationDigest.of(record(KIND,
-                                List.of(roleWithDigest("review-code", RoleForm.FRESH,
-                                        otherDigest(fresh.qualificationDigest())), warm),
+                                List.of(redigested(fresh, otherDigest(fresh.qualificationDigest())), warm),
                                 base.declaration().score())),
                         "a change of a qualification digest changes the digest"),
                 () -> assertNotEquals(digest,
-                        DeclarationDigest.of(record(KIND,
-                                List.of(role("review-code", RoleForm.WARM), warm), base.declaration().score())),
+                        DeclarationDigest.of(record(KIND, List.of(reform(fresh, RoleForm.WARM), warm),
+                                base.declaration().score())),
                         "a change of a form changes the digest"),
                 () -> assertNotEquals(digest,
                         DeclarationDigest.of(record(KIND, List.of(fresh, warm),
                                 otherScore(base.declaration().score()))),
                         "a change of the score changes the digest"));
+    }
+
+    @Test
+    @DisplayName("the digest of a declaration equals the one its record carries")
+    void declarationFormEqualsTheRecordForm() {
+        var record = record(KIND, List.of(role("review-code", RoleForm.FRESH)), score());
+
+        assertEquals(DeclarationDigest.of(record),
+                DeclarationDigest.of(record.decisionKind(), record.roles(), record.declaration().score()),
+                "the declaration form gives the record's digest");
     }
 
     @Test
@@ -149,8 +158,16 @@ class DeclarationDigestTest {
         return new RoleConfig(name, form, digest(), "opencode", "model-" + number());
     }
 
-    private static RoleConfig roleWithDigest(String name, RoleForm form, String qualificationDigest) {
-        return new RoleConfig(name, form, qualificationDigest, "opencode", "model-" + number());
+    private static RoleConfig renamed(RoleConfig config, String name) {
+        return new RoleConfig(name, config.form(), config.qualificationDigest(), config.harness(), config.model());
+    }
+
+    private static RoleConfig reform(RoleConfig config, RoleForm form) {
+        return new RoleConfig(config.role(), form, config.qualificationDigest(), config.harness(), config.model());
+    }
+
+    private static RoleConfig redigested(RoleConfig config, String qualificationDigest) {
+        return new RoleConfig(config.role(), config.form(), qualificationDigest, config.harness(), config.model());
     }
 
     private static String digest() {

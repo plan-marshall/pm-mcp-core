@@ -55,7 +55,7 @@ BigDecimal constantBaseline, Instant gradedAt, List<Item> items) {
     /** The largest score a declaration carries (the schema's {@code maximum}). */
     public static final int MAX_SCORE = 100;
 
-    private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
+    static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     /**

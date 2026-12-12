@@ -15,11 +15,14 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Objects;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.role.qualification.DecisionCalibrationRecord.RoleConfig;
+import de.planmarshall.core.store.DecisionPart.DecisionKind;
 
 /**
  * The digest that names a decision calibration record and binds it to its declaration (Store Schemas § Decision
@@ -49,18 +52,34 @@ public final class DeclarationDigest {
      */
     public static String of(DecisionCalibrationRecord record) {
         Objects.requireNonNull(record, "record");
-        var roles = new ArrayList<JsonNode>();
-        for (var config : record.roles()) {
+        return of(record.decisionKind(), record.roles(), record.declaration().score());
+    }
+
+    /**
+     * The digest of a declaration that no record of this store holds yet — the form a caller computes before it reads
+     * or writes a record, and the one a record's validity is checked with.
+     *
+     * @param decisionKind the calibrated decision kind
+     * @param roles        the listed roles in their declared order, with their qualification digests and forms
+     * @param score        the quorum score
+     * @return the declaration digest, 64 lower-case hexadecimal digits
+     */
+    public static String of(DecisionKind decisionKind, List<RoleConfig> roles, int score) {
+        Objects.requireNonNull(decisionKind, "decisionKind");
+        Objects.requireNonNull(roles, "roles");
+        var inputs = new ArrayList<JsonNode>();
+        for (var config : roles) {
+            Objects.requireNonNull(config, "roles");
             var members = new LinkedHashMap<String, JsonNode>();
             members.put("role", JsonNode.string(config.role()));
             members.put("qualification_digest", JsonNode.string(config.qualificationDigest()));
             members.put("form", JsonNode.string(config.form().wireName()));
-            roles.add(JsonNode.object(members));
+            inputs.add(JsonNode.object(members));
         }
         var input = new LinkedHashMap<String, JsonNode>();
-        input.put("decision_kind", JsonNode.string(record.decisionKind().wireName()));
-        input.put("roles", JsonNode.array(roles));
-        input.put("score", JsonNode.integer(record.declaration().score()));
+        input.put("decision_kind", JsonNode.string(decisionKind.wireName()));
+        input.put("roles", JsonNode.array(inputs));
+        input.put("score", JsonNode.integer(score));
         try {
             var digest = MessageDigest.getInstance("SHA-256");
             return HEX.formatHex(digest.digest(CanonicalJson.write(JsonNode.object(input))
