@@ -101,10 +101,10 @@ Anchor:: link:../specification/phase-workflows/08-dynamic-re-planning.adoc#trial
 Hazard:: Baseline reconciliation parsed localized git prose as file paths: 5 Q-Gate findings, 4 of them from German
 git output, all triaged rejected while the real one was buried; duplicate and false-positive conflict messages
 inflated the drift classification (8 findings for 2 real conflicts).
-Guard:: Conflicted paths come from structured output in both variants (native: the conflicted paths of JGit
-`ResolveMerger`; CLI: `git merge-tree` machine output); tests run the trial merge in both variants, the CLI
-variant under a non-English git locale, and assert zero prose paths; one finding per distinct conflicted path, with a
-duplicate-message fixture.
+Guard:: Conflicted paths come from structured output in both variants (native: the conflicted paths of the recursive
+merger's merge result, after the rename post-processing; CLI: `git merge-tree` machine output); the native half is proved
+by `JGitOperationsTrialMergeTest` — one conflicted path per distinct path, with a duplicate-message fixture — and the CLI
+half, with its run under a non-English git locale, is owed outside (`plan-marshall/plan-marshall-mcp`).
 Fixture:: a 1-file drift reported `conflict_count: 5` from German merge-tree lines `automatischer Merge von …` and
 `KONFLIKT (Inhalt): Merge-Konflikt in …`; real finding `739b0f`; `conflict_count: 12` vs 3 real conflicts at
 `cc5ea40a1`.
@@ -287,8 +287,10 @@ Anchor:: link:../specification/phase-workflows/08-dynamic-re-planning.adoc#trial
 Hazard:: A native in-memory merge and `git merge-tree` that disagree on renames, binaries, or criss-cross histories
 raise `merge_conflict` for the same plan under one variant and not under the other.
 Guard:: Fixture repositories with a rename on one side and an edit on the other, a conflicting binary, and a
-criss-cross merge history: JGit `ResolveMerger` and `git merge-tree` report the same conflicted paths and the same
-trial-merge outcome.
+criss-cross merge history: the native variant reports the conflicted paths of the named fixtures
+(`JGitOperationsTrialMergeTest`), not general equivalence with `git merge-tree`; the CLI variant on the same fixtures, and
+the differential test that compares the two, are owed outside (`plan-marshall/plan-marshall-mcp`). Directory renames are
+not detected natively — a known divergence (ADR `provider-git/013`).
 Source:: design review.
 
 [#PM-WATCH-PHASE-89]

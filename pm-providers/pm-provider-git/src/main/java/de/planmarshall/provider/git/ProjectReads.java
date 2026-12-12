@@ -11,6 +11,7 @@ package de.planmarshall.provider.git;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -39,6 +40,7 @@ import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevTree;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.revwalk.filter.RevFilter;
+import org.eclipse.jgit.treewalk.EmptyTreeIterator;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.treewalk.filter.PathFilterGroup;
 import org.eclipse.jgit.util.io.DisabledOutputStream;
@@ -47,9 +49,12 @@ import de.planmarshall.provider.git.GitOperations.BlameInput;
 import de.planmarshall.provider.git.GitOperations.BlameLine;
 import de.planmarshall.provider.git.GitOperations.ChangeKind;
 import de.planmarshall.provider.git.GitOperations.ChangedFile;
+import de.planmarshall.provider.git.GitOperations.CommitInfo;
 import de.planmarshall.provider.git.GitOperations.DiffHunk;
 import de.planmarshall.provider.git.GitOperations.DiffInput;
 import de.planmarshall.provider.git.GitOperations.LineRange;
+import de.planmarshall.provider.git.GitOperations.LogRangeInput;
+import de.planmarshall.provider.git.GitOperations.LoggedCommit;
 import de.planmarshall.provider.git.GitOperations.MergeBaseInput;
 import de.planmarshall.provider.git.GitOperations.MergePreview;
 import de.planmarshall.provider.git.GitOperations.MergePreviewInput;
@@ -59,12 +64,11 @@ import de.planmarshall.provider.git.GitOperations.TreeEntryKind;
 
 /**
  * The project operations the native variant serves over an opened repository: the merge base, the tree at a revision, the
- * blame and the trial merge.
-
+ * blame, the trial merge, the diff between two revisions and the range log.
+  
  * <p>
  * They live beside {@link JGitOperations} rather than inside it so the variant stays within its class-dependency budget
- * (ADRs provider-git/010 and 012): the operations open the repository, catch the outcome and delegate here, and every read
- * still goes through {@link GitIdentity#resolveCommit} and {@link GitPathRule} and reads the objects without a checkout.
+ * (ADR provider-git/010, whose rule adds a future read to this helper; ADR provider-git/012 records the trial merge).
  *
  * @since 0.1
  */
@@ -76,6 +80,27 @@ final class ProjectReads {
 
     /** git's default rename limit of one detection; above it only exact renames are paired. */
     private static final int RENAME_LIMIT = 7000;
+
+    /**
+     * The facts of a commit, the one mapping {@code git.log} and {@code git.log-range} share.
+     *
+     * @param commit the commit
+     * @return its facts
+     */
+    static CommitInfo commitInfo(RevCommit commit) {
+        var parents = Arrays.stream(commit.getParents()).map(RevCommit::name).toList();
+        PersonIdent author = commit.getAuthorIdent();
+        PersonIdent committer = commit.getCommitterIdent();
+        return CommitInfo.builder()
+                .id(commit.name())
+                .parents(parents)
+                .author(new GitOperations.Identity(author.getName(), author.getEmailAddress()))
+                .authoredAt(author.getWhenAsInstant())
+                .committer(new GitOperations.Identity(committer.getName(), committer.getEmailAddress()))
+                .committedAt(committer.getWhenAsInstant())
+                .message(commit.getFullMessage())
+                .build();
+    }
 
 
     /**
@@ -462,5 +487,78 @@ final class ProjectReads {
             }
         }
         return List.copyOf(hunks);
+    }
+
+    /**
+     * The commits reachable from a head and not from a base that change a path under one of the prefixes, newest first.
+     *
+     * @param repository the opened repository
+     * @param input      the input
+     * @return the commits, or the refusal
+     * @throws IOException if the object store cannot be read
+     */
+    static GitResult<List<LoggedCommit>> logRange(Repository repository, LogRangeInput input) throws IOException {
+        if (input.prefixes().isEmpty()) {
+            return GitResult.of(GitOutcome.PATH_REFUSED, "no path prefix");
+        }
+        var prefixes = new ArrayList<String>(input.prefixes().size());
+        for (var prefix : input.prefixes()) {
+            // the directory spelling of the same prefix: the guard names .marshall/epics/ for .marshall/epics/**
+            var normalized = prefix.endsWith("/") ? prefix.substring(0, prefix.length() - 1) : prefix;
+            if (GitPathRule.isRefused(normalized)) {
+                return GitResult.of(GitOutcome.PATH_REFUSED, prefix);
+            }
+            prefixes.add(normalized);
+        }
+        var head = GitIdentity.resolveCommit(repository, input.head());
+        if (!head.isOk()) {
+            return GitResult.of(head.outcome(), head.detail());
+        }
+        var base = GitIdentity.resolveCommit(repository, input.base());
+        if (!base.isOk()) {
+            return GitResult.of(base.outcome(), base.detail());
+        }
+        try (RevWalk walk = new RevWalk(repository)) {
+            walk.markStart(walk.parseCommit(Objects.requireNonNull(head.value(), "head")));
+            walk.markUninteresting(walk.parseCommit(Objects.requireNonNull(base.value(), "base")));
+            var commits = new ArrayList<LoggedCommit>();
+            for (RevCommit commit : walk) {
+                // the change is read against the first parent, so a merge that brings a side branch's change under a
+                // prefix is listed although its tree equals that side's tree (the tree filter of a walk prunes it)
+                var changed = changedPaths(repository, commit, prefixes);
+                if (changed.isEmpty()) {
+                    continue;
+                }
+                if (commits.size() >= Math.max(1, input.maxCount())) {
+                    break;
+                }
+                commits.add(new LoggedCommit(commitInfo(commit), changed));
+            }
+            return GitResult.ok(List.copyOf(commits));
+        }
+    }
+
+    /**
+     * The paths of a commit that lie under one of the prefixes, read against its first parent and against the empty tree
+     * for a root commit.
+     */
+    private static List<String> changedPaths(Repository repository, RevCommit commit, List<String> prefixes)
+            throws IOException {
+        try (TreeWalk walk = new TreeWalk(repository)) {
+            walk.addTree(commit.getTree());
+            if (commit.getParentCount() > 0) {
+                walk.addTree(commit.getParent(0).getTree());
+            } else {
+                walk.addTree(new EmptyTreeIterator());
+            }
+            walk.setRecursive(true);
+            walk.setFilter(PathFilterGroup.createFromStrings(prefixes));
+            var paths = new TreeSet<String>();
+            for (var entry : DiffEntry.scan(walk)) {
+                paths.add(entry.getChangeType() == DiffEntry.ChangeType.DELETE ? entry.getOldPath()
+                        : entry.getNewPath());
+            }
+            return List.copyOf(paths);
+        }
     }
 }

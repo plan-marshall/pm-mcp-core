@@ -14,7 +14,6 @@ import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -809,6 +808,17 @@ public final class JGitOperations implements GitOperations {
     }
 
     @Override
+    public GitResult<List<LoggedCommit>> logRange(LogRangeInput input) {
+        try (Repository repository = openRepository(input.root())) {
+            return ProjectReads.logRange(repository, input);
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (IOException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
+        }
+    }
+
+    @Override
     public GitResult<String> captureSnapshot(Path root) {
         try (Repository repository = openRepository(root)) {
             return CaptureSnapshots.snapshot(repository);
@@ -1087,21 +1097,11 @@ public final class JGitOperations implements GitOperations {
     }
 
     private static CommitInfo toInfo(RevCommit commit) {
-        var parents = Arrays.stream(commit.getParents()).map(RevCommit::name).toList();
-        PersonIdent author = commit.getAuthorIdent();
-        PersonIdent committer = commit.getCommitterIdent();
-        return CommitInfo.builder()
-                .id(commit.name())
-                .parents(parents)
-                .author(new Identity(author.getName(), author.getEmailAddress()))
-                .authoredAt(author.getWhenAsInstant())
-                .committer(new Identity(committer.getName(), committer.getEmailAddress()))
-                .committedAt(committer.getWhenAsInstant())
-                .message(commit.getFullMessage())
-                .build();
+        return ProjectReads.commitInfo(commit);
     }
 
-    private static Optional<String> id(@Nullable ObjectId id) {        return id == null || ObjectId.zeroId().equals(id) ? Optional.empty() : Optional.of(id.name());
+    private static Optional<String> id(@Nullable ObjectId id) {
+        return id == null || ObjectId.zeroId().equals(id) ? Optional.empty() : Optional.of(id.name());
     }
 
     /**

@@ -18,6 +18,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -56,11 +57,11 @@ class JGitOperationsDiffTest extends JGitOperationsFixtures {
         var result = diff(base, head, List.of());
 
         assertAll(result.detail(),
-                () -> assertEquals(GitOutcome.OK, result.outcome(), "the two-hunk diff is read"),
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "the two-hunk diff of the file is read"),
                 () -> assertEquals(List.of(new DiffHunk(2, 1, 2, 1), new DiffHunk(19, 1, 19, 1)),
                         only(result.value(), "shared.txt").hunks(),
                         "both hunks carry their exact coordinates"),
-                () -> assertEquals(2, only(result.value(), "shared.txt").linesAdded(), "two lines are added"),
+                () -> assertEquals(2, only(result.value(), "shared.txt").linesAdded(), "two lines are added here"),
                 () -> assertEquals(2, only(result.value(), "shared.txt").linesRemoved(), "two lines are removed"));
     }
 
@@ -89,10 +90,10 @@ class JGitOperationsDiffTest extends JGitOperationsFixtures {
     void modeOnlyChange() throws Exception {
         var base = committed(Map.of("script.txt", "echo\n"));
         Files.setPosixFilePermissions(repo.resolve("script.txt"),
-                java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+                PosixFilePermissions.fromString("rwxr-xr-x"));
         var head = commit(text()).id();
         Files.setPosixFilePermissions(repo.resolve("script.txt"),
-                java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+                PosixFilePermissions.fromString("rw-r--r--"));
 
         var result = diff(base, head, List.of());
 

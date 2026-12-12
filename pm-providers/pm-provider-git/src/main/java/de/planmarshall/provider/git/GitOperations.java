@@ -237,6 +237,24 @@ public interface GitOperations {
     GitResult<String> captureRefWrite(CaptureRefWriteInput input);
 
     /**
+     * {@code git.log-range}: the commits reachable from a head and not from a base that change a path under one of the
+     * prefixes, newest first.
+     * <p>
+     * The operation sits beside {@code git.log}, whose signature it leaves for its callers. The base is a full ref name
+     * such as {@code refs/remotes/origin/main} or a full commit id, both through {@link GitIdentity#resolveCommit}; a base
+     * that does not exist is {@code UNKNOWN_REVISION}, never an empty list, because the caller decides what an absent
+     * upstream means. The prefixes follow the shared path rule of {@link GitPathRule}: a literal path or a
+     * segment-bounded directory prefix, never a glob; the directory spelling with a trailing separator names the same
+     * prefix. Each commit carries its {@link CommitInfo} and the changed paths under the prefixes, read against its first
+     * parent.
+     *
+     * @param input the input
+     * @return {@code OK} with the commits, {@code UNKNOWN_REVISION}, {@code GIT_IDENTITY_AMBIGUOUS},
+     *         {@code GIT_IDENTITY_MISMATCH}, {@code PATH_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<List<LoggedCommit>> logRange(LogRangeInput input);
+
+    /**
      * {@code git.fetch} from a configured remote.
      *
      * @param input the input
@@ -686,6 +704,45 @@ public interface GitOperations {
         DELETED,
         /** The file exists on both sides and changed. */
         MODIFIED
+    }
+
+    /**
+     * Input of {@code git.log-range}.
+     *
+     * @param root     the worktree root
+     * @param head     the revision the walk starts at
+     * @param base     the revision the walk stops at: a full ref name or a full commit id
+     * @param prefixes the repository-relative path prefixes; one or more, each by the shared path rule
+     * @param maxCount the maximum number of commits, at least 1
+     */
+    @Builder
+    record LogRangeInput(Path root, String head, String base, List<String> prefixes, int maxCount) {
+
+        /**
+         * Requires the root, the head and the base, and copies the prefixes into an immutable list.
+         */
+        public LogRangeInput {
+            Objects.requireNonNull(root, "LogRangeInput.root");
+            Objects.requireNonNull(head, "LogRangeInput.head");
+            Objects.requireNonNull(base, "LogRangeInput.base");
+            prefixes = prefixes == null ? List.of() : List.copyOf(prefixes);
+        }
+    }
+
+    /**
+     * One commit of {@code git.log-range}: its facts and the changed paths under the prefixes.
+     *
+     * @param commit       the commit
+     * @param changedPaths the changed paths under the prefixes, read against its first parent, sorted
+     */
+    record LoggedCommit(CommitInfo commit, List<String> changedPaths) {
+
+        /**
+         * Copies the paths into an immutable list.
+         */
+        public LoggedCommit {
+            changedPaths = List.copyOf(changedPaths);
+        }
     }
 
     /**
