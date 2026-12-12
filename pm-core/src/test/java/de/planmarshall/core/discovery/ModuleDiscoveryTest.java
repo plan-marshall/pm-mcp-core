@@ -238,6 +238,18 @@ class ModuleDiscoveryTest {
         }
 
         @Test
+        @DisplayName("a malformed readable descriptor still carries its hash")
+        void malformedReadableDescriptorCarriesItsHash(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", reactor("one"));
+            DiscoveryFixtures.file(root, "one/pom.xml", "<project><artifactId>one</artifactId>");
+
+            var module = discover(root).module("one").orElseThrow();
+
+            assertNotEquals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                    module.descriptorHash(), "The malformed descriptor's hash is carried");
+        }
+
+        @Test
         @DisplayName("discovers a descriptor added after the first crawl")
         void discoversAnUncommittedDescriptor(@TempDir Path root) throws Exception {
             DiscoveryFixtures.file(root, "pom.xml", mavenPom("reactor", "pom"));

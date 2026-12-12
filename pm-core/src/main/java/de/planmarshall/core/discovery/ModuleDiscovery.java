@@ -146,7 +146,7 @@ public final class ModuleDiscovery {
             diagnostics.add(new DiscoveryDiagnostic(descriptor.path(),
                     "the descriptor is not a readable regular file inside the project root, or is larger than %d bytes"
                             .formatted(MAX_DESCRIPTOR_BYTES)));
-            fallback(root, descriptor.file().getParent(), modules, buildSystem(descriptor.name()));
+            fallback(root, descriptor.file().getParent(), modules, buildSystem(descriptor.name()), null, null);
         }
         documentation(root, modules, diagnostics);
         marshallPlugins(root, treeDescriptors, modules, diagnostics);
@@ -433,7 +433,7 @@ public final class ModuleDiscovery {
             }
         } catch (DescriptorParseException e) {
             diagnostics.add(new DiscoveryDiagnostic(path, e.getMessage()));
-            fallback(root, descriptor.getParent(), modules, buildSystem(name));
+            fallback(root, descriptor.getParent(), modules, buildSystem(name), path, content);
         }
     }
 
@@ -662,7 +662,8 @@ public final class ModuleDiscovery {
         return DESCRIPTORS.getOrDefault(descriptorName, "none");
     }
 
-    private static void fallback(Path root, Path directory, Map<String, Facts> modules, String buildSystem) {
+    private static void fallback(Path root, Path directory, Map<String, Facts> modules, String buildSystem,
+            @Nullable String descriptorPath, @Nullable byte[] content) {
         var path = repositoryPath(root, directory);
         merge(modules, path, ModuleInput.builder()
                 .moduleId(moduleName(path))
@@ -671,6 +672,8 @@ public final class ModuleDiscovery {
                 .testDirectoryPresent(false)
                 .files(new TreeSet<>())
                 .coordinates(Map.of())
+                .descriptorPath(descriptorPath)
+                .descriptorHash(content == null ? null : hash(content))
                 .build());
     }
 
