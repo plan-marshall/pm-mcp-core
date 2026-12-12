@@ -17,8 +17,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One pull request (a merge request on GitLab) as {@code ci.pr-view} answers it: the state, the title and body as
- * text, the base and head branches, the head commit, the head repository, whether the credential can push to the
- * head, and the changed paths with the completeness of their list.
+ * text, the author's login, the base and head branches, the head commit, the head repository, whether the credential
+ * can push to the head, and the changed paths with the completeness of their list.
  * <p>
  * The title and body are remote text. This contract returns them unvalidated and says so: the consumer
  * ({@code source-pr.store}) runs the level-1 validator and the credential-shaped-text check on them before a model
@@ -30,6 +30,7 @@ import org.jspecify.annotations.Nullable;
  * @param state             the state of the pull request
  * @param title             the title text
  * @param body              the body text, empty when the pull request has none
+ * @param author            the forge login of the pull request's author, as the forge reports it
  * @param baseBranch        the branch the pull request merges into
  * @param headBranch        the branch the pull request merges from
  * @param headSha           the commit at the head of the pull request
@@ -40,7 +41,7 @@ import org.jspecify.annotations.Nullable;
  * @since 0.1
  */
 @Builder
-public record PullRequest(State state, String title, String body, String baseBranch, String headBranch,
+public record PullRequest(State state, String title, String body, String author, String baseBranch, String headBranch,
                           String headSha, @Nullable RepositoryRef headRepositoryRef, boolean headWritable,
                           List<String> changedPaths, PathCompleteness pathCompleteness) {
 
@@ -71,6 +72,7 @@ public record PullRequest(State state, String title, String body, String baseBra
      * @param state             the state
      * @param title             the title
      * @param body              the body
+     * @param author            the author's login
      * @param baseBranch        the base branch
      * @param headBranch        the head branch
      * @param headSha           the head commit
@@ -79,12 +81,13 @@ public record PullRequest(State state, String title, String body, String baseBra
      * @param changedPaths      the changed paths
      * @param pathCompleteness  the completeness of the changed paths
      * @throws NullPointerException     if a required component is {@code null}
-     * @throws IllegalArgumentException if the title, a branch or the head commit is blank
+     * @throws IllegalArgumentException if the title, the author, a branch or the head commit is blank
      */
     public PullRequest {
         Objects.requireNonNull(state, "state");
         requireText(title, "title");
         Objects.requireNonNull(body, "body");
+        requireText(author, "author");
         requireText(baseBranch, "baseBranch");
         requireText(headBranch, "headBranch");
         requireText(headSha, "headSha");

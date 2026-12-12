@@ -19,10 +19,16 @@
  * {@link de.planmarshall.core.domain.DeclarativeDomainAxisA},
  * {@link de.planmarshall.core.domain.DomainCatalog}) and Axis B (the file-to-build classification of a build system:
  * {@link de.planmarshall.core.domain.BuildRoutingAxis},
- * {@link de.planmarshall.core.domain.DeclarativeBuildSystemAxisB}). Axes C and D are their own plans and read their
- * declared members from the validated descriptor.
+ * {@link de.planmarshall.core.domain.DeclarativeBuildSystemAxisB}), the Axis-C contract with the values a resolver returns
+ * ({@link de.planmarshall.core.domain.EdgeDerivationAxis},
+ * {@link de.planmarshall.core.domain.ResolverExecutionResult}, {@link de.planmarshall.core.domain.RawEdge},
+ * {@link de.planmarshall.core.domain.WorkspaceDiscoveryContext}) and the Axis-D contract with its one declarative adapter
+ * ({@link de.planmarshall.core.domain.PathOwnershipAxis},
+ * {@link de.planmarshall.core.domain.DeclarativeDomainAxisD}, {@link de.planmarshall.core.domain.PathClaimSet}). The merges
+ * over the two axes live in {@code de.planmarshall.core.architecture}, which this package never imports.
  * <p>
- * Specification: {@code doc/specification/domain-extensions/01-four-axis-architecture.adoc}; developer guide:
+ * Specification: {@code doc/specification/domain-extensions/01-four-axis-architecture.adoc};
+ * {@code doc/specification/domain-extensions/02-merge-algorithms.adoc}; developer guide:
  * {@code pm-core/doc/developer/core-domain.adoc}.
  */
 @NullMarked

@@ -403,6 +403,13 @@ scripts still count; a script that succeeds with an empty `facts.edges` reports 
 an unknown module is dropped with a `merge: ` note.
 Source:: design review.
 
+_State after PLAN-AR-01:_ the merge half is covered. `DerivationMergeTest` states a throwing resolver as `ERROR` with its
+sanitised note while its sibling contributes, and an edge naming an unknown module as dropped with a `merge: ` note; the
+merge never aborts on a producer's output. The script half — a failing `edge_resolver` script and a script whose output
+violates its contract each reported `ERROR` with zero edges, and a script that succeeds with an empty `facts.edges`
+reported `RAN` with zero edges — is the resolver and project-script work that is not built yet, so the item stays with
+that remainder.
+
 == Project Setup: Integration Variants & Provider Probes
 
 [#PM-WATCH-EXT-27]

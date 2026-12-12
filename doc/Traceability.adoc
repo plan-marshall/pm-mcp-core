@@ -255,11 +255,19 @@ link:../pm-runtime/doc/adr/runtime-worker/009-transport-notifications-and-the-pr
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-10[PM-ARCH-10]
 
 Implementation (of the fourth bullet, the pass of the periodic sweep of the running runtime; the residue kinds it
-removes and the cleanup of the first three bullets are not traced here): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PeriodicSweep.java[PeriodicSweep],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PendingEntryRecordsSweep.java[PendingEntryRecordsSweep]
+removes and the cleanup of the first three bullets are not traced here; and the plan archive the cleanup deletes from:
+the writer, its recovery and the location by id, which answers a deleted plan by its tombstone — the deletion itself is
+not built here): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PeriodicSweep.java[PeriodicSweep],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PendingEntryRecordsSweep.java[PendingEntryRecordsSweep],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchive.java[PlanArchive],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchiveRecovery.java[PlanArchiveRecovery],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanLocation.java[PlanLocation]
 
 Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PeriodicSweepTest.java[PeriodicSweepTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PendingEntryRecordsSweepTest.java[PendingEntryRecordsSweepTest]
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PendingEntryRecordsSweepTest.java[PendingEntryRecordsSweepTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveTest.java[PlanArchiveTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveRecoveryTest.java[PlanArchiveRecoveryTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanLocationTest.java[PlanLocationTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_start_drain_and_recovery[Runtime Start Developer Guide § The Start Sequence, the Drain and the Recovery],
 link:../pm-runtime/doc/adr/runtime-start/016-the-sweep-removes-pending-entry-residue-by-evidence.adoc[ADR runtime-start/016]
@@ -621,6 +629,59 @@ link:../pm-core/doc/adr/core-store/039-question-append-refused-while-the-log-hol
 link:../pm-core/doc/adr/core-store/040-a-question-set-is-asked-whole.adoc[ADR core-store/040],
 link:../pm-core/doc/adr/core-store/097-the-decision-is-derivable-from-the-log-on-every-read.adoc[ADR core-store/097],
 link:../pm-runtime/doc/adr/runtime-question/005-one-answer-endpoint-validates-and-records-under-the-scope-lock.adoc[ADR runtime-question/005]
+
+[#PM-WF-13]
+=== PM-WF-13: Finalize Step Ordering Bands, Verdict Currency & Pre-Merge Barrier
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-13[PM-WF-13]
+
+Implementation (the CI contract's part of the merge path, as far as the provider modules carry it: the observability
+read `ci.pr-observe` with its closed values — the state, the base branch, the three-valued `behind`, the queue state,
+the three-valued queue requirement, the merge commit, the head commit and the instant of the read — its GitHub mapping
+through the GraphQL observation document and the branch-rules REST read, and its GitLab mapping through the merge
+request, the target project's train setting and the target branch's merge train; `PullRequest.author`, the forge login
+the merge path's operator-authored reads compare against the operator's login; and the closed list of the contract's
+operations with the owner of each name the specification states at the act):
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequestObservation.java[PullRequestObservation],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequest.java[PullRequest],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CiProvider.java[CiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCiProvider.java[GitHubCiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubClient.java[GitHubClient],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabCiProvider.java[GitLabCiProvider],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabClient.java[GitLabClient]
+
+Verified by: link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiOperationListTest.java[CiOperationListTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/PullRequestObservationTest.java[PullRequestObservationTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/PullRequestTest.java[PullRequestTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiProviderTest.java[GitHubCiProviderTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubClientTest.java[GitHubClientTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabClientTest.java[GitLabClientTest]
+
+Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[The CI Provider Contract Developer Guide],
+link:../pm-providers/pm-provider-github/doc/developer/provider-github.adoc[The GitHub Provider Developer Guide],
+link:../pm-providers/pm-provider-gitlab/doc/developer/provider-gitlab.adoc[The GitLab Provider Developer Guide],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/013-the-observation-values-are-closed-types.adoc[ADR provider-ci/013],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[ADR provider-ci/014],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[ADR provider-ci/015]
+
+Implementation (the last bullet, the archived plan records readable by their id and read only in the project's machine
+store: the plan archive writer that moves a plan's directory into `archive/<plan_id>/` as one rename, the recovery of a
+move a crash cut off, and the location of a plan by its id; the finalize steps, the sanity check, the pre-merge barrier,
+the merge path and the epic archive are not traced here): link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchive.java[PlanArchive],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchiveRecovery.java[PlanArchiveRecovery],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanLocation.java[PlanLocation],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PlanArchiveRecoveryStep.java[PlanArchiveRecoveryStep]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveTest.java[PlanArchiveTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveRecoveryTest.java[PlanArchiveRecoveryTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanLocationTest.java[PlanLocationTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PlanArchiveRecoveryStepTest.java[PlanArchiveRecoveryStepTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_plan_archive[Core Store Developer Guide § The Plan Archive],
+link:../pm-core/doc/developer/core-store.adoc#_plan_location[Core Store Developer Guide § The Plan Location by Id],
+link:../pm-runtime/doc/developer/runtime-start.adoc#_the_plan_archive_step[Runtime Start Developer Guide § The Plan-Archive Step],
+link:../pm-core/doc/adr/core-store/098-the-plan-archive-is-a-rename-with-its-recovery.adoc[ADR core-store/098]
 
 [#PM-WF-14]
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task
@@ -1070,6 +1131,21 @@ Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc[Workflow E
 link:../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification Developer Guide],
 link:../pm-workflow/doc/developer/workflow-scenario.adoc[Scenario Replay Harness Developer Guide],
 link:../pm-workflow/doc/adr/workflow-engine/013-link-states-await-the-operator-act.adoc[ADR workflow-engine/013]
+
+[#PM-WF-23]
+=== PM-WF-23: Operator Acts on Plans and Epics
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-23[PM-WF-23]
+
+Implementation (the end of a plan and of an epic as the engine port the runtime calls: the request types of the plan end
+(plan id, outcome of `cancelled`, `abandoned`, `released` or `aborted`, reason, channel and device) and of the epic end
+(epic id, terminal reason, reason), each answering `ended` or a refusal with its cause; the pause, the start, the holds,
+the resolve acts and the operator endpoints are not traced here): link:../pm-core/src/main/java/de/planmarshall/core/spi/ScopeEnd.java[ScopeEnd]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/spi/ScopeEndTest.java[ScopeEndTest]
+
+Documentation: link:../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[Primitive SPI Developer Guide § The Engine Ports],
+link:../pm-core/doc/adr/core-spi/021-the-end-port-is-called-by-the-runtime-and-implemented-by-the-engine.adoc[ADR core-spi/021]
 
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides
@@ -3505,7 +3581,7 @@ link:../pm-core/doc/adr/core-store/056-the-derivation-runs-outside-the-lock.adoc
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-1[PM-EXT-1]
 
-Implementation (the declarative domain descriptor `classpath:/domains/<domain_id>.json` with its closed schema and fail-closed validation, the discovered module facts Axis A evaluates, Axis A's skill loading, profile mapping, applicability and promotion, and Axis B's file-to-build classification with its canonical and discovery argument templates; Axes C and D — the edge-derivation and path-attribution merges and their resolvers — are PLAN-V2-30 (`architecture-merges`) and PLAN-V2-79 (`architecture-resolvers`), and the shipped descriptors are content of `plan-marshall-mcp`, owed to that repository after the `SNAPSHOT` deploy): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
+Implementation (the declarative domain descriptor `classpath:/domains/<domain_id>.json` with its closed schema and fail-closed validation, the discovered module facts Axis A evaluates, Axis A's skill loading, profile mapping, applicability and promotion, Axis B's file-to-build classification with its canonical and discovery argument templates, and the Axis C and D contracts — the resolver result values, the path claim set and the Axis-D adapter — over the validated descriptor; the eight Axis-C resolvers, the dispatch that builds a workspace context and the `pm://architecture/*` queries are not built here, and the shipped descriptors are content of `plan-marshall-mcp`, owed to that repository after the `SNAPSHOT` deploy): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptorValidator.java[DomainDescriptorValidator],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptors.java[DomainDescriptors],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java[DiscoveredModuleFacts],
@@ -3513,35 +3589,59 @@ link:../pm-core/src/main/java/de/planmarshall/core/domain/SkillLoadingAxis.java[
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DeclarativeDomainAxisA.java[DeclarativeDomainAxisA],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainCatalog.java[DomainCatalog],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/BuildRoutingAxis.java[BuildRoutingAxis],
-link:../pm-core/src/main/java/de/planmarshall/core/domain/DeclarativeBuildSystemAxisB.java[DeclarativeBuildSystemAxisB]
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DeclarativeBuildSystemAxisB.java[DeclarativeBuildSystemAxisB],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/EdgeDerivationAxis.java[EdgeDerivationAxis],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/PathOwnershipAxis.java[PathOwnershipAxis],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DeclarativeDomainAxisD.java[DeclarativeDomainAxisD],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/ResolverExecutionResult.java[ResolverExecutionResult],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/RawEdge.java[RawEdge],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/ResolverStatus.java[ResolverStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/NonRunReason.java[NonRunReason],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/ResolverException.java[ResolverException],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/PathClaimSet.java[PathClaimSet],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/PathOwnershipClaim.java[PathOwnershipClaim],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/AttributorException.java[AttributorException],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/WorkspaceDiscoveryContext.java[WorkspaceDiscoveryContext]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorValidatorTest.java[DomainDescriptorValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorSchemaParityTest.java[DomainDescriptorSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DiscoveredModuleFactsTest.java[DiscoveredModuleFactsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/SkillLoadingAxisTest.java[SkillLoadingAxisTest],
-link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeBuildSystemAxisBTest.java[DeclarativeBuildSystemAxisBTest]
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeBuildSystemAxisBTest.java[DeclarativeBuildSystemAxisBTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeDomainAxisDTest.java[DeclarativeDomainAxisDTest],
+link:../pm-core/src/test/java/de/planmarshall/core/guard/DomainArchitectureDirectionArchTest.java[DomainArchitectureDirectionArchTest]
 
 Documentation: link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide],
 link:../pm-core/doc/adr/core-domain/001-the-module-record-carries-a-build-systems-array.adoc[ADR core-domain/001],
 link:../pm-core/doc/adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
-link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003]
+link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003],
+link:../pm-core/doc/adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004]
 
 [#PM-EXT-2]
 === PM-EXT-2: Provenance-Preserving Edge Derivation & Path Attribution Merges
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-2[PM-EXT-2]
 
-Implementation (the declarative carrier of the two axes and the one merge of declarations this package performs: a domain descriptor declares its Axis-C `edge_resolvers` and its Axis-D `claim_paths`, the validator refuses an undeclared resolver id or a malformed claim before any consumer reads it, and the additive chain resolves each link's contribution in order, the parent's skills before the child's, with the promotion of one link moving the parent's optional; the provenance-preserving edge and attribution merges themselves are not implemented here — PLAN-V2-30 (`architecture-merges`) and PLAN-V2-79 (`architecture-resolvers`)): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
+Implementation (the declarative carrier of the two axes and the two provenance-preserving merges: a domain descriptor declares its Axis-C `edge_resolvers` and its Axis-D `claim_paths`, the validator refuses an undeclared resolver id or a malformed claim before any consumer reads it, the additive chain resolves each link's contribution in order, and `DerivationMerge` merges the Axis-C results and `PathAttributionMerge` the Axis-D claim sets — reporting every drop, isolating a failing producer, choosing no collision winner and ordering every output; the eight concrete resolvers, the dispatch that builds the workspace context and the architecture queries are not built here): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptorValidator.java[DomainDescriptorValidator],
-link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainCatalog.java[DomainCatalog]
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainCatalog.java[DomainCatalog],
+link:../pm-core/src/main/java/de/planmarshall/core/architecture/DerivationMerge.java[DerivationMerge],
+link:../pm-core/src/main/java/de/planmarshall/core/architecture/PathAttributionMerge.java[PathAttributionMerge],
+link:../pm-core/src/main/java/de/planmarshall/core/architecture/ResolverCall.java[ResolverCall],
+link:../pm-core/src/main/java/de/planmarshall/core/architecture/AttributorCall.java[AttributorCall]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorValidatorTest.java[DomainDescriptorValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorSchemaParityTest.java[DomainDescriptorSchemaParityTest],
-link:../pm-core/src/test/java/de/planmarshall/core/domain/SkillLoadingAxisTest.java[SkillLoadingAxisTest]
+link:../pm-core/src/test/java/de/planmarshall/core/domain/SkillLoadingAxisTest.java[SkillLoadingAxisTest],
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/DerivationMergeTest.java[DerivationMergeTest],
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/PathAttributionMergeTest.java[PathAttributionMergeTest]
 
 Documentation: link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide],
+link:../pm-core/doc/developer/core-architecture.adoc[Core Architecture Developer Guide],
 link:../pm-core/doc/adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
-link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003]
+link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003],
+link:../pm-core/doc/adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
+link:../pm-core/doc/adr/core-architecture/002-the-merges-report-every-drop-and-never-abort.adoc[ADR core-architecture/002]
 
 [#PM-EXT-3]
 === PM-EXT-3: Module Discovery, Build Map & Architecture Enrichment
