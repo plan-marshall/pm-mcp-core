@@ -116,7 +116,8 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - The D2 Done-when clause "a candidate checked against a population that holds another epic's row" is not built: `EpicQueueRow` carries no epic id, so the check cannot recognise a foreign row (`EpicStagingCheckTest.java:218-244`); the landing marks D2 met and names no deviation. ADR 002 also says DISP-16 was deleted, while the watch file keeps it (`002:49`).
   - D3 shipped with chat offered by the operator's decision; the spec's D3 contradicted itself (landing, L1-1).
   - Builds on this code: PLAN-CL-08 (admission, shared-file count), PLAN-CL-10 (decompose) and PLAN-CL-11.
-  [keep: open_item — layer-2 and layer-3 majors of PLAN-CL-07 awaiting the operator's word on a fix plan]
+  - Fix plan staged on the operator's word (2026-12-12): PLAN-CL-89 (`epic-staging-check-members-and-population`, WS-03, two deliverables, two operator decisions owed at its outline). Run it before PLAN-CL-10.
+  [keep: open_item — the PLAN-CL-07 majors are carried by the staged fix plan PLAN-CL-89 until it lands]
 
 ## Watches
 
