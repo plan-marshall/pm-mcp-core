@@ -1,0 +1,65 @@
+= ADR 014: The Gate Facts Are Typed and Written as the Schema States
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-12
+
+== Context
+
+`JobRecord.gateFacts` is raw JSON text (`store.JobRecord`), validated only as a JSON object and written unchanged by
+`JobRecordCodec`. The `gate_facts` block of `job-record.schema.json` declares eight required, closed members
+(`gate_coverage`, `degraded`, `empty_scope`, `skipped_tests`, `side_state`, `structural_limits`, `uncovered`,
+`parity_population`), but `core.build` carried no type that produced any of them. The ported original
+`script-shared/scripts/build/_gate_coverage.py` (plan-marshall commit `88fcfc9ef`) derives the coverage verdict, the
+structural limits, the uncovered split and the parity population, and renders them; the specification (Job Runtime
+§ Gate Honesty Verification, item 2) requires them as server-derived facts of every gate result.
+
+== Decision
+
+* `GateFacts` is a record of the eight schema members. `GateCoverage` is the three-valued verdict; `GateScope` computes
+  the scope from the `module` argument alone and names the closed whole-tree gate set; `StructuralLimits` holds the
+  registered analysis limit per kind and renders an unregistered kind as `UNKNOWN`.
+* `GateFacts.derive` derives the six members a gate run produces: `gate_coverage` and `degraded` from the checked and
+  degraded dimensions, `empty_scope` as recorded, `structural_limits` from the dimensions actually checked, `uncovered`
+  split by reason (or the undeclared candidates when the caller states no scope), and the recorded non-empty
+  `parity_population`.
+* `GateFactsWriter` writes the object in the schema's property order, and `GateFactsSchemaParityTest` validates the
+  written text against the `gate_facts` block through `SchemaResource` and `SchemaValidation`.
+* `skipped_tests` and `side_state` are typed here although this plan does not produce them; they are filled through the
+  public constructor (`withSkippedTests`, `withSideState`).
+* `CanonicalBuildVerb` is not widened: `coverage` and `arch-gate` are not verbs a build system declares a template for,
+  so the whole-tree gate set lives in `GateScope.WholeTreeGateVerb`.
+
+== Alternatives Considered
+
+* *Keep the facts as a map or raw text and validate at the writer.* Not taken: the eight-member object would stay
+  untyped, the `degraded`-iff-`PARTIAL` and non-empty-parity invariants would live in prose, and a later producer could
+  write an object the schema rejects.
+* *Carry only the six members this plan derives.* Not taken: the schema requires all eight and states
+  `additionalProperties: false`; the record could then not hold a valid object at all.
+* *Derive the structural limits from a fixed block per gate.* Not taken: the specification requires the limits of the
+  analyses the run ACTUALLY recorded, so a narrower run must state fewer limits.
+* *Widen `CanonicalBuildVerb` with `coverage` and `arch-gate`.* Not taken: the enum is the template surface of a build
+  system, and the specification's whole-tree gate set is a different, closed concept.
+
+== Consequences
+
+* Every gate result can store a `GateFacts` object that validates against the shipped schema without an edit to the
+  schema or `JobRecord`.
+* A consumer that renders only `gate_coverage`, `degraded` and `uncovered` can rely on the record's invariants rather
+  than re-checking the object.
+* PLAN-AR-09 adds `uncovered_changes` as a ninth schema member; the record grows with the schema there, never ahead of
+  it.
+
+== Source
+
+* Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 2]
+* Schema: link:../../../src/main/resources/de/planmarshall/core/store/job-record.schema.json[`job-record.schema.json` § `gate_facts`]
+* Developer guide: link:../../developer/core-build.adoc[`core.build`]
+* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1
+* Original: `plan-marshall` `script-shared/scripts/build/_gate_coverage.py` at `88fcfc9ef`

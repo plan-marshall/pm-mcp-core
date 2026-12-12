@@ -1,0 +1,289 @@
+{
+  "provenance": {
+    "repository": "plan-marshall",
+    "commit": "88fcfc9ef",
+    "module": "marketplace/bundles/plan-marshall/skills/script-shared/scripts/build/_gate_coverage.py",
+    "suites": [
+      "test/plan-marshall/build-pyproject/test_gate_coverage.py",
+      "test/plan-marshall/build-pyproject/test_gate_coverage_parity_substrate.py"
+    ]
+  },
+  "coverage_cases": [
+    {
+      "id": "complete_boundary",
+      "checked": ["mypy(production)", "ruff"],
+      "degraded": [],
+      "emptyScope": [],
+      "expected": "COMPLETE"
+    },
+    {
+      "id": "empty_boundary",
+      "checked": [],
+      "degraded": [],
+      "emptyScope": [],
+      "expected": "UNKNOWN"
+    },
+    {
+      "id": "degraded_boundary",
+      "checked": ["mypy(production)"],
+      "degraded": [
+        {
+          "dimension": "mypy(test)",
+          "reason": "freshness suspect: reported success implausibly fast"
+        }
+      ],
+      "emptyScope": [],
+      "expected": "PARTIAL"
+    },
+    {
+      "id": "empty_scope_is_not_an_affirmative_signal",
+      "checked": [],
+      "degraded": [],
+      "emptyScope": ["mypy(production)"],
+      "expected": "UNKNOWN"
+    },
+    {
+      "id": "unregistered_analysis_is_complete_with_an_unknown_limit",
+      "checked": ["novel-analysis [whole-tree]"],
+      "degraded": [],
+      "emptyScope": [],
+      "expected": "COMPLETE"
+    },
+    {
+      "id": "all_registered_analyses_are_complete",
+      "checked": [
+        "mypy(production)",
+        "mypy(test)",
+        "ruff",
+        "SPDX headers",
+        "plugin-doctor",
+        "module-tests"
+      ],
+      "degraded": [],
+      "emptyScope": [],
+      "expected": "COMPLETE"
+    }
+  ],
+  "limit_cases": [
+    {
+      "id": "mypy_production_suffix_stripped",
+      "dimension": "mypy(production) [660 files, cache disabled]",
+      "stem": "mypy(production)"
+    },
+    {
+      "id": "ruff_suffix_stripped",
+      "dimension": "ruff [marketplace/bundles, test, .claude]",
+      "stem": "ruff"
+    },
+    {
+      "id": "plugin_doctor_suffix_stripped",
+      "dimension": "plugin-doctor [marketplace-wide]",
+      "stem": "plugin-doctor"
+    },
+    {
+      "id": "bare_dimension_kept",
+      "dimension": "module-tests",
+      "stem": "module-tests"
+    },
+    {
+      "id": "narrow_run_states_one_limit",
+      "checked": ["ruff [marketplace/bundles]"],
+      "stems": ["ruff"],
+      "rendered": [
+        "matches the enabled lint-rule set against the AST; it cannot evaluate any defect no enabled rule encodes, and the semantics of the code its patterns do match — a rule family absent from the select list is not a clean result, it is an un-asked question"
+      ]
+    },
+    {
+      "id": "wide_run_states_every_analysed_kind",
+      "checked": ["ruff [marketplace/bundles]", "module-tests [whole-tree pytest]"],
+      "stems": ["ruff", "module-tests"],
+      "rendered": [
+        "matches the enabled lint-rule set against the AST; it cannot evaluate any defect no enabled rule encodes, and the semantics of the code its patterns do match — a rule family absent from the select list is not a clean result, it is an un-asked question",
+        "executes the tests that exist; it cannot evaluate behaviour under inputs no test supplies. A green suite is evidence about the cases it encodes and is silent on every other one, so it cannot distinguish \"correct\" from \"never exercised\""
+      ]
+    },
+    {
+      "id": "duplicate_stems_collapse",
+      "checked": ["ruff [marketplace/bundles]", "ruff [test]"],
+      "stems": ["ruff"],
+      "rendered": [
+        "matches the enabled lint-rule set against the AST; it cannot evaluate any defect no enabled rule encodes, and the semantics of the code its patterns do match — a rule family absent from the select list is not a clean result, it is an un-asked question"
+      ]
+    },
+    {
+      "id": "unregistered_kind_is_unknown_not_omitted",
+      "checked": ["ruff [marketplace/bundles]", "novel-analysis [whole-tree]"],
+      "stems": ["ruff", "novel-analysis"],
+      "rendered": [
+        "matches the enabled lint-rule set against the AST; it cannot evaluate any defect no enabled rule encodes, and the semantics of the code its patterns do match — a rule family absent from the select list is not a clean result, it is an un-asked question",
+        "UNKNOWN"
+      ]
+    },
+    {
+      "id": "every_registered_kind_has_a_limit",
+      "checked": [
+        "mypy(production)",
+        "mypy(test)",
+        "ruff",
+        "SPDX headers",
+        "plugin-doctor",
+        "module-tests"
+      ],
+      "stems": [
+        "mypy(production)",
+        "mypy(test)",
+        "ruff",
+        "SPDX headers",
+        "plugin-doctor",
+        "module-tests"
+      ],
+      "rendered": [
+        "infers and checks type consistency across declarations, call sites and returns; it cannot evaluate whether a well-typed value is the correct one. A binary read of a three-valued observable type-checks exactly as the three-way read does, so coercing an unknown into a positive passes this dimension",
+        "checks type consistency across the test tree; it cannot evaluate whether a well-typed test asserts anything meaningful. A test driven by a stub that encodes the retired behaviour type-checks and passes, so it cannot show that the test exercises the real code path",
+        "matches the enabled lint-rule set against the AST; it cannot evaluate any defect no enabled rule encodes, and the semantics of the code its patterns do match — a rule family absent from the select list is not a clean result, it is an un-asked question",
+        "checks that each in-scope file carries the literal header line; it cannot evaluate anything whatsoever about the file content below that line",
+        "statically lints marketplace structure, frontmatter, and skill-body shape; it cannot evaluate whether a documented claim is true. It checks that a workflow doc has the required shape, never that the remedy the doc prescribes is reachable, is invoked, or describes what the code does",
+        "executes the tests that exist; it cannot evaluate behaviour under inputs no test supplies. A green suite is evidence about the cases it encodes and is silent on every other one, so it cannot distinguish \"correct\" from \"never exercised\""
+      ]
+    }
+  ],
+  "uncovered_cases": [
+    {
+      "id": "a_full_run_names_no_uncovered_dimension",
+      "checked": [
+        "mypy(production)",
+        "mypy(test)",
+        "ruff",
+        "SPDX headers",
+        "plugin-doctor",
+        "module-tests"
+      ],
+      "couldRun": [
+        "mypy(production)",
+        "mypy(test)",
+        "ruff",
+        "SPDX headers",
+        "plugin-doctor",
+        "module-tests"
+      ],
+      "gateDimensions": [
+        "mypy(production)",
+        "mypy(test)",
+        "ruff",
+        "SPDX headers",
+        "plugin-doctor",
+        "module-tests"
+      ],
+      "notAtThisScope": [],
+      "notByThisGate": [],
+      "undeclared": []
+    },
+    {
+      "id": "the_three_clauses_are_separable",
+      "checked": [
+        "ruff [marketplace/bundles/thin]",
+        "SPDX headers [marketplace/bundles/thin]"
+      ],
+      "emptyScope": [
+        "mypy(production)"
+      ],
+      "couldRun": ["mypy(production)", "ruff", "SPDX headers"],
+      "gateDimensions": ["mypy(production)", "ruff", "SPDX headers", "plugin-doctor"],
+      "notAtThisScope": ["plugin-doctor"],
+      "notByThisGate": ["module-tests", "mypy(test)"],
+      "undeclared": []
+    },
+    {
+      "id": "a_degraded_dimension_is_not_also_uncovered",
+      "checked": ["ruff [marketplace/bundles]"],
+      "degraded": [
+        {
+          "dimension": "mypy(production)",
+          "reason": "freshness suspect"
+        }
+      ],
+      "couldRun": ["mypy(test)", "ruff", "SPDX headers", "plugin-doctor", "module-tests"],
+      "gateDimensions": [
+        "mypy(production)",
+        "mypy(test)",
+        "ruff",
+        "SPDX headers",
+        "plugin-doctor",
+        "module-tests"
+      ],
+      "notAtThisScope": [],
+      "notByThisGate": [],
+      "undeclared": []
+    },
+    {
+      "id": "an_undeclared_scope_names_the_unclassified_candidates",
+      "checked": ["ruff [marketplace/bundles]"],
+      "notAtThisScope": [],
+      "notByThisGate": [],
+      "undeclared": [
+        "SPDX headers",
+        "module-tests",
+        "mypy(production)",
+        "mypy(test)",
+        "plugin-doctor"
+      ]
+    }
+  ],
+  "scope_cases": [
+    {
+      "id": "a_module_scoped_run_never_satisfies_a_whole_tree_gate",
+      "module": "pm-core",
+      "runVerb": "verify",
+      "requiredVerb": "VERIFY",
+      "satisfied": false
+    },
+    {
+      "id": "a_whole_tree_run_of_the_same_verb_satisfies_it",
+      "module": null,
+      "runVerb": "verify",
+      "requiredVerb": "VERIFY",
+      "satisfied": true
+    },
+    {
+      "id": "a_whole_tree_run_of_another_verb_does_not",
+      "module": null,
+      "runVerb": "compile",
+      "requiredVerb": "VERIFY",
+      "satisfied": false
+    },
+    {
+      "id": "the_coverage_verb_is_a_whole_tree_gate",
+      "module": null,
+      "runVerb": "coverage",
+      "requiredVerb": "COVERAGE",
+      "satisfied": true
+    },
+    {
+      "id": "the_arch_gate_verb_is_a_whole_tree_gate",
+      "module": null,
+      "runVerb": "arch-gate",
+      "requiredVerb": "ARCH_GATE",
+      "satisfied": true
+    },
+    {
+      "id": "the_quality_gate_verb_is_a_whole_tree_gate",
+      "module": null,
+      "runVerb": "quality-gate",
+      "requiredVerb": "QUALITY_GATE",
+      "satisfied": true
+    }
+  ],
+  "parity_population": [
+    { "dimension": "mypy-production", "relation": "equal" },
+    { "dimension": "ruff-rules", "relation": "equal" },
+    { "dimension": "ruff-paths", "relation": "equal" },
+    { "dimension": "mypy-test", "relation": "equal" },
+    { "dimension": "spdx-paths", "relation": "equal" },
+    { "dimension": "plugin-doctor", "relation": "equal" },
+    { "dimension": "pytest-scope", "relation": "subset" },
+    { "dimension": "freshness", "relation": "closed" },
+    { "dimension": "coverage-boundary", "relation": "closed" },
+    { "dimension": "ruff-mypy-build-py", "relation": "equal" },
+    { "dimension": "ruff-mypy-targets", "relation": "equal" }
+  ]
+}

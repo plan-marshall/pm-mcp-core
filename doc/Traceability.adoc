@@ -1719,7 +1719,7 @@ link:../pm-providers/pm-provider-git/doc/developer/provider-git.adoc#_the_consum
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-6[PM-EXEC-6]
 
-Implementation (in part: the native coverage report parsers of `pm-core` package `core.build` — the shared model with its line-only threshold verdict, and the JaCoCo, Cobertura, LCOV and Istanbul readers, each a pure function of the report text that returns a parsed report or a refusal naming the format, with the two XML readers run with DTD support off so a `DOCTYPE` is tolerated without resolution, an entity reference in element content is refused and an undeclared one in an attribute value is dropped, never expanded or resolved, a counter with a zero denominator read as absent, a repeated counter refused rather than read as an override, and every report streamed within the byte and line bounds of its limits resource; the evaluation of a coverage report after test execution and its figures in the job facts, the allocation of the learned budgets of the build, `git` and `ci` keys and their wiring into the job runner, the gate honesty verification and the failure evidence per class are not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/build/CoverageReport.java[CoverageReport],
+Implementation (in part: the native coverage report parsers of `pm-core` package `core.build` — the shared model with its line-only threshold verdict, and the JaCoCo, Cobertura, LCOV and Istanbul readers, each a pure function of the report text that returns a parsed report or a refusal naming the format, with the two XML readers run with DTD support off so a `DOCTYPE` is tolerated without resolution, an entity reference in element content is refused and an undeclared one in an attribute value is dropped, never expanded or resolved, a counter with a zero denominator read as absent, a repeated counter refused rather than read as an override, and every report streamed within the byte and line bounds of its limits resource; the evaluation of a coverage report after test execution and its figures in the job facts, the allocation of the learned budgets of the build, `git` and `ci` keys and their wiring into the job runner, and the failure evidence per class are not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/build/CoverageReport.java[CoverageReport],
 link:../pm-core/src/main/java/de/planmarshall/core/build/JacocoReportParser.java[JacocoReportParser],
 link:../pm-core/src/main/java/de/planmarshall/core/build/CoberturaReportParser.java[CoberturaReportParser],
 link:../pm-core/src/main/java/de/planmarshall/core/build/LcovReportParser.java[LcovReportParser],
@@ -1753,6 +1753,32 @@ Verified by (the learning store): link:../pm-core/src/test/java/de/planmarshall/
 link:../pm-core/src/test/java/de/planmarshall/core/store/BuildTimingsSchemaParityTest.java[BuildTimingsSchemaParityTest]
 
 Documentation (the learning store): link:../pm-core/doc/developer/core-store.adoc#_slots_metrics_budgets_ledger[Scope Stores Developer Guide § The Model-Slot, Metrics, Learned-Budget and Ledger Stores]
+
+Implementation (the pure gate-honesty facts of `pm-core` package `core.build`: the gate scope computed from the
+`module` argument and the closed whole-tree gate set, the coverage verdict, the structural limits, the uncovered split
+and the recorded parity population as the typed `gate_facts` object written in the schema's order; the test-scope
+divergence detection and the run-time skips the parsers record per module; and the failure fingerprint with the
+baseline verdict engine, its fail-closed rule and the per-module baseline debt; the settlement that applies them and
+stamps the ledger is not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/build/GateScope.java[GateScope],
+link:../pm-core/src/main/java/de/planmarshall/core/build/GateCoverage.java[GateCoverage],
+link:../pm-core/src/main/java/de/planmarshall/core/build/GateFacts.java[GateFacts],
+link:../pm-core/src/main/java/de/planmarshall/core/build/GateFactsWriter.java[GateFactsWriter],
+link:../pm-core/src/main/java/de/planmarshall/core/build/StructuralLimits.java[StructuralLimits],
+link:../pm-core/src/main/java/de/planmarshall/core/build/TestScopeDivergence.java[TestScopeDivergence],
+link:../pm-core/src/main/java/de/planmarshall/core/build/SkippedTest.java[SkippedTest],
+link:../pm-core/src/main/java/de/planmarshall/core/build/FailureFingerprint.java[FailureFingerprint],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineVerdict.java[BaselineVerdict],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineVerdictEngine.java[BaselineVerdictEngine]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/build/GateCoverageTest.java[GateCoverageTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/GateFactsSchemaParityTest.java[GateFactsSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/TestScopeDivergenceTest.java[TestScopeDivergenceTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictEngineTest.java[BaselineVerdictEngineTest]
+
+Documentation: link:../pm-core/doc/developer/core-build.adoc#_the_gate_facts_the_test-scope_divergence_and_the_baseline_verdict[Build Output Parsers Developer Guide § The Gate Facts, the Test-Scope Divergence and the Baseline Verdict],
+link:../pm-core/doc/adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc[ADR core-build/014],
+link:../pm-core/doc/adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc[ADR core-build/015],
+link:../pm-core/doc/adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR core-build/016]
 
 == link:../../plan-marshall-documentation/doc/requirements/07-credentials.adoc[Credentials]
 

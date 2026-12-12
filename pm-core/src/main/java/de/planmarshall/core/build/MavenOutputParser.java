@@ -246,7 +246,8 @@ public class MavenOutputParser {
         boolean successMarker = bounded.contains(SUCCESS_MARKER);
         boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, successMarker, testCounts,
                 bounded.contains(NO_TESTS_MARKER));
-        return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan);
+        // Surefire and Failsafe print a skipped COUNT and no skipped-test name, so the parse records none and says so
+        return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan, List.of());
     }
 
     /**

@@ -1,0 +1,63 @@
+= ADR 016: The Failure Fingerprint Normalises the Message Once
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-12
+
+== Context
+
+The failure envelope's schema declares `fingerprint` as "SHA-256 over class, kind, file, and the normalized message",
+and the specification repeats the phrase (Job Runtime § Evidence Gathering), but no source of this repository or of
+`plan-marshall` defines the normalisation. The specification's baseline separation (item 4) compares the plan's
+diagnostics with the base's by that fingerprint, so two spellings of one failure must match while two different failures
+must not. A build diagnostic has no envelope kind of its own: the envelope's build kinds are a closed set, while the
+parser names a category.
+
+== Decision
+
+* The fingerprint is the SHA-256 of four components, one per line, joined by a line feed: the failure class, the kind,
+  the file (the empty line where the failure names none) and the normalised message. The digest is written as lower-case
+  hex. The line framing keeps one component from running into another; the normalised message never contains a line
+  feed, and the class, kind and file are the producers' own single-line values.
+* The normalisation is: put the message in Unicode NFC, replace every run of Unicode whitespace (a Unicode-aware `\s`)
+  with one space, and strip the ends. Nothing else is normalised: case, punctuation and every visible character are part
+  of the value, so a message that differs by one visible character is a different failure.
+* `FailureFingerprint` states the rule once. `of(Diagnostic)` uses the diagnostic's category name as the kind and
+  `build` as the class; a producer of a failure envelope passes the envelope's own (closed) kind to
+  `of(class, kind, file, message)`. The two are one function: the envelope's value and a build diagnostic's value differ
+  only in the kind the caller supplies, never in the normalisation or the framing.
+* The engine compares by the fingerprint: a plan diagnostic whose fingerprint is in the base's set is `baseline`, every
+  other is plan-caused.
+
+== Alternatives Considered
+
+* *Hash the raw message.* Not taken: a tool that re-wraps a line or prints two spaces where it printed one would turn one
+  failure into a new one, and the base proof would fail on formatting alone.
+* *Normalise more aggressively (lower-case, strip punctuation, remove numbers).* Not taken: it would make two genuinely
+  different failures share a fingerprint, and the specification's "differs by one normalised character is plan-caused"
+  control would stop being true.
+* *Frame the components with a NUL byte.* Not taken: the value is stored and written as text, and a line-framed value is
+  inspectable in a fixture and in a log without an escape.
+* *Let every producer normalise its own way.* Not taken: the envelope's value and the baseline proof's must be one
+  value, so the rule is stated once in this ADR and the specification and implemented once.
+
+== Consequences
+
+* The envelope's `fingerprint` and the baseline separation's comparison are computed by one function; a producer of a
+  failure envelope passes its closed kind to `FailureFingerprint.of(class, kind, file, message)`, and the diagnostic
+  overload uses the diagnostic's category. A re-worded failure is plan-caused unless the wording normalises to the same
+  text; that is the intended fail-closed direction.
+* `baseline-verdict-cases.json` pins the digest of three precomputed messages, so a change to the normalisation or the
+  framing fails the suite.
+
+== Source
+
+* Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#evidence-gathering[Job Runtime § Evidence Gathering] and link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Gate Honesty Verification, item 4]
+* Schema: link:../../../src/main/resources/de/planmarshall/core/store/failure-envelope.schema.json[`failure-envelope.schema.json` § `fingerprint`]
+* Developer guide: link:../../developer/core-build.adoc[`core.build` § The failure fingerprint and the baseline verdict]
+* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1

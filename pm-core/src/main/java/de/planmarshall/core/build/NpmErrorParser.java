@@ -120,7 +120,8 @@ public class NpmErrorParser {
         boolean successMarker = status == BuildStatus.SUCCESS && printsInstallSummary(lines);
         return ParsedBuild.builder().diagnostics(diagnostics).status(status).successMarker(successMarker)
                 .testCounts(null)
-                .noTestsRan(ParsedBuild.noTestsRanFrom(status, successMarker, null, false)).build();
+                .noTestsRan(ParsedBuild.noTestsRanFrom(status, successMarker, null, false))
+                .skippedTests(List.of()).build();
     }
 
     /**

@@ -82,7 +82,8 @@ public class EslintOutputParser {
         boolean failed = diagnostics.stream().anyMatch(diagnostic -> diagnostic.severity() == Severity.ERROR);
         BuildStatus status = failed ? BuildStatus.FAILURE : BuildStatus.SUCCESS;
         ParsedBuild build = ParsedBuild.builder().diagnostics(diagnostics).status(status).successMarker(false)
-                .testCounts(null).noTestsRan(ParsedBuild.noTestsRanFrom(status, false, null, false)).build();
+                .testCounts(null).noTestsRan(ParsedBuild.noTestsRanFrom(status, false, null, false))
+                .skippedTests(List.of()).build();
         return new EslintResult(build, problemCounts(lines).orElse(null));
     }
 
