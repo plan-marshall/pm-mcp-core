@@ -105,6 +105,12 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - PLAN-CL-53: ProtectedPaths has no caller.
   - PLAN-CL-35: the qualification digest does not bind the harness profile.
   [keep: open_item — a pointer list: each carried defect sits in the plan named on its line]
+- **PLAN-CL-15 landing, layer 3 (2026-12-12; `landings/PLAN-CL-15.md`)**: three majors in merged code, reported to the operator, no fix plan staged without the operator's word.
+  - `PlanArchiveRecovery.classify` takes an empty branch for `JOURNAL_OPEN`, so an ended plan whose roll-forward retains its journal stays under `plans/` at every start with no signal (`PlanArchiveRecovery.java:155-165`).
+  - `PlanLocation.locate` decides absent against present with `Files.exists`, which answers false when existence cannot be determined, and an unreadable existing status throws `UncheckedIOException` instead of answering `Unreadable` (`PlanLocation.java:75-121`).
+  - `ProjectRecovery.OPTIONAL_STEPS` lets the plan-archive step be left out, so until the assembly passes `PlanArchiveRecoveryStep` crash-cut plans stay un-archived with no failure (`ProjectRecovery.java:92`); owed outside to plan-marshall-mcp, a chosen trade (R16 point 2).
+  - Builds on this code: PLAN-CL-16 (its crash test depends on recovery healing the plan), PLAN-CL-31, PLAN-CL-59.
+  [keep: open_item — layer-3 majors of PLAN-CL-15 awaiting the operator's word on a fix plan]
 
 ## Watches
 
@@ -119,8 +125,15 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - ADR 011 ignores `java:S4449` (R35). Re-check when a plan touches the Sonar exclusions.
   - A run on a harness other than Claude Code needs the extended verification (R37, old Wa19).
   - `/tmp` inode exhaustion (old Wa6); the assumption of Claude Code (old Wa18) (R65).
-  - The recurring `unknown` landing keys `total_tokens` and `plugin_version` of the runbook lane (R09). All five last landings had them (PLAN-V2-03, -14, -23, -44, -52). This is a plan-marshall defect, so its lesson goes to plan-marshall's lessons-routing inbox.
+  - The recurring `unknown` landing keys `total_tokens` and `plugin_version` of the runbook lane (R09). All five last landings had them (PLAN-V2-03, -14, -23, -44, -52). Recurrence 2026-12-12: all four landings of the first closure wave (PLAN-CL-05, -15, -22, -45) carry `total_tokens=unknown` and `plugin_version=unknown`, and PLAN-CL-45 also `sonar_open_new_issues=unknown`, so each is `complete: false` on those keys. This is a plan-marshall defect, so its lesson goes to plan-marshall's lessons-routing inbox.
   - The compiled-defaults table (the predecessor's open defect "Remainder of the commit unit", 2026-10-29; earlier mislabelled R13): its home is PLAN-CL-86 (grilling G15). The operator reviews the table of values at that plan's outline.
   - The symlink lead of the PLAN-V2-260 landing: does a sandbox follow a link entry? Keep watching until there is evidence.
   [keep: open_item — the predecessor's watches, owned here from 2026-12-11]
+- **From the first closure wave (2026-12-12; the records are `landings/PLAN-CL-05.md`, `-15`, `-22`, `-45`)**:
+  - The scope rule for `title` is open: PLAN-CL-22 shipped `title` as a typed member but enforces only the epic-only `terminal_reason`; `title` for non-plan scopes conflicts with Store Schemas § Titles and Names and is deferred to PLAN-CL-09, PLAN-CL-13 and PLAN-CL-24 (ADR `core-store/100`). Re-check at each of those plans' outline.
+  - The two new packages of PLAN-CL-45 carry gaps later plans read: `task-diff-record` does not wait on the Milestone 6 package `build-parsers-and-gate-honesty`; the packer's wiring into `plan.describe-tasks` (PLAN-CL-44 Deliverable 3) has no index row and is no one's wait; the `infeasible:TASK-i` exit has no task; and `task-diff-record` states "listed" in its Done-when while its "Left out" excludes the listing. Settle at the outline of PLAN-CL-44 and PLAN-CL-46.
+  - PLAN-CL-05 and PLAN-CL-22 left test-strength minors in their records (the half-pinned `position.maximum`; the vacuous instant assertions and the untested `ended` and `returnFromFrame` phase-change sites). Re-check when a plan next edits `EpicQueueRowSchemaParityTest` or `WorkflowEngineTest`.
+  - The driven crash tests of `EpicQueueStoreTest` and `EpicHeaderStoreTest` skip as root (`assumeFalse(Files.isWritable(...))`); whether CI ran them is not shown. Re-check when the build evidence of those tests is read.
+  - PLAN-CL-15's landing reports the pre-commit gate's rewrite of eight files outside the plan (`pm-runtime` `question/*`, `pm-workflow` `DecisionEnvelopeReader`) without naming them; PLAN-CL-22 declared none of the 13 fixtures it rewrote. Declared surfaces under-state fixture rewrites that follow a `WorkflowStatus` or builder change; when PLAN-CL-32 and PLAN-CL-40 are gated, read their fixture surface against the merged tree.
+  [keep: open_item — watches carried by several live plans (CL-09, -13, -24, -32, -40, -44, -46); no single plan absorbs them]
 - **Operator questions from the PLAN-V2-52 landing** (2026-12-11): answered in the grilling pass — a literal `{{` is reserved and refused (G13, PLAN-CL-02 D4); `tools.idioms` takes the span form (G14, PLAN-CL-71); PM-WATCH-CLIENT-1 and -2 stay standing watches, moved out of the package's Done When by PLAN-CL-71, their measurement owed to plan-marshall-mcp `pm-conformance`.
