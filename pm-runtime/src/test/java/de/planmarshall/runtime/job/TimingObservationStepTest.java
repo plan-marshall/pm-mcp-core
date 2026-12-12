@@ -12,6 +12,7 @@ package de.planmarshall.runtime.job;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.eq;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
@@ -152,8 +153,8 @@ class TimingObservationStepTest {
     private void seamsAnswer(JobRecord job, OptionalInt ignoredFiles, Optional<Instant> coldStart) {
         residueProbe = createNiceMock(ResidueProbe.class);
         coldStartProbe = createNiceMock(ColdStartProbe.class);
-        expect(residueProbe.ignoredFiles(anyObject(JobRecord.class))).andStubReturn(ignoredFiles);
-        expect(coldStartProbe.coldStartSince(anyObject(JobRecord.class), anyObject())).andStubReturn(coldStart);
+        expect(residueProbe.ignoredFiles(job)).andStubReturn(ignoredFiles);
+        expect(coldStartProbe.coldStartSince(eq(job), anyObject())).andStubReturn(coldStart);
         replay(residueProbe, coldStartProbe);
     }
 

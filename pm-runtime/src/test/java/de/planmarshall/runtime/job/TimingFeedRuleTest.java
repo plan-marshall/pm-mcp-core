@@ -189,17 +189,19 @@ class TimingFeedRuleTest {
     void refusesARecordWithoutAFate() {
         var running = processRun(JobId.Kind.BUILD, Fate.SUCCEEDED, BUILD_KEY, START, START.plusSeconds(1))
                 .toBuilder().status(Status.RUNNING).fate(null).outcomeRow(null).endedAt(null).build();
+        var facts = TimingFeedFacts.none();
 
-        assertThrows(IllegalArgumentException.class,
-                () -> TimingFeedRule.decide(running, TimingFeedFacts.none()),
+        assertThrows(IllegalArgumentException.class, () -> TimingFeedRule.decide(running, facts),
                 "a record without a fate is no finished run");
     }
 
     @Test
     @DisplayName("refuses a negative rate-limit deferral")
     void refusesANegativeDeferral() {
-        assertThrows(IllegalArgumentException.class,
-                () -> TimingFeedFacts.ofInProcess(Duration.ofSeconds(60), Duration.ofSeconds(-1)),
+        var elapsed = Duration.ofSeconds(60);
+        var negative = Duration.ofSeconds(-1);
+
+        assertThrows(IllegalArgumentException.class, () -> TimingFeedFacts.ofInProcess(elapsed, negative),
                 "a deferral of a rate limit is never negative");
     }
 
@@ -213,7 +215,7 @@ class TimingFeedRuleTest {
     /** @return the settled record of a process run of that kind, fate and key */
     private static JobRecord processRun(JobId.Kind kind, Fate fate, String key, Instant spawnedAt, Instant endedAt) {
         var pid = Generators.longs(2, 4_000_000).next();
-        return record(kind, fate, Execution.PROCESS, key, spawnedAt, endedAt)
+        return runRecord(kind, fate, Execution.PROCESS, key, spawnedAt, endedAt)
                 .pid(pid).processStartedAt(spawnedAt).argvDigest(RuntimeGenerators.sha256Digests().next())
                 .exitCode(Fate.SUCCEEDED == fate ? 0L : 1L).build();
     }
@@ -236,20 +238,20 @@ class TimingFeedRuleTest {
 
     /** @return the settled record of an in-process operation, which carries no process field */
     private static JobRecord inProcessRun(Fate fate, Instant endedAt) {
-        return record(JobId.Kind.CI, fate, Execution.IN_PROCESS, "ci:checks", null, endedAt)
+        return runRecord(JobId.Kind.CI, fate, Execution.IN_PROCESS, "ci:checks", null, endedAt)
                 .confinement(Confinement.NOT_APPLICABLE).build();
     }
 
     /** @return the settled record of a worker: a process of the project scope with its worker block */
     private static JobRecord workerRun(Fate fate, Instant spawnedAt, Instant endedAt) {
-        return record(JobId.Kind.LLM, fate, Execution.PROCESS, WORKER_KEY, spawnedAt, endedAt)
+        return runRecord(JobId.Kind.LLM, fate, Execution.PROCESS, WORKER_KEY, spawnedAt, endedAt)
                 .worker(WorkerStateCodec.write(workerState()))
                 .egress(Egress.UNENFORCED).gitMetadata(GitMetadata.UNENFORCED)
                 .pid(Generators.longs(2, 4_000_000).next()).processStartedAt(spawnedAt).build();
     }
 
     /** @return the builder of a settled record of that kind, fate, execution and key */
-    private static JobRecord.JobRecordBuilder record(JobId.Kind kind, Fate fate, Execution execution, String key,
+    private static JobRecord.JobRecordBuilder runRecord(JobId.Kind kind, Fate fate, Execution execution, String key,
             @Nullable Instant spawnedAt, Instant endedAt) {
         return JobRecord.builder().jobId(new JobId(RuntimeGenerators.jobIds(kind).next())).execution(execution)
                 .scope(new Scope(kind == JobId.Kind.PROBE ? Scope.Type.MACHINE : Scope.Type.PROJECT, null))

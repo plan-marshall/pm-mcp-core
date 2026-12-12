@@ -24,7 +24,6 @@ import de.planmarshall.core.store.BuildTimingsStore;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.StoreRefusal;
-import de.planmarshall.runtime.job.SettlementStep.Name;
 import de.planmarshall.runtime.job.SettlementStep.Outcome;
 import de.planmarshall.runtime.job.SettlementStep.Settled;
 import de.planmarshall.runtime.job.TimingFeedDecision.Escalate;
@@ -115,11 +114,11 @@ public final class TimingObservationStep implements SettlementStep {
      * @return the facts of the run
      */
     public static TimingFeedFacts factsOf(JobRecord job) {
-        var record = Objects.requireNonNull(job, "job");
-        if (record.kind() == JobId.Kind.LLM) {
+        var jobRecord = Objects.requireNonNull(job, "job");
+        if (jobRecord.kind() == JobId.Kind.LLM) {
             return TimingFeedFacts.none();
         }
-        var childWallMs = record.childWallMs();
+        var childWallMs = jobRecord.childWallMs();
         return childWallMs == null || childWallMs < 1 ? TimingFeedFacts.none()
                 : TimingFeedFacts.of(Duration.ofMillis(childWallMs));
     }
