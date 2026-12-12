@@ -1,0 +1,70 @@
+= ADR 005: The Seventh Phase Is `sanity-check`
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-12.
+
+== Context
+
+The specification fixes seven planning phases and their values: `phase-1-init`, `phase-2-refine`, `phase-3-outline`,
+`phase-4-plan`, `phase-5-execute`, `phase-sanity-check` between `execute` and `finalize`, and `phase-6-finalize` (Store
+Schemas Specification, Phases as Sub-Workflows). The engine's `Phase` enumerated six, and so did `MetricsRow.Phase`,
+`FindingPhase` and the phase enumerations of the `status`, `metrics`, `finding-record` and `references` schemas; the
+sanity check reports its items as findings, so the findings store must admit its phase (operator-delegated decision of
+2026-12-10). A phase value the code does not know is refused everywhere, so a missing value is a refusal of every store
+that records a phase, not a display gap.
+
+The phase's unit id `phase-sanity-check` does not follow the numbered shape `phase-<n>-<name>`, so the plan unit's call
+state cannot be derived from the enum constant's name the way `phases.execute` is derived from `EXECUTE`.
+
+== Decision
+
+`Phase` carries the seventh constant `SANITY_CHECK`, unit `phase-sanity-check`, between `EXECUTE` and `FINALIZE`, and
+names two short forms explicitly instead of deriving them from the constant's name: the call state `phases.sanity-check`
+and the state prefix `sanity` (the phase's states carry `sanity.`, not `sanity-check.`). `ofCallState` and the new
+`ofStatePrefix` read those fields. `MetricsRow.Phase`, `FindingPhase` and `WorkflowStatus.PHASES` gain the value, and
+the four schemas gain exactly that one enumeration value; the `metrics` and `finding-record` parity tests derive the
+expected sets from the files, so the schema and the enum cannot drift apart.
+
+A plan's lane is its choice of the phases it calls (`LanePhases`): the deep and light lanes call all seven, the `land`
+lane calls no refine, outline or plan phase, and the `adopt` lane calls `init` and `finalize`. `InstancePruner` records
+the call state of every phase a lane does not call as a pruned call with the reason `other_lane`, after the rules'
+prunes.
+
+== Alternatives Considered
+
+* *Derive the call state from the enum name.* Rejected: `SANITY_CHECK` would yield `phases.sanity_check` and the state
+  prefix `sanity_check`, both of which the specification spells with a hyphen or with `sanity` alone; a table of names
+  is simpler than a rule with two exceptions.
+* *Leave the phase value out of the findings store.* Rejected by the delegated decision of 2026-12-10: the sanity check
+  reports its items as findings, and a finding whose phase the store refuses cannot be filed.
+* *Add a separate `PruneReason` for a pruned phase.* Rejected: the existing `other_lane` reason already states its
+  meaning — a state reachable only from a lane the plan did not choose — and the header schema's enumeration stays as it
+  is.
+* *Prune nothing for the land and adopt lanes.* Rejected: a `land` or `adopt` instance would carry call states it can
+  never enter, and the specification calls a lane the plan unit's choice of phases.
+
+== Consequences
+
+* Every store that admits a phase value admits `phase-sanity-check`; an unknown value stays refused.
+* The unit files `plan.pmwf` and the seven phase units, the `phase-sanity-check.pmwf` unit and the default `land.*`
+  text live in `plan-marshall-mcp` and are owed there; this repository carries the engine, the stores and the fixture
+  corpus.
+* A later phase whose name does not follow the numbered shape adds its call-state and state-prefix fields to `Phase`.
+* The `land-lane` composition rule binds `fix_budget=0` at every call that declares the argument — the remediation
+  calls and the sanity-check unit, whose call site owes the argument to `plan-marshall-mcp`; zero is the one budget
+  binding a rule may make (link:../../adr/workflow-plan/030-a-lane-prunes-the-phases-it-does-not-call.adoc[workflow-plan ADR 030]).
+
+== Source
+
+* Specification: link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#phase-sub-workflows[Store
+  Schemas § Phases as Sub-Workflows], link:../../../../doc/specification/phase-workflows/09-sanity-check.adoc#sanity-check[Phase
+  Workflows § Sanity Check], link:../../../../doc/specification/identifiers/01-general-rules-and-registry.adoc#id-phase[Identifier
+  Registry § `phase`]
+* Work package: link:../../../../doc/plans/phase-sub-workflows.adoc[`phase-sub-workflows`], Tasks 1 and 2
+* Requirement: link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]

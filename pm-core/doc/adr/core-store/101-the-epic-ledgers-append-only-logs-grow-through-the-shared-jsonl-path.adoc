@@ -1,0 +1,83 @@
+= ADR 101: The Epic Ledger's Append-Only Logs Grow Through the Shared JSONL Path
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-12
+
+== Context
+
+The epic ledger holds three append-only records: the inbox `inbox.jsonl`, the plan mailbox `mcp/mailbox.jsonl` and the
+registers `register.jsonl`
+(link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-inbox-record[Store Schemas § Epic
+Inbox & Plan Mailbox Records], link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[§
+Findings and Watches Registers]). Their specification states the store-assigned identity, the fold, the writers and the
+lock of each, and the message id's allocation is guarded by
+link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-32[PM-WATCH-STORE-32]. Two questions are open
+for the implementation: how an append is made durable and how an identity is allocated so that it is never reused, also
+across a restart and across a merge of the git-tracked ledger.
+
+The ledger already has one append path, `JsonlStoreFile`, which repairs a torn tail before an append under the lock of
+its store, reads lock-free and reports a malformed complete line with its line number. The mailbox has its own leaf lock
+whose OS lock lies on the sidecar `mcp/mailbox.jsonl.lock`, because closing a channel on the mailbox file would release
+an OS lock taken on the mailbox itself (ADR
+link:068-leaf-key-os-lock-on-a-sidecar.adoc[core-store/068]; the guard of `PM-WATCH-DISP-26`).
+
+== Decision
+
+`MessageLog` is the one append-and-fold type of the inbox and the mailbox, and `EpicRegisterStore` appends the registers
+through the same `JsonlStoreFile`; `EpicInbox`, `PlanMailbox` and `EpicRegisterStore` acquire the locks and hand the
+transaction to the log.
+
+* The inbox and the register are guarded by `LockKey.epic`; a mailbox message is one transaction that takes the epic lock
+  and then the mailbox leaf lock, and the plan's `consumed` event is one transaction on the leaf lock alone.
+* An append allocates the identity through `EpicLedgerIds`, which reads it from the decoded record — a JSON escape such
+  as `msg-000\u0031` counts as the id it spells — and never from a value nested in another member such as a payload; only
+  a line the codec refuses falls back to its top-level identity member in the raw text, and a recovered value outside the
+  identifier grammar is no identity. The next number is one above the highest ever written, formatted with
+  `Locale.ROOT`, and a number too large for the next identity is refused rather than wrapped. The caller supplies no id.
+* A payload is parsed and written compactly at the log boundary, so a pretty-printed object never splits a record into
+  several JSONL lines; the codec keeps its raw-text contract.
+* The writes take the shape of `EpicQueueStore` and `EpicHeaderStore`: no journal, no digest sidecar and no git, because
+  the ledger's integrity is its git history.
+
+== Alternatives Considered
+
+1. *A separate writer per record, each with its own append logic.*
+_Rejected_: the tail repair, the id allocation and the fold would be copied three times, and one copy would drift from
+the others; `JsonlStoreFile` is already the one append path of the store substrate.
+2. *Allocating the identity from the last codec-readable line only.*
+_Rejected_: a malformed line that holds `msg-0007` would let the next append take `msg-0007` again, which is the hazard
+`PM-WATCH-STORE-32` names.
+3. *Allocating the identity from a counter file beside the log.*
+_Rejected_: the counter would be a second durable state that a crash between the counter and the append could desync, and
+the git-tracked ledger would carry it; the highest written line is the counter the log already holds.
+4. *Taking the mailbox's OS lock on the mailbox file.*
+_Rejected_: an append and a repair open and close a channel on the mailbox, which releases an OS lock the process holds
+on that file; the leaf key's OS lock lies on the sidecar (ADR core-store/068).
+
+== Consequences
+
+* An append is durable when it returns: the block is written in one write and the file is forced to disk.
+* A torn tail left by an interrupted append is cut off by the next append, and the cut is audited once through the intent
+  file of the store.
+* The mailbox's two locks are distinct files. `PlanMailboxTest` pins that, that a mailbox append and its tail repair run
+  under the leaf key, and that the store opens the mailbox and not its sidecar; that the OS lock on the sidecar survives
+  the append is proven at the OS level by `FileLockManagerTwoProcessIT` of `pm-runtime`, for the same leaf-key shape the
+  audit log uses.
+* A later record of the same ledger reuses `JsonlStoreFile`, `EpicLedgerIds` and the lock shape rather than a second
+  append path.
+
+== Source
+
+* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], tasks 2 and 3
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-inbox-record[Store Schemas § Epic Inbox & Plan Mailbox Records]
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[Store Schemas § Findings and Watches Registers]
+* link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-32[PM-WATCH-STORE-32]
+* link:068-leaf-key-os-lock-on-a-sidecar.adoc[ADR core-store/068]
+* `pm-core/src/main/java/de/planmarshall/core/store/MessageLog.java`, `EpicInbox.java`, `PlanMailbox.java`,
+  `EpicRegisterStore.java`, `EpicLedgerIds.java`, `JsonlStoreFile.java`

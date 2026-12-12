@@ -1,0 +1,76 @@
+= ADR 030: A Lane Prunes the Phases It Does Not Call
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-12.
+
+== Context
+
+The specification states a lane as the plan unit's choice of phases, never a phase of its own: the deep and light lanes
+call all seven phases, the `land` lane calls no refine, outline or plan phase and calls the `land.*` sub-workflow inside
+`execute`, and the `adopt` lane calls `init` and then `finalize`. A phase a plan's lane skips is a pruned call with its
+reason (Store Schemas Specification, Plan Instance).
+
+The pruner of this package pruned only the *states* of the light or deep lane the plan did not choose (`other_lane`); a
+`land` or `adopt` version kept every phase call state, reachable or not. The land lane's composition rule bound every
+remediation call with `actions=[retry]` and pruned task allocation and the in-branch fix, but no rule bound the
+sanity-check unit with `fix_budget=0`, and the rule-file check refused every budget binding as `RAISES_BUDGET`.
+
+== Decision
+
+`LanePhases` is the one definition of a lane's choice of phases: `called(lane)` and `pruned(lane)` answer, per lane, the
+phases the lane calls and the phases it does not. From the `outline` event on, `InstancePruner` prunes the call state of
+every phase `LanePhases.pruned(lane)` names, each a pruned `state` with the reason `other_lane` and the source fact
+`lane`, listed once beside the other-lane states. The deep and light lanes prune no phase; `land` prunes refine, outline
+and plan; `adopt` prunes those plus execute and sanity-check.
+
+`CompositionRules` admits one budget binding: the literal zero. A rule may bind a budget parameter of the remediation
+schema only to `0`, which cannot raise a ceiling; every other value stays refused as `RAISES_BUDGET`. The shipped
+`land-lane` rule (revision `4` of `composition-rules.json`) binds `fix_budget=0` at every call site that declares the
+argument, so the remediation calls and the sanity-check unit run a `land` plan with no fix budget and an item the
+operator answers `fix` hands the plan back. `InstancePruner` applies a rule's binding to every call that declares the
+argument, not only to a policy call; the sanity-check call site's `fix_budget` argument is part of the unit text owed to
+`plan-marshall-mcp`.
+
+The security audit is findings-only for every plan by its own definition (its task files findings and edits nothing).
+For a `land` plan the rule's existing `actions=[retry]` binding removes the in-branch `fix` and the `loop_back` from the
+`remediation.review-findings` call the audit's findings enter, so a `FIX` finding ends the unit `exhausted` instead of
+being fixed in the branch (Phase Workflows Specification, `security-audit` row). That row is held, not built.
+
+== Alternatives Considered
+
+* *Add a new `PruneReason` for a pruned phase.* Rejected: `other_lane` already means "a state reachable only from a lane
+  the plan did not choose", the header schema's enumeration stays unchanged, and a second reason for the same fact would
+  need its own consumers.
+* *Derive the pruned phases from a walk over the plan unit instead of a table.* Rejected: the choice of phases is the
+  specification's decision, not a property of one template; a table states it once and does not depend on a template's
+  rework routes.
+* *Let a rule bind any budget, with the composer capping it.* Rejected: the rule file would then be able to raise a
+  ceiling wherever the template binds one, and the compiled invariants and the operator's waivers would no longer be the
+  only authority over budgets. Admitting only `0` keeps that rule with a single, monotone exception.
+* *Bind the fix budget in the sanity-check unit's template instead of the rule.* Rejected: the restriction is the land
+  lane's, not the unit's; a template value would apply to every lane.
+
+== Consequences
+
+* A `land` or `adopt` version carries no phase call state it can never enter; its pruned calls are listed in the header
+  with `other_lane` and the source fact `lane`.
+* The `land-lane` rule's revision is `4`; a rule that binds a budget to a non-zero value is refused at load.
+* The security audit's findings-only run on a `land` plan is held by the `actions=[retry]` binding (not built here);
+  the plan's unit text owes the sanity-check call site's `fix_budget` argument, which the rule then lowers to zero.
+* The step and lane tests over the fixture corpus assert the called and pruned phases per lane, and the land lane's
+  bindings, in `InstancePrunerTest`, `DefaultPlanUnitTest` and `CompositionRuleEvaluatorTest`.
+
+== Source
+
+* Specification: link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#phase-sub-workflows[Store
+  Schemas § Phases as Sub-Workflows], link:../../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#land-lane[Phase
+  Workflows § Land Lane, item 4], link:../../../../doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc#state-catalogue-plan-unit[State
+  Catalogue § Plan Unit]
+* Work package: link:../../../../doc/plans/phase-sub-workflows.adoc[`phase-sub-workflows`], Tasks 1 and 2
+* Requirement: link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-5[PM-IMPL-5], link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]

@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -164,6 +166,25 @@ class MetricsSchemaParityTest {
                 () -> assertEquals(128, SchemaParity.bound(items, "maxLength"),
                         "an identifier has at most 128 characters"),
                 () -> assertEquals("unmeasured", unmeasured.get("const"), "the other form is unmeasured"));
+    }
+
+    @Test
+    @DisplayName("a row of the sanity-check phase round-trips and an unknown phase is refused")
+    void sanityCheckPhaseRoundTrip() {
+        var written = MetricsCodec.write(new MetricsCodec.Document(
+                List.of(row().withPhase(Phase.PHASE_SANITY_CHECK)), List.of(), List.of()));
+        var unknownPhase = new String(written, StandardCharsets.UTF_8)
+                .replace("\"phase\":\"phase-sanity-check\"", "\"phase\":\"phase-7-unknown\"");
+
+        var file = Path.of("metrics-sanity-check.json");
+
+        assertAll(
+                () -> assertEquals(Phase.PHASE_SANITY_CHECK,
+                        MetricsCodec.read(file, written).taskRows().getFirst().phase(),
+                        "the sanity-check phase value should round-trip"),
+                () -> assertThrows(StoreRefusal.class, () -> MetricsCodec.read(file,
+                                unknownPhase.getBytes(StandardCharsets.UTF_8)),
+                        "an undeclared phase value should be refused"));
     }
 
     @Test

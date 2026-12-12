@@ -376,7 +376,7 @@ final class PlanFixtures {
 
     /**
      * A request over the plan unit of the invariant fixtures, the project's units after the changes, and its
-     * sub-units: the plan unit calls the six phase sub-workflows and the land lane, so the phase units are sub-units
+     * sub-units: the plan unit calls the seven phase sub-workflows and the land lane, so the phase units are sub-units
      * of the version and no phase file is merged into the plan.
      *
      * @param event     the composition event

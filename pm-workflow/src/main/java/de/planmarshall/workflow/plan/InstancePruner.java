@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.LinkSpec;
 import de.planmarshall.workflow.ast.OutcomeTransition;
+import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
@@ -37,9 +38,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Applies the effects of the composition rules, the bound axis variants and the waivers to the plan template
- * (PM-IMPL-5, PM-WF-25): it leaves out the pruned elements, binds the arguments of the policy calls and the variant of
- * each axis call site, and names every effect with its provenance. It only ever removes or rebinds what the template
- * declares; it adds no state, link, transition or argument.
+ * (PM-IMPL-5, PM-WF-25): it leaves out the pruned elements, binds the arguments of every call that declares them and
+ * the variant of each axis call site, and names every effect with its provenance. It only ever removes or rebinds what
+ * the template declares; it adds no state, link, transition or argument.
  * <p>
  * A prune names its target as a selector, resolved against the template and the plan's step lists:
  * <ul>
@@ -54,9 +55,10 @@ import org.jspecify.annotations.Nullable;
  * </ul>
  * A selector that names nothing the template declares prunes nothing and is not listed; an element two rules prune is
  * listed once, with the reason of the first rule. A binding of a rule replaces the value of an argument the call binds,
- * at every policy call ({@code *}) or at the one call site it names, and a {@code raise} waiver replaces the budget it
- * names at every call of its remediation unit; an argument a call does not bind is never added. A {@code met} waiver
- * marks its gate waived.
+ * at every call ({@code *}) or at the one call site it names — so the {@code land-lane} rule's {@code fix_budget=0}
+ * reaches the sanity-check unit as well as the remediation calls, each of which must declare the argument — and a
+ * {@code raise} waiver replaces the budget it names at every call of its remediation unit; an argument a call does not
+ * bind is never added. A {@code met} waiver marks its gate waived.
  * <p>
  * An axis call site is a kept state that calls a variant of a plan behaviour axis ({@link PlanFacts.Axis}). It calls
  * the variant bound on its axis instead, with the template's entry, arguments and transitions, and every other variant
@@ -74,6 +76,11 @@ import org.jspecify.annotations.Nullable;
  * keeps the deep route, which its escalation from {@code outline.light} or {@link LaneEntryIds#LIGHT_GATE}
  * ({@code outline.light-gate}) enters at {@code refine.analyze}, and so prunes nothing by lane; a deep version holds no
  * state of the light route.
+ * <p>
+ * A lane is the plan unit's choice of phases ({@link LanePhases}), so the call state of every phase the lane does not
+ * call is a pruned call with the same reason and source fact: the {@code land} lane calls no refine, outline or plan
+ * phase, the {@code adopt} lane neither those nor {@code execute} and {@code sanity-check}, and the deep and light
+ * lanes call all seven.
  */
 @UtilityClass
 final class InstancePruner {
@@ -110,7 +117,7 @@ final class InstancePruner {
         var selection = new Selection(template, verificationSteps, finalizeSteps);
         selection.keepEntries();
         effects.prunes().forEach(selection::resolve);
-        otherLane(template, lane).forEach(state -> selection.resolve(PrunedElement.builder()
+        lanePruned(template, lane).forEach(state -> selection.resolve(PrunedElement.builder()
                 .element(PrunedElement.Kind.STATE)
                 .id(state)
                 .reason(PruneReason.OTHER_LANE)
@@ -159,6 +166,38 @@ final class InstancePruner {
         return transitions.stream().filter(transition -> removed.contains(transition.targetStateId()))
                 .map(OutcomeTransition::outcomeName).filter(outcome -> !kept.contains(outcome))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /**
+     * The call states of the phases the lane does not call ({@link LanePhases#pruned}) and the states of the other
+     * light/deep lane, in declaration order.
+     *
+     * @param template the unit, the plan unit among its callers
+     * @param lane     the lane whose pruned phases and other lane are left out; {@code null} where no lane is known
+     * @return the states to prune with the reason {@code other_lane}, in declaration order
+     */
+    private static List<String> lanePruned(WorkflowDefinition template, PlanInstanceHeader.@Nullable Lane lane) {
+        var pruned = new ArrayList<>(phaseCalls(template, lane));
+        pruned.addAll(otherLane(template, lane));
+        return pruned;
+    }
+
+    /**
+     * @param template the unit, the plan unit among its callers
+     * @param lane     the lane whose pruned phases are left out; {@code null} where no lane is known
+     * @return the call states of the phases {@link LanePhases#pruned} names, in declaration order
+     */
+    private static List<String> phaseCalls(WorkflowDefinition template, PlanInstanceHeader.@Nullable Lane lane) {
+        if (lane == null) {
+            return List.of();
+        }
+        var prunedPhases = LanePhases.pruned(lane);
+        return prunedPhases.isEmpty() ? List.of()
+                : template.states().values().stream()
+                .filter(state -> state.behavior() instanceof StateBehavior.SubWorkflowCall call
+                        && Phase.ofUnit(call.subWorkflowId()).filter(prunedPhases::contains).isPresent())
+                .map(StateNode::id)
+                .toList();
     }
 
     /**
@@ -303,9 +342,9 @@ final class InstancePruner {
                     .build();
             case StateBehavior.SubWorkflowCall call -> {
                 var bindings = new LinkedHashMap<>(call.paramBindings());
+                var arguments = bind(state, call, selection, effects, waivers);
+                arguments.forEach((name, argument) -> bindings.put(name, argument.value()));
                 if (isPolicyCall(state)) {
-                    var arguments = bind(state, call, selection, effects, waivers);
-                    arguments.forEach((name, argument) -> bindings.put(name, argument.value()));
                     policyCalls.add(PolicyCall.of(state.id(), call.subWorkflowId(), arguments));
                 }
                 yield StateBehavior.SubWorkflowCall.builder()
@@ -351,8 +390,9 @@ final class InstancePruner {
     }
 
     /**
-     * @return the effective arguments of a policy call: the template's values, the actions a prune left out, the
-     *         bindings of the rules and the raises of the waivers, in this order of precedence
+     * @return the effective arguments of a call: the template's values, the actions a prune left out, the bindings of
+     *         the rules and the raises of the waivers, in this order of precedence. A rule binding and a waiver reach
+     *         any call that declares the argument, not only a policy call
      */
     private static Map<String, BoundArgument> bind(StateNode state, StateBehavior.SubWorkflowCall call,
             Selection selection, RuleEffects effects, List<Waiver> waivers) {

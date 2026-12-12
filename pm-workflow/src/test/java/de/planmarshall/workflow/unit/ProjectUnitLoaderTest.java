@@ -161,8 +161,8 @@ class ProjectUnitLoaderTest {
             assertAll(
                     () -> assertTrue(result.isVerified(), "the passing project loads verified"),
                     () -> assertEquals(List.of(Phase.PLAN_UNIT, "phase-1-init", "phase-2-refine", "phase-3-outline",
-                                    "phase-4-plan", "phase-5-execute", "land", "phase-6-finalize",
-                                    "adjudicate.decisions", "replan", "git.commit_and_push",
+                                    "phase-4-plan", "phase-5-execute", "land", "phase-sanity-check",
+                                    "phase-6-finalize", "adjudicate.decisions", "replan", "git.commit_and_push",
                                     "remediation.qgate-findings"),
                             List.copyOf(result.units().keySet()),
                             "every project unit is loaded, the plan unit first"),

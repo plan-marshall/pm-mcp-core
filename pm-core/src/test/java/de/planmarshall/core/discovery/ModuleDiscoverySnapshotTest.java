@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
@@ -41,6 +42,9 @@ class ModuleDiscoverySnapshotTest {
                 .declaredDependencies(List.of())
                 .buildSystems(Set.of("maven"))
                 .files(Set.of("pom.xml"))
+                .coordinates(Map.of("maven", "de.planmarshall:pm-core"))
+                .componentRefs(List.of())
+                .descriptorHash("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
                 .build()), List.of(new DiscoveryDiagnostic("pom.xml", "the diagnostic")));
     }
 

@@ -34,6 +34,10 @@ import de.planmarshall.core.store.OutlineRecord.Deliverable;
  * Whether the tasks of an outline can be derived, whether their dependencies form a graph without a cycle, and
  * whether a deliverable declares the profiles its files require is not decided here: these checks need the task
  * model and the build extensions of a project.
+ * <p>
+ * The record-based overload additionally refuses a read-only deliverable ({@code verification} or {@code analysis})
+ * that declares a mutating intent on one of its affected files, with the detail
+ * {@value #RULE_CHANGE_TYPE_SCOPE_DISAGREEMENT} (Phase Workflows Specification, Server-Derived {@code change_type}).
  *
  * @since 0.1
  */
@@ -59,6 +63,13 @@ public final class OutlineValidator implements ContentValidator {
 
     /** The guard of behaviour that must not change runs after the change it guards. */
     public static final String RULE_UNCHANGED_GUARD_DOWNSTREAM = "outline.unchanged-guard-downstream";
+
+    /**
+     * A read-only deliverable ({@code verification} or {@code analysis}) declares a mutating intent on one of its
+     * affected files (Phase Workflows Specification, Server-Derived {@code change_type}; the refusal detail the
+     * specification names).
+     */
+    public static final String RULE_CHANGE_TYPE_SCOPE_DISAGREEMENT = "change_type_scope_disagreement";
 
     private static final String AFFECTED_FILES = "**Affected files:**";
 
@@ -133,8 +144,33 @@ public final class OutlineValidator implements ContentValidator {
         }
         for (var deliverable : outline.deliverables()) {
             violations.addAll(downstreamGuards(outline, intent, deliverable));
+            violations.addAll(readOnlyScope(deliverable));
         }
         return List.copyOf(violations);
+    }
+
+    /**
+     * A deliverable of type {@code verification} or {@code analysis} is read-only by definition, so none of its
+     * affected files may carry a mutating intent ({@code write-new}, {@code write-replace} or {@code delete}); a
+     * {@code write-conditional} file is admitted, because it writes only when a named gate fires.
+     *
+     * @param deliverable a deliverable of the outline
+     * @return the refusal of every mutating intent an explicitly read-only deliverable declares
+     */
+    private static List<ContentViolation> readOnlyScope(Deliverable deliverable) {
+        if (deliverable.changeType() != OutlineRecord.ChangeType.VERIFICATION
+                && deliverable.changeType() != OutlineRecord.ChangeType.ANALYSIS) {
+            return List.of();
+        }
+        return deliverable.affectedFiles().stream()
+                .filter(file -> file.intent() == OutlineRecord.FileIntent.WRITE_NEW
+                        || file.intent() == OutlineRecord.FileIntent.WRITE_REPLACE
+                        || file.intent() == OutlineRecord.FileIntent.DELETE)
+                .map(file -> new ContentViolation(RULE_CHANGE_TYPE_SCOPE_DISAGREEMENT, 0,
+                        "the %s deliverable %d declares the mutating intent '%s' on '%s'".formatted(
+                                deliverable.changeType().wireName(), deliverable.number(),
+                                file.intent().wireName(), file.path())))
+                .toList();
     }
 
     private static List<ContentViolation> downstreamGuards(OutlineRecord outline, IntentRecord intent,

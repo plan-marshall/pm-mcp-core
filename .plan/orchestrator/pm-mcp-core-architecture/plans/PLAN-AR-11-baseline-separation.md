@@ -108,7 +108,7 @@ Not surface (R19): `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobSett
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-AR-04, PLAN-AR-10, PLAN-AR-09, PLAN-AR-05
+- Depends on: PLAN-AR-04, PLAN-AR-14, PLAN-AR-10, PLAN-AR-09, PLAN-AR-05
 - Dependency note (grilling 2026-12-11): PLAN-AR-05 shares `runtime-job.adoc` and the `runtime-job` ADR directory and belongs to the same package; the edge lets this plan close the package.
 - Gate for PLAN-CL-56 (closure epic): its deliverable 5 compiles against `BaseResultSource` (deliverable 2); this wait holds CL-56's emit (closure grilling pass 3, I5; pass 4, F-18).
 - Waits outside this epic: PLAN-PV-01 and PLAN-PV-04 (providers epic) for the real git and CI answers behind the ports; the landing does not wait on them, the ports are tested with doubles, and the gap is stated in the guide and the landing message.
