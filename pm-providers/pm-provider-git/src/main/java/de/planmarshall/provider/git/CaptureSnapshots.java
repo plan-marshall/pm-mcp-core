@@ -104,6 +104,16 @@ final class CaptureSnapshots {
      */
     private static DirCache worktreeState(Repository repository, ObjectInserter inserter)
             throws IOException, GitAPIException {
+        var entries = stageZeroEntries(repository);
+        Path workTree = repository.getWorkTree().toPath();
+        for (var path : touchedPaths(repository)) {
+            readPath(inserter, entries, workTree, path);
+        }
+        return inCoreIndex(entries.values());
+    }
+
+    /** The repository's stage-0 index entries, copied, keyed by path. */
+    private static TreeMap<String, DirCacheEntry> stageZeroEntries(Repository repository) throws IOException {
         var entries = new TreeMap<String, DirCacheEntry>();
         var index = repository.readDirCache();
         for (var position = 0; position < index.getEntryCount(); position++) {
@@ -112,34 +122,40 @@ final class CaptureSnapshots {
                 entries.put(entry.getPathString(), new DirCacheEntry(entry));
             }
         }
-        Path workTree = repository.getWorkTree().toPath();
-        for (var path : touchedPaths(repository)) {
-            var tracked = entries.get(path);
-            if (tracked != null && tracked.getFileMode() == FileMode.GITLINK) {
-                continue;
-            }
-            // a path whose parent link leaves the worktree is never read: the read would follow it out of the root. The
-            // tracked entry stays as the index has it, and an untracked path stays absent — the commit refuses the same
-            // location (CommitPathRefusals), so the snapshot and the commit answer one confinement.
-            if (CommitPathRefusals.isRefusedText(path) || CommitPathRefusals.isRefusedLocation(workTree, path)) {
-                continue;
-            }
-            Path file = workTree.resolve(path);
-            if (Files.isSymbolicLink(file)) {
-                insert(inserter, entries, path, tracked, FileMode.SYMLINK,
-                        Files.readSymbolicLink(file).toString().getBytes(StandardCharsets.UTF_8));
-                // a link where a directory used to be replaces its descendants in the worktree, and the index cannot hold
-                // an entry beside the entry of its own prefix
-                entries.keySet().removeIf(descendant -> descendant.startsWith(path + "/"));
-            } else if (Files.isRegularFile(file)) {
-                insert(inserter, entries, path, tracked,
-                        Files.isExecutable(file) ? FileMode.EXECUTABLE_FILE : FileMode.REGULAR_FILE,
-                        Files.readAllBytes(file));
-            } else {
-                entries.remove(path);
-            }
+        return entries;
+    }
+
+    /**
+     * Reads one touched path from the worktree into the entries: the content of a regular file, the target of a link, or
+     * the removal of an absent path. A path the confinement refuses is left as the entries have it, and a gitlink is
+     * never re-read.
+     */
+    private static void readPath(ObjectInserter inserter, Map<String, DirCacheEntry> entries, Path workTree,
+            String path) throws IOException {
+        var tracked = entries.get(path);
+        if (tracked != null && tracked.getFileMode() == FileMode.GITLINK) {
+            return;
         }
-        return inCoreIndex(entries.values());
+        // a path whose parent link leaves the worktree is never read: the read would follow it out of the root. The
+        // tracked entry stays as the index has it, and an untracked path stays absent — the commit refuses the same
+        // location (CommitPathRefusals), so the snapshot and the commit answer one confinement.
+        if (CommitPathRefusals.isRefusedText(path) || CommitPathRefusals.isRefusedLocation(workTree, path)) {
+            return;
+        }
+        Path file = workTree.resolve(path);
+        if (Files.isSymbolicLink(file)) {
+            insert(inserter, entries, path, tracked, FileMode.SYMLINK,
+                    Files.readSymbolicLink(file).toString().getBytes(StandardCharsets.UTF_8));
+            // a link where a directory used to be replaces its descendants in the worktree, and the index cannot hold an
+            // entry beside the entry of its own prefix
+            entries.keySet().removeIf(descendant -> descendant.startsWith(path + "/"));
+        } else if (Files.isRegularFile(file)) {
+            insert(inserter, entries, path, tracked,
+                    Files.isExecutable(file) ? FileMode.EXECUTABLE_FILE : FileMode.REGULAR_FILE,
+                    Files.readAllBytes(file));
+        } else {
+            entries.remove(path);
+        }
     }
 
     /** The paths the status reports as changed, added, removed, missing, untracked or conflicting. */
