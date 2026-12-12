@@ -22,7 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -37,8 +38,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.AtomicStoreFile;
 import de.planmarshall.core.store.BuildTimings.Baseline;
 import de.planmarshall.core.store.BuildTimings.KeyTimings;
@@ -263,7 +262,7 @@ class TimingObservationStepTest {
 
         @Test
         @DisplayName("names an unreadable store as a failed step")
-        void namesAStoreFailure() throws IOException {
+        void namesAStoreFailure() throws Exception {
             var run = endedRun(Fate.SUCCEEDED, 60_000L, 300);
             seamsAnswer(run, OptionalInt.of(0), Optional.empty());
             Files.writeString(store.store(), "{");

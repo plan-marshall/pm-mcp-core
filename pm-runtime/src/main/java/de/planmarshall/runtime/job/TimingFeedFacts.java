@@ -38,7 +38,7 @@ import de.planmarshall.core.queue.QueueTaskRecord.Attempt;
  * @since 0.1
  */
 public record TimingFeedFacts(@Nullable Duration elapsed, Duration rateLimitDeferred,
-        @Nullable Attempt warmAttempt) {
+@Nullable Attempt warmAttempt) {
 
     /**
      * @throws NullPointerException     if the deferral is {@code null}
