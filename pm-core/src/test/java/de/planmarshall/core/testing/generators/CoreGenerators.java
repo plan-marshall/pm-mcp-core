@@ -18,6 +18,7 @@ import de.planmarshall.core.spi.Command;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.EpicRegisterItem;
 import de.planmarshall.core.store.LeaseRecord;
 import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.ProjectEnrolment;
@@ -72,6 +73,11 @@ public class CoreGenerators {
     /** @return a generator of valid message events with every optional member set */
     public static TypedGenerator<MessageEvent> messageEvents() {
         return new MessageEventGenerator();
+    }
+
+    /** @return a generator of valid open register items */
+    public static TypedGenerator<EpicRegisterItem> epicRegisterItems() {
+        return new EpicRegisterItemGenerator();
     }
 
     /** @return a generator of valid commands */
