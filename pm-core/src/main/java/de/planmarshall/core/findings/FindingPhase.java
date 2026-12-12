@@ -27,6 +27,8 @@ public enum FindingPhase {
     PHASE_4_PLAN("phase-4-plan"),
     /** The execute phase. */
     PHASE_5_EXECUTE("phase-5-execute"),
+    /** The sanity-check phase, between execute and finalize; the sanity check reports its items as findings. */
+    PHASE_SANITY_CHECK("phase-sanity-check"),
     /** The finalize phase. */
     PHASE_6_FINALIZE("phase-6-finalize");
 

@@ -40,7 +40,7 @@
         "required_check": { "type": "boolean", "description": "Whether the check is required for the base branch, from the checks read at that moment; a check the read does not mark required is filed with blocking false." }
       }
     },
-    "phase": { "type": ["string", "null"], "enum": ["phase-2-refine", "phase-3-outline", "phase-4-plan", "phase-5-execute", "phase-6-finalize", null], "description": "Phase the finding was filed against: the phase value of the phase sub-workflow on the call stack of the filing transition (Phases as Sub-Workflows); required for qgate findings. A write addressed to a phase the plan has left is refused with phase_closed." },
+    "phase": { "type": ["string", "null"], "enum": ["phase-2-refine", "phase-3-outline", "phase-4-plan", "phase-5-execute", "phase-sanity-check", "phase-6-finalize", null], "description": "Phase the finding was filed against: the phase value of the phase sub-workflow on the call stack of the filing transition (Phases as Sub-Workflows); required for qgate findings. A write addressed to a phase the plan has left is refused with phase_closed." },
     "queue_task_id": { "type": ["string", "null"], "pattern": "^qt-[0-9a-f]{16}$", "description": "The queue task whose submit filed the finding (Queue Task Record); null for findings the server files itself. Feeds the spend class findings_only." },
     "batch_id": { "type": ["string", "null"], "pattern": "^BT-[0-9]+$", "description": "The screening batch (batch-v1) of the gather or source firing that ingested the finding's external text; null for a finding without external text (server-filed, self_review, qgate)." },
     "screen": {

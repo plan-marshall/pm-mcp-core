@@ -29,10 +29,11 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1]_
 |Type |What it does
 
 |link:{src}/GitLabClient.java[`GitLabClient`]
-|The native REST client (`/api/v4`): `merge(iid, sha)` and `mergeTrainAdd(iid, sha)` bound to the expected head,
-`discussions(iid)` with `Discussion` and `Note`, `reply(iid, discussionId, body)`, `resolve(iid, discussionId)`,
-`jobTrace(jobId)` and `tokenIdentity()` (`TokenIdentity`), and the reads of the CI contract: `issue(iid)`,
-`issueComment(iid, body)`, and for the merge-request read `mergeRequest(iid)` (`MergeRequestPayload`),
+|The native REST client (`/api/v4`): `merge(iid, sha)` and `mergeTrainAdd(iid, sha)` bound to the expected head, each
+answering a `WriteAnswer` (`Accepted` with an optional merge commit, or `Refused`), `discussions(iid)` with `Discussion`
+and `Note`, `reply(iid, discussionId, body)`, `resolve(iid, discussionId)`, `jobTrace(jobId)` and `tokenIdentity()`
+(`TokenIdentity`), and the reads of the CI contract: `issue(iid)`, `issueComment(iid, body)`,
+`mergeTrainMembership(iid, branch)`, and for the merge-request read `mergeRequest(iid)` (`MergeRequestPayload`),
 `mergeRequestDiffs(iid)` and `project(id)` (`Project`). Paginated reads follow the base's `Link` pagination with a page
 cap of 50 (`MAX_PAGES`).
 
@@ -43,8 +44,9 @@ of a merge request. Every operation goes through `glab api`, which answers with 
 
 |link:{src}/GitLabCiProvider.java[`GitLabCiProvider`]
 |The adapter of the CI contract: `ci.whoami` (the token identity the client reads, the kind from the bot user, the
-permissions from the project read), `ci.issue-view`, `ci.issue-comment` and `ci.pr-view`
-(<<_the_merge_request_read>>).
+permissions from the project read), `ci.issue-view`, `ci.issue-comment`, `ci.pr-view`
+(<<_the_merge_request_read>>), `ci.pr-observe` (<<_the_merge_request_observation>>), and the merge path `ci.merge`,
+`ci.enqueue` and `ci.queue-membership` (<<_the_merge_the_enqueue_and_the_membership>>).
 |===
 
 == The Native Client
@@ -194,6 +196,42 @@ unreadable or cut list `UNOBSERVABLE`; `NOT_QUEUED` when the project states that
 |the instant of the read
 |===
 
+[#_the_merge_the_enqueue_and_the_membership]
+=== The Merge, the Enqueue and the Membership
+
+`merge`, `enqueue` and `queueMembership` answer the contract's closed outcome (module ADR `provider-ci/016`). A merge
+request on another origin is `REJECTED` before a request is sent.
+
+*The merge.* `PUT /projects/{id}/merge_requests/{iid}/merge` with the expected `sha`, so the head bind is GitLab's. The
+merge call carries no method — the project's setting decides — so the adapter compares the requested `MergeMethod` with
+the project's derived fact `merge_methods_allowed`: a method outside it is `NOT_MERGEABLE`/`method_not_allowed` before
+anything is sent. The two-argument constructor is the fail-closed case: without the fact the adapter cannot know which
+method the project allows, so it refuses every merge write with `method_not_allowed` before anything is sent, while the
+reads, the enqueue and the membership stay available. A `200` is
+`Accepted`; `merge_commit_sha` is optional, because a fast-forward or auto-merge project returns none, and an answer that
+names neither a commit nor one of the states `merged`, `locked` or `opened` is `FAILED`. The request sends
+`squash: true` for a `SQUASH` merge and `false` otherwise, so an optional-squash project applies the requested shape. `400`, `405`,
+`406`, `409` and `422` are `Refused` with their status and `message`; a moved head (`409`) is `HEAD_MOVED`, a table row
+decides the rest, and an ambiguous `405` or `422` is re-read once through the merge request's `detailed_merge_status`
+and `state`.
+
+*The enqueue.* `POST .../merge_trains/merge_requests/{iid}` with the expected `sha`. The accepted call is never the
+answer on its own: the adapter reads the target branch's active cars (`GET .../merge_trains/{branch}?scope=active`, the
+same read as `ci.queue-membership`) and answers `ENQUEUED` only when a car names the merge request; an empty or failed
+read is `ENQUEUED_INDETERMINATE`, and a moved head reads no membership.
+
+*The membership.* The target branch's active cars, page-capped at 50; a merge request outside a complete list is a
+confirmed absence, a cut list `complete=false`. A `404` of the train read is an **incomplete** membership
+(`complete=false`): it can mean an unavailable route or a project the credential cannot see. An empty list on a branch
+without a train is the confirmed absence.
+
+*The refusal class.* The table and the follow-up read are the contract's (module ADR `provider-ci/017`); GitLab's
+`detailed_merge_status` maps `need_rebase` to `behind`, `conflict` to `conflict`, `draft_status` to `draft`, the running
+statuses (`ci_still_running`, `status_checks_must_pass`, `external_status_checks`) to `checks_pending`, `ci_must_pass`
+to `checks_failed`, `not_approved` and `requested_changes` to `review_required`, and the blocked statuses to `blocked`;
+the merge request's state decides `closed` and `merged`. `checking`, `preparing`, `approvals_syncing` and `mergeable` are
+`unknown`, because they precede or confirm an answer rather than name a refusal.
+
 == The `glab` Variant
 
 `GlabCommands` composes the argument vector and the payload of one invocation, and the caller runs it. Three rules shape
@@ -242,9 +280,9 @@ Both tests run without a network.
 
 [horizontal]
 link:{test}/GitLabClientTest.java[`GitLabClientTest`]:: every operation against the mock web server, the head-bound
-merge and train add, the merge train's car lookup with its absent, malformed and complete cases, the project's
-`merge_trains_enabled` three ways, the discussion and note reading with its resolved rule, the page cap, a reply and a
-resolve, the job
+merge and train add with their `Accepted`/`Refused` answers and an answer without a merge commit, the merge train's car
+lookup with its absent, malformed and complete cases, the project's `merge_trains_enabled` three ways, the discussion and
+note reading with its resolved rule, the page cap, a reply and a resolve, the job
 trace, the issue and issue-comment reads, the token identity with its `400` case, and the outcome mapping of an error
 status and a transport failure.
 link:{test}/GitLabCiProviderTest.java[`GitLabCiProviderTest`]:: a personal, project, group and OAuth token identity (with
@@ -259,7 +297,11 @@ diff without a `new_path`, the page cap of the diffs, GitLab's diff limit (`chan
 `PROVIDER_RESULT_CAP` and behind the page cap, a missing merge request, a rate limit with its reset instant, a
 `403`, a malformed body and a merge request on another origin; and the observation: every row of the shared observation
 table (`PullRequestObservationRows`, with the author column), the re-read on every call, a response without the author,
-a merge request GitLab does not know and one of another origin.
+a merge request GitLab does not know and one of another origin; and the merge path: the accepted merge with the head on
+the wire, a fast-forward answer without a merge commit, a method the derived fact forbids before sending, a moved head
+as `HEAD_MOVED`, an ambiguous refusal classified by exactly one follow-up read, the enqueue counted only from the active
+car, an empty train as `ENQUEUED_INDETERMINATE`, a moved head reading no membership, the membership's queued and absent
+answers, another origin refused before sending, and the walk of GitLab's refusal rows and its status set.
 link:{test}/GlabCommandsTest.java[`GlabCommandsTest`]:: the vector of every operation, the body on standard input and
 never in the vector, the validated identifiers, the refusal of a value that would read as a flag, and the closed
 operation set.
@@ -287,5 +329,7 @@ operation set.
   link:../../../pm-provider-ci/doc/adr/provider-ci/008-a-non-open-pull-request-is-a-value.adoc[`provider.ci` ADR 008],
   link:../../../pm-provider-ci/doc/adr/provider-ci/013-the-observation-values-are-closed-types.adoc[`provider.ci` ADR 013],
   link:../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[`provider.ci` ADR 014],
+  link:../../../pm-provider-ci/doc/adr/provider-ci/016-the-merge-and-the-enqueue-carry-the-expected-head-to-the-forge.adoc[`provider.ci` ADR 016],
+  link:../../../pm-provider-ci/doc/adr/provider-ci/017-the-refusal-class-is-one-closed-type-with-a-table-per-forge.adoc[`provider.ci` ADR 017],
   link:../../../../doc/adr/017-http-tests-through-mock-response-config-and-module-dispatcher.adoc[repository ADR 017],
   link:../../../../doc/adr/014-the-ci-contract-is-the-module-pm-provider-ci.adoc[repository ADR 014]

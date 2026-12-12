@@ -1,0 +1,32 @@
+---
+name: phase-sanity-check
+description: The sanity-check phase sub-workflow between execute and finalize.
+type: subworkflow
+icon: phase.plan
+entry: start
+exit: passed
+exit: hand_back
+modification_date: 2026-01-15
+version: 0.1.0
+author: plan-marshall
+---
+# The sanity-check phase, written for the invariant and unit-loader tests, never copied from the product. It is the
+# phase the plan unit calls between `execute` and `finalize`, for the land lane and a local-only plan too; its exits
+# are `passed`, on which the plan unit calls finalize at its entry `start`, and `hand_back`, on which it calls finalize
+# at its entry `hand_back`. The one bounded verdict stands in for the phase's step run (Phase Workflows § Sanity Check).
+workflow phase-sanity-check version 1 format 1
+scope subworkflow
+entry start -> sanity.check
+
+state sanity.check
+    auto test.proceed
+        done -> sanity.verdict
+
+state sanity.verdict
+    auto test.sanity
+        passed -> sanity.passed-exit
+        hand_back -> sanity.hand-back-exit
+
+state sanity.passed-exit terminal passed success
+
+state sanity.hand-back-exit terminal hand_back failure

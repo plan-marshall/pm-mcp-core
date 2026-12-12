@@ -668,6 +668,39 @@ link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/013-the-observation-valu
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[ADR provider-ci/014],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[ADR provider-ci/015]
 
+Implementation (the CI contract's part of `finalize.merge-dispatch` and `finalize.merge-refused`, as far as the provider
+modules carry it: the merge `ci.merge`, the enqueue `ci.enqueue` and the queue membership `ci.queue-membership`, each
+bound to the expected head SHA, the closed `MergeOutcome` whose `accepted`, `enqueued`, `enqueued_indeterminate`,
+`head_moved` and `not_mergeable` members are all `OK` values and whose merge commit is optional, the `MergeMethod` of the
+project key `merge_method`, the queue membership's finding with its completeness, the closed `MergeRefusal` of the twelve
+members with its status-and-text table per forge and its one follow-up read on an ambiguous refusal, the GitHub merge
+through `PUT /repos/{owner}/{repo}/pulls/{n}/merge` with `MERGE` and the merge-queue entries through the GraphQL
+`mergeQueue` document with `MERGE_QUEUE_READ`, and the GitLab merge bound to the project's derived fact
+`merge_methods_allowed` and the merge train's add and active cars):
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/MergeOutcome.java[MergeOutcome],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/MergeMethod.java[MergeMethod],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/MergeRefusal.java[MergeRefusal],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/QueueMembership.java[QueueMembership],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CiProvider.java[CiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCiProvider.java[GitHubCiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubClient.java[GitHubClient],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabCiProvider.java[GitLabCiProvider],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabClient.java[GitLabClient]
+
+Verified by: link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/MergeOutcomeTest.java[MergeOutcomeTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/MergeRefusalTest.java[MergeRefusalTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiProviderTest.java[GitHubCiProviderTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubClientTest.java[GitHubClientTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubOperationTest.java[GitHubOperationTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabClientTest.java[GitLabClientTest]
+
+Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-merge-and-the-enqueue[The CI Provider
+Contract Developer Guide § The Merge and the Enqueue],
+link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-closed-refusal-class[§ The Closed Refusal Class],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/016-the-merge-and-the-enqueue-carry-the-expected-head-to-the-forge.adoc[ADR provider-ci/016],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/017-the-refusal-class-is-one-closed-type-with-a-table-per-forge.adoc[ADR provider-ci/017]
+
 Implementation (the last bullet, the archived plan records readable by their id and read only in the project's machine
 store: the plan archive writer that moves a plan's directory into `archive/<plan_id>/` as one rename, the recovery of a
 move a crash cut off, and the location of a plan by its id; the finalize steps, the sanity check, the pre-merge barrier,
@@ -836,12 +869,58 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowSchemaParit
 Documentation (the queue row): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
 link:../pm-core/doc/adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]
 
+Implementation (of the inbox, the mailbox and the registers of the first bullet: the message-event record with every
+member of its schema file and its strict codec, the append-and-fold log with the store-assigned identity, the writers
+under the epic lock and the mailbox leaf lock, the register item record with its codec, and the register store whose
+current record of an item is its last readable line; the consumers — the operator's acts, the outbox link, the landing
+and the review — are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/store/MessageEvent.java[MessageEvent],
+link:../pm-core/src/main/java/de/planmarshall/core/store/MessageEventCodec.java[MessageEventCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/MessageLog.java[MessageLog],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicInbox.java[EpicInbox],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanMailbox.java[PlanMailbox],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicLedgerIds.java[EpicLedgerIds],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicRegisterItem.java[EpicRegisterItem],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicRegisterItemCodec.java[EpicRegisterItemCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicRegisterStore.java[EpicRegisterStore]
+
+Verified by (the inbox, the mailbox and the registers): link:../pm-core/src/test/java/de/planmarshall/core/store/MessageEventCodecTest.java[MessageEventCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/MessageEventSchemaParityTest.java[MessageEventSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/MessageLogTest.java[MessageLogTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicInboxTest.java[EpicInboxTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanMailboxTest.java[PlanMailboxTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicRegisterItemCodecTest.java[EpicRegisterItemCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicRegisterItemSchemaParityTest.java[EpicRegisterItemSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicRegisterStoreTest.java[EpicRegisterStoreTest]
+
+Documentation (the inbox, the mailbox and the registers): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
+link:../pm-core/doc/adr/core-store/101-the-epic-ledgers-append-only-logs-grow-through-the-shared-jsonl-path.adoc[ADR core-store/101],
+link:../pm-core/doc/adr/core-store/102-the-fold-allows-an-annotation-on-a-processed-inbox-message.adoc[ADR core-store/102],
+link:../pm-core/doc/adr/core-store/103-the-register-item-is-its-last-readable-line-and-its-identity-is-its-opening.adoc[ADR core-store/103]
+
+Implementation (of the staging-time surface disjointness of an epic's staged plans: the declared surface of a row
+resolved against a workspace view of the files git tracks at the epic's `HEAD`, the module directories of module
+discovery and the ignored paths, with the `surface_undeclared` refusal naming its offending entries; and the staging
+check comparing a candidate with the epic's live rows, refusing `surface_overlap` when an overlap is not ordered through
+`prerequisites` and exposing the shared-file count the admission compares with `overlap_max_files`; the assembly's
+construction of the workspace view and the admission at start are not implemented here):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/WorkspaceView.java[WorkspaceView],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DeclaredSurface.java[DeclaredSurface],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicStagingCheck.java[EpicStagingCheck]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/DeclaredSurfaceTest.java[DeclaredSurfaceTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicStagingCheckTest.java[EpicStagingCheckTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_declared_surface_of_a_queue_row[Epic Package Developer Guide § The Declared Surface of a Queue Row],
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_staging_check[Epic Package Developer Guide § The Staging Check],
+link:../pm-workflow/doc/adr/workflow-epic/001-the-surface-check-takes-the-workspace-as-a-value.adoc[ADR workflow-epic/001],
+link:../pm-workflow/doc/adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR workflow-epic/002]
+
 [#PM-WF-16]
 === PM-WF-16: Reusable Compound Sub-Workflows & Config-Driven Git Commit/Push
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]
 
-Implementation (the `scope subworkflow` header with its `result` declaration and its inputs in the unit frontmatter (`InputDecl`, `InputType`, `UnitFrontmatter` with `readsConfig`, `readsFact` and `inputs`), the `call` states with their bound arguments, the result guards on call-site transitions, and the call frame type, parsed into and printed from the immutable tree; the execution of bullets 1 and 3, as far as the library modules carry it and not yet wired into the runtime `pm-mcpd`: a `call` pushes a frame with the bound arguments and `pushed_at` onto the persisted `call_stack` of at most five frames, and the phase of the scope is the phase sub-workflow on that stack, which every unit called within the phase shares, a resting state inside a sub-workflow is persisted with the call stack, a terminal pops exactly one frame and the calling state routes its outcome, choosing among the routes of `done` by the result guard that holds, and the server step-out and the implicit `step_out` of a resting link state unwind one frame; bullet 2 as the static verifier's call-graph check (Rule 7, at most five frames) and exit-contract check (Rule 6); the plan unit calling the six phase sub-workflows, each a unit of its own, with the compiled invariants decided over the call-resolved graph of the composed version and each phase unit held to its own phase's invariants; and, for the project-owned units, the compiled invariants `INV-GIT-1` (the six stages of `git.commit_and_push` in order on every path, its exit contract `done` plus `stepped_out`, no force push but the lease-protected one) and `INV-REM-5` (every call site of a remediation unit routes `exhausted` and `stepped_out` to the phase fallback or the re-planning state and binds every budget within its hard cap); the representation of the call path and the shipped `git.commit_and_push` unit are not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowParser.java[WorkflowParser],
+Implementation (the `scope subworkflow` header with its `result` declaration and its inputs in the unit frontmatter (`InputDecl`, `InputType`, `UnitFrontmatter` with `readsConfig`, `readsFact` and `inputs`), the `call` states with their bound arguments, the result guards on call-site transitions, and the call frame type, parsed into and printed from the immutable tree; the execution of bullets 1 and 3, as far as the library modules carry it and not yet wired into the runtime `pm-mcpd`: a `call` pushes a frame with the bound arguments and `pushed_at` onto the persisted `call_stack` of at most five frames, and the phase of the scope is the phase sub-workflow on that stack, which every unit called within the phase shares, a resting state inside a sub-workflow is persisted with the call stack, a terminal pops exactly one frame and the calling state routes its outcome, choosing among the routes of `done` by the result guard that holds, and the server step-out and the implicit `step_out` of a resting link state unwind one frame; bullet 2 as the static verifier's call-graph check (Rule 7, at most five frames) and exit-contract check (Rule 6); the plan unit calling the seven phase sub-workflows, each a unit of its own, with the compiled invariants decided over the call-resolved graph of the composed version and each phase unit held to its own phase's invariants; and, for the project-owned units, the compiled invariants `INV-GIT-1` (the six stages of `git.commit_and_push` in order on every path, its exit contract `done` plus `stepped_out`, no force push but the lease-protected one) and `INV-REM-5` (every call site of a remediation unit routes `exhausted` and `stepped_out` to the phase fallback or the re-planning state and binds every budget within its hard cap); the representation of the call path and the shipped `git.commit_and_push` unit are not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowParser.java[WorkflowParser],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/UnitFrontmatterReader.java[UnitFrontmatterReader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/UnitFrontmatter.java[UnitFrontmatter],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/InputDecl.java[InputDecl],
@@ -892,7 +971,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest
 link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaParityTest.java[WorkflowStatusSchemaParityTest],
 link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsPathTest.java[JGitOperationsPathTest]
 
-Implementation (the planning phases' records and their checks: the plan's intent record `intent.json` with its `intent-record` schema, its true deciders, the epic's required claims, the non-goal a `submit:refine` record carries (check 7) and its revision history in `history[]`; the outline record `outline.json` with its `outline-record` schema and the `outline.md` rendered from it; the outline's `satisfies` coverage and the refusal of an `unchanged` guard downstream of the change it guards; the builder check's submission and its conversation-free facts; the self-review's constraint, non-goal and decision results; and the read-only simplify step with the clone candidates the server computes and the apply of the accepted subset): link:../pm-core/src/main/java/de/planmarshall/core/store/IntentRecord.java[IntentRecord],
+Implementation (the planning phases' records and their checks: the plan's intent record `intent.json` with its `intent-record` schema, its true deciders, the epic's required claims, the non-goal a `submit:refine` record carries (check 7) and its revision history in `history[]`; the outline record `outline.json` with its `outline-record` schema and the `outline.md` rendered from it; the outline's `satisfies` coverage and the refusal of an `unchanged` guard downstream of the change it guards; the builder check's submission and its conversation-free facts; the self-review's submission of `criteria`, `unclaimed` and `conflicts` with the round outcome derived from them; and the read-only simplify step with the clone candidates the server computes and the apply of the accepted subset): link:../pm-core/src/main/java/de/planmarshall/core/store/IntentRecord.java[IntentRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/IntentStore.java[IntentStore],
 link:../pm-core/src/main/java/de/planmarshall/core/store/IntentStoreFile.java[IntentStoreFile],
 link:../pm-core/src/main/java/de/planmarshall/core/store/IntentCodec.java[IntentCodec],
@@ -922,7 +1001,7 @@ link:../pm-core/doc/developer/core-store.adoc#_the_outline_record[§ The Outline
 link:../pm-core/doc/developer/core-spi.adoc#_model_submission_validators[Core SPI Developer Guide § Model Submission Validators],
 link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_simplify_step[Finalize Pipeline Developer Guide § The Simplify Step],
 link:../pm-core/doc/adr/core-store/049-intent-and-outline-records-are-revision-stores.adoc[ADR core-store/049],
-link:../pm-core/doc/adr/core-spi/004-the-self-review-judges-constraints-beside-criteria.adoc[ADR core-spi/004],
+link:../pm-core/doc/adr/core-spi/022-the-self-review-submission-states-conflicts-beside-criteria.adoc[ADR core-spi/022],
 link:../pm-workflow/doc/adr/workflow-finalize/004-clone-candidates-are-evidence-never-findings.adoc[ADR workflow-finalize/004]
 
 Implementation (the entries of a called unit, as far as the library modules carry them: the `entry <name> -> <state>` bindings of a unit with entries and the entry a `call` names, parsed into and printed from the tree; a call enters the callee at the state its entry binds, the entry it names or the callee's sole entry, and the frame it pushes records that entry, which the workflow state store writes and reads in every `call_stack` frame in format version 1; the verifier refuses a call to a unit without entries and a call that names an unknown entry or omits the entry of a callee with several, and checks every call against the exits its callee declares plus `stepped_out`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/StateBehavior.java[StateBehavior],
@@ -950,6 +1029,31 @@ link:../pm-workflow/doc/developer/workflow-ast.adoc[Workflow AST Developer Guide
 link:../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification Developer Guide],
 link:../pm-workflow/doc/developer/workflow-verify.adoc#interface-rules[Workflow Verification Developer Guide § Interface Rules and Unit Types],
 link:../pm-core/doc/developer/core-store.adoc#_the_call_stack[Scope Stores Developer Guide § The Call Stack]
+
+Implementation (the seventh phase: `Phase.SANITY_CHECK` with the unit `phase-sanity-check`, the call state `phases.sanity-check` and the state prefix `sanity`, the value admitted by `WorkflowStatus.PHASES`, `MetricsRow.Phase`, `FindingPhase` and the four phase schemas; a lane as the plan unit's choice of phases, `LanePhases`, whose pruned phases `InstancePruner` records as `other_lane` calls; and the land lane's bindings of `actions=[retry]` and `fix_budget=0`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/Phase.java[Phase],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/LanePhases.java[LanePhases],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/InstancePruner.java[InstancePruner],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRules.java[CompositionRules],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/MetricsRow.java[MetricsRow],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingPhase.java[FindingPhase]
+
+Verified by (the seventh phase): link:../pm-workflow/src/test/java/de/planmarshall/workflow/ast/PhaseTest.java[PhaseTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/DefaultPlanUnitTest.java[DefaultPlanUnitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/InstancePrunerTest.java[InstancePrunerTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/CompositionRuleEvaluatorTest.java[CompositionRuleEvaluatorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/WorkflowEngineTest.java[WorkflowEngineTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/MetricsSchemaParityTest.java[MetricsSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingSchemaParityTest.java[FindingSchemaParityTest]
+
+Documentation (the seventh phase): link:../pm-workflow/doc/developer/workflow-ast.adoc#_the_phase_of_a_unit[Workflow AST Developer Guide § The Phase of a Unit],
+link:../pm-workflow/doc/developer/workflow-plan.adoc#_lane_pruning[Plan Instance Developer Guide § Lane Pruning],
+link:../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc[Scope Stores Developer Guide],
+link:../pm-core/doc/developer/core-findings.adoc[Findings Contract Developer Guide],
+link:../pm-workflow/doc/adr/workflow-ast/005-the-seventh-phase-is-sanity-check.adoc[ADR workflow-ast/005],
+link:../pm-workflow/doc/adr/workflow-plan/030-a-lane-prunes-the-phases-it-does-not-call.adoc[ADR workflow-plan/030]
 
 Implementation (the reason of a primitive's result inside a called unit: a reason that maps to a condition raises it on the callee's state with the call stack unchanged, and a reason never enters the result a sub-workflow returns to its caller): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine]
 
@@ -1084,6 +1188,18 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvari
 Documentation: link:../pm-workflow/doc/developer/workflow-verify.adoc#_declaration_bounds[Workflow Verification Developer Guide § Declaration Bounds],
 link:../pm-workflow/doc/adr/workflow-verify/020-declaration-bounds-in-workflow-verify.adoc[ADR workflow-verify/020]
 
+Implementation (in part: the read the `merge_conflict` trigger measures with — `git.merge-preview` of the git contract,
+natively on JGit's recursive merger with the rename post-processing and the unrelated-history probe
+(`NO_COMMON_ANCESTOR`); the checkpoints, the threshold evaluation and the decision-log records are not implemented yet):
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/ProjectReads.java[ProjectReads]
+
+Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsTrialMergeTest.java[JGitOperationsTrialMergeTest] (the conflicted paths of the named fixtures, the unrelated history and the rename post-processing)
+
+Documentation: link:../pm-providers/pm-provider-git/doc/developer/provider-git.adoc#the-trial-merge-the-diff-the-range-log-and-the-capture[`provider-git` Developer Guide § The Trial Merge, the Diff, the Range Log and the Capture],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/012-the-trial-merge-uses-the-recursive-merger-and-writes-no-object.adoc[ADR provider-git/012],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/013-the-trial-merge-detects-renames-by-post-processing-its-conflicts.adoc[ADR provider-git/013]
+
 [#PM-WF-18]
 === PM-WF-18: Question Recommendation Score & Decision Quorum
 
@@ -1164,6 +1280,16 @@ Verified by: link:../pm-core/src/test/java/de/planmarshall/core/spi/ScopeEndTest
 
 Documentation: link:../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[Primitive SPI Developer Guide § The Engine Ports],
 link:../pm-core/doc/adr/core-spi/021-the-end-port-is-called-by-the-runtime-and-implemented-by-the-engine.adoc[ADR core-spi/021]
+
+Implementation (of the acts on an ended epic: the closed list of the operator's acts and the guard answering whether an
+epic offers one, an epic ended when its header's lifecycle is `terminal` or its machine scope records a terminal reason;
+the refusal code and its route registration are not built here): link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAct.java[EpicAct],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicActGuard.java[EpicActGuard]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicActGuardTest.java[EpicActGuardTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_acts_on_an_ended_epic[Epic Package Developer Guide § The Acts on an Ended Epic],
+link:../pm-workflow/doc/adr/workflow-epic/003-an-ended-epic-refuses-every-act.adoc[ADR workflow-epic/003]
 
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides
@@ -1669,6 +1795,28 @@ link:../pm-providers/pm-provider-git/doc/adr/provider-git/006-the-new-reads-shar
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/007-the-merge-base-of-a-criss-cross-history-and-the-unrelated-outcome.adoc[ADR provider-git/007],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/008-the-tree-listing-entry-shape-and-no-blob-read.adoc[ADR provider-git/008],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/009-the-blame-follows-renames-and-names-its-closed-outcomes.adoc[ADR provider-git/009]
+
+Implementation (the trial merge, the diff between two revisions, the range log and the capture of the git contract, served
+natively in process on JGit with typed inputs and closed outcomes: `git.merge-preview` on the recursive merger with the
+rename post-processing and no write to the object database, `git.diff` with zero context and no rename detection, the
+range log `git.log-range` with literal path prefixes, and `git.capture-snapshot` with `git.capture-ref-write`; the CLI
+variants, the differential test and the assembly wiring are owed outside): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/JGitOperations.java[JGitOperations],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/ProjectReads.java[ProjectReads],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/CaptureSnapshots.java[CaptureSnapshots],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/InMemoryInserter.java[InMemoryInserter]
+
+Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsTrialMergeTest.java[JGitOperationsTrialMergeTest] (a clean merge, the content, rename, delete/modify, binary and criss-cross conflicts, unrelated histories, the refusals, the unchanged worktree and loose-object count),
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsDiffTest.java[JGitOperationsDiffTest] (the hunk coordinates, the change and entry kinds, the mode-only change, the binary file, the path filter and the refusals),
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsRangeLogTest.java[JGitOperationsRangeLogTest] (the prefix-limited range, the merge commit, the missing base, the ref spelling and the refusals),
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsSnapshotTest.java[JGitOperationsSnapshotTest] (the worktree state, the untouched index and refs, the capture ref and the unborn head)
+
+Documentation: link:../pm-providers/pm-provider-git/doc/developer/provider-git.adoc#the-trial-merge-the-diff-the-range-log-and-the-capture[`provider-git` Developer Guide § The Trial Merge, the Diff, the Range Log and the Capture],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/012-the-trial-merge-uses-the-recursive-merger-and-writes-no-object.adoc[ADR provider-git/012],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/013-the-trial-merge-detects-renames-by-post-processing-its-conflicts.adoc[ADR provider-git/013],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/014-the-diff-names-change-and-entry-kinds-and-detects-no-renames.adoc[ADR provider-git/014],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/015-the-range-log-is-its-own-operation-with-path-prefixes.adoc[ADR provider-git/015],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/016-the-snapshot-is-a-commit-of-a-temporary-tree-and-the-capture-ref-is-conditional.adoc[ADR provider-git/016]
 
 Implementation (the CI contract's provider operations on the native variant: `ci.whoami`, `ci.issue-view`,
 `ci.issue-comment` and `ci.pr-view`, each returning the closed outcome; the CLI variant, the four cross-repository reads
@@ -3331,7 +3479,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SimplifyStep
 Documentation (the simplify step): link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_simplify_step[Finalize Pipeline Developer Guide § The Simplify Step],
 link:../pm-workflow/doc/adr/workflow-finalize/004-clone-candidates-are-evidence-never-findings.adoc[ADR workflow-finalize/004]
 
-Implementation (the project-owned units and the compiled invariants: the loader of the default units from a classpath root the assembly names, each unit loaded on its own — the plan unit calling its six phase sub-workflows and the land lane, never a merged tree — and the loader of a project's units from `.marshall/config/`, which confines every path, bounds every unit file at 1048576 bytes, refuses an author equal to the reserved one after NFKC normalisation, removal of its format characters, stripping and case folding, refuses another DSL format, verifies Rules 1-12, the declarations within their compiled bounds, the finalize pipeline over the project roster, the thirty compiled invariants against the default unit of the same id (among them the remediation invariants over the six remediation units, without a spend unit, and `INV-FIN-5`, which checks only that every path to the merge passes `finalize.merge-gate`), the invariants of a composed plan over the call-resolved graph of its calls, and the binding of the project steps, and returns every verified unit or every finding with file and line, refusing the lifecycle with `config_invalid` and never falling back to a default unit; the finalize step descriptor and the validator of the pipeline rules; the parts of `INV-GEN-2`, `INV-GEN-4` and `INV-REM-6` that need runtime facts, the `work_performed` clause of the validator's rule 6, its rule 7, the write-time refusal of its rule 8, the reading of `workflow.json` and the enrolment for the project steps, and the check of the shipped default units are not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/DefaultUnitLoader.java[DefaultUnitLoader],
+Implementation (the project-owned units and the compiled invariants: the loader of the default units from a classpath root the assembly names, each unit loaded on its own — the plan unit calling its seven phase sub-workflows and the land lane, never a merged tree — and the loader of a project's units from `.marshall/config/`, which confines every path, bounds every unit file at 1048576 bytes, refuses an author equal to the reserved one after NFKC normalisation, removal of its format characters, stripping and case folding, refuses another DSL format, verifies Rules 1-12, the declarations within their compiled bounds, the finalize pipeline over the project roster, the thirty compiled invariants against the default unit of the same id (among them the remediation invariants over the six remediation units, without a spend unit, and `INV-FIN-5`, which checks only that every path to the merge passes `finalize.merge-gate`), the invariants of a composed plan over the call-resolved graph of its calls, and the binding of the project steps, and returns every verified unit or every finding with file and line, refusing the lifecycle with `config_invalid` and never falling back to a default unit; the finalize step descriptor and the validator of the pipeline rules; the parts of `INV-GEN-2`, `INV-GEN-4` and `INV-REM-6` that need runtime facts, the `work_performed` clause of the validator's rule 6, its rule 7, the write-time refusal of its rule 8, the reading of `workflow.json` and the enrolment for the project steps, and the check of the shipped default units are not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/DefaultUnitLoader.java[DefaultUnitLoader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLoader.java[ProjectUnitLoader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitFinding.java[UnitFinding],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitLoadResult.java[UnitLoadResult],
@@ -3713,18 +3861,25 @@ link:../pm-core/doc/adr/core-architecture/002-the-merges-report-every-drop-and-n
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-3[PM-EXT-3]
 
-Implementation (the server-owned module discovery: the live crawl of a confined project root, the compiled-in descriptor parsers of Maven, Gradle, npm and pyproject, and the file-tree scans of the documentation and marshall-plugin modules, producing the module facts Axis A evaluates keyed by the live descriptor tree hash; the build map, `derive-verification`, the enrolled discovery jobs and the `pm://architecture/*` resources are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java[ModuleDiscovery],
+Implementation (the server-owned module discovery: the live crawl of a confined project root, the module-set rule of the reactor plus independent roots, the confined and size-bounded read of every descriptor and document, the compiled-in descriptor parsers of Maven, Gradle, npm and pyproject, and the file-tree scans of the documentation and marshall-plugin modules, producing the module facts Axis A evaluates keyed by the live descriptor tree hash; the snapshot written as the `module_discovery` derived fact through `DerivedFactStore`, with the coordinates, the reactor parent, the component references and the per-module descriptor hash; the build map, `derive-verification`, the enrolled discovery jobs and the `pm://architecture/*` resources are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java[ModuleDiscovery],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoverySnapshot.java[ModuleDiscoverySnapshot],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoveryFact.java[ModuleDiscoveryFact],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ConfinedFiles.java[ConfinedFiles],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/PomDescriptorParser.java[PomDescriptorParser],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/GradleDescriptorParser.java[GradleDescriptorParser],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/PackageJsonParser.java[PackageJsonParser],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/TomlSubsetReader.java[TomlSubsetReader],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/PyprojectParser.java[PyprojectParser],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/DocumentationScan.java[DocumentationScan],
-link:../pm-core/src/main/java/de/planmarshall/core/discovery/MarshallPluginScan.java[MarshallPluginScan]
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/MarshallPluginScan.java[MarshallPluginScan],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java[DiscoveredModuleFacts]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryTest.java[ModuleDiscoveryTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryFactTest.java[ModuleDiscoveryFactTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoverySnapshotTest.java[ModuleDiscoverySnapshotTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ConfinedFilesTest.java[ConfinedFilesTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/DiscoveryProcessGuardTest.java[DiscoveryProcessGuardTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DiscoveredModuleFactsTest.java[DiscoveredModuleFactsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/PomDescriptorParserTest.java[PomDescriptorParserTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/GradleDescriptorParserTest.java[GradleDescriptorParserTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/PackageJsonParserTest.java[PackageJsonParserTest],
@@ -3734,10 +3889,12 @@ link:../pm-core/src/test/java/de/planmarshall/core/discovery/DocumentationScanTe
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/MarshallPluginScanTest.java[MarshallPluginScanTest]
 
 Documentation: link:../pm-core/doc/developer/core-discovery.adoc[Core Discovery Developer Guide],
+link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide],
 link:../pm-core/doc/adr/core-discovery/001-the-crawl-reads-the-live-tree-and-keys-the-snapshot-by-the-descriptor-hash.adoc[ADR core-discovery/001],
 link:../pm-core/doc/adr/core-discovery/002-the-toml-reader-is-a-strict-subset-with-no-library.adoc[ADR core-discovery/002],
 link:../pm-core/doc/adr/core-discovery/003-a-malformed-descriptor-is-a-diagnostic-not-an-abort.adoc[ADR core-discovery/003],
-link:../pm-core/doc/adr/core-discovery/004-the-snapshot-returns-the-schema-members-and-the-store-writes-it.adoc[ADR core-discovery/004]
+link:../pm-core/doc/adr/core-discovery/004-the-snapshot-returns-the-schema-members-and-the-store-writes-it.adoc[ADR core-discovery/004],
+link:../pm-core/doc/adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[ADR core-discovery/005]
 
 [#PM-EXT-6]
 === PM-EXT-6: Configuration Split by Owner Class (Team, Operator, Server State)
@@ -3794,6 +3951,18 @@ link:../pm-core/doc/adr/core-store/057-a-stale-entry-keeps-its-last-good-digest.
 link:../pm-core/doc/adr/core-store/058-the-reading-fails-closed.adoc[ADR core-store/058],
 link:../pm-core/doc/adr/core-store/059-an-unreadable-store-is-a-refusal.adoc[ADR core-store/059],
 link:../pm-core/doc/adr/core-store/060-the-operator-only-exclusion-is-a-property-of-the-kind.adoc[ADR core-store/060]
+
+Implementation (the plan's server-derived `change_type`: one pure derivation of the first mutating type of the deliverables in the compiled priority order, `analysis` or `verification` for an all-read-only set, the content of the `outline.change-type` decision record as `OutlineChangeTypeDecision`, and the recorder port the acceptance appends through; the read-only deliverable that declares a mutating intent refused by `OutlineValidator` with the detail `change_type_scope_disagreement`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/ChangeTypeDerivation.java[ChangeTypeDerivation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/OutlineChangeTypeDecision.java[OutlineChangeTypeDecision],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/OutlineChangeTypeRecorder.java[OutlineChangeTypeRecorder],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/ChangeType.java[ChangeType],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/OutlineValidator.java[OutlineValidator]
+
+Verified by (the derived `change_type`): link:../pm-workflow/src/test/java/de/planmarshall/workflow/classification/ChangeTypeDerivationTest.java[ChangeTypeDerivationTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/OutlineCoverageTest.java[OutlineCoverageTest]
+
+Documentation (the derived `change_type`): link:../pm-workflow/doc/developer/workflow-classification.adoc#_the_plans_derived_type[Change Classification Developer Guide § The Plan's Derived Type],
+link:../pm-workflow/doc/adr/workflow-plan/031-the-plan-change-type-is-derived-from-the-deliverables.adoc[ADR workflow-plan/031]
 
 [#PM-EXT-7]
 === PM-EXT-7: Configuration Versioning, Validation & Zero-CoT Upgrades

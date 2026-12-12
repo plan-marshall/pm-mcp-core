@@ -42,7 +42,7 @@
     },
     "diagnostics": {
       "type": "array",
-      "description": "Per-descriptor parse failures; a failure never aborts discovery of the other modules.",
+      "description": "Per-descriptor failures: a parse failure, a descriptor the module-set rule excludes, or a document a confined read refused; a failure never aborts discovery of the other modules.",
       "items": {
         "type": "object",
         "required": ["path", "message"],

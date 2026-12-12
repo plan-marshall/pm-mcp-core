@@ -12,8 +12,8 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 The specification sections named are the single statement of what each task builds; the members a consumer package adds are named beside it, because the record carries them from the start.
 
-. *The epic inbox and the plan mailbox* `inbox.jsonl` and `mcp/mailbox.jsonl`: link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-inbox-record[Store Schemas § Epic Inbox & Plan Mailbox Records]. The events are appended by the plan-scope outbox link, `default:emit-landing`, the server's operator acts (`plan-and-epic-control`), the claim and processing transitions of the owning epic and the messages of another epic.
-. *The findings and watches registers* `register.jsonl`: link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[Store Schemas § Findings and Watches Registers]. The items are written by the epic's own tasks and the operator's dispositions, and read by `epic-review`.
+The header and the queue rows are built by PLAN-CL-05 and the inbox, the plan mailbox and the registers by PLAN-CL-06; their records, codecs, stores and parity tests are documented in the developer guide
+(link:../../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[`core.store` § The Epic Ledger Records]).
 
 Left out: `landings.jsonl` and the kept landing envelope (they wrap the landing envelope, which link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`] builds), the plan mailbox's outbox link, `resume_anchor.md` and `spec.md`, the shared epic worktree with its resolution seam and the epic landing, and the project's `epic` values in `local-config.json` (link:../specification/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem Layout § Shared Epic Worktree]).
 

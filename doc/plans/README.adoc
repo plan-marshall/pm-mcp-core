@@ -309,9 +309,9 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |`finalize-pipeline-and-merge`
 |Milestone 10
 
-|link:self-review-submission-shape.adoc[`self-review-submission-shape`]
+|`self-review-submission-shape`
 |The self-review's submission as specified: `criteria`, `unclaimed`, and the optional `conflicts`; outside the window: starts when its milestone is planned
-|`open`
+|`done`
 |`z3-deferred-code-removal`
 |Milestone 10
 
@@ -335,7 +335,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 
 |link:epic-surface-and-ended-acts.adoc[`epic-surface-and-ended-acts`]
 |The declared surface of an epic's row with untracked paths, the staging check and its overlap, and the acts refused on an ended epic; outside the window: starts when its milestone is planned
-|`open`
+|`done`
 |`epic-resource-and-release` (the epic's acts)
 |Milestone 12
 
