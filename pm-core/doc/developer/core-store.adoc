@@ -2102,9 +2102,11 @@ type of the two.
 An append is one transaction that allocates the identity, checks the event against the fold and appends one line through
 `JsonlStoreFile`: the epic inbox and the register under the epic lock; a mailbox message under the epic lock and then the
 mailbox leaf lock; the plan's `consumed` event under the leaf lock alone. `EpicLedgerIds` allocates `message_id` as the
-next number above the highest ever written, ids of lines the codec cannot parse included, so a restart and a git merge of
-the ledger never re-open a sequence (`PM-WATCH-STORE-32`; ADR `core-store/101`). The read of both is lock-free
-(`MessageLog.fold()`).
+next number above the highest ever written — read from the decoded record, so a JSON escape counts as the id it spells,
+and never from a value nested in another member — and falls back to the raw text only for a line the codec refuses, so a
+restart and a git merge of the ledger never re-open a sequence (`PM-WATCH-STORE-32`; ADR `core-store/101`). The read of
+both is lock-free (`MessageLog.fold()`). A payload is parsed and written compactly at the log boundary, so a
+pretty-printed object never splits a record into several JSONL lines.
 
 The fold answers the states of the specification. An inbox message is `pending`, `claimed` or `processed`; a mailbox
 message is `unconsumed` or `consumed`, or `unknown` when a referencing line is unreadable. The log states `no_file`,
@@ -2168,7 +2170,9 @@ record with the other `register`.
   never a line, and a malformed complete line keeps its place and its number while the other lines stay readable. A
   transition that references no message or belongs to the other vocabulary makes the log unreadable as well.
 * A message id and an item id are never reused, an id of a line the codec cannot parse included; the next number is one
-  above the highest ever written, and a number too large for the next identity is refused rather than wrapped.
+  above the highest ever written — read from the decoded record, so an escaped spelling counts, and never from a value
+  nested in another member — and a number too large for the next identity, `Long.MAX_VALUE` included, is refused rather
+  than wrapped.
 * An event for an unknown, unreadable or terminal message is refused and writes nothing; only an annotation on a
   processed inbox message is the exception.
 * The mailbox's epic lock and its leaf lock are distinct files, and an append of the mailbox opens no channel on the leaf

@@ -202,6 +202,27 @@ class MessageLogTest {
                     () -> assertEquals(MessageState.UNKNOWN,
                             fold.message("msg-0001").orElseThrow().state(), "the message folds to unknown"));
         }
+
+        @Test
+        @DisplayName("a foreign message keeps its unknown state and refuses later events")
+        void foreignVocabularyKeepsUnknown() {
+            var created = append("A message");
+            appendRaw("{\"format_version\":1,\"event\":\"consumed\",\"message_id\":\"" + created.messageId()
+                    + "\",\"at\":\"2026-12-11T09:00:00Z\",\"by\":\"plan-one\"}");
+            appendRaw("{\"format_version\":1,\"event\":\"claimed\",\"message_id\":\"" + created.messageId()
+                    + "\",\"at\":\"2026-12-11T09:00:00Z\",\"by\":\"epic-one\"}");
+
+            var fold = log.fold();
+            var processed = MessageEvent.builder().formatVersion(1).event(Event.PROCESSED)
+                    .messageId(created.messageId()).at(AT).by("epic-one").build();
+
+            assertAll("the unknown state",
+                    () -> assertEquals(MessageState.UNKNOWN,
+                            fold.message(created.messageId()).orElseThrow().state(),
+                            "a later event keeps the message unknown"),
+                    () -> assertThrows(IllegalStateException.class, () -> transition(processed),
+                            "a transition for the unknown message is refused"));
+        }
     }
 
     @Test
@@ -314,6 +335,36 @@ class MessageLogTest {
                             () -> log.appendMessage(transaction, audit, AT, PLAN, Kind.ADVISORY, "A message", null,
                                     null), "an append without the lock is refused"),
                     () -> assertEquals(before, lineCount(), "nothing was written to the log"));
+        }
+    }
+
+    @Test
+    @DisplayName("a pretty-printed payload is compacted to one JSONL line")
+    void compactsThePayload() {
+        MessageEvent event;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(epicLock);
+            event = log.appendMessage(transaction, audit, AT, PLAN, Kind.ADVISORY, "A message",
+                    null, "{\n  \"x\": 1\n}");
+        }
+
+        assertAll("the compacted payload",
+                () -> assertEquals("{\"x\":1}", event.payload(), "the payload is written compactly"),
+                () -> assertEquals(1, lineCount(), "the record stays one line"),
+                () -> assertEquals(event, log.fold().message(event.messageId()).orElseThrow().events().getFirst(),
+                        "the compact record reads back"));
+    }
+
+    @Test
+    @DisplayName("a payload that is no single JSON object is refused")
+    void refusesAForeignPayload() {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(epicLock);
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> log.appendMessage(transaction, audit, AT, PLAN, Kind.ADVISORY, "A message", null,
+                            "[\"not\",\"an\",\"object\"]"),
+                    "the log refuses a payload that is no object");
+            assertTrue(refusal.getMessage().contains("payload"), "the refusal names the payload");
         }
     }
 

@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -99,5 +100,54 @@ class EpicLedgerIdsTest {
                 "the allocation refuses an unrepresentable id");
 
         assertTrue(refusal.getMessage().contains("too large"), "the refusal names the oversized id");
+    }
+
+    @Test
+    @DisplayName("the largest representable id is refused before one is added")
+    void maximumIsRefused() {
+        append("{\"message_id\":\"msg-9223372036854775807\"}");
+
+        var refusal = assertThrows(IllegalStateException.class, () -> EpicLedgerIds.nextMessageId(store()),
+                "the allocation refuses the largest id");
+
+        assertTrue(refusal.getMessage().contains("exhausted"), "the refusal names the exhausted range");
+    }
+
+    @Test
+    @DisplayName("a JSON-escaped identity counts as the id it spells")
+    void escapedIdentityCounts() {
+        append("{\"format_version\":1,\"event\":\"message\",\"message_id\":\"msg-000\\u0031\","
+                + "\"at\":\"2026-12-11T09:00:00Z\"}");
+        append("{\"format_version\":1,\"item_id\":\"EI-\\u0037\",\"register\":\"findings\"}");
+
+        assertAll("the escaped identities",
+                () -> assertEquals("msg-0002", EpicLedgerIds.nextMessageId(store()),
+                        "the escaped message id counts"),
+                () -> assertEquals("EI-8", EpicLedgerIds.nextItemId(store()), "the escaped item id counts"));
+    }
+
+    @Test
+    @DisplayName("an identity nested in a payload is no record identity")
+    void nestedIdentityIsIgnored() {
+        append("{\"format_version\":1,\"event\":\"message\",\"message_id\":\"msg-0001\","
+                + "\"at\":\"2026-12-11T09:00:00Z\","
+                + "\"payload\":{\"message_id\":\"msg-99999999999999999999\"}}");
+
+        assertEquals("msg-0002", EpicLedgerIds.nextMessageId(store()),
+                "the payload's nested identity is ignored");
+    }
+
+    @Test
+    @DisplayName("the message id is formatted with the root locale")
+    void rootLocaleFormatting() {
+        var previous = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("ar-EG"));
+
+            assertEquals("msg-0001", EpicLedgerIds.nextMessageId(store()),
+                    "the identity keeps ASCII digits under another locale");
+        } finally {
+            Locale.setDefault(previous);
+        }
     }
 }

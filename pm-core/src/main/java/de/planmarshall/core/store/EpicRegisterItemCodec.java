@@ -193,7 +193,7 @@ public class EpicRegisterItemCodec {
                 case FIELD_RULES -> item.rules(stringList(parser, field));
                 case FIELD_ORIGIN -> item.origin(readOrigin(parser, field));
                 case FIELD_STATE -> item.state(declared(State.of(string(parser, field)), field, parser.getText()));
-                case FIELD_DROP_REASON -> item.dropReason(nullableString(parser, field).orElse(null));
+                case FIELD_DROP_REASON -> item.dropReason(string(parser, field));
                 case FIELD_TRIGGER -> item.trigger(isNull(parser) ? null : readTrigger(parser, field));
                 case FIELD_PROMOTED_TO -> item.promotedTo(nullableString(parser, field).orElse(null));
                 case FIELD_OPENED_AT -> item.openedAt(StrictJson.instant(parser, field));

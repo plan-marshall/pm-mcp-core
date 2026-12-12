@@ -35,9 +35,13 @@ transaction to the log.
 
 * The inbox and the register are guarded by `LockKey.epic`; a mailbox message is one transaction that takes the epic lock
   and then the mailbox leaf lock, and the plan's `consumed` event is one transaction on the leaf lock alone.
-* An append allocates the identity through `EpicLedgerIds`, which scans every complete line's raw text for the id
-  pattern: a line no codec can read still holds its number, a torn last line is no record and holds none, and the next
-  number is one above the highest ever written. The caller supplies no id.
+* An append allocates the identity through `EpicLedgerIds`, which reads it from the decoded record — a JSON escape such
+  as `msg-000\u0031` counts as the id it spells — and never from a value nested in another member such as a payload; only
+  a line the codec refuses falls back to its top-level identity member in the raw text, and a torn last line holds no
+  identity. The next number is one above the highest ever written, formatted with `Locale.ROOT`, and a number too large
+  for the next identity is refused rather than wrapped. The caller supplies no id.
+* A payload is parsed and written compactly at the log boundary, so a pretty-printed object never splits a record into
+  several JSONL lines; the codec keeps its raw-text contract.
 * The writes take the shape of `EpicQueueStore` and `EpicHeaderStore`: no journal, no digest sidecar and no git, because
   the ledger's integrity is its git history.
 

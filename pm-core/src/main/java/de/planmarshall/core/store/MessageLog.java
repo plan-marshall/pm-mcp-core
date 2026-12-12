@@ -9,6 +9,10 @@
  */
 package de.planmarshall.core.store;
 
+import com.fasterxml.jackson.core.JsonEncoding;
+import com.fasterxml.jackson.core.JsonToken;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -128,7 +132,7 @@ public final class MessageLog {
                 .kind(kind)
                 .summary(summary)
                 .body(body)
-                .payload(payload)
+                .payload(compactPayload(payload))
                 .build();
         store.append(transaction, WaiverLog.line(MessageEventCodec.write(event)), auditSink);
         return event;
@@ -209,6 +213,7 @@ public final class MessageLog {
             } else {
                 if (!belongsToVocabulary(event.event())) {
                     firstFailing = firstFailing < 0 ? entry.line() : firstFailing;
+                    refusedIds.add(event.messageId());
                 }
                 if (!known.contains(event.messageId())) {
                     firstFailing = firstFailing < 0 ? entry.line() : firstFailing;
@@ -240,6 +245,9 @@ public final class MessageLog {
                 begins = true;
                 continue;
             }
+            if (state == MessageState.UNKNOWN) {
+                continue;
+            }
             state = next(state, event.event());
         }
         if (!begins || refusedIds.contains(messageId)) {
@@ -267,8 +275,39 @@ public final class MessageLog {
     }
 
     private static Optional<String> messageIdOf(byte[] line) {
-        Matcher matcher = MESSAGE_ID.matcher(new String(line, StandardCharsets.UTF_8));
-        return matcher.find() ? Optional.of(matcher.group(1)) : Optional.empty();
+        return EpicLedgerIds.topLevelId(line, "message_id").or(() -> {
+            Matcher matcher = MESSAGE_ID.matcher(new String(line, StandardCharsets.UTF_8));
+            return matcher.find() ? Optional.of(matcher.group(1)) : Optional.empty();
+        });
+    }
+
+    /**
+     * Frames a payload as the one line the store holds: the caller's object is parsed and written again compactly, so a
+     * pretty-printed object can never split a record into several JSONL lines. The codec keeps the raw-text contract;
+     * only the log boundary compacts.
+     *
+     * @param payload the caller's JSON object, or {@code null}
+     * @return the compact object text, or {@code null}
+     * @throws IllegalArgumentException if the payload is no single JSON object
+     */
+    private static @Nullable String compactPayload(@Nullable String payload) {
+        if (payload == null) {
+            return null;
+        }
+        var out = new ByteArrayOutputStream();
+        try (var parser = StrictJson.factory().createParser(payload);
+             var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) {
+                throw new IllegalArgumentException("The payload is a JSON object: " + payload);
+            }
+            generator.copyCurrentStructure(parser);
+            if (parser.nextToken() != null) {
+                throw new IllegalArgumentException("The payload holds one JSON object: " + payload);
+            }
+        } catch (IOException e) {
+            throw new IllegalArgumentException("The payload is no JSON object: " + payload, e);
+        }
+        return out.toString(StandardCharsets.UTF_8);
     }
 
     /**

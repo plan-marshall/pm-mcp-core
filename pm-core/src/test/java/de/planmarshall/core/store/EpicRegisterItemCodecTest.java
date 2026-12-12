@@ -175,6 +175,15 @@ class EpicRegisterItemCodecTest {
         }
 
         @Test
+        @DisplayName("an explicit null drop reason is refused")
+        void explicitNullDropReason() {
+            var refusal = refused(finding().replace("\"state\":\"open\"",
+                    "\"state\":\"open\",\"drop_reason\":null"));
+
+            assertTrue(refusal.getMessage().contains("drop_reason"), "the refusal names drop_reason");
+        }
+
+        @Test
         @DisplayName("a landing trigger with paths is refused")
         void landingTriggerWithPaths() {
             var refusal = assertThrows(IllegalArgumentException.class,
