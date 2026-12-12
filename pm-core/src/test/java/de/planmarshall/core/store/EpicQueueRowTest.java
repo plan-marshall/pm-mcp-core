@@ -218,6 +218,9 @@ class EpicQueueRowTest {
         var row = row();
         assertAll("the bounds",
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
+                        () -> copyOf(row).position(-1).build(), "a position below its floor")
+                        .getMessage().contains("position"), "the refusal names the position floor"),
+                () -> assertTrue(assertThrows(IllegalArgumentException.class,
                         () -> copyOf(row).ordinal("").build(), "an ordinal below its floor")
                         .getMessage().contains("ordinal"), "the refusal names the ordinal floor"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,

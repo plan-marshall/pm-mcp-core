@@ -165,6 +165,58 @@ class EpicQueueStoreTest {
     }
 
     @Test
+    @DisplayName("a create whose callback writes another row is refused and keeps the row it created")
+    void createRefusesANestedWrite() {
+        var inner = row();
+        var outer = row();
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> store.create(position -> {
+                    store.create(innerPosition -> copyOf(inner).position(innerPosition).build());
+                    return copyOf(outer).position(position).build();
+                }),
+                "a create that wrote another row is refused");
+
+        assertAll("a nested write",
+                () -> assertTrue(refusal.getMessage().contains("changed while the row was built"),
+                        "the refusal names the changed queue"),
+                () -> assertEquals(List.of(inner.planId()),
+                        store.list().rows().stream().map(EpicQueueRow::planId).toList(),
+                        "the inner row is the one that stays"));
+    }
+
+    @Test
+    @DisplayName("a create is refused by a row file that is a dangling symbolic link")
+    void createRefusesADanglingLink() {
+        var template = copyOf(row()).planId("plan-1").build();
+        SymbolicLinks.createOrSkip(fileOf(template.planId()), Path.of("missing-target.json"));
+
+        var refusal = assertThrows(IllegalStateException.class, () -> create(template),
+                "a create over a dangling link is refused");
+
+        assertTrue(refusal.getMessage().contains(fileOf(template.planId()).toString()),
+                "the refusal names the link's path");
+    }
+
+    @Test
+    @DisplayName("a row that states another plan_id than its file name is unreadable")
+    void readRefusesAForeignPlanId() throws Exception {
+        var foreign = copyOf(row()).planId("plan-2").build();
+        Files.createDirectories(ledgerDirectory.resolve("queue"));
+        Files.write(fileOf("plan-1"), EpicQueueRowCodec.write(foreign));
+
+        var refusal = assertThrows(StoreRefusal.class, () -> store.read("plan-1"),
+                "a row of another plan id is refused on the read");
+
+        assertAll("a foreign plan id",
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, refusal.outcome(),
+                        "the refusal names the unreadable row"),
+                () -> assertEquals(List.of(fileOf("plan-1")), store.list().unreadable(),
+                        "the listing names the foreign file"),
+                () -> assertEquals(List.of(), store.list().rows(), "the foreign file is not a row"));
+    }
+
+    @Test
     @DisplayName("a second create is refused and leaves the first row byte-identical")
     void secondCreateRefused() throws Exception {
         var template = row();
@@ -288,7 +340,8 @@ class EpicQueueStoreTest {
         assertAll("a stored identity",
                 () -> assertTrue(refusal.getMessage().contains(template.planId()),
                         "the refusal names the stored plan_id"),
-                () -> assertEquals(Optional.of(other), store.read(template.planId()),
+                () -> assertEquals(other, EpicQueueRowCodec.read(fileOf(template.planId()),
+                                Files.readAllBytes(fileOf(template.planId()))),
                         "the stored row is unchanged"));
     }
 

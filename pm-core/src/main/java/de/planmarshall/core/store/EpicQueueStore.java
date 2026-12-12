@@ -97,8 +97,7 @@ public final class EpicQueueStore {
         Objects.requireNonNull(rowAtPosition, "rowAtPosition");
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(epicLock);
-            var positions = list().rows().stream().mapToInt(EpicQueueRow::position).max();
-            var greatest = positions.orElse(-1);
+            var greatest = greatestPosition();
             if (greatest == Integer.MAX_VALUE) {
                 throw new IllegalStateException("The epic's positions are exhausted: " + directory);
             }
@@ -106,13 +105,25 @@ public final class EpicQueueStore {
             var row = Objects.requireNonNull(rowAtPosition.apply(position), "row");
             var placed = row.withPosition(position, row.updatedAt());
             var file = fileOf(placed.planId());
-            if (Files.exists(file)) {
+            if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
                 throw new IllegalStateException("The queue row already exists: " + file);
+            }
+            if (greatestPosition() != greatest) {
+                throw new IllegalStateException("The queue changed while the row was built: " + directory);
             }
             ensureDirectory();
             new AtomicStoreFile(file, epicLock).write(transaction, EpicQueueRowCodec.write(placed));
             return placed;
         }
+    }
+
+    /**
+     * The greatest position of the epic's readable rows, or {@code -1} for an empty queue.
+     *
+     * @return the greatest position
+     */
+    private int greatestPosition() {
+        return list().rows().stream().mapToInt(EpicQueueRow::position).max().orElse(-1);
     }
 
     /**
@@ -145,16 +156,18 @@ public final class EpicQueueStore {
     }
 
     /**
-     * Reads one row without a lock.
+     * Reads one row without a lock. A row is readable only if the {@code plan_id} it states is the id its file name
+     * carries.
      *
      * @param planId the row's plan id
      * @return the row; empty if it does not exist
-     * @throws StoreRefusal         if the row exists but does not have the one shape of a queue row
+     * @throws StoreRefusal         if the row exists but does not have the one shape of a queue row, or states another
+     *                              {@code plan_id} than the one of its file name
      * @throws UncheckedIOException if the row exists and cannot be read
      */
     public Optional<EpicQueueRow> read(String planId) {
         var file = fileOf(planId);
-        return StoreSnapshot.read(file).content().map(document -> EpicQueueRowCodec.read(file, document));
+        return StoreSnapshot.read(file).content().map(document -> decoded(file, document));
     }
 
     /**
@@ -174,7 +187,7 @@ public final class EpicQueueStore {
                 continue;
             }
             try {
-                rows.add(EpicQueueRowCodec.read(file, document.get()));
+                rows.add(decoded(file, document.get()));
             } catch (StoreRefusal _) {
                 unreadable.add(file);
             }
@@ -213,6 +226,20 @@ public final class EpicQueueStore {
         }
         var planId = name.substring(0, name.length() - FILE_SUFFIX.length());
         return EpicQueueRow.PLAN_ID.matcher(planId).matches() ? Optional.of(planId) : Optional.empty();
+    }
+
+    /**
+     * Decodes a row and refuses one that states another {@code plan_id} than the one of its file name: the file name is
+     * the row's key, so a document under another name is not the row the name addresses.
+     */
+    private static EpicQueueRow decoded(Path file, byte[] document) {
+        var row = EpicQueueRowCodec.read(file, document);
+        var planId = planIdOf(file).orElseThrow();
+        if (!row.planId().equals(planId)) {
+            throw StoreRefusal.unreadable(file, EpicQueueRow.FORMAT_VERSION,
+                    "'plan_id' is '%s', not the '%s' of the file name".formatted(row.planId(), planId), null);
+        }
+        return row;
     }
 
     private static List<Integer> duplicatePositions(List<EpicQueueRow> rows) {

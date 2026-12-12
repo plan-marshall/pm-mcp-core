@@ -11,6 +11,7 @@ package de.planmarshall.core.store;
 
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
@@ -129,11 +130,14 @@ public final class EpicHeaderStore {
      * Reads, changes and writes the header in one transaction on the epic lock. This is the one owner of the header's
      * read-modify-write: a settings, decomposition and archive writer that called a lock-free {@link #read()} and then
      * {@link #replace(EpicHeader)} would overwrite a change another writer made between the two calls, so every writer
-     * changes the header through this method.
+     * changes the header through this method. The change runs under the epic lock, so it must not write the header
+     * again: a callback that does is refused, and the header it wrote stays, rather than being overwritten by the
+     * outer call's older snapshot.
      *
      * @param change the change applied to the stored header
      * @return the header as it was written
      * @throws StoreRefusal             if the document is absent or unreadable, or declares another format version
+     * @throws IllegalStateException    if the stored document changed while the change ran; nothing is written then
      * @throws IllegalArgumentException if the changed header's {@code epic_id} is not the epic lock's id or differs
      *                                  from the stored one
      * @throws UncheckedIOException     if the document cannot be read or written
@@ -152,6 +156,12 @@ public final class EpicHeaderStore {
                 throw new IllegalArgumentException(
                         "The epic_id of a stored header cannot change: %s, not %s".formatted(current.epicId(),
                                 updated.epicId()));
+            }
+            var afterTheChange = storeFile.read(transaction)
+                    .orElseThrow(() -> StoreRefusal.absent(storeFile.store(), EpicHeader.FORMAT_VERSION));
+            if (!Arrays.equals(document, afterTheChange)) {
+                throw new IllegalStateException(
+                        "The header changed while the update ran: " + storeFile.store());
             }
             storeFile.write(transaction, EpicHeaderCodec.write(updated));
             return updated;

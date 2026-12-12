@@ -303,13 +303,13 @@ class EpicHeaderStoreTest {
     void interleavedUpdatesKeepBothChanges() {
         var concurrent = new EpicHeaderStore(ledgerDirectory, epicLock, new SerializingLockManager());
         concurrent.create(header());
-        var intent = CoreGenerators.epicIntents().next();
-        var workstreams = List.of(CoreGenerators.epicHeaders().next().workstreams().getFirst());
         var failure = new AtomicReference<RuntimeException>();
 
         for (var round = 1; round <= 50; round++) {
             var before = concurrent.read().orElseThrow().parallelizationScope();
             var barrier = new CyclicBarrier(2);
+            var roundIntent = CoreGenerators.epicIntents().next();
+            var roundWorkstreams = List.of(CoreGenerators.epicHeaders().next().workstreams().getFirst());
             var settings = Thread.ofPlatform().start(() -> {
                 try {
                     await(barrier);
@@ -322,7 +322,7 @@ class EpicHeaderStoreTest {
             var decomposition = Thread.ofPlatform().start(() -> {
                 try {
                     await(barrier);
-                    concurrent.update(header -> header.withDecomposition(intent, workstreams,
+                    concurrent.update(header -> header.withDecomposition(roundIntent, roundWorkstreams,
                             EpicHeader.Lifecycle.ACTIVE));
                 } catch (RuntimeException e) {
                     failure.compareAndSet(null, e);
@@ -338,8 +338,8 @@ class EpicHeaderStoreTest {
                     () -> assertNull(failure.get(), "neither writer failed"),
                     () -> assertEquals(expected, stored.parallelizationScope(),
                             "the settings change is kept beside the decomposition"),
-                    () -> assertEquals(intent, stored.intent(), "the decomposition change is kept"),
-                    () -> assertEquals(workstreams, stored.workstreams(), "the workstreams are kept"));
+                    () -> assertEquals(roundIntent, stored.intent(), "this round's decomposition is kept"),
+                    () -> assertEquals(roundWorkstreams, stored.workstreams(), "this round's workstreams are kept"));
         }
     }
 
@@ -368,6 +368,28 @@ class EpicHeaderStoreTest {
         assertAll("a changed identity",
                 () -> assertTrue(refusal.getMessage().contains(epicId), "the refusal names the lock's epic_id"),
                 () -> assertEquals(Optional.of(header), store.read(), "the stored header is unchanged"));
+    }
+
+    @Test
+    @DisplayName("an update whose callback writes the header again is refused and keeps the inner write")
+    void updateRefusesANestedWrite() {
+        var header = header();
+        store.create(header);
+        var inner = header.terminated(TerminalReason.COMPLETED, AT);
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> store.update(current -> {
+                    store.update(ignored -> inner);
+                    return current.withSettings(current.parallelizationScope() + 1, current.autoStart(),
+                            current.overlapMaxFiles());
+                }),
+                "an update that wrote the header again is refused");
+
+        assertAll("a nested write",
+                () -> assertTrue(refusal.getMessage().contains(store.store().toString()),
+                        "the refusal names the store"),
+                () -> assertEquals(Optional.of(inner), store.read(),
+                        "the inner write is the one that stays"));
     }
 
     @Test

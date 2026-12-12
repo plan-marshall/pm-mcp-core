@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.networknt.schema.Schema;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -203,6 +204,7 @@ class EpicQueueRowSchemaParityTest {
         var row = row();
         var ordinal = SchemaParity.member(schema(), "ordinal");
         var doneWhen = SchemaParity.member(schema(), "done_when");
+        var position = SchemaParity.member(schema(), "position");
         var pathItem = SchemaParity.object(SchemaParity.member(itemSchema("declared_surface"), "paths").get("items"));
         var moduleItem = SchemaParity.object(
                 SchemaParity.member(itemSchema("declared_surface"), "modules").get("items"));
@@ -227,6 +229,15 @@ class EpicQueueRowSchemaParityTest {
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> copyOf(row).doneWhen("x".repeat(SchemaParity.bound(doneWhen, "minLength") - 1)).build(),
                         "a done_when below the file's floor is refused"),
+                () -> assertDoesNotThrow(() -> copyOf(row)
+                                .position(SchemaParity.bound(position, "minimum")).build(),
+                        "a position at the file's floor is accepted"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copyOf(row).position(SchemaParity.bound(position, "minimum") - 1).build(),
+                        "a position below the file's floor is refused"),
+                () -> assertDoesNotThrow(() -> copyOf(row)
+                                .position(SchemaParity.bound(position, "maximum")).build(),
+                        "a position at the file's ceiling is accepted"),
                 () -> assertDoesNotThrow(() -> new DeclaredSurface(
                                 List.of("x".repeat(SchemaParity.bound(pathItem, "minLength"))), surface.modules()),
                         "a path at the file's floor is accepted"),
@@ -303,6 +314,8 @@ class EpicQueueRowSchemaParityTest {
         var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
         var row = row();
         var document = new String(EpicQueueRowCodec.write(row), UTF_8);
+        var beyondTheCeiling = document.replaceFirst("\"position\":-?[0-9]+",
+                "\"position\":" + (Integer.MAX_VALUE + 1L));
 
         assertAll("the schema's closed shape",
                 () -> assertEquals(List.of(), SchemaValidation.validate(validator, document),
@@ -312,7 +325,14 @@ class EpicQueueRowSchemaParityTest {
                         "the schema refuses the removed re-grounding member"),
                 () -> assertFalse(SchemaValidation.validate(validator,
                                 document.replaceFirst("\"format_version\":1", "\"format_version\":2")).isEmpty(),
-                        "the schema refuses another format version"));
+                        "the schema refuses another format version"),
+                () -> assertFalse(SchemaValidation.validate(validator, beyondTheCeiling).isEmpty(),
+                        "the schema refuses a position above its ceiling"),
+                () -> assertTrue(assertThrows(StoreRefusal.class,
+                        () -> EpicQueueRowCodec.read(Path.of("plan-1.json"),
+                                beyondTheCeiling.getBytes(UTF_8)),
+                        "the codec refuses a position above its ceiling")
+                        .getMessage().contains("position"), "the refusal names the position"));
     }
 
     private static void assertValid(Schema validator, byte[] document) {

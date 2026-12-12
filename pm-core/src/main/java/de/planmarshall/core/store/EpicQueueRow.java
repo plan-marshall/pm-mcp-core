@@ -40,7 +40,8 @@ import org.jspecify.annotations.Nullable;
  * @param formatVersion   the format version of the document; 1
  * @param planId          the row's identity and the name of its file, in the plan-id grammar
  * @param ordinal         the display-only epic-local ordinal, 1 to 64 characters; never addressed
- * @param position        the order in which rows are admitted, unique within the epic by read-side invariant
+ * @param position        the order in which rows are admitted, 0 to {@link Integer#MAX_VALUE}, unique within the epic by
+ *                        read-side invariant
  * @param workstreamId    the workstream the row belongs to; {@code null} while it belongs to none
  * @param status          the row's state in the closed plan vocabulary
  * @param held            why the row cannot start, or {@code null} while it is not held
@@ -93,6 +94,9 @@ Instant updatedAt) {
     public EpicQueueRow {
         if (formatVersion != FORMAT_VERSION) {
             throw new IllegalArgumentException("'format_version' is %d: %d".formatted(FORMAT_VERSION, formatVersion));
+        }
+        if (position < 0) {
+            throw new IllegalArgumentException("'position' is at least 0: " + position);
         }
         Objects.requireNonNull(planId, "planId");
         if (!PLAN_ID.matcher(planId).matches()) {
