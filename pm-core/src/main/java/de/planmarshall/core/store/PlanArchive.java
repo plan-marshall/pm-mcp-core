@@ -157,7 +157,9 @@ public class PlanArchive {
     /**
      * Whether a plan's status is the status of an ended plan: the phase {@code completed} or {@code aborted}, and an
      * {@code outcome} that is set. The outcome is a retained member of the status schema, so it is read as the raw JSON
-     * text it was read with; an absent member and the JSON literal {@code null} are not an outcome.
+     * text it was read with, and its shape is the schema's: a JSON string with content. A number, {@code true}, an
+     * empty string and the literal {@code null} are no outcome; the closed list of outcomes belongs to the engine and
+     * is not restated here.
      *
      * @param status the status of a plan
      * @return whether the plan ended
@@ -168,7 +170,8 @@ public class PlanArchive {
             return false;
         }
         var outcome = status.retained().get("outcome");
-        return outcome != null && !"null".equals(outcome);
+        return outcome != null && outcome.length() > 2 && outcome.startsWith("\"") && outcome.endsWith("\"")
+                && !outcome.substring(1, outcome.length() - 1).isBlank();
     }
 
     /**

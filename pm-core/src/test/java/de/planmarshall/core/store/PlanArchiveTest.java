@@ -187,6 +187,26 @@ class PlanArchiveTest {
         }
 
         @Test
+        @DisplayName("a terminal phase whose outcome is not a JSON string with content is not ended")
+        void outcomeShape() {
+            var planId = planId();
+
+            assertAll("the outcome's shape",
+                    () -> assertTrue(PlanArchive.isEnded(PlanArchiveFixtures.statusOf(planId, "completed", "merged")),
+                            "a string outcome must permit the archive"),
+                    () -> assertFalse(PlanArchive.isEnded(PlanArchiveFixtures.statusOf(planId, "completed", null)),
+                            "an absent outcome must not"),
+                    () -> assertFalse(PlanArchive.isEnded(PlanArchiveFixtures.statusOf(planId, "phase-5-execute",
+                            "merged")), "a running phase must not"),
+                    () -> assertFalse(PlanArchive.isEnded(PlanArchiveFixtures.statusWithRawOutcome(planId, "0")),
+                            "a number outcome must not"),
+                    () -> assertFalse(PlanArchive.isEnded(PlanArchiveFixtures.statusWithRawOutcome(planId, "\"\"")),
+                            "an empty string outcome must not"),
+                    () -> assertFalse(PlanArchive.isEnded(PlanArchiveFixtures.statusWithRawOutcome(planId, "null")),
+                            "the literal null must not"));
+        }
+
+        @Test
         @DisplayName("a plan id outside the identifier grammar is refused before any path is read")
         void traversalIdRefused() {
             var traversal = "../../" + planId();

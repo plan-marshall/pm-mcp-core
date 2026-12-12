@@ -1426,11 +1426,12 @@ tombstone's own until PLAN-CL-31 fixes its schema, so the caller reads it
 
 A plan present under both directories is `Fault(liveDirectory, archiveDirectory)`, never one of the four: the resolver
 never arbitrates, and the fault is the two directories whether the live one holds its status or not. A status that
-exists and cannot be read — the live one and the archived one alike — is `Unreadable(refusal)`, and so is an archive
-entry that holds neither its status nor a tombstone — Missing Is Not Empty, so an existing but unreadable path is never
-absent and an empty archive is never archived. The resolver only reads: it writes nothing and rejects nothing, so the
-refusal of a mutation on an ended plan stays with the mutating call. An id outside the identifier grammar is refused
-before any path is read; an archived status that exists is read, so a corrupt one is `unreadable`, never `archived`.
+exists and cannot be read — the live one and the archived one alike — is `Unreadable(refusal)`, and so are a live
+directory that holds no status and an archive entry that holds neither its status nor a tombstone — Missing Is Not
+Empty, so an existing but unreadable path is never absent and an empty archive is never archived. The resolver only
+reads: it writes nothing and rejects nothing, so the refusal of a mutation on an ended plan stays with the mutating
+call. An id outside the identifier grammar is refused before any path is read; an archived status that exists is read,
+so a corrupt one is `unreadable`, never `archived`.
 
 [#_slots_metrics_budgets_ledger]
 == The Model-Slot, Metrics, Learned-Budget and Ledger Stores

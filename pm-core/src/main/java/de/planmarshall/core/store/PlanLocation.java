@@ -28,8 +28,9 @@ import java.util.Objects;
  * <li>{@code absent}: neither directory exists — the error code {@link #SCOPE_NOT_FOUND}.</li>
  * </ul>
  * An absent path is never an unreadable one (Missing Is Not Empty): a status that exists and cannot be read — the live
- * one and the archived one alike — is {@code unreadable} with its refusal, and an archive entry that holds neither its
- * status nor a tombstone is {@code unreadable} as well, never {@code archived} and never {@code absent}.
+ * one and the archived one alike — is {@code unreadable} with its refusal, and so is a live directory that holds no
+ * status and an archive entry that holds neither its status nor a tombstone; none of them is ever {@code absent} and an
+ * empty archive is never {@code archived}.
  * <p>
  * A plan present under both directories is a fault, and the answer is that fault whether the live directory holds its
  * status or not: the fault is the two directories, which the resolver never arbitrates.
@@ -82,8 +83,9 @@ public final class PlanLocation {
     /**
      * The status decides, read through the snapshot so that a status that is a link with a missing target is a
      * failure and never a missing status: a plan whose status reads is live; for one whose status is absent the archive
-     * is probed afresh — a move may have landed since the caller's first probe — and answers archived or deleted, or
-     * {@code absent} when it too has none.
+     * is probed afresh — a move may have landed since the caller's first probe — and answers archived or deleted; when
+     * the archive has none either, a live directory that is still there is unreadable (Missing Is Not Empty), and only
+     * two missing directories are {@code absent}.
      */
     private static Answer statusAnswer(JournalScope scope, Path archiveDirectory) {
         try {
@@ -93,7 +95,14 @@ public final class PlanLocation {
         } catch (StoreRefusal e) {
             return new Unreadable(e);
         }
-        return Files.exists(archiveDirectory) ? archivedAnswer(archiveDirectory) : new Absent();
+        if (Files.exists(archiveDirectory)) {
+            return archivedAnswer(archiveDirectory);
+        }
+        if (Files.exists(scope.pathBase())) {
+            return new Unreadable(StoreRefusal.unreadable(scope.pathBase(), WorkflowStatusCodec.FORMAT_VERSION,
+                    "the plan directory holds no " + STATUS, null));
+        }
+        return new Absent();
     }
 
     private static Answer archivedAnswer(Path archiveDirectory) {

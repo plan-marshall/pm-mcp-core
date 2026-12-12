@@ -168,6 +168,18 @@ class PlanLocationTest {
     }
 
     @Test
+    @DisplayName("a live directory without a status and with no archive is unreadable, never absent")
+    void liveDirectoryWithoutStatus() throws Exception {
+        var planId = planId();
+        Files.createDirectories(liveDirectory(planId).resolve("sources"));
+
+        var answer = location.locate(planId);
+
+        assertInstanceOf(PlanLocation.Unreadable.class, answer,
+                "an existing live directory without a status must be unreadable");
+    }
+
+    @Test
     @DisplayName("an archive entry holding neither a status nor a tombstone is unreadable, never archived")
     void emptyArchive() throws Exception {
         var planId = planId();

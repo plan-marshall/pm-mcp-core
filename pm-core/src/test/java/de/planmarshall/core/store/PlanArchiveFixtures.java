@@ -64,6 +64,31 @@ class PlanArchiveFixtures {
     }
 
     private static WorkflowStatus status(String planId, String phase, @Nullable String outcome) {
+        return statusWithRetained(planId, phase, outcome == null ? Map.of() : Map.of("outcome", "\"" + outcome + "\""));
+    }
+
+    /**
+     * @param planId the plan
+     * @param phase  the phase of the closed schema
+     * @param outcome the outcome of the closed plan outcome list; {@code null} when the status has none
+     * @return the status document of a plan
+     */
+    static WorkflowStatus statusOf(String planId, String phase, @Nullable String outcome) {
+        return status(planId, phase, outcome);
+    }
+
+    /**
+     * A status whose retained {@code outcome} is the raw JSON text given, so a test can write a malformed member.
+     *
+     * @param planId     the plan
+     * @param rawOutcome the raw JSON text of the outcome member
+     * @return the status document of a plan
+     */
+    static WorkflowStatus statusWithRawOutcome(String planId, String rawOutcome) {
+        return statusWithRetained(planId, "completed", Map.of("outcome", rawOutcome));
+    }
+
+    private static WorkflowStatus statusWithRetained(String planId, String phase, Map<String, String> retained) {
         return WorkflowStatus.builder()
                 .scopeType(JournalScopeType.PLAN)
                 .scopeId(planId)
@@ -76,7 +101,7 @@ class PlanArchiveFixtures {
                 .activeJobs(Map.of())
                 .activeTasks(Map.of())
                 .updatedAt(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()))
-                .retained(outcome == null ? Map.of() : Map.of("outcome", "\"" + outcome + "\""))
+                .retained(retained)
                 .build();
     }
 
