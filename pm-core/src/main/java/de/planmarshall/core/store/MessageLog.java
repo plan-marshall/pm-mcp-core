@@ -243,12 +243,9 @@ public final class MessageLog {
         for (var event : events) {
             if (event.beginsMessage()) {
                 begins = true;
-                continue;
+            } else if (state != MessageState.UNKNOWN) {
+                state = next(state, event.event());
             }
-            if (state == MessageState.UNKNOWN) {
-                continue;
-            }
-            state = next(state, event.event());
         }
         if (!begins || refusedIds.contains(messageId)) {
             return MessageState.UNKNOWN;
