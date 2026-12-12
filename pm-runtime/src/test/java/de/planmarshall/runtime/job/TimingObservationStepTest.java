@@ -105,7 +105,8 @@ class TimingObservationStepTest {
     }
 
     /** @return the settled record of a build run of that fate, child wall time and budget */
-    private JobRecord endedRun(Fate fate, long childWallMs, long budgetSeconds) {        return JobRecord.builder().jobId(new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next()))
+    private JobRecord endedRun(Fate fate, long childWallMs, long budgetSeconds) {
+        return JobRecord.builder().jobId(new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next()))
                 .execution(Execution.PROCESS).scope(new Scope(Scope.Type.PROJECT, null)).budgetKey(KEY)
                 .budgetSeconds(budgetSeconds).budgetDerivation(new BudgetDerivation(Kind.LEARNED, 3L))
                 .argvDigest(RuntimeGenerators.sha256Digests().next()).status(Status.ENDED).fate(fate)
