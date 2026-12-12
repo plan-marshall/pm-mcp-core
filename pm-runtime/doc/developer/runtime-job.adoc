@@ -313,7 +313,7 @@ _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-4[PM-EXEC-4], link:{req}/01
 |`WORKER_QUEUE_TASK` |seam
 |`METRICS_ROW` |seam
 |`CHANGE_LEDGER_ROW` |seam
-|`TIMING_OBSERVATION` |seam
+|`TIMING_OBSERVATION` |`TimingObservationStep` feeds the learned budget of the run's key through `BuildTimingsStore.observe`, or sets its one-shot escalation through `escalate`, as the pure `TimingFeedRule` decides; a store failure it can name is a `Failed` step (`TimingObservationStep`, see <<_adaptive_timeout_learning>>)
 |`SLOT_RELEASE` |the build or model slot the job held is released through `LeaseStore.release(key, expectedOwner)`, only while the lease still has the owner the job claimed it with (`SettlementStep.slotRelease`)
 |`JOB_PRIVATE_DIRECTORY` |seam
 |===
@@ -328,8 +328,81 @@ The first step that fails stops the settlement, and no later step runs, so a rel
 The runner settles its own jobs without a slot; the slot of a job is named by the caller of `JobSettlement`, such as the recovery of `runtime.start`.
 For the runner's own jobs, a settlement that stops is logged at ERROR as `PM_RUNTIME-207` (`JOB_SETTLEMENT_STEP_FAILED`); a recorded fate at INFO as `PM_RUNTIME-31` (`JOB_SETTLED`), a job that counts as running as `PM_RUNTIME-30` (`JOB_STARTED`).
 A settlement the recovery runs logs neither `PM_RUNTIME-31` nor `PM_RUNTIME-207`; one that stops fails the recovery step, logged as `PM_RUNTIME-204`.
-Of the steps after the fate, only the slot release is implemented: the worker queue task record with its task lease release is a seam, and the slot is the caller's (none for the runner, `Slots.NONE` in the recovery until slots exist).
+Of the steps after the fate, the timing observation and the slot release are implemented: the worker queue task record with its task lease release is a seam, and the slot is the caller's (none for the runner, `Slots.NONE` in the recovery until slots exist).
 The jobs part of the recovery in this runtime skips every settled job, so it does not release the slot of a job whose fate is recorded and whose slot release did not run: the leases step of the same recovery releases it on the evidence of the record, at the next start and with the audit record `slot_released`, which closes the slot-release part of link:../../../doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-23[PM-WATCH-JOB-23] (`LeaseRecoveryStep`).
+
+[#_adaptive_timeout_learning]
+== Adaptive Timeout Learning
+
+_Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-6[PM-EXEC-6], link:{req}/06-execution.adoc#PM-EXEC-4[PM-EXEC-4]
+
+The specification fixes which finished runs feed the learned baseline and which do not, and
+`pm-core`'s `BuildTimingsStore` applies the blend, the three baselines and the one-shot escalation
+(link:../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_adaptive_timeout_learning[Job Runtime § Adaptive Timeout Learning],
+link:../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#job-budgets[Timeouts & Budgets § Job Budgets]). This package supplies the
+decision and the settlement step that feeds the store.
+
+`TimingObservationStep` is the `SettlementStep` named `TIMING_OBSERVATION`. It is registered through the settlement's
+replacement seam, `JobSettlement.of(store, lockManager, Map.of(Name.TIMING_OBSERVATION, step))`, so neither
+`JobSettlement` nor `SettlementStep` changes:
+
+[source,java]
+----
+var step = TimingObservationStep.of(buildTimingsStore, residueProbe, coldStartProbe, escalationCapSeconds);
+var settlement = JobSettlement.of(records, lockManager, Map.of(Name.TIMING_OBSERVATION, step));
+----
+
+`TimingFeedRule.decide(JobRecord, TimingFeedFacts)` is the pure decision the step maps to a store call: `Feed` feeds the
+baseline of the run's kind with the measured duration (`BuildTimingsStore.observe`), `Escalate` sets the one-shot
+escalation of the key (`BuildTimingsStore.escalate`, with the run's budget and the operator's cap `C` from
+`machine-config.json`), and `Ignore` reports why the run feeds nothing. The feed table is:
+
+[cols="2,3",options="header"]
+|===
+|Run |Decision
+
+|a finished run of any exit code (`succeeded`, `failed`, `failed_unparsed`, `indeterminate`) |`Feed` its measured duration
+|`killed` or `cancelled` |`Ignore`: neither measured the time the work takes
+|a job refused before it ran |`Ignore`
+|`timed_out` |`Escalate`: it is a non-finish, so it never feeds the baseline
+|a fresh worker that ended `succeeded` |`Feed` its spawn-to-exit duration
+|a fresh worker of any other fate |`Ignore`: a worker feeds only successful work
+|a warm worker whose attempt ended `closed` |`Feed` the attempt's offer-to-end duration; its idle time never counts
+|a warm worker whose attempt ended any other way |`Ignore`
+|an in-process operation |`Feed` its measured time less the time a provider rate limit deferred it
+|a `project_script` job or a `probe:` key |`Ignore`: the key's budget is fixed and is never learned or escalated
+|===
+
+A run that is not fed is never fed with a guessed figure: a duration the step cannot measure, and one below the one
+second the store records, are ignored with their reason.
+
+The facts the settled record does not carry arrive through `TimingFeedFacts`: the warm worker's attempt (which lives in
+the queue task record) and the deferral of a provider rate limit. `TimingObservationStep.factsOf(JobRecord)` reads the
+child wall time of a process run as its spawn-to-exit duration; an in-process operation has no process instant, so its
+caller supplies the measured time through the constructor's facts function.
+
+The residue of a run is classified by `ResidueClassifier` from the answers of two seams that the assembly implements,
+because `pm-runtime` may not depend on `pm-provider-git` and no module produces the second fact
+(link:../adr/runtime-job/028-the-residue-and-cold-start-facts-arrive-through-two-seams.adoc[ADR 028]):
+
+[cols="1,3",options="header"]
+|===
+|Seam |Answer
+
+|`ResidueProbe.ignoredFiles(JobRecord)` |the count of git-ignored build output files the worktree held at the run's start, or empty when it cannot measure one
+|`ColdStartProbe.coldStartSince(JobRecord, Instant)` |the instant of a dependency sync or build-cache invalidation after the key's previous observation, or empty when none happened or the seam cannot observe one
+|===
+
+The classification is `poisoned` above `ResidueClassifier.RESIDUE_FILE_THRESHOLD` (`500`) — the pinned engine constant
+recorded with the observation here, not a member of the store — `cold` for a reported event, and `clean` otherwise. An
+unanswered residue seam classifies the run `poisoned` (fail-closed, and learning still proceeds because a poisoned
+observation is blended while no clean one exists); an unanswered cold-start seam is no cold-start event. A run that is
+both is `poisoned`. Until `pm-provider-git` (PLAN-PV-01, providers epic) and the assembly supply their observations,
+both seams answer empty, so every run is stored `poisoned` and none `cold`.
+
+The `budget_derivation` of the job is written by the fate step into the job record and is in no representation and in no
+report the timing step produces (link:../../../doc/specification/hypermedia-format/01-representation-and-link-forms.adoc#model-facing-minimality[Hypermedia Format § Model-Facing Minimality]);
+a `timed_out` outcome is `no_verdict` whatever the derivation.
 
 [#_confinement_and_environment]
 == Confinement and Job Environment
