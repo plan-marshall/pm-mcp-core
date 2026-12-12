@@ -1,0 +1,55 @@
+= ADR 013: The Observation Values Are Closed Types
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-11.
+
+== Context
+
+`ci.pr-observe` reports the pull request's state, its queue state and two three-valued facts. The specification names
+each as a closed set — `pr_state` `open`, `merged`, `closed`; `queue_state` `not_queued`, `queued`, `ejected`,
+`unobservable` — and calls the observation the re-observing primitive of the Workflow DSL, which a consumer routes on.
+A map of strings, or a provider's own word passed through, would make every consumer re-validate the same vocabulary and
+would let one forge's spelling (`opened`, `locked`) reach a finalize state that lists neither.
+
+== Decision
+
+The observation is the record `PullRequestObservation`, and its closed values are types of the contract, not strings:
+
+* `prState` is `PullRequest.State` — the `OPEN`, `CLOSED`, `MERGED` the pull-request view already carries, one type for
+  one value, so a consumer maps a state once;
+* `queueState` is the nested enum `PullRequestObservation.QueueState` with `NOT_QUEUED`, `QUEUED`, `EJECTED` and
+  `UNOBSERVABLE`, each adapter mapping its forge onto it;
+* `behind` and `mergeQueueRequired` are `@Nullable Boolean`, never strings and never a fourth enum value for "unknown"
+  (ADR 014 states why `behind` is three-valued).
+
+An adapter that cannot establish a value answers `FAILED`; an adapter whose forge cannot observe a closed value at all
+maps it onto the value that says so (`UNOBSERVABLE`), never onto a neighbouring one.
+
+== Alternatives Considered
+
+* *Carry the provider's own strings.* Rejected: the contract would have no vocabulary, every consumer would re-encode
+  `opened`/`locked`, and a new forge would change every consumer.
+* *One enum per forge.* Rejected: it moves the mapping into the consumers, which is what the adapter is for.
+* *A separate `PullRequestObservation.State` beside `PullRequest.State`.* Rejected: the two would hold the same three
+  values and could drift apart; the contract keeps one type for one value.
+
+== Consequences
+
+* A consumer's routing is exhaustive over `QueueState` and `PullRequest.State`, and a new value is a compile error there
+  rather than a silent default.
+* `EJECTED` exists even on a forge that cannot report it: the adapter answers `UNOBSERVABLE` for that case, and the
+  enumeration stays the contract's, not the forge's.
+* A forge whose state vocabulary is wider (`locked`) maps it in the adapter; the contract never sees the forge's word.
+
+== Source
+
+* Work package: `doc/plans/ci-contract-finalize-operations.adoc`, task 1.
+* Specification: `doc/specification/store-schemas/02-workflow-state-store.adoc` § Merge Outcome Mapping;
+  `doc/specification/workflow-dsl/05-primitives.adoc` § Primitives (the re-observing primitives).
+* Sibling decisions: link:014-behind-is-three-valued.adoc[ADR 014], link:015-the-observation-reads-github-through-graphql.adoc[ADR 015].
