@@ -23,15 +23,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
-import org.eclipse.jgit.api.BlameCommand;
 import org.eclipse.jgit.api.CommitCommand;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.EmptyCommitException;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.InvalidRemoteException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
-import org.eclipse.jgit.blame.BlameResult;
-import org.eclipse.jgit.diff.RawText;
 import org.eclipse.jgit.dircache.DirCacheCheckout;
 import org.eclipse.jgit.dircache.DirCacheEditor;
 import org.eclipse.jgit.dircache.DirCacheEntry;
@@ -48,7 +45,6 @@ import org.eclipse.jgit.lib.RefUpdate.Result;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
-import org.eclipse.jgit.revwalk.filter.RevFilter;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.eclipse.jgit.transport.FetchResult;
 import org.eclipse.jgit.transport.PushResult;
@@ -61,7 +57,6 @@ import org.eclipse.jgit.transport.Transport;
 import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.eclipse.jgit.treewalk.TreeWalk;
-import org.eclipse.jgit.treewalk.filter.PathFilterGroup;
 import org.eclipse.jgit.util.FS;
 import org.jspecify.annotations.Nullable;
 
@@ -756,70 +751,19 @@ public final class JGitOperations implements GitOperations {
 
     @Override
     public GitResult<String> mergeBase(MergeBaseInput input) {
-        try (Repository repository = openRepository(input.root()); RevWalk walk = new RevWalk(repository)) {
-            var first = GitIdentity.resolveCommit(repository, input.revision());
-            if (!first.isOk()) {
-                return GitResult.of(first.outcome(), first.detail());
-            }
-            var second = GitIdentity.resolveCommit(repository, input.other());
-            if (!second.isOk()) {
-                return GitResult.of(second.outcome(), second.detail());
-            }
-            walk.setRevFilter(RevFilter.MERGE_BASE);
-            walk.markStart(walk.parseCommit(Objects.requireNonNull(first.value(), "first")));
-            walk.markStart(walk.parseCommit(Objects.requireNonNull(second.value(), "second")));
-            RevCommit best = null;
-            for (RevCommit candidate : walk) {
-                if (best == null || isPreferredBase(candidate, best)) {
-                    best = candidate;
-                }
-            }
-            if (best == null) {
-                return GitResult.of(GitOutcome.NO_COMMON_ANCESTOR, input.revision() + " and " + input.other());
-            }
-            return GitResult.ok(best.name());
+        try (Repository repository = openRepository(input.root())) {
+            return ProjectReads.mergeBase(repository, input);
         } catch (RepositoryNotFoundException _) {
             return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
         } catch (IOException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
-    }
-
-    /**
-     * The order-independent tie-break of a criss-cross history: the newest commit time wins, and among equal times the
-     * lowest commit id. Neither reading depends on the argument order or on the walk's order, so a repeated call answers
-     * the same base.
-     */
-    private static boolean isPreferredBase(RevCommit candidate, RevCommit current) {
-        int byTime = Integer.compare(candidate.getCommitTime(), current.getCommitTime());
-        return byTime > 0 || (byTime == 0 && candidate.name().compareTo(current.name()) < 0);
     }
 
     @Override
     public GitResult<List<TreeEntry>> readTreeAt(ReadTreeAtInput input) {
-        String path = input.path();
-        if (path != null && GitPathRule.isRefused(path)) {
-            return GitResult.of(GitOutcome.PATH_REFUSED, path);
-        }
         try (Repository repository = openRepository(input.root())) {
-            var revision = GitIdentity.resolveCommit(repository, input.revision());
-            if (!revision.isOk()) {
-                return GitResult.of(revision.outcome(), revision.detail());
-            }
-            try (RevWalk walk = new RevWalk(repository); TreeWalk tree = new TreeWalk(repository)) {
-                RevCommit commit = walk.parseCommit(Objects.requireNonNull(revision.value(), "revision"));
-                tree.addTree(commit.getTree());
-                tree.setRecursive(true);
-                if (path != null) {
-                    tree.setFilter(PathFilterGroup.createFromStrings(path));
-                }
-                var entries = new ArrayList<TreeEntry>();
-                while (tree.next()) {
-                    kindOf(tree.getRawMode(0)).ifPresent(kind ->
-                            entries.add(new TreeEntry(tree.getPathString(), kind, tree.getObjectId(0).name())));
-                }
-                return GitResult.ok(List.copyOf(entries));
-            }
+            return ProjectReads.readTreeAt(repository, input);
         } catch (RepositoryNotFoundException _) {
             return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
         } catch (IOException | JGitInternalException | IllegalArgumentException e) {
@@ -827,95 +771,14 @@ public final class JGitOperations implements GitOperations {
         }
     }
 
-    /**
-     * The kind of a tree entry from its raw mode: a file, a symbolic link or a submodule (gitlink). A directory never
-     * reaches this method, because the walk is recursive, so the remaining modes answer nothing.
-     */
-    private static Optional<TreeEntryKind> kindOf(int rawMode) {
-        int type = rawMode & FileMode.TYPE_MASK;
-        if (type == FileMode.TYPE_FILE) {
-            return Optional.of(TreeEntryKind.FILE);
-        }
-        if (type == FileMode.TYPE_SYMLINK) {
-            return Optional.of(TreeEntryKind.SYMLINK);
-        }
-        if (type == FileMode.TYPE_GITLINK) {
-            return Optional.of(TreeEntryKind.SUBMODULE);
-        }
-        return Optional.empty();
-    }
-
     @Override
     public GitResult<List<BlameLine>> blame(BlameInput input) {
-        if (GitPathRule.isRefused(input.path())) {
-            return GitResult.of(GitOutcome.PATH_REFUSED, input.path());
-        }
         try (Repository repository = openRepository(input.root())) {
-            var revision = GitIdentity.resolveCommit(repository, input.revision());
-            if (!revision.isOk()) {
-                return GitResult.of(revision.outcome(), revision.detail());
-            }
-            ObjectId commitId = Objects.requireNonNull(revision.value(), "revision");
-            var content = blobAt(repository, commitId, input.path());
-            if (content.isEmpty()) {
-                return GitResult.of(GitOutcome.PATH_NOT_FOUND, input.path() + " at " + commitId.name());
-            }
-            byte[] bytes = content.get();
-            if (RawText.isBinary(bytes)) {
-                return GitResult.of(GitOutcome.BINARY_FILE, input.path() + " at " + commitId.name());
-            }
-            int lineCount = new RawText(bytes).size();
-            int from = 1;
-            int to = lineCount;
-            LineRange range = input.range();
-            if (range != null) {
-                long end = (long) range.start() + range.count() - 1;
-                if (range.start() < 1 || range.count() < 1 || end > lineCount) {
-                    return GitResult.of(GitOutcome.RANGE_REFUSED,
-                            range.start() + "+" + range.count() + " of " + lineCount + " lines");
-                }
-                from = range.start();
-                to = (int) end;
-            }
-            BlameResult result = new BlameCommand(repository)
-                    .setFilePath(input.path())
-                    .setStartCommit(commitId)
-                    .setFollowFileRenames(true)
-                    .call();
-            var lines = new ArrayList<BlameLine>();
-            for (var number = from; number <= to; number++) {
-                int index = number - 1;
-                RevCommit origin = result.getSourceCommit(index);
-                PersonIdent author = result.getSourceAuthor(index);
-                lines.add(BlameLine.builder()
-                        .number(number)
-                        .originalPath(result.getSourcePath(index))
-                        .commit(origin.name())
-                        .author(new Identity(author.getName(), author.getEmailAddress()))
-                        .committedAt(origin.getCommitterIdent().getWhenAsInstant())
-                        .build());
-            }
-            return GitResult.ok(List.copyOf(lines));
+            return ProjectReads.blame(repository, input);
         } catch (RepositoryNotFoundException _) {
             return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
-        }
-    }
-
-    /**
-     * The bytes of a regular file at a commit, empty when the path is absent or no file (a directory, a link or a
-     * submodule).
-     */
-    private static Optional<byte[]> blobAt(Repository repository, ObjectId commitId, String path) throws IOException {
-        try (RevWalk walk = new RevWalk(repository)) {
-            RevCommit commit = walk.parseCommit(commitId);
-            try (TreeWalk tree = TreeWalk.forPath(repository, path, commit.getTree())) {
-                if (tree == null || (tree.getRawMode(0) & FileMode.TYPE_MASK) != FileMode.TYPE_FILE) {
-                    return Optional.empty();
-                }
-                return Optional.of(repository.open(tree.getObjectId(0), Constants.OBJ_BLOB).getBytes());
-            }
         }
     }
 
