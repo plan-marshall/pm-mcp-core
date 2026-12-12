@@ -961,7 +961,7 @@ class DecoyPlacementTest {
         Files.writeString(target, canary);
         var created = new ArrayList<Path>();
         for (var current = realHome.resolve(relative).getParent(); current != null && !current.equals(realHome);
-                current = current.getParent()) {
+             current = current.getParent()) {
             created.add(0, current);
         }
         var manifest = manifest(home);
