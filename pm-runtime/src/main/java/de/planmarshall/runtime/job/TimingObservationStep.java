@@ -23,6 +23,7 @@ import de.planmarshall.core.store.BuildTimings.Residue;
 import de.planmarshall.core.store.BuildTimingsStore;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
+import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.runtime.job.SettlementStep.Outcome;
 import de.planmarshall.runtime.job.SettlementStep.Settled;
@@ -118,6 +119,14 @@ public final class TimingObservationStep implements SettlementStep {
         if (jobRecord.kind() == JobId.Kind.LLM) {
             return TimingFeedFacts.none();
         }
+        var spawnedAt = jobRecord.spawnedAt();
+        var endedAt = jobRecord.endedAt();
+        if (spawnedAt != null && endedAt != null) {
+            // the spawn-to-exit interval the baseline records; child_wall_ms measures from the process start
+            var measured = Duration.between(spawnedAt, endedAt);
+            return measured.compareTo(Duration.ofSeconds(1)) < 0 ? TimingFeedFacts.none()
+                    : TimingFeedFacts.of(measured);
+        }
         var childWallMs = jobRecord.childWallMs();
         return childWallMs == null || childWallMs < 1 ? TimingFeedFacts.none()
                 : TimingFeedFacts.of(Duration.ofMillis(childWallMs));
@@ -133,10 +142,34 @@ public final class TimingObservationStep implements SettlementStep {
         var job = settled.job();
         var decision = TimingFeedRule.decide(job, Objects.requireNonNull(facts.apply(job), "facts"));
         return switch (decision) {
-            case Ignore(var reason) -> new Outcome.Done("no timing observation: " + reason);
+            case Ignore(var reason) -> ignored(job, reason);
             case Escalate() -> escalate(job);
             case Feed(var durations) -> observe(job, durations);
         };
+    }
+
+    /**
+     * Reports an ignored run and clears the key's one-shot escalation when the run finished: the specification makes the
+     * next finished run clear it, whatever that run feeds, and a run whose whole duration a rate limit deferred (or a
+     * worker that ended without a closed attempt) feeds nothing.
+     *
+     * @param job    the settled record of the run
+     * @param reason why the run feeds nothing
+     * @return what the step did
+     */
+    private Outcome ignored(JobRecord job, String reason) {
+        if (job.status() != Status.ENDED || TimingFeedRule.hasFixedBudget(job) || job.endedAt() == null) {
+            return new Outcome.Done("no timing observation: " + reason);
+        }
+        try {
+            var cleared = store.clearEscalation(job.budgetKey()).isPresent();
+            return new Outcome.Done(cleared
+                    ? "no timing observation: " + reason + "; the escalation is cleared"
+                    : "no timing observation: " + reason);
+        } catch (UncheckedIOException | StoreRefusal e) {
+            return new Outcome.Failed("the escalation of %s was not cleared: %s".formatted(job.budgetKey(),
+                    e.getMessage()));
+        }
     }
 
     /**

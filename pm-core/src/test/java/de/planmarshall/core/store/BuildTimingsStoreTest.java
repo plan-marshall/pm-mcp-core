@@ -125,6 +125,29 @@ class BuildTimingsStoreTest {
                     () -> assertEquals(new Baseline(120L, 1), timings.clean(),
                             "The clean baseline takes the finished run"));
         }
+
+        @Test
+        @DisplayName("clears the one-shot escalation without feeding a baseline")
+        void clearsEscalationWithoutFeeding() {
+            store.escalate(KEY, 300, 1800);
+
+            var cleared = store.clearEscalation(KEY).orElseThrow();
+
+            assertAll(
+                    () -> assertNull(cleared.escalationSeconds(), "The escalation is cleared"),
+                    () -> assertEquals(Baseline.empty(), cleared.clean(), "No baseline is fed by a clear"),
+                    () -> assertNull(cleared.lastObservedAt(), "No observation instant is written"));
+        }
+
+        @Test
+        @DisplayName("leaves a key that owes no escalation untouched")
+        void leavesAKeyWithoutEscalationUntouched() {
+            assertAll(
+                    () -> assertTrue(store.clearEscalation(KEY).isEmpty(),
+                            "A key without an escalation owes no clear"),
+                    () -> assertTrue(store.timings(KEY).isEmpty(),
+                            "The store gains no entry for the key"));
+        }
     }
 
     @Nested

@@ -385,7 +385,9 @@ The fixed-budget row is decided before the `timed_out` row: a timed-out `project
 warm worker's durations are fed one after the other, each in its own transaction of the store.
 
 A run that is not fed is never fed with a guessed figure: a duration the step cannot measure, and one below the one
-second the store records, are ignored with their reason.
+second the store records, are ignored with their reason. A finished run the step ignores still clears the key's one-shot
+escalation, because the specification makes the next finished run clear it whatever that run feeds; a key that owes no
+escalation is left untouched.
 
 The facts the settled record does not carry arrive through `TimingFeedFacts`: the warm worker's attempt (which lives in
 the queue task record) and the deferral of a provider rate limit. `TimingObservationStep.factsOf(JobRecord)` reads the

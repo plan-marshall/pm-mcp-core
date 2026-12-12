@@ -183,6 +183,34 @@ class JGitOperationsPathTest extends JGitOperationsFixtures {
 
     @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a no-op commit keeps a staged file below a directory replaced by a link")
+    void aNoOpCommitKeepsAStagedFileBelowAReplacedDirectory() throws Exception {
+        var target = names.next();
+        write(target + "/" + file(), text());
+        commit(text());
+        var node = names.next();
+        Files.createSymbolicLink(repo.resolve(node), Path.of(target));
+        commit(text());
+        Files.delete(repo.resolve(node));
+        var below = node + "/" + file();
+        write(below, text());
+        try (var jgit = Git.open(repo.toFile())) {
+            jgit.add().addFilepattern(below).call();
+        }
+        Files.delete(repo.resolve(below));
+        Files.delete(repo.resolve(node));
+        Files.createSymbolicLink(repo.resolve(node), Path.of(target));
+
+        var result = git.commit(new CommitInput(repo, text(), author, agent, List.of(node)));
+
+        assertAll(
+                () -> assertEquals(GitOutcome.NOTHING_TO_COMMIT, result.outcome(),
+                        "the link equals the head's link, so nothing is committed"),
+                () -> assertTrue(isStaged(below), "the staged file below the replaced directory survives"));
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("commits a link that replaces a tracked directory as that link")
     void commitsALinkThatReplacesATrackedDirectory() throws Exception {
         var node = names.next();

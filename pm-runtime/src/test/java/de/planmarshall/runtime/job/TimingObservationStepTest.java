@@ -149,6 +149,15 @@ class TimingObservationStepTest {
                 .endedAt(endedAt).end(end).counts(end.counts()).build();
     }
 
+    /** @return the settled record of an in-process operation of that fate */
+    private JobRecord inProcessRun(Fate fate) {
+        return JobRecord.builder().jobId(new JobId(RuntimeGenerators.jobIds(JobId.Kind.CI).next()))
+                .execution(Execution.IN_PROCESS).scope(new Scope(Scope.Type.PROJECT, null)).budgetKey(KEY)
+                .budgetSeconds(300).budgetDerivation(new BudgetDerivation(Kind.FLOOR_DEFAULT, null))
+                .status(Status.ENDED).fate(fate).outcomeRow(7).confinement(Confinement.NOT_APPLICABLE)
+                .createdAt(startedAt).endedAt(startedAt.plusMillis(60_000L)).clampedValues(List.of()).build();
+    }
+
     /** Answers the two seams for one run: a measured count and a cold start, both as the test states them. */
     private void seamsAnswer(JobRecord job, OptionalInt ignoredFiles, Optional<Instant> coldStart) {
         residueProbe = createNiceMock(ResidueProbe.class);
@@ -379,6 +388,39 @@ class TimingObservationStepTest {
                             "the store blended both attempts in their order"),
                     () -> assertEquals(2, store.timings("llm:implementer").orElseThrow().clean()
                             .observations(), "both attempts are observations"));
+        }
+
+        @Test
+        @DisplayName("clears the escalation when a finished run feeds nothing")
+        void clearsTheEscalationOfAnIgnoredFinishedRun() {
+            store.escalate(KEY, 60, CAP);
+            var deferred = inProcessRun(Fate.SUCCEEDED);
+            seamsAnswer(deferred, OptionalInt.of(0), Optional.empty());
+            var deferredStep = new TimingObservationStep(store, residueProbe, coldStartProbe, CAP,
+                    job -> TimingFeedFacts.ofInProcess(Duration.ofSeconds(60), Duration.ofSeconds(60)));
+
+            var outcome = deferredStep.run(new Settled(deferred, null));
+
+            assertAll(
+                    () -> assertEquals(new Outcome.Done("no timing observation: the deferral covers the whole run"
+                                    + "; the escalation is cleared"),
+                            outcome, "the ignored finished run reports the clear"),
+                    () -> assertNull(timings().escalationSeconds(), "the escalation is cleared"),
+                    () -> assertEquals(Baseline.empty(), timings().clean(),
+                            "the ignored run fed no baseline"));
+        }
+
+        @Test
+        @DisplayName("reads the spawn-to-exit interval as the run's duration")
+        void readsTheSpawnToExitInterval() {
+            // the child wall time is 55 s, the interval from the spawn to the end 60 s
+            var run = endedRun(Fate.SUCCEEDED, 55_000L, 300).toBuilder()
+                    .endedAt(startedAt.plusSeconds(60)).build();
+
+            var facts = TimingObservationStep.factsOf(run);
+
+            assertEquals(Optional.of(Duration.ofMillis(60_000L)), Optional.ofNullable(facts.elapsed()),
+                    "the interval from spawn to end is the duration");
         }
 
         @Test
