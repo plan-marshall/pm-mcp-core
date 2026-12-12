@@ -1,4 +1,4 @@
-= ADR 099: The Scope's Title, Its Instants and the Epic's Terminal Reason Are Typed Members
+= ADR 100: The Scope's Title, Its Instants and the Epic's Terminal Reason Are Typed Members
 :nofooter:
 
 == Status

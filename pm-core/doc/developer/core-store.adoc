@@ -189,7 +189,7 @@ exclusions, and compares the terminal reasons, the title's maximum and the setup
 `WorkflowStatusCodecTest` round-trips the five members and refuses a missing instant, a non-epic terminal
 reason and a malformed title or setup aspect; `WorkflowEngineTest` proves the start's three writes and that a phase
 change moves only `phase_entered_at`
-(link:../adr/core-store/099-the-scope-members-are-typed-and-the-terminal-reason-is-epic-only.adoc[ADR core-store 099]).
+(link:../adr/core-store/100-the-scope-members-are-typed-and-the-terminal-reason-is-epic-only.adoc[ADR core-store 100]).
 
 === The Instance Version in Force
 
