@@ -256,6 +256,34 @@ result at all. The record is project-set wide, so a current non-passing record r
 against that judge configuration and corpus revision (link:../adr/core-role/008-the-judge-check-gates-the-grading.adoc[ADR
 core-role/008]). The conformance harness keeps its own `judge_unchecked` refusal.
 
+== The Decision Calibration Record
+
+The same package holds the calibration of a quorum declaration (Store Schemas § Decision Calibration Record; Model Work §
+Quorum Calibration). `DecisionCalibrationRecord` is the value of one calibration: the decision kind, the declaration
+digest, the declaration (`roles` and `score`), the configuration of every listed role (its form and qualification digest
+among them), the corpus revision, the graded item count, the automatic share, the false automatic share, the constant
+baseline, the graded instant, and every item with its votes, its agreed option, its false-automatic mark, its token split
+and its duration. It stores measurements, never a pass flag: the calibration run, the validity and the shipped set are
+`PLAN-CL-38`'s.
+
+`DeclarationDigest.of` is the digest that names a record and binds it to its declaration: the SHA-256 of the RFC 8785
+canonical JSON that `CanonicalJson.write` produces over `decision_kind`, `roles[{role, qualification_digest, form}]` in
+the roles' declared order and `score`, written as 64 bare lower-case hexadecimal digits — never `CanonicalJson.digest`,
+which prefixes `sha256:`. The function takes the qualification digests as values and resolves no role, so identical
+declarations of the project's adjudication unit and the binary's default unit share one digest, and a member outside the
+declaration (the corpus revision, the item count, the shares, the graded instant and the items) never changes it
+(link:../adr/core-role/010-the-declaration-digest-is-canonical-json.adoc[ADR core-role/010]).
+
+`DecisionCalibrationRecordCodec` is the one wire shape of the record, read with the strict reading every store shares: an
+unknown member, a missing required member, a value outside its bound and a value of another type are a `StoreRefusal`
+naming the file. The token split reuses `TokenTotal`: `total_tokens` and the pair `tokens_in`/`tokens_out` are each
+measured or `unmeasured`, and a measured pair sums to the total.
+
+`DecisionCalibrationStore` writes the project set's `qualification/decisions/<declaration-digest>.json` by atomic rename
+under the store's lock, and a lookup reads it. A file whose name is not its record's `declaration_digest` is refused, a
+second write of the same digest replaces the record whole, and the store reads the project set only — the shipped set is
+`PLAN-CL-38`'s (link:../adr/core-role/011-the-calibration-store-reads-the-project-set-only.adoc[ADR core-role/011]).
+
 == Invariants and Failure Modes
 
 * *Absence is `Optional` or `@Nullable`*: the members and the rule are listed once, in
@@ -286,7 +314,12 @@ judge task, the stale record, the verdict a record carries from its answers), `Q
 `QualificationRecordStoreTest` and
 `QualificationSchemaParityTest` (the two grading schema files, their members, enumerations and the validity of the
 written documents: the judge-check record as written, and the qualification record with its topic mark and its optional
-judge check).
+judge check), `DecisionCalibrationRecordCodecTest` and `DecisionCalibrationRecordBuilderContractTest` (the record's one
+wire shape, the token split's two forms and the builders), `DeclarationDigestTest` (each sensitivity, the matched control
+of a measurement change and the digest's shape), `DecisionCalibrationStoreTest` (the write and read, the absence, the
+failed write that leaves the old record, the renamed file, the replacement and the dangling link) and
+`DecisionCalibrationRecordSchemaParityTest` (the record's members, required members, enumerations, patterns and bounds
+against the byte-stable schema file).
 
 == Tokens and the Split
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-14[PM-WF-14], link:{docs}/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5]_
@@ -327,6 +360,7 @@ The `@Nullable` members of the package:
 * the reason of `RoleResolution.Undefined`;
 * the `previous` record of `GradingPlan`;
 * a qualification's `effort` and `duration_ms`, and a grading's `pass_threshold`;
+* the calibration item's `agreed_option` and `duration_ms`, and its vote's `branch_key` and `confidence`;
 * `QualificationCheck.Verdict.qualifiedForm`, `null` when the record qualifies no form;
 * the `profile`, `enrolled` and `catalogue` parameters of `RoleValidation.check`: no client profile has the harness,
   the harness is not enrolled, or no effective model catalogue exists; each refuses the role with its reason.
@@ -351,4 +385,6 @@ a harness that declares no tool
 * link:../adr/core-role/006-grading-records-persist-the-total-only.adoc[ADR core-role/006]
 * link:../adr/core-role/007-the-grading-adapter-offers-through-ports.adoc[ADR core-role/007]
 * link:../adr/core-role/008-the-judge-check-gates-the-grading.adoc[ADR core-role/008]
+* link:../adr/core-role/010-the-declaration-digest-is-canonical-json.adoc[ADR core-role/010]
+* link:../adr/core-role/011-the-calibration-store-reads-the-project-set-only.adoc[ADR core-role/011]
 * link:../../../pm-workflow/doc/developer/workflow-model.adoc[The One Model Caller (`workflow.model`) Developer Guide]

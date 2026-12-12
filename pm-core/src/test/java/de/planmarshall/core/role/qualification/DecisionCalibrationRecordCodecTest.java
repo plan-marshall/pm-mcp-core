@@ -114,42 +114,12 @@ class DecisionCalibrationRecordCodecTest {
     /** One refused document; the names and marks are the record's wire contract. */
     private enum Refusal {
 
-        AN_UNDECLARED_MEMBER("an undeclared member", "synthetic_member") {
-            @Override
-            String document() {
-                return "{\"synthetic_member\":1," + text().substring(1);
-            }
-        },
-        A_MISSING_REQUIRED_MEMBER("a missing required member", "corpus_revision") {
-            @Override
-            String document() {
-                return text().replace("\"corpus_revision\":\"corpus-1\",", "");
-            }
-        },
-        AN_UNDECLARED_DECISION_KIND("an undeclared decision kind", "decision_kind") {
-            @Override
-            String document() {
-                return text().replace("\"decision_kind\":\"approach\"", "\"decision_kind\":\"gambling\"");
-            }
-        },
-        A_COUNT_BELOW_ITS_MINIMUM("a count below its minimum", "items_graded") {
-            @Override
-            String document() {
-                return text().replace("\"items_graded\":2", "\"items_graded\":-1");
-            }
-        },
-        A_SHARE_ABOVE_ITS_MAXIMUM("a share above its maximum", "auto_share") {
-            @Override
-            String document() {
-                return text().replace("\"auto_share\":50", "\"auto_share\":101");
-            }
-        },
-        A_MEMBER_OF_ANOTHER_TYPE("a member of another type", "items_graded") {
-            @Override
-            String document() {
-                return text().replace("\"items_graded\":2", "\"items_graded\":\"two\"");
-            }
-        };
+        AN_UNDECLARED_MEMBER("an undeclared member", "synthetic_member"),
+        A_MISSING_REQUIRED_MEMBER("a missing required member", "corpus_revision"),
+        AN_UNDECLARED_DECISION_KIND("an undeclared decision kind", "decision_kind"),
+        A_COUNT_BELOW_ITS_MINIMUM("a count below its minimum", "items_graded"),
+        A_SHARE_ABOVE_ITS_MAXIMUM("a share above its maximum", "auto_share"),
+        A_MEMBER_OF_ANOTHER_TYPE("a member of another type", "items_graded");
 
         private final String label;
         private final String member;
@@ -165,7 +135,17 @@ class DecisionCalibrationRecordCodecTest {
         }
 
         /** @return the document, mutated from the sample's canonical text */
-        abstract String document();
+        private String document() {
+            return switch (this) {
+                case AN_UNDECLARED_MEMBER -> "{\"synthetic_member\":1," + text().substring(1);
+                case A_MISSING_REQUIRED_MEMBER -> text().replace("\"corpus_revision\":\"corpus-1\",", "");
+                case AN_UNDECLARED_DECISION_KIND -> text().replace("\"decision_kind\":\"approach\"",
+                        "\"decision_kind\":\"gambling\"");
+                case A_COUNT_BELOW_ITS_MINIMUM -> text().replace("\"items_graded\":2", "\"items_graded\":-1");
+                case A_SHARE_ABOVE_ITS_MAXIMUM -> text().replace("\"auto_share\":50", "\"auto_share\":101");
+                case A_MEMBER_OF_ANOTHER_TYPE -> text().replace("\"items_graded\":2", "\"items_graded\":\"two\"");
+            };
+        }
     }
 
     private static String text() {
