@@ -18,13 +18,13 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import de.planmarshall.provider.ci.MergeRefusal;
 import org.jspecify.annotations.Nullable;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-
-import de.planmarshall.provider.ci.MergeRefusal;
 
 /**
  * The closed catalogue of GitLab's {@code detailed_merge_status} that the adapter's {@code behind} and its refusal
