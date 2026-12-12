@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -53,6 +54,8 @@ import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.WorkerState;
+import de.planmarshall.core.store.WorkerStateCodec;
 import de.planmarshall.runtime.job.SettlementStep.Name;
 import de.planmarshall.runtime.job.SettlementStep.Outcome;
 import de.planmarshall.runtime.job.SettlementStep.Settled;
@@ -102,8 +105,7 @@ class TimingObservationStepTest {
     }
 
     /** @return the settled record of a build run of that fate, child wall time and budget */
-    private JobRecord endedRun(Fate fate, long childWallMs, long budgetSeconds) {
-        return JobRecord.builder().jobId(new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next()))
+    private JobRecord endedRun(Fate fate, long childWallMs, long budgetSeconds) {        return JobRecord.builder().jobId(new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next()))
                 .execution(Execution.PROCESS).scope(new Scope(Scope.Type.PROJECT, null)).budgetKey(KEY)
                 .budgetSeconds(budgetSeconds).budgetDerivation(new BudgetDerivation(Kind.LEARNED, 3L))
                 .argvDigest(RuntimeGenerators.sha256Digests().next()).status(Status.ENDED).fate(fate)
@@ -111,6 +113,28 @@ class TimingObservationStepTest {
                 .processStartedAt(startedAt).confinement(Confinement.UNAVAILABLE).createdAt(startedAt)
                 .spawnedAt(startedAt).endedAt(startedAt.plusMillis(childWallMs)).childWallMs(childWallMs)
                 .exitCode(0L).clampedValues(List.of()).build();
+    }
+
+    /** @return the settled record of a worker run whose attempts the record does not carry */
+    private JobRecord workerRun() {
+        var worker = new JobId(RuntimeGenerators.jobIds(JobId.Kind.LLM).next());
+        var digest = RuntimeGenerators.sha256Digests().next();
+        return JobRecord.builder().jobId(worker).execution(Execution.PROCESS)
+                .scope(new Scope(Scope.Type.PROJECT, null)).budgetKey("llm:implementer")
+                .budgetSeconds(300).budgetDerivation(new BudgetDerivation(Kind.FLOOR_DEFAULT, null))
+                .worker(WorkerStateCodec.write(WorkerState.builder().role("implementer").configurationDigest(digest)
+                        .roleClass(WorkerState.RoleClass.WRITER).form(WorkerState.Form.FRESH).harness("claude")
+                        .harnessVersion("1.5.0").model("claude-sonnet-4").generationId(worker)
+                        .workdir(new WorkerState.Workdir(WorkerState.Workdir.Kind.PROJECT_CHECKOUT, null))
+                        .promptDigest(digest).jobTokenSha256(digest).connectedAt(startedAt)
+                        .state(WorkerState.State.EXECUTING).stateAt(startedAt).servedTasks(List.of()).idleWakeups(0L)
+                        .contextTokens(WorkerState.ContextTokens.NOT_MEASURED).deliveredSkills(List.of())
+                        .startFailure(false).build()))
+                .egress(JobRecord.Egress.UNENFORCED).gitMetadata(JobRecord.GitMetadata.UNENFORCED)
+                .status(Status.ENDED).fate(Fate.SUCCEEDED).outcomeRow(7)
+                .pid(Generators.longs(2, 4_000_000).next()).processStartedAt(startedAt)
+                .confinement(Confinement.UNAVAILABLE).createdAt(startedAt).spawnedAt(startedAt)
+                .endedAt(startedAt.plusMillis(60_000L)).childWallMs(60_000L).clampedValues(List.of()).build();
     }
 
     /** Answers the two seams for one run: a measured count and a cold start, both as the test states them. */
@@ -155,7 +179,8 @@ class TimingObservationStepTest {
                     () -> assertEquals(new Baseline(60L, 1), timings().clean(), "the clean baseline took the run"),
                     () -> assertEquals(startedAt.plusMillis(60_000L), timings().lastObservedAt(),
                             "the observation instant is the run's end"),
-                    () -> verify(residueProbe, coldStartProbe));
+                    () -> assertDoesNotThrow(() -> verify(residueProbe, coldStartProbe),
+                            "both seams were asked once"));
         }
 
         @Test
@@ -170,7 +195,8 @@ class TimingObservationStepTest {
                     () -> assertEquals(new Outcome.Done("no timing observation: a killed run never feeds a baseline"),
                             outcome, "the step reports the ignored run"),
                     () -> assertTrue(store.timings(KEY).isEmpty(), "the killed run wrote no timing"),
-                    () -> verify(residueProbe, coldStartProbe));
+                    () -> assertDoesNotThrow(() -> verify(residueProbe, coldStartProbe),
+                            "the seams were never asked"));
         }
 
         @Test
@@ -192,17 +218,22 @@ class TimingObservationStepTest {
         }
 
         @Test
-        @DisplayName("stores a cold run in its own baseline")
+        @DisplayName("stores a cold run in its own baseline and never blends it while clean exists")
         void storesAColdRunApart() {
-            var cold = endedRun(Fate.SUCCEEDED, 60_000L, 300);
+            var observed = endedRun(Fate.SUCCEEDED, 60_000L, 300);
+            seamsAnswer(observed, OptionalInt.of(0), Optional.empty());
+            step().run(new Settled(observed, null));
+            var cold = endedRun(Fate.SUCCEEDED, 100_000L, 300);
             seamsAnswer(cold, OptionalInt.of(0), Optional.of(startedAt));
 
             step().run(new Settled(cold, null));
 
             assertAll(
-                    () -> assertEquals(new Baseline(60L, 1), timings().cold(), "the cold baseline took the run"),
-                    () -> assertEquals(Baseline.empty(), timings().clean(), "the clean baseline stays empty"),
-                    () -> assertEquals(60L, timings().learned().seconds(), "a cold run is learned while alone"));
+                    () -> assertEquals(new Baseline(100L, 1), timings().cold(), "the cold baseline took the run"),
+                    () -> assertEquals(new Baseline(60L, 1), timings().clean(),
+                            "the clean baseline stays the one it had"),
+                    () -> assertEquals(60L, timings().learned().seconds(),
+                            "the clean baseline wins over the cold one"));
         }
 
         @Test
@@ -244,7 +275,8 @@ class TimingObservationStepTest {
                     () -> assertEquals(120L, timings().escalationSeconds(), "the escalation is owed once"),
                     () -> assertEquals(new Baseline(60L, 1), timings().clean(),
                             "the timed-out run never fed the baseline"),
-                    () -> verify(residueProbe, coldStartProbe));
+                    () -> assertDoesNotThrow(() -> verify(residueProbe, coldStartProbe),
+                            "the timed-out run asked no seam"));
 
             var next = endedRun(Fate.SUCCEEDED, 90_000L, 120);
             seamsAnswer(next, OptionalInt.of(0), Optional.empty());
@@ -298,6 +330,20 @@ class TimingObservationStepTest {
     @Nested
     @DisplayName("the facts a record carries")
     class RecordFacts {
+
+        @Test
+        @DisplayName("ignores a worker whose run has no attempts in its record")
+        void ignoresAWorkerWithoutItsAttempts() {
+            var run = workerRun();
+            seamsUnasked();
+
+            var outcome = step().run(new Settled(run, null));
+
+            assertAll(
+                    () -> assertEquals(new Outcome.Done("no timing observation: the run measured no duration"),
+                            outcome, "a worker is never fed its whole wall time"),
+                    () -> assertTrue(store.timings(KEY).isEmpty(), "no timing was written for the worker"));
+        }
 
         @Test
         @DisplayName("reads the child wall time as the run's duration")

@@ -10,9 +10,11 @@
 package de.planmarshall.runtime.job;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.queue.QueueTaskRecord.Attempt;
 import de.planmarshall.core.queue.QueueTaskRecord.AttemptEnd;
@@ -36,10 +38,10 @@ import de.planmarshall.runtime.job.TimingFeedDecision.Ignore;
  * maximum, and a probe's compiled budget, which the Timeouts &amp; Budgets Specification states for both.</li>
  * <li>A {@code timed_out} run is a non-finish: its duration is unknown, so it never feeds a baseline and sets the
  * one-shot escalation of its key instead, which the next finished run clears.</li>
- * <li>A worker (kind {@code llm}) feeds only successful work. A warm worker feeds with the duration of its attempt
- * that closed its task, from the task's offer to the attempt's end, so its idle time between tasks never counts; a
- * warm attempt that ended any other way fed nothing. A fresh worker feeds with its spawn-to-exit duration when it
- * ended {@code succeeded}.</li>
+ * <li>A worker (kind {@code llm}) feeds only successful work. A warm worker feeds with the duration of every attempt
+ * that closed its task, from the task's offer to the attempt's end, so its idle time between tasks never counts; an
+ * attempt that ended any other way fed nothing. A fresh worker feeds with its spawn-to-exit duration when it ended
+ * {@code succeeded}.</li>
  * <li>Every other finished run feeds with its measured duration, whatever its exit code. An in-process operation's
  * duration is its measured time less the time it spent deferred by a provider rate limit.</li>
  * </ol>
@@ -63,7 +65,7 @@ public class TimingFeedRule {
      *
      * @param job   the settled record of the run
      * @param facts the facts the settled record does not carry
-     * @return feed the baseline, escalate the key, or ignore the run
+     * @return feed the baseline once per measured duration, escalate the key, or ignore the run
      * @throws NullPointerException     if a component is {@code null}
      * @throws IllegalArgumentException if the record carries no fate, so it is no finished run
      */
@@ -89,74 +91,79 @@ public class TimingFeedRule {
         if (job.kind() == Kind.LLM) {
             return worker(job, facts);
         }
-        return feed(measured(job, facts));
+        return feed(job.execution() == Execution.IN_PROCESS && facts.elapsed() != null
+                ? Optional.of(facts.elapsed().minus(facts.rateLimitDeferred()))
+                : Optional.ofNullable(facts.elapsed()));
     }
 
     /**
-     * The rule of a worker: the attempt of a warm worker decides on its own, a fresh worker on its run.
+     * The rule of a worker: the attempts of a warm worker decide on their own, a fresh worker on its run.
      *
      * @param job   the settled record of the worker
      * @param facts the facts of the run
      * @return the decision of the run
      */
     private static TimingFeedDecision worker(JobRecord job, TimingFeedFacts facts) {
-        var attempt = facts.warmAttempt();
-        if (attempt != null) {
-            var duration = attemptDuration(attempt);
-            if (duration == null) {
-                return new Ignore("the attempt ended without closing the task");
+        var attempts = facts.warmAttempts();
+        if (!attempts.isEmpty()) {
+            var closed = new ArrayList<Duration>();
+            var endedOtherwise = false;
+            for (var attempt : attempts) {
+                var duration = attemptDuration(attempt);
+                if (duration.isPresent()) {
+                    closed.add(duration.get());
+                } else {
+                    endedOtherwise = true;
+                }
             }
-            return feed(duration);
+            var fed = feedable(closed);
+            if (!fed.isEmpty()) {
+                return new Feed(fed);
+            }
+            return new Ignore(endedOtherwise ? "the attempt ended without closing the task"
+                    : "the run measured less than a second");
         }
         if (job.fate() != Fate.SUCCEEDED) {
             return new Ignore("a worker feeds only successful work");
         }
-        return feed(facts.elapsed());
+        return feed(Optional.ofNullable(facts.elapsed()));
     }
 
     /**
      * @param attempt the attempt of a warm worker
-     * @return the duration from the task's offer to the attempt's end; {@code null} when the attempt did not close the
-     *         task or measured no duration
+     * @return the duration from the task's offer to the attempt's end; empty when the attempt did not close the task
      */
-    private static @Nullable Duration attemptDuration(Attempt attempt) {
+    private static Optional<Duration> attemptDuration(Attempt attempt) {
         if (attempt.end() != AttemptEnd.CLOSED || attempt.endedAt() == null) {
-            return null;
+            return Optional.empty();
         }
-        return Duration.between(attempt.offeredAt(), attempt.endedAt());
+        return Optional.of(Duration.between(attempt.offeredAt(), attempt.endedAt()));
     }
 
     /**
-     * The duration of a run that is no worker: its measured duration, less the rate-limit deferral of an in-process
-     * operation.
-     *
-     * @param job   the settled record of the run
-     * @param facts the facts of the run
-     * @return the duration the baseline is fed with; {@code null} when the run measured none
+     * @param durations the durations a run measured
+     * @return those the store records, in their order
      */
-    private static @Nullable Duration measured(JobRecord job, TimingFeedFacts facts) {
-        var elapsed = facts.elapsed();
-        if (elapsed == null) {
-            return null;
-        }
-        return job.execution() == Execution.IN_PROCESS ? elapsed.minus(facts.rateLimitDeferred()) : elapsed;
+    private static List<Duration> feedable(List<Duration> durations) {
+        return durations.stream().filter(duration -> duration.compareTo(MINIMUM_DURATION) >= 0).toList();
     }
 
     /**
-     * @param duration the duration a run measured; {@code null} when it measured none
+     * @param duration the duration a run measured; empty when it measured none
      * @return the feed of a measured run, or the ignore of a run whose duration the store cannot record
      */
-    private static TimingFeedDecision feed(@Nullable Duration duration) {
-        if (duration == null) {
+    private static TimingFeedDecision feed(Optional<Duration> duration) {
+        if (duration.isEmpty()) {
             return new Ignore("the run measured no duration");
         }
-        if (duration.isZero() || duration.isNegative()) {
+        var measured = duration.get();
+        if (measured.isZero() || measured.isNegative()) {
             return new Ignore("the deferral covers the whole run");
         }
-        if (duration.compareTo(MINIMUM_DURATION) < 0) {
+        if (measured.compareTo(MINIMUM_DURATION) < 0) {
             return new Ignore("the run measured less than a second");
         }
-        return new Feed(duration);
+        return Feed.of(measured);
     }
 
     /**

@@ -1786,8 +1786,9 @@ in-process operation its measured time less the provider rate-limit deferral, an
 never learned or escalated; the residue and cold classification `ResidueClassifier` over the two seams `ResidueProbe` and
 `ColdStartProbe`, fail-closed on an unanswered residue seam and no event on an unanswered cold-start seam; and the
 settlement step `TimingObservationStep`, which feeds a `BuildTimingsStore` through `observe` or `escalate` and names a
-store failure as a `Failed` step, registered through the settlement's replacement seam. The git operation behind the
-residue seam (`pm-provider-git`, PLAN-PV-01), the cold-start producer and the registration of the step and the seams (the
+store failure as a `Failed` step, registered through the settlement's replacement seam. The count of git-ignored build
+output files at job start (`pm-provider-git`, providers epic; PLAN-PV-01 delivered the ignored-file listing of
+`git.status`, not the count), the cold-start producer and the registration of the step and the seams (the
 assembly `plan-marshall-mcp`), the CI wait record that carries the seeded expected duration (`PLAN-CL-18`'s type, opened
 by PLAN-CL-55), and the allocation of a learned budget into a build, `git` or `ci` job are not implemented here):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/TimingFeedRule.java[TimingFeedRule],

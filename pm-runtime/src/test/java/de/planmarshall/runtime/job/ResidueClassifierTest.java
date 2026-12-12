@@ -54,7 +54,8 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 @DisplayName("Residue classification")
 class ResidueClassifierTest {
 
-    private static final int THRESHOLD = ResidueClassifier.RESIDUE_FILE_THRESHOLD;
+    /** The pinned hygiene threshold of the specification, stated here so a change of the constant fails this test. */
+    private static final int THRESHOLD = 500;
 
     private JobRecord job;
 
@@ -99,6 +100,13 @@ class ResidueClassifierTest {
         var residue = ResidueClassifier.classify(ignoredFiles, coldStart);
 
         assertEquals(expected, residue, "the run feeds its table baseline");
+    }
+
+    @Test
+    @DisplayName("pins the hygiene threshold the guide records")
+    void pinsTheThreshold() {
+        assertEquals(THRESHOLD, ResidueClassifier.RESIDUE_FILE_THRESHOLD,
+                "the pinned threshold is the 500 the guide records");
     }
 
     @Test

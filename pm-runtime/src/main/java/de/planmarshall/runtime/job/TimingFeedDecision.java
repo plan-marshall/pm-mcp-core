@@ -10,36 +10,52 @@
 package de.planmarshall.runtime.job;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 
 /**
  * What a finished run does to the learned budget of its key (Job Runtime § Adaptive Timeout Learning): it feeds the
- * learned baseline with its duration, it sets the one-shot escalation of the key, or it is ignored.
+ * learned baseline with the measured durations, it sets the one-shot escalation of the key, or it is ignored.
  * <p>
- * A {@link Feed} never carries a zero duration and an ignored run never carries a duration at all, so the store never
- * sees a run the rule did not measure: a duration the rule could not measure is an {@link Ignore} with its reason.
+ * A {@link Feed} carries one duration per fed run: a finished run is one, a warm worker is one per attempt that closed
+ * its task. No fed duration is below the one second the store records, and an ignored run carries no duration at all,
+ * so the store never sees a run the rule did not measure.
  *
  * @since 0.1
  */
 public sealed interface TimingFeedDecision {
 
     /**
-     * The run feeds the learned baseline of its key.
+     * The run feeds the learned baseline of its key, once per measured duration.
      *
-     * @param duration the duration the baseline is fed with, at least one second
+     * @param durations the durations the baseline is fed with, in the run's order, at least one and each at least one
+     *                  second
      * @since 0.1
      */
-    record Feed(Duration duration) implements TimingFeedDecision {
+    record Feed(List<Duration> durations) implements TimingFeedDecision {
 
         /**
-         * @throws NullPointerException     if the duration is {@code null}
-         * @throws IllegalArgumentException if the duration is below one second
+         * @throws NullPointerException     if the durations are {@code null}
+         * @throws IllegalArgumentException if no duration is given or one is below one second
          */
         public Feed {
-            Objects.requireNonNull(duration, "duration");
-            if (duration.compareTo(Duration.ofSeconds(1)) < 0) {
-                throw new IllegalArgumentException("A fed duration is at least one second: " + duration);
+            durations = List.copyOf(Objects.requireNonNull(durations, "durations"));
+            if (durations.isEmpty()) {
+                throw new IllegalArgumentException("A feed carries at least one duration");
             }
+            for (var duration : durations) {
+                if (Objects.requireNonNull(duration, "duration").compareTo(Duration.ofSeconds(1)) < 0) {
+                    throw new IllegalArgumentException("A fed duration is at least one second: " + duration);
+                }
+            }
+        }
+
+        /**
+         * @param durations the durations the baseline is fed with
+         * @return the feed of those durations
+         */
+        public static Feed of(Duration... durations) {
+            return new Feed(List.of(durations));
         }
     }
 

@@ -12,13 +12,15 @@ package de.planmarshall.runtime.job;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.BuildTimings.KeyTimings;
 import de.planmarshall.core.store.BuildTimings.Residue;
 import de.planmarshall.core.store.BuildTimingsStore;
+import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.runtime.job.SettlementStep.Name;
@@ -41,7 +43,7 @@ import de.planmarshall.runtime.job.TimingFeedDecision.Ignore;
  * settlement, and a fault it cannot name is turned into a {@code Failed} by the settlement itself.
  * <p>
  * The step reads its two facts through the seams: the {@link TimingFeedFacts} of the run from the caller's
- * {@code facts} function (the warm worker's attempt and the deferral of an in-process operation, which the
+ * {@code facts} function (the attempts of a warm worker and the deferral of an in-process operation, which the
  * {@link Settled} record does not carry), and the {@link Residue} of the run from {@link ResidueProbe} and
  * {@link ColdStartProbe}. The escalation cap is the caller's, because it is the operator's machine configuration and
  * not a member of the job record. The {@code budget_derivation} of the job stays in the job record, where the fate
@@ -79,9 +81,11 @@ public final class TimingObservationStep implements SettlementStep {
     }
 
     /**
-     * The step of a run whose record carries its own duration: the child wall time of a process run, and no duration
-     * for an in-process operation, whose caller supplies the measured one through
-     * {@link #TimingObservationStep(BuildTimingsStore, ResidueProbe, ColdStartProbe, long, Function)}.
+     * The step of a run whose record carries its own duration: the child wall time of a process run. A worker's
+     * durations are its attempts', which the record does not carry, so a worker settled through this factory is ignored
+     * rather than fed the wall time of its whole run; register a worker through
+     * {@link #TimingObservationStep(BuildTimingsStore, ResidueProbe, ColdStartProbe, long, Function)} with its attempts.
+     * An in-process operation has no process instant either, so its caller supplies the measured duration the same way.
      *
      * @param store                the build timings store of the run's project
      * @param residueProbe         the seam of the worktree's git-ignored build output
@@ -96,14 +100,20 @@ public final class TimingObservationStep implements SettlementStep {
     }
 
     /**
-     * The facts a record carries: the child wall time of a process run is its spawn-to-exit duration, and the attempt
-     * of a warm worker and the deferral of a rate limit arrive through the caller's function.
+     * The facts a record carries: the child wall time of a process run is its spawn-to-exit duration. A worker's
+     * durations are its attempts', which the record does not carry, so a worker settled through this factory is ignored
+     * rather than fed the wall time of its whole run — idle time between tasks included. The attempts of a warm worker
+     * and the deferral of a rate limit arrive through the caller's function.
      *
      * @param job the record of the run
      * @return the facts of the run
      */
     public static TimingFeedFacts factsOf(JobRecord job) {
-        var childWallMs = Objects.requireNonNull(job, "job").childWallMs();
+        var record = Objects.requireNonNull(job, "job");
+        if (record.kind() == JobId.Kind.LLM) {
+            return TimingFeedFacts.none();
+        }
+        var childWallMs = record.childWallMs();
         return childWallMs == null || childWallMs < 1 ? TimingFeedFacts.none()
                 : TimingFeedFacts.of(Duration.ofMillis(childWallMs));
     }
@@ -120,27 +130,32 @@ public final class TimingObservationStep implements SettlementStep {
         return switch (decision) {
             case Ignore(var reason) -> new Outcome.Done("no timing observation: " + reason);
             case Escalate() -> escalate(job);
-            case Feed(var duration) -> observe(job, duration);
+            case Feed(var durations) -> observe(job, durations);
         };
     }
 
     /**
-     * Feeds the learned baseline of the run's key.
+     * Feeds the learned baseline of the run's key, once per measured duration.
      *
-     * @param job      the settled record of the run
-     * @param duration the measured duration
+     * @param job       the settled record of the run
+     * @param durations the measured durations, in the run's order
      * @return what the step did
      */
-    private Outcome observe(JobRecord job, Duration duration) {
+    private Outcome observe(JobRecord job, List<Duration> durations) {
         var key = job.budgetKey();
         var endedAt = job.endedAt();
         if (endedAt == null) {
             return new Outcome.Done("no timing observation: the run recorded no end instant");
         }
         try {
-            var residue = ResidueClassifier.classify(job, residueProbe, coldStartProbe, previousObservation(key));
-            store.observe(key, duration, residue, endedAt);
-            return new Outcome.Done("observed %s %s of %s".formatted(residue.wireName(), duration, key));
+            var residue = ResidueClassifier.classify(job, residueProbe, coldStartProbe,
+                    previousObservation(key).orElse(null));
+            for (var duration : durations) {
+                store.observe(key, duration, residue, endedAt);
+            }
+            var measured = durations.size() == 1 ? durations.getFirst().toString()
+                    : durations.size() + " attempts";
+            return new Outcome.Done("observed %s %s of %s".formatted(residue.wireName(), measured, key));
         } catch (UncheckedIOException | StoreRefusal e) {
             return new Outcome.Failed("the timing observation of %s failed: %s".formatted(key, e.getMessage()));
         }
@@ -164,11 +179,11 @@ public final class TimingObservationStep implements SettlementStep {
 
     /**
      * @param key the budget key of the run
-     * @return the instant of the key's previous finished run; {@code null} before the first observation
+     * @return the instant of the key's previous finished run; empty before the first observation
      * @throws StoreRefusal         if the store is in another format version or unreadable
      * @throws UncheckedIOException if the store exists and cannot be read
      */
-    private @Nullable Instant previousObservation(String key) {
-        return store.timings(key).map(KeyTimings::lastObservedAt).orElse(null);
+    private Optional<Instant> previousObservation(String key) {
+        return store.timings(key).map(KeyTimings::lastObservedAt).filter(Objects::nonNull);
     }
 }

@@ -94,9 +94,14 @@ public class SeededWaitBudget {
      */
     public static Optional<Duration> expectedDuration(WaitKind kind, String key, BuildTimingsStore timings,
             ProjectEnrolment enrolment) {
+        Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(timings, "timings");
         Objects.requireNonNull(enrolment, "enrolment");
+        if (kind == WaitKind.REVIEW_BOT) {
+            // the store is not read: a review-bot wait has no expected duration, whatever the key holds
+            return Optional.empty();
+        }
         var learnedSeconds = timings.timings(key).map(KeyTimings::learned).map(Learned::seconds).orElse(null);
         return expectedDuration(kind, learnedSeconds, enrolment.commandBudgets().get(key));
     }

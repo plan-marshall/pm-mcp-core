@@ -61,10 +61,11 @@ A run that is both poisoned and cold is `poisoned`: residue is the stronger clai
 == Consequences
 
 The engine classifies a run without an outbound call and without a provider dependency; the assembly owns the two
-observations and must register the implementations when it registers the settlement step. The git operation that counts
-git-ignored files at job start is owed to `pm-provider-git` (PLAN-PV-01, providers epic), and the producer of the
-cold-start fact is owed to the assembly, so until they exist the two seams answer empty and, per the rules above, every
-run is stored `poisoned` and never `cold`. A later change that adds either producer changes no format version: the
+observations and must register the implementations when it registers the settlement step. The count of git-ignored
+build output files at job start is owed to `pm-provider-git` (providers epic): PLAN-PV-01 delivered the ignored-file
+listing of `git.status`, not the count at the run's start, so the seam has no producer yet, and the producer of the
+cold-start fact is owed to the assembly. Until they exist the two seams answer empty and, per the rules above, every run
+is stored `poisoned` and never `cold`. A later change that adds either producer changes no format version: the
 classification is recomputed per run.
 
 == Source

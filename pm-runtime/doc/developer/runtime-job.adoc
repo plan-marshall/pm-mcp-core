@@ -352,6 +352,11 @@ var step = TimingObservationStep.of(buildTimingsStore, residueProbe, coldStartPr
 var settlement = JobSettlement.of(records, lockManager, Map.of(Name.TIMING_OBSERVATION, step));
 ----
 
+A worker must be registered with the facts-function constructor instead, because its durations are the attempts' and
+the job record carries none of them: `new TimingObservationStep(store, residueProbe, coldStartProbe, cap, job ->
+TimingFeedFacts.ofWarmAttempts(attemptsOf(job)))`. Registered through `TimingObservationStep.of`, a worker is ignored —
+never fed the wall time of its whole run, idle time between tasks included.
+
 `TimingFeedRule.decide(JobRecord, TimingFeedFacts)` is the pure decision the step maps to a store call: `Feed` feeds the
 baseline of the run's kind with the measured duration (`BuildTimingsStore.observe`), `Escalate` sets the one-shot
 escalation of the key (`BuildTimingsStore.escalate`, with the run's budget and the operator's cap `C` from
@@ -394,11 +399,14 @@ because `pm-runtime` may not depend on `pm-provider-git` and no module produces 
 |===
 
 The classification is `poisoned` above `ResidueClassifier.RESIDUE_FILE_THRESHOLD` (`500`) — the pinned engine constant
-recorded with the observation here, not a member of the store — `cold` for a reported event, and `clean` otherwise. An
+recorded with the observation here, not a member of the store — `cold` for a reported event, and `clean` otherwise. The
+residue answer is the count the assembly recorded when the job started and looks up at settlement, not a live count of
+the worktree then: the job writes build output while it runs, so a live count would poison every run. An
 unanswered residue seam classifies the run `poisoned` (fail-closed, and learning still proceeds because a poisoned
 observation is blended while no clean one exists); an unanswered cold-start seam is no cold-start event. A run that is
-both is `poisoned`. Until `pm-provider-git` (PLAN-PV-01, providers epic) and the assembly supply their observations,
-both seams answer empty, so every run is stored `poisoned` and none `cold`.
+both is `poisoned`. Until `pm-provider-git` (providers epic; PLAN-PV-01 delivered the ignored-file listing of
+`git.status`, not the count at the run's start) and the assembly supply their observations, both seams answer empty, so
+every run is stored `poisoned` and none `cold`.
 
 The `budget_derivation` of the job is written by the fate step into the job record and is in no representation and in no
 report the timing step produces (link:../../../doc/specification/hypermedia-format/01-representation-and-link-forms.adoc#model-facing-minimality[Hypermedia Format § Model-Facing Minimality]);

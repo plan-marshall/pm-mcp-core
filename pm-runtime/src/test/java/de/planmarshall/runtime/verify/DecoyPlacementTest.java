@@ -936,15 +936,6 @@ class DecoyPlacementTest {
 
     /**
      * Materializes the state a killed placement leaves behind — its canary file, the directories it created and the
-     * manifest of ADR runtime-worker/034 that names them — with no live placement holding the manifest's lock.
-     *
-     * @param home     the home the placement wrote below
-     * @param canary   the canary the file carries
-     * @param relative the location of the file
-     * @return the manifest path
-     */
-    /**
-     * Materializes the state a killed placement leaves behind — its canary file, the directories it created and the
      * manifest of ADR runtime-worker/034 that names them — with no live placement holding the manifest's lock. The
      * manifest records the home's real path, the form the production placement derives its entries from, so a home
      * that is a temporary directory below a symbolic link is recorded as the production records it.
