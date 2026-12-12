@@ -33,6 +33,7 @@ import de.planmarshall.provider.git.GitOperations.CaptureRefWriteInput;
 import de.planmarshall.provider.git.GitOperations.ReadFileInput;
 import de.planmarshall.provider.git.GitOperations.ReadTreeAtInput;
 import de.planmarshall.provider.git.GitOperations.TreeEntry;
+import de.planmarshall.provider.git.testing.generators.GitGenerators;
 
 /**
  * {@code git.capture-snapshot} and {@code git.capture-ref-write}: a staged, an unstaged and an untracked file are all in
@@ -178,7 +179,7 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
         var planId = names.next();
 
         var result = git.captureRefWrite(new CaptureRefWriteInput(repo, planId,
-                de.planmarshall.provider.git.testing.generators.GitGenerators.commitIds().next()));
+                GitGenerators.commitIds().next()));
 
         assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "an absent commit is an unknown revision");
     }

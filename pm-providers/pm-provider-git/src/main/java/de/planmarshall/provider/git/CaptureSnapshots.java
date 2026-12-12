@@ -41,7 +41,7 @@ import de.planmarshall.provider.git.GitOperations.CaptureRefWriteInput;
  * ignored) state, and the conditional write of its capture ref.
  * <p>
  * They live beside {@link JGitOperations} rather than inside it so the variant stays within its class-dependency budget
- * (ADRs provider-git/010 and 015). The tree is built in an in-core {@link DirCache} from the repository's index as it is
+ * (ADRs provider-git/010 and 016). The tree is built in an in-core {@link DirCache} from the repository's index as it is
  * read, never locked, so neither the index, nor {@code HEAD}, nor a ref is written; the snapshot's own objects are
  * written, because they are what the capture pins.
  *
