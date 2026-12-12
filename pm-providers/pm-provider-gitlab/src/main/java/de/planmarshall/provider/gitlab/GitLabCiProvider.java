@@ -394,9 +394,7 @@ public final class GitLabCiProvider implements CiProvider {
         if (payload.state() == PullRequest.State.MERGED) {
             return MergeRefusal.MERGED;
         }
-        return statusAnswer(payload.mergeStatus())
-                .flatMap(answer -> Optional.ofNullable(answer.refusal()))
-                .orElse(MergeRefusal.UNKNOWN);
+        return statusAnswer(payload.mergeStatus()).map(StatusAnswer::refusal).orElse(MergeRefusal.UNKNOWN);
     }
 
     /**
@@ -435,9 +433,9 @@ public final class GitLabCiProvider implements CiProvider {
      * @param status  GitLab's {@code detailed_merge_status}
      * @param behind  {@code true} where the status proves the head lacks base commits, {@code false} where it proves the
      *                opposite, {@code null} where it says nothing about ancestry
-     * @param refusal the refusal the status states, {@code null} where it states none
+     * @param refusal the refusal the status states, {@link MergeRefusal#UNKNOWN} where it states none
      */
-    record StatusAnswer(String status, @Nullable Boolean behind, @Nullable MergeRefusal refusal) {
+    record StatusAnswer(String status, @Nullable Boolean behind, MergeRefusal refusal) {
     }
 
     /**
@@ -448,31 +446,31 @@ public final class GitLabCiProvider implements CiProvider {
      */
     private static final List<StatusAnswer> STATUS_ANSWERS = List.of(
             new StatusAnswer("need_rebase", Boolean.TRUE, MergeRefusal.BEHIND),
-            new StatusAnswer("mergeable", Boolean.FALSE, null),
-            new StatusAnswer("approvals_syncing", null, null),
+            new StatusAnswer("mergeable", Boolean.FALSE, MergeRefusal.UNKNOWN),
+            new StatusAnswer("approvals_syncing", null, MergeRefusal.UNKNOWN),
             new StatusAnswer("blocked_status", null, MergeRefusal.BLOCKED),
-            new StatusAnswer("checking", null, null),
+            new StatusAnswer("checking", null, MergeRefusal.UNKNOWN),
             new StatusAnswer("ci_must_pass", null, MergeRefusal.CHECKS_FAILED),
             new StatusAnswer("ci_still_running", null, MergeRefusal.CHECKS_PENDING),
-            new StatusAnswer("commits_status", null, null),
+            new StatusAnswer("commits_status", null, MergeRefusal.UNKNOWN),
             new StatusAnswer("conflict", null, MergeRefusal.CONFLICT),
             new StatusAnswer("discussions_not_resolved", null, MergeRefusal.BLOCKED),
             new StatusAnswer("draft_status", null, MergeRefusal.DRAFT),
             new StatusAnswer("external_status_checks", null, MergeRefusal.CHECKS_PENDING),
             new StatusAnswer("jira_association_missing", null, MergeRefusal.BLOCKED),
-            new StatusAnswer("locked_lfs_files", null, null),
+            new StatusAnswer("locked_lfs_files", null, MergeRefusal.UNKNOWN),
             new StatusAnswer("locked_paths", null, MergeRefusal.BLOCKED),
-            new StatusAnswer("merge_request_blocked", null, null),
+            new StatusAnswer("merge_request_blocked", null, MergeRefusal.UNKNOWN),
             new StatusAnswer("merge_time", null, MergeRefusal.BLOCKED),
             new StatusAnswer("not_approved", null, MergeRefusal.REVIEW_REQUIRED),
-            new StatusAnswer("not_open", null, null),
-            new StatusAnswer("preparing", null, null),
+            new StatusAnswer("not_open", null, MergeRefusal.UNKNOWN),
+            new StatusAnswer("preparing", null, MergeRefusal.UNKNOWN),
             new StatusAnswer("requested_changes", null, MergeRefusal.REVIEW_REQUIRED),
-            new StatusAnswer("security_policy_pipeline_check", null, null),
+            new StatusAnswer("security_policy_pipeline_check", null, MergeRefusal.UNKNOWN),
             new StatusAnswer("security_policy_violations", null, MergeRefusal.BLOCKED),
             new StatusAnswer("status_checks_must_pass", null, MergeRefusal.CHECKS_PENDING),
             new StatusAnswer("title_regex", null, MergeRefusal.BLOCKED),
-            new StatusAnswer("unchecked", null, null));
+            new StatusAnswer("unchecked", null, MergeRefusal.UNKNOWN));
 
     /**
      * GitLab's detailed merge status as the three-valued {@code behind}: {@code need_rebase} is {@code true},
@@ -480,9 +478,11 @@ public final class GitLabCiProvider implements CiProvider {
      * because the status says nothing about ancestry (module ADR {@code provider-ci/014}).
      */
     private static @Nullable Boolean behindOf(@Nullable String mergeStatus) {
-        return statusAnswer(mergeStatus)
-                .flatMap(answer -> Optional.ofNullable(answer.behind()))
-                .orElse(null);
+        Optional<StatusAnswer> answer = statusAnswer(mergeStatus);
+        if (answer.isEmpty()) {
+            return null;
+        }
+        return answer.get().behind();
     }
 
     /**
