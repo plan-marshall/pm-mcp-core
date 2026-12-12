@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashSet;
@@ -79,7 +80,7 @@ class TestScopeDivergenceTest {
             assertAll("the resolution of " + id,
                     () -> assertEquals(modules, resolution.scopedModules(), "the scoped modules match"),
                     () -> assertEquals(divergent, resolution.divergencePossible(), "the divergence matches"),
-                    () -> assertEquals(target, resolution.recommendedTarget(), "the target matches"),
+                    () -> assertEquals(target, resolution.recommendedTarget(), "the recommended target matches"),
                     () -> assertEquals(unresolved, resolution.unresolvedPaths(), "the unresolved paths match"));
         }
 
@@ -89,7 +90,7 @@ class TestScopeDivergenceTest {
             Resolution resolution = TestScopeDivergence.resolve(List.of(), GLOBS, REGISTERED);
 
             assertAll("the empty footprint",
-                    () -> assertTrue(resolution.scopedModules().isEmpty(), "no module is scoped"),
+                    () -> assertTrue(resolution.scopedModules().isEmpty(), "no module is scoped by the run"),
                     () -> assertFalse(resolution.divergencePossible(), "no divergence is possible"),
                     () -> assertNull(resolution.recommendedTarget(), "no target is recommended"));
         }
@@ -212,7 +213,7 @@ class TestScopeDivergenceTest {
         void recordInvariants() {
             assertAll("the skipped-test invariants",
                     () -> assertEquals(IllegalArgumentException.class,
-                            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                            assertThrows(IllegalArgumentException.class,
                                     () -> new SkippedTest(" ", "test", null), "a blank module is refused").getClass(),
                             "a blank module is refused"),
                     () -> assertNull(new SkippedTest("pm-core", "test", " ").reason(),

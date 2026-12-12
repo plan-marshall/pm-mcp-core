@@ -12,6 +12,7 @@ package de.planmarshall.core.build;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -114,7 +116,7 @@ class GateCoverageTest {
                     .skippedTests(List.of())
                     .sideState(GateFacts.SideState.none());
 
-            var thrown = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, builder::build,
+            var thrown = assertThrows(IllegalArgumentException.class, builder::build,
                     "a COMPLETE verdict refuses a degraded dimension");
 
             assertTrue(thrown.getMessage().contains("PARTIAL"), "the refusal names the PARTIAL invariant");
@@ -283,7 +285,7 @@ class GateCoverageTest {
         @DisplayName("the table spans the scope and freshness axes")
         void tableSpansBothAxes() {
             Set<String> dimensions = GateFacts.recordedParityPopulation().stream()
-                    .map(ParityDimension::dimension).collect(java.util.stream.Collectors.toUnmodifiableSet());
+                    .map(ParityDimension::dimension).collect(Collectors.toUnmodifiableSet());
 
             assertAll("the parity axes",
                     () -> assertTrue(dimensions.contains("freshness"), "the freshness axis is recorded"),

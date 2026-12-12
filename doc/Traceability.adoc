@@ -1660,6 +1660,32 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/BuildTimingsSchemaParit
 
 Documentation (the learning store): link:../pm-core/doc/developer/core-store.adoc#_slots_metrics_budgets_ledger[Scope Stores Developer Guide § The Model-Slot, Metrics, Learned-Budget and Ledger Stores]
 
+Implementation (the pure gate-honesty facts of `pm-core` package `core.build`: the gate scope computed from the
+`module` argument and the closed whole-tree gate set, the coverage verdict, the structural limits, the uncovered split
+and the recorded parity population as the typed `gate_facts` object written in the schema's order; the test-scope
+divergence detection and the run-time skips the parsers record per module; and the failure fingerprint with the
+baseline verdict engine, its fail-closed rule and the per-module baseline debt; the settlement that applies them and
+stamps the ledger is not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/build/GateScope.java[GateScope],
+link:../pm-core/src/main/java/de/planmarshall/core/build/GateCoverage.java[GateCoverage],
+link:../pm-core/src/main/java/de/planmarshall/core/build/GateFacts.java[GateFacts],
+link:../pm-core/src/main/java/de/planmarshall/core/build/GateFactsWriter.java[GateFactsWriter],
+link:../pm-core/src/main/java/de/planmarshall/core/build/StructuralLimits.java[StructuralLimits],
+link:../pm-core/src/main/java/de/planmarshall/core/build/TestScopeDivergence.java[TestScopeDivergence],
+link:../pm-core/src/main/java/de/planmarshall/core/build/SkippedTest.java[SkippedTest],
+link:../pm-core/src/main/java/de/planmarshall/core/build/FailureFingerprint.java[FailureFingerprint],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineVerdict.java[BaselineVerdict],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineVerdictEngine.java[BaselineVerdictEngine]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/build/GateCoverageTest.java[GateCoverageTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/GateFactsSchemaParityTest.java[GateFactsSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/TestScopeDivergenceTest.java[TestScopeDivergenceTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictEngineTest.java[BaselineVerdictEngineTest]
+
+Documentation: link:../pm-core/doc/developer/core-build.adoc#_the_gate_facts_the_test_scope_divergence_and_the_baseline_verdict[Build Output Parsers Developer Guide § The Gate Facts, the Test-Scope Divergence and the Baseline Verdict],
+link:../pm-core/doc/adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc[ADR core-build/014],
+link:../pm-core/doc/adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc[ADR core-build/015],
+link:../pm-core/doc/adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR core-build/016]
+
 == link:../../plan-marshall-documentation/doc/requirements/07-credentials.adoc[Credentials]
 
 [#PM-CRED-1]

@@ -59,8 +59,9 @@ public class TestScopeDivergence {
      * @param unresolvedPaths    every footprint entry that mapped to no registered module, in footprint order
      * @since 0.1
      */
+    @Builder
     public record Resolution(List<String> scopedModules, boolean divergencePossible,
-            @Nullable String recommendedTarget, List<String> unresolvedPaths) {
+    @Nullable String recommendedTarget, List<String> unresolvedPaths) {
 
         /**
          * Validates the resolution.
@@ -101,7 +102,7 @@ public class TestScopeDivergence {
      */
     @Builder
     public record Selection(@Nullable String moduleScope, List<String> testFilters, boolean skipTests,
-            boolean skipTestCompilation) {
+    boolean skipTestCompilation) {
 
         /**
          * Validates the selection and freezes the filters.

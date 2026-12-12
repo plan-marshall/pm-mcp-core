@@ -99,6 +99,15 @@ final class GateFixtures {
     }
 
     /**
+     * @param owner the object holding the member
+     * @param name  the member name
+     * @return the member's value as an integer
+     */
+    static int number(Map<?, ?> owner, String name) {
+        return ((Number) Objects.requireNonNull(owner.get(name), name)).intValue();
+    }
+
+    /**
      * @param value a JSON array of objects
      * @return each object, in order
      */

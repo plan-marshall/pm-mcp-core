@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -166,7 +167,7 @@ SideState sideState) {
 
     private static Set<String> attempted(List<String> checked, List<DegradedDimension> degraded,
             List<String> emptyScope) {
-        var attempted = new java.util.LinkedHashSet<String>();
+        var attempted = new LinkedHashSet<String>();
         checked.forEach(dimension -> attempted.add(StructuralLimits.stem(dimension)));
         degraded.forEach(entry -> attempted.add(StructuralLimits.stem(entry.dimension())));
         emptyScope.forEach(dimension -> attempted.add(StructuralLimits.stem(dimension)));
@@ -240,7 +241,7 @@ SideState sideState) {
          */
         public static Uncovered split(@Nullable Set<String> gateDimensions, @Nullable Set<String> couldRun,
                 Collection<String> attempted) {
-            var attemptedStems = new java.util.LinkedHashSet<String>();
+            var attemptedStems = new LinkedHashSet<String>();
             attempted.forEach(dimension -> attemptedStems.add(StructuralLimits.stem(dimension)));
             if (gateDimensions == null || couldRun == null) {
                 var candidates = new ArrayList<>(StructuralLimits.registeredKinds());

@@ -13,9 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
+import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.BudgetDerivation;
 import de.planmarshall.core.store.JobRecord.Confinement;
@@ -35,7 +36,6 @@ import de.planmarshall.core.store.JobRecord.Execution;
 import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordCodec;
-import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.SchemaParity;
 
 /**
@@ -65,11 +65,11 @@ class GateFactsSchemaParityTest {
 
     private static GateFacts facts() {
         return GateFacts.derive(
-                        List.of("mypy(production)", "module-tests [whole-tree pytest]"),
-                        List.of(new GateFacts.DegradedDimension("mypy(test)", "freshness suspect")),
-                        List.of("ruff"),
-                        Set.of("mypy(production)", "mypy(test)", "module-tests"),
-                        Set.of("mypy(production)", "mypy(test)", "ruff", "plugin-doctor", "module-tests"))
+                List.of("mypy(production)", "module-tests [whole-tree pytest]"),
+                List.of(new GateFacts.DegradedDimension("mypy(test)", "freshness suspect")),
+                List.of("ruff"),
+                Set.of("mypy(production)", "mypy(test)", "module-tests"),
+                Set.of("mypy(production)", "mypy(test)", "ruff", "plugin-doctor", "module-tests"))
                 .withSkippedTests(List.of(
                         new SkippedTest("pm-core", "com.example.DisabledTest.hidden", "not applicable"),
                         new SkippedTest("pm-core", "com.example.OtherTest.off", null)))
@@ -127,7 +127,7 @@ class GateFactsSchemaParityTest {
                                 "maxItems"),
                         "the side state lists at most the schema's paths"),
                 () -> assertEquals(Set.of("module", "test", "reason"), skippedProperties.keySet().stream()
-                        .map(String::valueOf).collect(Collectors.toUnmodifiableSet()),
+                                .map(String::valueOf).collect(Collectors.toUnmodifiableSet()),
                         "a skipped test names module, test and reason"),
                 () -> assertEquals(Set.of("module", "test", "reason"),
                         SchemaResource.array(skippedItems.get("required")).stream().map(String::valueOf)
@@ -193,7 +193,7 @@ class GateFactsSchemaParityTest {
                 .gateFacts(text)
                 .build();
 
-        var reread = JobRecordCodec.read(java.nio.file.Path.of("job.json"), JobRecordCodec.write(record));
+        var reread = JobRecordCodec.read(Path.of("job.json"), JobRecordCodec.write(record));
 
         assertAll("the job record keeps the text",
                 () -> assertEquals(text, record.gateFacts(), "the record holds the written text"),
