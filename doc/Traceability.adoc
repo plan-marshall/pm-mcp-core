@@ -802,7 +802,7 @@ link:../pm-core/doc/adr/core-store/090-served-models-is-the-distinct-models-or-u
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15]
 
-Implementation (of the header half of the first bullet, the epic's creation with its sources in its git-tracked ledger and its settings taken from the project: the header record with every member of its schema file, its intent block and their strict codecs, and the store that reads the header without a lock and writes it under the epic lock; the creation flow, the decomposition, the queue rows, the inbox, the registers and the merge mutex are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/store/EpicHeader.java[EpicHeader],
+Implementation (of the header half of the first bullet, the epic's creation with its sources in its git-tracked ledger and its settings taken from the project: the header record with every member of its schema file, its intent block and their strict codecs, and the store that reads the header without a lock and writes it under the epic lock; the creation flow, the decomposition, the inbox, the registers and the merge mutex are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/store/EpicHeader.java[EpicHeader],
 link:../pm-core/src/main/java/de/planmarshall/core/store/EpicHeaderCodec.java[EpicHeaderCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIntentCodec.java[EpicIntentCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java[EpicIntent],
@@ -814,10 +814,25 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EpicIntentCodecTest.jav
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderStoreTest.java[EpicHeaderStoreTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderSchemaParityTest.java[EpicHeaderSchemaParityTest]
 
-Documentation (the header half): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records (Header)],
+Documentation (the header half): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
 link:../pm-core/doc/adr/core-store/094-the-epic-ledger-records-live-in-core-store-under-the-epic-prefix.adoc[ADR core-store/094],
 link:../pm-core/doc/adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095],
 link:../pm-core/doc/adr/core-store/096-the-epic-intent-follows-the-schema-file.adoc[ADR core-store/096]
+
+Implementation (of the queue row of the first bullet: the row record with every member of its schema file, its strict
+codec, and the store that reads a row without a lock and creates and replaces it under the epic lock with the position it
+assigns; the status transitions, the admission and the mapping of plan outcomes onto the row are not implemented here):
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicQueueRow.java[EpicQueueRow],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicQueueRowCodec.java[EpicQueueRowCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicQueueStore.java[EpicQueueStore]
+
+Verified by (the queue row): link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowTest.java[EpicQueueRowTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowCodecTest.java[EpicQueueRowCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueStoreTest.java[EpicQueueStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowSchemaParityTest.java[EpicQueueRowSchemaParityTest]
+
+Documentation (the queue row): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
+link:../pm-core/doc/adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]
 
 [#PM-WF-16]
 === PM-WF-16: Reusable Compound Sub-Workflows & Config-Driven Git Commit/Push

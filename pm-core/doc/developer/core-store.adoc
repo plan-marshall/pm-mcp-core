@@ -1950,7 +1950,7 @@ case per transition, the reason bound, the kept digest and value and the unchang
 `pm-runtime`, `DerivedFactStoreLockTest` (the real lock manager: a plan lock then a refresh, and two keys at once).
 
 [#_the_epic_ledger_records]
-== The Epic Ledger Records (Header)
+== The Epic Ledger Records
 
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-15[PM-WF-15]_
 
@@ -1961,8 +1961,8 @@ link:{spec}/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Mod
 Ledger]). Its records are the header `epic.json`, the queue rows `queue/<plan_id>.json`, the inbox `inbox.jsonl` with the
 plan mailbox, and the registers `register.jsonl`
 (link:{spec}/store-schemas/04-epic-and-change-ledger.adoc#epic-ledger-records[Store Schemas § Epic Ledger Records]).
-This section describes the header half: the record `EpicHeader` with its intent block, and `EpicHeaderStore`. The
-queue-row, inbox and register halves extend this section.
+This section describes the header half — the record `EpicHeader` with its intent block, and `EpicHeaderStore` — and the
+queue row with its record, its codec and its store. The inbox and register halves extend this section.
 
 === The Header Record
 
@@ -2006,12 +2006,70 @@ document with `StoreRefusal.absent`, an unreadable one with the codec's refusal,
 `IllegalArgumentException`. Both writes first refuse a header whose `epic_id` is not the epic lock's id: the directory
 and the lock are the epic's, so the document's identity is theirs as well.
 
-Both writes are one transaction on the epic lock and replace the document through `AtomicStoreFile`, so a reader sees
-the old or the new header and never a part of one. The store uses no journal, no digest sidecar and no git: the
+`update(change)` is the one read-modify-write of the header: it reads the document, applies the caller's change and
+writes the result inside one transaction on the epic lock, with the refusals of `replace`. It is what a settings,
+decomposition or archive writer uses, because a writer that read the header lock-free and then called `replace` would
+overwrite a change another writer made in between; two writers of different members would lose one change without
+either seeing an error. No consumer adds a read-modify-write of its own.
+
+Every write is one transaction on the epic lock and replaces the document through `AtomicStoreFile`, so a reader sees
+the old or the new header and never a part of one. `update` reads and writes in the same transaction, so two writers of
+different members keep both changes. The store uses no journal, no digest sidecar and no git: the
 ledger's integrity is the commit that carries it, and the directory is a parameter because the epic ledger resolution
 seam belongs to the epic packages (link:../adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095]).
 The records live in `core.store` because the lock-held atomic write needs the package-private `SyncedFiles` and
 `StoreLockGuard` (link:../adr/core-store/094-the-epic-ledger-records-live-in-core-store-under-the-epic-prefix.adoc[ADR core-store/094]).
+
+=== The Queue Row Record
+
+`EpicQueueRow` is the immutable record of `queue/<plan_id>.json` with every member of the schema file
+`pm-core/src/main/resources/de/planmarshall/core/store/queue-row.schema.json` in that file's order:
+`format_version` (1), `plan_id`, `ordinal`, `position`, `workstream_id`, `status`, `held`, `prerequisites[]`,
+`declared_surface`, `spec_section`, `done_when`, `intake`, `follow_up`, `disposition`, `staged_at`, `started_at` and
+`updated_at`. `intake`, `follow_up` and `disposition` are the only optional members; the nested types are `Held`,
+`DeclaredSurface`, `Intake`, `FollowUp` with its kind, `Disposition` with its kind, and `Status` with its `Partition`.
+
+The record's bounds and patterns are the file's, and `EpicQueueRowSchemaParityTest` derives them from the file in the
+pattern of `EpicHeaderSchemaParityTest`: the codec's members and required members are the file's in order, every
+enumeration is the file's closed set, the record accepts each length and numeric bound at the file's boundary and
+refuses one past it, and the patterns are the file's character for character. The statuses are the closed plan
+vocabulary of the specification
+(link:{spec}/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work § Git-Distributed Epic
+Ledger]) with its partition into `live`, `terminal.shipped` and `terminal.closed_unshipped`; `Status` carries the one
+derived fact the specification states beside the vocabulary, that `running`, `pausing` and `paused` count toward
+`parallelization_scope`. What a row waits for is derived on read and never stored, so the record carries no wait state.
+
+`position` is the store's member, never the staging caller's: the store's `create` assigns it one past the greatest
+`position` of the epic's readable rows under the epic lock. Its uniqueness within the epic is a read-side invariant — `list()`
+reports two rows that share a position and refuses neither — so no write refuses a duplicate position. Its range is the
+file's, `0` to `2147483647` (the record holds it as a Java `int`), and `create` refuses an epic whose positions are
+exhausted.
+
+A consumer changes a group of members through the row's copy method, as it does on the header:
+
+* `withStatus(status, updatedAt)` for a transition;
+* `withHeld(held, updatedAt)` for a hold and its clearing;
+* `withStaging(prerequisites, declaredSurface, updatedAt)` for the staging and admission writes;
+* `withPosition(position, updatedAt)` for a re-cut's re-order;
+* `disposed(disposition, updatedAt)` for what the row's work left behind.
+
+=== The Queue Row Store
+
+`EpicQueueStore` owns the `queue/` directory of the epic's ledger directory and takes the ledger directory, the epic's
+lock key (`LockKey.epic`) and the `LockManager`, as `EpicHeaderStore` does. `read(planId)` takes no lock: an absent row
+is an empty `Optional`, an unreadable one a `StoreRefusal`, an unreadable file an `UncheckedIOException`. `list()` takes
+no lock and returns the readable rows sorted by plan id, the files it could not read and the positions more than one row
+states; a temporary file of a write is not a row. `create(rowAtPosition)` writes only when the row's file is absent and
+refuses an existing one with an `IllegalStateException` naming the file; it computes `position` — one past the greatest
+position of the epic's readable rows, `0` for the first row — inside the same epic-lock transaction and writes it
+whatever the built row states, so the caller never states a position. `replace(row)` is the row-local read-modify-write: it refuses an absent row with
+`StoreRefusal.absent`, an unreadable one with the codec's refusal, and a stored `plan_id` that differs from the one
+written, and then replaces that one row, so a re-cut's re-order stays crash-resumable row by row.
+
+Both writes are one transaction on the epic lock and replace the row through `AtomicStoreFile`, so a reader sees the old
+or the new row and never a part of one. The create is an absent check under the epic lock, never an exclusive create,
+because the lock decides the absence and the position together (link:../adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]).
+The store uses no journal, no digest sidecar and no git, as the header store does (link:../adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095]).
 
 === Invariants and Failure Modes
 
@@ -2025,11 +2083,22 @@ The records live in `core.store` because the lock-held atomic write needs the pa
   `<epic.json>.tmp.<uuid>` file, which a reader ignores. The cleanup of a failed write runs only while the process
   continues, so an operator removes the leftover under the epic lock before the ledger is copied or committed.
 * A second `create` and a `replace` of an absent document both write nothing; the first header stays byte-identical.
+* `update` reads and writes in one transaction: two writers that change different members both keep their change, and an
+  update of an absent header is a `StoreRefusal` with the absent outcome.
 * A document of another `format_version` is refused before any member is read (`StoreRefusal` with `format_outdated` or
   `format_newer`), and no reader rewrites a document.
+* A row's `plan_id` is the name of its file; `replace` refuses a stored row whose `plan_id` is another, and a create
+  refuses an existing row with an `IllegalStateException`, leaving the first row byte-identical.
+* A row is written only while the transaction holds the epic lock; a transaction that does not hold it is an
+  `InternalFaultException` with reason `STORE_LOCK_NOT_HELD` and no row is written.
+* A row write stopped after the temporary file and before the rename leaves the old row readable and a sibling
+  `<plan_id>.json.tmp.<id>` file, which a reader and `list()` ignore.
+* `list()` names a row it cannot read and returns the others, and it returns two rows that share a `position` and reports
+  the position; neither row is refused, because uniqueness is a read-side invariant.
 
-Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHeaderStoreTest` and
-`EpicHeaderSchemaParityTest`.
+Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHeaderStoreTest`,
+`EpicHeaderSchemaParityTest`, `EpicQueueRowTest`, `EpicQueueRowCodecTest`, `EpicQueueStoreTest` and
+`EpicQueueRowSchemaParityTest`.
 
 [#_the_store_substrate]
 == The Store Substrate

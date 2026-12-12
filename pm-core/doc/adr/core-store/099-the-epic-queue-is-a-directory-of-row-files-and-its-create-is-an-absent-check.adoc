@@ -1,0 +1,79 @@
+= ADR 099: The Epic Queue Is a Directory of Row Files and Its Create Is an Absent Check Under the Epic Lock
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-11
+
+== Context
+
+The epic ledger holds one file per staged plan, `queue/<plan_id>.json`
+(link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-queue-row[Store Schemas § Queue
+Row]). Two questions are open for its store. First, how the rows of the epic are addressed: one file per row, a single
+document holding all rows, or a store per row under a journal. Second, what a create means: the specification's earlier
+sentence named an exclusive create (`CREATE_NEW`), while the header store of the same ledger, which ADR
+link:095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[core-store/095] settled, writes through
+`AtomicStoreFile` under the epic lock and refuses an existing document with an `IllegalStateException`.
+
+The rows are rewritten row-locally and a re-cut re-orders them row by row, so a write of one row must not rewrite the
+others. The ledger is git-tracked, so its integrity is its history and a journal inside it would be committed with it.
+
+== Decision
+
+`EpicQueueStore` owns the `queue/` directory of the epic's ledger directory and addresses each row as one file,
+`<plan_id>.json`. It takes the epic's ledger directory, the epic's `LockKey.epic` and the `LockManager`, as
+`EpicHeaderStore` does, and writes through `AtomicStoreFile` under one epic-lock transaction per write — no journal, no
+digest sidecar, no git.
+
+A create is an absent check under the epic lock, not an exclusive create. Inside the transaction the store tests whether
+the row's file exists and refuses an existing one with an `IllegalStateException` naming the file; only then does it
+stage the temporary file and rename it into place. `CREATE_NEW` would refuse the same case, but it would make the
+create's meaning depend on the file system's exclusive-create primitive rather than on the ledger's lock, and it would
+leave the position assignment outside the one transaction that must decide both the absence and the position.
+
+The store assigns `position` itself: inside the same transaction it computes one past the greatest position of the
+epic's readable rows, hands it to the caller's builder and writes it whatever the built row states, so no caller states a
+position. Uniqueness within the epic is
+a read-side invariant — `list()` reports two rows that share a position and refuses neither, and the admission breaks
+such a tie by `plan_id` — never a write-side refusal, because a re-order that rewrites positions row by row passes
+through a window in which two rows share one position.
+
+A replace reads the row under the lock, refuses an absent or unreadable row and a stored `plan_id` that differs from the
+one written, and replaces that one row, so a re-order stays crash-resumable row by row.
+
+`read` and `list` take no lock: a reader sees the old or the new document of a row and never a part of one. `list()`
+returns the readable rows with the files it could not read and the positions more than one row states, and ignores the
+temporary files of a write, whose names cannot be row names because the plan-id grammar has no dot.
+
+== Alternatives Considered
+
+1. *An exclusive create (`CREATE_NEW`).*
+_Rejected_: it decides the create by the file system's primitive rather than by the epic lock, and it cannot decide the
+absence and the position in one transaction. The specification's sentence is corrected in the same change.
+2. *One document holding every row.*
+_Rejected_: a write of one row would rewrite the whole queue, so two writers of different rows would interleave their
+documents, and a re-order would not stay crash-resumable row by row.
+3. *A journaled store per row.*
+_Rejected_: the ledger's integrity is its git history and the journal would be committed with the ledger; the header
+store of the same ledger takes the same shape (ADR core-store/095).
+
+== Consequences
+
+* A create and a replace are one short epic-lock transaction each; a reader never blocks.
+* A process killed after the rename leaves the new row, and one killed before it leaves the old row plus a sibling
+  `<plan_id>.json.tmp.<id>` file, which a reader ignores and which git shows as an untracked file to remove.
+* A duplicate position is a state the read side reports and the admission resolves; no write refuses it.
+* The store creates its `queue/` directory on the first write, so a ledger that holds only the header can take its first
+  row.
+
+== Source
+
+* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`]
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-queue-row[Store Schemas § Queue Row]
+* link:../../../../doc/specification/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work § Git-Distributed Epic Ledger]
+* link:095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095]
+* `pm-core/src/main/java/de/planmarshall/core/store/EpicQueueStore.java`, `AtomicStoreFile.java`, `LockKey.java`
