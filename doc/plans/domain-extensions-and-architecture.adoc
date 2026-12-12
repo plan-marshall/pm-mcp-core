@@ -22,6 +22,8 @@ The specification sections named are the single statement of what each task buil
 
 Left out: the recipes and extension points (link:recipe-workflows.adoc[`recipe-workflows`]); the configuration split; the setup state machine and the architecture enrichment (link:project-onboarding-unit.adoc[`project-onboarding-unit`]); the change map (link:change-map.adoc[`change-map`]); the build output parsers (link:build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`]).
 
+Task 2 is built: the Axis C and D contracts and the two provenance-preserving merges (PM-EXT-1, PM-EXT-2). Tasks 1 and 3 to 7 remain, so the package stays open.
+
 == Trace
 
 The starting set of the trace matrix of the project skill `traced-implementation` (link:../../../plan-marshall-documentation/doc/developer/project-setup.adoc#_planning_the_work[Planning the Work]).
