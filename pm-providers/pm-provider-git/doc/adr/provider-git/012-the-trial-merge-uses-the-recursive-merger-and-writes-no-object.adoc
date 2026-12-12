@@ -1,0 +1,69 @@
+= ADR provider-git 012: The Trial Merge Uses the Recursive Merger and Writes No Object
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-12
+
+== Context
+
+The re-planning trigger `merge_conflict` measures the conflicts of a trial merge of the plan branch with the base, and
+the specification states that merge as one operation of the git contract with both variants, changing neither the
+worktree nor the object database
+(link:../../../../../doc/specification/phase-workflows/08-dynamic-re-planning.adoc#trial-merge[Phase Workflows § Trial
+Merge]). The specification named JGit's `ResolveMerger`. `ResolveMerger` refuses a history with several equally good
+merge bases — the criss-cross case `PM-WATCH-PHASE-86` names — while the recursive merger resolves it, and the merge
+base rule of `git.merge-base` (first `RevFilter.MERGE_BASE` base, newest commit time then lowest id) is this module's
+already (link:007-the-merge-base-of-a-criss-cross-history-and-the-unrelated-outcome.adoc[ADR 007]).
+
+The merger needs an object inserter for the tree it computes and, on a criss-cross history, for the virtual base commit
+it inserts and reads back. JGit's `ObjectInserter.Formatter` computes ids without writing, which looked like the obvious
+choice, but `Merger.setObjectInserter` also reads through `inserter.newReader()`, and a `Formatter` throws
+`UnsupportedOperationException` there: the hypothesis that a merger can be given a bare `Formatter` is refuted by the
+JGit API (7.8.1).
+
+== Decision
+
+`git.merge-preview` takes the repository root, the revision of our side and the revision of the other side, resolves both
+through `GitIdentity.resolveCommit`, probes the merge base first so two unrelated histories are `NO_COMMON_ANCESTOR`
+(never a clean merge), and runs `MergeStrategy.RECURSIVE.newMerger(repository, true)` in core.
+
+The merger's inserter is the package-private `InMemoryInserter`: it computes each inserted object's id and keeps the
+object in memory, and its reader answers those objects before delegating to the repository's reader. The merge therefore
+reads back what it wrote, and the repository's object database sees none of it. Nothing is flushed and no worktree or
+index is touched; `JGitOperationsTrialMergeTest` counts the loose objects and the worktree digest before and after both
+a clean and a conflicting merge.
+
+The answer is whether the merge is clean and the distinct conflicted paths, sorted, each named once whatever the number
+of conflict messages; the conflict count is the size of that list. A content conflict, a conflicting binary file and a
+delete against a modify each count their path. The specification's `ResolveMerger` is corrected to the recursive merger.
+
+== Alternatives Considered
+
+* *The repository's own inserter, never flushed.* Refused: JGit's `FileObjectInserter` writes a loose object at insert
+  time, so the object database changed (one new loose object in the fixture) although nothing was flushed.
+* *`ObjectInserter.Formatter` alone, as the plan first stated.* Refused: `Merger.setObjectInserter` reads through
+  `newReader()`, which the formatter does not serve; the call fails before the merge.
+* *Delete the objects the merge wrote afterwards.* Refused: it writes first and removes later, and a concurrent reader
+  could open an object that is then gone.
+* *`ResolveMerger` as the specification named it.* Refused: it refuses a criss-cross history, which the trigger's own
+  hazard (`PM-WATCH-PHASE-86`) names.
+
+== Consequences
+
+The trial merge is answered for a criss-cross history, and the object database, the worktree and the index are
+unchanged, so a trigger evaluation leaves no trace in the repository. An insert-heavy future operation that needs the
+same promise reuses `InMemoryInserter`; a merge of huge trees pays for holding the merge's objects in memory, which the
+trigger's sizes do not approach. The CLI variant's `git merge-tree --write-tree` writes objects by its own design; the
+differential test against it is owed outside.
+
+== Source
+
+* link:../../../../../doc/specification/phase-workflows/08-dynamic-re-planning.adoc#trial-merge[Phase Workflows
+  Specification § Trial Merge]
+* link:../../../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-86[PM-WATCH-PHASE-86]
+* `PLAN-PV-09` Deliverable 1

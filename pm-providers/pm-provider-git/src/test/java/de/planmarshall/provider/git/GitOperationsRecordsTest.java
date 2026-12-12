@@ -24,11 +24,11 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The builders of the value records of {@link GitOperations} build the value the canonical constructor builds. The input
- * records that validate their components ({@code FetchCommitInput}, {@code WorktreeAddInput}, {@code StatusInput},
- * {@code MergeBaseInput}, {@code ReadTreeAtInput}, {@code BlameInput}) validate them in the canonical constructor; the
- * builder carries the same refusal for the two builder inputs proved here, and {@code BlameInput}'s for the record this
- * change added. Every value is generated; the component names the refusal tests assert are contract vocabulary rather
- * than test data.
+ * records that validate their components — {@code FetchCommitInput}, {@code ReadFileInput}, {@code WorktreeAddInput},
+ * {@code StatusInput}, {@code MergeBaseInput}, {@code ReadTreeAtInput}, {@code BlameInput}, {@code DiffInput},
+ * {@code LogRangeInput}, {@code MergePreviewInput} and {@code CaptureRefWriteInput} — validate them in the canonical
+ * constructor; the builder carries the same refusal for the builder inputs proved here. Every value is generated; the
+ * component names the refusal tests assert are contract vocabulary rather than test data.
  */
 @EnableGeneratorController
 @DisplayName("GitOperations value records")
@@ -342,5 +342,109 @@ class GitOperationsRecordsTest {
         var constructed = new GitOperations.BlameLine(number, originalPath, commit, author, committedAt);
 
         assertEquals(constructed, built, "the builder builds the same blame line");
+    }
+
+    @Test
+    @DisplayName("the diff input builder builds the constructor value")
+    void diffInputBuilderEqualsConstructor() {
+        var root = path();
+        var oldRevision = text();
+        var newRevision = text();
+        var paths = List.of(text());
+
+        var built = GitOperations.DiffInput.builder()
+                .root(root)
+                .oldRevision(oldRevision)
+                .newRevision(newRevision)
+                .paths(paths)
+                .build();
+        var constructed = new GitOperations.DiffInput(root, oldRevision, newRevision, paths);
+
+        assertEquals(constructed, built, "the builder builds the same diff input");
+    }
+
+    @Test
+    @DisplayName("the diff input builder refuses a missing old revision")
+    void diffInputBuilderRefusesMissingOldRevision() {
+        var builder = GitOperations.DiffInput.builder().root(path()).newRevision(text());
+        var refusal = assertThrows(NullPointerException.class, builder::build,
+                "the builder names the missing revision");
+
+        assertEquals("DiffInput.oldRevision", refusal.getMessage(), "the refusal names the missing revision");
+    }
+
+    @Test
+    @DisplayName("the changed file builder builds the constructor value")
+    void changedFileBuilderEqualsConstructor() {
+        var path = text();
+        var changeKind = GitOperations.ChangeKind.MODIFIED;
+        var entryKind = GitOperations.TreeEntryKind.FILE;
+        var binary = Generators.booleans().next();
+        var linesAdded = Generators.integers(0, 100).next();
+        var linesRemoved = Generators.integers(0, 100).next();
+        var hunks = List.of(new GitOperations.DiffHunk(1, 1, 1, 1));
+
+        var built = GitOperations.ChangedFile.builder()
+                .path(path)
+                .changeKind(changeKind)
+                .entryKind(entryKind)
+                .binary(binary)
+                .linesAdded(linesAdded)
+                .linesRemoved(linesRemoved)
+                .hunks(hunks)
+                .build();
+        var constructed = new GitOperations.ChangedFile(path, changeKind, entryKind, binary, linesAdded, linesRemoved,
+                hunks);
+
+        assertEquals(constructed, built, "the builder builds the same changed file");
+    }
+
+    @Test
+    @DisplayName("the diff hunk builder builds the constructor value")
+    void diffHunkBuilderEqualsConstructor() {
+        var oldStart = Generators.integers(0, 100).next();
+        var oldCount = Generators.integers(0, 100).next();
+        var newStart = Generators.integers(0, 100).next();
+        var newCount = Generators.integers(0, 100).next();
+
+        var built = GitOperations.DiffHunk.builder()
+                .oldStart(oldStart)
+                .oldCount(oldCount)
+                .newStart(newStart)
+                .newCount(newCount)
+                .build();
+        var constructed = new GitOperations.DiffHunk(oldStart, oldCount, newStart, newCount);
+
+        assertEquals(constructed, built, "the builder builds the same hunk");
+    }
+
+    @Test
+    @DisplayName("the range log input builder builds the constructor value")
+    void logRangeInputBuilderEqualsConstructor() {
+        var root = path();
+        var head = text();
+        var base = text();
+        var prefixes = List.of(text());
+        var maxCount = Generators.integers(1, 100).next();
+
+        var built = GitOperations.LogRangeInput.builder()
+                .root(root)
+                .head(head)
+                .base(base)
+                .prefixes(prefixes)
+                .maxCount(maxCount)
+                .build();
+        var constructed = new GitOperations.LogRangeInput(root, head, base, prefixes, maxCount);
+
+        assertEquals(constructed, built, "the builder builds the same range log input");
+    }
+
+    @Test
+    @DisplayName("the range log input builder refuses a missing base")
+    void logRangeInputBuilderRefusesMissingBase() {
+        var builder = GitOperations.LogRangeInput.builder().root(path()).head(text()).maxCount(1);
+        var refusal = assertThrows(NullPointerException.class, builder::build, "the builder names the missing base");
+
+        assertEquals("LogRangeInput.base", refusal.getMessage(), "the refusal names the missing base");
     }
 }

@@ -1,0 +1,57 @@
+= ADR provider-git 014: The Diff Names Change and Entry Kinds and Detects No Renames
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-12
+
+== Context
+
+The fix attribution maps the lines a fix changed forward to the finding's `raised_at_head`, and the fix size reads the
+added and removed line counts and the binary files from git
+(link:../../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-attribution[Store Schemas §
+Fix Attribution]). Both need the hunks between two revisions, and the CLI variant is specced as
+`git diff --unified=0 --no-renames`: no context line, and a rename is not followed. A single "changed file" with a path
+would lose the distinction the consumer needs — whether the file was added, deleted or modified, and whether the entry
+is a regular file, a symbolic link or a submodule.
+
+== Decision
+
+`git.diff` takes the repository root, the revision on the old side, the revision on the new side and a set of
+repository-relative paths or segment-bounded prefixes by `GitPathRule` (empty meaning the whole tree, a breaking path
+`PATH_REFUSED`), resolves both revisions through `GitIdentity.resolveCommit`, and reads both trees from the objects
+without a checkout.
+
+Per changed file it answers the path, the change kind (`ADDED`, `DELETED`, `MODIFIED`), the entry kind — the existing
+`TreeEntryKind` of the tree listing, so the contract keeps one vocabulary — whether the file is binary, the lines added
+and removed, and the hunks as (old start, old count, new start, new count) in the coordinates of a unified diff header
+without context lines, where an empty range starts at 0 as git prints it. Rename detection is off, so a rename is a
+deletion and an addition. A mode-only change is `MODIFIED` with no hunk; a binary file, a symbolic link and a submodule
+carry no hunk and count no line; a path absent at both revisions is not listed. The line arithmetic of mapping a finding
+forward stays the consumer's.
+
+== Alternatives Considered
+
+* *A `ChangedFile` without the entry kind.* Refused: a submodule and a symbolic link have no line content, and a consumer
+  that cannot tell them from a file would read a change it cannot map.
+* *Rename detection on.* Refused: it would not match the CLI variant's `--no-renames`, and the differential test's two
+  halves would report different file sets for one history.
+* *Context lines in the hunks.* Refused: the consumer maps line numbers, and the CLI half is `--unified=0`.
+
+== Consequences
+
+The two variants answer the same paths, kinds and hunks for the same fixture. A consumer that needs a rename must
+reconstruct it from the deletion and the addition; no operation here does that. The entry kind is `TreeEntryKind`, so a
+new kind is added once, in the tree listing's vocabulary, and the diff follows.
+
+== Source
+
+* link:../../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-attribution[Store Schemas
+  Specification § Fix Attribution] and § Fix Size
+* link:../../../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-116[PM-WATCH-PHASE-116],
+  link:../../../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-126[PM-WATCH-PHASE-126]
+* `PLAN-PV-09` Deliverable 2
