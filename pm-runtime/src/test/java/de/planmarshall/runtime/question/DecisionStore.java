@@ -9,11 +9,6 @@
  */
 package de.planmarshall.runtime.question;
 
-import static org.easymock.EasyMock.anyObject;
-import static org.easymock.EasyMock.createMock;
-import static org.easymock.EasyMock.expect;
-import static org.easymock.EasyMock.replay;
-
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -26,7 +21,6 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.DecisionBlocks;
-import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.QuestionEvent;
@@ -38,6 +32,11 @@ import de.planmarshall.core.store.QuestionRecord.QuestionClass;
 import de.planmarshall.core.store.QuestionRecord.Reversibility;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.runtime.lock.FileLockManager;
+
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
 
 /**
  * The decision fixture of the answer endpoint and open-decision tests: the parts' envelopes, the asked and delivered
@@ -160,7 +159,7 @@ final class DecisionStore {
     }
 
     static void appendToEntry(FileLockManager locks, JournalScope workspace, String entryId, QuestionRecord... records) {
-        var log = QuestionLog.ofEntry(workspace, EntryId.parse(entryId).orElseThrow());
+        var log = QuestionLog.ofEntry(workspace, de.planmarshall.core.store.EntryId.parse(entryId).orElseThrow());
         try (var lock = locks.openTransaction()) {
             lock.acquire(workspace.lockKey());
             var write = ScopeTransaction.open(lock, workspace, event -> {

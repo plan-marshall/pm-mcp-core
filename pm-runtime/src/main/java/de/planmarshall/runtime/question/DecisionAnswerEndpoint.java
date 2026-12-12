@@ -9,12 +9,10 @@
  */
 package de.planmarshall.runtime.question;
 
-import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -102,7 +100,7 @@ public final class DecisionAnswerEndpoint {
         QuestionLog.Lines lines;
         try {
             lines = log.read();
-        } catch (UncheckedIOException _) {
+        } catch (java.io.UncheckedIOException _) {
             return AnswerOutcome.refused(Reason.UNREADABLE, "the question log cannot be read");
         }
         var refusal = refusalOf(lines, request);
@@ -153,7 +151,7 @@ public final class DecisionAnswerEndpoint {
             if (storeRefusal.isPresent()) {
                 return fromStore(storeRefusal.get());
             }
-        } catch (UncheckedIOException _) {
+        } catch (java.io.UncheckedIOException _) {
             return AnswerOutcome.refused(Reason.UNREADABLE, "the question log cannot be written");
         }
         return new Accepted(accepted);
@@ -223,7 +221,7 @@ public final class DecisionAnswerEndpoint {
     /** Whether the decision's first question was asked by a task of a role, which offers _none fits_. */
     private static boolean asksWithARole(List<QuestionRecord> records, String questionId) {
         return records.stream().filter(line -> line.event() == QuestionEvent.ASKED
-                && questionId.equals(line.questionId())).findFirst()
+                        && questionId.equals(line.questionId())).findFirst()
                 .map(line -> line.askingRole() != null).orElse(false);
     }
 
@@ -350,8 +348,7 @@ public final class DecisionAnswerEndpoint {
                 : List.of(dependency.recommendation().branchKey());
     }
 
-    /** The refusal of a supplied part the decision does not have or does not offer, or of an offered part left unanswered. */
-    private static Optional<OfferRead.NotOffered> suppliedNotOffered(Map<String, DecisionPart> parts, Set<String> keys,
+    /** The refusal of a supplied part the decision does not have or does not offer, or of an offered part left unanswered. */    private static Optional<OfferRead.NotOffered> suppliedNotOffered(Map<String, DecisionPart> parts, Set<String> keys,
             Map<String, PartAnswer> supplied) {
         var unknown = supplied.keySet().stream().filter(key -> !parts.containsKey(key)).findFirst();
         if (unknown.isPresent()) {
@@ -472,7 +469,7 @@ public final class DecisionAnswerEndpoint {
         return switch (schema) {
             case ValueSchema.Text(int maxLength) -> value instanceof AnswerValue.Text(var words)
                     && words.codePointCount(0, words.length()) <= maxLength ? Optional.empty()
-                    : violation(part, "a text of at most %d characters".formatted(maxLength));
+                            : violation(part, "a text of at most %d characters".formatted(maxLength));
             case ValueSchema.IntegerRange(int minimum, int maximum) -> integer(value, minimum, maximum)
                     ? Optional.empty()
                     : violation(part, "an integer between %d and %d".formatted(minimum, maximum));
@@ -530,7 +527,7 @@ public final class DecisionAnswerEndpoint {
         record PartsOk(Map<String, DecisionPart> parts) implements PartsRead {
 
             public PartsOk {
-                parts = Collections.unmodifiableMap(new LinkedHashMap<>(parts));
+                parts = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(parts));
             }
         }
 

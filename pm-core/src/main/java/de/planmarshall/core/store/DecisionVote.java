@@ -9,7 +9,6 @@
  */
 package de.planmarshall.core.store;
 
-import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -76,7 +75,7 @@ public record DecisionVote(String role, boolean asker, @Nullable String harness,
          * @return the outcome of that name; empty if no outcome has it
          */
         public static Optional<Outcome> fromWireName(String wireName) {
-            return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
+            return java.util.Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
         }
     }
 

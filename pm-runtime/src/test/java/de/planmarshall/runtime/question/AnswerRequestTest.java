@@ -11,20 +11,16 @@ package de.planmarshall.runtime.question;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.QuestionChannel;
-import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.QuestionRecord.AnswerKind;
 import de.planmarshall.core.store.QuestionRecord.AnswerValue;
@@ -137,7 +133,7 @@ class AnswerRequestTest {
     @Test
     @DisplayName("an accepted answer carries its lines and no refusal")
     void acceptedOutcome() {
-        var line = QuestionRecord.builder().event(QuestionEvent.ANSWERED).questionId("Q-001")
+        var line = QuestionRecord.builder().event(de.planmarshall.core.store.QuestionEvent.ANSWERED).questionId("Q-001")
                 .revision(1).decisionId("D-0001")
                 .answer(new QuestionRecord.Answer(AnswerKind.CHOSEN, List.of("light"), null, null, null, null, false,
                         null))
@@ -145,10 +141,10 @@ class AnswerRequestTest {
         var outcome = new AnswerOutcome.Accepted(List.of(line));
 
         assertAll("An accepted outcome is a value",
-                () -> assertTrue(outcome.accepted(), "the outcome should be accepted"),
+                () -> assertEquals(true, outcome.accepted(), "the outcome should be accepted"),
                 () -> assertEquals(List.of(line), outcome.answeredLines().orElseThrow(),
                         "the outcome should carry its lines"),
-                () -> assertFalse(outcome.refusal().isPresent(), "the outcome should carry no refusal"));
+                () -> assertEquals(false, outcome.refusal().isPresent(), "the outcome should carry no refusal"));
     }
 
     @Test
@@ -157,9 +153,9 @@ class AnswerRequestTest {
         var outcome = AnswerOutcome.refused(Reason.INVALID_ANSWER, "an unknown option");
 
         assertAll("A refused outcome is a value",
-                () -> assertFalse(outcome.accepted(), "the outcome should be refused"),
+                () -> assertEquals(false, outcome.accepted(), "the outcome should be refused"),
                 () -> assertEquals("invalid_answer", outcome.code(), "the outcome should carry its code"),
-                () -> assertFalse(outcome.answeredLines().isPresent(), "the outcome should carry no lines"));
+                () -> assertEquals(false, outcome.answeredLines().isPresent(), "the outcome should carry no lines"));
     }
 
     @Test
@@ -187,9 +183,9 @@ class AnswerRequestTest {
     @DisplayName("the value of a part keeps its number")
     void numericValue() {
         var answer = PartAnswer.builder().kind(AnswerKind.CHOSEN).branchKeys(List.of())
-                .value(new AnswerValue.Numeric(BigDecimal.ONE)).build();
+                .value(new AnswerValue.Numeric(java.math.BigDecimal.ONE)).build();
 
-        assertEquals(new AnswerValue.Numeric(BigDecimal.ONE), answer.value(),
+        assertEquals(new AnswerValue.Numeric(java.math.BigDecimal.ONE), answer.value(),
                 "the answer should keep its numeric value");
     }
 }

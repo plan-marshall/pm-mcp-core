@@ -13,9 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -24,10 +22,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.DecisionBlocks;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
-import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.runtime.lock.FileLockManager;
@@ -135,11 +133,11 @@ class OpenDecisionsTest {
 
     @Test
     @DisplayName("a plan directory without its workflow state is no live plan")
-    void skipsAPlanThatIsNoLivePlan() throws Exception {
+    void skipsAPlanThatIsNoLivePlan() throws IOException {
         askAndDeliver(plan(PLAN));
         var orphan = JournalScope.plan(base, DecisionStore.PROJECT, "orphan-plan");
-        Files.createDirectories(orphan.pathBase());
-        Files.createDirectories(orphan.journalFile().getParent());
+        java.nio.file.Files.createDirectories(orphan.pathBase());
+        java.nio.file.Files.createDirectories(orphan.journalFile().getParent());
         DecisionStore.append(locks, orphan, DecisionStore.asked(SET, SET, DecisionStore.LANE_PART),
                 DecisionStore.delivered(SET, 1));
 
@@ -153,10 +151,10 @@ class OpenDecisionsTest {
 
     @Test
     @DisplayName("a directory that names no plan is skipped, not failing the listing")
-    void skipsAStrayDirectory() throws Exception {
+    void skipsAStrayDirectory() throws IOException {
         askAndDeliver(plan(PLAN));
-        Files.createDirectories(
-                LockKey.projectStore(base, DecisionStore.PROJECT).resolve("plans")
+        java.nio.file.Files.createDirectories(
+                de.planmarshall.core.store.LockKey.projectStore(base, DecisionStore.PROJECT).resolve("plans")
                         .resolve("not a plan id"));
 
         var decisions = new OpenDecisions(base, DecisionStore.PROJECT).list(DecisionStore.quiet());

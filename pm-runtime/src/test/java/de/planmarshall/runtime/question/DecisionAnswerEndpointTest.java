@@ -14,10 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
-import java.math.BigDecimal;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +25,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.QuestionChannel;
 import de.planmarshall.core.store.QuestionEvent;
@@ -200,7 +198,7 @@ class DecisionAnswerEndpointTest {
                 DecisionStore.delivered(SET, 1));
         var before = DecisionStore.size(log());
         var value = PartAnswer.builder().kind(AnswerKind.CHOSEN).branchKeys(List.of())
-                .value(new AnswerValue.Numeric(new BigDecimal(9))).build();
+                .value(new AnswerValue.Numeric(new java.math.BigDecimal(9))).build();
 
         var outcome = answer(request(1, Map.of(SET, value)));
 
@@ -449,9 +447,9 @@ class DecisionAnswerEndpointTest {
 
     @Test
     @DisplayName("a log that holds a refused line is unreadable")
-    void unreadableLogIsRefused() throws Exception {
+    void unreadableLogIsRefused() throws IOException {
         askTwoParts(true);
-        Files.writeString(log().store(), "{not json\n");
+        java.nio.file.Files.writeString(log().store(), "{not json\n");
 
         var outcome = answer(request(1, Map.of(SET, chosen("light"), SECOND, chosen("narrow"))));
 

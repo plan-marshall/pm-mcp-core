@@ -9,8 +9,6 @@
  */
 package de.planmarshall.runtime.question;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
@@ -62,7 +60,7 @@ boolean afterChat, @Nullable ChatReference chat, boolean noneFitsOffered) {
         Objects.requireNonNull(parts, "parts");
         Objects.requireNonNull(channel, "channel");
         Objects.requireNonNull(decisionId, "decisionId");
-        parts = Collections.unmodifiableMap(new LinkedHashMap<>(parts));
+        parts = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(parts));
         if (!QUESTION_ID.matcher(questionId).matches()) {
             throw new IllegalArgumentException("Not a question id (Q- and 3 to 6 digits): " + questionId);
         }

@@ -11,14 +11,13 @@ package de.planmarshall.core.store;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.DecisionVote.Outcome;
 
 /**
@@ -59,8 +58,8 @@ class DecisionVoteTest {
         var vote = new DecisionVote("implement", true, null, null, null, null, "keep", 80, "the work is bounded");
 
         assertAll("The asking role's vote is minimal",
-                () -> assertNull(vote.harness(), "the asker should name no harness"),
-                () -> assertNull(vote.queueTaskId(), "the asker should name no task"));
+                () -> assertEquals(null, vote.harness(), "the asker should name no harness"),
+                () -> assertEquals(null, vote.queueTaskId(), "the asker should name no task"));
     }
 
     @Test
