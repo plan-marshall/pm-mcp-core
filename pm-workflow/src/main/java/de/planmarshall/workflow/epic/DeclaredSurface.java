@@ -78,23 +78,28 @@ public record DeclaredSurface(List<DeclaredPath> paths, Map<String, String> modu
             resolvePath(view, raw, paths, offenders);
         }
         for (var moduleId : declared.modules()) {
-            var directory = view.moduleDirectories().get(moduleId);
-            if (directory == null) {
-                offenders.add(moduleId);
-                continue;
-            }
-            var files = view.filesUnder(directory);
-            if (files.isEmpty() && !".".equals(directory)) {
-                offenders.add(moduleId);
-                continue;
-            }
-            modules.put(moduleId, directory);
-            paths.add(new DeclaredPath(directory, Kind.DIRECTORY, files));
+            resolveModule(view, moduleId, paths, modules, offenders);
         }
         if (!offenders.isEmpty()) {
             return new Undeclared(SURFACE_UNDECLARED, offenders);
         }
         return new Resolved(new DeclaredSurface(paths, modules));
+    }
+
+    private static void resolveModule(WorkspaceView view, String moduleId, List<DeclaredPath> paths,
+            Map<String, String> modules, Set<String> offenders) {
+        var directory = view.moduleDirectories().get(moduleId);
+        if (directory == null) {
+            offenders.add(moduleId);
+            return;
+        }
+        var files = view.filesUnder(directory);
+        if (files.isEmpty() && !".".equals(directory)) {
+            offenders.add(moduleId);
+            return;
+        }
+        modules.put(moduleId, directory);
+        paths.add(new DeclaredPath(directory, Kind.DIRECTORY, files));
     }
 
     /** @return every tracked file the surface matches, sorted */
@@ -148,34 +153,19 @@ public record DeclaredSurface(List<DeclaredPath> paths, Map<String, String> modu
 
     private boolean covers(String untracked) {
         for (var path : paths) {
-            switch (path.kind()) {
-                case FILE -> {
-                    if (path.entry().equals(untracked)) {
-                        return true;
-                    }
-                }
-                case DIRECTORY -> {
-                    if (".".equals(path.entry()) || untracked.startsWith(path.entry() + "/")) {
-                        return true;
-                    }
-                }
-                case GLOB -> {
-                    if (matches(path.entry(), untracked)) {
-                        return true;
-                    }
-                }
-                case UNTRACKED -> {
-                    if (path.entry().equals(untracked)) {
-                        return true;
-                    }
-                }
+            var covered = switch (path.kind()) {
+                case FILE, UNTRACKED -> path.entry().equals(untracked);
+                case DIRECTORY -> ".".equals(path.entry()) || untracked.startsWith(path.entry() + "/");
+                case GLOB -> matches(path.entry(), untracked);
+            };
+            if (covered) {
+                return true;
             }
         }
         return false;
     }
 
     private static void resolvePath(WorkspaceView view, String raw, List<DeclaredPath> paths, Set<String> offenders) {
-        var directoryIntent = raw.endsWith("/");
         var normalized = normalize(raw);
         if (normalized.isEmpty()) {
             offenders.add(raw);
@@ -187,23 +177,33 @@ public record DeclaredSurface(List<DeclaredPath> paths, Map<String, String> modu
             return;
         }
         if (isGlob(entry)) {
-            if (!isValidGlob(entry)) {
-                offenders.add(raw);
-                return;
-            }
-            var matched = new TreeSet<String>();
-            for (var file : view.trackedFiles()) {
-                if (matches(entry, file)) {
-                    matched.add(file);
-                }
-            }
-            if (matched.isEmpty()) {
-                offenders.add(raw);
-                return;
-            }
-            paths.add(new DeclaredPath(entry, Kind.GLOB, matched));
+            resolveGlob(view, raw, entry, paths, offenders);
+        } else {
+            resolveNonGlob(view, raw, entry, raw.endsWith("/"), paths, offenders);
+        }
+    }
+
+    private static void resolveGlob(WorkspaceView view, String raw, String entry, List<DeclaredPath> paths,
+            Set<String> offenders) {
+        if (!isValidGlob(entry)) {
+            offenders.add(raw);
             return;
         }
+        var matched = new TreeSet<String>();
+        for (var file : view.trackedFiles()) {
+            if (matches(entry, file)) {
+                matched.add(file);
+            }
+        }
+        if (matched.isEmpty()) {
+            offenders.add(raw);
+            return;
+        }
+        paths.add(new DeclaredPath(entry, Kind.GLOB, matched));
+    }
+
+    private static void resolveNonGlob(WorkspaceView view, String raw, String entry, boolean directoryIntent,
+            List<DeclaredPath> paths, Set<String> offenders) {
         if (view.isTracked(entry)) {
             paths.add(new DeclaredPath(entry, Kind.FILE, Set.of(entry)));
             return;
@@ -260,7 +260,7 @@ public record DeclaredSurface(List<DeclaredPath> paths, Map<String, String> modu
         try {
             Pattern.compile(toRegex(glob));
             return true;
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return false;
         }
     }
@@ -271,47 +271,60 @@ public record DeclaredSurface(List<DeclaredPath> paths, Map<String, String> modu
 
     private static String toRegex(String glob) {
         var regex = new StringBuilder(glob.length() * 2);
-        for (var index = 0; index < glob.length(); index++) {
+        var index = 0;
+        while (index < glob.length()) {
             var current = glob.charAt(index);
-            switch (current) {
-                case '*' -> {
-                    if (index + 1 < glob.length() && glob.charAt(index + 1) == '*') {
-                        index++;
-                        if (index + 1 < glob.length() && glob.charAt(index + 1) == '/') {
-                            regex.append("(?:.*/)?");
-                            index++;
-                        } else {
-                            regex.append(".*");
-                        }
-                    } else {
-                        regex.append("[^/]*");
-                    }
+            index = switch (current) {
+                case '*' -> appendWildcard(glob, index, regex);
+                case '?' -> {
+                    regex.append("[^/]");
+                    yield index + 1;
                 }
-                case '?' -> regex.append("[^/]");
-                case '[' -> {
-                    var close = glob.indexOf(']', index + 1);
-                    if (close < 0) {
-                        throw new IllegalArgumentException("unclosed character class in glob: " + glob);
-                    }
-                    var characterClass = glob.substring(index + 1, close);
-                    if (characterClass.isEmpty()) {
-                        throw new IllegalArgumentException("empty character class in glob: " + glob);
-                    }
-                    regex.append('[');
-                    if (characterClass.charAt(0) == '!') {
-                        regex.append('^').append(characterClass.substring(1));
-                    } else {
-                        regex.append(characterClass);
-                    }
-                    regex.append(']');
-                    index = close;
-                }
+                case '[' -> appendCharacterClass(glob, index, regex);
                 case ']' -> throw new IllegalArgumentException("unexpected character class close in glob: " + glob);
-                case '.', '(', ')', '+', '|', '^', '$', '{', '}', '\\' -> regex.append('\\').append(current);
-                default -> regex.append(current);
-            }
+                case '.', '(', ')', '+', '|', '^', '$', '{', '}', '\\' -> {
+                    regex.append('\\').append(current);
+                    yield index + 1;
+                }
+                default -> {
+                    regex.append(current);
+                    yield index + 1;
+                }
+            };
         }
         return regex.toString();
+    }
+
+    private static int appendWildcard(String glob, int index, StringBuilder regex) {
+        if (index + 1 < glob.length() && glob.charAt(index + 1) == '*') {
+            if (index + 2 < glob.length() && glob.charAt(index + 2) == '/') {
+                regex.append("(?:.*/)?");
+                return index + 3;
+            }
+            regex.append(".*");
+            return index + 2;
+        }
+        regex.append("[^/]*");
+        return index + 1;
+    }
+
+    private static int appendCharacterClass(String glob, int index, StringBuilder regex) {
+        var close = glob.indexOf(']', index + 1);
+        if (close < 0) {
+            throw new IllegalArgumentException("unclosed character class in glob: " + glob);
+        }
+        var characterClass = glob.substring(index + 1, close);
+        if (characterClass.isEmpty()) {
+            throw new IllegalArgumentException("empty character class in glob: " + glob);
+        }
+        regex.append('[');
+        if (characterClass.charAt(0) == '!') {
+            regex.append('^').append(characterClass.substring(1));
+        } else {
+            regex.append(characterClass);
+        }
+        regex.append(']');
+        return close + 1;
     }
 
     /** One resolved path entry: its normalized form, its kind and the tracked files it matches. */

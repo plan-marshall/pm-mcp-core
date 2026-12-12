@@ -63,11 +63,16 @@ public class EpicStagingCheck {
         Objects.requireNonNull(candidate, "candidate");
         Objects.requireNonNull(epicRows, "epicRows");
         Objects.requireNonNull(view, "view");
-        var candidateResolution = DeclaredSurface.resolve(view, candidate.declaredSurface());
-        if (candidateResolution instanceof DeclaredSurface.Undeclared undeclared) {
-            return new Outcome.Refused(undeclared.refusal(), List.of(candidate.planId()), undeclared.entries());
-        }
-        var candidateSurface = ((DeclaredSurface.Resolved) candidateResolution).surface();
+        return switch (DeclaredSurface.resolve(view, candidate.declaredSurface())) {
+            case DeclaredSurface.Undeclared(String refusal, Set<String> entries) ->
+                    new Outcome.Refused(refusal, List.of(candidate.planId()), entries);
+            case DeclaredSurface.Resolved(DeclaredSurface candidateSurface) ->
+                    checkAgainst(candidateSurface, candidate, epicRows, view);
+        };
+    }
+
+    private static Outcome checkAgainst(DeclaredSurface candidateSurface, EpicQueueRow candidate,
+            List<EpicQueueRow> epicRows, WorkspaceView view) {
         var graph = prerequisites(epicRows, candidate);
         var overlappingPlans = new TreeSet<String>();
         var overlappingPaths = new TreeSet<String>();
@@ -75,18 +80,19 @@ public class EpicStagingCheck {
             if (row.planId().equals(candidate.planId()) || row.status().partition() != EpicQueueRow.Partition.LIVE) {
                 continue;
             }
-            var resolution = DeclaredSurface.resolve(view, row.declaredSurface());
-            if (resolution instanceof DeclaredSurface.Undeclared undeclared) {
-                return new Outcome.Refused(undeclared.refusal(), List.of(row.planId()), undeclared.entries());
+            switch (DeclaredSurface.resolve(view, row.declaredSurface())) {
+                case DeclaredSurface.Undeclared(String refusal, Set<String> entries) -> {
+                    return new Outcome.Refused(refusal, List.of(row.planId()), entries);
+                }
+                case DeclaredSurface.Resolved(DeclaredSurface other) -> {
+                    var shared = candidateSurface.overlap(other);
+                    if (!shared.isEmpty() && !ordered(graph, candidate.planId(), row.planId())
+                            && !ordered(graph, row.planId(), candidate.planId())) {
+                        overlappingPlans.add(row.planId());
+                        overlappingPaths.addAll(shared);
+                    }
+                }
             }
-            var other = ((DeclaredSurface.Resolved) resolution).surface();
-            var shared = candidateSurface.overlap(other);
-            if (shared.isEmpty() || ordered(graph, candidate.planId(), row.planId())
-                    || ordered(graph, row.planId(), candidate.planId())) {
-                continue;
-            }
-            overlappingPlans.add(row.planId());
-            overlappingPaths.addAll(shared);
         }
         if (!overlappingPlans.isEmpty()) {
             return new Outcome.Refused(SURFACE_OVERLAP, List.copyOf(overlappingPlans), overlappingPaths);
