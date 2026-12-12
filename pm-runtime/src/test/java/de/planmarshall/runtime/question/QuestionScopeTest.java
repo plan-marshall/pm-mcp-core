@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,7 +23,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 
@@ -71,7 +71,7 @@ class QuestionScopeTest {
 
     @Test
     @DisplayName("a plan id is the plan scope")
-    void plan() throws IOException {
+    void plan() throws Exception {
         createPlan(PLAN);
 
         var scope = QuestionScope.resolve(base, DecisionStore.PROJECT, PLAN).orElseThrow();
@@ -83,7 +83,7 @@ class QuestionScopeTest {
 
     @Test
     @DisplayName("an epic id is the epic scope")
-    void epic() throws IOException {
+    void epic() throws Exception {
         createEpic(EPIC);
 
         var scope = QuestionScope.resolve(base, DecisionStore.PROJECT, EPIC).orElseThrow();
@@ -104,7 +104,7 @@ class QuestionScopeTest {
 
     @Test
     @DisplayName("an id that names a plan and an epic is refused")
-    void ambiguous() throws IOException {
+    void ambiguous() throws Exception {
         createPlan(PLAN);
         createEpic(PLAN);
 

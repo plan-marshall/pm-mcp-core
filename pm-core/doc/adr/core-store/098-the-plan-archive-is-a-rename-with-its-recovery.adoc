@@ -1,0 +1,90 @@
+= ADR 098: The Plan Archive Is a Rename with Its Own Recovery
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-11
+
+== Context
+
+Every plan that ends is archived: its directory moves from `plans/<plan_id>/` to `archive/<plan_id>/` of the
+project's machine store (Filesystem Layout Specification § Plan &amp; Epic Archives, `PM-WF-13`). The store substrate
+offers two ways to change a store: a scope transaction, which stages store files and renames them at its commit under
+the scope's journal, and a plain file operation.
+
+`ScopeTransaction` stages **stores**, never directories (its create target and its replace, append and delete targets
+name a store path below the scope's path base). The plan directory is a directory: its status, its history, its
+sources, its decisions, its chat and its tasks' activity journals are the content that must move together. A
+transaction that named them one by one would leave the window in which half of them are in the archive and half are
+still live, and `PLAN-CL-16`'s crash test (a crash between the end's status write and the archive) is exactly that
+window.
+
+The orchestrator settled in the grilling of 2026-12-11 (pass 2) that no new journal entry kind is admitted for the
+archive, and (pass 4, C-2) that the recovery of a cut-off archive is a new `RecoveryStep` of the per-project recovery
+over a recovery in `core.store` beside the writer.
+
+== Decision
+
+The archive is **one rename inside the same store directory**, under the plan lock, and not a transaction target:
+`PlanArchive.archive(transaction, store, planId)` moves `plans/<plan_id>/` to `archive/<plan_id>/` with
+`StandardCopyOption.ATOMIC_MOVE` and forces both directory entries to disk. It holds the plan lock through the caller's
+transaction and verifies it (`StoreLockGuard`), so no writer of the plan comes between the ended check and the rename;
+it refuses a plan that is not live, a plan that is not ended (phase `completed` or `aborted` and an `outcome` set), a
+second archive of the same id and an existing target, and it never arbitrates a presence under both directories.
+
+The crash window is the rename itself, and its recovery is `PlanArchiveRecovery`, beside the writer as
+`JournalRecovery` is beside the journal. It archives every ended plan still under `plans/` and reports a plan present
+under both directories as a fault naming its id. Its candidates come from positive evidence only: a directory of
+`plans/` whose name is an identifier that is not the pending-entry form; the status decides whether it is an ended plan,
+and a directory without one is answered `not_live` by the writer. The *per-project recovery* runs it as
+`RecoveryStep.Name.PLAN_ARCHIVE`, the last step: after the journal roll-forward, the cross-scope reconciliation and the
+worktree-presence reconciliation, so the ended status and every write a plan-end transaction owed are settled before the
+directory moves. `ProjectRecovery` stops at the first failed step, so a plan whose journal was not rolled forward is
+never archived.
+
+The writer is called after the plan's ended status has been committed, in a transaction that holds the plan lock: it
+reads the status from disk, so a call inside the transaction that writes that status sees the status it is about to
+replace and answers `not_ended`. The lock keeps a concurrent writer of the plan from coming between the ended check and
+the rename; it does not answer for a journal a previous instance left, which the roll-forward settles before this step
+runs.
+
+`ProjectStore.planScope(planId)` is the one seam that spells the plan layout for both: its path base, its journal and
+sidecar and its lock key.
+
+== Alternatives Considered
+
+- **A transaction that stages the plan's stores one by one.** Rejected: it writes the half-moved window the crash test
+  exercises, and a delete of the source directory is no transaction target either.
+- **A new journal entry kind (`MOVE`) that records the directory move.** Rejected by the orchestrator (grilling pass 2,
+  2026-12-11): no new journal entry kind is admitted; the rename is idempotent and the recovery re-checks both
+  directories.
+- **A copy followed by a delete.** Rejected: it is not atomic, needs a recovery per file, and doubles the window.
+- **The archive step placed before the cross-scope reconciliation.** Rejected: a plan-end transaction can owe a
+  reconciliation record, and a reconciler that looks for the plan would not find a directory that has already moved.
+
+== Consequences
+
+- The archive is atomic per plan directory: before the rename the plan is live, after it the plan is archived, and no
+  state shows half of it in each place except the fault the recovery reports.
+- A crash between the status write and the rename leaves an ended plan under `plans/`; the next start archives it.
+- A second archive of an id, and an archive target that exists (a tombstone the cleanup left included), are refusals
+  the caller must route; the writer never deletes or renames a tombstone.
+- The rename moves `mcp/transaction-journal.json` with the directory if one is present, so the writer refuses a plan
+  whose journal is still there (`journal_open`): a roll-forward that could not hand over the records it owes leaves the
+  journal in place as the intent of those records, and it must stay under `plans/` for the next recovery to deliver
+  them. The step order is a second guard — the roll-forward runs first and the recovery stops at the first failed step
+  — but a roll-forward that retains the journal is a success, and only this refusal keeps the journal reachable.
+- A later change that moves plan directories for another reason has to place itself in the same recovery and read this
+  ADR first.
+
+== Source
+
+Pull request of the work package `plan-and-epic-control` (Task 2, the archive half);
+`doc/specification/filesystem-layout/03-project-store.adoc#archives[Filesystem Layout Specification § Plan & Epic
+Archives]`; `doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#per-project-recovery[Runtime Lifecycle
+Specification § Per-Project Recovery]`; `doc/specification/store-schemas/01-format-and-session-log.adoc#transaction-journal[Store
+Schemas Specification § Transaction Journal]`.
