@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-PV-02",
+  "slug": "ci-operation-list-and-pr-observe",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "pv-02-ci-operation-list-and-pr-observe",
+  "pr": "858",
+  "landing": "landings/PLAN-PV-02.md",
+  "seq": 2
+}
