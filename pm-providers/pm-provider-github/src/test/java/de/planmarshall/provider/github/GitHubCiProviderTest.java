@@ -21,9 +21,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -37,9 +39,13 @@ import de.planmarshall.provider.ci.Identity;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
 import de.planmarshall.provider.ci.IssueRef;
+import de.planmarshall.provider.ci.MergeMethod;
+import de.planmarshall.provider.ci.MergeOutcome;
+import de.planmarshall.provider.ci.MergeRefusal;
 import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
+import de.planmarshall.provider.ci.QueueMembership;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.TokenKind;
 import de.planmarshall.provider.ci.testing.generators.CiGenerators;
@@ -63,6 +69,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -130,6 +137,9 @@ class GitHubCiProviderTest {
     private final AtomicReference<MockResponse> issueResponse = new AtomicReference<>();
     private final AtomicReference<MockResponse> rulesResponse = new AtomicReference<>();
     private final AtomicReference<MockResponse> graphqlResponse = new AtomicReference<>();
+    private final AtomicReference<MockResponse> mergeResponse = new AtomicReference<>();
+    /** The sequential GraphQL answers a test needs beyond one; an empty queue falls back to the single answer. */
+    private final List<MockResponse> graphqlQueue = new CopyOnWriteArrayList<>();
 
     /**
      * Answers the reads a test primes: the pull request, its changed files, the repository's permissions, an issue,
@@ -168,13 +178,21 @@ class GitHubCiProviderTest {
 
             @Override
             public Optional<MockResponse> handlePost(RecordedRequest request) {
-                return GRAPHQL_PATH.equals(request.getUrl().encodedPath())
-                        ? Optional.ofNullable(graphqlResponse.get()) : Optional.empty();
+                if (!GRAPHQL_PATH.equals(request.getUrl().encodedPath())) {
+                    return Optional.empty();
+                }
+                return Optional.ofNullable(graphqlQueue.isEmpty() ? graphqlResponse.get() : graphqlQueue.removeFirst());
+            }
+
+            @Override
+            public Optional<MockResponse> handlePut(RecordedRequest request) {
+                return request.getUrl().encodedPath().endsWith("/merge")
+                        ? Optional.ofNullable(mergeResponse.get()) : Optional.empty();
             }
 
             @Override
             public Set<HttpMethodMapper> supportedMethods() {
-                return Set.of(HttpMethodMapper.GET, HttpMethodMapper.POST);
+                return Set.of(HttpMethodMapper.GET, HttpMethodMapper.POST, HttpMethodMapper.PUT);
             }
         };
     }
@@ -866,6 +884,8 @@ class GitHubCiProviderTest {
         body.put("head", head);
         body.put("maintainer_can_modify", maintainerCanModify);
         body.put("changed_files", changedFiles);
+        // the GraphQL node id an enqueue needs, as GitHub's REST pull-request payload carries it
+        body.put("node_id", fixture.headSha());
         return body;
     }
 
@@ -1504,6 +1524,270 @@ class GitHubCiProviderTest {
         assertAll("the missing author",
                 () -> assertEquals(Result.Outcome.FAILED, result.outcome(), "an absent author is no default"),
                 () -> assertEquals(1, server.getRequestCount(), "nothing is read after the failed read"));
+    }
+
+    // ---- ci.merge, ci.enqueue and ci.queue-membership ----
+
+    private static Object requestJson(RecordedRequest request) {
+        return Json.parse(request.getBody().utf8()).orElseThrow();
+    }
+
+    private void primeMerge(int status, @Nullable String message) {
+        mergeResponse.set(message == null ? json(status, Map.of()) : json(status, Map.of("message", message)));
+    }
+
+    /** @return an enqueue answer that reports a queue entry, the answer a test never counts on its own */
+    private static MockResponse enqueueAnswer() {
+        return json(200, Map.of("data", Map.of("enqueuePullRequest",
+                Map.of("mergeQueueEntry", Map.of("state", "QUEUED")))));
+    }
+
+    /** @return a GraphQL refusal answer carrying the message; the type is GitHub's error type */
+    private static MockResponse enqueueRefusal(String message) {
+        return json(200, Map.of("errors", List.of(Map.of("type", "UNPROCESSABLE", "message", message))));
+    }
+
+    /** @return a merge-queue answer listing the numbers, with its page info; the member names are GitHub's */
+    private static MockResponse queueEntries(List<Integer> numbers, boolean hasNext, @Nullable String cursor) {
+        var nodes = numbers.stream().<Map<String, Object>>map(number ->
+                Map.of("pullRequest", Map.of("number", number))).toList();
+        var pageInfo = new LinkedHashMap<String, Object>();
+        pageInfo.put("hasNextPage", hasNext);
+        pageInfo.put("endCursor", cursor);
+        return json(200, Map.of("data", Map.of("repository",
+                Map.of("mergeQueue", Map.of("entries", Map.of("nodes", nodes, "pageInfo", pageInfo))))));
+    }
+
+    /** @return the GraphQL observation answer of the follow-up read; {@code null} is an absent member */
+    private static MockResponse observation(String state, @Nullable String mergeStateStatus) {
+        var pullRequest = new LinkedHashMap<String, Object>();
+        pullRequest.put("state", state);
+        pullRequest.put("baseRefName", "main");
+        pullRequest.put("headRefOid", "head");
+        pullRequest.put("mergeStateStatus", mergeStateStatus);
+        pullRequest.put("mergeQueueEntry", null);
+        pullRequest.put("mergeCommit", null);
+        return json(200, Map.of("data", Map.of("repository", Map.of("pullRequest", pullRequest))));
+    }
+
+    /** @return the merge-queue answer with an empty entry list, the membership read of a not-queued head */
+    private static MockResponse emptyQueue() {
+        return queueEntries(List.of(), false, null);
+    }
+
+    @Test
+    @DisplayName("ci.merge accepts the merge bound to the expected head")
+    void mergeAccepted(MockWebServer server) throws Exception {
+        String commit = comment();
+        String head = comment();
+        mergeResponse.set(json(200, Map.of("sha", commit, "merged", true)));
+
+        Result<MergeOutcome> result = tokenProvider(server, CLASSIC_TOKEN)
+                .merge(PULL_REQUEST, head, MergeMethod.SQUASH);
+        var request = server.takeRequest(5, TimeUnit.SECONDS);
+
+        assertAll("the accepted merge",
+                () -> assertEquals(MergeOutcome.Kind.ACCEPTED, result.value().kind(), "the merge is accepted"),
+                () -> assertEquals(Optional.of(commit), result.value().mergeCommit(), "the merge commit is read"),
+                () -> assertEquals("PUT", request.getMethod(), "the merge call is sent as a PUT"),
+                () -> assertEquals(Optional.of(head), Json.string(requestJson(request), "sha"),
+                        "the head is sent as the expected head"),
+                () -> assertEquals(1, server.getRequestCount(), "one merge request is sent"));
+    }
+
+    @ParameterizedTest(name = "method {0}")
+    @DisplayName("ci.merge sends every merge method as its own request")
+    @EnumSource(MergeMethod.class)
+    void mergeMethods(MergeMethod method, MockWebServer server) throws Exception {
+        String head = comment();
+        mergeResponse.set(json(200, Map.of("sha", comment())));
+
+        tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, head, method);
+        var request = server.takeRequest(5, TimeUnit.SECONDS);
+
+        assertAll("the method " + method,
+                () -> assertEquals(Optional.of(method.wireName()),
+                        Json.string(requestJson(request), "merge_method"), "the method reaches the forge"),
+                () -> assertEquals(Optional.of(head), Json.string(requestJson(request), "sha"),
+                        "the head reaches the forge"));
+    }
+
+    @Test
+    @DisplayName("ci.merge answers a moved head as HEAD_MOVED and sends nothing further")
+    void mergeHeadMoved(MockWebServer server) {
+        primeMerge(409, "Head branch was modified. Review and try the merge again.");
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, comment(), MergeMethod.SQUASH);
+
+        assertAll("the moved head",
+                () -> assertEquals(MergeOutcome.Kind.HEAD_MOVED, result.value().kind(),
+                        "a 409 is the head-moved outcome"),
+                () -> assertEquals(1, server.getRequestCount(), "no follow-up read follows the moved head"));
+    }
+
+    @Test
+    @DisplayName("ci.merge classifies a table refusal without a follow-up read")
+    void mergeMethodNotAllowed(MockWebServer server) {
+        primeMerge(405, "Merge commits are not allowed on this repository");
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, comment(), MergeMethod.MERGE);
+
+        assertAll("the table refusal",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the refusal is not mergeable"),
+                () -> assertEquals(MergeRefusal.METHOD_NOT_ALLOWED, result.value().refusal(),
+                        "the table maps the text to its member"),
+                () -> assertEquals(1, server.getRequestCount(), "no follow-up read follows a table row"));
+    }
+
+    @ParameterizedTest(name = "{0} / {1} is {2}")
+    @DisplayName("ci.merge classifies an ambiguous refusal by exactly one follow-up read")
+    @CsvSource({"OPEN, BEHIND, behind", "OPEN, DIRTY, conflict", "OPEN, DRAFT, draft",
+            "OPEN, BLOCKED, blocked", "OPEN, UNSTABLE, checks_failed", "OPEN, HAS_HOOKS, blocked",
+            "OPEN, CLEAN, unknown", "OPEN, UNKNOWN, unknown", "CLOSED, BEHIND, closed", "MERGED, BEHIND, merged"})
+    // the state and merge-state names are GitHub's GraphQL wire format; the third cell is the contract's wire name
+    void mergeAmbiguousRefusal(String state, String mergeStateStatus, String expected, MockWebServer server) {
+        primeMerge(405, "Pull Request is not mergeable");
+        graphqlQueue.add(observation(state, mergeStateStatus));
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, comment(), MergeMethod.SQUASH);
+
+        assertAll("the ambiguous refusal",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the refusal is not mergeable"),
+                () -> assertEquals(MergeRefusal.valueOf(expected.toUpperCase(Locale.ROOT)),
+                        result.value().refusal(),
+                        "the follow-up read decides the member"),
+                () -> assertEquals(2, server.getRequestCount(),
+                        "exactly one follow-up read follows the refusal"));
+    }
+
+    @Test
+    @DisplayName("ci.merge and ci.enqueue refuse another origin before sending")
+    void mergeForeignOrigin(MockWebServer server) {
+        var foreign = new PullRequestRef(new RepositoryRef(FORGE, "https://github.example.com", OWNER, NAME),
+                PULL_REQUEST.number());
+        var provider = tokenProvider(server, CLASSIC_TOKEN);
+
+        assertAll("the foreign reference",
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.merge(foreign, comment(), MergeMethod.SQUASH).outcome(),
+                        "a foreign merge is refused"),
+                () -> assertEquals(Result.Outcome.REJECTED, provider.enqueue(foreign, comment()).outcome(),
+                        "a foreign enqueue is refused"),
+                () -> assertEquals(Result.Outcome.REJECTED, provider.queueMembership(foreign).outcome(),
+                        "a foreign membership read is refused"),
+                () -> assertEquals(0, server.getRequestCount(), "no request is sent for a foreign origin"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue answers ENQUEUED only when the membership read finds the pull request")
+    void enqueueCountedByMembership(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
+        graphqlQueue.add(enqueueAnswer());
+        graphqlQueue.add(queueEntries(List.of(PULL_REQUEST.number()), false, null));
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, fixture.headSha());
+
+        assertAll("the counted enqueue",
+                () -> assertEquals(MergeOutcome.Kind.ENQUEUED, result.value().kind(),
+                        "the membership read counts the enqueue"),
+                () -> assertEquals(4, server.getRequestCount(),
+                        "the pull, the enqueue and two membership reads are sent"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue answers ENQUEUED_INDETERMINATE when the membership read is empty")
+    void enqueueIndeterminate(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
+        graphqlQueue.add(enqueueAnswer());
+        graphqlQueue.add(emptyQueue());
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, fixture.headSha());
+
+        assertEquals(MergeOutcome.Kind.ENQUEUED_INDETERMINATE, result.value().kind(),
+                "an empty membership read is not an enqueue");
+    }
+
+    @Test
+    @DisplayName("ci.enqueue answers a moved head as HEAD_MOVED and reads no membership")
+    void enqueueHeadMoved(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
+        graphqlQueue.add(enqueueRefusal("Head branch was modified. Review and try the merge again."));
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, fixture.headSha());
+
+        assertAll("the moved head",
+                () -> assertEquals(MergeOutcome.Kind.HEAD_MOVED, result.value().kind(),
+                        "the refusal text names the moved head"),
+                () -> assertEquals(2, server.getRequestCount(), "no membership read follows the moved head"));
+    }
+
+    @Test
+    @DisplayName("ci.queue-membership reads the pull request's base branch's queue")
+    void queueMembershipReads(MockWebServer server) throws Exception {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
+        graphqlQueue.add(queueEntries(List.of(PULL_REQUEST.number()), false, null));
+
+        Result<QueueMembership> result = tokenProvider(server, CLASSIC_TOKEN).queueMembership(PULL_REQUEST);
+        var pullRead = server.takeRequest(5, TimeUnit.SECONDS);
+        var entriesRead = server.takeRequest(5, TimeUnit.SECONDS);
+
+        assertAll("the membership read",
+                () -> assertEquals(new QueueMembership(true, true), result.value(),
+                        "the read finds the pull request in the queue"),
+                () -> assertEquals(Optional.of(GitHubClient.MERGE_QUEUE_ENTRIES),
+                        Json.string(requestJson(entriesRead), "query"), "the fixed document is sent"),
+                () -> assertEquals(Optional.of(fixture.baseBranch()),
+                        Json.string(requestJson(entriesRead), "variables", "branch"),
+                        "the base branch's queue is read"),
+                () -> assertEquals("GET", pullRead.getMethod(), "the pull request is read first"));
+    }
+
+    @Test
+    @DisplayName("ci.queue-membership answers a not-queued pull request as absent")
+    void queueMembershipAbsent(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
+        graphqlQueue.add(emptyQueue());
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).queueMembership(PULL_REQUEST);
+
+        assertEquals(new QueueMembership(false, true), result.value(),
+                "a complete read without the entry is not queued");
+    }
+
+    /** @return the GitHub rows of the closed class's table, as the parameter source of the walk */
+    static Stream<MergeRefusal.Row> githubRefusalRows() {
+        return MergeRefusal.rows().stream().filter(row -> MergeRefusal.GITHUB.equals(row.forge()));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("ci.merge walks every GitHub row of the closed class's table")
+    @MethodSource("githubRefusalRows")
+    void walksRefusalTable(MergeRefusal.Row row, MockWebServer server) {
+        primeMerge(row.status(), row.fragment());
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, comment(), MergeMethod.SQUASH);
+
+        assertAll("the row " + row.fragment(),
+                () -> assertEquals(row.refusal(), result.value().refusal(),
+                        "the row maps to its member"),
+                () -> assertEquals(1, server.getRequestCount(), "a table row needs no follow-up read"));
+    }
+
+    @Test
+    @DisplayName("the refusal statuses the client answers are the table's statuses")
+    void refusalSetMatchesTheTable() {
+        var statuses = new TreeSet<>(GitHubClient.refusalStatuses());
+        statuses.remove(409);
+
+        assertEquals(MergeRefusal.statuses(MergeRefusal.GITHUB), Set.copyOf(statuses),
+                "a status without a row or a row without a status fails");
     }
 
     /** @return the rows of the shared observation table, as the parameter source of the walk */

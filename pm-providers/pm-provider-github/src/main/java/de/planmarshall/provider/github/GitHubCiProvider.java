@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.provider.ci.CiProvider;
@@ -31,9 +32,13 @@ import de.planmarshall.provider.ci.Identity;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
 import de.planmarshall.provider.ci.IssueRef;
+import de.planmarshall.provider.ci.MergeMethod;
+import de.planmarshall.provider.ci.MergeOutcome;
+import de.planmarshall.provider.ci.MergeRefusal;
 import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
+import de.planmarshall.provider.ci.QueueMembership;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.TokenKind;
 import de.planmarshall.provider.http.HttpClient;
@@ -83,6 +88,11 @@ public final class GitHubCiProvider implements CiProvider {
     /** The reason of a {@code 404} of the files read after the pull request was read. */
     private static final String FILES_UNAVAILABLE =
             "the changed-files read of the pull request answered not found";
+    /** The statuses with which GitHub refuses a merge or an enqueue and whose body the follow-up read decides. */
+    private static final Set<Integer> AMBIGUOUS_REFUSAL_STATUSES = Set.of(405, 422);
+    /** The refusal texts with which GitHub answers that the head moved since the barrier evaluated it. */
+    private static final List<String> HEAD_MOVED_MARKERS =
+            List.of("head branch was modified", "expected head oid");
     private static final String TOKEN_HEADER_PREFIX_FINE_GRAINED = "github_pat_";
     private static final String TOKEN_HEADER_PREFIX_CLASSIC = "ghp_";
     private static final String SCOPES_HEADER = "x-oauth-scopes";
@@ -284,6 +294,145 @@ public final class GitHubCiProvider implements CiProvider {
                 .behind(behindOf(payload.mergeStateStatus())).mergeQueueRequired(queueRequired)
                 .mergeCommitSha(payload.mergeCommitSha()).headSha(payload.headSha()).observedAt(Instant.now())
                 .build());
+    }
+
+    @Override
+    public Result<MergeOutcome> merge(PullRequestRef pullRequest, String expectedHeadSha, MergeMethod method) {
+        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), "repository");
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (expectedHeadSha.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the expected head is never blank");
+        }
+        String owner = repository.ownerOrPath();
+        String name = repository.name();
+        // the write credential is the user access token of an App, the token of a token provider otherwise
+        Result<GitHubClient.WriteAnswer> answer = userClient().merge(owner, name, pullRequest.number(),
+                expectedHeadSha, method);
+        if (!answer.isOk()) {
+            return answer.asFailure();
+        }
+        return Result.ok(outcomeOf(answer.value(), owner, name, pullRequest.number()));
+    }
+
+    @Override
+    public Result<MergeOutcome> enqueue(PullRequestRef pullRequest, String expectedHeadSha) {
+        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), "repository");
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (expectedHeadSha.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the expected head is never blank");
+        }
+        String owner = repository.ownerOrPath();
+        String name = repository.name();
+        // enqueue needs the pull request's GraphQL node id, which the REST read carries as node_id
+        Result<GitHubClient.PullRequestPayload> read = client.pullRequest(owner, name, pullRequest.number());
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        @Nullable String nodeId = Objects.requireNonNull(read.value()).nodeId();
+        if (nodeId == null || nodeId.isBlank()) {
+            return Result.of(Result.Outcome.FAILED, "the pull request answer carries no node id");
+        }
+        Result<GitHubClient.WriteAnswer> answer = userClient().enqueue(nodeId, expectedHeadSha);
+        if (!answer.isOk()) {
+            return answer.asFailure();
+        }
+        if (answer.value() instanceof GitHubClient.WriteAnswer.Refused refused) {
+            return Result.ok(refusedOutcome(refused, owner, name, pullRequest.number()));
+        }
+        // the accepted call is never the answer: the membership read counts the enqueue, and a moved head read none
+        Result<QueueMembership> membership = queueMembership(pullRequest);
+        return Result.ok(membership.isOk() && Objects.requireNonNull(membership.value()).queued()
+                ? MergeOutcome.enqueued() : MergeOutcome.enqueuedIndeterminate());
+    }
+
+    @Override
+    public Result<QueueMembership> queueMembership(PullRequestRef pullRequest) {
+        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), "repository");
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        String owner = repository.ownerOrPath();
+        String name = repository.name();
+        Result<GitHubClient.PullRequestPayload> read = client.pullRequest(owner, name, pullRequest.number());
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        return client.mergeQueueEntries(owner, name, Objects.requireNonNull(read.value()).baseBranch(),
+                pullRequest.number());
+    }
+
+    private MergeOutcome outcomeOf(GitHubClient.WriteAnswer answer, String owner, String name, int number) {
+        return switch (answer) {
+            case GitHubClient.WriteAnswer.Accepted accepted -> MergeOutcome.accepted(accepted.mergeCommitSha());
+            case GitHubClient.WriteAnswer.Refused refused -> refusedOutcome(refused, owner, name, number);
+        };
+    }
+
+    private MergeOutcome refusedOutcome(GitHubClient.WriteAnswer.Refused refused, String owner, String name,
+            int number) {
+        return headMoved(refused.status(), refused.reason()) ? MergeOutcome.headMoved()
+                : MergeOutcome.notMergeable(refusalOf(refused.status(), refused.reason(), owner, name, number));
+    }
+
+    private static boolean headMoved(int status, String reason) {
+        if (status == 409) {
+            return true;
+        }
+        String lowered = reason.toLowerCase(Locale.ROOT);
+        return HEAD_MOVED_MARKERS.stream().anyMatch(lowered::contains);
+    }
+
+    /**
+     * Classifies a refusal: the forge's table row first, then one follow-up read of the pull request's GraphQL
+     * observation for an ambiguous status, and {@link MergeRefusal#UNKNOWN} for a case neither recognises. The
+     * follow-up read is the one {@code ci.pr-observe} read (its GraphQL document), taken once.
+     */
+    private MergeRefusal refusalOf(int status, String reason, String owner, String name, int number) {
+        Optional<MergeRefusal> row = MergeRefusal.bySignature(PROVIDER_ID, status, reason);
+        if (row.isPresent()) {
+            return row.get();
+        }
+        if (AMBIGUOUS_REFUSAL_STATUSES.contains(status) || status == 0) {
+            Result<GitHubClient.ObservationPayload> observation = client.pullRequestObservation(owner, name, number);
+            if (observation.isOk()) {
+                return refusalOf(Objects.requireNonNull(observation.value()));
+            }
+        }
+        return MergeRefusal.UNKNOWN;
+    }
+
+    /**
+     * The refusal the follow-up read yields: the pull request's state decides {@code closed} and {@code merged}, and
+     * GitHub's merge state the rest. {@code UNSTABLE} is read as {@code checks_failed} and {@code HAS_HOOKS} as
+     * {@code blocked}; a state the mapping does not recognise is {@code unknown}.
+     */
+    private static MergeRefusal refusalOf(GitHubClient.ObservationPayload payload) {
+        if (payload.state() == PullRequest.State.CLOSED) {
+            return MergeRefusal.CLOSED;
+        }
+        if (payload.state() == PullRequest.State.MERGED) {
+            return MergeRefusal.MERGED;
+        }
+        @Nullable String mergeState = payload.mergeStateStatus();
+        if (mergeState == null) {
+            return MergeRefusal.UNKNOWN;
+        }
+        return switch (mergeState) {
+            case "BEHIND" -> MergeRefusal.BEHIND;
+            case "DIRTY" -> MergeRefusal.CONFLICT;
+            case "DRAFT" -> MergeRefusal.DRAFT;
+            case "BLOCKED" -> MergeRefusal.BLOCKED;
+            case "UNSTABLE" -> MergeRefusal.CHECKS_FAILED;
+            case "HAS_HOOKS" -> MergeRefusal.BLOCKED;
+            default -> MergeRefusal.UNKNOWN;
+        };
     }
 
     /**

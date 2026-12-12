@@ -17,12 +17,16 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -44,9 +48,13 @@ import de.planmarshall.provider.ci.Identity;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
 import de.planmarshall.provider.ci.IssueRef;
+import de.planmarshall.provider.ci.MergeMethod;
+import de.planmarshall.provider.ci.MergeOutcome;
+import de.planmarshall.provider.ci.MergeRefusal;
 import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
+import de.planmarshall.provider.ci.QueueMembership;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.TokenKind;
 import de.planmarshall.provider.ci.testing.generators.CiGenerators;
@@ -113,11 +121,14 @@ class GitLabCiProviderTest {
 
     private final List<HttpClient> clients = new CopyOnWriteArrayList<>();
     private final Map<String, MockResponse> primed = new ConcurrentHashMap<>();
+    /** The answers to the write calls a test primes, keyed by method and path. */
+    private final Map<String, MockResponse> primedWrites = new ConcurrentHashMap<>();
 
     /**
-     * Answers the project, merge-request and diffs reads a test primed by their path; those reads carry generated
-     * titles, branches, paths and project ids, which a static {@code @MockResponseConfig} cannot. A path no test
-     * primed falls through to the {@code @MockResponseConfig} of the test.
+     * Answers the project, merge-request and diffs reads a test primed by their path, and the merge and merge-train
+     * writes a test primed by method and path; those reads carry generated titles, branches, paths and project ids,
+     * which a static {@code @MockResponseConfig} cannot. A path no test primed falls through to the
+     * {@code @MockResponseConfig} of the test.
      */
     ModuleDispatcherElement getModuleDispatcher() {
         return new ModuleDispatcherElement() {
@@ -132,8 +143,18 @@ class GitLabCiProviderTest {
             }
 
             @Override
+            public Optional<MockResponse> handlePost(RecordedRequest request) {
+                return Optional.ofNullable(primedWrites.get("POST " + request.getUrl().encodedPath()));
+            }
+
+            @Override
+            public Optional<MockResponse> handlePut(RecordedRequest request) {
+                return Optional.ofNullable(primedWrites.get("PUT " + request.getUrl().encodedPath()));
+            }
+
+            @Override
             public Set<HttpMethodMapper> supportedMethods() {
-                return Set.of(HttpMethodMapper.GET);
+                return Set.of(HttpMethodMapper.GET, HttpMethodMapper.POST, HttpMethodMapper.PUT);
             }
         };
     }
@@ -574,6 +595,230 @@ class GitLabCiProviderTest {
         return Generators.letterStrings(12, 30).next();
     }
 
+    // ---- ci.merge, ci.enqueue and ci.queue-membership ----
+
+    private static String mergePath() {
+        return MERGE_REQUEST_PATH + "/merge";
+    }
+
+    private static String trainAddPath() {
+        return "/projects/cuioss%2Fpm/merge_trains/merge_requests/" + MERGE_REQUEST.number();
+    }
+
+    private String trainMembershipPath(String branch) {
+        return "/projects/cuioss%2Fpm/merge_trains/" + URLEncoder.encode(branch, StandardCharsets.UTF_8);
+    }
+
+    private static Object requestBody(RecordedRequest request) {
+        return Json.parse(request.getBody().utf8()).orElseThrow();
+    }
+
+    private void primeMerge(int status, Object body) {
+        primeWrite("PUT", mergePath(), json(status, body));
+    }
+
+    @Test
+    @DisplayName("ci.merge accepts the merge bound to the expected head")
+    void mergeAccepted(MockWebServer server) throws Exception {
+        String commit = comment();
+        String head = comment();
+        primeMerge(200, Map.of("merge_commit_sha", commit));
+
+        var result = provider(server).merge(MERGE_REQUEST, head, MergeMethod.MERGE);
+        var request = server.takeRequest(5, TimeUnit.SECONDS);
+
+        assertAll("the accepted merge",
+                () -> assertEquals(MergeOutcome.Kind.ACCEPTED, result.value().kind(), "the merge is accepted"),
+                () -> assertEquals(Optional.of(commit), result.value().mergeCommit(), "the merge commit is read"),
+                () -> assertEquals(Optional.of(head), Json.string(requestBody(request), "sha"),
+                        "the head is sent as the expected head"),
+                () -> assertEquals(1, server.getRequestCount(), "one merge request is sent"));
+    }
+
+    @Test
+    @DisplayName("ci.merge accepts a fast-forward answer without a merge commit")
+    void mergeWithoutCommit(MockWebServer server) {
+        primeMerge(200, Map.of("state", "merged"));
+
+        var result = provider(server).merge(MERGE_REQUEST, comment(), MergeMethod.REBASE);
+
+        assertAll("the fast-forward merge",
+                () -> assertEquals(MergeOutcome.Kind.ACCEPTED, result.value().kind(), "the merge is accepted"),
+                () -> assertTrue(result.value().mergeCommit().isEmpty(), "no merge commit is returned"));
+    }
+
+    @Test
+    @DisplayName("ci.merge refuses a method the derived fact does not allow before sending")
+    void mergeMethodNotAllowed(MockWebServer server) {
+        var restricted = new GitLabCiProvider(WEB_ORIGIN, http(server), Set.of(MergeMethod.MERGE));
+
+        var result = restricted.merge(MERGE_REQUEST, comment(), MergeMethod.SQUASH);
+
+        assertAll("the refused method",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the method refusal is not mergeable"),
+                () -> assertEquals(MergeRefusal.METHOD_NOT_ALLOWED, result.value().refusal(),
+                        "the derived fact names the refusal"),
+                () -> assertEquals(0, server.getRequestCount(), "nothing is sent for the refused method"));
+    }
+
+    @Test
+    @DisplayName("ci.merge answers a moved head as HEAD_MOVED and sends nothing further")
+    void mergeHeadMoved(MockWebServer server) {
+        primeMerge(409, Map.of("message", "SHA does not match HEAD of source branch"));
+
+        var result = provider(server).merge(MERGE_REQUEST, comment(), MergeMethod.MERGE);
+
+        assertAll("the moved head",
+                () -> assertEquals(MergeOutcome.Kind.HEAD_MOVED, result.value().kind(),
+                        "a 409 is the head-moved outcome"),
+                () -> assertEquals(1, server.getRequestCount(), "no follow-up read follows the moved head"));
+    }
+
+    @ParameterizedTest(name = "{0} / {1} is {2}")
+    @DisplayName("ci.merge classifies an ambiguous refusal by exactly one follow-up read")
+    @CsvSource({"opened, need_rebase, behind", "opened, conflict, conflict", "opened, draft_status, draft",
+            "opened, ci_still_running, checks_pending", "opened, ci_must_pass, checks_failed",
+            "opened, not_approved, review_required", "opened, blocked_status, blocked",
+            "opened, mergeable, unknown", "closed, need_rebase, closed", "merged, need_rebase, merged"})
+    // the state and detailed-status names are GitLab's wire format; the third cell is the contract's wire name
+    void mergeAmbiguousRefusal(String state, String mergeStatus, String expected, MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeMerge(405, Map.of("message", "405 Method Not Allowed"));
+        prime(MERGE_REQUEST_PATH, json(200, mergeRequestBody(fixture, state, fixture.targetProjectId(), false,
+                mergeStatus, null, fixture.author())));
+
+        var result = provider(server).merge(MERGE_REQUEST, fixture.headSha(), MergeMethod.MERGE);
+
+        assertAll("the ambiguous refusal",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the refusal is not mergeable"),
+                () -> assertEquals(MergeRefusal.valueOf(expected.toUpperCase(Locale.ROOT)),
+                        result.value().refusal(),
+                        "the follow-up read decides the member"),
+                () -> assertEquals(2, server.getRequestCount(),
+                        "exactly one follow-up read follows the refusal"));
+    }
+
+    @Test
+    @DisplayName("ci.merge, ci.enqueue and ci.queue-membership refuse another origin before sending")
+    void mergeForeignOrigin(MockWebServer server) {
+        var foreign = new PullRequestRef(new RepositoryRef(FORGE, "https://gitlab.example.com", OWNER, NAME),
+                MERGE_REQUEST.number());
+        var subject = provider(server);
+
+        assertAll("the foreign reference",
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        subject.merge(foreign, comment(), MergeMethod.MERGE).outcome(),
+                        "a foreign merge is refused"),
+                () -> assertEquals(Result.Outcome.REJECTED, subject.enqueue(foreign, comment()).outcome(),
+                        "a foreign enqueue is refused"),
+                () -> assertEquals(Result.Outcome.REJECTED, subject.queueMembership(foreign).outcome(),
+                        "a foreign membership read is refused"),
+                () -> assertEquals(0, server.getRequestCount(), "no request is sent for a foreign origin"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue answers ENQUEUED only when the merge train lists the merge request")
+    void enqueueCountedByMembership(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false));
+        primeWrite("POST", trainAddPath(), json(201, List.of(Map.of("id", 1, "status", "idle"))));
+        prime(trainMembershipPath(fixture.baseBranch()), json(200, List.of(Map.of("status", "idle",
+                "merge_request", Map.of("iid", MERGE_REQUEST.number())))));
+
+        var result = provider(server).enqueue(MERGE_REQUEST, fixture.headSha());
+
+        assertAll("the counted enqueue",
+                () -> assertEquals(MergeOutcome.Kind.ENQUEUED, result.value().kind(),
+                        "the train's car counts the enqueue"),
+                () -> assertEquals(3, server.getRequestCount(),
+                        "the train add and the membership's two reads are sent"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue answers ENQUEUED_INDETERMINATE when the train lists no car")
+    void enqueueIndeterminate(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false));
+        primeWrite("POST", trainAddPath(), json(201, List.of()));
+        prime(trainMembershipPath(fixture.baseBranch()), json(200, List.of()));
+
+        var result = provider(server).enqueue(MERGE_REQUEST, fixture.headSha());
+
+        assertEquals(MergeOutcome.Kind.ENQUEUED_INDETERMINATE, result.value().kind(),
+                "no car of the train is not an enqueue");
+    }
+
+    @Test
+    @DisplayName("ci.enqueue answers a moved head as HEAD_MOVED and reads no membership")
+    void enqueueHeadMoved(MockWebServer server) {
+        primeWrite("POST", trainAddPath(), json(409, Map.of("message", "SHA does not match HEAD of source branch")));
+
+        var result = provider(server).enqueue(MERGE_REQUEST, comment());
+
+        assertAll("the moved head",
+                () -> assertEquals(MergeOutcome.Kind.HEAD_MOVED, result.value().kind(),
+                        "a 409 is the head-moved outcome"),
+                () -> assertEquals(1, server.getRequestCount(), "no membership read follows the moved head"));
+    }
+
+    @Test
+    @DisplayName("ci.queue-membership reads the active cars of the base branch's train")
+    void queueMembershipQueued(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(MERGE_REQUEST_PATH, json(200, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false)));
+        prime(trainMembershipPath(fixture.baseBranch()), json(200, List.of(Map.of("status", "idle",
+                "merge_request", Map.of("iid", MERGE_REQUEST.number())))));
+
+        var result = provider(server).queueMembership(MERGE_REQUEST);
+
+        assertEquals(new QueueMembership(true, true), result.value(),
+                "the train's active car is the membership");
+    }
+
+    @Test
+    @DisplayName("ci.queue-membership answers a merge request outside the train as absent")
+    void queueMembershipAbsent(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(MERGE_REQUEST_PATH, json(200, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false)));
+        prime(trainMembershipPath(fixture.baseBranch()), json(200, List.of()));
+
+        var result = provider(server).queueMembership(MERGE_REQUEST);
+
+        assertEquals(new QueueMembership(false, true), result.value(),
+                "a complete train without the car is not queued");
+    }
+
+    /** @return the GitLab rows of the closed class's table, as the parameter source of the walk */
+    static Stream<MergeRefusal.Row> gitlabRefusalRows() {
+        return MergeRefusal.rows().stream().filter(row -> MergeRefusal.GITLAB.equals(row.forge()));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("ci.merge walks every GitLab row of the closed class's table")
+    @MethodSource("gitlabRefusalRows")
+    void walksRefusalTable(MergeRefusal.Row row, MockWebServer server) {
+        primeMerge(row.status(), Map.of("message", row.fragment()));
+
+        var result = provider(server).merge(MERGE_REQUEST, comment(), MergeMethod.MERGE);
+
+        assertAll("the row " + row.fragment(),
+                () -> assertEquals(row.refusal(), result.value().refusal(),
+                        "the row maps to its member"),
+                () -> assertEquals(1, server.getRequestCount(), "a table row needs no follow-up read"));
+    }
+
+    @Test
+    @DisplayName("the refusal statuses the client answers are the table's statuses")
+    void refusalSetMatchesTheTable() {
+        var statuses = new TreeSet<>(GitLabClient.refusalStatuses());
+        statuses.remove(409);
+
+        assertEquals(MergeRefusal.statuses(MergeRefusal.GITLAB), Set.copyOf(statuses),
+                "a status without a row or a row without a status fails");
+    }
+
     /**
      * The body of {@code GET projects/{id}/merge_requests/{iid}}; the member names are GitLab's wire format.
      *
@@ -649,6 +894,10 @@ class GitLabCiProviderTest {
 
     private void prime(String path, MockResponse response) {
         primed.put(path, response);
+    }
+
+    private void primeWrite(String method, String path, MockResponse response) {
+        primedWrites.put(method + " " + path, response);
     }
 
     private void primeMergeRequest(PullRequestFixture fixture, Map<String, Object> mergeRequest) {

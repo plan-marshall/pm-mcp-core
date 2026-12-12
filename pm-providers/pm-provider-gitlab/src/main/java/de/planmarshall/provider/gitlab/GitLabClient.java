@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.PullRequest;
@@ -63,6 +64,8 @@ public final class GitLabClient {
     static final String CHANGES_COUNT_CAPPED = "1000+";
     /** The status with which {@code personal_access_tokens/self} refuses a token of another type. */
     private static final int NOT_A_PERSONAL_ACCESS_TOKEN = 400;
+    /** The statuses with which GitLab refuses a merge or a merge-train add for its own reason. */
+    private static final Set<Integer> REFUSAL_STATUSES = Set.of(400, 405, 406, 409, 422);
 
     private final HttpClient http;
     private final String project;
@@ -173,6 +176,42 @@ public final class GitLabClient {
     }
 
     /**
+     * The answer of a merge or merge-train write: whether GitLab took the call, or refused it for its own reason.
+     * <p>
+     * A refusal stays a value, not a failed {@link Result}: the shared base maps {@code 405}, {@code 406}, {@code 409}
+     * and {@code 422} all to {@code REJECTED}, so the adapter could not tell a moved head from a not-mergeable refusal.
+     * A credential refusal and a transport failure stay failed results.
+     */
+    public sealed interface WriteAnswer permits WriteAnswer.Accepted, WriteAnswer.Refused {
+
+        /**
+         * GitLab took the call.
+         *
+         * @param mergeCommitSha the merge commit GitLab reported; {@code null} where it reported none (a fast-forward
+         *                       or auto-merge project) and for a merge-train add
+         */
+        record Accepted(@Nullable String mergeCommitSha) implements WriteAnswer {
+        }
+
+        /**
+         * GitLab refused the call for its own reason.
+         *
+         * @param status the HTTP status of the refusal; {@code 0} when the refusal carried none
+         * @param reason GitLab's own text, empty when it gave none
+         */
+        record Refused(int status, String reason) implements WriteAnswer {
+
+            /**
+             * @param status the status
+             * @param reason the text
+             */
+            public Refused {
+                reason = reason == null ? "" : reason;
+            }
+        }
+    }
+
+    /**
      * @param http    the HTTP base on the {@code /api/v4/} endpoint
      * @param project the project id or full path ({@code group/project})
      */
@@ -182,33 +221,67 @@ public final class GitLabClient {
     }
 
     /**
+     * @return the statuses with which GitLab refuses a merge or a merge-train add; the moved head ({@code 409}) is an
+     *         outcome, not a refusal of the closed class
+     */
+    static Set<Integer> refusalStatuses() {
+        return REFUSAL_STATUSES;
+    }
+
+    /**
      * Merges a merge request if its head is still {@code sha}.
+     * <p>
+     * {@code merge_commit_sha} is optional: a fast-forward or auto-merge project returns none, and that is an accepted
+     * merge, not a failure. The refusal statuses {@code 400}, {@code 405}, {@code 406}, {@code 409} and {@code 422} are
+     * {@link WriteAnswer.Refused} values; a credential refusal and a transport failure stay failed results.
      *
      * @param iid the merge request iid
      * @param sha the expected head
-     * @return the merge commit sha; {@code REJECTED} when not mergeable or the head moved
+     * @return the answer; {@code NOT_FOUND} when no merge request has the iid
      */
-    public Result<String> merge(long iid, String sha) {
+    public Result<WriteAnswer> merge(long iid, String sha) {
         Response response = http.send("PUT", project + MERGE_REQUESTS + iid + "/merge",
                 Json.write(Map.of("sha", sha)), null);
-        if (!response.isOk()) {
-            return Result.failed(response);
-        }
-        return Json.string(Json.parseOrNull(response.body()).orElse(null), "merge_commit_sha").map(Result::ok)
-                .orElseGet(() -> Result.of(Result.Outcome.FAILED, "merge response without merge_commit_sha"));
+        return writeAnswer(response);
     }
 
     /**
      * Adds a merge request to the merge train if its head is still {@code sha}.
+     * <p>
+     * The accepted call is not the answer on its own: the caller reads the branch's merge train
+     * ({@link #mergeTrainMembership(long, String)}) before it counts the enqueue.
      *
      * @param iid the merge request iid
      * @param sha the expected head
-     * @return the response body (the merge train cars)
+     * @return the answer; {@code NOT_FOUND} when no merge request has the iid
      */
-    public Result<String> mergeTrainAdd(long iid, String sha) {
+    public Result<WriteAnswer> mergeTrainAdd(long iid, String sha) {
         Response response = http.send("POST", project + "/merge_trains/merge_requests/" + iid,
                 Json.write(Map.of("sha", sha)), null);
-        return response.isOk() ? Result.ok(response.body()) : Result.failed(response);
+        return writeAnswer(response);
+    }
+
+    private static Result<WriteAnswer> writeAnswer(Response response) {
+        if (response.isOk()) {
+            Object json = Json.parseOrNull(response.body()).orElse(null);
+            return Result.ok(new WriteAnswer.Accepted(text(json, "merge_commit_sha").orElse(null)));
+        }
+        if (response.outcome() == Response.Outcome.HTTP_ERROR && REFUSAL_STATUSES.contains(response.status())) {
+            return Result.ok(new WriteAnswer.Refused(response.status(), reasonOf(response.body())));
+        }
+        return Result.failed(response);
+    }
+
+    /** GitLab's own reason in an error body: {@code message} or {@code error}. */
+    private static String reasonOf(String body) {
+        Object json = Json.parseOrNull(body).orElse(null);
+        for (String key : List.of("message", "error")) {
+            Optional<String> reason = text(json, key);
+            if (reason.isPresent()) {
+                return reason.get();
+            }
+        }
+        return "";
     }
 
     /**

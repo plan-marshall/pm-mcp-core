@@ -169,50 +169,51 @@ class GitLabClientTest {
             on("PUT", mergeRequest(iid) + "/merge",
                     json(200, "{\"state\":\"merged\",\"merge_commit_sha\":\"" + mergeCommit + "\"}"));
 
-            Result<String> result = client.merge(iid, head);
+            Result<GitLabClient.WriteAnswer> result = client.merge(iid, head);
 
             assertAll("the merge",
-                    () -> assertEquals(mergeCommit, result.value(), "the merge commit is returned"),
+                    () -> assertEquals(new GitLabClient.WriteAnswer.Accepted(mergeCommit), result.value(),
+                            "the merge commit is returned"),
                     () -> assertEquals(Optional.of(head), Json.string(body(0), "sha"), "the expected head is sent"),
                     () -> assertEquals("Bearer " + token, requests().getFirst().getHeaders().get("Authorization"),
                             "the token is sent as a bearer token"));
         }
 
         @Test
-        @DisplayName("reports a moved head or an unmergeable request as rejected")
+        @DisplayName("reports a moved head as a refusal and accepts an answer without a merge commit")
         void rejects() {
             int moved = number();
-            int unmergeable = moved + 1;
-            on("PUT", mergeRequest(moved) + "/merge",
-                    json(409, "{\"message\":\"SHA does not match HEAD of source branch\"}"));
-            on("PUT", mergeRequest(unmergeable) + "/merge", json(200, "{}"));
+            int noCommit = moved + 1;
+            String message = "SHA does not match HEAD of source branch";
+            on("PUT", mergeRequest(moved) + "/merge", json(409, "{\"message\":\"" + message + "\"}"));
+            on("PUT", mergeRequest(noCommit) + "/merge", json(200, "{}"));
 
             var refused = client.merge(moved, word());
-            var empty = client.merge(unmergeable, word());
+            var empty = client.merge(noCommit, word());
 
-            assertAll("the refused merges",
-                    () -> assertEquals(Result.Outcome.REJECTED, refused.outcome(), "a moved head is rejected"),
-                    () -> assertTrue(refused.detail().contains("SHA does not match"),
-                            "the detail names the moved head"),
-                    () -> assertEquals(Result.Outcome.FAILED, empty.outcome(), "an empty answer is a failure"));
+            assertAll("the merges",
+                    () -> assertEquals(new GitLabClient.WriteAnswer.Refused(409, message), refused.value(),
+                            "a moved head is a refusal carrying GitLab's text"),
+                    () -> assertEquals(new GitLabClient.WriteAnswer.Accepted(null), empty.value(),
+                            "an answer without a merge commit is an accepted merge"));
         }
 
         @Test
-        @DisplayName("reports a merge train that is not enabled as rejected, not as failed")
+        @DisplayName("reports a merge train that is not enabled as a refusal, not as failed")
         void mergeTrainNotEnabled() {
             int disabled = number();
             int gateway = disabled + 1;
+            String message = "Merge trains are not enabled for this project";
             on("POST", project() + "/merge_trains/merge_requests/" + disabled,
-                    json(400, "{\"message\":\"Merge trains are not enabled for this project\"}"));
+                    json(400, "{\"message\":\"" + message + "\"}"));
             on("POST", project() + "/merge_trains/merge_requests/" + gateway, json(502, "<html>Bad Gateway</html>"));
 
             var refused = client.mergeTrainAdd(disabled, word());
             var failed = client.mergeTrainAdd(gateway, word());
 
             assertAll("the merge train refusals",
-                    () -> assertEquals(Result.Outcome.REJECTED, refused.outcome(), "a disabled train is rejected"),
-                    () -> assertEquals("HTTP 400: Merge trains are not enabled for this project", refused.detail(),
-                            "the detail carries GitLab's message"),
+                    () -> assertEquals(new GitLabClient.WriteAnswer.Refused(400, message), refused.value(),
+                            "a disabled train is a refusal carrying GitLab's message"),
                     () -> assertEquals(Result.Outcome.FAILED, failed.outcome(), "a bad gateway is a failure"));
         }
 

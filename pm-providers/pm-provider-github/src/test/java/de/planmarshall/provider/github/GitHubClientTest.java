@@ -20,13 +20,16 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import lombok.Builder;
 import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
 
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
+import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.PullRequest;
+import de.planmarshall.provider.ci.QueueMembership;
 import de.planmarshall.provider.github.GitHubClient.ReviewThread;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
@@ -79,9 +82,9 @@ class GitHubClientTest {
     private HttpClient http;
     private GitHubClient client;
 
-    /** Records every GET and POST and answers it with the next response primed for its method and target. */
+    /** Records every GET, POST and PUT and answers it with the next response primed for its method and target. */
     ModuleDispatcherElement dispatcher() {
-        return routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST);
+        return routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST, HttpMethodMapper.PUT);
     }
 
     /** @return the requests the routing saw, in arrival order */
@@ -134,6 +137,27 @@ class GitHubClientTest {
 
     private String issuePath(int number) {
         return "/repos/" + owner + "/" + repository + "/issues/" + number;
+    }
+
+    private String pullPath(int number) {
+        return "/repos/" + owner + "/" + repository + "/pulls/" + number;
+    }
+
+    /** @return the body of {@code GET repos/{owner}/{repo}/pulls/{n}}; the member names are GitHub's wire format */
+    private String pullBody(String nodeId) {
+        return "{\"state\":\"open\",\"merged\":false,\"title\":\"" + word() + "\",\"body\":\"\",\"user\":{\"login\":\""
+                + word() + "\"},\"base\":{\"ref\":\"" + word() + "\"},\"head\":{\"ref\":\"" + word()
+                + "\",\"sha\":\"" + word() + "\",\"repo\":null},\"maintainer_can_modify\":false,"
+                + "\"changed_files\":0,\"node_id\":\"" + nodeId + "\"}";
+    }
+
+    /** @return one page of the merge-queue entries; the member names are GitHub's GraphQL wire format */
+    private static String entriesPage(List<Integer> numbers, boolean hasNext, String cursor) {
+        String nodes = numbers.stream().map(number -> "{\"pullRequest\":{\"number\":" + number + "}}")
+                .collect(Collectors.joining(","));
+        return "{\"data\":{\"repository\":{\"mergeQueue\":{\"entries\":{\"pageInfo\":{\"hasNextPage\":" + hasNext
+                + ",\"endCursor\":" + (cursor == null ? "null" : "\"" + cursor + "\"") + "},\"nodes\":[" + nodes
+                + "]}}}}}";
     }
 
     private static String page(String threads, boolean hasNext, String cursor) {
@@ -377,18 +401,16 @@ class GitHubClientTest {
         @Test
         @DisplayName("enqueues bound to the expected head")
         void enqueues() {
-            String entryId = word();
-            int position = number();
             String node = word();
             String head = word();
-            graphql(json(200, "{\"data\":{\"enqueuePullRequest\":{\"mergeQueueEntry\":{\"id\":\"" + entryId
-                    + "\",\"position\":" + position + ",\"state\":\"QUEUED\"}}}}"));
+            graphql(json(200, "{\"data\":{\"enqueuePullRequest\":{\"mergeQueueEntry\":{\"id\":\"" + word()
+                    + "\",\"position\":" + number() + ",\"state\":\"QUEUED\"}}}}"));
 
-            var entry = client.enqueue(node, head).value();
+            var answer = client.enqueue(node, head).value();
 
-            assertAll("the queue entry and the request",
-                    () -> assertEquals(new GitHubClient.MergeQueueEntry(entryId, String.valueOf(position), "QUEUED"),
-                            entry, "the merge queue entry is read"),
+            assertAll("the enqueue answer and the request",
+                    () -> assertEquals(new GitHubClient.WriteAnswer.Accepted(null), answer,
+                            "an accepted call answers the accepted member"),
                     () -> assertEquals(Optional.of(GitHubClient.ENQUEUE_PULL_REQUEST),
                             Json.string(requestJson(0), "query"), "the enqueue document is sent"),
                     () -> assertEquals(Optional.of(head), Json.string(requestJson(0), "variables", "expectedHeadOid"),
@@ -411,10 +433,106 @@ class GitHubClientTest {
             var empty = client.enqueue(node, word());
 
             assertAll("the refused enqueues",
-                    () -> assertEquals(Result.Outcome.REJECTED, refused.outcome(), "an UNPROCESSABLE is rejected"),
-                    () -> assertEquals(message, refused.detail(), "the GraphQL message is the detail"),
-                    () -> assertEquals(Result.Outcome.FAILED, nullEntry.outcome(), "a null entry is a failure"),
+                    () -> assertEquals(new GitHubClient.WriteAnswer.Refused(0, message), refused.value(),
+                            "a GraphQL refusal is a value carrying its text"),
+                    () -> assertEquals(new GitHubClient.WriteAnswer.Refused(0, "enqueue returned no merge queue entry"),
+                            nullEntry.value(), "a null entry is a refusal with no status"),
                     () -> assertEquals(Result.Outcome.FAILED, empty.outcome(), "an empty answer is a failure"));
+        }
+
+        @Test
+        @DisplayName("merges bound to the expected head and the requested method")
+        void merges() throws Exception {
+            int pullRequest = number();
+            String head = word();
+            String commit = word();
+            on("PUT", pullPath(pullRequest) + "/merge", json(200, "{\"sha\":\"" + commit + "\",\"merged\":true}"));
+
+            var answer = client.merge(owner, repository, pullRequest, head, MergeMethod.SQUASH).value();
+            var request = requests().getFirst();
+
+            assertAll("the merge answer and the request",
+                    () -> assertEquals(new GitHubClient.WriteAnswer.Accepted(commit), answer,
+                            "the merge commit is returned"),
+                    () -> assertEquals("PUT", request.getMethod(), "the merge call is sent as a PUT"),
+                    () -> assertEquals(Optional.of(head), Json.string(requestJson(0), "sha"),
+                            "the expected head is sent"),
+                    () -> assertEquals(Optional.of("squash"), Json.string(requestJson(0), "merge_method"),
+                            "the merge method is sent"),
+                    () -> assertEquals(BEARER + token, request.getHeaders().get("Authorization"),
+                            "the write token is sent"));
+        }
+
+        @Test
+        @DisplayName("reports a merge refusal as a value and a credential refusal as its outcome")
+        void mergeRefusals() {
+            int moved = number();
+            int denied = moved + 1;
+            String message = word();
+            on("PUT", pullPath(moved) + "/merge", json(409, "{\"message\":\"" + message + "\"}"));
+            on("PUT", pullPath(denied) + "/merge", json(403, "{\"message\":\"Resource not accessible\"}"));
+
+            var refused = client.merge(owner, repository, moved, word(), MergeMethod.MERGE);
+            var deniedResult = client.merge(owner, repository, denied, word(), MergeMethod.REBASE);
+
+            assertAll("the refused merges",
+                    () -> assertEquals(new GitHubClient.WriteAnswer.Refused(409, message), refused.value(),
+                            "a moved head is a refusal carrying its text"),
+                    () -> assertEquals(Result.Outcome.PERMISSION_DENIED, deniedResult.outcome(),
+                            "a credential refusal stays a failed result"));
+        }
+
+        @Test
+        @DisplayName("reads the pull request's GraphQL node id for an enqueue")
+        void readsNodeId() {
+            int pullRequest = number();
+            String node = word();
+            on("GET", pullPath(pullRequest), json(200, pullBody(node)));
+
+            var payload = client.pullRequest(owner, repository, pullRequest).value();
+
+            assertEquals(node, payload.nodeId(), "the node id of the pull request is read");
+        }
+
+        @Test
+        @DisplayName("reads the merge-queue entries across pages, and the absent queue as empty")
+        void readsMergeQueue() {
+            int pullRequest = number();
+            String firstCursor = word();
+            String branch = word();
+            graphql(json(200, entriesPage(List.of(), true, firstCursor)));
+            graphql(json(200, entriesPage(List.of(pullRequest), false, null)));
+            graphql(json(200, "{\"data\":{\"repository\":{\"mergeQueue\":null}}}"));
+
+            var queued = client.mergeQueueEntries(owner, repository, branch, pullRequest);
+            var absent = client.mergeQueueEntries(owner, repository, branch, pullRequest);
+
+            assertAll("the merge-queue read",
+                    () -> assertEquals(new QueueMembership(true, true), queued.value(),
+                            "the second page's entry is found"),
+                    () -> assertEquals(Optional.of(GitHubClient.MERGE_QUEUE_ENTRIES),
+                            Json.string(requestJson(0), "query"), "the fixed document is sent"),
+                    () -> assertEquals(Optional.of(branch), Json.string(requestJson(0), "variables", "branch"),
+                            "the base branch is sent"),
+                    () -> assertEquals(Optional.of(firstCursor), Json.string(requestJson(1), "variables", "cursor"),
+                            "the next page sends the cursor"),
+                    () -> assertEquals(new QueueMembership(false, true), absent.value(),
+                            "a branch without a queue is a confirmed absence"));
+        }
+
+        @Test
+        @DisplayName("reports a merge-queue read the page cap cut as incomplete")
+        void mergeQueuePageCap() {
+            int pullRequest = number();
+            String branch = word();
+            for (int page = 0; page < GitHubClient.MAX_QUEUE_PAGES; page++) {
+                graphql(json(200, entriesPage(List.of(), true, word())));
+            }
+
+            var membership = client.mergeQueueEntries(owner, repository, branch, pullRequest).value();
+
+            assertEquals(new QueueMembership(false, false), membership,
+                    "a read the page cap cut is not complete");
         }
 
         @Test
