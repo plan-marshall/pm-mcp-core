@@ -20,11 +20,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.provider.ci.Issue;
+import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.PullRequest;
+import de.planmarshall.provider.ci.QueueMembership;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.PagedResult;
@@ -48,6 +51,10 @@ public final class GitHubClient {
     /** The GraphQL path relative to {@code https://api.github.com/}. */
     public static final String GRAPHQL_PATH = "graphql";
     private static final String PAGE_INFO = "pageInfo";
+    /** The member name of a connection's node list in GitHub's GraphQL wire format. */
+    private static final String NODES = "nodes";
+    /** The member name of a connection's next-page flag in GitHub's GraphQL wire format. */
+    private static final String HAS_NEXT_PAGE = "hasNextPage";
     /** Page cap of the review-thread read (100 threads per page). */
     static final int MAX_THREAD_PAGES = 20;
     /**
@@ -55,6 +62,8 @@ public final class GitHubClient {
      * request at most.
      */
     static final int MAX_FILE_PAGES = 30;
+    /** Page cap of the merge-queue read (100 entries per page). */
+    static final int MAX_QUEUE_PAGES = 10;
     private static final String REPOS = "repos/";
     private static final String PULLS = "/pulls/";
     private static final String STATE = "state";
@@ -87,9 +96,13 @@ public final class GitHubClient {
     /** Page cap of the branch-rules read (100 rules per page). */
     static final int MAX_RULE_PAGES = 5;
 
+    /** The statuses with which GitHub refuses a merge for its own reason, kept apart from a credential refusal. */
+    private static final Set<Integer> MERGE_REFUSAL_STATUSES = Set.of(405, 409, 422);
+
     static final String REVIEW_THREADS = document("review-threads");
     static final String RESOLVE_REVIEW_THREAD = document("resolve-review-thread");
     static final String ENQUEUE_PULL_REQUEST = document("enqueue-pull-request");
+    static final String MERGE_QUEUE_ENTRIES = document("merge-queue-entries");
     static final String PULL_REQUEST_OBSERVATION = document("pull-request-observation");
 
     private final HttpClient http;
@@ -137,11 +150,13 @@ public final class GitHubClient {
      * @param fork                whether the head repository is another repository than the base
      * @param maintainerCanModify whether the author allows the maintainers of the base to push to the head
      * @param changedFiles        the number of files the pull request changes, as GitHub counts them
+     * @param nodeId              the pull request's GraphQL node id, which {@code enqueue} needs; {@code null} when the
+     *                            answer carries none
      */
     @Builder
     public record PullRequestPayload(PullRequest.State state, String title, String body, String author,
     String baseBranch, String headBranch, String headSha, @Nullable HeadRepository headRepositoryRef,
-    boolean fork, boolean maintainerCanModify, int changedFiles) {
+    boolean fork, boolean maintainerCanModify, int changedFiles, @Nullable String nodeId) {
 
         /**
          * @return the head repository; empty when GitHub no longer knows it (a deleted fork)
@@ -181,13 +196,39 @@ public final class GitHubClient {
     }
 
     /**
-     * A merge-queue entry.
-     *
-     * @param id       the node id
-     * @param position the queue position
-     * @param state    the entry state, e.g. {@code QUEUED}
+     * The answer of a merge or enqueue write: whether the forge took the call, or refused it for its own reason.
+     * <p>
+     * A refusal stays a value, not a failed {@link Result}: the shared base maps {@code 405}, {@code 406}, {@code 409}
+     * and {@code 422} all to {@code REJECTED}, so the adapter could not tell a moved head from a not-mergeable refusal.
+     * A credential refusal and a transport failure stay failed results.
      */
-    public record MergeQueueEntry(String id, String position, String state) {
+    public sealed interface WriteAnswer permits WriteAnswer.Accepted, WriteAnswer.Refused {
+
+        /**
+         * The forge took the call.
+         *
+         * @param mergeCommitSha the merge commit the forge reported; {@code null} where it reported none (a
+         *                       fast-forward or auto-merge project) and for an enqueue
+         */
+        record Accepted(@Nullable String mergeCommitSha) implements WriteAnswer {
+        }
+
+        /**
+         * The forge refused the call for its own reason.
+         *
+         * @param status the HTTP status of the refusal; {@code 0} when the refusal carried none (a GraphQL error)
+         * @param reason the forge's own text, empty when it gave none
+         */
+        record Refused(int status, String reason) implements WriteAnswer {
+
+            /**
+             * @param status the status
+             * @param reason the text
+             */
+            public Refused {
+                reason = reason == null ? "" : reason;
+            }
+        }
     }
 
     /**
@@ -241,6 +282,14 @@ public final class GitHubClient {
     }
 
     /**
+     * @return the statuses with which GitHub refuses a merge or an enqueue; the moved head ({@code 409}) is an outcome,
+     *         not a refusal of the closed class
+     */
+    static Set<Integer> refusalStatuses() {
+        return MERGE_REFUSAL_STATUSES;
+    }
+
+    /**
      * Lists every review thread of a pull request.
      *
      * @param owner  the repository owner
@@ -266,8 +315,8 @@ public final class GitHubClient {
             if (connection == null) {
                 return Result.of(Result.Outcome.NOT_FOUND, owner + "/" + name + "#" + number);
             }
-            Json.list(connection, "nodes").forEach(node -> threads.add(thread(node)));
-            if (!Json.bool(connection, PAGE_INFO, "hasNextPage")) {
+            Json.list(connection, NODES).forEach(node -> threads.add(thread(node)));
+            if (!Json.bool(connection, PAGE_INFO, HAS_NEXT_PAGE)) {
                 return Result.ok(List.copyOf(threads), true);
             }
             cursor = Json.string(connection, PAGE_INFO, "endCursor").orElse(null);
@@ -294,26 +343,130 @@ public final class GitHubClient {
 
     /**
      * Adds a pull request to the merge queue, bound to the expected head commit.
+     * <p>
+     * The accepted call is not the answer on its own: the caller reads the queue membership ({@link
+     * #mergeQueueEntries(String, String, String, int)}) before it counts the enqueue. A GraphQL refusal is a
+     * {@link WriteAnswer.Refused} with status {@code 0}, so the adapter can classify its text; a transport failure stays
+     * a failed result.
      *
      * @param pullRequestId   the pull request's node id
      * @param expectedHeadOid the head commit the barrier evaluated; a moved head is refused
-     * @return the queue entry; {@code REJECTED} when GitHub refuses (e.g. head moved)
+     * @return the answer; {@code NOT_FOUND} when the pull request does not exist
      */
-    public Result<MergeQueueEntry> enqueue(String pullRequestId, String expectedHeadOid) {
+    public Result<WriteAnswer> enqueue(String pullRequestId, String expectedHeadOid) {
         var variables = new LinkedHashMap<String, Object>();
         variables.put("pullRequestId", pullRequestId);
         variables.put("expectedHeadOid", expectedHeadOid);
         Result<Object> data = graphql(ENQUEUE_PULL_REQUEST, variables);
         if (!data.isOk()) {
-            return data.asFailure();
+            return data.outcome() == Result.Outcome.REJECTED
+                    ? Result.ok(new WriteAnswer.Refused(0, data.detail())) : data.asFailure();
         }
         Object entry = Json.at(Objects.requireNonNull(data.value()), "enqueuePullRequest", "mergeQueueEntry")
                 .orElse(null);
         if (entry == null) {
-            return Result.of(Result.Outcome.FAILED, "enqueue returned no merge queue entry");
+            return Result.ok(new WriteAnswer.Refused(0, "enqueue returned no merge queue entry"));
         }
-        return Result.ok(new MergeQueueEntry(Json.string(entry, "id").orElse(""),
-                Json.string(entry, "position").orElse(""), Json.string(entry, STATE).orElse("")));
+        return Result.ok(new WriteAnswer.Accepted(null));
+    }
+
+    /**
+     * Merges a pull request, bound to the expected head commit and with the requested merge method
+     * ({@code PUT /repos/{owner}/{repo}/pulls/{number}/merge}).
+     * <p>
+     * The expected head and the method travel in the merge request itself, so the bind is GitHub's: a {@code 409} is
+     * GitHub's moved-head answer. The refusal statuses {@code 405}, {@code 409} and {@code 422} are
+     * {@link WriteAnswer.Refused} values, kept apart from a credential refusal ({@code 401}, {@code 403}) and a failure,
+     * which stay failed results.
+     *
+     * @param owner           the repository owner
+     * @param name            the repository name
+     * @param number          the pull-request number
+     * @param expectedHeadSha the head commit the barrier evaluated
+     * @param method          the merge method
+     * @return the answer; {@code NOT_FOUND} when the pull request does not exist
+     */
+    public Result<WriteAnswer> merge(String owner, String name, int number, String expectedHeadSha,
+            MergeMethod method) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("sha", expectedHeadSha);
+        body.put("merge_method", method.wireName());
+        Response response = http.send("PUT", REPOS + owner + "/" + name + PULLS + number + "/merge",
+                Json.write(body), null);
+        if (response.outcome() == Response.Outcome.OK) {
+            if (!(Json.parseOrNull(response.body()).orElse(null) instanceof Map<?, ?> answer)) {
+                return Result.of(Result.Outcome.FAILED, "the merge answer is no JSON object");
+            }
+            Optional<String> commit = text(answer, "sha");
+            if (commit.isEmpty() && !Json.bool(answer, "merged")) {
+                return Result.of(Result.Outcome.FAILED, "the merge answer names neither a commit nor a merge");
+            }
+            return Result.ok(new WriteAnswer.Accepted(commit.orElse(null)));
+        }
+        if (response.outcome() == Response.Outcome.HTTP_ERROR
+                && MERGE_REFUSAL_STATUSES.contains(response.status())) {
+            return Result.ok(new WriteAnswer.Refused(response.status(), reasonOf(response.body())));
+        }
+        return Result.failed(response);
+    }
+
+    /**
+     * Reads whether a pull request holds an entry of a branch's merge queue ({@code repository.mergeQueue(branch:)
+     * .entries}, paged).
+     *
+     * @param owner  the repository owner
+     * @param name   the repository name
+     * @param branch the base branch whose queue is read
+     * @param number the pull-request number the membership names
+     * @return the membership; {@code complete} is {@code false} when the page cap was reached; {@code NOT_FOUND} when
+     *         the repository or the branch's queue answer is absent
+     */
+    public Result<QueueMembership> mergeQueueEntries(String owner, String name, String branch, int number) {
+        @Nullable Object cursor = null;
+        for (int page = 0; page < MAX_QUEUE_PAGES; page++) {
+            var variables = new LinkedHashMap<String, Object>();
+            variables.put(MEMBER_OWNER, owner);
+            variables.put(MEMBER_NAME, name);
+            variables.put("branch", branch);
+            variables.put("cursor", cursor);
+            Result<Object> data = graphql(MERGE_QUEUE_ENTRIES, variables);
+            if (!data.isOk()) {
+                return data.asFailure();
+            }
+            Object answer = Objects.requireNonNull(data.value());
+            if (!(answer instanceof Map<?, ?> root) || !root.containsKey(MEMBER_REPOSITORY)) {
+                return Result.of(Result.Outcome.NOT_FOUND, owner + "/" + name + "@" + branch);
+            }
+            Object connection = Json.at(root, MEMBER_REPOSITORY, "mergeQueue", "entries").orElse(null);
+            if (connection == null) {
+                // the branch has no merge queue: a confirmed absence, not an unknown one
+                return Result.ok(QueueMembership.absent(true));
+            }
+            boolean member = Json.list(connection, NODES).stream()
+                    .anyMatch(node -> Json.string(node, MEMBER_PULL_REQUEST, MEMBER_NUMBER)
+                            .flatMap(GitHubClient::count).filter(held -> held == number).isPresent());
+            if (member) {
+                // the entry is found, but a page that has a successor was not read to the queue's end
+                return Result.ok(QueueMembership.queued(!Json.bool(connection, PAGE_INFO, HAS_NEXT_PAGE)));
+            }
+            if (!Json.bool(connection, PAGE_INFO, HAS_NEXT_PAGE)) {
+                return Result.ok(QueueMembership.absent(true));
+            }
+            cursor = Json.string(connection, PAGE_INFO, "endCursor").orElse(null);
+        }
+        return Result.ok(QueueMembership.absent(false));
+    }
+
+    /** The provider's own reason in an error body: {@code message} (GitHub) or {@code error}. */
+    private static String reasonOf(String body) {
+        Object json = Json.parseOrNull(body).orElse(null);
+        for (String key : List.of("message", "error")) {
+            Optional<String> reason = Json.string(json, key).filter(value -> !value.isBlank());
+            if (reason.isPresent()) {
+                return reason.get();
+            }
+        }
+        return "";
     }
 
     /**
@@ -530,6 +683,7 @@ public final class GitHubClient {
                 .body(Json.string(json, "body").orElse("")).author(author.get()).baseBranch(baseBranch.get())
                 .headBranch(headBranch.get()).headSha(headSha.get()).headRepositoryRef(head).fork(fork)
                 .maintainerCanModify(Json.bool(json, "maintainer_can_modify")).changedFiles(changedFiles.get())
+                .nodeId(text(json, "node_id").orElse(null))
                 .build());
     }
 
@@ -633,9 +787,11 @@ public final class GitHubClient {
         List<Object> errors = Json.list(json, "errors");
         if (!errors.isEmpty()) {
             Object first = errors.getFirst();
-            Result.Outcome outcome = Json.string(first, "type").filter("NOT_FOUND"::equals).isPresent()
-                    ? Result.Outcome.NOT_FOUND
-                    : Result.Outcome.REJECTED;
+            Result.Outcome outcome = switch (Json.string(first, "type").orElse("")) {
+                case "NOT_FOUND" -> Result.Outcome.NOT_FOUND;
+                case "FORBIDDEN", "INSUFFICIENT_SCOPES", "UNAUTHORIZED" -> Result.Outcome.PERMISSION_DENIED;
+                default -> Result.Outcome.REJECTED;
+            };
             return Result.of(outcome, Json.string(first, "message").orElse("GraphQL error"));
         }
         return Json.at(json, "data").map(Result::ok)
@@ -643,7 +799,7 @@ public final class GitHubClient {
     }
 
     private static ReviewThread thread(Object node) {
-        var comments = Json.list(node, "comments", "nodes").stream()
+        var comments = Json.list(node, "comments", NODES).stream()
                 .map(comment -> ReviewComment.builder()
                         .id(Json.string(comment, "id").orElse(""))
                         .databaseId(Json.string(comment, "databaseId").orElse(""))
@@ -659,7 +815,7 @@ public final class GitHubClient {
                 .path(Json.string(node, "path").orElse(""))
                 .line(Json.string(node, "line").orElse(null))
                 .comments(comments)
-                .complete(!Json.bool(node, "comments", PAGE_INFO, "hasNextPage"))
+                .complete(!Json.bool(node, "comments", PAGE_INFO, HAS_NEXT_PAGE))
                 .build();
     }
 
