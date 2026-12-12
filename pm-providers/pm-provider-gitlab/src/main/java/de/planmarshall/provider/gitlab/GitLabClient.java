@@ -248,8 +248,9 @@ public final class GitLabClient {
             }
             Optional<String> commit = text(answer, "merge_commit_sha");
             String state = Json.string(answer, STATE).orElse("");
-            if (commit.isEmpty() && !"merged".equals(state) && !"locked".equals(state)) {
-                return Result.of(Result.Outcome.FAILED, "the merge answer names neither a commit nor a merged state");
+            // a fast-forward or auto-merge project returns no commit and leaves the merge request opened or locked
+            if (commit.isEmpty() && !Set.of("merged", "locked", "opened").contains(state)) {
+                return Result.of(Result.Outcome.FAILED, "the merge answer names neither a commit nor a merge state");
             }
             return Result.ok(new WriteAnswer.Accepted(commit.orElse(null)));
         }

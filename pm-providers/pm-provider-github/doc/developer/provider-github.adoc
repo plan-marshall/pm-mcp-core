@@ -260,10 +260,10 @@ token of a GitHub App, the token of a token provider otherwise — and a new `Gi
 permission set the assembly mints for the operation.
 
 *The enqueue.* `enqueuePullRequest` with the pull request's GraphQL `node_id` (read from the REST `node_id` member) and
-`expectedHeadOid`. A GraphQL refusal is a `Refused` with status `0`, classified by its text and, when no text names it,
-by one follow-up observation read. The accepted call is never the answer on its own: the adapter reads the queue
-membership and answers `ENQUEUED` only when it finds the pull request; an empty or failed read is
-`ENQUEUED_INDETERMINATE`, and a moved head reads no membership.
+`expectedHeadOid`. A GraphQL refusal is a `Refused` with status `0`: it carries no row of the closed class's table and
+takes the one follow-up observation read, and its text is checked only for the moved-head markers. The accepted call is
+never the answer on its own: the adapter reads the queue membership and answers `ENQUEUED` only when it finds the pull
+request; an empty or failed read is `ENQUEUED_INDETERMINATE`, and a moved head reads no membership.
 
 *The membership.* `repository.mergeQueue(branch:).entries`
 (`graphql/merge-queue-entries.graphql`, `GitHubOperation.MERGE_QUEUE_READ`, paged to `MAX_QUEUE_PAGES`). A branch without

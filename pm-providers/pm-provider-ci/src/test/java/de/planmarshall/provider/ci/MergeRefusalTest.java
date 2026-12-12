@@ -57,7 +57,7 @@ class MergeRefusalTest {
     }
 
     @Test
-    @DisplayName("names only a known forge, a status or a text-only row, and a non-blank fragment")
+    @DisplayName("names only a known forge, a refusal status and a non-blank lower-case fragment")
     void rowsAreWellFormed() {
         for (MergeRefusal.Row row : MergeRefusal.rows()) {
             assertAll("the row of " + row.forge(),

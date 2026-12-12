@@ -783,6 +783,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("ci.enqueue answers a not-mergeable refusal with its class and reads no membership")
     void enqueueNotMergeable(MockWebServer server) {
+        // the disabled-train refusal names the queue requirement; ADR provider-ci/017 records its enqueue-side meaning
         primeWrite("POST", trainAddPath(),
                 json(405, Map.of("message", "Merge trains are not enabled for this project")));
 

@@ -180,18 +180,21 @@ class GitLabClientTest {
         }
 
         @Test
-        @DisplayName("reports a moved head as a refusal and accepts a fast-forward answer")
+        @DisplayName("reports a moved head as a refusal and accepts a fast-forward or auto-merge answer")
         void rejects() {
             int moved = number();
-            int noCommit = moved + 1;
-            int anomalous = moved + 2;
+            int fastForward = moved + 1;
+            int autoMerge = moved + 2;
+            int anomalous = moved + 3;
             String message = "SHA does not match HEAD of source branch";
             on("PUT", mergeRequest(moved) + "/merge", json(409, "{\"message\":\"" + message + "\"}"));
-            on("PUT", mergeRequest(noCommit) + "/merge", json(200, "{\"state\":\"merged\"}"));
+            on("PUT", mergeRequest(fastForward) + "/merge", json(200, "{\"state\":\"merged\"}"));
+            on("PUT", mergeRequest(autoMerge) + "/merge", json(202, "{\"state\":\"opened\"}"));
             on("PUT", mergeRequest(anomalous) + "/merge", json(200, "{}"));
 
             var refused = client.merge(moved, word());
-            var empty = client.merge(noCommit, word());
+            var empty = client.merge(fastForward, word());
+            var autoMerged = client.merge(autoMerge, word());
             var anomaly = client.merge(anomalous, word());
 
             assertAll("the merges",
@@ -199,6 +202,8 @@ class GitLabClientTest {
                             "a moved head is a refusal carrying GitLab's text"),
                     () -> assertEquals(new GitLabClient.WriteAnswer.Accepted(null), empty.value(),
                             "a fast-forward answer is an accepted merge"),
+                    () -> assertEquals(new GitLabClient.WriteAnswer.Accepted(null), autoMerged.value(),
+                            "an auto-merge answer is an accepted merge"),
                     () -> assertEquals(Result.Outcome.FAILED, anomaly.outcome(),
                             "an answer without a commit or state is a failure"));
         }

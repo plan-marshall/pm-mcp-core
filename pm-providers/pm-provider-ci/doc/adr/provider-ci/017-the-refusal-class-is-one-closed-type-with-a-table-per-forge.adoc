@@ -31,8 +31,9 @@ classification is a status-and-text table per forge plus **one** follow-up read 
   with a matching row is classified without a further read.
 * A `405` or `422` (the ambiguous statuses) whose text matches no row is re-read once — on GitHub through the GraphQL
   pull-request observation (its `mergeStateStatus` and `state`), on GitLab through the merge request's
-  `detailed_merge_status` and `state` — and classified from that state. A case neither the table nor the follow-up read
-  recognises is `unknown`.
+  `detailed_merge_status` and `state` — and classified from that state. A refusal a forge answers without an HTTP status
+  (GitHub's GraphQL enqueue error) carries no row either and takes the same one follow-up read. A case neither the table
+  nor the follow-up read recognises is `unknown`.
 * The not-mergeable members of `ci.merge` and of `ci.enqueue` carry the member (ADR 016).
 
 The table is data, so a test walks it: every row maps to its member through its forge's adapter, and the set of statuses
@@ -65,6 +66,11 @@ by the walk; it falls to `unknown` until its row is corrected.
 
 `409` is not a row of either forge's table: a moved head is the `head_moved` member of the outcome, not a refusal of
 the class.
+
+The `merge trains are not enabled` row is `queue_required` on both calls. On the merge call it says the base requires the
+queue; on the enqueue call it says the queue the dispatch chose is not available, and the gate re-enters (`queue_required`)
+within its compiled retry budget before it hands back. The class is the same; what the refusal means for the routing is
+the state's.
 
 === The Follow-Up Read
 
