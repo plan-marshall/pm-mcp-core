@@ -171,29 +171,14 @@ Map<String, String> retained) {
      */
     public WorkflowStatus {
         Objects.requireNonNull(scopeType, "scopeType");
-        if (scopeType == JournalScopeType.LESSONS) {
-            throw new IllegalArgumentException("The lesson store has no status document");
-        }
-        if (scopeType.scopeIdRequired()) {
-            if (scopeId == null) {
-                throw new IllegalArgumentException(
-                        "'scope_id' must be set for a %s scope".formatted(scopeType.wireName()));
-            }
-            requireMatch(SCOPE_ID, scopeId, "scope_id");
-        } else if (scopeId != null) {
-            throw new IllegalArgumentException("'scope_id' must be null for the %s scope: %s"
-                    .formatted(scopeType.wireName(), scopeId));
-        }
+        requireScope(scopeType, scopeId);
         if (title != null) {
             requireTitle(title);
         }
         requireOneOf(PHASES, phase, "phase");
         requireNonBlank(state, "state");
         callStack = List.copyOf(Objects.requireNonNull(callStack, "callStack"));
-        if (callStack.size() > MAX_CALL_DEPTH) {
-            throw new IllegalArgumentException("'call_stack' has %d frames, at most %d are allowed"
-                    .formatted(callStack.size(), MAX_CALL_DEPTH));
-        }
+        requireCallDepth(callStack);
         if (instanceVersion != null) {
             requireInstanceVersion(scopeType, instanceVersion);
         }
@@ -204,11 +189,7 @@ Map<String, String> retained) {
         waiverRequests = List.copyOf(Objects.requireNonNull(waiverRequests, "waiverRequests"));
         requireOneRequestPerId(waiverRequests);
         requireOnePendingRequest(waiverRequests);
-        if (scopeType != JournalScopeType.PLAN
-                && (outlineLoopBacks != 0 || !policyCounters.isEmpty() || !waiverRequests.isEmpty())) {
-            throw new IllegalArgumentException(
-                    "'outline_loop_backs', 'policy_counters' and 'waiver_requests' are kept for plan scopes only");
-        }
+        requirePlanOnlyAccounting(scopeType, outlineLoopBacks, policyCounters, waiverRequests);
         Objects.requireNonNull(retryCounters, "retryCounters");
         if (activeJob != null && !activeJob.stateId().equals(state)) {
             throw new IllegalArgumentException("'active_job' is bound to '%s', not to the current state '%s'"
@@ -218,13 +199,7 @@ Map<String, String> retained) {
         activeTasks = orderedCopy(activeTasks, "activeTasks",
                 (entity, task) -> requireNonBlank(entity, "active_tasks key"));
         slots = slots == null ? Map.of() : orderedCopy(slots, "slots", (key, slot) -> requireNonBlank(key, "slots key"));
-        if (terminalReason != null) {
-            requireOneOf(TERMINAL_REASONS, terminalReason, "terminal_reason");
-            if (scopeType != JournalScopeType.EPIC) {
-                throw new IllegalArgumentException("'terminal_reason' is kept for the epic scope only: "
-                        + scopeType.wireName());
-            }
-        }
+        requireTerminalReason(scopeType, terminalReason);
         if (setupAspect != null) {
             requireMatch(SETUP_ASPECT, setupAspect, "setup_aspect");
         }
@@ -595,6 +570,77 @@ Map<String, String> retained) {
             requireOneOf(RETRY_REASONS, reason, "last_retry.reason");
             fingerprints = List.copyOf(Objects.requireNonNull(fingerprints, "fingerprints"));
             fingerprints.forEach(fingerprint -> requireMatch(FINGERPRINT, fingerprint, "last_retry.fingerprints"));
+        }
+    }
+
+    /**
+     * The scope type and the scope id: no lesson store, a scope id required for a plan or epic and forbidden for the
+     * workspace and the machine, in the identifier grammar where it is required.
+     *
+     * @param scopeType the scope type
+     * @param scopeId   the scope id, {@code null} for the workspace and the machine
+     * @throws IllegalArgumentException if the store has no status document or the id does not fit the scope
+     */
+    private static void requireScope(JournalScopeType scopeType, @Nullable String scopeId) {
+        if (scopeType == JournalScopeType.LESSONS) {
+            throw new IllegalArgumentException("The lesson store has no status document");
+        }
+        if (scopeType.scopeIdRequired()) {
+            if (scopeId == null) {
+                throw new IllegalArgumentException(
+                        "'scope_id' must be set for a %s scope".formatted(scopeType.wireName()));
+            }
+            requireMatch(SCOPE_ID, scopeId, "scope_id");
+        } else if (scopeId != null) {
+            throw new IllegalArgumentException("'scope_id' must be null for the %s scope: %s"
+                    .formatted(scopeType.wireName(), scopeId));
+        }
+    }
+
+    /**
+     * @param callStack the call frames
+     * @throws IllegalArgumentException if the stack is deeper than {@value #MAX_CALL_DEPTH}
+     */
+    private static void requireCallDepth(List<CallFrame> callStack) {
+        if (callStack.size() > MAX_CALL_DEPTH) {
+            throw new IllegalArgumentException("'call_stack' has %d frames, at most %d are allowed"
+                    .formatted(callStack.size(), MAX_CALL_DEPTH));
+        }
+    }
+
+    /**
+     * The loop-back accounting, the policy counters and the waiver requests are a plan's.
+     *
+     * @param scopeType         the scope type
+     * @param outlineLoopBacks  the outline loop-backs
+     * @param policyCounters    the policy counters
+     * @param waiverRequests    the waiver requests
+     * @throws IllegalArgumentException if any of them is set off the plan scope
+     */
+    private static void requirePlanOnlyAccounting(JournalScopeType scopeType, long outlineLoopBacks,
+            Map<String, PolicyCounter> policyCounters, List<WaiverRequest> waiverRequests) {
+        if (scopeType != JournalScopeType.PLAN
+                && (outlineLoopBacks != 0 || !policyCounters.isEmpty() || !waiverRequests.isEmpty())) {
+            throw new IllegalArgumentException(
+                    "'outline_loop_backs', 'policy_counters' and 'waiver_requests' are kept for plan scopes only");
+        }
+    }
+
+    /**
+     * A terminal reason is the epic's: its closed value, and never on another scope.
+     *
+     * @param scopeType      the scope type
+     * @param terminalReason the reason, {@code null} while the scope lives
+     * @throws IllegalArgumentException if the value is outside the closed set or the scope is not an epic
+     */
+    private static void requireTerminalReason(JournalScopeType scopeType, @Nullable String terminalReason) {
+        if (terminalReason == null) {
+            return;
+        }
+        requireOneOf(TERMINAL_REASONS, terminalReason, "terminal_reason");
+        if (scopeType != JournalScopeType.EPIC) {
+            throw new IllegalArgumentException("'terminal_reason' is kept for the epic scope only: "
+                    + scopeType.wireName());
         }
     }
 

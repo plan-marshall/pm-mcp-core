@@ -279,12 +279,12 @@ class WorkflowStatusCodecTest {
             // the schema's maxLength is 200 code points; each astral character is two UTF-16 units
             var title = "\uD83D\uDE00".repeat(WorkflowStatus.MAX_TITLE_LENGTH);
             var longest = read(DOCUMENT).withTitle(title);
+            var tooLong = read(DOCUMENT).toBuilder().title(title + "\uD83D\uDE00");
 
             assertAll(
                     () -> assertEquals(title, read(written(longest)).title(),
                             "the longest title should round-trip"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> read(DOCUMENT).withTitle(title + "\uD83D\uDE00"),
+                    () -> assertThrows(IllegalArgumentException.class, tooLong::build,
                             "a title of 201 code points should be refused"));
         }
 
@@ -613,10 +613,9 @@ class WorkflowStatusCodecTest {
         @Test
         @DisplayName("a status of a non-epic scope cannot be built with a terminal reason, so it cannot be written")
         void terminalReasonCannotBeWritten() {
-            var plan = read(DOCUMENT);
+            var withTerminalReason = read(DOCUMENT).toBuilder().terminalReason("completed");
 
-            var refused = assertThrows(IllegalArgumentException.class,
-                    () -> plan.toBuilder().terminalReason("completed").build(),
+            var refused = assertThrows(IllegalArgumentException.class, withTerminalReason::build,
                     "the builder refuses a plan's terminal reason");
 
             assertTrue(refused.getMessage().contains("'terminal_reason' is kept for the epic scope only: plan"),

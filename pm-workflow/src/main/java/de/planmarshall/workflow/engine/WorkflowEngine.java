@@ -953,8 +953,9 @@ public final class WorkflowEngine {
     private EngineStep ended(WorkflowStatus status, StateNode terminal, List<CommandSettlement> settlements) {
         var outcome = terminalOutcomeOf(terminal);
         var phase = ABORTED_OUTCOME.equals(outcome.id()) ? ABORTED_PHASE : COMPLETED_PHASE;
+        var at = clock.now();
         var endedStatus = phase.equals(status.phase()) ? status
-                : status.toBuilder().phase(phase).phaseEnteredAt(clock.now()).build();
+                : status.toBuilder().phase(phase).phaseEnteredAt(at).updatedAt(at).build();
         return new EngineStep.Ended(endedStatus, outcome.id(), outcome.outcomeClass(), settlements);
     }
 
