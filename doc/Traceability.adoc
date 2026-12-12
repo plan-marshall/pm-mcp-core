@@ -724,7 +724,9 @@ with its six sizes, the size-to-token table with its compiled defaults and their
 budget with its precedence, the cap of its two fallbacks at the long-context threshold read beside the harness projection
 (`LongContextThresholds`) and the flag on a kept value above it, and the Next-Fit packer with the sharing by module and
 role and the below-minimum merge. Not implemented yet: the wiring into `plan.describe-tasks` and the supply of the
-threshold there, the sequential task yield within an envelope, the recalibration `cost_calibration`, the reading of
+threshold there, the sequential task yield within an envelope and the Task Diff Record of a submit (the packages
+link:plans/task-envelope-execution.adoc[`task-envelope-execution`] and link:plans/task-diff-record.adoc[`task-diff-record`]),
+the recalibration `cost_calibration`, the reading of
 `envelope_budget_tokens` from `local-config.json` and the rendering of `below_minimum_task`):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskCostEstimator.java[TaskCostEstimator],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/SizeTokenTable.java[SizeTokenTable],
