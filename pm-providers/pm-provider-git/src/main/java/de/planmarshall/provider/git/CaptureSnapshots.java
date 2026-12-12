@@ -33,6 +33,7 @@ import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.RefUpdate;
 import org.eclipse.jgit.lib.Repository;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.provider.git.GitOperations.CaptureRefWriteInput;
 
@@ -148,7 +149,7 @@ final class CaptureSnapshots {
 
     /** Writes the worktree content as a blob and records the entry with its mode. */
     private static void insert(ObjectInserter inserter, Map<String, DirCacheEntry> entries, String path,
-            DirCacheEntry tracked, FileMode mode, byte[] content) throws IOException {
+            @Nullable DirCacheEntry tracked, FileMode mode, byte[] content) throws IOException {
         var entry = tracked != null ? tracked : new DirCacheEntry(path);
         entry.setObjectId(inserter.insert(Constants.OBJ_BLOB, content));
         entry.setFileMode(mode);

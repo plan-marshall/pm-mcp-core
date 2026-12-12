@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -138,19 +139,19 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
         var other = git.open(repo).value().head();
 
         var written = git.captureRefWrite(new CaptureRefWriteInput(repo, planId, snapshot));
+        var afterFirstWrite = refValue("refs/pm-mcp/captures/" + planId);
         var repeated = git.captureRefWrite(new CaptureRefWriteInput(repo, planId, snapshot));
         var refused = git.captureRefWrite(new CaptureRefWriteInput(repo, planId, other));
+        var afterRefusal = refValue("refs/pm-mcp/captures/" + planId);
 
         assertAll(
                 () -> assertEquals(GitOutcome.OK, written.outcome(), "the capture ref is written"),
                 () -> assertEquals("refs/pm-mcp/captures/" + planId, written.value(), "the ref carries its namespace"),
                 () -> assertEquals(GitOutcome.OK, repeated.outcome(), "a repeated write is idempotent"),
-                () -> assertEquals(snapshot, refValue("refs/pm-mcp/captures/" + planId),
-                        "the ref still names the snapshot"),
+                () -> assertEquals(snapshot, afterFirstWrite, "the ref still names the snapshot"),
                 () -> assertEquals(GitOutcome.ALREADY_EXISTS, refused.outcome(),
                         "another id is refused, never overwritten"),
-                () -> assertEquals(snapshot, refValue("refs/pm-mcp/captures/" + planId),
-                        "the refused write leaves the ref as it was"));
+                () -> assertEquals(snapshot, afterRefusal, "the refused write leaves the ref as it was"));
     }
 
     @Test
@@ -204,14 +205,14 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
         return new String(git.readFile(new ReadFileInput(commonDir, commit, path)).value(), StandardCharsets.UTF_8);
     }
 
-    private String refValue(String ref) throws Exception {
+    private String refValue(String ref) throws IOException {
         try (var jgit = Git.open(repo.toFile())) {
             Ref found = jgit.getRepository().exactRef(ref);
             return found == null || found.getObjectId() == null ? "" : found.getObjectId().name();
         }
     }
 
-    private Map<String, String> refs() throws Exception {
+    private Map<String, String> refs() throws IOException {
         try (var jgit = Git.open(repo.toFile())) {
             var listed = new TreeMap<String, String>();
             for (var ref : jgit.getRepository().getRefDatabase().getRefs()) {

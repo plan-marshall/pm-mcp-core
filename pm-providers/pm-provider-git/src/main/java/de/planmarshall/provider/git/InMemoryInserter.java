@@ -13,8 +13,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
-import org.eclipse.jgit.errors.IncorrectObjectTypeException;
-import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.AnyObjectId;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectInserter;
@@ -103,8 +101,7 @@ final class InMemoryInserter extends ObjectInserter {
         }
 
         @Override
-        public ObjectLoader open(AnyObjectId id, int typeHint)
-                throws MissingObjectException, IncorrectObjectTypeException, IOException {
+        public ObjectLoader open(AnyObjectId id, int typeHint) throws IOException {
             ObjectLoader loader = inserted.get(id.toObjectId());
             return loader != null ? loader : delegate.open(id, typeHint);
         }
