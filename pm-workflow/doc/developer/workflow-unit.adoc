@@ -9,7 +9,7 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 
 Package `de.planmarshall.workflow.unit` loads the workflow units that a project may own and verifies them before any plan of the project runs.
 A unit is either a *default unit*, compiled into the release and read from the classpath, or a *project unit*, a copy of a default unit that the project keeps in its `.marshall/config/` directory and may change within the compiled bounds.
-The plan workflow is the unit `plan` that calls its six phase sub-workflows and the land lane, each a file of its own; the other project-ownable units are single files.
+The plan workflow is the unit `plan` that calls its seven phase sub-workflows and the land lane, each a file of its own; the other project-ownable units are single files.
 
 A project load returns either every verified project unit or every finding, each with its file and line.
 A load with findings returns the `config_invalid` refusal (`UnitLoadResult.refusal()`), and no default unit ever stands in for a refused project unit.
@@ -60,7 +60,7 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 
 `DefaultUnitLoader.load()` reads `<root><file>` for every name of its file list.
 Every name is a unit of its own, keyed by the identifier it declares; the plan unit is one of them, and it calls the
-six phase sub-workflows and the land lane instead of holding their states
+seven phase sub-workflows and the land lane instead of holding their states
 (link:../adr/workflow-unit/007-the-plan-unit-calls-its-phases.adoc[ADR 007]).
 A file that declares the identifier of an earlier file is a `duplicate_unit_id` finding at its header that names the
 identifier and both files; it never replaces the earlier unit.
@@ -87,7 +87,7 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 
 `PlanUnitMerger` and `WorkflowDefinition.partVersions` are removed
 (link:../adr/workflow-unit/007-the-plan-unit-calls-its-phases.adoc[ADR 007]). The plan unit is one file whose call states
-`phases.init` to `phases.finalize` call the six phase sub-workflows at the entry each names; `land.pmwf` is a
+`phases.init` to `phases.finalize` call the seven phase sub-workflows at the entry each names; `land.pmwf` is a
 sub-workflow that `phase-5-execute` calls at its `land` entry, so the land lane is a call within execute and never a
 phase of its own.
 
@@ -258,12 +258,12 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
 
-The tests of the module read the twelve units of `src/test/resources/unit-fixtures/defaults/`, written for the tests
-and never copied from the product: the plan unit `plan.pmwf`, the six phase sub-workflows `init.pmwf`, `refine.pmwf`,
-`outline.pmwf`, `phase-4-plan.pmwf`, `execute.pmwf` and `finalize.pmwf`, the land lane `land.pmwf`, and the
-project-ownable sub-workflows `adjudicate-decisions.pmwf`, `replan.pmwf`, `git-commit-and-push.pmwf` and
-`remediation-qgate-findings.pmwf`. `InvariantFixtures` of `workflow.verify` reads them, with the primitives and entity
-kinds they name.
+The tests of the module read the thirteen units of `src/test/resources/unit-fixtures/defaults/`, written for the tests
+and never copied from the product: the plan unit `plan.pmwf`, the seven phase sub-workflows `init.pmwf`, `refine.pmwf`,
+`outline.pmwf`, `phase-4-plan.pmwf`, `execute.pmwf`, `phase-sanity-check.pmwf` and `finalize.pmwf`, the land lane
+`land.pmwf`, and the project-ownable sub-workflows `adjudicate-decisions.pmwf`, `replan.pmwf`,
+`git-commit-and-push.pmwf` and `remediation-qgate-findings.pmwf`. `InvariantFixtures` of `workflow.verify` reads them,
+with the primitives and entity kinds they name.
 
 The lanes are routes of the plan unit at `phases.init`: `phase-1-init` leaves on one exit per lane, chosen at
 `init.ready` (link:../adr/workflow-unit/008-lanes-as-routes-of-the-fixture-plan-unit.adoc[ADR 008]).
@@ -299,7 +299,7 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 `UnitFixtures` builds a fixture project in a `@TempDir`: the units of `unit-fixtures/defaults/` (shared with the invariant tests through `InvariantFixtures`) in its `.marshall/config/`, with named mutations applied.
 `DefaultUnitLoaderTest` loads the fixture defaults from that root and writes broken defaults into a temporary directory read through its own class loader.
 `ProjectUnitLoaderTest` and `ProjectStepBindingTest` cover every refusal of a project load and every binding disagreement; the log records are asserted with cui-test-juli-logger.
-The plan unit and the six phase sub-workflows are seven of the twelve units of the fixture corpus, each verified on its own (`DefaultUnitLoaderTest`); a project unit with the author `plan-marshall`, `Plan-Marshall`, `PLAN-MARSHALL`, a full-width form or a zero-width character is refused with `author_reserved` at its file and line, a near miss such as `plan-marshal` loads, and a file at the size cap loads while one byte and four times past it are refused with `unit_too_large` (`ProjectUnitLoaderTest`).
+The plan unit and the seven phase sub-workflows are eight of the thirteen units of the fixture corpus, each verified on its own (`DefaultUnitLoaderTest`); a project unit with the author `plan-marshall`, `Plan-Marshall`, `PLAN-MARSHALL`, a full-width form or a zero-width character is refused with `author_reserved` at its file and line, a near miss such as `plan-marshal` loads, and a file at the size cap loads while one byte and four times past it are refused with `unit_too_large` (`ProjectUnitLoaderTest`).
 Every unit text of the tests opens with its frontmatter: `plan-marshall` as author for a unit loaded as a default, a person's name for a unit loaded as a project unit.
 `DefaultPlanUnitTest` (`workflow.verify`) proves the phases each lane of the fixture plan unit enters, and
 `DefaultPlanRunTest` (`workflow.engine`) runs the plan unit end to end (<<_the_fixture_corpus>>).

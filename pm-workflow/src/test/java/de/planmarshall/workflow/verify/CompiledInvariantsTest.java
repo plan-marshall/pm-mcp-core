@@ -146,13 +146,13 @@ class CompiledInvariantsTest {
                 + " sub-workflows")
         void unitSet() {
             assertEquals(List.of(PLAN_UNIT, "phase-1-init", "phase-2-refine", "phase-3-outline", "phase-4-plan",
-                            "phase-5-execute", "land", "phase-6-finalize", "adjudicate.decisions", "replan",
-                            "git.commit_and_push", "remediation.qgate-findings"), unitIds(),
-                    "the twelve passing units of the fixture set");
+                            "phase-5-execute", "land", "phase-sanity-check", "phase-6-finalize", "adjudicate.decisions",
+                            "replan", "git.commit_and_push", "remediation.qgate-findings"), unitIds(),
+                    "the thirteen passing units of the fixture set");
         }
 
         @Test
-        @DisplayName("the plan unit calls the six phase sub-workflows, in phase order, at the entry its call state"
+        @DisplayName("the plan unit calls the seven phase sub-workflows, in phase order, at the entry its call state"
                 + " names")
         void planUnitCallsThePhases() {
             var plan = InvariantFixtures.defaultUnits().get(PLAN_UNIT);

@@ -32,8 +32,8 @@ import de.planmarshall.workflow.log.WorkflowLogMessages.ERROR;
  * The root is a constructor parameter: the assembly passes {@code workflows/}, tests pass a root of their own, so no
  * test places a fixture where the product's units live. This module carries no unit. The loader reads every named
  * file through the given class loader, parses it as a {@link UnitOrigin#DEFAULT} unit and verifies every unit with
- * Rules 1-12, Rule 5 against the released state names included. The plan unit is the unit {@code plan}; the six phase
- * sub-workflows it calls (PM-WF-16) are ordinary sub-workflow units beside it, each read on its own — no part is
+ * Rules 1-12, Rule 5 against the released state names included. The plan unit is the unit {@code plan}; the seven
+ * phase sub-workflows it calls (PM-WF-16) are ordinary sub-workflow units beside it, each read on its own — no part is
  * merged into another. A file that declares the identifier of an earlier file, or {@value Phase#PLAN_UNIT}, never
  * replaces the earlier unit. A default unit that is missing, refused by the parser or by a rule, or whose identifier
  * is taken, is a {@link UnitFinding}, logged as ERROR {@code DEFAULT_UNIT_REFUSED}: a default unit that does not

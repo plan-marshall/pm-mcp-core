@@ -86,7 +86,8 @@ class CompositionRuleEvaluatorTest {
          * {@code land_lane}, so no remediation offers a fix or a loop-back on the user's landed work.
          */
         @Test
-        @DisplayName("land binds every policy call to retry and prunes task allocation, fix and loop_back")
+        @DisplayName("land binds every policy call to retry with no fix budget and prunes task allocation, fix and"
+                + " loop_back")
         void land() {
             var effects = evaluate(facts().lane(Lane.LAND).build());
 
@@ -96,8 +97,9 @@ class CompositionRuleEvaluatorTest {
                                     new PrunedElement(Kind.POLICY_ACTION, "*/loop_back", PruneReason.LAND_LANE, "lane"),
                                     step("default:finalize-step-simplify", PruneReason.LAND_LANE, "lane")),
                             List.of(new CompositionRule.Binding("*", "actions",
-                                    new CallValue.EnumList(List.of("retry"))))), effects,
-                    "the land lane binds every remediation call to retry");
+                                            new CallValue.EnumList(List.of("retry"))),
+                                    new CompositionRule.Binding("*", "fix_budget", new CallValue.IntValue(0)))),
+                    effects, "the land lane binds retry with no fix budget");
         }
 
         @Test
