@@ -76,7 +76,7 @@ public class EpicLedgerIds {
         for (var line : store.snapshot().lines()) {
             var bytes = line.content();
             var identityOfLine = decodedIdentity(store.store(), bytes, reader, identity)
-                    .or(() -> topLevelId(bytes, member).map(EpicLedgerIds::numberPart))
+                    .or(() -> topLevelId(bytes, member).flatMap(EpicLedgerIds::numberOf))
                     .or(() -> rawNumber(bytes, fallback));
             if (identityOfLine.isPresent()) {
                 highest = Math.max(highest, number(identityOfLine.get()));
@@ -88,7 +88,7 @@ public class EpicLedgerIds {
     private static <T> Optional<String> decodedIdentity(Path file, byte[] line, Reader<T> reader,
             Function<T, String> identity) {
         try {
-            return Optional.of(numberPart(identity.apply(reader.read(file, line))));
+            return numberOf(identity.apply(reader.read(file, line)));
         } catch (StoreRefusal _) {
             return Optional.empty();
         }
@@ -128,8 +128,9 @@ public class EpicLedgerIds {
     }
 
     /** The number of an id: the digits after its last hyphen, so the prefix's letters never reach the number. */
-    private static String numberPart(String identity) {
-        return identity.substring(identity.lastIndexOf('-') + 1);
+    private static Optional<String> numberOf(String identity) {
+        var digits = identity.substring(identity.lastIndexOf('-') + 1);
+        return digits.matches("\\d+") ? Optional.of(digits) : Optional.empty();
     }
 
     private static long next(long highest) {

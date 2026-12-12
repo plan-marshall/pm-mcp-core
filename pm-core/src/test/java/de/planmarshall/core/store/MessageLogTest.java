@@ -126,6 +126,27 @@ class MessageLogTest {
                         "an all-processed log answers its own state"));
     }
 
+    @Test
+    @DisplayName("a merged log keeps a processed message processed")
+    void mergedLogKeepsProcessed() {
+        var created = append("A message");
+        transition(processed(created.messageId()));
+        appendRaw("{\"format_version\":1,\"event\":\"claimed\",\"message_id\":\"" + created.messageId()
+                + "\",\"at\":\"2026-12-11T09:00:00Z\",\"by\":\"epic-one\"}");
+
+        var fold = log.fold();
+        var claimed = MessageEvent.builder().formatVersion(1).event(Event.CLAIMED)
+                .messageId(created.messageId()).at(AT).by("epic-one").build();
+
+        assertAll("the merged fold",
+                () -> assertEquals(MessageState.PROCESSED,
+                        fold.message(created.messageId()).orElseThrow().state(),
+                        "the terminal state is not replaced by a later event"),
+                () -> assertEquals(LogState.ALL_PROCESSED, fold.state(), "the log stays all processed"),
+                () -> assertThrows(IllegalStateException.class, () -> transition(claimed),
+                        "a later claim of a processed message is refused"));
+    }
+
     @Nested
     @DisplayName("Empty and unreadable states")
     class EmptyStates {

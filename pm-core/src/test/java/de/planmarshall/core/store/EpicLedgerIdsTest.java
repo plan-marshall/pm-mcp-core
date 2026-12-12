@@ -150,4 +150,29 @@ class EpicLedgerIdsTest {
             Locale.setDefault(previous);
         }
     }
+
+    @Test
+    @DisplayName("a recovered identity outside the grammar is no identity")
+    void invalidRecoveredIdentityIsIgnored() {
+        append("{\"format_version\":1,\"item_id\":\"EI-\\u0037\",\"register\":\"findings\"}");
+        append("{\"message_id\":\"not-an-id\"}");
+
+        assertAll("the invalid identity",
+                () -> assertEquals("msg-0001", EpicLedgerIds.nextMessageId(store()),
+                        "an invalid recovered identity is ignored"),
+                () -> assertEquals("EI-8", EpicLedgerIds.nextItemId(store()),
+                        "the fallback still counts the escaped identity"));
+    }
+
+    @Test
+    @DisplayName("a complete valid record keeps its escaped item id")
+    void escapedIdentityOfAValidRecord() {
+        append("{\"format_version\":1,\"item_id\":\"EI-\\u0037\",\"register\":\"findings\","
+                + "\"statement\":\"A finding\",\"rules\":[],\"origin\":{\"kind\":\"observation\",\"ref\":null},"
+                + "\"state\":\"open\",\"trigger\":null,\"promoted_to\":null,"
+                + "\"opened_at\":\"2026-12-11T09:00:00Z\",\"updated_at\":\"2026-12-11T09:00:00Z\"}");
+
+        assertEquals("EI-8", EpicLedgerIds.nextItemId(store()),
+                "the valid record's decoded escaped id counts");
+    }
 }

@@ -243,7 +243,7 @@ public final class MessageLog {
         for (var event : events) {
             if (event.beginsMessage()) {
                 begins = true;
-            } else if (state != MessageState.UNKNOWN) {
+            } else if (state != MessageState.UNKNOWN && !isTerminal(state)) {
                 state = next(state, event.event());
             }
         }

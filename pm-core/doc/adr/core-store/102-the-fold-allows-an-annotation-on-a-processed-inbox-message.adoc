@@ -42,6 +42,10 @@ wider reading would widen the exception beyond the decision.
 == Consequences
 
 * The fold stays the single answer: an annotation changes no state, so a processed message stays processed.
+* The fold is monotonic: a terminal state (`processed` for the inbox, `consumed` for the mailbox) is never replaced by a
+  transition a merge of two ledgers brought in after it. A merged log whose lines order `processed` before `claimed`
+  therefore reads `processed`, and a later transition for that message is refused. The specification's fold bullet states
+  a correction of a message is never a rewrite; this is the merge half of the same rule.
 * A correction of a message is never a rewrite; it is one more line, and the original line stays byte-identical.
 * A later plan that needs an annotation of a consumed mailbox message states that need against this ADR rather than
   reinterpreting it.
