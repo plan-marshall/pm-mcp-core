@@ -1,0 +1,69 @@
+= ADR 103: The Register Item Is Its Last Readable Line and Its Identity Is Its Opening
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-12
+
+== Context
+
+The registers `register.jsonl` hold findings and watches in one append-only store. The specification states that every
+change of an item appends its full record again and that the current record of an item is the last readable line with its
+`item_id`, and that the store allocates the `item_id` like the message id
+(link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[Store Schemas § Findings
+and Watches Registers]). The spec of the plan also names three refusals the writer owes — a change of an unknown
+`item_id`, a change that removes the item's identity, and a record with a `state` the register's rules forbid — and three
+gaps of the schema's register block: no `task` member, the drop reason, and the `rules` item bound.
+
+== Decision
+
+`EpicRegisterStore.current()` folds the store to one record per `item_id`, the last readable line, and names every refused
+line while the other items stay readable. `open` allocates the next `item_id` through `EpicLedgerIds`, and `change`
+appends the full record again under the epic lock.
+
+The item's identity is its `item_id` and its `opened_at`: a change that states another opening is refused, because the
+item would otherwise read as a different one that kept its id. The state's rules are held by the record itself, so no
+record the writer could append breaks them: a watch has a `trigger` and a finding has none, `promoted_to` is set exactly
+when the state is `promoted`, and the new optional `drop_reason` is set exactly when the state is `dropped`. A `trigger`
+names only the members its kind's description declares — a `landing` trigger names a `plan_id` and no `paths`, a
+`base_advanced` trigger names `paths` and no `plan_id`.
+
+The three gaps close with the schema file, the record, the codec and the parity test in one change: the item gets no
+`task` member and the specification's sentence that an item names its task is corrected; `drop_reason` is the new
+optional member, 1 to 2000 characters; and the `rules` item bound is 512, the specification's own `submit:register_item`
+bound.
+
+== Alternatives Considered
+
+1. *A per-item file, as the queue rows are.*
+_Rejected_: the specification states one versioned JSONL store for both registers, and a change of an item is an append,
+not a replacement.
+2. *Refusing a change whose current line is unreadable by its line number alone.*
+_Rejected_: the refusal is decided from the readable current record; a line that cannot be read is named by `current()`
+and the other items stay readable, so the caller sees the unreadable state before it writes.
+3. *Keeping a `task` member beside the `origin`.*
+_Rejected_: the operator decided on 2026-12-11 (grilling G10) that the origin — a landing, a message or an observation —
+carries what opened the item, and that the specification's sentence is corrected instead.
+4. *Leaving the `rules` bound at 400.*
+_Rejected_: the specification's `submit:register_item` accepts 512, so a submit the specification accepts would fail at
+the store; the schema follows the submit.
+
+== Consequences
+
+* The current record of an item is derived on every read; no record of the derivation is stored.
+* An unreadable line costs the reader the item it names, never the others.
+* A change keeps `item_id` and `opened_at`; a later need to move an item's opening is a new item, not a rewrite.
+* The register block of `store-schemas/04` is now the file's contract in every member, bound and cross-member rule.
+
+== Source
+
+* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], task 3
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[Store Schemas § Findings and Watches Registers]
+* link:../../../../doc/specification/model-work/08-epic-coordination.adoc#findings-watches[Model Work § An Epic's Findings and Watches]
+* Operator decision 2026-12-11 (grilling G10) and operator-delegated decision 2026-12-11 (the `rules` bound)
+* `pm-core/src/main/java/de/planmarshall/core/store/EpicRegisterStore.java`, `EpicRegisterItem.java`,
+  `EpicRegisterItemCodec.java`

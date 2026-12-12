@@ -150,6 +150,18 @@
  * {@link de.planmarshall.core.store.EpicQueueRow} with its closed status vocabulary and its partition, read and written
  * by {@link de.planmarshall.core.store.EpicQueueRowCodec} and created and replaced by
  * {@link de.planmarshall.core.store.EpicQueueStore} under the epic lock, which also assigns the row's position.</li>
+ * <li><em>The epic inbox and the plan mailbox</em> (PM-WF-15, PM-WATCH-STORE-32): the append-only logs
+ * {@code inbox.jsonl} of the epic ledger and {@code mcp/mailbox.jsonl} of the plan's machine-store directory, one
+ * {@link de.planmarshall.core.store.MessageEvent} per line, read and written by
+ * {@link de.planmarshall.core.store.MessageEventCodec}. {@link de.planmarshall.core.store.MessageLog} is their one
+ * append-and-fold type, {@link de.planmarshall.core.store.EpicLedgerIds} allocates the never-reused identity, and
+ * {@link de.planmarshall.core.store.EpicInbox} and {@link de.planmarshall.core.store.PlanMailbox} append under the epic
+ * lock and the mailbox leaf lock.</li>
+ * <li><em>The epic ledger's registers</em> (PM-WF-15): {@code register.jsonl} of the same directory, the finding or
+ * watch {@link de.planmarshall.core.store.EpicRegisterItem} read and written by
+ * {@link de.planmarshall.core.store.EpicRegisterItemCodec}, and the store
+ * {@link de.planmarshall.core.store.EpicRegisterStore} whose current record of an item is its last readable line and
+ * which appends every change under the epic lock.</li>
  * </ul>
  * <p>
  * The package also holds the path confinement to the workspace root and its worktrees (PM-SEC-2): a project path is

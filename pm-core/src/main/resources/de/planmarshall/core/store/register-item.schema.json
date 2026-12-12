@@ -10,7 +10,7 @@
     "item_id": { "type": "string", "pattern": "^EI-[0-9]+$", "description": "Store-assigned, monotonic per file, never reused." },
     "register": { "type": "string", "enum": ["findings", "watches"] },
     "statement": { "type": "string", "minLength": 1, "maxLength": 2000 },
-    "rules": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 400 }, "description": "The rules the item bears on (a requirement id, a specification anchor, a convention of the epic's spec.md)." },
+    "rules": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 512 }, "description": "The rules the item bears on (a requirement id, a specification anchor, a convention of the epic's spec.md)." },
     "origin": {
       "type": "object",
       "required": ["kind", "ref"],
@@ -21,6 +21,7 @@
       }
     },
     "state": { "type": "string", "enum": ["open", "kept", "dropped", "promoted"], "description": "open: not decided yet; kept: kept in its register; dropped; promoted: became a staged row (promoted_to)." },
+    "drop_reason": { "type": "string", "minLength": 1, "maxLength": 2000, "description": "The reason of a drop; set exactly when the state is dropped." },
     "trigger": {
       "type": ["object", "null"],
       "description": "watches only (required then): what makes the epic check the watch again; null for a finding.",
