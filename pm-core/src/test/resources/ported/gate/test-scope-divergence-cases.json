@@ -1,0 +1,344 @@
+{
+  "provenance": {
+    "repository": "plan-marshall",
+    "commit": "88fcfc9ef",
+    "module": "marketplace/bundles/plan-marshall/skills/script-shared/scripts/build/_test_scope_divergence.py",
+    "suites": [
+      "test/plan-marshall/build-pyproject/test_test_scope_divergence.py"
+    ],
+    "specification": "doc/specification/job-runtime/03-parsers-and-gates.adoc:97"
+  },
+  "registeredModules": ["plan-marshall", "pm-dev-python", "pm-plugin-development"],
+  "buildMapGlobs": ["marketplace/bundles/*.py", "test/*.py", "pyproject.toml"],
+  "resolve_cases": [
+    {
+      "id": "single_isolated_module",
+      "footprint": ["marketplace/bundles/plan-marshall/skills/foo/scripts/bar.py"],
+      "modules": ["plan-marshall"],
+      "divergent": false,
+      "target": "plan-marshall",
+      "unresolved": []
+    },
+    {
+      "id": "multi_module",
+      "footprint": [
+        "marketplace/bundles/plan-marshall/skills/foo/scripts/bar.py",
+        "marketplace/bundles/pm-dev-python/skills/baz/scripts/qux.py"
+      ],
+      "modules": ["plan-marshall", "pm-dev-python"],
+      "divergent": true,
+      "target": null,
+      "unresolved": []
+    },
+    {
+      "id": "shared_build_infra",
+      "footprint": ["marketplace/bundles/plan-marshall/skills/script-shared/scripts/build/_x.py"],
+      "modules": ["plan-marshall"],
+      "divergent": true,
+      "target": null,
+      "unresolved": []
+    },
+    {
+      "id": "root_conftest",
+      "footprint": ["test/conftest.py"],
+      "modules": [],
+      "divergent": true,
+      "target": null,
+      "unresolved": ["test/conftest.py"]
+    },
+    {
+      "id": "nested_conftest",
+      "footprint": ["test/plan-marshall/build-pyproject/conftest.py"],
+      "modules": ["plan-marshall"],
+      "divergent": true,
+      "target": null,
+      "unresolved": []
+    },
+    {
+      "id": "doc_same_module",
+      "footprint": [
+        "marketplace/bundles/plan-marshall/skills/foo/SKILL.md",
+        "marketplace/bundles/plan-marshall/skills/foo/scripts/bar.py"
+      ],
+      "modules": ["plan-marshall"],
+      "divergent": false,
+      "target": "plan-marshall",
+      "unresolved": []
+    },
+    {
+      "id": "docs_only_owns_its_bundle",
+      "footprint": ["marketplace/bundles/plan-marshall/skills/foo/SKILL.md"],
+      "modules": ["plan-marshall"],
+      "divergent": false,
+      "target": "plan-marshall",
+      "unresolved": []
+    },
+    {
+      "id": "cross_bundle_via_non_py_doc",
+      "footprint": [
+        "marketplace/bundles/plan-marshall/skills/foo/scripts/bar.py",
+        "marketplace/bundles/pm-plugin-development/skills/plugin-doctor/references/rule-catalog.md"
+      ],
+      "modules": ["plan-marshall", "pm-plugin-development"],
+      "divergent": true,
+      "target": null,
+      "unresolved": []
+    },
+    {
+      "id": "root_build_file_no_module",
+      "footprint": ["pyproject.toml"],
+      "modules": [],
+      "divergent": true,
+      "target": null,
+      "unresolved": ["pyproject.toml"]
+    },
+    {
+      "id": "unmapped_doc_only",
+      "footprint": ["doc/developer/build.adoc"],
+      "modules": [],
+      "divergent": true,
+      "target": null,
+      "unresolved": ["doc/developer/build.adoc"]
+    },
+    {
+      "id": "unmapped_population_only",
+      "footprint": [
+        "doc/developer/build.adoc",
+        ".github/workflows/python-verify.yml",
+        "marketplace/targets/generate.py"
+      ],
+      "modules": [],
+      "divergent": true,
+      "target": null,
+      "unresolved": [
+        "doc/developer/build.adoc",
+        ".github/workflows/python-verify.yml",
+        "marketplace/targets/generate.py"
+      ]
+    },
+    {
+      "id": "shared_test_helper",
+      "footprint": ["test/_shared/_build_class_roster.py"],
+      "modules": [],
+      "divergent": true,
+      "target": null,
+      "unresolved": ["test/_shared/_build_class_roster.py"]
+    },
+    {
+      "id": "unregistered_bundle_token",
+      "footprint": ["marketplace/bundles/not-a-real-bundle/skills/foo/scripts/bar.py"],
+      "modules": [],
+      "divergent": true,
+      "target": null,
+      "unresolved": ["marketplace/bundles/not-a-real-bundle/skills/foo/scripts/bar.py"]
+    },
+    {
+      "id": "empty_footprint",
+      "footprint": [],
+      "modules": [],
+      "divergent": false,
+      "target": null,
+      "unresolved": []
+    },
+    {
+      "id": "dedupe_and_sort",
+      "footprint": [
+        "marketplace/bundles/pm-dev-python/skills/baz/scripts/qux.py",
+        "marketplace/bundles/plan-marshall/skills/foo/scripts/bar.py",
+        "marketplace/bundles/plan-marshall/skills/other/scripts/y.py"
+      ],
+      "modules": ["plan-marshall", "pm-dev-python"],
+      "divergent": true,
+      "target": null,
+      "unresolved": []
+    },
+    {
+      "id": "empty_registered_module_set",
+      "footprint": ["marketplace/bundles/plan-marshall/skills/foo/scripts/bar.py"],
+      "registeredModules": [],
+      "modules": [],
+      "divergent": true,
+      "target": null,
+      "unresolved": ["marketplace/bundles/plan-marshall/skills/foo/scripts/bar.py"]
+    },
+    {
+      "id": "tests_rooted_module_resolves",
+      "footprint": ["tests/plan-marshall/build-pyproject/test_x.py"],
+      "modules": ["plan-marshall"],
+      "divergent": false,
+      "target": "plan-marshall",
+      "unresolved": []
+    },
+    {
+      "id": "tests_rooted_conftest_forces_the_whole_tree",
+      "footprint": ["tests/plan-marshall/build-pyproject/conftest.py"],
+      "modules": ["plan-marshall"],
+      "divergent": true,
+      "target": null,
+      "unresolved": []
+    },
+    {
+      "id": "tests_shared_helper_is_unresolved_shared_infra",
+      "footprint": ["tests/_shared/_build_class_roster.py"],
+      "modules": [],
+      "divergent": true,
+      "target": null,
+      "unresolved": ["tests/_shared/_build_class_roster.py"]
+    }
+  ],
+  "divergence_pair_cases": [
+    {
+      "id": "scoped_green_whole_tree_red",
+      "scopedOutcome": "success",
+      "wholeTreeOutcome": "error",
+      "divergent": true
+    },
+    {
+      "id": "both_green",
+      "scopedOutcome": "success",
+      "wholeTreeOutcome": "success",
+      "divergent": false
+    },
+    {
+      "id": "scoped_red_whole_tree_red",
+      "scopedOutcome": "error",
+      "wholeTreeOutcome": "error",
+      "divergent": false
+    },
+    {
+      "id": "scoped_red_whole_tree_green",
+      "scopedOutcome": "error",
+      "wholeTreeOutcome": "success",
+      "divergent": false
+    },
+    {
+      "id": "scoped_green_whole_tree_timeout",
+      "scopedOutcome": "success",
+      "wholeTreeOutcome": "timeout",
+      "divergent": true
+    }
+  ],
+  "exclusion_cases": [
+    {
+      "id": "whole_tree_run_with_no_filter_covers_the_modified_module",
+      "modifiedModules": ["pm-core"],
+      "moduleScope": null,
+      "testFilters": [],
+      "skipTests": false,
+      "skipTestCompilation": false,
+      "divergent": false
+    },
+    {
+      "id": "a_module_scoped_run_of_the_modified_module_is_the_matched_control",
+      "modifiedModules": ["pm-core"],
+      "moduleScope": "pm-core",
+      "testFilters": [],
+      "skipTests": false,
+      "skipTestCompilation": false,
+      "divergent": false
+    },
+    {
+      "id": "a_run_scoped_to_another_module_filters_the_modified_one_out",
+      "modifiedModules": ["pm-core"],
+      "moduleScope": "pm-workflow",
+      "testFilters": [],
+      "skipTests": false,
+      "skipTestCompilation": false,
+      "divergent": true
+    },
+    {
+      "id": "a_module_scope_that_excludes_one_modified_module_diverges",
+      "modifiedModules": ["pm-core", "pm-workflow"],
+      "moduleScope": "pm-core",
+      "testFilters": [],
+      "skipTests": false,
+      "skipTestCompilation": false,
+      "divergent": true
+    },
+    {
+      "id": "a_test_name_filter_excludes_the_rest_of_the_modules_tests",
+      "modifiedModules": ["pm-core"],
+      "moduleScope": null,
+      "testFilters": ["-Dtest=GateCoverageTest"],
+      "skipTests": false,
+      "skipTestCompilation": false,
+      "divergent": true
+    },
+    {
+      "id": "a_skipped_test_property_excludes_every_test",
+      "modifiedModules": ["pm-core"],
+      "moduleScope": null,
+      "testFilters": [],
+      "skipTests": true,
+      "skipTestCompilation": false,
+      "divergent": true
+    },
+    {
+      "id": "a_skipped_test_compilation_property_excludes_every_test",
+      "modifiedModules": ["pm-core"],
+      "moduleScope": null,
+      "testFilters": [],
+      "skipTests": false,
+      "skipTestCompilation": true,
+      "divergent": true
+    },
+    {
+      "id": "an_empty_modified_module_set_diverges_never",
+      "modifiedModules": [],
+      "moduleScope": "pm-workflow",
+      "testFilters": ["-Dtest=Something"],
+      "skipTests": true,
+      "skipTestCompilation": false,
+      "divergent": false
+    }
+  ],
+  "skipped_test_cases": [
+    {
+      "id": "a_self_skipping_test_carries_its_reason",
+      "parser": "pytest",
+      "log": [
+        "SKIPPED [1] tests/test_gate.py:12: needs a network fixture",
+        "1 skipped in 0.12s"
+      ],
+      "module": "tests",
+      "test": "tests/test_gate.py:12",
+      "reason": "needs a network fixture"
+    },
+    {
+      "id": "a_self_skipping_test_without_a_reason_carries_null",
+      "parser": "gradle",
+      "log": [
+        "> Task :pm-core:test",
+        "com.example.SkippedTest > skippedWithoutReason SKIPPED",
+        "3 tests completed, 1 skipped"
+      ],
+      "module": "pm-core",
+      "test": "com.example.SkippedTest > skippedWithoutReason",
+      "reason": null
+    },
+    {
+      "id": "a_jest_skipped_line_carries_the_suite_module",
+      "parser": "jest",
+      "log": [
+        "PASS packages/web/src/App.test.js",
+        "  ○ skipped renders the empty state",
+        "Tests:       1 skipped, 2 passed, 3 total"
+      ],
+      "module": "packages",
+      "test": "renders the empty state",
+      "reason": null
+    },
+    {
+      "id": "a_maven_log_names_no_skipped_test",
+      "parser": "maven",
+      "log": [
+        "[INFO] Building pm-core 0.1.0-SNAPSHOT",
+        "[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 1",
+        "[INFO] BUILD SUCCESS"
+      ],
+      "module": null,
+      "test": null,
+      "reason": null
+    }
+  ]
+}

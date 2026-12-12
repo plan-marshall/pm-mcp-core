@@ -10,6 +10,7 @@
 package de.planmarshall.core.build;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -64,6 +65,12 @@ public class GradleOutputParser {
 
     private static final String TASK_PREFIX = ">";
 
+    /** A test task line, {@code > Task :<module>:test}, which names the module the following tests ran under. */
+    private static final Pattern TEST_TASK = Pattern.compile("^>\\s+Task\\s+(:\\S*):test\\s*$");
+
+    /** Gradle's per-test line for a test it skipped, {@code <class> > <test> SKIPPED}. */
+    private static final Pattern SKIPPED_TEST = Pattern.compile("^(\\S+)\\s+>\\s+(\\S+)\\s+SKIPPED\\s*$");
+
     /**
      * Parses a Gradle build log.
      *
@@ -95,7 +102,34 @@ public class GradleOutputParser {
         boolean successMarker = bounded.contains(SUCCESS_MARKER);
         boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, successMarker, testCounts,
                 hasNoTestsMarker(bounded));
-        return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan);
+        return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan,
+                skippedTests(lines));
+    }
+
+    /**
+     * Reads the per-test skipped lines Gradle prints under a test task. Each names its test but no reason, so the reason
+     * is {@code null}; a skipped line that stands before a module's test task names no module and is not recorded.
+     *
+     * @param lines the bounded log lines
+     * @return the skipped tests in log order
+     */
+    private static List<SkippedTest> skippedTests(List<String> lines) {
+        var skipped = new ArrayList<SkippedTest>();
+        @Nullable String module = null;
+        for (String line : lines) {
+            String stripped = line.strip();
+            Matcher task = TEST_TASK.matcher(stripped);
+            if (task.matches()) {
+                String name = task.group(1);
+                module = name.isEmpty() ? "root" : name.substring(1);
+                continue;
+            }
+            Matcher test = SKIPPED_TEST.matcher(stripped);
+            if (module != null && test.matches()) {
+                skipped.add(new SkippedTest(module, test.group(1) + " > " + test.group(2), null));
+            }
+        }
+        return List.copyOf(skipped);
     }
 
     private static boolean hasNoTestsMarker(String logText) {

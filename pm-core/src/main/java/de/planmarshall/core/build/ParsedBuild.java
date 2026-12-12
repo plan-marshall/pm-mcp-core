@@ -38,6 +38,8 @@ import org.jspecify.annotations.Nullable;
  * @param successMarker whether the tool printed its positive success marker
  * @param testCounts    the test counts, or {@code null} when the log carried none
  * @param noTestsRan    whether the build positively reported that it ran no tests
+ * @param skippedTests  the tests that skipped themselves at run time, per module; never null, empty when the log
+ *                      named none
  * @since 0.1
  */
 @Builder
@@ -46,16 +48,33 @@ List<Diagnostic> diagnostics,
 BuildStatus status,
 boolean successMarker,
 @Nullable TestCounts testCounts,
-boolean noTestsRan) {
+boolean noTestsRan,
+List<SkippedTest> skippedTests) {
 
     /**
-     * Validates the verdict and freezes the diagnostics.
+     * The five-member shape of a parse that recorded no skipped test.
+     *
+     * @param diagnostics   the diagnostics in log order
+     * @param status        the status derived from the tool's markers
+     * @param successMarker whether the tool printed its positive success marker
+     * @param testCounts    the test counts, or {@code null} when the log carried none
+     * @param noTestsRan    whether the build positively reported that it ran no tests
+     */
+    public ParsedBuild(List<Diagnostic> diagnostics, BuildStatus status, boolean successMarker,
+            @Nullable TestCounts testCounts, boolean noTestsRan) {
+        this(diagnostics, status, successMarker, testCounts, noTestsRan, List.of());
+    }
+
+    /**
+     * Validates the verdict and freezes the diagnostics and the skipped tests.
      *
      * @throws IllegalArgumentException if {@code noTestsRan} is claimed without a successful build carrying no count
-     * @throws NullPointerException     if the diagnostics, the status or an element of the diagnostics is null
+     * @throws NullPointerException     if the diagnostics, the status, an element of the diagnostics or the skipped
+     *                                  tests are null
      */
     public ParsedBuild {
         diagnostics = List.copyOf(diagnostics);
+        skippedTests = skippedTests == null ? List.of() : List.copyOf(skippedTests);
         Objects.requireNonNull(status, "status");
         if (noTestsRan
                 && (status != BuildStatus.SUCCESS || !successMarker || testCounts != null)) {
