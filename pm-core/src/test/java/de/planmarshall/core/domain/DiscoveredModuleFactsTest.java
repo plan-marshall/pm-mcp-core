@@ -79,7 +79,8 @@ class DiscoveredModuleFactsTest {
 
     @Test
     @DisplayName("none holds only for a module without a build system")
-    void noneHoldsWithoutABuildSystem() {        var facts = facts(null, Set.of());
+    void noneHoldsWithoutABuildSystem() {
+        var facts = facts(null, Set.of());
 
         assertAll(
                 () -> assertTrue(facts.hasBuildSystem("none"), "An unattributed module is none"),

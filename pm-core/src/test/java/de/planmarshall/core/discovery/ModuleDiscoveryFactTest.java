@@ -16,7 +16,9 @@ import static org.easymock.EasyMock.mock;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -248,8 +250,7 @@ class ModuleDiscoveryFactTest {
                                     .matches("^[0-9a-f]{64}$")),
                             "Every module carries a 64-hex descriptor hash"),
                     () -> assertEquals(2, modules.size(), "The reactor and its child are the module set"),
-                    () -> assertTrue(!EMPTY_HASH.equals(text(facts(value, "child"), "descriptor_hash")),
-                            "A module with a descriptor does not carry the empty hash"));
+                    () -> assertNotEquals(EMPTY_HASH, text(facts(value, "child"), "descriptor_hash"), "A module with a descriptor does not carry the empty hash"));
         }
     }
 
@@ -260,8 +261,8 @@ class ModuleDiscoveryFactTest {
 
         assertAll(
                 () -> assertEquals(Set.of(DerivationClass.LOCAL), spec.classes(), "The kind admits local only"),
-                () -> assertTrue(!spec.qualifierAllowed(), "The kind admits no qualifier"),
-                () -> assertTrue(spec.schema() instanceof JsonObject, "The value schema is a JSON object"));
+                () -> assertFalse(spec.qualifierAllowed(), "The kind admits no qualifier"),
+                () -> assertInstanceOf(JsonObject.class, spec.schema(), "The value schema is a JSON object"));
     }
 
     @Test

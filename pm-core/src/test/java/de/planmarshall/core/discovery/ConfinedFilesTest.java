@@ -87,7 +87,7 @@ class ConfinedFilesTest {
             var offenders = new ArrayList<String>();
             try (var files = Files.walk(sources)) {
                 files.filter(file -> file.toString().endsWith(".java"))
-                        .filter(file -> !file.getFileName().toString().equals("ConfinedFiles.java"))
+                        .filter(file -> !"ConfinedFiles.java".equals(file.getFileName().toString()))
                         .filter(ReadGuard::readsAFile)
                         .forEach(file -> offenders.add(file.getFileName().toString()));
             }

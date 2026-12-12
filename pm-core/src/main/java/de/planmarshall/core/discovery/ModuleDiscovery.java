@@ -32,6 +32,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -183,7 +184,7 @@ public final class ModuleDiscovery {
             return false;
         }
         for (var ancestor = directory.getParent(); ancestor != null && ancestor.startsWith(root);
-                ancestor = ancestor.getParent()) {
+             ancestor = ancestor.getParent()) {
             if (holdsDescriptor(ancestor, buildSystem)) {
                 return false;
             }
@@ -348,7 +349,7 @@ public final class ModuleDiscovery {
             } else if (character == '?') {
                 expression.append("[^/]");
             } else {
-                expression.append(java.util.regex.Pattern.quote(String.valueOf(character)));
+                expression.append(Pattern.quote(String.valueOf(character)));
             }
         }
         expression.append('$');
