@@ -1,0 +1,53 @@
+= ADR provider-git 008: The Tree Listing Entry Shape and No Blob Read
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-11
+
+== Context
+
+The change map crawls the tree at a base ref "read from git objects and never checked out"
+(link:../../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc[Phase Workflows §
+Finalize Review Metrics Descriptor]). The crawl needs each entry's path, its kind and its object id, and it needs the
+worktree to stay at its commit while an older tree is read. It also needs the bytes of a file; the contract already has
+`readFile`, which reads a blob from a bare cache repository's git directory.
+
+== Decision
+
+`git.read-tree-at` takes a worktree root, a revision and an optional literal path or segment-bounded prefix, and returns
+the `TreeEntry` list of the tree at that revision: each entry with its repository-relative path, its kind (`FILE`,
+`SYMLINK`, `SUBMODULE`) and its object id. The walk is recursive over the objects; a symbolic link and a submodule are
+listed by their kind and never followed. The path prefix uses `GitPathRule`
+(link:006-the-new-reads-share-one-revision-helper-and-one-path-rule.adoc[ADR 006]) through JGit's `PathFilterGroup`, which
+matches whole components. The worktree is not touched.
+
+There is no new blob-read operation. The caller resolves the commit id through `log` and calls the existing `readFile`
+with the `commonDir` that `open` reports; a test reads a descriptor blob at an older commit that way and proves the
+worktree keeps its newer content.
+
+== Alternatives Considered
+
+* *A new `read-tree-blob` operation.* Refused: `readFile` already reads a blob by commit and path, and a second operation
+  would widen the contract's file set (the plan's operator decision forbids it). The common-directory path is verified by
+  a test rather than assumed.
+* *Check the older tree out into a temporary worktree.* Refused: it writes to disk, starts a checkout, and defeats the
+  "never checked out" rule.
+* *Report a directory entry too.* Refused: a recursive walk yields no directories, and a change map consumes files,
+  links and submodules; a directory adds no object of its own.
+
+== Consequences
+
+The change map reads an older tree in place and never moves the worktree. `TreeEntryKind` is a closed three-member set;
+a fourth kind would be a new decision. The descriptor read has one documented path (`log` plus `readFile` on
+`commonDir`), tested once (`JGitOperationsTreeTest`, `readableBlobThroughLogAndReadFile`).
+
+== Source
+
+* link:../../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc[Phase Workflows §
+  Finalize Review Metrics Descriptor], the change map
+* `PLAN-PV-01` Deliverable 3

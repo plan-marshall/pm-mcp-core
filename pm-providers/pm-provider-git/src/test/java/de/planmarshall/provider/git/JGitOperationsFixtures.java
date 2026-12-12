@@ -102,6 +102,16 @@ abstract class JGitOperationsFixtures {
         return commitIn(repo, message);
     }
 
+    /**
+     * Commits every change with {@code who} as both author and committer, for a fixture that needs two authors.
+     */
+    CommitInfo commitAs(Identity who, String message) {
+        GitResult<CommitInfo> result = git.commit(new CommitInput(repo, message, who, who, List.of()));
+        assertAll(result.detail(),
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "the fixture commit is recorded"));
+        return result.value();
+    }
+
     CommitInfo commitIn(Path root, String message) {
         GitResult<CommitInfo> result = git.commit(new CommitInput(root, message, author, agent, List.of()));
         assertAll(result.detail(),

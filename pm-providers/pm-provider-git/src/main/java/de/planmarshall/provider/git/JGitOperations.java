@@ -25,7 +25,6 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 import org.eclipse.jgit.api.CommitCommand;
 import org.eclipse.jgit.api.Git;
-import org.eclipse.jgit.api.Status;
 import org.eclipse.jgit.api.errors.EmptyCommitException;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.InvalidRemoteException;
@@ -33,7 +32,9 @@ import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.dircache.DirCacheCheckout;
 import org.eclipse.jgit.dircache.DirCacheEditor;
 import org.eclipse.jgit.dircache.DirCacheEntry;
+import org.eclipse.jgit.errors.NoWorkTreeException;
 import org.eclipse.jgit.errors.RepositoryNotFoundException;
+import org.eclipse.jgit.errors.RevWalkException;
 import org.eclipse.jgit.errors.TransportException;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
@@ -71,6 +72,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @since 0.1
  */
+@SuppressWarnings("java:S6539") // the variant implements the contract's many operations; the metric is inherent (ADR 011)
 public final class JGitOperations implements GitOperations {
 
     /** The compiled transport timeout of {@code git.fetch-commit}, in seconds: connect and every read. */
@@ -139,20 +141,28 @@ public final class JGitOperations implements GitOperations {
                 return GitResult.of(GitOutcome.UNAVAILABLE, "head: unresolvable HEAD");
             }
             step = "status";
-            Status status = Git.wrap(repository).status().call();
-            var paths = new TreeSet<String>();
-            paths.addAll(status.getAdded());
-            paths.addAll(status.getChanged());
-            paths.addAll(status.getModified());
-            paths.addAll(status.getRemoved());
-            paths.addAll(status.getMissing());
-            paths.addAll(status.getUntracked());
-            paths.addAll(status.getConflicting());
+            WorktreeStatus status = WorktreeStatusReader.read(repository, false);
             step = "read";
-            String digest = WorktreeShaDigest.digest(head.name(), repository.getWorkTree().toPath(), paths);
+            String digest = WorktreeShaDigest.digest(head.name(), repository.getWorkTree().toPath(),
+                    WorktreeStatusReader.digestPaths(status));
             return GitResult.ok(new WorktreeSha(digest, WorktreeSha.CURRENT_VERSION));
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
             return GitResult.of(GitOutcome.UNAVAILABLE, step + ": " + e.getClass().getName());
+        }
+    }
+
+    @Override
+    public GitResult<WorktreeStatus> status(StatusInput input) {
+        try (Repository repository = openRepository(input.root())) {
+            return GitResult.ok(WorktreeStatusReader.read(repository, input.listIgnored()));
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (NoWorkTreeException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root() + " is no worktree");
+        } catch (RefusingFS.CapabilityRefusedException e) {
+            return GitResult.of(GitOutcome.CAPABILITY_MISSING, e.getReason());
+        } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
         }
     }
 
@@ -739,6 +749,39 @@ public final class JGitOperations implements GitOperations {
         } catch (RepositoryNotFoundException _) {
             return GitResult.of(GitOutcome.NOT_A_REPOSITORY, root.toString());
         } catch (IOException e) {
+            return failure(e);
+        }
+    }
+
+    @Override
+    public GitResult<String> mergeBase(MergeBaseInput input) {
+        try (Repository repository = openRepository(input.root())) {
+            return ProjectReads.mergeBase(repository, input);
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (IOException | RevWalkException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
+        }
+    }
+
+    @Override
+    public GitResult<List<TreeEntry>> readTreeAt(ReadTreeAtInput input) {
+        try (Repository repository = openRepository(input.root())) {
+            return ProjectReads.readTreeAt(repository, input);
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (IOException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
+        }
+    }
+
+    @Override
+    public GitResult<List<BlameLine>> blame(BlameInput input) {
+        try (Repository repository = openRepository(input.root())) {
+            return ProjectReads.blame(repository, input);
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
     }

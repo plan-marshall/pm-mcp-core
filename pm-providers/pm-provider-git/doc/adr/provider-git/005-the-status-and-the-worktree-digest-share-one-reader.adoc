@@ -1,0 +1,55 @@
+= ADR provider-git 005: The Status and the Worktree Digest Share One Reader
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-11
+
+== Context
+
+`git.worktree-sha` has read the working-tree status since its first version: it unions the added, changed, modified,
+removed, missing, untracked and conflicting paths of JGit's `Status` and hashes them
+(link:../../../doc/developer/provider-git.adoc#_the_git_contract[`provider-git` developer guide § The Git Contract]). The
+gate's untracked side state needs the same status, but flat and typed, with the ignored paths beside it, and the
+specification requires the ignored paths collapsed as git reports them
+(link:../../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#side-state[Job Runtime § Untracked Side
+State]).
+
+== Decision
+
+One package-private reader, `WorktreeStatusReader`, answers both. It reports flat, sorted sets: `changed` is the union of
+the added, changed and modified paths, `deleted` the union of the removed and missing paths, and `untracked`,
+`conflicting` and the optional `ignored` set are the status's own. The digest hashes the union of `changed`, `deleted`,
+`untracked` and `conflicting` — exactly the seven-set union the working-tree hash rule names — so the digest and the
+operation can never read a different status.
+
+`git.status` takes `StatusInput(root, listIgnored)` and answers `WorktreeStatus`. The ignored set is empty unless asked.
+An ignored directory is reported as one entry with a trailing `/`, git's own shape; JGit's `getIgnoredNotInIndex()` names
+the directory without the separator, so the reader adds it when the worktree entry is a directory, read without
+following a final link.
+
+== Alternatives Considered
+
+* *A second status read in the new operation.* Refused: two reads of one status drift, and the digest would keep a
+  hidden third definition of the path set.
+* *Report JGit's ignored entries unchanged.* Refused: the CLI variant runs `git status --porcelain --ignored`, which
+  reports a directory as `dir/`; the two variants would disagree on the shape of the same path (the differential test is
+  owed to the assembly).
+* *Expand an ignored directory to its files.* Refused: git reports it collapsed, and the consumer filters by pattern
+  table, not by file; expanding would make the set unbounded.
+
+== Consequences
+
+The worktree digest is now provably the union of the operation's sets (`JGitOperationsStatusTest`,
+`digestIsTheUnionOfTheSets`). A change of the status rule lands in one class. The ignored set costs one file-system
+`isDirectory` check per ignored entry, and only when asked.
+
+== Source
+
+* link:../../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#side-state[Job Runtime § Untracked Side
+  State], link:../../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#worktree-sha[§ Working-Tree Hash]
+* `PLAN-PV-01` Deliverable 1

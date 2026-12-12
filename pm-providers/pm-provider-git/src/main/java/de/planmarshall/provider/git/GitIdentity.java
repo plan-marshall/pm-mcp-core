@@ -15,7 +15,9 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.eclipse.jgit.errors.AmbiguousObjectException;
+import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Repository;
 import org.jspecify.annotations.Nullable;
 
@@ -42,6 +44,9 @@ public final class GitIdentity {
     /** A prefix that may abbreviate a commit id: 4 to 39 hexadecimal digits, in either case. */
     private static final Pattern ABBREVIATED_COMMIT_ID =
             Pattern.compile("[0-9a-f]{4,39}", Pattern.CASE_INSENSITIVE);
+
+    /** The detail prefix of a refused abbreviated commit id. */
+    static final String ABBREVIATED_DETAIL = "abbreviated commit id: ";
 
     /**
      * How a revision string is addressed.
@@ -119,6 +124,10 @@ public final class GitIdentity {
     public static Resolution resolution(Repository repository, String name) throws IOException {
         Objects.requireNonNull(repository, "repository");
         Objects.requireNonNull(name, "name");
+        // A full ref spelling is an identity of its own: the shortened comparison below would read it as unknown.
+        if (name.startsWith(Constants.R_REFS) && repository.exactRef(name) != null) {
+            return Resolution.REF;
+        }
         List<String> refs = repository.getRefDatabase().getRefs().stream()
                 .map(ref -> Repository.shortenRefName(ref.getName()))
                 .filter(name::equals)
@@ -161,5 +170,41 @@ public final class GitIdentity {
      */
     public static boolean isAmbiguous(Resolution resolution) {
         return resolution == Resolution.REF_AND_COMMIT_ID || resolution == Resolution.TWO_REFS;
+    }
+
+    /**
+     * The commit a revision names, through the identity checks of the contract. This is the one revision helper of
+     * {@code merge-base}, the tree listing and the blame: an ambiguous name is {@code GIT_IDENTITY_AMBIGUOUS}, an
+     * abbreviated id {@code UNKNOWN_REVISION} (never widened to the one object it may currently match), an unresolvable
+     * one {@code UNKNOWN_REVISION}, and a full commit id that reaches another commit {@code GIT_IDENTITY_MISMATCH}. A
+     * full {@code refs/...} name is a REF and resolves like any other ref.
+     *
+     * @param repository the repository
+     * @param revision   the revision string
+     * @return {@code OK} with the commit id, or the refusal
+     * @throws IOException if the ref database or the object store cannot be read
+     */
+    static GitResult<ObjectId> resolveCommit(Repository repository, String revision) throws IOException {
+        var resolution = resolution(repository, revision);
+        if (isAmbiguous(resolution)) {
+            return GitResult.of(GitOutcome.GIT_IDENTITY_AMBIGUOUS, revision);
+        }
+        if (resolution == Resolution.ABBREVIATED_COMMIT_ID) {
+            return GitResult.of(GitOutcome.UNKNOWN_REVISION, ABBREVIATED_DETAIL + revision);
+        }
+        ObjectId commit;
+        try {
+            commit = repository.resolve(revision + "^{commit}");
+        } catch (MissingObjectException _) {
+            // a full id the repository does not hold is an unresolvable revision, not a transport failure
+            return GitResult.of(GitOutcome.UNKNOWN_REVISION, revision);
+        }
+        if (commit == null) {
+            return GitResult.of(GitOutcome.UNKNOWN_REVISION, revision);
+        }
+        if (resolution == Resolution.FULL_COMMIT_ID && !commit.name().equalsIgnoreCase(revision)) {
+            return GitResult.of(GitOutcome.GIT_IDENTITY_MISMATCH, "the pin " + revision + " reached " + commit.name());
+        }
+        return GitResult.ok(commit);
     }
 }

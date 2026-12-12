@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.SortedSet;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -42,6 +43,19 @@ public interface GitOperations {
      * @return {@code OK} with the digest, or {@code UNAVAILABLE} naming the failing step
      */
     GitResult<WorktreeSha> worktreeSha(Path root);
+
+    /**
+     * {@code git.status}: the flat, sorted path sets of the worktree status.
+     * <p>
+     * The sets mirror the seven-set union of the status read the working-tree digest uses: {@code changed} is the index
+     * and worktree changes, {@code deleted} the paths removed from the index or missing from the worktree,
+     * {@code untracked} each untracked file individually, {@code conflicting} the paths of an unresolved merge, and
+     * {@code ignored} the ignored paths, reported collapsed as git reports an ignored directory and only when asked.
+     *
+     * @param input the input
+     * @return {@code OK} with the sets, {@code NOT_A_REPOSITORY}, {@code CAPABILITY_MISSING} or {@code FAILED}
+     */
+    GitResult<WorktreeStatus> status(StatusInput input);
 
     /**
      * {@code git.worktree-add}: creates a linked worktree.
@@ -109,6 +123,51 @@ public interface GitOperations {
      *         {@code FAILED}
      */
     GitResult<List<CommitInfo>> log(Path root, String revision, int maxCount);
+
+    /**
+     * {@code git.merge-base}: the full commit id of the merge base of two revisions of one repository.
+     * <p>
+     * Both revisions follow the identity rules of {@code log} through the shared revision helper
+     * ({@link GitIdentity#resolveCommit}). Two histories without a common ancestor are {@code NO_COMMON_ANCESTOR}, never
+     * a value. A criss-cross history (several equally good bases) answers the first base of JGit's
+     * {@code RevFilter.MERGE_BASE} with the tie-break newest commit time, then lowest commit id, so a repeated call and
+     * a swapped argument order answer the same base.
+     *
+     * @param input the input
+     * @return {@code OK} with the merge base's commit id, {@code NO_COMMON_ANCESTOR}, {@code UNKNOWN_REVISION},
+     *         {@code GIT_IDENTITY_AMBIGUOUS}, {@code GIT_IDENTITY_MISMATCH}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<String> mergeBase(MergeBaseInput input);
+
+    /**
+     * {@code git.read-tree-at}: the entries of the tree at a revision, read from the git objects and never checked out.
+     * <p>
+     * Each entry carries its repository-relative path, its kind (file, symbolic link, submodule) and its object id. A
+     * path prefix narrows the listing to a literal path or a segment-bounded directory prefix by the shared path rule of
+     * {@link GitPathRule}; it is never a glob. A symbolic link and a submodule are listed by their kind and never
+     * followed. The worktree is not touched.
+     *
+     * @param input the input
+     * @return {@code OK} with the entries, {@code UNKNOWN_REVISION}, {@code GIT_IDENTITY_AMBIGUOUS},
+     *         {@code GIT_IDENTITY_MISMATCH}, {@code PATH_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<List<TreeEntry>> readTreeAt(ReadTreeAtInput input);
+
+    /**
+     * {@code git.blame}: the attribution of every line of one path at one revision, read from the git objects and never
+     * checked out.
+     * <p>
+     * Each line carries the full commit id that last changed it, the author's name and e-mail, the commit time, and the
+     * line's number and original path at that commit. Renames are followed; no copy or move detection runs. An optional
+     * line range that lies outside the file is {@code RANGE_REFUSED}, a binary file {@code BINARY_FILE}. The worktree is
+     * not touched.
+     *
+     * @param input the input
+     * @return {@code OK} with the lines, {@code UNKNOWN_REVISION}, {@code GIT_IDENTITY_AMBIGUOUS},
+     *         {@code GIT_IDENTITY_MISMATCH}, {@code PATH_NOT_FOUND}, {@code PATH_REFUSED}, {@code BINARY_FILE},
+     *         {@code RANGE_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<List<BlameLine>> blame(BlameInput input);
 
     /**
      * {@code git.fetch} from a configured remote.
@@ -231,6 +290,36 @@ public interface GitOperations {
     }
 
     /**
+     * Input of {@code git.status}.
+     *
+     * @param root        the worktree root
+     * @param listIgnored whether the ignored paths are listed
+     */
+    record StatusInput(Path root, boolean listIgnored) {
+
+        /**
+         * Requires the root.
+         */
+        public StatusInput {
+            Objects.requireNonNull(root, "StatusInput.root");
+        }
+    }
+
+    /**
+     * The flat, sorted path sets of a worktree status.
+     *
+     * @param changed     the paths changed in the index or the worktree
+     * @param deleted     the paths removed from the index or missing from the worktree
+     * @param untracked   the untracked files, each listed individually
+     * @param conflicting the paths of an unresolved merge
+     * @param ignored     the ignored paths, a directory collapsed, empty unless asked
+     */
+    @Builder
+    record WorktreeStatus(SortedSet<String> changed, SortedSet<String> deleted, SortedSet<String> untracked,
+    SortedSet<String> conflicting, SortedSet<String> ignored) {
+    }
+
+    /**
      * A worktree of the repository.
      *
      * @param path     the worktree root
@@ -316,6 +405,112 @@ public interface GitOperations {
     @Builder
     record CommitInfo(String id, List<String> parents, Identity author, Instant authoredAt, Identity committer,
     Instant committedAt, String message) {
+    }
+
+    /**
+     * Input of {@code git.merge-base}.
+     *
+     * @param root     the worktree root
+     * @param revision the first revision
+     * @param other    the second revision
+     */
+    record MergeBaseInput(Path root, String revision, String other) {
+
+        /**
+         * Requires every value.
+         */
+        public MergeBaseInput {
+            Objects.requireNonNull(root, "MergeBaseInput.root");
+            Objects.requireNonNull(revision, "MergeBaseInput.revision");
+            Objects.requireNonNull(other, "MergeBaseInput.other");
+        }
+    }
+
+    /**
+     * Input of {@code git.read-tree-at}.
+     *
+     * @param root     the worktree root
+     * @param revision the revision whose tree is listed
+     * @param path     the literal path or segment-bounded directory prefix to narrow the listing to; {@code null} for
+     *                 the whole tree
+     */
+    record ReadTreeAtInput(Path root, String revision, @Nullable String path) {
+
+        /**
+         * Requires the root and the revision.
+         */
+        public ReadTreeAtInput {
+            Objects.requireNonNull(root, "ReadTreeAtInput.root");
+            Objects.requireNonNull(revision, "ReadTreeAtInput.revision");
+        }
+    }
+
+    /**
+     * One entry of a tree listing: its repository-relative path, its kind and its object id.
+     *
+     * @param path     the repository-relative path
+     * @param kind     the kind of the entry
+     * @param objectId the object id of the entry
+     */
+    record TreeEntry(String path, TreeEntryKind kind, String objectId) {
+    }
+
+    /**
+     * The kind of a tree entry.
+     *
+     * @since 0.1
+     */
+    enum TreeEntryKind {
+        /** A regular file. */
+        FILE,
+        /** A symbolic link, listed as the link and never followed. */
+        SYMLINK,
+        /** A submodule (gitlink), listed by its commit and never followed. */
+        SUBMODULE
+    }
+
+    /**
+     * Input of {@code git.blame}.
+     *
+     * @param root     the worktree root
+     * @param revision the revision the file is blamed at
+     * @param path     the literal repository-relative path of the file
+     * @param range    the line range to blame; {@code null} for every line
+     */
+    @Builder
+    record BlameInput(Path root, String revision, String path, @Nullable LineRange range) {
+
+        /**
+         * Requires the root, the revision and the path.
+         */
+        public BlameInput {
+            Objects.requireNonNull(root, "BlameInput.root");
+            Objects.requireNonNull(revision, "BlameInput.revision");
+            Objects.requireNonNull(path, "BlameInput.path");
+        }
+    }
+
+    /**
+     * A line range of a blame, counted from line {@code start}.
+     *
+     * @param start the first line, counted from 1
+     * @param count the number of lines
+     */
+    record LineRange(int start, int count) {
+    }
+
+    /**
+     * The attribution of one line: the commit that last changed it, its author and commit time, and the line's number
+     * and original path at that commit.
+     *
+     * @param number       the line's number at the blamed revision, counted from 1
+     * @param originalPath the line's path at the commit that last changed it
+     * @param commit       the full commit id that last changed the line
+     * @param author       the author of that commit
+     * @param committedAt  the commit time of that commit
+     */
+    @Builder
+    record BlameLine(int number, String originalPath, String commit, Identity author, Instant committedAt) {
     }
 
     /**
