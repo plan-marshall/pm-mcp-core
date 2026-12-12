@@ -32,8 +32,10 @@ import de.planmarshall.core.service.LockTransaction;
  * <p>
  * Only an ended plan is archived: its status has the phase {@code completed} or {@code aborted} and an {@code outcome}
  * that is set. The writer reads the status here and refuses a plan that is not ended, a plan that is not live, a second
- * archive of the same id and an archive target that exists (a tombstone left by the cleanup among them) — it never
- * arbitrates a presence under both directories, which the per-project recovery of the runtime reports as a fault.
+ * archive of the same id, an archive target that exists (a tombstone left by the cleanup among them), and a plan whose
+ * transaction journal is still open — the records a roll-forward could not hand over stay in a journal that must remain
+ * under {@code plans/} for the next recovery. It never arbitrates a presence under both directories, which the
+ * per-project recovery of the runtime reports as a fault.
  *
  * @since 0.1
  */
@@ -89,7 +91,12 @@ public class PlanArchive {
         /** The plan is archived already: a second archive of the same id is refused. */
         ALREADY_ARCHIVED("already_archived"),
         /** The archive target exists while the plan is still live: a tombstone, or a fault of its own. */
-        TARGET_EXISTS("target_exists");
+        TARGET_EXISTS("target_exists"),
+        /**
+         * The plan's transaction journal is still in place: a roll-forward it could not hand over left the records it
+         * owes in the journal, and the journal stays under {@code plans/} until the next recovery delivers them.
+         */
+        JOURNAL_OPEN("journal_open");
 
         private final String wireName;
 
@@ -139,6 +146,9 @@ public class PlanArchive {
         }
         if (!isEnded(status.get())) {
             return new Refused(Refusal.NOT_ENDED);
+        }
+        if (Files.exists(scope.journalFile())) {
+            return new Refused(Refusal.JOURNAL_OPEN);
         }
         move(planDirectory, archiveDirectory);
         return new Archived(archiveDirectory);

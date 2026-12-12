@@ -99,6 +99,23 @@ class PlanArchiveRecoveryTest {
     }
 
     @Test
+    @DisplayName("an ended plan with an open journal is left for the next recovery, not moved")
+    void journalOpenStays() throws Exception {
+        var planId = planId();
+        PlanArchiveFixtures.writeEndedPlan(store, planId);
+        var journal = store.planScope(planId).journalFile();
+        Files.writeString(journal, "{}", StandardCharsets.UTF_8);
+
+        var outcome = PlanArchiveRecovery.recover(locks, store);
+
+        assertAll("the open journal",
+                () -> assertEquals(new PlanArchiveRecovery.Done(List.of()), outcome,
+                        "an open journal must not be archived"),
+                () -> assertTrue(Files.exists(plans().resolve(planId)), "the plan must stay under plans/"),
+                () -> assertFalse(Files.exists(archive(planId)), "nothing may reach the archive"));
+    }
+
+    @Test
     @DisplayName("a plan that moved between the listing and the lock is archived already, not a fault")
     void movedBetweenListingAndLock() throws Exception {
         var planId = planId();

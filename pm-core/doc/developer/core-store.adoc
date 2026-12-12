@@ -1358,9 +1358,11 @@ stages stores and never directories, and no journal entry kind records a directo
 `mcp/`, the plan lock as its key. The writer and the recovery take the directory and the key from it.
 `PlanArchive.archive(transaction, store, planId)`:: Holds the plan lock in the caller's transaction and moves the
 directory with `ATOMIC_MOVE`, forcing both directory entries. It answers `Archived(directory)` or
-`Refused(reason)`, the reasons `not_live`, `not_ended`, `already_archived` and `target_exists`; a status that cannot be
-read is a `StoreRefusal`. It archives only an ended plan: the phase `completed` or `aborted` and an `outcome` that is
-set. The outcome is a retained member of the status schema, so it is read as the raw JSON text it was read with.
+`Refused(reason)`, the reasons `not_live`, `not_ended`, `already_archived`, `target_exists` and `journal_open`; a status
+that cannot be read is a `StoreRefusal`. It archives only an ended plan: the phase `completed` or `aborted` and an
+`outcome` that is set. The outcome is a retained member of the status schema, so it is read as the raw JSON text it was
+read with. A plan whose journal is still present is refused: a roll-forward that could not hand over the records it
+owes keeps the journal as the intent of those records, and it must stay under `plans/` for the next recovery.
 `PlanArchiveRecovery.recover(lockManager, store)`:: Opens a transaction per candidate, acquires the plan lock and calls
 the writer. It answers `Done(archived)` or `Faulted(archived, faults)`. A plan present under both directories, and a
 plan whose status cannot be read, is a fault naming its id; it is never arbitrated. A plan that is not ended stays.
@@ -1388,6 +1390,10 @@ cross-scope reconciliation and the worktree-presence reconciliation
 
 |the directory is under both `plans/` and `archive/`, with or without its status
 |a fault naming the id, and neither directory is touched
+
+|the status is written, the directory is still under `plans/`, and its journal is still there
+|nothing is moved: the journal is the intent of the records a roll-forward could not hand over, and the next start
+delivers them before the archive is taken
 |===
 
 === Pitfalls

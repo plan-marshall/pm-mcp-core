@@ -73,9 +73,11 @@ sidecar and its lock key.
 - A crash between the status write and the rename leaves an ended plan under `plans/`; the next start archives it.
 - A second archive of an id, and an archive target that exists (a tombstone the cleanup left included), are refusals
   the caller must route; the writer never deletes or renames a tombstone.
-- The rename moves `mcp/transaction-journal.json` with the directory if one is present. The step order is what makes
-  that safe: the roll-forward runs first and the recovery stops at the first failed step, so this step never runs over
-  an unfinished journal of the plan.
+- The rename moves `mcp/transaction-journal.json` with the directory if one is present, so the writer refuses a plan
+  whose journal is still there (`journal_open`): a roll-forward that could not hand over the records it owes leaves the
+  journal in place as the intent of those records, and it must stay under `plans/` for the next recovery to deliver
+  them. The step order is a second guard — the roll-forward runs first and the recovery stops at the first failed step
+  — but a roll-forward that retains the journal is a success, and only this refusal keeps the journal reachable.
 - A later change that moves plan directories for another reason has to place itself in the same recovery and read this
   ADR first.
 

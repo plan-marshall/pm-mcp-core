@@ -146,14 +146,14 @@ public class PlanArchiveRecovery {
 
     /**
      * A refusal of the writer is either a fault this pass reports or a plan that stays where it is: not-live and
-     * not-ended describe a plan that is not an ended plan under {@code plans/}, and an already archived one needs
-     * nothing, so the next pass decides only the plans still under {@code plans/}.
+     * not-ended describe a plan that is not an ended plan under {@code plans/}, an already archived one needs nothing,
+     * and an open journal waits for the next recovery. Only the double presence is a fault.
      */
     private static void classify(String planId, PlanArchive.Refusal reason, List<String> faults) {
         switch (reason) {
             case TARGET_EXISTS -> faults.add(planId + ": present under plans/ and archive/");
-            case NOT_LIVE, NOT_ENDED, ALREADY_ARCHIVED -> {
-                // not an ended plan under plans/ that still needs a move: it stays, or it is archived already
+            case NOT_LIVE, NOT_ENDED, ALREADY_ARCHIVED, JOURNAL_OPEN -> {
+                // not an ended plan under plans/ that can move now: it stays, or it is archived already
             }
         }
     }

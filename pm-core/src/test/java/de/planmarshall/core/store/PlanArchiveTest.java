@@ -172,6 +172,21 @@ class PlanArchiveTest {
         }
 
         @Test
+        @DisplayName("a plan whose transaction journal is still open is refused and stays")
+        void journalOpen() throws Exception {
+            var planId = planId();
+            PlanArchiveFixtures.writeEndedPlan(store, planId);
+            var journal = store.planScope(planId).journalFile();
+            Files.writeString(journal, "{}", StandardCharsets.UTF_8);
+
+            assertAll("the open journal",
+                    () -> assertEquals(new PlanArchive.Refused(PlanArchive.Refusal.JOURNAL_OPEN), archive(planId),
+                            "an open journal must be refused"),
+                    () -> assertTrue(Files.exists(planDirectory(planId)), "the plan must stay under plans/"),
+                    () -> assertTrue(Files.exists(journal), "the journal must stay"));
+        }
+
+        @Test
         @DisplayName("a plan id outside the identifier grammar is refused before any path is read")
         void traversalIdRefused() {
             var traversal = "../../" + planId();

@@ -69,18 +69,23 @@ public final class PlanLocation {
         var scope = store.planScope(planId);
         var liveDirectory = scope.pathBase();
         var archiveDirectory = store.directory(ProjectStore.Directory.ARCHIVE).resolve(planId);
-        var live = Files.exists(liveDirectory);
+        // The archive is probed first: a move that lands between the two probes then reads as archived, not as a fault
+        // the plan never had.
         var archived = Files.exists(archiveDirectory);
+        var live = Files.exists(liveDirectory);
         if (live && archived) {
             return new Fault(liveDirectory, archiveDirectory);
         }
-        if (Files.exists(new WorkflowStatusStore(scope).store())) {
-            return liveAnswer(scope, archiveDirectory);
-        }
-        return archived ? archivedAnswer(archiveDirectory) : new Absent();
+        return statusAnswer(scope, archiveDirectory);
     }
 
-    private static Answer liveAnswer(JournalScope scope, Path archiveDirectory) {
+    /**
+     * The status decides, read through the snapshot so that a status that is a link with a missing target is a
+     * failure and never a missing status: a plan whose status reads is live; for one whose status is absent the archive
+     * is probed afresh — a move may have landed since the caller's first probe — and answers archived or deleted, or
+     * {@code absent} when it too has none.
+     */
+    private static Answer statusAnswer(JournalScope scope, Path archiveDirectory) {
         try {
             if (new WorkflowStatusStore(scope).read().isPresent()) {
                 return new Live(scope.pathBase());
@@ -88,8 +93,6 @@ public final class PlanLocation {
         } catch (StoreRefusal e) {
             return new Unreadable(e);
         }
-        // The status vanished between the probe and the read: the plan may have been archived in that window, so the
-        // probe is repeated rather than reporting the id as free.
         return Files.exists(archiveDirectory) ? archivedAnswer(archiveDirectory) : new Absent();
     }
 
