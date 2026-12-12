@@ -1,0 +1,160 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Stream;
+import lombok.experimental.UtilityClass;
+
+import de.planmarshall.core.service.LockManager;
+
+/**
+ * The recovery of a plan archive a crash cut off (PM-WF-13; R14): it archives every ended plan still under
+ * {@code plans/} and reports a plan present under both {@code plans/} and {@code archive/} as a fault naming its id.
+ * It sits beside {@link PlanArchive} as {@link JournalRecovery} sits beside the journal: the archive move is one rename
+ * and not a transaction target, so nothing rolls it back and no journal records it — the state on disk is the record,
+ * and this recovery reads it.
+ * <p>
+ * Candidates come from positive evidence only (the sweep rule of the per-project recovery): a directory of
+ * {@code plans/} whose name is an identifier and not the pending entry's form. The status decides whether the plan is
+ * ended; a directory without one is answered {@code not_live} and left, and is still reported as a double presence when
+ * an archive entry of its id exists beside it. Each candidate is decided under the plan lock: a plan present under both
+ * directories is a fault and is never arbitrated; an ended plan is moved; a plan that is not ended stays where it is.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class PlanArchiveRecovery {
+
+    /**
+     * What one recovery pass found and did.
+     *
+     * @since 0.1
+     */
+    public sealed interface Outcome permits Done, Faulted {
+    }
+
+    /**
+     * Every ended plan under {@code plans/} was archived; nothing was left in a state that needs a report.
+     *
+     * @param archived the ids of the plans moved to the archive, in the order of the plan directories
+     * @since 0.1
+     */
+    public record Done(List<String> archived) implements Outcome {
+
+        /** @throws NullPointerException if the list is {@code null} */
+        public Done {
+            archived = List.copyOf(archived);
+        }
+    }
+
+    /**
+     * The pass archived what it could and found at least one plan it must not decide: a plan present under both
+     * directories, or a plan whose status or store could not be read. Nothing was arbitrated.
+     *
+     * @param archived the ids of the plans moved to the archive
+     * @param faults   one sentence per plan that was left as it is, naming its id and the reason
+     * @since 0.1
+     */
+    public record Faulted(List<String> archived, List<String> faults) implements Outcome {
+
+        /**
+         * @throws NullPointerException if a list is {@code null}
+         * @throws IllegalArgumentException if no fault is named
+         */
+        public Faulted {
+            archived = List.copyOf(archived);
+            faults = List.copyOf(faults);
+            if (faults.isEmpty()) {
+                throw new IllegalArgumentException("A faulted recovery names at least one fault");
+            }
+        }
+    }
+
+    /**
+     * Archives every ended plan still under {@code plans/} of the store and reports a double presence.
+     *
+     * @param lockManager the lock manager the per-plan transactions are opened on
+     * @param store       the project store
+     * @return what the pass did
+     * @throws UncheckedIOException if the plan directories cannot be listed
+     */
+    public static Outcome recover(LockManager lockManager, ProjectStore store) {
+        Objects.requireNonNull(lockManager, "lockManager");
+        Objects.requireNonNull(store, "store");
+        var archived = new ArrayList<String>();
+        var faults = new ArrayList<String>();
+        for (var planId : livePlanIds(store)) {
+            try {
+                switch (archiveOne(lockManager, store, planId)) {
+                    case PlanArchive.Archived _ -> archived.add(planId);
+                    case PlanArchive.Refused(var reason) -> classify(planId, reason, faults);
+                }
+            } catch (StoreRefusal e) {
+                faults.add(planId + ": store refused (" + e.outcome() + ")");
+            } catch (UncheckedIOException e) {
+                faults.add(planId + ": " + e.getMessage());
+            }
+        }
+        return faults.isEmpty() ? new Done(archived) : new Faulted(archived, faults);
+    }
+
+    /**
+     * The directories of {@code plans/} that are plans by their layout: an identifier for a name that is not the
+     * pending entry's form. The status is not the evidence of this pass: a directory without one is a candidate the
+     * writer answers {@code not_live} for, and it is still reported when an archive entry of the id exists beside it.
+     */
+    private static List<String> livePlanIds(ProjectStore store) {
+        var plans = store.directory(ProjectStore.Directory.PLANS);
+        if (!Files.isDirectory(plans)) {
+            return List.of();
+        }
+        try (Stream<Path> entries = Files.list(plans)) {
+            return entries.filter(Files::isDirectory).map(entry -> entry.getFileName().toString())
+                    .filter(LockKey::isIdentifier).filter(name -> EntryId.parse(name).isEmpty())
+                    .sorted(Comparator.naturalOrder()).toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Plan directories cannot be listed: " + plans, e);
+        }
+    }
+
+    /**
+     * One plan under its lock: the writer decides the plan's state and the pass classifies its answer, so a plan that
+     * moved between the listing and the lock is answered as archived already instead of reading as a fault.
+     */
+    private static PlanArchive.Outcome archiveOne(LockManager lockManager, ProjectStore store, String planId) {
+        var scope = store.planScope(planId);
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            return PlanArchive.archive(transaction, store, planId);
+        }
+    }
+
+    /**
+     * A refusal of the writer is either a fault this pass reports or a plan that stays where it is: not-live and
+     * not-ended describe a plan that is not an ended plan under {@code plans/}, an already archived one needs nothing,
+     * and an open journal waits for the next recovery. Only the double presence is a fault.
+     */
+    private static void classify(String planId, PlanArchive.Refusal reason, List<String> faults) {
+        switch (reason) {
+            case TARGET_EXISTS -> faults.add(planId + ": present under plans/ and archive/");
+            case NOT_LIVE, NOT_ENDED, ALREADY_ARCHIVED, JOURNAL_OPEN -> {
+                // not an ended plan under plans/ that can move now: it stays, or it is archived already
+            }
+        }
+    }
+}

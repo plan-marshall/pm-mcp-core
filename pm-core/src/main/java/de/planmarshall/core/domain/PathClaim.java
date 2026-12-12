@@ -15,9 +15,9 @@ import java.util.Objects;
  * One constant subtree ownership claim of a domain descriptor (Domain Extensions § Declarative Domain Descriptor Schema,
  * {@code claim_paths}; Axis D).
  * <p>
- * The claim is declared by the descriptor and merged by the path-attribution merge of a later plan; this package
- * carries it so the closed schema is validated as a whole and the Axis-D plan reads the declared claims from the
- * validated descriptor.
+ * The claim is declared by the descriptor, read by {@link DeclarativeDomainAxisD} and merged by the path attribution
+ * merge of {@code core.architecture}; this package carries it so the closed schema is validated as a whole, and the
+ * adapter turns it into an attributor's {@link PathOwnershipClaim}.
  *
  * @param pathPrefix   the repository-relative subtree the domain claims
  * @param targetModule the module id the subtree is attributed to
