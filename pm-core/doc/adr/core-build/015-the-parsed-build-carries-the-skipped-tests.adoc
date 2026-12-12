@@ -1,0 +1,75 @@
+= ADR 015: The Parsed Build Carries the Skipped Tests
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-12
+
+== Context
+
+`ParsedBuild` carried five facts — diagnostics, status, success marker, test counts and `noTestsRan` — and
+`TestCounts.Measured` carried only a skipped COUNT, never a name or a reason. The specification (Job Runtime § Gate
+Honesty Verification, item 3) requires the server to record a test that skips itself at run time in the gate's
+`skipped_tests`, per module of the realized footprint, with the reason the parser reads and `null` where the log gives
+none; the record blocks nothing.
+
+The ported original `_test_scope_divergence.py` (plan-marshall commit `88fcfc9ef`) is a different shape from the
+specification's words: `resolve_test_scope` derives the module set a scoped run would cover, and `classify_divergence`
+classifies a scoped-versus-whole-tree outcome pair. The specification speaks of a run whose test filter flags or
+skipped-test properties excluded the tests of a modified module. Both readings were verified at their texts before the
+port; the difference is recorded here.
+
+== Decision
+
+* `ParsedBuild` gains a `skippedTests` component, a frozen `List<SkippedTest>`; the five-member constructor keeps working
+  and passes an empty list, so a parse that names no skip is unchanged.
+* `SkippedTest` is `(module, test, reason)`; the reason is nullable and a blank reason is normalised to `null`. The
+  schema's bounds (`test` 512, `reason` 1000) are cut at the parser boundary through `SkippedTest.recorded`, never
+  thrown: the parsers read untrusted text whose per-line cap admits a longer value, and a throwing parse would lose every
+  diagnostic of the run for one hostile line.
+* Each parser records what its log names and nothing more, under the module label the parser reads; the settlement maps
+  that label to the module of the realized footprint. Gradle records a `<class> > <test> SKIPPED` line (the display name
+  may carry spaces) under the last segment of the project path of its current task, and a task line that is not a test
+  task clears the context, so a later line is never attributed to an earlier module; the root task records `root`. Jest
+  records a `○ skipped <name>` line under the first segment of its suite path, with or without the reporter's timing
+  suffix. pytest records a `SKIPPED [1] <path>[:<line>]: <reason>` short-summary line under the first segment of its
+  path, the line number optional (the path is the identity when it is absent). Surefire and Failsafe print a skipped count
+  and no name, so the Maven parser records none and says so.
+* `TestScopeDivergence` carries the ported `resolve` and `classifyDivergence` beside `detectExclusion`, which decides the
+  specification's question from the invocation's `Selection`: a skipped-test property, a test-name filter, or a module
+  scope that leaves a modified module out is a divergence; a whole-tree run with no filter and no skip property is the
+  matched control.
+* A recorded skip changes no `gate_coverage` and is never rendered: it is a fact of the parse, not a degradation.
+
+== Alternatives Considered
+
+* *Infer skipped names from the count.* Not taken: a count names no test, and inventing a name would record a fact the
+  log does not carry.
+* *Record only the count and leave the names to a later plan.* Not taken: the specification requires the names and the
+  reasons in `skipped_tests`, and the log is the only place they exist.
+* *Treat every recorded skip as a divergence.* Not taken: the specification states the opposite — a test that skips
+  itself was not excluded by the run and is no divergence.
+* *Port only the original's outcome-pair classification and not the filter detection.* Not taken: the original's pair is
+  a report over two runs, while the specification's check runs before the whole-tree run exists; both are carried, and
+  this ADR records where they differ.
+
+== Consequences
+
+* A gate result can persist the run's run-time skips per module, with `null` where the log gives no reason.
+* The Maven parser records no skip name; a consumer must not read an empty `skipped_tests` of a Maven run as "no test
+  skipped", only as "the log names none".
+* A test filter or a skip property on a run whose footprint touches a modified module is a divergence the settlement can
+  reject; an unmapped footprint path falls back to the whole tree rather than a confident scoped target.
+* PLAN-AR-10 extends `ParsedBuild` with the module list; the two plans touch the same record and the later one merges
+  the base and extends.
+
+== Source
+
+* Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 3]
+* Developer guide: link:../../developer/core-build.adoc[`core.build` § The test-scope divergence and the recorded skips]
+* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1
+* Original: `plan-marshall` `script-shared/scripts/build/_test_scope_divergence.py` at `88fcfc9ef`

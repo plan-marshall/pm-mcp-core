@@ -36,6 +36,17 @@
  * log and the URI of the full log, which a build that ended {@code failed_unparsed} hands on without inventing a
  * diagnostic.
  * <p>
+ * The gate-honesty facts are pure functions of a run: {@link de.planmarshall.core.build.GateScope} computes the scope
+ * from the {@code module} argument and names the whole-tree gate set, {@link de.planmarshall.core.build.GateFacts} types
+ * the {@code gate_facts} object with its verdict, degraded dimensions, structural limits and uncovered split, and {@link
+ * de.planmarshall.core.build.GateFactsWriter} writes it in the schema's order.
+ * {@link de.planmarshall.core.build.TestScopeDivergence} resolves the scoped module set, classifies an outcome pair and
+ * detects a test selection that excluded a modified module's tests, and {@link
+ * de.planmarshall.core.build.SkippedTest} records the tests that skipped themselves.
+ * {@link de.planmarshall.core.build.FailureFingerprint} and {@link
+ * de.planmarshall.core.build.BaselineVerdictEngine} separate the base's failures from the plan's, fail-closed when the
+ * base cannot be used.
+ * <p>
  * The category table of the JVM parsers is compiled once, in {@link de.planmarshall.core.build.JvmCategoryPatterns}, and
  * shared by Maven and Gradle. The port reproduces the originals' parsing, and every behaviour it changes on purpose — an
  * {@code [ERROR]} line no pattern recognises is {@link de.planmarshall.core.build.Category#UNRECOGNIZED}, an unmeasured

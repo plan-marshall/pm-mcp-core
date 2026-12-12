@@ -57,6 +57,12 @@ public class JestOutputParser {
 
     private static final String STACK_FRAME = "at ";
 
+    /** Jest's verbose line for a test it skipped, {@code ○ skipped <name>}. */
+    private static final String SKIPPED_MARKER = "○ skipped";
+
+    /** Jest's suite header, {@code PASS <path>}, optionally followed by its timing in parentheses. */
+    private static final Pattern SUITE_HEADER = Pattern.compile("^\\s*(?:PASS|FAIL)\\s+(\\S+)(?:\\s+\\(.*\\))?\\s*$");
+
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern FAIL_HEADER = Pattern.compile("^\\s*FAIL\\s+(.+)$");
 
@@ -100,7 +106,41 @@ public class JestOutputParser {
         boolean successMarker = printsPassingSummary(status, testCounts);
         return ParsedBuild.builder().diagnostics(diagnostics).status(status).successMarker(successMarker)
                 .testCounts(testCounts)
-                .noTestsRan(ParsedBuild.noTestsRanFrom(status, successMarker, testCounts, false)).build();
+                .noTestsRan(ParsedBuild.noTestsRanFrom(status, successMarker, testCounts, false))
+                .skippedTests(skippedTests(lines)).build();
+    }
+
+    /**
+     * Reads Jest's verbose skipped lines, {@code ○ skipped <name>}, under the suite the preceding header names. Jest
+     * prints no reason there, so the reason is {@code null}; a skipped line that stands before any suite header names no
+     * module and is not recorded.
+     *
+     * @param lines the bounded log lines
+     * @return the skipped tests in log order
+     */
+    private static List<SkippedTest> skippedTests(List<String> lines) {
+        var skipped = new ArrayList<SkippedTest>();
+        @Nullable String module = null;
+        for (String line : lines) {
+            String stripped = line.strip();
+            Matcher header = SUITE_HEADER.matcher(line);
+            if (header.matches()) {
+                module = moduleOf(header.group(1));
+                continue;
+            }
+            if (module != null && stripped.startsWith(SKIPPED_MARKER)) {
+                String name = stripped.substring(SKIPPED_MARKER.length()).strip();
+                if (!name.isEmpty()) {
+                    skipped.add(SkippedTest.recorded(module, name, null));
+                }
+            }
+        }
+        return List.copyOf(skipped);
+    }
+
+    private static String moduleOf(String suitePath) {
+        String[] segments = suitePath.split("/");
+        return segments.length > 1 ? segments[0] : "root";
     }
 
     /**

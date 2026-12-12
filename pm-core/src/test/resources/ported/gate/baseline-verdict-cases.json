@@ -1,0 +1,132 @@
+{
+  "provenance": {
+    "specification": "doc/specification/job-runtime/03-parsers-and-gates.adoc:98-101 and :141",
+    "design": "PLAN-V2-55 D1; PM-MCP defines the fingerprint normalisation, the expected digests are precomputed plain values"
+  },
+  "fingerprint_cases": [
+    {
+      "id": "compilation_error_with_collapsed_whitespace",
+      "kind": "compilation_error",
+      "file": "src/main/java/com/example/Foo.java",
+      "message": "cannot  find\nsymbol:   class Bar",
+      "normalized": "cannot find symbol: class Bar",
+      "fingerprint": "d5a7268cb0bbbc1e1b80f69b65db31eb12fe5babfbb3a0d202803db3c3cb6408"
+    },
+    {
+      "id": "test_failure_without_a_file",
+      "kind": "test_failure",
+      "file": null,
+      "message": "expected: <1>\n but was: <2>",
+      "normalized": "expected: <1> but was: <2>",
+      "fingerprint": "9f5b52744f0cf403ecec4adac4745fda98562483e8c16fd44728aa09b4bc3549"
+    },
+    {
+      "id": "one_visible_character_changes_the_fingerprint",
+      "kind": "compilation_error",
+      "file": "src/main/java/com/example/Foo.java",
+      "message": "cannot find symbol: class Baz",
+      "normalized": "cannot find symbol: class Baz",
+      "fingerprint": "3b3a009daba1829e844e1401b44ea8a81c5647e906738ee859d48f3689e9a79a"
+    }
+  ],
+  "verdict_cases": [
+    {
+      "id": "all_baseline",
+      "plan": [
+        { "message": "cannot find symbol: class Bar", "file": "src/main/java/com/example/Foo.java", "category": "COMPILATION_ERROR", "severity": "ERROR" },
+        { "message": "expected: <1> but was: <2>", "file": null, "category": "TEST_FAILURE", "severity": "ERROR" }
+      ],
+      "base": [
+        { "message": "cannot find symbol: class Bar", "file": "src/main/java/com/example/Foo.java", "category": "COMPILATION_ERROR", "severity": "ERROR" },
+        { "message": "expected: <1> but was: <2>", "file": null, "category": "TEST_FAILURE", "severity": "ERROR" }
+      ],
+      "baseline": 2,
+      "planCaused": 0,
+      "failClosed": false
+    },
+    {
+      "id": "mixed",
+      "plan": [
+        { "message": "cannot find symbol: class Bar", "file": "src/main/java/com/example/Foo.java", "category": "COMPILATION_ERROR", "severity": "ERROR" },
+        { "message": "cannot find symbol: class Baz", "file": "src/main/java/com/example/Foo.java", "category": "COMPILATION_ERROR", "severity": "ERROR" }
+      ],
+      "base": [
+        { "message": "cannot find symbol: class Bar", "file": "src/main/java/com/example/Foo.java", "category": "COMPILATION_ERROR", "severity": "ERROR" }
+      ],
+      "baseline": 1,
+      "planCaused": 1,
+      "failClosed": false
+    },
+    {
+      "id": "none_baseline",
+      "plan": [
+        { "message": "cannot find symbol: class Baz", "file": "src/main/java/com/example/Foo.java", "category": "COMPILATION_ERROR", "severity": "ERROR" }
+      ],
+      "base": [],
+      "baseline": 0,
+      "planCaused": 1,
+      "failClosed": false
+    },
+    {
+      "id": "unobtainable_base",
+      "plan": [
+        { "message": "cannot find symbol: class Bar", "file": "src/main/java/com/example/Foo.java", "category": "COMPILATION_ERROR", "severity": "ERROR" },
+        { "message": "expected: <1> but was: <2>", "file": null, "category": "TEST_FAILURE", "severity": "ERROR" }
+      ],
+      "base": null,
+      "baseline": 0,
+      "planCaused": 2,
+      "failClosed": true
+    },
+    {
+      "id": "one_normalised_character_apart_is_plan_caused",
+      "plan": [
+        { "message": "cannot find symbol: class Baz", "file": "src/main/java/com/example/Foo.java", "category": "COMPILATION_ERROR", "severity": "ERROR" }
+      ],
+      "base": [
+        { "message": "cannot find symbol: class Bar", "file": "src/main/java/com/example/Foo.java", "category": "COMPILATION_ERROR", "severity": "ERROR" }
+      ],
+      "baseline": 0,
+      "planCaused": 1,
+      "failClosed": false
+    },
+    {
+      "id": "whitespace_apart_is_baseline",
+      "plan": [
+        { "message": "cannot  find\nsymbol:   class Bar", "file": "src/main/java/com/example/Foo.java", "category": "COMPILATION_ERROR", "severity": "ERROR" }
+      ],
+      "base": [
+        { "message": "cannot find symbol: class Bar", "file": "src/main/java/com/example/Foo.java", "category": "COMPILATION_ERROR", "severity": "ERROR" }
+      ],
+      "baseline": 1,
+      "planCaused": 0,
+      "failClosed": false
+    }
+  ],
+  "debt_cases": [
+    {
+      "id": "an_unchanged_module_is_one_finding",
+      "failures": [
+        { "module": "pm-core", "mainSourcesChanged": false },
+        { "module": "pm-core", "mainSourcesChanged": false }
+      ],
+      "debtModules": ["pm-core"]
+    },
+    {
+      "id": "a_changed_module_is_no_debt",
+      "failures": [
+        { "module": "pm-core", "mainSourcesChanged": true }
+      ],
+      "debtModules": []
+    },
+    {
+      "id": "one_finding_per_unchanged_module",
+      "failures": [
+        { "module": "pm-core", "mainSourcesChanged": false },
+        { "module": "pm-workflow", "mainSourcesChanged": true },
+        { "module": "pm-runtime", "mainSourcesChanged": false }
+      ],
+      "debtModules": ["pm-core", "pm-runtime"]
+    }
+  ]
+}

@@ -30,7 +30,7 @@ class ParsedBuildBuilderContractTest {
         var canonical = new ParsedBuild(List.of(), BuildStatus.SUCCESS, true, null, false);
         var built = ParsedBuild.builder().diagnostics(canonical.diagnostics()).status(canonical.status())
                 .successMarker(canonical.successMarker()).testCounts(canonical.testCounts())
-                .noTestsRan(canonical.noTestsRan()).build();
+                .noTestsRan(canonical.noTestsRan()).skippedTests(canonical.skippedTests()).build();
 
         assertAll(
                 () -> assertEquals(canonical, built, "the builder builds the constructor's value"),

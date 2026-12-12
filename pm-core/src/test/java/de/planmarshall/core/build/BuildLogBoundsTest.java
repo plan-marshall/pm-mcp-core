@@ -560,4 +560,35 @@ class BuildLogBoundsTest {
                     () -> assertTrue(beyond.diagnostics().isEmpty(), "a point behind the cut files nothing"));
         }
     }
+
+    /**
+     * The run-time skips a parser records from untrusted text: a name or reason longer than the schema's bound is cut,
+     * never thrown, because a throwing parse would lose every diagnostic of the run for one hostile line.
+     */
+    @Nested
+    @DisplayName("the recorded run-time skips")
+    class RecordedSkips {
+
+        @Test
+        @DisplayName("an over-long skip line is cut to the schema's bound, never thrown")
+        void overLongSkipLinesAreCut() {
+            var longName = "x".repeat(SkippedTest.MAX_TEST + 100);
+            var longReason = "z".repeat(SkippedTest.MAX_REASON + 100);
+
+            var gradle = GradleOutputParser.parse("> Task :pm-core:test\ncom.example.T > " + longName
+                    + " SKIPPED\n3 tests completed, 1 skipped\n");
+            var jest = JestOutputParser.parse("PASS packages/web/src/App.test.js\n  ○ skipped " + longName
+                    + "\nTests:       1 skipped, 2 passed, 3 total\n");
+            var pytest = PyprojectOutputParser.parse("SKIPPED [1] tests/test_x.py:12: " + longReason
+                    + "\n1 skipped in 0.1s\n");
+
+            assertAll("the over-long skips are cut",
+                    () -> assertEquals(SkippedTest.MAX_TEST, gradle.skippedTests().getFirst().test().length(),
+                            "a Gradle name is cut to the bound"),
+                    () -> assertEquals(SkippedTest.MAX_TEST, jest.skippedTests().getFirst().test().length(),
+                            "a Jest name is cut to the bound"),
+                    () -> assertEquals(SkippedTest.MAX_REASON, pytest.skippedTests().getFirst().reason().length(),
+                            "a pytest reason is cut to the bound"));
+        }
+    }
 }
