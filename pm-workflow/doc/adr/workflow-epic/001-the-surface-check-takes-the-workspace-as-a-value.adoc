@@ -1,0 +1,44 @@
+= ADR 001: The surface check takes the workspace as a value
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-12.
+
+== Context
+
+The staging-time surface disjointness check (Model Work § Staging-Time Surface Disjointness, item 1) resolves a queue
+row's `declared_surface {paths, modules}` against what git tracks at the epic's `HEAD`, the module directories of module
+discovery, and the git-ignored paths. `pm-workflow` depends on `pm-core` alone among the product modules and reaches
+neither git nor the machine store (CLAUDE.md, Dependency Rules), so it cannot read those facts itself. The facts also
+move between two calls: a directory that is tracked when one row is staged is not necessarily tracked when the next is.
+
+== Decision
+
+The facts are one input value, `de.planmarshall.workflow.epic.WorkspaceView`: the repository-relative tracked files, the
+module id to directory map, and the ignored paths. `DeclaredSurface.resolve` takes the view and answers one
+`Resolution` per row, `Resolved` or `Undeclared`. The assembly builds the view (`git ls-files` at the epic's `HEAD`, the
+ignore check, and the project's `module_discovery` fact) and hands it in; the engine never reads the workspace.
+
+== Alternatives Considered
+
+Letting the check read git through a port was rejected: the engine would then own a repository read it cannot test
+without a checkout, and the view would differ between the staging of two rows. Reading the module directories from the
+derived-facts store was rejected for the same reason: `pm-workflow` does not reach the machine store. A bare set of
+tracked files without the ignored paths was rejected: item 1 refuses an entry under a git-ignored tree, and the ignore
+rule is git's, not the engine's.
+
+== Consequences
+
+A caller supplies one consistent snapshot, so the comparison is deterministic within one staging pass. The assembly owes
+the construction of the view, and the git contract's tree listing may serve it. A future fact the check needs is a
+component of the view, never a second read inside the engine.
+
+== Source
+
+Work package `epic-surface-and-ended-acts`; Model Work § Staging-Time Surface Disjointness, item 1; `CLAUDE.md`
+Dependency Rules.

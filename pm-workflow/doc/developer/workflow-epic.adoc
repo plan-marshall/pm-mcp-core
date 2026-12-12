@@ -12,3 +12,29 @@ line, no projection and no comparison with one.
 
 The plan-side value and its tests are in link:workflow-plan.adoc[the plan composition guide]; the design decision is
 link:../adr/workflow-plan/018-plan-and-epic-token-facts-per-population.adoc[ADR workflow-plan/018].
+
+== The declared surface of a queue row
+
+A queue row declares its expected surface as `declared_surface {paths, modules}` (Model Work § Staging-Time Surface
+Disjointness, item 1). `DeclaredSurface.resolve` turns that declaration into a comparable value against a
+`WorkspaceView`, the one input value the caller hands in: the files git tracks at the epic's `HEAD`, the module id to
+directory map of module discovery, and the git-ignored paths. The engine reads no git and no machine store; the assembly
+builds the view and hands it in (link:../adr/workflow-epic/001-the-surface-check-takes-the-workspace-as-a-value.adoc[ADR
+workflow-epic/001]).
+
+A path entry is read by its shape. A tracked file is that file; a directory is prefix-matched over the tracked files; a
+glob is expanded against them, with `**` crossing directory separators and `*` and `?` staying inside one segment. A
+module id is resolved to its discovered directory, which contributes its tracked files. A path that git does not track
+is admitted only inside a tracked directory, as a file the plan will create; a path whose parent directory is not
+tracked, a directory that names no tracked file, and an ignored path are refused.
+
+`DeclaredSurface.resolve` answers one `Resolution` per row. `Resolved` carries the value; `Undeclared` carries the
+refusal `surface_undeclared` and names every offending entry. An empty surface (neither path nor module), an entry under
+a git-ignored tree, an entry outside the workspace, an untracked path whose directory is not tracked, and an entry that
+cannot be evaluated are the refusal classes. The refusal is per row, never a population-wide indeterminate count, and an
+undeclarable surface is never read as empty or disjoint.
+
+The resolved value answers the overlap of two surfaces through `overlap` and `sharedFileCount`: the tracked files both
+match plus the untracked entries they share, where an untracked entry of one that the other names or covers by a
+directory or a glob is shared. The staging check consumes this value (<<The staging check>>), and the admission of a
+plan compares `sharedFileCount` with the epic's `overlap_max_files`.
