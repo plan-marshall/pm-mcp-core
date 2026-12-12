@@ -398,30 +398,31 @@ public final class GitLabCiProvider implements CiProvider {
     /**
      * The queue state GitLab reports: {@code NOT_QUEUED} when the project states that it uses no merge trains;
      * {@code QUEUED} when the target branch's merge train holds a car of this merge request — the car is the value, so
-     * it is tested before the read's completeness; {@code NOT_QUEUED} when a complete read lists none; and
-     * {@code UNOBSERVABLE} when the project states no setting, the train cannot be read, or a page cap cut a read that
-     * holds no car (module ADR {@code provider-ci/018}).
+     * it is tested before the read's completeness; {@code NOT_QUEUED} when a merge request that is still open has no
+     * car on a complete read, and when the merge request is no longer open at all, because it cannot be waiting in a
+     * queue; {@code UNOBSERVABLE} for an open merge request whose train setting or train read could not decide the
+     * question (module ADR {@code provider-ci/018}).
      */
     private static Result<PullRequestObservation.QueueState> queueState(GitLabClient client, long iid,
             GitLabClient.MergeRequestPayload payload, @Nullable Boolean queueRequired) {
-        if (queueRequired == null) {
-            return Result.ok(PullRequestObservation.QueueState.UNOBSERVABLE);
-        }
-        if (Boolean.FALSE.equals(queueRequired)) {
+        if (Boolean.TRUE.equals(queueRequired)) {
+            Result<Boolean> membership = client.mergeTrainMembership(iid, payload.baseBranch());
+            if (!membership.isOk()) {
+                if (membership.outcome() != Result.Outcome.NOT_FOUND
+                        && membership.outcome() != Result.Outcome.PERMISSION_DENIED) {
+                    return membership.asFailure();
+                }
+            } else if (Boolean.TRUE.equals(membership.value())) {
+                return Result.ok(PullRequestObservation.QueueState.QUEUED);
+            } else if (membership.complete()) {
+                return Result.ok(PullRequestObservation.QueueState.NOT_QUEUED);
+            }
+        } else if (Boolean.FALSE.equals(queueRequired)) {
             return Result.ok(PullRequestObservation.QueueState.NOT_QUEUED);
         }
-        Result<Boolean> membership = client.mergeTrainMembership(iid, payload.baseBranch());
-        if (!membership.isOk()) {
-            return membership.outcome() == Result.Outcome.NOT_FOUND
-                    || membership.outcome() == Result.Outcome.PERMISSION_DENIED
-                    ? Result.ok(PullRequestObservation.QueueState.UNOBSERVABLE)
-                    : membership.asFailure();
-        }
-        if (Boolean.TRUE.equals(membership.value())) {
-            return Result.ok(PullRequestObservation.QueueState.QUEUED);
-        }
-        return Result.ok(membership.complete() ? PullRequestObservation.QueueState.NOT_QUEUED
-                : PullRequestObservation.QueueState.UNOBSERVABLE);
+        return Result.ok(payload.state() == PullRequest.State.OPEN
+                ? PullRequestObservation.QueueState.UNOBSERVABLE
+                : PullRequestObservation.QueueState.NOT_QUEUED);
     }
 
     /**

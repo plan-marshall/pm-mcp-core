@@ -44,9 +44,11 @@ The queue state follows the pull request's state, and a found entry is the value
   `NOT_QUEUED` when the rules were read and require no queue, `UNOBSERVABLE` otherwise, because an ejection and an entry
   not yet made are indistinguishable (settled at the grilling of 2026-12-11).
 * GitLab: a car of the merge request in the target branch's train is `QUEUED` as soon as the read finds it, before the
-  completeness question (the value `queueMembership` already answers); only an absent car on an incomplete read is
-  `UNOBSERVABLE`. A project that states no setting stays `UNOBSERVABLE` and one that states it uses no merge trains
-  stays `NOT_QUEUED`.
+  completeness question (the value `queueMembership` already answers). A merge request that is no longer open is
+  `NOT_QUEUED` when no car was found — on a complete read, on a cut read, on a refused read and on a project that states
+  no train setting — because it cannot be waiting in a queue; only an open merge request whose train setting or train
+  read could not decide the question is `UNOBSERVABLE`. A project that states it uses no merge trains stays
+  `NOT_QUEUED`.
 
 The contract's `EJECTED` stays a member (ADR 013) although neither adapter reports it: GitHub reports an ejection
 through no field of the pull request, and GitLab's active-car read lists an ejected merge request's car no more, which a
@@ -58,10 +60,10 @@ reports the value; `NOT_QUEUED` on a closed pull request is what the `declined` 
 * *Keep `UNOBSERVABLE` for a non-open pull request.* Rejected: it is the mapping's failed-read shape, so it holds the
   plan unarchived for a fact the forge did report, and a pull request that left the queue while closing is not a failed
   read.
-* *Read the pull request's state in GitLab as well.* Rejected for this correction: GitLab's project setting already
-  decides the case, and a state-driven short circuit would make a project whose setting cannot be read answer
-  `NOT_QUEUED`, which is a claim its read does not support. The two forges agree on the fixtures whose queue
-  requirement is readable; a project that states no train setting keeps its answered absence.
+* *Read the pull request's state in GitLab as well.* Taken, for the same reason as on GitHub: a merged or closed merge
+  request cannot be waiting in a train, so its state settles the question where the project's setting or its train read
+  cannot. Without it, the two forges answered one and the same non-open fixture differently, and GitLab's answer was the
+  mapping's failed-read shape.
 * *Test the train read's completeness before its value (the merged behaviour).* Rejected: one forge then answered two
   values for one car, and a found car is a fact a capped page does not weaken.
 * *A new member for "the pull request left the queue".* Rejected: `EJECTED` is the contract's member and the
@@ -69,12 +71,14 @@ reports the value; `NOT_QUEUED` on a closed pull request is what the `declined` 
 
 == Consequences
 
-* A closed or merged pull request without an entry reads `NOT_QUEUED`, which the Merge Outcome Mapping maps to the
-  `declined` row or, for a merged one, to the merged rows that do not read the queue state.
-* `UNOBSERVABLE` means what the mapping's last row assumes: the read could not decide. An ejection remains
-  unobservable on both forges.
+* A closed or merged pull request without an entry reads `NOT_QUEUED` on both forges, whatever the base's rules or a
+  forge's train read say, which the Merge Outcome Mapping maps to the `declined` row or, for a merged one, to the merged
+  rows that do not read the queue state.
+* `UNOBSERVABLE` means what the mapping's last row assumes: the read could not decide, and only a pull request that is
+  still open leaves the question open. An ejection remains unobservable on both forges.
 * The shared observation table (`PullRequestObservationRows`) carries the closed row as `NOT_QUEUED` on a base that
-  states no queue, so both adapters walk one row for one fixture.
+  states no queue, so both adapters walk one row for one fixture; the per-forge tests cover the non-open fixture whose
+  queue requirement cannot be read.
 * A provider that reports `EJECTED` later changes only its own adapter's mapping; the contract and the table do not
   move.
 

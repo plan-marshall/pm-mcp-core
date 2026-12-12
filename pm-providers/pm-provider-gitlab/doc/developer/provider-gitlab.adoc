@@ -152,7 +152,8 @@ a project on a bot token has no operator identity, and a consumer that needs one
   commit, `detailed_merge_status`, `merge_commit_sha` and the author. A body without the state, the target branch or the
   head commit is `FAILED`; a missing merge request is `NOT_FOUND`.
 . `GET /projects/{id}` (`GitLabClient.project`) by the target project's id: `merge_trains_enabled`, which is
-  `merge_queue_required`; a body without the member states `null`, and the queue state is then `UNOBSERVABLE`.
+  `merge_queue_required`; a body without the member states `null`, and an open merge request's queue state is then
+  `UNOBSERVABLE`.
 . `GET /projects/{id}/merge_trains/{branch}?scope=active` (`GitLabClient.mergeTrainMembership`), only on a project
   that uses merge trains: the active cars of the target branch's train. A car of this merge request is `QUEUED`; a
   complete list without one is `NOT_QUEUED`; a `403` or a `404` of the read, or a page cap that cut a list without the
@@ -186,8 +187,9 @@ documented status and its answer in one catalogue
 
 |`queue_state`
 |the target branch's merge train: a car of this merge request is `QUEUED` as soon as the read finds it, a complete list
-without one `NOT_QUEUED`, an unreadable list or a cut list without one `UNOBSERVABLE`; `NOT_QUEUED` when the project
-states that it uses no merge trains, and `UNOBSERVABLE` when the project states no such setting
+without one `NOT_QUEUED`, an unreadable list or a cut list without one `UNOBSERVABLE` while the merge request is open;
+`NOT_QUEUED` when the project states that it uses no merge trains, and for a merge request that is no longer open at
+all, which cannot be waiting in a queue
 (link:../../../pm-provider-ci/doc/adr/provider-ci/018-the-queue-state-of-a-pull-request-that-left-the-queue.adoc[`provider.ci`
 ADR 018])
 
@@ -231,8 +233,9 @@ without a train is the confirmed absence.
 `detailed_merge_status` maps `need_rebase` to `behind`, `conflict` to `conflict`, `draft_status` to `draft`, the running
 statuses (`ci_still_running`, `status_checks_must_pass`, `external_status_checks`) to `checks_pending`, `ci_must_pass`
 to `checks_failed`, `not_approved` and `requested_changes` to `review_required`, and the blocked statuses to `blocked`;
-the merge request's state decides `closed` and `merged`. `checking`, `preparing`, `approvals_syncing` and `mergeable` are
-`unknown`, because they precede or confirm an answer rather than name a refusal. The disabled merge train is
+the merge request's state decides `closed` and `merged`. `checking`, `preparing`, `approvals_syncing` and `mergeable`
+are `unknown`, and so are the rest of the catalogue's statuses that name no refusal, because they precede or confirm an
+answer rather than name a refusal. The disabled merge train is
 `queue_required` where the merge is refused and `blocked` where the merge-train add is refused (module ADR
 `provider-ci/019`): on the enqueue call the queue the dispatch chose is not available, which no retry repairs.
 
