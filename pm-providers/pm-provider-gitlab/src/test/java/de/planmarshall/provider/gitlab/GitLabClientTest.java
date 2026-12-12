@@ -500,4 +500,94 @@ class GitLabClientTest {
                     "a 401 is an authentication failure");
         }
     }
+
+    @Nested
+    @DisplayName("merge train and the project's train setting")
+    class MergeTrain {
+
+        ModuleDispatcherElement getModuleDispatcher() {
+            return dispatcher();
+        }
+
+        /** @return the merge-train read of a branch, as the client addresses it (path and query) */
+        private String train(String branch) {
+            return project() + "/merge_trains/" + branch + "?scope=active&per_page=100";
+        }
+
+        @Test
+        @DisplayName("reports a merge request's car in the train of its target branch")
+        void readsMembership() {
+            int held = number();
+            int other = number() + 1;
+            String branch = word();
+            on("GET", train(branch), json(200, "[{\"merge_request\":{\"iid\":" + other + "}},"
+                    + "{\"merge_request\":{\"iid\":" + held + "}}]"));
+
+            assertEquals(Boolean.TRUE, client.mergeTrainMembership(held, branch).value(),
+                    "a listed car is a membership");
+        }
+
+        @Test
+        @DisplayName("reports a complete list without the merge request as no membership")
+        void readsAbsence() {
+            int held = number();
+            int other = held + 1;
+            String branch = word();
+            on("GET", train(branch), json(200, "[{\"merge_request\":{\"iid\":" + other + "}}]"));
+
+            var result = client.mergeTrainMembership(held, branch);
+
+            assertAll("the absent membership",
+                    () -> assertEquals(Boolean.FALSE, result.value(),
+                            "a complete list without the car is no membership"),
+                    () -> assertTrue(result.complete(), "a complete list is complete"));
+        }
+
+        @Test
+        @DisplayName("reports a list a next link outside the origin cut as incomplete")
+        void reportsACutList() {
+            int held = number();
+            String branch = word();
+            on("GET", train(branch), response(200, "[{\"merge_request\":{\"iid\":" + held + "}}]",
+                    Map.of("Link", "<https://elsewhere.invalid/merge_trains?page=2>; rel=\"next\"")));
+
+            var result = client.mergeTrainMembership(held, branch);
+
+            assertAll("the cut list",
+                    () -> assertEquals(Boolean.TRUE, result.value(), "a cut list still lists the car it read"),
+                    () -> assertFalse(result.complete(), "a cut list is incomplete"));
+        }
+
+        @Test
+        @DisplayName("reports a train page that is no JSON array as failed")
+        void malformedTrain() {
+            String branch = word();
+            on("GET", train(branch), json(200, "{\"merge_request\":{\"iid\":1}}"));
+
+            assertEquals(Result.Outcome.FAILED, client.mergeTrainMembership(number(), branch).outcome(),
+                    "a non-array train page is a failure");
+        }
+
+        @Test
+        @DisplayName("reads the project's merge-train setting three ways")
+        void readsTheProjectSetting() {
+            int enabledId = number();
+            int disabledId = enabledId + 1;
+            int unstatedId = enabledId + 2;
+            on("GET", "/api/v4/projects/" + enabledId,
+                    json(200, "{\"path_with_namespace\":\"" + projectPath + "\",\"merge_trains_enabled\":true}"));
+            on("GET", "/api/v4/projects/" + disabledId,
+                    json(200, "{\"path_with_namespace\":\"" + projectPath + "\",\"merge_trains_enabled\":false}"));
+            on("GET", "/api/v4/projects/" + unstatedId,
+                    json(200, "{\"path_with_namespace\":\"" + projectPath + "\"}"));
+
+            assertAll("the merge-train setting",
+                    () -> assertEquals(Boolean.TRUE, client.project(String.valueOf(enabledId)).value()
+                            .mergeTrainsEnabled(), "an enabled train is read"),
+                    () -> assertEquals(Boolean.FALSE, client.project(String.valueOf(disabledId)).value()
+                            .mergeTrainsEnabled(), "a disabled train is read"),
+                    () -> assertNull(client.project(String.valueOf(unstatedId)).value().mergeTrainsEnabled(),
+                            "an answer without the member states none"));
+        }
+    }
 }

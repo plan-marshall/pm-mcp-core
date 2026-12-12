@@ -4,13 +4,17 @@
 NOTE: Amended in place on 2026-11-06 by operator decision (PLAN-V2-92): the contract now publishes a generator-only
 test JAR. Number and file name are kept.
 
+NOTE: Amended in place on 2026-12-11 by operator decision (PLAN-PV-02, the grilling of the providers epic): the test
+JAR carries the shared observation rows of `ci.pr-observe` as DATA, and each adapter's own test walks all of them. This
+amendment extends `provider-ci/012` and does not replace it.
+
 == Status
 
-Accepted; amended 2026-11-06 by operator decision (PLAN-V2-92).
+Accepted; amended 2026-11-06 by operator decision (PLAN-V2-92) and 2026-12-11 by operator decision (PLAN-PV-02).
 
 == Date
 
-2026-11-01; amended 2026-11-06.
+2026-11-01; amended 2026-11-06 and 2026-12-11.
 
 == Context
 
@@ -35,6 +39,13 @@ tests the contract against its own mock web server (`GitHubCiProviderTest`, `Git
 contract's own grammar, registry and value invariants are tested in `pm-provider-ci` without HTTP (`ForgeUrlTest`,
 `CiProvidersTest`, `ValueTypesTest`).
 
+The amendment of 2026-12-11 adds one kind of content to the artifact: the shared observation rows of `ci.pr-observe`
+(`PullRequestObservationRows`), published as DATA — one row per observation, with the author column and the expected
+observation, not a test and not a wire shape. The two forges' wire formats differ, so a row carries the contract's
+values and each adapter test builds its own forge response from them, reads it through `ci.pr-observe` and `ci.pr-view`,
+and compares the result with the row. No abstract contract test class is published; a row added without a mapping in an
+adapter fails in that adapter's own test, because that adapter cannot build a response for it.
+
 == Alternatives Considered
 
 * *A test JAR with an abstract contract test.* It needs the operator's consent and duplicates the adapter-specific
@@ -45,6 +56,9 @@ contract's own grammar, registry and value invariants are tested in `pm-provider
   classes is published.
 * *Put the shared cases in `pm-core:tests`.* The contract is no foundation type, and the rule keeps provider types out
   of the foundation. Rejected.
+* *Publish an abstract contract test for the observation.* Rejected by the operator's word of 2026-12-11: the rows
+  travel as data and each adapter walks them, so the test stays the adapter's own and its mock server's shape decides
+  how a row becomes a recorded response.
 
 == Consequences
 
@@ -52,11 +66,14 @@ contract's own grammar, registry and value invariants are tested in `pm-provider
 * Each adapter proves the operations it implements, with its own recorded shapes.
 * A consumer cannot reuse a contract test base; it reads the guide's mapping instead.
 * `pm-provider-ci:tests` is consumable by `pm-provider-github` and `pm-provider-gitlab`; neither declares it in
-  PLAN-V2-92.
+  PLAN-V2-92. PLAN-PV-02's adapter tests consume the shared observation rows from it.
+* A row added to the shared table is a case in both adapter tests at once; a forge that cannot map it fails there.
 
 == Source
 
 * Work package: PLAN-V2-12 `ci-contract-module` of the epic `pm-mcp-core-m2-m4-v2`.
 * Amendment: the operator's decision of 2026-11-06, implemented by PLAN-V2-92.
+* Second amendment: the operator's decision of 2026-12-11 (the grilling of the providers epic), implemented by
+  PLAN-PV-02.
 * Specification: Module Structure § `pm-provider-ci`; CLAUDE.md § Generator Artifacts.
 * ADR: link:../../../../../doc/adr/012-generator-artifacts.adoc[repository ADR 012].
