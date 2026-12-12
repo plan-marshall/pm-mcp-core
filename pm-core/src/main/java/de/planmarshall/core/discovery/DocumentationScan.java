@@ -17,11 +17,11 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Scans a project for its {@code documentation} module (Domain Extensions § Server-Owned Module Discovery,
@@ -29,7 +29,8 @@ import lombok.experimental.UtilityClass;
  * holding {@code .adoc} or {@code .md} files at any depth, or a root {@code README.adoc}.
  * <p>
  * The scan reads the file tree only and issues no child process. Each file and each reference target is confined to the
- * project root through its canonical path, so a symbolic link that points outside the root is not read. Its outbound
+ * project root through its canonical path, and a document is read only through the confined, size-bounded read, so a
+ * symbolic link that points outside the root is refused with a diagnostic and nothing of it is read. Its outbound
  * {@code component_refs} are the cross-document references materialized at discovery time: every relative
  * {@code link:}, {@code xref:} or Markdown link target that names an existing file inside the project root.
  *
@@ -72,38 +73,70 @@ public final class DocumentationScan {
     }
 
     /**
+     * The result of a documentation scan: the module of the project and the documents a confined read refused.
+     *
+     * @param module      the documentation module; {@code null} when the project carries none
+     * @param diagnostics the documents a confined read refused, each named by its repository-relative path
+     * @since 0.1
+     */
+    public record ScanResult(@Nullable DocumentedModule module, List<DiscoveryDiagnostic> diagnostics) {
+
+        /**
+         * @param module      the documentation module
+         * @param diagnostics the refused documents
+         */
+        public ScanResult {
+            diagnostics = List.copyOf(diagnostics);
+        }
+    }
+
+    /**
      * Scans a project root.
      *
-     * @param projectRoot the confined project root
-     * @return the documentation module, or empty when the project carries none
+     * @param projectRoot the project root, canonical or not
+     * @return the documentation module and the documents a confined read refused; the module is {@code null} when the
+     *         project carries none
      * @throws DescriptorParseException if the documentation tree cannot be read
      */
-    public static Optional<DocumentedModule> scan(Path projectRoot) {
+    public static ScanResult scan(Path projectRoot) {
+        var root = ConfinedFiles.canonicalRoot(projectRoot);
+        var diagnostics = new ArrayList<DiscoveryDiagnostic>();
         for (var name : List.of("doc", "docs")) {
-            var directory = ConfinedFiles.canonicalUnder(projectRoot, projectRoot.resolve(name));
+            var directory = ConfinedFiles.canonicalUnder(root, root.resolve(name));
             if (directory.isPresent() && Files.isDirectory(directory.get())) {
-                var files = documents(projectRoot, directory.get());
+                var files = documents(root, directory.get(), diagnostics);
                 if (!files.isEmpty()) {
-                    var root = projectRoot.relativize(directory.get()).toString().replace('\\', '/');
-                    return Optional.of(new DocumentedModule(root, references(projectRoot, files)));
+                    var documentationRoot = root.relativize(directory.get()).toString().replace('\\', '/');
+                    return new ScanResult(new DocumentedModule(documentationRoot,
+                            references(root, files, diagnostics)), diagnostics);
                 }
             }
         }
-        var readme = ConfinedFiles.canonicalUnder(projectRoot, projectRoot.resolve(README));
+        var readme = ConfinedFiles.canonicalUnder(root, root.resolve(README));
         if (readme.isPresent() && Files.isRegularFile(readme.get())) {
-            return Optional.of(new DocumentedModule(".", references(projectRoot, List.of(readme.get()))));
+            return new ScanResult(new DocumentedModule(".",
+                    references(root, List.of(readme.get()), diagnostics)), diagnostics);
         }
-        return Optional.empty();
+        return new ScanResult(null, diagnostics);
     }
 
-    private static List<Path> documents(Path root, Path directory) {
+    private static List<Path> documents(Path root, Path directory, List<DiscoveryDiagnostic> diagnostics) {
         try (Stream<Path> walk = Files.walk(directory)) {
-            return walk.filter(Files::isRegularFile)
+            var documents = new ArrayList<Path>();
+            walk.filter(Files::isRegularFile)
                     .filter(DocumentationScan::isDocument)
-                    .filter(file -> ConfinedFiles.canonicalUnder(root, file).isPresent())
                     .sorted()
                     .limit(MAX_FILES)
-                    .toList();
+                    .forEach(file -> {
+                        var canonical = ConfinedFiles.canonicalUnder(root, file);
+                        if (canonical.isPresent()) {
+                            documents.add(canonical.get());
+                        } else {
+                            diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, file),
+                                    "the document resolves outside the project root"));
+                        }
+                    });
+            return List.copyOf(documents);
         } catch (IOException | UncheckedIOException e) {
             throw new DescriptorParseException("%s: the documentation tree is not readable: %s"
                     .formatted(directory, e.getMessage()), e);
@@ -115,13 +148,18 @@ public final class DocumentationScan {
         return name.endsWith(AS_CIIDOC) || name.endsWith(MARKDOWN);
     }
 
-    private static List<String> references(Path projectRoot, List<Path> files) {
+    private static List<String> references(Path projectRoot, List<Path> files,
+            List<DiscoveryDiagnostic> diagnostics) {
         var references = new TreeSet<String>();
         for (var file : files) {
-            if (oversized(file)) {
+            var content = ConfinedFiles.readBounded(projectRoot, file, MAX_FILE_BYTES);
+            if (content.isEmpty()) {
+                diagnostics.add(new DiscoveryDiagnostic(repositoryPath(projectRoot, file),
+                        "the document is not a readable regular file inside the project root, or is larger than %d bytes"
+                                .formatted(MAX_FILE_BYTES)));
                 continue;
             }
-            for (var target : linkTargets(read(projectRoot, file))) {
+            for (var target : linkTargets(new String(content.get(), StandardCharsets.UTF_8))) {
                 var cut = target.length();
                 var hash = target.indexOf('#');
                 var query = target.indexOf('?');
@@ -135,6 +173,10 @@ public final class DocumentationScan {
             }
         }
         return List.copyOf(references);
+    }
+
+    private static String repositoryPath(Path root, Path path) {
+        return root.relativize(path).toString().replace('\\', '/');
     }
 
     private static void add(Path root, Path file, String path, TreeSet<String> references) {
@@ -213,25 +255,5 @@ public final class DocumentationScan {
             index = end + 1;
         }
         return targets;
-    }
-
-    private static boolean oversized(Path file) {
-        try {
-            return Files.size(file) > MAX_FILE_BYTES;
-        } catch (IOException _) {
-            return true;
-        }
-    }
-
-    private static String read(Path root, Path file) {
-        var canonical = ConfinedFiles.canonicalUnder(root, file);
-        if (canonical.isEmpty()) {
-            return "";
-        }
-        try {
-            return new String(Files.readAllBytes(canonical.get()), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new DescriptorParseException("%s: not readable: %s".formatted(file, e.getMessage()), e);
-        }
     }
 }

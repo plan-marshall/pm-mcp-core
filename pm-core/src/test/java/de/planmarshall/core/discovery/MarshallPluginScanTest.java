@@ -117,4 +117,38 @@ class MarshallPluginScanTest {
         assertTrue(MarshallPluginScan.scan(root).bundles().isEmpty(),
                 "A project without a marketplace carries no bundle");
     }
+
+    @Test
+    @DisplayName("refuses a symlinked marketplace descriptor")
+    void refusesSymlinkedMarketplace(@TempDir Path root, @TempDir Path outside) throws Exception {
+        DiscoveryFixtures.file(root, "marketplace/bundles/one/.claude-plugin/plugin.json",
+                "{ \"name\": \"one\" }");
+        var target = DiscoveryFixtures.file(outside, "marketplace.json", """
+                { "name": "plan-marshall", "plugins": [ { "name": "outside", "source": "./bundles/one" } ] }
+                """);
+        DiscoveryFixtures.symlink(root, "marketplace/.claude-plugin/marketplace.json", target);
+
+        var result = MarshallPluginScan.scan(root);
+
+        assertAll(
+                () -> assertEquals(1, result.diagnostics().size(), "The escaping descriptor is a diagnostic"),
+                () -> assertTrue(result.bundles().isEmpty(), "No bundle is read from outside the root"));
+    }
+
+    @Test
+    @DisplayName("refuses a symlinked bundle directory")
+    void refusesSymlinkedBundleDirectory(@TempDir Path root, @TempDir Path outside) throws Exception {
+        var outsideBundle = DiscoveryFixtures.directory(outside, "bundle");
+        DiscoveryFixtures.file(outside, "bundle/.claude-plugin/plugin.json", "{ \"name\": \"outside\" }");
+        DiscoveryFixtures.file(root, "marketplace/.claude-plugin/marketplace.json", """
+                { "name": "plan-marshall", "plugins": [ { "name": "bundle", "source": "./bundles/b" } ] }
+                """);
+        DiscoveryFixtures.symlink(root, "marketplace/bundles/b", outsideBundle);
+
+        var result = MarshallPluginScan.scan(root);
+
+        assertAll(
+                () -> assertEquals(1, result.diagnostics().size(), "The escaping bundle is a diagnostic"),
+                () -> assertTrue(result.bundles().isEmpty(), "No bundle is read from outside the root"));
+    }
 }

@@ -55,7 +55,6 @@ class ModuleDiscoveryTest {
     @Nested
     @DisplayName("of each build system")
     class PerBuildSystem {
-
         @Test
         @DisplayName("discovers a Maven reactor and its module packaging")
         void discoversMaven(@TempDir Path root) throws Exception {
@@ -357,6 +356,88 @@ class ModuleDiscoveryTest {
 
             assertTrue(snapshot.module("missing").isEmpty(),
                     "An include without a directory yields no module");
+        }
+    }
+
+    @Nested
+    @DisplayName("confinement")
+    class Confinement {
+
+        @Test
+        @DisplayName("refuses a symlinked descriptor and reads nothing")
+        void refusesASymlinkedDescriptor(@TempDir Path root, @TempDir Path outside) throws Exception {
+            var target = DiscoveryFixtures.file(outside, "pom.xml", mavenPom("outside-module", "jar"));
+            DiscoveryFixtures.symlink(root, "one/pom.xml", target);
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertEquals(1, snapshot.diagnostics().size(), "The escaping descriptor is a diagnostic"),
+                    () -> assertTrue(snapshot.diagnostics().getFirst().path().endsWith("one/pom.xml"),
+                            "The diagnostic names the escaping descriptor"),
+                    () -> assertTrue(snapshot.module("outside-module").isEmpty(),
+                            "No module is read from outside the root"));
+        }
+
+        @Test
+        @DisplayName("refuses a descriptor larger than the bound")
+        void refusesOversizedDescriptor(@TempDir Path root) throws Exception {
+            var padding = "<!--" + "a".repeat(1024 * 1024) + "-->";
+            DiscoveryFixtures.file(root, "big/pom.xml", """
+                    <project><artifactId>bound-removed</artifactId>%s</project>
+                    """.formatted(padding));
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertEquals(1, snapshot.diagnostics().size(), "The oversized descriptor is a diagnostic"),
+                    () -> assertTrue(snapshot.module("bound-removed").isEmpty(),
+                            "The oversized descriptor is not parsed"),
+                    () -> assertTrue(snapshot.module("big").isPresent(), "The module is named by its directory"));
+        }
+
+        @Test
+        @DisplayName("does not descend into a version-control directory")
+        void skipsVersionControlDirectory(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, ".git/pom.xml", mavenPom("hidden", "jar"));
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.module("hidden").isEmpty(),
+                            "A descriptor below .git is not discovered"),
+                    () -> assertTrue(snapshot.diagnostics().isEmpty(),
+                            "A skipped directory yields no diagnostic"));
+        }
+
+        @Test
+        @DisplayName("does not repeat a refused descriptor's content in the diagnostic")
+        void refusedContentStaysOutOfTheDiagnostic(@TempDir Path root) throws Exception {
+            var secret = "secret-marker-";
+            DiscoveryFixtures.file(root, "big/pom.xml", "<project><artifactId>big</artifactId><!--" + secret
+                    + "a".repeat(1024 * 1024) + "--></project>");
+
+            var message = discover(root).diagnostics().getFirst().message();
+
+            assertFalse(message.contains(secret), "The refused content is not repeated");
+        }
+
+        @Test
+        @DisplayName("refuses a symlinked document and reads nothing")
+        void refusesASymlinkedDocument(@TempDir Path root, @TempDir Path outside) throws Exception {
+            var target = DiscoveryFixtures.file(outside, "secret.adoc", "link:inside.adoc[inside]\n");
+            DiscoveryFixtures.file(root, "doc/inside.adoc", "inside\n");
+            DiscoveryFixtures.symlink(root, "doc/secret.adoc", target);
+
+            var snapshot = discover(root);
+
+            var documentation = snapshot.module("documentation").orElseThrow();
+            assertAll(
+                    () -> assertTrue(snapshot.diagnostics().stream()
+                                    .anyMatch(diagnostic -> diagnostic.path().endsWith("doc/secret.adoc")),
+                            "The escaping document is a diagnostic"),
+                    () -> assertFalse(documentation.files().contains("inside.adoc"),
+                            "The escaping document is not read"));
         }
     }
 }

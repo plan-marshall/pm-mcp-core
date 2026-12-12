@@ -11,10 +11,13 @@ package de.planmarshall.core.discovery;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,7 +36,7 @@ class DocumentationScanTest {
         DiscoveryFixtures.file(root, "doc/guide.adoc", "see link:../doc/reference.adoc[the reference]\n");
         DiscoveryFixtures.file(root, "doc/reference.adoc", "reference\n");
 
-        var module = DocumentationScan.scan(root).orElseThrow();
+        var module = Objects.requireNonNull(DocumentationScan.scan(root).module());
 
         assertAll(
                 () -> assertEquals("doc", module.documentationRoot(), "The doc directory is the root"),
@@ -47,7 +50,7 @@ class DocumentationScanTest {
         DiscoveryFixtures.file(root, "docs/one.md", "[two](two.md)\n");
         DiscoveryFixtures.file(root, "docs/two.md", "# two\n");
 
-        var module = DocumentationScan.scan(root).orElseThrow();
+        var module = Objects.requireNonNull(DocumentationScan.scan(root).module());
 
         assertEquals(List.of("docs/two.md"), module.componentRefs(),
                 "The Markdown link target is materialized");
@@ -58,7 +61,7 @@ class DocumentationScanTest {
     void fallsBackToReadme(@TempDir Path root) throws Exception {
         DiscoveryFixtures.file(root, "README.adoc", "readme\n");
 
-        var module = DocumentationScan.scan(root).orElseThrow();
+        var module = Objects.requireNonNull(DocumentationScan.scan(root).module());
 
         assertEquals(".", module.documentationRoot(), "A root readme is the documentation root");
     }
@@ -66,7 +69,22 @@ class DocumentationScanTest {
     @Test
     @DisplayName("yields nothing for a project without documentation")
     void yieldsNothingWithoutDocumentation(@TempDir Path root) {
-        assertTrue(DocumentationScan.scan(root).isEmpty(),
+        assertNull(DocumentationScan.scan(root).module(),
                 "An empty project carries no documentation module");
+    }
+
+    @Test
+    @DisplayName("reads at most the documented number of documents")
+    void readsAtMostTheDocumentedNumber(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "doc/target.adoc", "target\n");
+        for (var index = 0; index < DocumentationScan.MAX_FILES; index++) {
+            DiscoveryFixtures.file(root, "doc/a%04d.adoc".formatted(index), "");
+        }
+        DiscoveryFixtures.file(root, "doc/z-extra.adoc", "link:target.adoc[target]\n");
+
+        var module = Objects.requireNonNull(DocumentationScan.scan(root).module());
+
+        assertFalse(module.componentRefs().contains("doc/target.adoc"),
+                "A document beyond the scan bound is not read");
     }
 }

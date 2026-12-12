@@ -220,7 +220,11 @@ public final class ModuleDiscovery {
 
     private static void documentation(Path root, Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {
         try {
-            DocumentationScan.scan(root).ifPresent(module -> documentation(module, modules));
+            var result = DocumentationScan.scan(root);
+            diagnostics.addAll(result.diagnostics());
+            if (result.module() != null) {
+                documentation(result.module(), modules);
+            }
         } catch (DescriptorParseException e) {
             diagnostics.add(new DiscoveryDiagnostic("doc", e.getMessage()));
         }
@@ -467,26 +471,13 @@ public final class ModuleDiscovery {
 
     private static Optional<byte[]> confinedRead(Path root, Path file, String path,
             List<DiscoveryDiagnostic> diagnostics) {
-        var canonical = ConfinedFiles.canonicalUnder(root, file);
-        if (canonical.isEmpty()) {
-            diagnostics.add(new DiscoveryDiagnostic(path, "the descriptor resolves outside the project root"));
-            return Optional.empty();
+        var content = ConfinedFiles.readBounded(root, file, MAX_DESCRIPTOR_BYTES);
+        if (content.isEmpty()) {
+            diagnostics.add(new DiscoveryDiagnostic(path,
+                    "the descriptor is not a readable regular file inside the project root, or is larger than %d bytes"
+                            .formatted(MAX_DESCRIPTOR_BYTES)));
         }
-        if (!Files.isRegularFile(canonical.get())) {
-            diagnostics.add(new DiscoveryDiagnostic(path, "the descriptor is not a regular file"));
-            return Optional.empty();
-        }
-        try {
-            if (Files.size(canonical.get()) > MAX_DESCRIPTOR_BYTES) {
-                diagnostics.add(new DiscoveryDiagnostic(path,
-                        "the descriptor is larger than the %d bytes of a descriptor".formatted(MAX_DESCRIPTOR_BYTES)));
-                return Optional.empty();
-            }
-            return Optional.of(Files.readAllBytes(canonical.get()));
-        } catch (IOException e) {
-            diagnostics.add(new DiscoveryDiagnostic(path, NOT_READABLE + e.getMessage()));
-            return Optional.empty();
-        }
+        return content;
     }
 
     /** The facts one build system contributes to a module path. */

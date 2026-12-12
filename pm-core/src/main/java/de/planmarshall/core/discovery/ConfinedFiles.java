@@ -10,18 +10,21 @@
 package de.planmarshall.core.discovery;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Optional;
 import lombok.experimental.UtilityClass;
 
 /**
- * The canonical containment check of a discovery read (R09): a file or directory the crawl would read is accepted only
- * when its canonical form, with every symbolic link resolved, lies inside the confined project root.
+ * The canonical containment check and the confined, size-bounded read of the discovery package (R09): a file or
+ * directory the crawl would read is accepted only when its canonical form, with every symbolic link resolved, lies
+ * inside the confined project root.
  * <p>
  * The crawl confines the project root once ({@code PathConfinement}); a descriptor, a scan directory or a symlinked
  * documentation file can still point outside it, and reading it would escape the root the confinement accepted. This
- * check is applied at each read boundary, so a symbolic link whose target lies inside the root keeps working.
+ * check is applied at each read boundary, so a symbolic link whose target lies inside the root keeps working, and no
+ * class of the package reads a file around it.
  *
  * @since 0.1
  */
@@ -52,6 +55,51 @@ final class ConfinedFiles {
         try {
             return canonicalUnder(root, base.resolve(rawPath).normalize());
         } catch (InvalidPathException _) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * @param root the project root a scan was handed
+     * @return the canonical root the confinement compares against; the absolute normalized path when the root cannot be
+     *         resolved
+     */
+    static Path canonicalRoot(Path root) {
+        try {
+            return root.toRealPath();
+        } catch (IOException _) {
+            return root.toAbsolutePath().normalize();
+        }
+    }
+
+    /**
+     * Reads one file confined to the project root and bounded to the given size: the canonical path must lie inside
+     * the root and name a regular file of at most {@code maxBytes} bytes.
+     *
+     * @param root      the project root, canonical or not
+     * @param candidate the file as the descriptor names it
+     * @param maxBytes  the largest file the caller reads, in bytes
+     * @return the file content; empty when it escapes the root, is no regular file, exceeds the bound or is unreadable
+     */
+    static Optional<byte[]> readBounded(Path root, Path candidate, long maxBytes) {
+        return canonicalUnder(canonicalRoot(root), candidate)
+                .filter(Files::isRegularFile)
+                .filter(file -> sizeWithin(file, maxBytes))
+                .flatMap(ConfinedFiles::read);
+    }
+
+    private static boolean sizeWithin(Path file, long maxBytes) {
+        try {
+            return Files.size(file) <= maxBytes;
+        } catch (IOException _) {
+            return false;
+        }
+    }
+
+    private static Optional<byte[]> read(Path file) {
+        try {
+            return Optional.of(Files.readAllBytes(file));
+        } catch (IOException _) {
             return Optional.empty();
         }
     }
