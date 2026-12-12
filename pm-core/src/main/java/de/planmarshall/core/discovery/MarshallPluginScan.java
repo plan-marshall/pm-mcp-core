@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -117,29 +118,38 @@ public final class MarshallPluginScan {
 
     /**
      * Scans a project root. A malformed marketplace or bundle manifest is a diagnostic and never aborts the remaining
-     * bundles (ADR core-discovery/003).
+     * bundles (ADR core-discovery/003). A bundle manifest a confined read refuses yields the bundle from its marketplace
+     * entry — its name, path, description and its on-disk packages — with no references, and the crawl reports the
+     * refused file through its own {@code ConfinedFiles} read.
      *
-     * @param projectRoot the confined project root
+     * @param projectRoot the project root, canonical or not
      * @return the bundles and the per-manifest failures
      */
     public static ScanResult scan(Path projectRoot) {
-        var marketplaceRoot = projectRoot.resolve(MARKETPLACE);
+        var root = ConfinedFiles.canonicalRoot(projectRoot);
+        var marketplaceRoot = root.resolve(MARKETPLACE);
         var marketplaceJson = marketplaceRoot.resolve(CLAUDE_PLUGIN).resolve("marketplace.json");
-        if (!Files.isRegularFile(marketplaceJson)) {
+        if (!Files.exists(marketplaceJson, LinkOption.NOFOLLOW_LINKS)) {
             return new ScanResult(List.of(), List.of());
         }
         var descriptor = MARKETPLACE_DESCRIPTOR;
-        Map<?, ?> root;
+        var content = ConfinedFiles.readBounded(root, marketplaceJson, ModuleDiscovery.MAX_DESCRIPTOR_BYTES);
+        if (content.isEmpty()) {
+            return new ScanResult(List.of(), List.of(new DiscoveryDiagnostic(descriptor,
+                    "the marketplace descriptor is not a confined regular file, or is larger than %d bytes"
+                            .formatted(ModuleDiscovery.MAX_DESCRIPTOR_BYTES))));
+        }
+        Map<?, ?> document;
         try {
-            if (!(JsonTreeReader.read(bytes(marketplaceJson), descriptor) instanceof Map<?, ?> read)) {
+            if (!(JsonTreeReader.read(content.get(), descriptor) instanceof Map<?, ?> read)) {
                 throw new DescriptorParseException(NOT_A_JSON_OBJECT.formatted(descriptor));
             }
-            root = read;
+            document = read;
         } catch (DescriptorParseException e) {
             return new ScanResult(List.of(), List.of(new DiscoveryDiagnostic(descriptor, e.getMessage())));
         }
-        if (!PLAN_MARSHALL.equals(text(root.get(NAME)))
-                || !(root.get("plugins") instanceof List<?> plugins)) {
+        if (!PLAN_MARSHALL.equals(text(document.get(NAME)))
+                || !(document.get("plugins") instanceof List<?> plugins)) {
             return new ScanResult(List.of(), List.of());
         }
         var bundles = new ArrayList<PluginBundle>();
@@ -147,11 +157,11 @@ public final class MarshallPluginScan {
         for (var element : plugins) {
             if (element instanceof Map<?, ?> plugin) {
                 try {
-                    bundle(projectRoot, marketplaceRoot, plugin).ifPresent(bundles::add);
+                    bundle(root, marketplaceRoot, plugin, diagnostics).ifPresent(bundles::add);
                 } catch (DescriptorParseException e) {
                     diagnostics.add(new DiscoveryDiagnostic(
-                            manifest(projectRoot, marketplaceRoot, plugin), e.getMessage()));
-                    skeleton(projectRoot, marketplaceRoot, plugin).ifPresent(bundles::add);
+                            manifest(root, marketplaceRoot, plugin), e.getMessage()));
+                    skeleton(root, marketplaceRoot, plugin, diagnostics).ifPresent(bundles::add);
                 }
             }
         }
@@ -169,7 +179,8 @@ public final class MarshallPluginScan {
                 .orElse(MARKETPLACE_DESCRIPTOR);
     }
 
-    private static Optional<PluginBundle> skeleton(Path projectRoot, Path marketplaceRoot, Map<?, ?> plugin) {
+    private static Optional<PluginBundle> skeleton(Path projectRoot, Path marketplaceRoot, Map<?, ?> plugin,
+            List<DiscoveryDiagnostic> diagnostics) {
         var name = text(plugin.get(NAME));
         var source = text(plugin.get(SOURCE));
         if (name == null || source == null) {
@@ -183,15 +194,15 @@ public final class MarshallPluginScan {
                 .bundleId(name)
                 .path(repositoryPath(projectRoot, bundleDir.get()))
                 .description(text(plugin.get(DESCRIPTION)))
-                .skills(nestedPackages(projectRoot, bundleDir.get().resolve("skills")))
-                .agents(markdownPackages(projectRoot, bundleDir.get().resolve("agents")))
-                .commands(markdownPackages(projectRoot, bundleDir.get().resolve("commands")))
+                .skills(nestedPackages(projectRoot, bundleDir.get().resolve("skills"), diagnostics))
+                .agents(markdownPackages(projectRoot, bundleDir.get().resolve("agents"), diagnostics))
+                .commands(markdownPackages(projectRoot, bundleDir.get().resolve("commands"), diagnostics))
                 .componentRefs(List.of())
                 .build());
     }
 
     private static Optional<PluginBundle> bundle(Path projectRoot, Path marketplaceRoot,
-            Map<?, ?> plugin) {
+            Map<?, ?> plugin, List<DiscoveryDiagnostic> diagnostics) {
         var name = text(plugin.get(NAME));
         var source = text(plugin.get(SOURCE));
         if (name == null || source == null) {
@@ -203,15 +214,20 @@ public final class MarshallPluginScan {
                     "%s: the bundle source is not a directory inside the project root".formatted(source));
         }
         var directory = bundleDir.get();
-        var pluginJson = ConfinedFiles.canonicalUnder(projectRoot,
-                directory.resolve(CLAUDE_PLUGIN).resolve(PLUGIN_MANIFEST));
+        var pluginJson = directory.resolve(CLAUDE_PLUGIN).resolve(PLUGIN_MANIFEST);
         var description = text(plugin.get(DESCRIPTION));
         var componentRefs = new TreeSet<String>();
-        if (pluginJson.isPresent() && Files.isRegularFile(pluginJson.get())) {
-            if (!(JsonTreeReader.read(bytes(pluginJson.get()), repositoryPath(projectRoot, pluginJson.get()))
+        var manifestContent = ConfinedFiles.readBounded(projectRoot, pluginJson, ModuleDiscovery.MAX_DESCRIPTOR_BYTES);
+        if (manifestContent.isEmpty() && Files.exists(pluginJson, LinkOption.NOFOLLOW_LINKS)) {
+            diagnostics.add(new DiscoveryDiagnostic(repositoryPath(projectRoot, pluginJson),
+                    "the bundle manifest is not a readable regular file inside the project root, or is larger than %d bytes"
+                            .formatted(ModuleDiscovery.MAX_DESCRIPTOR_BYTES)));
+        }
+        if (manifestContent.isPresent()) {
+            if (!(JsonTreeReader.read(manifestContent.get(), repositoryPath(projectRoot, pluginJson))
                     instanceof Map<?, ?> manifest)) {
                 throw new DescriptorParseException(NOT_A_JSON_OBJECT
-                        .formatted(repositoryPath(projectRoot, pluginJson.get())));
+                        .formatted(repositoryPath(projectRoot, pluginJson)));
             }
             description = firstNonNull(text(manifest.get(DESCRIPTION)), description);
             componentRefs.addAll(strings(manifest.get("dependencies")));
@@ -222,18 +238,21 @@ public final class MarshallPluginScan {
                 .bundleId(name)
                 .path(repositoryPath(projectRoot, directory))
                 .description(description)
-                .skills(nestedPackages(projectRoot, directory.resolve("skills")))
-                .agents(markdownPackages(projectRoot, directory.resolve("agents")))
-                .commands(markdownPackages(projectRoot, directory.resolve("commands")))
+                .skills(nestedPackages(projectRoot, directory.resolve("skills"), diagnostics))
+                .agents(markdownPackages(projectRoot, directory.resolve("agents"), diagnostics))
+                .commands(markdownPackages(projectRoot, directory.resolve("commands"), diagnostics))
                 .componentRefs(List.copyOf(componentRefs))
                 .build());
     }
 
-    private static List<PluginPackage> nestedPackages(Path root, Path directory) {
-        if (!Files.isDirectory(directory)) {
+    private static List<PluginPackage> nestedPackages(Path root, Path directory,
+            List<DiscoveryDiagnostic> diagnostics) {
+        var confined = ConfinedFiles.canonicalUnder(root, directory);
+        if (confined.isEmpty() || !Files.isDirectory(confined.get())) {
+            reportRefusedDirectory(root, directory, diagnostics);
             return List.of();
         }
-        try (Stream<Path> children = Files.list(directory)) {
+        try (Stream<Path> children = Files.list(confined.get())) {
             var packages = new ArrayList<PluginPackage>();
             children.filter(Files::isDirectory)
                     .sorted()
@@ -241,9 +260,14 @@ public final class MarshallPluginScan {
                         var canonical = ConfinedFiles.canonicalUnder(root, child);
                         if (canonical.isPresent() && Files.isDirectory(canonical.get())) {
                             var name = child.getFileName().toString();
-                            var skill = ConfinedFiles.canonicalUnder(root, canonical.get().resolve(SKILL));
+                            var rawSkill = canonical.get().resolve(SKILL);
+                            var skill = ConfinedFiles.canonicalUnder(root, rawSkill);
+                            if (skill.isEmpty() && Files.exists(rawSkill, LinkOption.NOFOLLOW_LINKS)) {
+                                diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, rawSkill),
+                                        "the package file does not resolve inside the project root"));
+                            }
                             packages.add(new PluginPackage(name, skill.filter(Files::isRegularFile)
-                                    .map(MarshallPluginScan::frontmatter)
+                                    .map(file -> frontmatter(root, file, diagnostics))
                                     .orElse(null)));
                         }
                     });
@@ -253,20 +277,28 @@ public final class MarshallPluginScan {
         }
     }
 
-    private static List<PluginPackage> markdownPackages(Path root, Path directory) {
-        if (!Files.isDirectory(directory)) {
+    private static List<PluginPackage> markdownPackages(Path root, Path directory,
+            List<DiscoveryDiagnostic> diagnostics) {
+        var confined = ConfinedFiles.canonicalUnder(root, directory);
+        if (confined.isEmpty() || !Files.isDirectory(confined.get())) {
+            reportRefusedDirectory(root, directory, diagnostics);
             return List.of();
         }
-        try (Stream<Path> children = Files.list(directory)) {
+        try (Stream<Path> children = Files.list(confined.get())) {
             var packages = new ArrayList<PluginPackage>();
-            children.filter(Files::isRegularFile)
-                    .filter(child -> child.getFileName().toString().endsWith(MARKDOWN))
+            children.filter(child -> child.getFileName().toString().endsWith(MARKDOWN))
+                    .filter(child -> Files.isRegularFile(child) || Files.isSymbolicLink(child))
                     .sorted()
                     .forEach(child -> {
                         var name = child.getFileName().toString();
-                        ConfinedFiles.canonicalUnder(root, child).filter(Files::isRegularFile)
-                                .ifPresent(canonical -> packages.add(
-                                        new PluginPackage(stripMarkdown(name), frontmatter(canonical))));
+                        var canonical = ConfinedFiles.canonicalUnder(root, child);
+                        if (canonical.isPresent() && Files.isRegularFile(canonical.get())) {
+                            packages.add(new PluginPackage(stripMarkdown(name),
+                                    frontmatter(root, canonical.get(), diagnostics)));
+                        } else if (Files.exists(child, LinkOption.NOFOLLOW_LINKS)) {
+                            diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, child),
+                                    "the package file does not resolve inside the project root"));
+                        }
                     });
             return List.copyOf(packages);
         } catch (IOException | UncheckedIOException e) {
@@ -274,31 +306,35 @@ public final class MarshallPluginScan {
         }
     }
 
-    private static @Nullable String frontmatter(Path file) {
-        if (!Files.isRegularFile(file)) {
+    private static void reportRefusedDirectory(Path root, Path directory, List<DiscoveryDiagnostic> diagnostics) {
+        if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+            diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, directory),
+                    "the package directory does not resolve inside the project root"));
+        }
+    }
+
+    private static @Nullable String frontmatter(Path root, Path file, List<DiscoveryDiagnostic> diagnostics) {
+        var content = ConfinedFiles.readBounded(root, file, MAX_FRONTMATTER_BYTES);
+        if (content.isEmpty()) {
+            diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, file),
+                    "the package file is not a readable regular file inside the project root, or is larger than %d bytes"
+                            .formatted(MAX_FRONTMATTER_BYTES)));
             return null;
         }
-        try {
-            if (Files.size(file) > MAX_FRONTMATTER_BYTES) {
-                return null;
-            }
-            var lines = Files.readString(file, StandardCharsets.UTF_8).split("\\R");
-            if (lines.length == 0 || !MARKER.equals(lines[0].strip())) {
-                return null;
-            }
-            for (int index = 1; index < lines.length; index++) {
-                var line = lines[index];
-                if (MARKER.equals(line.strip())) {
-                    return null;
-                }
-                if (line.strip().startsWith("description:")) {
-                    return unquote(line.substring(line.indexOf(':') + 1).strip());
-                }
-            }
+        var lines = new String(content.get(), StandardCharsets.UTF_8).split("\\R");
+        if (lines.length == 0 || !MARKER.equals(lines[0].strip())) {
             return null;
-        } catch (IOException e) {
-            throw new DescriptorParseException(NOT_READABLE.formatted(file, e.getMessage()), e);
         }
+        for (int index = 1; index < lines.length; index++) {
+            var line = lines[index];
+            if (MARKER.equals(line.strip())) {
+                return null;
+            }
+            if (line.strip().startsWith("description:")) {
+                return unquote(line.substring(line.indexOf(':') + 1).strip());
+            }
+        }
+        return null;
     }
 
     private static String unquote(String value) {
@@ -326,14 +362,6 @@ public final class MarshallPluginScan {
 
     private static @Nullable String text(Object value) {
         return value instanceof String text ? text : null;
-    }
-
-    private static byte[] bytes(Path file) {
-        try {
-            return Files.readAllBytes(file);
-        } catch (IOException e) {
-            throw new DescriptorParseException(NOT_READABLE.formatted(file, e.getMessage()), e);
-        }
     }
 
     private static String repositoryPath(Path projectRoot, Path path) {

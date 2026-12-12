@@ -21,7 +21,11 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.store.ConfinementOutcome;
 import de.planmarshall.core.store.WorkspaceRoots;
@@ -52,10 +56,24 @@ class ModuleDiscoveryTest {
                 """.formatted(artifactId, packaging);
     }
 
+    private static String reactor(String... modules) {
+        var declared = new StringBuilder();
+        for (var module : modules) {
+            declared.append("<module>").append(module).append("</module>");
+        }
+        return """
+                <project>
+                  <groupId>de.planmarshall</groupId>
+                  <artifactId>reactor</artifactId>
+                  <packaging>pom</packaging>
+                  <modules>%s</modules>
+                </project>
+                """.formatted(declared);
+    }
+
     @Nested
     @DisplayName("of each build system")
     class PerBuildSystem {
-
         @Test
         @DisplayName("discovers a Maven reactor and its module packaging")
         void discoversMaven(@TempDir Path root) throws Exception {
@@ -205,7 +223,7 @@ class ModuleDiscoveryTest {
         @Test
         @DisplayName("reports a malformed descriptor and discovers the rest")
         void reportsMalformedAndContinues(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, "pom.xml", mavenPom("reactor", "pom"));
+            DiscoveryFixtures.file(root, "pom.xml", reactor("one", "two"));
             DiscoveryFixtures.file(root, "one/pom.xml", "<project><artifactId>one</artifactId>");
             DiscoveryFixtures.file(root, "two/pom.xml", mavenPom("two", "jar"));
 
@@ -220,11 +238,23 @@ class ModuleDiscoveryTest {
         }
 
         @Test
+        @DisplayName("a malformed readable descriptor still carries its hash")
+        void malformedReadableDescriptorCarriesItsHash(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", reactor("one"));
+            DiscoveryFixtures.file(root, "one/pom.xml", "<project><artifactId>one</artifactId>");
+
+            var module = discover(root).module("one").orElseThrow();
+
+            assertNotEquals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                    module.descriptorHash(), "The malformed descriptor's hash is carried");
+        }
+
+        @Test
         @DisplayName("discovers a descriptor added after the first crawl")
         void discoversAnUncommittedDescriptor(@TempDir Path root) throws Exception {
             DiscoveryFixtures.file(root, "pom.xml", mavenPom("reactor", "pom"));
             var before = discover(root);
-            DiscoveryFixtures.file(root, "later/pom.xml", mavenPom("later", "jar"));
+            DiscoveryFixtures.file(root, "frontend/package.json", "{ \"name\": \"later\" }");
 
             var after = discover(root);
 
@@ -321,28 +351,32 @@ class ModuleDiscoveryTest {
         @Test
         @DisplayName("keeps two colliding module ids distinct")
         void keepsCollidingIdsDistinct(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, "package.json", "{ \"name\": \"@scope/pkg\" }");
-            DiscoveryFixtures.file(root, "scope-pkg/package.json", "{ \"name\": \"scope-pkg\" }");
+            DiscoveryFixtures.file(root, "package.json",
+                    "{ \"name\": \"root\", \"workspaces\": [\"packages/*\"] }");
+            DiscoveryFixtures.file(root, "packages/x/package.json", "{ \"name\": \"@scope/pkg\" }");
+            DiscoveryFixtures.file(root, "packages/y/package.json", "{ \"name\": \"@scope/pkg\" }");
 
             var modules = discover(root).modules().stream().map(module -> module.moduleId()).toList();
 
             assertAll(
-                    () -> assertEquals(2, modules.size(), "Both colliding modules are discovered"),
-                    () -> assertEquals(2, modules.stream().distinct().count(), "The module ids are distinct"));
+                    () -> assertEquals(3, modules.size(), "Both colliding modules are discovered"),
+                    () -> assertEquals(3, modules.stream().distinct().count(), "The module ids are distinct"));
         }
 
         @Test
         @DisplayName("keeps long colliding ids within the schema limit")
         void keepsLongCollidingIdsWithinLimit(@TempDir Path root) throws Exception {
             var name = "a".repeat(57);
-            DiscoveryFixtures.file(root, "package.json", "{ \"name\": \"" + name + "\" }");
-            DiscoveryFixtures.file(root, "sub/package.json", "{ \"name\": \"" + name + "\" }");
+            DiscoveryFixtures.file(root, "package.json",
+                    "{ \"name\": \"root\", \"workspaces\": [\"packages/*\"] }");
+            DiscoveryFixtures.file(root, "packages/x/package.json", "{ \"name\": \"" + name + "\" }");
+            DiscoveryFixtures.file(root, "packages/y/package.json", "{ \"name\": \"" + name + "\" }");
 
             var modules = discover(root).modules();
 
             assertAll(
-                    () -> assertEquals(2, modules.size(), "Both long-named modules are discovered"),
-                    () -> assertEquals(2, modules.stream().map(module -> module.moduleId()).distinct().count(),
+                    () -> assertEquals(3, modules.size(), "Both long-named modules are discovered"),
+                    () -> assertEquals(3, modules.stream().map(module -> module.moduleId()).distinct().count(),
                             "The long module ids are distinct"),
                     () -> assertTrue(modules.stream().allMatch(module -> module.moduleId().length() <= 57),
                             "Every module id fits the schema limit"));
@@ -357,6 +391,348 @@ class ModuleDiscoveryTest {
 
             assertTrue(snapshot.module("missing").isEmpty(),
                     "An include without a directory yields no module");
+        }
+    }
+
+    @Test
+    @DisplayName("matches a workspace glob without over-matching")
+    void matchesWorkspaceGlob() {
+        assertAll(
+                () -> assertTrue(ModuleDiscovery.matchesGlob("packages/*", "packages/a"),
+                        "A single segment matches"),
+                () -> assertTrue(ModuleDiscovery.matchesGlob("./packages/*/", "packages/a"),
+                        "The glob spelling is normalized"),
+                () -> assertTrue(ModuleDiscovery.matchesGlob("packages/**", "packages/a/b"),
+                        "A subtree of any depth matches"),
+                () -> assertFalse(ModuleDiscovery.matchesGlob("packages/**", "packages"),
+                        "The base of a subtree is no member"),
+                () -> assertTrue(ModuleDiscovery.matchesGlob("**/x", "a/b/x"),
+                        "A leading subtree matches"),
+                () -> assertTrue(ModuleDiscovery.matchesGlob("packages/*", "packages/*draft"),
+                        "A wildcard matches a literal star in the segment"));
+    }
+
+    @Nested
+    @DisplayName("the module-set rule")
+    class ModuleSetRule {
+
+        @Test
+        @DisplayName("discovers the reactor modules and no unnamed descriptor")
+        void discoversReactorModulesOnly(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", reactor("pm-core"));
+            DiscoveryFixtures.file(root, "pm-core/pom.xml", mavenPom("pm-core", "jar"));
+            DiscoveryFixtures.file(root, "src/guard-controls/one/pom.xml", mavenPom("fixture-one", "jar"));
+            DiscoveryFixtures.file(root, "src/guard-controls/two/pom.xml", mavenPom("fixture-two", "jar"));
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.module("pm-core").isPresent(),
+                            "The reactor module is discovered"),
+                    () -> assertTrue(snapshot.module("fixture-one").isEmpty(),
+                            "A guard-control fixture is no module"),
+                    () -> assertTrue(snapshot.module("fixture-two").isEmpty(),
+                            "The second fixture is no module"),
+                    () -> assertEquals(2, snapshot.diagnostics().size(),
+                            "Each excluded descriptor is a diagnostic"));
+        }
+
+        @Test
+        @DisplayName("does not crawl a virtual environment")
+        void doesNotCrawlAVirtualEnvironment(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, ".venv/pyvenv.cfg", "home = /usr/bin\n");
+            DiscoveryFixtures.file(root, ".venv/lib/pkg/package.json", "{ \"name\": \"venv-package\" }");
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.module("venv-package").isEmpty(),
+                            "A virtual environment is not crawled"),
+                    () -> assertTrue(snapshot.diagnostics().isEmpty(),
+                            "A third-party tree yields no diagnostic"));
+        }
+
+        @Test
+        @DisplayName("does not crawl a node_modules tree")
+        void doesNotCrawlNodeModules(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "node_modules/pkg/package.json", "{ \"name\": \"dependency\" }");
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.module("dependency").isEmpty(),
+                            "A node_modules package is no module"),
+                    () -> assertTrue(snapshot.diagnostics().isEmpty(),
+                            "A node_modules tree yields no diagnostic"));
+        }
+
+        @Test
+        @DisplayName("discovers a reactor module below build output and reports an unnamed one")
+        void handlesBuildOutput(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", reactor("build/generated"));
+            DiscoveryFixtures.file(root, "build/generated/pom.xml", mavenPom("generated", "jar"));
+            DiscoveryFixtures.file(root, "build/other/pom.xml", mavenPom("stray", "jar"));
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.module("generated").isPresent(),
+                            "The reactor names the module below build output"),
+                    () -> assertTrue(snapshot.module("stray").isEmpty(),
+                            "An unnamed descriptor below build output is no module"),
+                    () -> assertTrue(snapshot.diagnostics().stream()
+                                    .anyMatch(diagnostic -> diagnostic.path().endsWith("build/other/pom.xml")),
+                            "The unnamed build-output descriptor is a diagnostic"));
+        }
+
+        @Test
+        @DisplayName("discovers a package below a Maven reactor")
+        void discoversPackageBelowMaven(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", mavenPom("reactor", "pom"));
+            DiscoveryFixtures.file(root, "frontend/package.json", "{ \"name\": \"frontend\" }");
+            DiscoveryFixtures.file(root, "backend/pom.xml", mavenPom("backend", "jar"));
+
+            var snapshot = discover(root);
+
+            var frontend = snapshot.module("frontend").orElseThrow();
+            assertAll(
+                    () -> assertTrue(frontend.hasBuildSystem("npm"),
+                            "The frontend is an npm module"),
+                    () -> assertTrue(snapshot.module("backend").isEmpty(),
+                            "A POM below the reactor is no module"),
+                    () -> assertTrue(snapshot.module("reactor").isPresent(),
+                            "The Maven root is a module"));
+        }
+
+        @Test
+        @DisplayName("discovers a pyproject workspace member")
+        void discoversPyprojectWorkspaceMember(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pyproject.toml", """
+                    [project]
+                    name = "root"
+                    [tool.uv.workspace]
+                    members = ["packages/*"]
+                    """);
+            DiscoveryFixtures.file(root, "packages/a/pyproject.toml", """
+                    [project]
+                    name = "member-a"
+                    """);
+
+            var snapshot = discover(root);
+
+            assertTrue(snapshot.module("member-a").isPresent(),
+                    "The reactor names the workspace member");
+        }
+
+        @Test
+        @DisplayName("discovers the members of a malformed reactor")
+        void discoversMembersOfAMalformedReactor(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", "<project><artifactId>reactor</artifactId>");
+            DiscoveryFixtures.file(root, "one/pom.xml", mavenPom("one", "jar"));
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.module("one").isPresent(),
+                            "The member survives the malformed reactor"),
+                    () -> assertTrue(snapshot.diagnostics().stream()
+                                    .anyMatch(diagnostic -> "pom.xml".equals(diagnostic.path())),
+                            "The malformed reactor is a diagnostic"));
+        }
+
+        @Test
+        @DisplayName("accepts a reactor module that names its POM")
+        void acceptsAModuleNamingItsPom(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", reactor("child/pom.xml"));
+            DiscoveryFixtures.file(root, "child/pom.xml", mavenPom("child", "jar"));
+
+            var snapshot = discover(root);
+
+            assertTrue(snapshot.module("child").isPresent(),
+                    "A module naming its POM is discovered");
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("keeps a named child whose descriptor link dangles")
+        void keepsANamedChildWithADanglingDescriptor(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", reactor("child"));
+            DiscoveryFixtures.symlink(root, "child/pom.xml", root.resolve("missing.xml"));
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.module("child").isPresent(),
+                            "The named child survives the refused read"),
+                    () -> assertTrue(snapshot.diagnostics().stream()
+                                    .anyMatch(diagnostic -> "child/pom.xml".equals(diagnostic.path())),
+                            "The refused child descriptor is a diagnostic"));
+        }
+
+        @Test
+        @DisplayName("does not crawl a third-party project root")
+        void doesNotCrawlAThirdPartyRoot(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pyvenv.cfg", "home = /usr\n");
+            DiscoveryFixtures.file(root, "pom.xml", mavenPom("reactor", "pom"));
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.modules().isEmpty(),
+                            "A third-party root is not crawled"),
+                    () -> assertFalse(snapshot.diagnostics().isEmpty(),
+                            "The refused root is a diagnostic"));
+        }
+
+        @Test
+        @DisplayName("reports the parse failure of an excluded reactor")
+        void reportsTheParseFailureOfAnExcludedReactor(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", mavenPom("reactor", "pom"));
+            DiscoveryFixtures.file(root, "tools/pom.xml", "<project><artifactId>tools</artifactId>");
+
+            var messages = discover(root).diagnostics().stream()
+                    .filter(diagnostic -> "tools/pom.xml".equals(diagnostic.path()))
+                    .map(DiscoveryDiagnostic::message)
+                    .toList();
+
+            assertAll(
+                    () -> assertEquals(2, messages.size(), "The exclusion and the parse failure are reported"),
+                    () -> assertTrue(messages.stream().anyMatch(message -> message.contains("not a module")),
+                            "The exclusion is reported"),
+                    () -> assertTrue(messages.stream().anyMatch(message -> message.contains("not readable Maven XML")),
+                            "The parse failure is reported"));
+        }
+    }
+
+    @Nested
+    @DisplayName("confinement")
+    class Confinement {
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("refuses a symlinked descriptor and reads nothing")
+        void refusesASymlinkedDescriptor(@TempDir Path root, @TempDir Path outside) throws Exception {
+            var target = DiscoveryFixtures.file(outside, "pom.xml", mavenPom("outside-module", "jar"));
+            DiscoveryFixtures.symlink(root, "one/pom.xml", target);
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertEquals(1, snapshot.diagnostics().size(), "The escaping descriptor is a diagnostic"),
+                    () -> assertTrue(snapshot.diagnostics().getFirst().path().endsWith("one/pom.xml"),
+                            "The diagnostic names the escaping descriptor"),
+                    () -> assertTrue(snapshot.module("outside-module").isEmpty(),
+                            "No module is read from outside the root"));
+        }
+
+        @Test
+        @DisplayName("refuses a descriptor larger than the bound")
+        void refusesOversizedDescriptor(@TempDir Path root) throws Exception {
+            var padding = "<!--" + "a".repeat(1024 * 1024) + "-->";
+            DiscoveryFixtures.file(root, "big/pom.xml", """
+                    <project><artifactId>bound-removed</artifactId>%s</project>
+                    """.formatted(padding));
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertEquals(1, snapshot.diagnostics().size(), "The oversized descriptor is a diagnostic"),
+                    () -> assertTrue(snapshot.module("bound-removed").isEmpty(),
+                            "The oversized descriptor is not parsed"),
+                    () -> assertTrue(snapshot.module("big").isPresent(), "The module is named by its directory"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {".git", ".gradle", ".idea", ".plan"})
+        @DisplayName("does not descend into a skipped directory")
+        void skipsSkippedDirectories(String skipped, @TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, skipped + "/pom.xml", mavenPom("hidden", "jar"));
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.module("hidden").isEmpty(),
+                            "A descriptor below a skipped directory is not discovered"),
+                    () -> assertTrue(snapshot.diagnostics().isEmpty(),
+                            "A skipped directory yields no diagnostic"));
+        }
+
+        @Test
+        @DisplayName("does not repeat a refused descriptor's content in the diagnostic")
+        void refusedContentStaysOutOfTheDiagnostic(@TempDir Path root) throws Exception {
+            var secret = "secret-marker-";
+            DiscoveryFixtures.file(root, "big/pom.xml", "<project><artifactId>big</artifactId><!--" + secret
+                    + "a".repeat(1024 * 1024) + "--></project>");
+
+            var message = discover(root).diagnostics().getFirst().message();
+
+            assertFalse(message.contains(secret), "The refused content is not repeated");
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("refuses a symlinked document and reads nothing")
+        void refusesASymlinkedDocument(@TempDir Path root, @TempDir Path outside) throws Exception {
+            var target = DiscoveryFixtures.file(outside, "secret.adoc", "link:inside.adoc[inside]\n");
+            DiscoveryFixtures.file(root, "doc/inside.adoc", "inside\n");
+            DiscoveryFixtures.symlink(root, "doc/secret.adoc", target);
+
+            var snapshot = discover(root);
+
+            var documentation = snapshot.module("documentation").orElseThrow();
+            assertAll(
+                    () -> assertTrue(snapshot.diagnostics().stream()
+                                    .anyMatch(diagnostic -> diagnostic.path().endsWith("doc/secret.adoc")),
+                            "The escaping document is a diagnostic"),
+                    () -> assertFalse(documentation.files().contains("inside.adoc"),
+                            "The escaping document is not read"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("refuses a symlinked documentation directory")
+        void refusesASymlinkedDocumentationDirectory(@TempDir Path root, @TempDir Path outside) throws Exception {
+            DiscoveryFixtures.file(outside, "guide.adoc", "the guide\n");
+            DiscoveryFixtures.symlink(root, "doc", outside);
+
+            var snapshot = discover(root);
+
+            assertTrue(snapshot.diagnostics().stream().anyMatch(diagnostic -> "doc".equals(diagnostic.path())),
+                    "The escaping documentation directory is a diagnostic");
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("refuses a symlinked plugin manifest and reads nothing")
+        void refusesASymlinkedPluginManifest(@TempDir Path root, @TempDir Path outside) throws Exception {
+            DiscoveryFixtures.file(root, "marketplace/.claude-plugin/marketplace.json", """
+                    { "name": "plan-marshall", "plugins": [ { "name": "bundle", "source": "./bundles/b" } ] }
+                    """);
+            DiscoveryFixtures.directory(root, "marketplace/bundles/b");
+            var target = DiscoveryFixtures.file(outside, "plugin.json", "{ \"name\": \"outside\" }");
+            DiscoveryFixtures.symlink(root, "marketplace/bundles/b/.claude-plugin/plugin.json", target);
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.diagnostics().stream()
+                                    .anyMatch(diagnostic -> diagnostic.path().endsWith("plugin.json")),
+                            "The escaping manifest is a diagnostic"),
+                    () -> assertTrue(snapshot.module("bundle").isPresent(),
+                            "The bundle is still named by the marketplace"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("refuses a symlinked README and reads nothing")
+        void refusesASymlinkedReadme(@TempDir Path root, @TempDir Path outside) throws Exception {
+            var target = DiscoveryFixtures.file(outside, "README.adoc", "the readme\n");
+            DiscoveryFixtures.symlink(root, "README.adoc", target);
+
+            var snapshot = discover(root);
+
+            assertTrue(snapshot.diagnostics().stream()
+                            .anyMatch(diagnostic -> "README.adoc".equals(diagnostic.path())),
+                    "The escaping README is a diagnostic");
         }
     }
 }
