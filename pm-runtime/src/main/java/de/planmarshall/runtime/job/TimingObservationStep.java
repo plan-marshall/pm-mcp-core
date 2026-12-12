@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import de.planmarshall.core.store.BuildTimings.KeyTimings;
 import de.planmarshall.core.store.BuildTimings.Residue;
@@ -160,7 +161,7 @@ public final class TimingObservationStep implements SettlementStep {
             }
             var measured = durations.size() == 1 ? durations.getFirst().toString()
                     : durations.size() + " attempts (" + durations.stream().map(Duration::toString)
-                            .collect(java.util.stream.Collectors.joining(", ")) + ")";
+                    .collect(Collectors.joining(", ")) + ")";
             return new Outcome.Done("observed %s %s of %s".formatted(residue.wireName(), measured, key));
         } catch (UncheckedIOException | StoreRefusal e) {
             return new Outcome.Failed("the timing observation of %s failed: %s".formatted(key, e.getMessage()));

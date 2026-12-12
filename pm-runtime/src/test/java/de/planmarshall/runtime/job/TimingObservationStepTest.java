@@ -39,6 +39,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.queue.QueueTaskRecord.Attempt;
+import de.planmarshall.core.queue.QueueTaskRecord.AttemptEnd;
 import de.planmarshall.core.store.AtomicStoreFile;
 import de.planmarshall.core.store.BuildTimings.Baseline;
 import de.planmarshall.core.store.BuildTimings.KeyTimings;
@@ -56,8 +58,6 @@ import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.WorkerState;
 import de.planmarshall.core.store.WorkerStateCodec;
-import de.planmarshall.core.queue.QueueTaskRecord.Attempt;
-import de.planmarshall.core.queue.QueueTaskRecord.AttemptEnd;
 import de.planmarshall.runtime.job.SettlementStep.Name;
 import de.planmarshall.runtime.job.SettlementStep.Outcome;
 import de.planmarshall.runtime.job.SettlementStep.Settled;
