@@ -51,8 +51,9 @@ templates are PLAN-AR-13, not this plan). A skip check of the fact reads the che
 **Reactor edge cases.** A reactor inside a tree the rule excludes still names its modules: a reactor is a build root,
 and its members are modules however the reactor itself is classified. A module whose named parent is not itself a module
 carries `parent: null`, because the parent field names a discovered module. A reactor whose descriptor cannot be read
-names no module, so its subtree is decided by the independent-roots leg and its healthy members are still discovered; the
-Reactor record's `unusable` set is what tells the rule that the ancestor descriptor is no candidate.
+names no module, so its subtree is decided by the independent-roots leg and its healthy members are still discovered —
+except below build output, where a reactor must name the module; the Reactor record's `unusable` set is what tells the
+rule that the ancestor descriptor is no candidate.
 
 == Alternatives Considered
 
