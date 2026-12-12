@@ -391,7 +391,7 @@ class ModuleDiscoveryTest {
                 () -> assertTrue(ModuleDiscovery.matchesGlob("./packages/*/", "packages/a"),
                         "The glob spelling is normalized"),
                 () -> assertTrue(ModuleDiscovery.matchesGlob("packages/**", "packages/a/b"),
-                        "A subtree matches"),
+                        "A subtree of any depth matches"),
                 () -> assertFalse(ModuleDiscovery.matchesGlob("packages/**", "packages"),
                         "The base of a subtree is no member"),
                 () -> assertTrue(ModuleDiscovery.matchesGlob("**/x", "a/b/x"),
