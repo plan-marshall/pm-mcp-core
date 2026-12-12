@@ -17,6 +17,8 @@ import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -119,6 +121,7 @@ class MarshallPluginScanTest {
     }
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("refuses a symlinked marketplace descriptor")
     void refusesSymlinkedMarketplace(@TempDir Path root, @TempDir Path outside) throws Exception {
         DiscoveryFixtures.file(root, "marketplace/bundles/one/.claude-plugin/plugin.json",
@@ -136,6 +139,7 @@ class MarshallPluginScanTest {
     }
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("refuses a symlinked bundle directory")
     void refusesSymlinkedBundleDirectory(@TempDir Path root, @TempDir Path outside) throws Exception {
         var outsideBundle = DiscoveryFixtures.directory(outside, "bundle");

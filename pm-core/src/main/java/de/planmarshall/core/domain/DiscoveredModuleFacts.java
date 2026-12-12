@@ -33,7 +33,8 @@ import org.jspecify.annotations.Nullable;
  * (Maven {@code groupId:artifactId}, Gradle the project path, npm the package name, pyproject the {@code project.name}),
  * the module id of the Maven reactor parent when one is named, the outbound {@code component_refs} of a documentation or
  * plugin-bundle module, and the SHA-256 of the module's descriptor content. The coordinate lets a resolver of PLAN-AR-06
- * join a declared dependency to a module; the descriptor hash is the surface PLAN-AR-08's drift report certifies.
+ * join a declared dependency to a module; the descriptor hash is the surface PLAN-AR-08's drift report certifies (the
+ * SHA-256 over the module's descriptor paths and content hashes, not the hash of any one descriptor file).
  *
  * @param moduleId             the module id, as discovery named it
  * @param path                 the repository-relative module directory, {@code "."} for the root

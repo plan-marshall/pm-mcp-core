@@ -67,8 +67,9 @@ packaging fact keeps `null`; a module to which discovery attributes no build sys
 The record also carries what the crawl reads and the fact preserves: the module's coordinate per build system (Maven
 `groupId:artifactId`, Gradle the project path, npm the package name, pyproject the `project.name`), the module id of its
 Maven reactor parent (`parentModule()`), the outbound `component_refs` of a documentation or plugin-bundle module, and
-the SHA-256 of the module's own descriptor (`descriptorHash`). The coordinate is what a resolver of PLAN-AR-06 joins a
-declared dependency to, and the descriptor hash is what PLAN-AR-08's drift report certifies (ADR core-discovery/005).
+the SHA-256 over the module's descriptor paths and content hashes (`descriptorHash`). The coordinate is what a resolver
+of PLAN-AR-06 joins a declared dependency to, and the descriptor hash is what PLAN-AR-08's drift report certifies (ADR
+core-discovery/005).
 
 The `when.build_system` value `none` therefore holds exactly for a module with an empty build-system set, and a
 multi-system module (one that is Maven *and* npm, as `javascript-cui` needs) matches both its domains. The module record

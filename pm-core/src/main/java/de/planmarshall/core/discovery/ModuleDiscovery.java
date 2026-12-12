@@ -143,12 +143,12 @@ public final class ModuleDiscovery {
             var content = ConfinedFiles.readBounded(root, file, MAX_DESCRIPTOR_BYTES);
             descriptors.put(path, new Descriptor(file, path, file.getFileName().toString(), content.orElse(null)));
         }
-        var reactorMembers = reactorMembers(root, descriptors.values());
+        var reactor = reactorMembers(root, descriptors.values());
         var modules = new LinkedHashMap<String, Facts>();
         var treeDescriptors = new TreeMap<String, byte[]>();
         for (var descriptor : descriptors.values()) {
             var buildSystem = buildSystem(descriptor.name());
-            if (!isModule(root, descriptor.file(), buildSystem, reactorMembers)) {
+            if (!isModule(root, descriptor.file(), buildSystem, reactor)) {
                 diagnostics.add(new DiscoveryDiagnostic(descriptor.path(),
                         exclusionMessage(root, descriptor.file(), buildSystem)));
                 continue;
@@ -174,10 +174,9 @@ public final class ModuleDiscovery {
      * it, or when no ancestor directory up to the project root holds a descriptor of the same build system. A
      * descriptor below build output is a module only when a reactor names it.
      */
-    private static boolean isModule(Path root, Path descriptor, String buildSystem,
-            Map<String, Set<String>> reactorMembers) {
+    private static boolean isModule(Path root, Path descriptor, String buildSystem, Reactor reactor) {
         var directory = descriptor.getParent();
-        if (reactorMembers.getOrDefault(buildSystem, Set.of()).contains(repositoryPath(root, directory))) {
+        if (reactor.members().getOrDefault(buildSystem, Set.of()).contains(repositoryPath(root, directory))) {
             return true;
         }
         if (isBelowBuildOutput(root, directory)) {
@@ -185,21 +184,30 @@ public final class ModuleDiscovery {
         }
         for (var ancestor = directory.getParent(); ancestor != null && ancestor.startsWith(root);
              ancestor = ancestor.getParent()) {
-            if (holdsDescriptor(ancestor, buildSystem)) {
+            if (holdsDescriptor(root, ancestor, buildSystem, reactor.unusable())) {
                 return false;
             }
         }
         return true;
     }
 
-    private static boolean holdsDescriptor(Path directory, String buildSystem) {
+    private static boolean holdsDescriptor(Path root, Path directory, String buildSystem, Set<String> unusable) {
+        for (var name : descriptorNames(buildSystem)) {
+            var descriptor = directory.resolve(name);
+            if (Files.isRegularFile(descriptor) && !unusable.contains(repositoryPath(root, descriptor))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<String> descriptorNames(String buildSystem) {
         return switch (buildSystem) {
-            case MAVEN -> Files.isRegularFile(directory.resolve(POM));
-            case GRADLE -> Files.isRegularFile(directory.resolve(SETTINGS_GRADLE))
-                    || Files.isRegularFile(directory.resolve(SETTINGS_GRADLE_KTS));
-            case NPM -> Files.isRegularFile(directory.resolve(PACKAGE_JSON));
-            case PYPROJECT_SYSTEM -> Files.isRegularFile(directory.resolve(PYPROJECT));
-            default -> false;
+            case MAVEN -> List.of(POM);
+            case GRADLE -> List.of(SETTINGS_GRADLE, SETTINGS_GRADLE_KTS);
+            case NPM -> List.of(PACKAGE_JSON);
+            case PYPROJECT_SYSTEM -> List.of(PYPROJECT);
+            default -> List.of();
         };
     }
 
@@ -220,10 +228,12 @@ public final class ModuleDiscovery {
                 + "directory holds a %s descriptor".formatted(buildSystem);
     }
 
-    private static Map<String, Set<String>> reactorMembers(Path root, Collection<Descriptor> descriptors) {
+    private static Reactor reactorMembers(Path root, Collection<Descriptor> descriptors) {
         var members = new TreeMap<String, Set<String>>();
+        var unusable = new TreeSet<String>();
         for (var descriptor : descriptors) {
             if (descriptor.content() == null) {
+                unusable.add(descriptor.path());
                 continue;
             }
             try {
@@ -238,10 +248,12 @@ public final class ModuleDiscovery {
                     }
                 }
             } catch (DescriptorParseException _) {
-                // The parse failure is reported at the descriptor's own turn; an unreadable reactor names no module.
+                // The parse failure is reported at the descriptor's own turn; a malformed reactor names no module,
+                // so its subtree is decided by the independent-roots leg and its modules are still discovered.
+                unusable.add(descriptor.path());
             }
         }
-        return members;
+        return new Reactor(members, unusable);
     }
 
     private static void mavenMembers(Path root, Descriptor descriptor, Map<String, Set<String>> members) {
@@ -311,12 +323,20 @@ public final class ModuleDiscovery {
     }
 
     /**
-     * @param glob a workspace member glob, where {@code *} matches one path segment and {@code **} any number of them
-     * @param path a repository-relative directory path
+     * @param glob a workspace member glob, where {@code *} matches one path segment and {@code **} any number of them;
+     *             a leading {@code ./} and a trailing {@code /} are the spelling, not part of the pattern
+     * @param path a directory path relative to the workspace root, without a leading {@code ./}
      * @return whether the glob matches the whole path
      */
     static boolean matchesGlob(String glob, String path) {
-        var pattern = glob.replace('\\', '/').split("/");
+        var normalized = glob.replace('\\', '/');
+        if (normalized.startsWith("./")) {
+            normalized = normalized.substring(2);
+        }
+        if (normalized.endsWith("/")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        var pattern = normalized.split("/");
         var segments = path.split("/");
         return matchesSegments(pattern, 0, segments, 0);
     }
@@ -412,7 +432,7 @@ public final class ModuleDiscovery {
                 .testDirectoryPresent(Files.isDirectory(directory.resolve("src/test")))
                 .files(regularFiles(directory, List.of(SETTINGS_GRADLE, SETTINGS_GRADLE_KTS, GRADLE_BUILD,
                         GRADLE_BUILD_KTS)))
-                .coordinates(Map.of(GRADLE, gradleCoordinate(rootPath)))
+                .coordinates(Map.of(GRADLE, rootPath))
                 .descriptorPath(path)
                 .descriptorHash(hash(content))
                 .build());
@@ -426,7 +446,7 @@ public final class ModuleDiscovery {
                         .declaredDependencies(List.of())
                         .testDirectoryPresent(Files.isDirectory(projectDirectory.get().resolve("src/test")))
                         .files(regularFiles(projectDirectory.get(), List.of(GRADLE_BUILD, GRADLE_BUILD_KTS)))
-                        .coordinates(Map.of(GRADLE, gradleCoordinate(projectPath)))
+                        .coordinates(Map.of(GRADLE, projectPath))
                         .build());
             }
         }
@@ -755,10 +775,6 @@ public final class ModuleDiscovery {
         return group == null || group.isBlank() ? artifactId : group + ":" + artifactId;
     }
 
-    private static String gradleCoordinate(String modulePath) {
-        return modulePath;
-    }
-
     private static String digest(Map<String, byte[]> descriptors) {
         try {
             var digest = MessageDigest.getInstance("SHA-256");
@@ -839,6 +855,10 @@ public final class ModuleDiscovery {
     /** One descriptor the crawl read: its file, its repository-relative path and its live content when accepted. */
     @Builder
     private record Descriptor(Path file, String path, String name, @Nullable byte[] content) {
+    }
+
+    /** The reactor membership of a crawl and the descriptors whose reactor role could not be read. */
+    private record Reactor(Map<String, Set<String>> members, Set<String> unusable) {
     }
 
     /** The accumulating facts of one module path, merged across the build systems that attribute it. */

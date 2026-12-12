@@ -102,7 +102,8 @@ public final class DocumentationScan {
         var root = ConfinedFiles.canonicalRoot(projectRoot);
         var diagnostics = new ArrayList<DiscoveryDiagnostic>();
         for (var name : List.of("doc", "docs")) {
-            var directory = ConfinedFiles.canonicalUnder(root, root.resolve(name));
+            var candidate = root.resolve(name);
+            var directory = ConfinedFiles.canonicalUnder(root, candidate);
             if (directory.isPresent() && Files.isDirectory(directory.get())) {
                 var files = documents(root, directory.get(), diagnostics);
                 if (!files.isEmpty()) {
@@ -110,6 +111,9 @@ public final class DocumentationScan {
                     return new ScanResult(new DocumentedModule(documentationRoot,
                             references(root, files, diagnostics)), diagnostics);
                 }
+            } else if (Files.isSymbolicLink(candidate)) {
+                diagnostics.add(new DiscoveryDiagnostic(name,
+                        "the documentation directory resolves outside the project root"));
             }
         }
         var readme = ConfinedFiles.canonicalUnder(root, root.resolve(README));

@@ -28,6 +28,7 @@ import de.planmarshall.core.store.DerivedFactDerivation.DerivationOutcome.Derive
 import de.planmarshall.core.store.DerivedFactKey;
 import de.planmarshall.core.store.DerivedFactKind;
 import de.planmarshall.core.store.DerivedFactKindSpec;
+import de.planmarshall.core.store.DerivedFactKinds;
 import de.planmarshall.core.store.DerivedFactReading;
 import de.planmarshall.core.store.DerivedFactStore;
 
@@ -38,7 +39,8 @@ import de.planmarshall.core.store.DerivedFactStore;
  * {@link DerivedFactStore#refresh}.
  * <p>
  * The value carries the snapshot's three members and, per module, the coordinate of its build system, the module id of
- * its Maven reactor parent, its outbound {@code component_refs} and the hash of its own descriptor. The
+ * its Maven reactor parent, its outbound {@code component_refs} and the hash of the module's descriptor content (the
+ * SHA-256 over its descriptor paths and descriptor hashes, not the hash of any one descriptor file). The
  * {@code input_digest} of the entry is the snapshot's descriptor tree hash, which stays cheap: the skip check of the
  * store needs no crawl. The facts beyond the descriptor bytes — the test directory, the file sets, the plugin lists —
  * are not covered by that digest and are never certified unchanged (ADR core-discovery/005).
@@ -64,6 +66,16 @@ public final class ModuleDiscoveryFact {
                 .qualifierAllowed(false)
                 .inputs("the live descriptor content of the module set, hashed as the descriptor tree hash")
                 .build();
+    }
+
+    /**
+     * @return a registry with the {@code module_discovery} kind registered, for a composition that owns a
+     *         {@link DerivedFactStore}; the store refuses a write of a kind no registry holds
+     */
+    public static DerivedFactKinds kinds() {
+        var kinds = new DerivedFactKinds();
+        kinds.register(DerivedFactKind.MODULE_DISCOVERY, kindSpec());
+        return kinds;
     }
 
     /**

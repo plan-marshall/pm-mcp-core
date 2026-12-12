@@ -23,6 +23,8 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -35,7 +37,9 @@ class ConfinedFilesTest {
 
     private static final long LIMIT = 1024;
 
-    private static final Pattern FILE_READ = Pattern.compile("\\bFiles\\.(read|newInputStream|newBufferedReader)");
+    private static final Pattern FILE_READ = Pattern.compile(
+            "\\bFiles\\.(read|lines|newInputStream|newBufferedReader|newByteChannel)"
+                    + "|new\\s+(FileInputStream|FileReader|BufferedReader|Scanner)\\s*\\(");
 
     @Test
     @DisplayName("reads a regular file inside the root")
@@ -58,6 +62,7 @@ class ConfinedFilesTest {
     }
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("refuses a symbolic link that escapes the root")
     void refusesAnEscapingLink(@TempDir Path root, @TempDir Path outside) throws Exception {
         var target = DiscoveryFixtures.file(outside, "pom.xml", "outside content");

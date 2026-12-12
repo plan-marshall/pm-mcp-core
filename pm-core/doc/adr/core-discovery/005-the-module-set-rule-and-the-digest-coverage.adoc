@@ -39,8 +39,20 @@ are not covered by either hash and are never certified unchanged.
 **The carried members.** `DiscoveredModuleFacts` carries `coordinates` (Maven `groupId:artifactId`, Gradle the project
 path, npm the package name, pyproject the `project.name`), `parent` (the module id of the Maven reactor parent),
 `componentRefs` and `descriptorHash`. `ModuleDiscoveryFact` maps the snapshot into the value of the
-`module_discovery` kind, registers the value schema of `fact-module-discovery.schema.json`, and is the one write path
-through `DerivedFactStore.refresh` under the store's lock.
+`module_discovery` kind, provides the value schema of `fact-module-discovery.schema.json` (`kindSpec()`), returns the
+registry with the kind registered (`kinds()`) and is the one write path through `DerivedFactStore.refresh` under the
+store's lock.
+
+**The entry's digest and the job's key are two.** The `input_digest` of the derived fact is the crawl's descriptor tree
+hash: the cache key of the snapshot. The In-Process Crawl bullet of the specification defines a different key, the cache
+key of an enrolled discovery job, which covers every file the build tool's job reads (the Maven and Gradle discovery
+templates are PLAN-AR-13, not this plan). A skip check of the fact reads the cheap tree hash and needs no crawl.
+
+**Reactor edge cases.** A reactor inside a tree the rule excludes still names its modules: a reactor is a build root,
+and its members are modules however the reactor itself is classified. A module whose named parent is not itself a module
+carries `parent: null`, because the parent field names a discovered module. A reactor whose descriptor cannot be read
+names no module, so its subtree is decided by the independent-roots leg and its healthy members are still discovered; the
+Reactor record's `unusable` set is what tells the rule that the ancestor descriptor is no candidate.
 
 == Alternatives Considered
 

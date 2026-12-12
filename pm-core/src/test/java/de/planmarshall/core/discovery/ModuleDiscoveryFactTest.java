@@ -84,10 +84,7 @@ class ModuleDiscoveryFactTest {
         LockManager manager = mock(LockManager.class);
         expect(manager.openTransaction()).andReturn(transaction).anyTimes();
         replay(manager, transaction);
-        var kinds = new DerivedFactKinds();
-        if (registered) {
-            kinds.register(DerivedFactKind.MODULE_DISCOVERY, ModuleDiscoveryFact.kindSpec());
-        }
+        var kinds = registered ? ModuleDiscoveryFact.kinds() : new DerivedFactKinds();
         return new DerivedFactStore(new AtomicStoreFile(base.resolve("derived-facts.json"),
                 LockKey.derivedFacts(base, PROJECT)), manager, kinds);
     }
@@ -179,8 +176,7 @@ class ModuleDiscoveryFactTest {
             ModuleDiscoveryFact.write(derivedFacts, crawl(root), NOW);
 
             var stored = readBack(file).fact(KEY).orElseThrow();
-            var kinds = new DerivedFactKinds();
-            kinds.register(DerivedFactKind.MODULE_DISCOVERY, ModuleDiscoveryFact.kindSpec());
+            var kinds = ModuleDiscoveryFact.kinds();
             assertEquals(List.of(), kinds.validate(DerivedFactKind.MODULE_DISCOVERY, stored.value()),
                     "The stored value satisfies the fact schema");
         }
@@ -263,6 +259,13 @@ class ModuleDiscoveryFactTest {
                 () -> assertEquals(Set.of(DerivationClass.LOCAL), spec.classes(), "The kind admits local only"),
                 () -> assertFalse(spec.qualifierAllowed(), "The kind admits no qualifier"),
                 () -> assertInstanceOf(JsonObject.class, spec.schema(), "The value schema is a JSON object"));
+    }
+
+    @Test
+    @DisplayName("the registry carries the module_discovery kind")
+    void kindsCarriesTheKind() {
+        assertTrue(ModuleDiscoveryFact.kinds().spec(DerivedFactKind.MODULE_DISCOVERY).isPresent(),
+                "The registry holds the module_discovery kind");
     }
 
     @Test

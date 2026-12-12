@@ -21,7 +21,11 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.store.ConfinementOutcome;
 import de.planmarshall.core.store.WorkspaceRoots;
@@ -456,6 +460,7 @@ class ModuleDiscoveryTest {
         void discoversPackageBelowMaven(@TempDir Path root) throws Exception {
             DiscoveryFixtures.file(root, "pom.xml", mavenPom("reactor", "pom"));
             DiscoveryFixtures.file(root, "frontend/package.json", "{ \"name\": \"frontend\" }");
+            DiscoveryFixtures.file(root, "backend/pom.xml", mavenPom("backend", "jar"));
 
             var snapshot = discover(root);
 
@@ -463,6 +468,8 @@ class ModuleDiscoveryTest {
             assertAll(
                     () -> assertTrue(frontend.hasBuildSystem("npm"),
                             "The frontend is an npm module"),
+                    () -> assertTrue(snapshot.module("backend").isEmpty(),
+                            "A POM below the reactor is no module"),
                     () -> assertTrue(snapshot.module("reactor").isPresent(),
                             "The Maven root is a module"));
         }
@@ -486,12 +493,29 @@ class ModuleDiscoveryTest {
             assertTrue(snapshot.module("member-a").isPresent(),
                     "The reactor names the workspace member");
         }
+
+        @Test
+        @DisplayName("discovers the members of a malformed reactor")
+        void discoversMembersOfAMalformedReactor(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", "<project><artifactId>reactor</artifactId>");
+            DiscoveryFixtures.file(root, "one/pom.xml", mavenPom("one", "jar"));
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.module("one").isPresent(),
+                            "The member survives the malformed reactor"),
+                    () -> assertTrue(snapshot.diagnostics().stream()
+                                    .anyMatch(diagnostic -> diagnostic.path().equals("pom.xml")),
+                            "The malformed reactor is a diagnostic"));
+        }
     }
 
     @Nested
     @DisplayName("confinement")
     class Confinement {
         @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("refuses a symlinked descriptor and reads nothing")
         void refusesASymlinkedDescriptor(@TempDir Path root, @TempDir Path outside) throws Exception {
             var target = DiscoveryFixtures.file(outside, "pom.xml", mavenPom("outside-module", "jar"));
@@ -524,16 +548,17 @@ class ModuleDiscoveryTest {
                     () -> assertTrue(snapshot.module("big").isPresent(), "The module is named by its directory"));
         }
 
-        @Test
-        @DisplayName("does not descend into a version-control directory")
-        void skipsVersionControlDirectory(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, ".git/pom.xml", mavenPom("hidden", "jar"));
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {".git", ".gradle", ".idea", ".plan"})
+        @DisplayName("does not descend into a skipped directory")
+        void skipsSkippedDirectories(String skipped, @TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, skipped + "/pom.xml", mavenPom("hidden", "jar"));
 
             var snapshot = discover(root);
 
             assertAll(
                     () -> assertTrue(snapshot.module("hidden").isEmpty(),
-                            "A descriptor below .git is not discovered"),
+                            "A descriptor below a skipped directory is not discovered"),
                     () -> assertTrue(snapshot.diagnostics().isEmpty(),
                             "A skipped directory yields no diagnostic"));
         }
@@ -551,6 +576,7 @@ class ModuleDiscoveryTest {
         }
 
         @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("refuses a symlinked document and reads nothing")
         void refusesASymlinkedDocument(@TempDir Path root, @TempDir Path outside) throws Exception {
             var target = DiscoveryFixtures.file(outside, "secret.adoc", "link:inside.adoc[inside]\n");
@@ -566,6 +592,40 @@ class ModuleDiscoveryTest {
                             "The escaping document is a diagnostic"),
                     () -> assertFalse(documentation.files().contains("inside.adoc"),
                             "The escaping document is not read"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("refuses a symlinked documentation directory")
+        void refusesASymlinkedDocumentationDirectory(@TempDir Path root, @TempDir Path outside) throws Exception {
+            DiscoveryFixtures.file(outside, "guide.adoc", "the guide\n");
+            DiscoveryFixtures.symlink(root, "doc", outside);
+
+            var snapshot = discover(root);
+
+            assertTrue(snapshot.diagnostics().stream().anyMatch(diagnostic -> diagnostic.path().equals("doc")),
+                    "The escaping documentation directory is a diagnostic");
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("refuses a symlinked plugin manifest and reads nothing")
+        void refusesASymlinkedPluginManifest(@TempDir Path root, @TempDir Path outside) throws Exception {
+            DiscoveryFixtures.file(root, "marketplace/.claude-plugin/marketplace.json", """
+                    { "name": "plan-marshall", "plugins": [ { "name": "bundle", "source": "./bundles/b" } ] }
+                    """);
+            DiscoveryFixtures.directory(root, "marketplace/bundles/b");
+            var target = DiscoveryFixtures.file(outside, "plugin.json", "{ \"name\": \"outside\" }");
+            DiscoveryFixtures.symlink(root, "marketplace/bundles/b/.claude-plugin/plugin.json", target);
+
+            var snapshot = discover(root);
+
+            assertAll(
+                    () -> assertTrue(snapshot.diagnostics().stream()
+                                    .anyMatch(diagnostic -> diagnostic.path().endsWith("plugin.json")),
+                            "The escaping manifest is a diagnostic"),
+                    () -> assertTrue(snapshot.module("bundle").isPresent(),
+                            "The bundle is still named by the marketplace"));
         }
     }
 }
