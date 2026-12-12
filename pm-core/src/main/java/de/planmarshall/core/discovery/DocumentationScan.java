@@ -125,20 +125,19 @@ public final class DocumentationScan {
         }
         for (var entry : directories.entrySet()) {
             var directory = entry.getValue();
-            if (directory.isEmpty() || !Files.isDirectory(directory.get())
-                    || ThirdPartyTrees.contains(root, directory.get())) {
-                continue;
-            }
-            List<Path> files;
-            try {
-                files = documents(root, directory.get(), diagnostics);
-            } catch (DescriptorParseException e) {
-                diagnostics.add(new DiscoveryDiagnostic(entry.getKey(), e.getMessage()));
-                continue;
-            }
-            if (!files.isEmpty()) {
-                var documentationRoot = root.relativize(directory.get()).toString().replace('\\', '/');
-                return new DocumentedModule(documentationRoot, references(root, files, diagnostics));
+            if (directory.isPresent() && Files.isDirectory(directory.get())
+                    && !ThirdPartyTrees.contains(root, directory.get())) {
+                List<Path> files;
+                try {
+                    files = documents(root, directory.get(), diagnostics);
+                } catch (DescriptorParseException e) {
+                    diagnostics.add(new DiscoveryDiagnostic(entry.getKey(), e.getMessage()));
+                    continue;
+                }
+                if (!files.isEmpty()) {
+                    var documentationRoot = root.relativize(directory.get()).toString().replace('\\', '/');
+                    return new DocumentedModule(documentationRoot, references(root, files, diagnostics));
+                }
             }
         }
         return null;
