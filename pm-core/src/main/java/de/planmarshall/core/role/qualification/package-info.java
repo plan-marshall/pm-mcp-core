@@ -22,8 +22,8 @@
  * through {@link GradingHarness} and assembled by the model caller's grader.
  * <p>
  * {@link DecisionCalibrationRecord} is the calibration of one quorum declaration, its measurements of the declaration's
- * automatic decisions included, and {@link DecisionCalibrationRecordCodec} its one wire shape (Store Schemas § Decision
- * Calibration Record).
+ * automatic decisions included; {@link DecisionCalibrationRecordCodec} is its one wire shape, and {@link DeclarationDigest}
+ * names it (Store Schemas § Decision Calibration Record).
  * <p>
  * Specification: {@code doc/specification/model-work/01-roles-and-configuration.adoc} (Role Qualification, Qualification
  * Records, Constant Baseline, Corpus Topics of a Role, Grading, Judge Instrument Check) and
