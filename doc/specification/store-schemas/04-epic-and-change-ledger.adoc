@@ -27,6 +27,9 @@ include::../../../pm-core/src/main/resources/de/planmarshall/core/store/message-
 * *The Operator's Acts*: every operator act on a plan whose `origin.epic_id` names a live epic appends its message in the transaction of the act, its sender the plan; the epic's `coordinate` task decides on it as on every message (link:../model-work/08-epic-coordination.adoc#epic-informed[Model Work Specification, The Epic Is Told]). A plan's outcome `released` appends nothing: the release of a project ends its epics with their plans and never writes a ledger.
 * *Read Scope*: Inbox and mailbox resources are readable by every scope of their project (`PM-SEC-2` is the boundary); a representation points each scope at its own messages (the epic at its inbox, a plan at its own inbox messages and its mailbox).
 
+The record, its strict codec, the fold and the two writers are documented in the developer guide
+(link:../../../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[`core.store` § The Epic Ledger Records]).
+
 [#epic-ledger-records]
 == Epic Ledger Records (`epic.json`, `queue/<plan_id>.json`, `landings.jsonl`, `register.jsonl`)
 
@@ -104,6 +107,10 @@ The schema is the file `pm-core/src/main/resources/de/planmarshall/core/store/re
 ----
 include::../../../pm-core/src/main/resources/de/planmarshall/core/store/register-item.schema.json[]
 ----
+
+The item record, its strict codec and the store whose current record of an item is its last readable line are documented
+in the developer guide
+(link:../../../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[`core.store` § The Epic Ledger Records]).
 
 [#landing-record]
 === Landing Record (`landings.jsonl`)

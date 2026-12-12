@@ -836,6 +836,34 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowSchemaParit
 Documentation (the queue row): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
 link:../pm-core/doc/adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]
 
+Implementation (of the inbox, the mailbox and the registers of the first bullet: the message-event record with every
+member of its schema file and its strict codec, the append-and-fold log with the store-assigned identity, the writers
+under the epic lock and the mailbox leaf lock, the register item record with its codec, and the register store whose
+current record of an item is its last readable line; the consumers — the operator's acts, the outbox link, the landing
+and the review — are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/store/MessageEvent.java[MessageEvent],
+link:../pm-core/src/main/java/de/planmarshall/core/store/MessageEventCodec.java[MessageEventCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/MessageLog.java[MessageLog],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicInbox.java[EpicInbox],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanMailbox.java[PlanMailbox],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicLedgerIds.java[EpicLedgerIds],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicRegisterItem.java[EpicRegisterItem],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicRegisterItemCodec.java[EpicRegisterItemCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicRegisterStore.java[EpicRegisterStore]
+
+Verified by (the inbox, the mailbox and the registers): link:../pm-core/src/test/java/de/planmarshall/core/store/MessageEventCodecTest.java[MessageEventCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/MessageEventSchemaParityTest.java[MessageEventSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/MessageLogTest.java[MessageLogTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicInboxTest.java[EpicInboxTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanMailboxTest.java[PlanMailboxTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicRegisterItemCodecTest.java[EpicRegisterItemCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicRegisterItemSchemaParityTest.java[EpicRegisterItemSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicRegisterStoreTest.java[EpicRegisterStoreTest]
+
+Documentation (the inbox, the mailbox and the registers): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
+link:../pm-core/doc/adr/core-store/101-the-epic-ledgers-append-only-logs-grow-through-the-shared-jsonl-path.adoc[ADR core-store/101],
+link:../pm-core/doc/adr/core-store/102-the-fold-allows-an-annotation-on-a-processed-inbox-message.adoc[ADR core-store/102],
+link:../pm-core/doc/adr/core-store/103-the-register-item-is-its-last-readable-line-and-its-identity-is-its-opening.adoc[ADR core-store/103]
+
 [#PM-WF-16]
 === PM-WF-16: Reusable Compound Sub-Workflows & Config-Driven Git Commit/Push
 
