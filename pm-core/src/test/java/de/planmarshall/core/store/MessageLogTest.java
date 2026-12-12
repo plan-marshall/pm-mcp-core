@@ -17,14 +17,12 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
-import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -39,7 +37,6 @@ import de.planmarshall.core.store.MessageEvent.Kind;
 import de.planmarshall.core.store.MessageEvent.Scope;
 import de.planmarshall.core.store.MessageEvent.Sender;
 import de.planmarshall.core.store.MessageLog.Direction;
-import de.planmarshall.core.store.MessageLog.Fold;
 import de.planmarshall.core.store.MessageLog.LogState;
 import de.planmarshall.core.store.MessageLog.MessageState;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -241,7 +238,7 @@ class MessageLogTest {
 
             assertAll("the unknown message",
                     () -> assertTrue(refusal.getMessage().contains("msg-0042"), "the refusal names the message"),
-                    () -> assertEquals(before, lineCount(), "nothing was written"));
+                    () -> assertEquals(before, lineCount(), "nothing was written to the log"));
         }
 
         @Test
@@ -297,7 +294,7 @@ class MessageLogTest {
                     () -> assertThrows(InternalFaultException.class,
                             () -> log.appendMessage(transaction, audit, AT, PLAN, Kind.ADVISORY, "A message", null,
                                     null), "an append without the lock is refused"),
-                    () -> assertEquals(before, lineCount(), "nothing was written"));
+                    () -> assertEquals(before, lineCount(), "nothing was written to the log"));
         }
     }
 

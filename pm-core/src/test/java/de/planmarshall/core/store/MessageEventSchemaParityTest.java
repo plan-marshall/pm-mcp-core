@@ -183,8 +183,8 @@ class MessageEventSchemaParityTest {
                         () -> copyOf(message).body("x".repeat(SchemaParity.bound(body, "maxLength") + 1)).build(),
                         "a body above the file's ceiling is refused"),
                 () -> assertDoesNotThrow(() -> copyOf(message).event(Event.ANNOTATION).kind(null).summary(null)
-                        .body(null).payload(null).sender(null).by("epic-one")
-                        .note("x".repeat(SchemaParity.bound(note, "maxLength"))).build(),
+                                .body(null).payload(null).sender(null).by("epic-one")
+                                .note("x".repeat(SchemaParity.bound(note, "maxLength"))).build(),
                         "a note at the file's ceiling is accepted"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> copyOf(message).event(Event.ANNOTATION).kind(null).summary(null).body(null).payload(null)

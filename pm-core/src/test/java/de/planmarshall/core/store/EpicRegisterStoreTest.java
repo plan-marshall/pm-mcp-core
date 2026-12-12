@@ -173,7 +173,7 @@ class EpicRegisterStoreTest {
 
         assertAll("the unknown item",
                 () -> assertTrue(refusal.getMessage().contains(unknown.itemId()), "the refusal names the item"),
-                () -> assertEquals(before, lines(), "nothing was written"));
+                () -> assertEquals(before, lines(), "nothing was written to the store"));
     }
 
     @Test

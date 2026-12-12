@@ -10,6 +10,7 @@
 package de.planmarshall.core.store;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -164,7 +165,7 @@ List<String> rules, Origin origin, State state, @Nullable String dropReason, @Nu
          * @return the register; empty for an undeclared value
          */
         public static Optional<Register> of(String wireName) {
-            return java.util.Arrays.stream(values()).filter(register -> register.wireName.equals(wireName))
+            return Arrays.stream(values()).filter(register -> register.wireName.equals(wireName))
                     .findFirst();
         }
     }
@@ -200,7 +201,7 @@ List<String> rules, Origin origin, State state, @Nullable String dropReason, @Nu
          * @return the state; empty for an undeclared value
          */
         public static Optional<State> of(String wireName) {
-            return java.util.Arrays.stream(values()).filter(state -> state.wireName.equals(wireName)).findFirst();
+            return Arrays.stream(values()).filter(state -> state.wireName.equals(wireName)).findFirst();
         }
     }
 
@@ -248,7 +249,7 @@ List<String> rules, Origin origin, State state, @Nullable String dropReason, @Nu
          * @return the kind; empty for an undeclared value
          */
         public static Optional<OriginKind> of(String wireName) {
-            return java.util.Arrays.stream(values()).filter(kind -> kind.wireName.equals(wireName)).findFirst();
+            return Arrays.stream(values()).filter(kind -> kind.wireName.equals(wireName)).findFirst();
         }
     }
 
@@ -314,7 +315,7 @@ List<String> rules, Origin origin, State state, @Nullable String dropReason, @Nu
          * @return the kind; empty for an undeclared value
          */
         public static Optional<TriggerKind> of(String wireName) {
-            return java.util.Arrays.stream(values()).filter(kind -> kind.wireName.equals(wireName)).findFirst();
+            return Arrays.stream(values()).filter(kind -> kind.wireName.equals(wireName)).findFirst();
         }
     }
 }

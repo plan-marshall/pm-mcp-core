@@ -31,7 +31,6 @@ import de.planmarshall.core.store.EpicRegisterItem.Register;
 import de.planmarshall.core.store.EpicRegisterItem.State;
 import de.planmarshall.core.store.EpicRegisterItem.Trigger;
 import de.planmarshall.core.store.EpicRegisterItem.TriggerKind;
-import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The register-item codec round-trips a finding, a watch, a dropped and a promoted item byte-stably, writes the members

@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
@@ -346,9 +347,9 @@ public final class MessageLog {
      * @param failingLine the line that makes the log unreadable; {@code null} when it is readable
      * @since 0.1
      */
+    @Builder
     public record Fold(LogState state, List<Message> messages, List<Refused<MessageEvent>> refused,
-            @Nullable Long failingLine) {
-
+    @Nullable Long failingLine) {
         /** @throws NullPointerException if a value is {@code null} */
         public Fold {
             Objects.requireNonNull(state, "state");

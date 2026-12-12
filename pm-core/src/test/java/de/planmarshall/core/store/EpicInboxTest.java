@@ -108,7 +108,7 @@ class EpicInboxTest {
         var fold = inbox.fold();
 
         assertAll("the lock-free read",
-                () -> assertEquals(1, fold.messages().size(), "the message is read"),
+                () -> assertEquals(1, fold.messages().size(), "the message is read from the log"),
                 () -> assertTrue(locks.acquisitions().isEmpty(), "no lock is taken for the read"));
     }
 

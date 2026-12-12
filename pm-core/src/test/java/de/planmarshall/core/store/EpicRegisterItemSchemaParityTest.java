@@ -198,7 +198,8 @@ class EpicRegisterItemSchemaParityTest {
         var trigger = SchemaParity.object(SchemaParity.member(schema, "trigger"));
 
         assertAll("the nested objects",
-                () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"), "the item is closed"),
+                () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"),
+                        "the register item object is closed"),
                 () -> assertEquals(Boolean.FALSE, origin.get("additionalProperties"), "the origin is closed"),
                 () -> assertEquals(Boolean.FALSE, trigger.get("additionalProperties"), "the trigger is closed"),
                 () -> assertFalse(SchemaParity.member(schema, "drop_reason").containsKey("properties"),
