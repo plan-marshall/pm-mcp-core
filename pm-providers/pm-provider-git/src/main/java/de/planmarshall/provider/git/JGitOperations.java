@@ -813,7 +813,7 @@ public final class JGitOperations implements GitOperations {
             return ProjectReads.logRange(repository, input);
         } catch (RepositoryNotFoundException _) {
             return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
-        } catch (IOException | JGitInternalException | IllegalArgumentException e) {
+        } catch (IOException | RevWalkException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
     }

@@ -57,6 +57,9 @@ class JGitOperationsTrialMergeTest extends JGitOperationsFixtures {
     /** The content of the file both rename cases start from: three lines, two of them shared by every side. */
     private static final String RENAMED = "one\ntwo\nthree\n";
 
+    /** The binary content of the binary-rename fixture: a NUL byte makes JGit's heuristic report it binary. */
+    private static final String BINARY = "bin\u0000one\ntwo\nthree\nfour\nfive\n";
+
     @Test
     @DisplayName("a clean merge writes nothing and reports no conflict")
     void cleanMerge() throws Exception {
@@ -240,6 +243,22 @@ class JGitOperationsTrialMergeTest extends JGitOperationsFixtures {
         var result = git.mergePreview(new MergePreviewInput(repo, head.substring(0, ABBREVIATED), HEAD));
 
         assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "an abbreviated revision is never widened");
+    }
+
+    @Test
+    @DisplayName("a binary rename against an edit keeps its conflict")
+    void renameOfBinaryIsNotDischarged() throws Exception {
+        var base = commitFiles(names.next(), Map.of("blob.bin", BINARY));
+        var left = commitOn(base, Map.of("target.bin", "bin\u0000OURS\ntwo\nthree\nfour\nfive\n"),
+                List.of("blob.bin"));
+        var right = commitOn(base, Map.of("blob.bin", "bin\u0000one\ntwo\nthree\nfour\nTHEIRS\n"));
+
+        var result = preview(left, right);
+
+        assertAll(
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "the binary rename merge is a preview"),
+                () -> assertEquals(List.of("blob.bin"), result.value().conflictedPaths(),
+                        "a binary rename is never discharged by a text merge"));
     }
 
     @Test

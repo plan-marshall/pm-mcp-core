@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -195,6 +196,30 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
         var result = git.captureRefWrite(new CaptureRefWriteInput(repo, names.next(), blob));
 
         assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "a blob id is no commit for the capture ref");
+    }
+
+    @Test
+    @DisplayName("a parent link that leaves the worktree is never followed")
+    void parentLinkIsNeverFollowed() throws Exception {
+        write("inside/kept.txt", text());
+        commit(text());
+        var outside = Files.createDirectories(temp.resolve(names.next()));
+        var marker = text();
+        Files.writeString(outside.resolve("kept.txt"), marker, StandardCharsets.UTF_8);
+        Files.delete(repo.resolve("inside/kept.txt"));
+        Files.delete(repo.resolve("inside"));
+        Files.createSymbolicLink(repo.resolve("inside"), outside);
+
+        var result = git.captureSnapshot(repo);
+        var info = git.open(repo).value();
+        var tree = git.readTreeAt(new ReadTreeAtInput(repo, result.value(), null)).value();
+        var snapshotContent = has(tree, "inside/kept.txt")
+                ? content(info.commonDir(), result.value(), "inside/kept.txt") : "";
+
+        assertAll(result.detail(),
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "the snapshot of the linked tree is written"),
+                () -> assertNotEquals(marker, snapshotContent,
+                        "the snapshot never holds content from outside the worktree"));
     }
 
     private static boolean has(List<TreeEntry> entries, String path) {

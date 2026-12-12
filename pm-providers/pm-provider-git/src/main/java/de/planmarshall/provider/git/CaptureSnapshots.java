@@ -118,10 +118,19 @@ final class CaptureSnapshots {
             if (tracked != null && tracked.getFileMode() == FileMode.GITLINK) {
                 continue;
             }
+            // a path whose parent link leaves the worktree is never read: the read would follow it out of the root. The
+            // tracked entry stays as the index has it, and an untracked path stays absent — the commit refuses the same
+            // location (CommitPathRefusals), so the snapshot and the commit answer one confinement.
+            if (CommitPathRefusals.isRefusedText(path) || CommitPathRefusals.isRefusedLocation(workTree, path)) {
+                continue;
+            }
             Path file = workTree.resolve(path);
             if (Files.isSymbolicLink(file)) {
                 insert(inserter, entries, path, tracked, FileMode.SYMLINK,
                         Files.readSymbolicLink(file).toString().getBytes(StandardCharsets.UTF_8));
+                // a link where a directory used to be replaces its descendants in the worktree, and the index cannot hold
+                // an entry beside the entry of its own prefix
+                entries.keySet().removeIf(descendant -> descendant.startsWith(path + "/"));
             } else if (Files.isRegularFile(file)) {
                 insert(inserter, entries, path, tracked,
                         Files.isExecutable(file) ? FileMode.EXECUTABLE_FILE : FileMode.REGULAR_FILE,
@@ -224,9 +233,19 @@ final class CaptureSnapshots {
         update.setExpectedOldObjectId(ObjectId.zeroId());
         update.setRefLogMessage("capture: " + input.planId(), false);
         RefUpdate.Result result = update.update();
-        if (result != RefUpdate.Result.NEW) {
-            return GitResult.of(GitOutcome.FAILED, "ref creation: " + result);
+        if (result == RefUpdate.Result.NEW) {
+            return GitResult.ok(ref);
         }
-        return GitResult.ok(ref);
+        // a writer that created the ref between the read above and this update wins: the re-read tells which commit the
+        // ref now carries, so a recovered creation is OK and a competing one is the promised ALREADY_EXISTS
+        Ref created = repository.exactRef(ref);
+        if (created != null && created.getObjectId() != null) {
+            if (created.getObjectId().equals(commit)) {
+                return GitResult.ok(ref);
+            }
+            return GitResult.of(GitOutcome.ALREADY_EXISTS,
+                    ref + " is at " + created.getObjectId().name() + ", not " + commit.name());
+        }
+        return GitResult.of(GitOutcome.FAILED, "ref creation: " + result);
     }
 }

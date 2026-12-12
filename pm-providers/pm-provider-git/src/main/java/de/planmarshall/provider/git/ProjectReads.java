@@ -120,10 +120,21 @@ final class ProjectReads {
         if (!second.isOk()) {
             return GitResult.of(second.outcome(), second.detail());
         }
+        return mergeBaseOf(repository, Objects.requireNonNull(first.value(), "first"),
+                Objects.requireNonNull(second.value(), "second"), input.revision(), input.other());
+    }
+
+    /**
+     * The merge base of two commits already resolved: the first base of {@code RevFilter.MERGE_BASE} under the
+     * deterministic tie-break. The ids are read once, so a call that resolved them for its own work uses the same pair —
+     * a ref that moves between two reads can no longer make the base and the operation disagree.
+     */
+    private static GitResult<String> mergeBaseOf(Repository repository, ObjectId first, ObjectId second,
+            String firstDetail, String secondDetail) throws IOException {
         try (RevWalk walk = new RevWalk(repository)) {
             walk.setRevFilter(RevFilter.MERGE_BASE);
-            walk.markStart(walk.parseCommit(Objects.requireNonNull(first.value(), "first")));
-            walk.markStart(walk.parseCommit(Objects.requireNonNull(second.value(), "second")));
+            walk.markStart(walk.parseCommit(first));
+            walk.markStart(walk.parseCommit(second));
             RevCommit best = null;
             for (RevCommit candidate : walk) {
                 if (best == null || isPreferredBase(candidate, best)) {
@@ -131,7 +142,7 @@ final class ProjectReads {
                 }
             }
             if (best == null) {
-                return GitResult.of(GitOutcome.NO_COMMON_ANCESTOR, input.revision() + " and " + input.other());
+                return GitResult.of(GitOutcome.NO_COMMON_ANCESTOR, firstDetail + " and " + secondDetail);
             }
             return GitResult.ok(best.name());
         }
@@ -299,13 +310,15 @@ final class ProjectReads {
         if (!theirs.isOk()) {
             return GitResult.of(theirs.outcome(), theirs.detail());
         }
-        var base = mergeBase(repository, new MergeBaseInput(input.root(), input.revision(), input.other()));
+        ObjectId oursId = Objects.requireNonNull(ours.value(), "ours");
+        ObjectId theirsId = Objects.requireNonNull(theirs.value(), "theirs");
+        // the base is computed from the ids this call already resolved, so a ref that moves between two reads cannot make
+        // the probe and the merge below disagree about the pair
+        var base = mergeBaseOf(repository, oursId, theirsId, input.revision(), input.other());
         if (!base.isOk()) {
             return GitResult.of(base.outcome(), base.detail());
         }
         ObjectId baseId = ObjectId.fromString(Objects.requireNonNull(base.value(), "base"));
-        ObjectId oursId = Objects.requireNonNull(ours.value(), "ours");
-        ObjectId theirsId = Objects.requireNonNull(theirs.value(), "theirs");
         ResolveMerger merger = (ResolveMerger) MergeStrategy.RECURSIVE.newMerger(repository, true);
         var conflicts = new TreeSet<String>();
         try (var inserter = new InMemoryInserter(repository)) {
@@ -368,6 +381,12 @@ final class ProjectReads {
         var renamedContent = blob(repository, renamingSide, target.get());
         var editedContent = blob(repository, otherSide, path);
         if (baseContent.isEmpty() || renamedContent.isEmpty() || editedContent.isEmpty()) {
+            return false;
+        }
+        // a binary conflict is never discharged: the text merge cannot see the bytes a binary version changed, so it
+        // would report a clean merge of content it never compared
+        if (RawText.isBinary(baseContent.get()) || RawText.isBinary(renamedContent.get())
+                || RawText.isBinary(editedContent.get())) {
             return false;
         }
         var merged = new MergeAlgorithm().merge(RawTextComparator.DEFAULT, new RawText(baseContent.get()),
