@@ -383,9 +383,20 @@ public final class ModuleDiscovery {
         if (Files.isDirectory(descriptor.getParent().resolve(TEST_JAVA))) {
             files.add(TEST_JAVA);
         }
-        merge(modules, repositoryPath(root, descriptor.getParent()), new ModuleInput(maven.artifactId(),
-                maven.packaging(), MAVEN, List.of(), Files.isDirectory(descriptor.getParent().resolve(TEST_JAVA)),
-                files));
+        var group = maven.groupId() == null ? maven.parentGroupId() : maven.groupId();
+        merge(modules, repositoryPath(root, descriptor.getParent()), ModuleInput.builder()
+                .moduleId(maven.artifactId())
+                .packaging(maven.packaging())
+                .buildSystem(MAVEN)
+                .declaredDependencies(List.of())
+                .testDirectoryPresent(Files.isDirectory(descriptor.getParent().resolve(TEST_JAVA)))
+                .files(files)
+                .coordinates(Map.of(MAVEN, coordinate(group, maven.artifactId())))
+                .mavenArtifactId(maven.artifactId())
+                .parentArtifactId(maven.parentArtifactId())
+                .descriptorPath(path)
+                .descriptorHash(hash(content))
+                .build());
     }
 
     private static void gradle(Path root, Path settingsDirectory, String path, byte[] content,
@@ -393,16 +404,29 @@ public final class ModuleDiscovery {
         var settings = GradleDescriptorParser.parse(content, path);
         var directory = settingsDirectory;
         var rootPath = repositoryPath(root, directory);
-        merge(modules, rootPath, new ModuleInput(settings.rootProjectName() == null
-                        ? moduleName(rootPath) : settings.rootProjectName(), null, GRADLE, List.of(),
-                Files.isDirectory(directory.resolve("src/test")), regularFiles(directory,
-                List.of(SETTINGS_GRADLE, SETTINGS_GRADLE_KTS, GRADLE_BUILD, GRADLE_BUILD_KTS))));
+        merge(modules, rootPath, ModuleInput.builder()
+                .moduleId(settings.rootProjectName() == null ? moduleName(rootPath) : settings.rootProjectName())
+                .buildSystem(GRADLE)
+                .declaredDependencies(List.of())
+                .testDirectoryPresent(Files.isDirectory(directory.resolve("src/test")))
+                .files(regularFiles(directory, List.of(SETTINGS_GRADLE, SETTINGS_GRADLE_KTS, GRADLE_BUILD,
+                        GRADLE_BUILD_KTS)))
+                .coordinates(Map.of(GRADLE, gradleCoordinate(rootPath)))
+                .descriptorPath(path)
+                .descriptorHash(hash(content))
+                .build());
         for (var included : settings.includedProjects()) {
             var projectDirectory = ConfinedFiles.canonicalUnder(root, directory, included);
             if (projectDirectory.isPresent() && Files.isDirectory(projectDirectory.get())) {
-                merge(modules, repositoryPath(root, projectDirectory.get()), new ModuleInput(moduleName(included),
-                        null, GRADLE, List.of(), Files.isDirectory(projectDirectory.get().resolve("src/test")),
-                        regularFiles(projectDirectory.get(), List.of(GRADLE_BUILD, GRADLE_BUILD_KTS))));
+                var projectPath = repositoryPath(root, projectDirectory.get());
+                merge(modules, projectPath, ModuleInput.builder()
+                        .moduleId(moduleName(included))
+                        .buildSystem(GRADLE)
+                        .declaredDependencies(List.of())
+                        .testDirectoryPresent(Files.isDirectory(projectDirectory.get().resolve("src/test")))
+                        .files(regularFiles(projectDirectory.get(), List.of(GRADLE_BUILD, GRADLE_BUILD_KTS)))
+                        .coordinates(Map.of(GRADLE, gradleCoordinate(projectPath)))
+                        .build());
             }
         }
     }
@@ -411,8 +435,16 @@ public final class ModuleDiscovery {
         var npm = PackageJsonParser.parse(content, path);
         var files = regularFiles(directory, List.of(PACKAGE_JSON, TSCONFIG));
         var rootPath = repositoryPath(root, directory);
-        merge(modules, rootPath, new ModuleInput(npm.name() == null ? moduleName(rootPath) : npm.name(), null, NPM,
-                npm.declaredDependencies(), hasTestDirectory(directory), files));
+        merge(modules, rootPath, ModuleInput.builder()
+                .moduleId(npm.name() == null ? moduleName(rootPath) : npm.name())
+                .buildSystem(NPM)
+                .declaredDependencies(npm.declaredDependencies())
+                .testDirectoryPresent(hasTestDirectory(directory))
+                .files(files)
+                .coordinates(npm.name() == null ? Map.of() : Map.of(NPM, npm.name()))
+                .descriptorPath(path)
+                .descriptorHash(hash(content))
+                .build());
     }
 
     private static void pyproject(Path root, Path directory, String path, byte[] content,
@@ -423,9 +455,17 @@ public final class ModuleDiscovery {
         var testRoots = existingDirectories(root, directory, pyproject.testRoots());
         files.addAll(testRoots);
         var rootPath = repositoryPath(root, directory);
-        merge(modules, rootPath, new ModuleInput(pyproject.projectName() == null
-                        ? moduleName(rootPath) : pyproject.projectName(), null, PYPROJECT_SYSTEM, pyproject.dependencies(),
-                !testRoots.isEmpty(), files));
+        merge(modules, rootPath, ModuleInput.builder()
+                .moduleId(pyproject.projectName() == null ? moduleName(rootPath) : pyproject.projectName())
+                .buildSystem(PYPROJECT_SYSTEM)
+                .declaredDependencies(pyproject.dependencies())
+                .testDirectoryPresent(!testRoots.isEmpty())
+                .files(files)
+                .coordinates(pyproject.projectName() == null ? Map.of()
+                        : Map.of(PYPROJECT_SYSTEM, pyproject.projectName()))
+                .descriptorPath(path)
+                .descriptorHash(hash(content))
+                .build());
     }
 
     private static void documentation(Path root, Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {
@@ -450,8 +490,15 @@ public final class ModuleDiscovery {
                 files.add(reference.substring(prefix.length()));
             }
         }
-        merge(modules, module.documentationRoot(),
-                new ModuleInput(DOCUMENTATION, null, DOCUMENTATION, List.of(), false, files));
+        merge(modules, module.documentationRoot(), ModuleInput.builder()
+                .moduleId(DOCUMENTATION)
+                .buildSystem(DOCUMENTATION)
+                .declaredDependencies(List.of())
+                .testDirectoryPresent(false)
+                .files(files)
+                .componentRefs(module.componentRefs())
+                .coordinates(Map.of())
+                .build());
     }
 
     private static void marshallPlugins(Path root, Map<String, byte[]> descriptors, Map<String, Facts> modules,
@@ -466,16 +513,29 @@ public final class ModuleDiscovery {
         for (var bundle : scan.bundles()) {
             var manifest = root.resolve(bundle.path()).resolve(PLUGIN_JSON);
             var manifestPath = repositoryPath(root, manifest);
+            String manifestHash = null;
             if (Files.isRegularFile(manifest)) {
-                confinedRead(root, manifest, manifestPath, diagnostics)
-                        .ifPresent(bytes -> descriptors.put(manifestPath, bytes));
+                var content = confinedRead(root, manifest, manifestPath, diagnostics);
+                if (content.isPresent()) {
+                    descriptors.put(manifestPath, content.get());
+                    manifestHash = hash(content.get());
+                }
             }
             var files = new TreeSet<String>();
             bundle.skills().forEach(skill -> files.add("skills/" + skill.name()));
             bundle.agents().forEach(agent -> files.add("agents/" + agent.name() + ".md"));
             bundle.commands().forEach(command -> files.add("commands/" + command.name() + ".md"));
-            merge(modules, bundle.path(), new ModuleInput(bundle.bundleId(), null, MARSHALL_PLUGIN, List.of(), false,
-                    files));
+            merge(modules, bundle.path(), ModuleInput.builder()
+                    .moduleId(bundle.bundleId())
+                    .buildSystem(MARSHALL_PLUGIN)
+                    .declaredDependencies(List.of())
+                    .testDirectoryPresent(false)
+                    .files(files)
+                    .componentRefs(bundle.componentRefs())
+                    .coordinates(Map.of())
+                    .descriptorPath(manifestHash == null ? null : manifestPath)
+                    .descriptorHash(manifestHash)
+                    .build());
         }
     }
 
@@ -539,7 +599,14 @@ public final class ModuleDiscovery {
 
     private static void fallback(Path root, Path directory, Map<String, Facts> modules, String buildSystem) {
         var path = repositoryPath(root, directory);
-        merge(modules, path, new ModuleInput(moduleName(path), null, buildSystem, List.of(), false, new TreeSet<>()));
+        merge(modules, path, ModuleInput.builder()
+                .moduleId(moduleName(path))
+                .buildSystem(buildSystem)
+                .declaredDependencies(List.of())
+                .testDirectoryPresent(false)
+                .files(new TreeSet<>())
+                .coordinates(Map.of())
+                .build());
     }
 
     private static boolean hasTestDirectory(Path directory) {
@@ -585,6 +652,17 @@ public final class ModuleDiscovery {
         facts.declaredDependencies.addAll(input.declaredDependencies());
         facts.testDirectoryPresent |= input.testDirectoryPresent();
         facts.files.addAll(input.files());
+        facts.coordinates.putAll(input.coordinates());
+        facts.componentRefs.addAll(input.componentRefs());
+        if (facts.mavenArtifactId == null) {
+            facts.mavenArtifactId = input.mavenArtifactId();
+        }
+        if (facts.parentArtifactId == null) {
+            facts.parentArtifactId = input.parentArtifactId();
+        }
+        if (input.descriptorPath() != null && input.descriptorHash() != null) {
+            facts.descriptorHashes.put(input.descriptorPath(), input.descriptorHash());
+        }
     }
 
     private static List<DiscoveredModuleFacts> values(Map<String, Facts> modules) {
@@ -593,7 +671,7 @@ public final class ModuleDiscovery {
             byId.computeIfAbsent(baseId(facts), key -> new ArrayList<>()).add(facts);
         }
         var used = new LinkedHashSet<String>();
-        var result = new ArrayList<DiscoveredModuleFacts>();
+        var assigned = new ArrayList<Facts>();
         for (var entry : byId.entrySet()) {
             var group = new ArrayList<>(entry.getValue());
             group.sort(Comparator.comparing(facts -> facts.path));
@@ -605,8 +683,20 @@ public final class ModuleDiscovery {
                     counter++;
                     candidate = suffixed(entry.getKey(), facts.path, counter);
                 }
-                result.add(facts.toFacts(candidate));
+                facts.moduleId = candidate;
+                assigned.add(facts);
             }
+        }
+        var idsByArtifact = new LinkedHashMap<String, String>();
+        for (var facts : assigned) {
+            if (facts.mavenArtifactId != null) {
+                idsByArtifact.putIfAbsent(facts.mavenArtifactId, facts.moduleId);
+            }
+        }
+        var result = new ArrayList<DiscoveredModuleFacts>();
+        for (var facts : assigned) {
+            var parent = facts.parentArtifactId == null ? null : idsByArtifact.get(facts.parentArtifactId);
+            result.add(facts.toFacts(facts.moduleId, parent));
         }
         return List.copyOf(result);
     }
@@ -627,6 +717,45 @@ public final class ModuleDiscovery {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is available on every JVM", e);
         }
+    }
+
+    /** @return the SHA-256 of one descriptor's content, lowercase hexadecimal */
+    private static String hash(byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is available on every JVM", e);
+        }
+    }
+
+    /**
+     * @param hashes the descriptor hashes of one module, keyed by the descriptor's repository-relative path
+     * @return the SHA-256 over the module's descriptor paths and hashes; the hash of no bytes for a module with no
+     *         descriptor
+     */
+    private static String moduleDescriptorHash(Map<String, String> hashes) {
+        try {
+            var digest = MessageDigest.getInstance("SHA-256");
+            hashes.forEach((path, hash) -> {
+                var pathBytes = path.getBytes(StandardCharsets.UTF_8);
+                digest.update(ByteBuffer.allocate(4).putInt(pathBytes.length).array());
+                digest.update(pathBytes);
+                var hashBytes = hash.getBytes(StandardCharsets.UTF_8);
+                digest.update(ByteBuffer.allocate(4).putInt(hashBytes.length).array());
+                digest.update(hashBytes);
+            });
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is available on every JVM", e);
+        }
+    }
+
+    private static String coordinate(@Nullable String group, String artifactId) {
+        return group == null || group.isBlank() ? artifactId : group + ":" + artifactId;
+    }
+
+    private static String gradleCoordinate(String modulePath) {
+        return modulePath;
     }
 
     private static String digest(Map<String, byte[]> descriptors) {
@@ -696,10 +825,18 @@ public final class ModuleDiscovery {
     /** The facts one build system contributes to a module path. */
     @Builder
     private record ModuleInput(@Nullable String moduleId, @Nullable String packaging, String buildSystem,
-    List<String> declaredDependencies, boolean testDirectoryPresent, Set<String> files) {
+    List<String> declaredDependencies, boolean testDirectoryPresent, Set<String> files,
+    Map<String, String> coordinates, @Nullable String mavenArtifactId, @Nullable String parentArtifactId,
+    List<String> componentRefs, @Nullable String descriptorPath, @Nullable String descriptorHash) {
+
+        private ModuleInput {
+            coordinates = coordinates == null ? Map.of() : Map.copyOf(coordinates);
+            componentRefs = componentRefs == null ? List.of() : List.copyOf(componentRefs);
+        }
     }
 
     /** One descriptor the crawl read: its file, its repository-relative path and its live content when accepted. */
+    @Builder
     private record Descriptor(Path file, String path, String name, @Nullable byte[] content) {
     }
 
@@ -713,13 +850,18 @@ public final class ModuleDiscovery {
         private final Set<String> declaredDependencies = new LinkedHashSet<>();
         private boolean testDirectoryPresent;
         private final Set<String> files = new TreeSet<>();
+        private final Map<String, String> coordinates = new TreeMap<>();
+        private final Set<String> componentRefs = new TreeSet<>();
+        private final Map<String, String> descriptorHashes = new TreeMap<>();
+        private @Nullable String mavenArtifactId;
+        private @Nullable String parentArtifactId;
 
         private Facts(String path, String moduleId) {
             this.path = path;
             this.moduleId = moduleId;
         }
 
-        private DiscoveredModuleFacts toFacts(String id) {
+        private DiscoveredModuleFacts toFacts(String id, @Nullable String parent) {
             return DiscoveredModuleFacts.builder()
                     .moduleId(id)
                     .path(path)
@@ -728,6 +870,10 @@ public final class ModuleDiscovery {
                     .buildSystems(Set.copyOf(buildSystems))
                     .testDirectoryPresent(testDirectoryPresent)
                     .files(Set.copyOf(files))
+                    .coordinates(Map.copyOf(coordinates))
+                    .parent(parent)
+                    .componentRefs(List.copyOf(componentRefs))
+                    .descriptorHash(moduleDescriptorHash(descriptorHashes))
                     .build();
         }
     }

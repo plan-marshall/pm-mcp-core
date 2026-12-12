@@ -64,6 +64,12 @@ repository-relative path, its packaging, the dependency coordinates it declares,
 to it, whether it carries a test directory, and the module-relative paths that exist in it. A module without a
 packaging fact keeps `null`; a module to which discovery attributes no build system carries an empty build-system set.
 
+The record also carries what the crawl reads and the fact preserves: the module's coordinate per build system (Maven
+`groupId:artifactId`, Gradle the project path, npm the package name, pyproject the `project.name`), the module id of its
+Maven reactor parent (`parentModule()`), the outbound `component_refs` of a documentation or plugin-bundle module, and
+the SHA-256 of the module's own descriptor (`descriptorHash`). The coordinate is what a resolver of PLAN-AR-06 joins a
+declared dependency to, and the descriptor hash is what PLAN-AR-08's drift report certifies (ADR core-discovery/005).
+
 The `when.build_system` value `none` therefore holds exactly for a module with an empty build-system set, and a
 multi-system module (one that is Maven *and* npm, as `javascript-cui` needs) matches both its domains. The module record
 of `Store Schemas § Derived Fact Kinds: module_discovery` carries a `build_systems` array whose empty array means none
@@ -195,8 +201,8 @@ adapter has nothing to suppress.
 * `DomainDescriptorSchemaParityTest` — the validator's member set, required members, profile keys, `when` members, closed
   enumerations, format version and string grammars are the schema's; each fixture descriptor validates against the
   schema, and a shape violation is refused by both.
-* `DiscoveredModuleFactsTest` — the predicate accessors, `none` for an empty build-system set, and the module record's
-  `build_systems` array.
+* `DiscoveredModuleFactsTest` — the predicate accessors, `none` for an empty build-system set, the module record's
+  `build_systems` array, and the carried coordinate, reactor parent, component references and descriptor hash.
 * `SkillLoadingAxisTest` — one fixture tree per predicate, the AND/OR composition, the empty `when`, the `core` merge,
   the promotion, the minimal and unlisted profiles, the verification profile, and the additive pair `java-cui` over
   `java`.

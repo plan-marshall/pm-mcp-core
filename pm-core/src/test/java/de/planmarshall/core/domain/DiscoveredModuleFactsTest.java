@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
@@ -35,6 +36,10 @@ class DiscoveredModuleFactsTest {
 
     private static final String MODULE_SCHEMA = "de/planmarshall/core/store/fact-module-discovery.schema.json";
 
+    /** The SHA-256 of no bytes; the descriptor hash of a module without a descriptor (the wire value, not data). */
+    private static final String DESCRIPTOR_HASH =
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
     private static DiscoveredModuleFacts facts(@Nullable String packaging,
             Set<String> buildSystems) {
         return DiscoveredModuleFacts.builder()
@@ -45,6 +50,10 @@ class DiscoveredModuleFactsTest {
                 .buildSystems(buildSystems)
                 .testDirectoryPresent(true)
                 .files(Set.of("pom.xml", "src/main/java"))
+                .coordinates(Map.of("maven", "de.planmarshall:pm-core"))
+                .parent("reactor")
+                .componentRefs(List.of())
+                .descriptorHash(DESCRIPTOR_HASH)
                 .build();
     }
 
@@ -70,13 +79,26 @@ class DiscoveredModuleFactsTest {
 
     @Test
     @DisplayName("none holds only for a module without a build system")
-    void noneHoldsWithoutABuildSystem() {
-        var facts = facts(null, Set.of());
+    void noneHoldsWithoutABuildSystem() {        var facts = facts(null, Set.of());
 
         assertAll(
                 () -> assertTrue(facts.hasBuildSystem("none"), "An unattributed module is none"),
                 () -> assertFalse(facts.hasBuildSystem("maven"), "An unattributed module is not maven"),
                 () -> assertTrue(facts.packagingFact().isEmpty(), "A module without packaging reports none"));
+    }
+
+    @Test
+    @DisplayName("carries the coordinate, the parent and the component references")
+    void carriesTheCarriedFacts() {
+        var facts = facts("jar", Set.of("maven"));
+
+        assertAll(
+                () -> assertEquals("de.planmarshall:pm-core", facts.coordinate("maven").orElse(""),
+                        "The Maven coordinate is carried"),
+                () -> assertTrue(facts.coordinate("npm").isEmpty(), "A build system without a coordinate is empty"),
+                () -> assertEquals("reactor", facts.parentModule().orElse(""), "The reactor parent is carried"),
+                () -> assertTrue(facts.componentRefs().isEmpty(), "A module names no component reference"),
+                () -> assertEquals(DESCRIPTOR_HASH, facts.descriptorHash(), "The descriptor hash is carried"));
     }
 
     @Test
@@ -96,6 +118,9 @@ class DiscoveredModuleFactsTest {
                 .declaredDependencies(List.of())
                 .buildSystems(Set.of())
                 .files(Set.of())
+                .coordinates(Map.of())
+                .componentRefs(List.of())
+                .descriptorHash(DESCRIPTOR_HASH)
                 .build();
     }
 
@@ -106,6 +131,9 @@ class DiscoveredModuleFactsTest {
                 .declaredDependencies(List.of())
                 .buildSystems(Set.of())
                 .files(Set.of())
+                .coordinates(Map.of())
+                .componentRefs(List.of())
+                .descriptorHash(DESCRIPTOR_HASH)
                 .build();
     }
 

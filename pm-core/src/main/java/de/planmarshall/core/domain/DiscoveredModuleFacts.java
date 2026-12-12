@@ -10,6 +10,7 @@
 package de.planmarshall.core.domain;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -27,6 +28,12 @@ import org.jspecify.annotations.Nullable;
  * attributes no build system carries an empty {@link #buildSystems()} set, which is what the predicate value
  * {@code none} holds for (PM-WATCH-EXT-36, decided 2026-10-29: the module record carries a {@code build_systems} array
  * and an empty array means none).
+ * <p>
+ * The record also carries what the crawl reads and the fact value preserves: the module's coordinate per build system
+ * (Maven {@code groupId:artifactId}, Gradle the project path, npm the package name, pyproject the {@code project.name}),
+ * the module id of the Maven reactor parent when one is named, the outbound {@code component_refs} of a documentation or
+ * plugin-bundle module, and the SHA-256 of the module's descriptor content. The coordinate lets a resolver of PLAN-AR-06
+ * join a declared dependency to a module; the descriptor hash is the surface PLAN-AR-08's drift report certifies.
  *
  * @param moduleId             the module id, as discovery named it
  * @param path                 the repository-relative module directory, {@code "."} for the root
@@ -35,16 +42,21 @@ import org.jspecify.annotations.Nullable;
  * @param buildSystems         the build systems discovery attributes to the module; empty means none
  * @param testDirectoryPresent whether the module carries a test directory
  * @param files                the module-relative paths that exist in the module
+ * @param coordinates          the module's coordinate per build system, keyed by the build-system value
+ * @param parent               the module id of the Maven reactor parent; {@code null} where none is declared
+ * @param componentRefs        the outbound component references of a documentation or plugin-bundle module
+ * @param descriptorHash       the SHA-256 over the module's descriptor content, lowercase hexadecimal
  * @since 0.1
  */
 @Builder
 public record DiscoveredModuleFacts(String moduleId, String path, @Nullable String packaging,
 List<String> declaredDependencies, Set<String> buildSystems, boolean testDirectoryPresent,
-Set<String> files) {
+Set<String> files, Map<String, String> coordinates, @Nullable String parent,
+List<String> componentRefs, String descriptorHash) {
 
     /**
-     * @throws NullPointerException     if the module id, the path, the dependencies, the build systems or the files are
-     *                                  {@code null}
+     * @throws NullPointerException     if the module id, the path, the dependencies, the build systems, the files, the
+     *                                  coordinates, the component references or the descriptor hash are {@code null}
      * @throws IllegalArgumentException if the module id or the path is blank
      */
     public DiscoveredModuleFacts {
@@ -53,6 +65,9 @@ Set<String> files) {
         declaredDependencies = List.copyOf(Objects.requireNonNull(declaredDependencies, "declaredDependencies"));
         buildSystems = Set.copyOf(Objects.requireNonNull(buildSystems, "buildSystems"));
         files = Set.copyOf(Objects.requireNonNull(files, "files"));
+        coordinates = Map.copyOf(Objects.requireNonNull(coordinates, "coordinates"));
+        componentRefs = List.copyOf(Objects.requireNonNull(componentRefs, "componentRefs"));
+        Objects.requireNonNull(descriptorHash, "descriptorHash");
     }
 
     /**
@@ -62,6 +77,21 @@ Set<String> files) {
      */
     public boolean hasBuildSystem(String buildSystem) {
         return "none".equals(buildSystem) ? buildSystems.isEmpty() : buildSystems.contains(buildSystem);
+    }
+
+    /**
+     * @param buildSystem the build system whose coordinate is read
+     * @return the module's coordinate in that build system; empty where the descriptor declares none
+     */
+    public Optional<String> coordinate(String buildSystem) {
+        return Optional.ofNullable(coordinates.get(buildSystem));
+    }
+
+    /**
+     * @return the module id of the Maven reactor parent; empty where the module declares none
+     */
+    public Optional<String> parentModule() {
+        return Optional.ofNullable(parent);
     }
 
     /**

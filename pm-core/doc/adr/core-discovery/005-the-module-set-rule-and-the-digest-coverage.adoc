@@ -1,0 +1,70 @@
+= ADR core-discovery/005: The module set rule and the digest coverage
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-12.
+
+== Context
+
+The crawl of `106e1848` collected every descriptor at any depth, minus the eight directory names of its skip list. In this
+repository that made 21 `pom.xml` files below `src/guard-controls/**` modules, crawled a Python virtual environment, and
+skipped a descriptor below `build/`, `out/` or `target/` silently. The specification stated the module list from the
+reactors (`<modules>`, `workspaces`, the `include` list) but did not decide which descriptor on disk is a module, and the
+landing analysis of PLAN-V2-14 recorded the gap as a layer-3 finding. The same analysis recorded that the descriptor
+tree hash had no stated coverage: the store's skip check reads it, yet the snapshot also carries facts the descriptor
+bytes do not contain (test directory, file sets, plugin lists).
+
+== Decision
+
+**The module set rule.** A descriptor on disk is a module exactly when a reactor of its own build system names it — the
+Maven `<modules>` block, the Gradle `settings.gradle(.kts)` `include` list, the npm `workspaces` globs, or the pyproject
+workspace members (`[tool.uv.workspace].members`) — or when no ancestor directory up to the project root holds a
+descriptor of the same build system. A descriptor below `build/`, `out/` or `target/` is a module only when a reactor
+names it. A descriptor the rule excludes is a diagnostic naming its path. A directory that holds `pyvenv.cfg` or is a
+`node_modules` tree is third-party content and is not crawled. `ModuleDiscovery.isModule` carries the rule,
+`ModuleDiscovery.matchesGlob` the workspace glob. The specification states the rule once
+(`doc/specification/domain-extensions/03-module-discovery.adoc`, § Server-Owned Module Discovery, the Module Set Rule).
+
+**The digest coverage.** The entry's `input_digest` stays the descriptor tree hash over the descriptors of the module
+set: it is cheap, so `DerivedFactStore.refresh` can decide a skip without a crawl. Per module, the fact value carries
+`descriptor_hash`, the SHA-256 over that module's descriptor path and content hash, which PLAN-AR-08's drift report
+certifies against. The facts beyond descriptor bytes — the test directory, the file sets, the plugin and skill packages —
+are not covered by either hash and are never certified unchanged.
+
+**The carried members.** `DiscoveredModuleFacts` carries `coordinates` (Maven `groupId:artifactId`, Gradle the project
+path, npm the package name, pyproject the `project.name`), `parent` (the module id of the Maven reactor parent),
+`componentRefs` and `descriptorHash`. `ModuleDiscoveryFact` maps the snapshot into the value of the
+`module_discovery` kind, registers the value schema of `fact-module-discovery.schema.json`, and is the one write path
+through `DerivedFactStore.refresh` under the store's lock.
+
+== Alternatives Considered
+
+* Keep the any-depth crawl and subtract a longer directory list: rejected — it decides the module set by directory
+  names the project may add at any time, and a descriptor below a build output can never be reported.
+* Hash every descriptor read, excluded ones included, as the `input_digest`: rejected — a change to a guard-control
+  fixture would invalidate the fact although the module set did not change, and the skip check would derive again for
+  input the fact does not contain.
+* Let the digest cover the file sets and the test directory: rejected with the operator's answer of 2026-12-11 (Q4) —
+  the skip check would need a crawl of every file to recompute it.
+* A module without a descriptor (a Gradle `include`, the documentation or a plugin bundle) carries no hash: rejected —
+  the schema's module record is uniform, so such a module carries the SHA-256 of no bytes and the hash is honest about
+  what it covers.
+
+== Consequences
+
+A descriptor the rule excludes is visible as a diagnostic instead of a phantom module. A new build system states its
+reactor in the rule and its coordinate in `DiscoveredModuleFacts`. A consumer that needs a fact beyond the descriptor
+bytes reads it from the fact but may not treat it as certified by the entry's digest. The two hashes are the surface a
+drift report compares; a change to the descriptor of a module changes both, a change to its files changes neither.
+
+== Source
+
+PLAN-AR-12 of the epic `pm-mcp-core-architecture`; work package
+link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]; specification
+link:../../../../doc/specification/domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain Extensions § Server-Owned Module Discovery & Enrolled Discovery Jobs];
+store schema link:../../../../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#derived-fact-kinds-discovery-calibration[Store Schemas § Derived Fact Kinds].
