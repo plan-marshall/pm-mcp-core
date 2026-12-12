@@ -57,3 +57,23 @@ row, a transferred row and the epic's own archive are never members, so one unre
 candidate. An undeclarable candidate or member is refused `surface_undeclared` naming its entries, never read as empty
 or disjoint. `EpicStagingCheck.sharedFileCount` exposes the size of two surfaces' overlap, the value the admission
 compares with the epic's `overlap_max_files`.
+
+== The acts on an ended epic
+
+`EpicAct` is the closed list of the operator's acts on an epic (Model Work § An Epic's Actions): next plan, decompose
+again, the automatic switch, the overlap and parallelization settings, review, archive and cancel, with chat listed
+read-only because it writes nothing. `EpicActGuard.offers` answers whether an epic offers an act; an epic that has ended
+refuses every one (link:../adr/workflow-epic/003-an-ended-epic-refuses-every-act.adoc[ADR workflow-epic/003]).
+
+An epic has ended when its header's lifecycle is `terminal` or its machine scope records a terminal reason
+(`completed`, `cancelled` or `released`). The header alone is not the test: a released epic keeps its ledger header
+unchanged, and the archive move sets `lifecycle` `terminal` with `archived_at` before it lands, so an archive committed
+but not yet landed already reads ended. The guard is stateless: a caller passes the header and the machine scope's
+terminal reason, or the ended fact it already read.
+
+The acts refused on an ended epic are the explicit rule set `EpicActGuard.refusedWhenEnded`; the completeness test
+derives its expected set from `EpicAct` at run time, so an act added without its rule fails the test. This package
+builds the guard and calls it nowhere; each engine caller adds the call with its own refusal test: the automatic switch
+and the settings in `PLAN-CL-08` deliverable 1, next plan in `PLAN-CL-08` deliverable 3, archive in `PLAN-CL-09`
+deliverable 1, cancel in `PLAN-CL-09` deliverable 3, decompose again in `PLAN-CL-10` deliverable 4, and review in
+`PLAN-CL-11` deliverable 3.

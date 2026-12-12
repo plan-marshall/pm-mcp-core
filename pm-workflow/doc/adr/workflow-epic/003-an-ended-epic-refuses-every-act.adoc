@@ -1,0 +1,48 @@
+= ADR 003: An ended epic refuses every act
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-12.
+
+== Context
+
+The operator's acts on an epic — next plan, decompose again, the automatic switch, the overlap and parallelization
+settings, review, archive, cancel, and the read-only chat — are operator endpoints of the epic's resource (Model Work §
+An Epic's Actions). An epic that has ended offers none of them. The test of "ended" is not the ledger header alone: a
+released epic keeps its header unchanged and records `released` in the machine store only, and the archive move sets
+`lifecycle` `terminal` with `archived_at` before it lands, so an archive committed but not yet landed already reads
+ended. An act a state does not offer is refused `act_not_available` (Hypermedia Format § Following a Link; Runtime
+Lifecycle § Plan Pause and Start).
+
+== Decision
+
+`de.planmarshall.workflow.epic.EpicAct` is the closed list of the acts, `EpicAct.CHAT` the one marked read-only.
+`EpicActGuard.ended` is true when the header's lifecycle is `terminal` or the machine scope records a terminal reason;
+`EpicActGuard.offers` refuses every act of the closed list on an ended epic and offers them on an active or decomposing
+one. The rule set `refusedWhenEnded` is explicit, and the completeness test asserts it covers `EpicAct` at run time, so
+an act added without its rule fails the test instead of opening a path on an ended epic. The guard builds and calls
+nothing; each engine caller adds the call with its own refusal test (PLAN-CL-08, PLAN-CL-09, PLAN-CL-10, PLAN-CL-11).
+
+== Alternatives Considered
+
+Reading only the header's lifecycle was rejected: a released epic keeps its header unchanged, so the header would offer
+every act on an epic that has ended. Reading the machine store inside the engine was rejected: `pm-workflow` reaches no
+machine store, so the machine scope's terminal reason is an input value. A per-act availability rule was rejected: the
+specification refuses every act on an ended epic, and the only distinction is that chat writes nothing.
+
+== Consequences
+
+A caller passes the header and the machine scope's terminal reason, or the ended fact it already read, and the guard is
+stateless. A new act joins the enum and the rule set together; the completeness test is the guard that keeps the two in
+step. The refusal code `act_not_available` and its route registration are owed to the assembly and the client error
+table, not built here.
+
+== Source
+
+Work package `epic-surface-and-ended-acts`; Model Work § An Epic's Actions; Hypermedia Format § Representation and Link
+Forms; Runtime Lifecycle § Plan Pause and Stalled Plans.

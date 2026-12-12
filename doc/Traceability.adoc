@@ -1183,6 +1183,16 @@ Verified by: link:../pm-core/src/test/java/de/planmarshall/core/spi/ScopeEndTest
 Documentation: link:../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[Primitive SPI Developer Guide § The Engine Ports],
 link:../pm-core/doc/adr/core-spi/021-the-end-port-is-called-by-the-runtime-and-implemented-by-the-engine.adoc[ADR core-spi/021]
 
+Implementation (of the acts on an ended epic: the closed list of the operator's acts and the guard answering whether an
+epic offers one, an epic ended when its header's lifecycle is `terminal` or its machine scope records a terminal reason;
+the refusal code and its route registration are not built here): link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAct.java[EpicAct],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicActGuard.java[EpicActGuard]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicActGuardTest.java[EpicActGuardTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_acts_on_an_ended_epic[Epic Package Developer Guide § The Acts on an Ended Epic],
+link:../pm-workflow/doc/adr/workflow-epic/003-an-ended-epic-refuses-every-act.adoc[ADR workflow-epic/003]
+
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides
 

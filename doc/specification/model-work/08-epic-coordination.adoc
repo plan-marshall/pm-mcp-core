@@ -212,6 +212,9 @@ An epic learns a plan's outcome from the plan's events once the plan ends, and i
 === An Epic's Actions
 _See Requirements link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-23[PM-WF-23: Operator Acts on Plans and Epics], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15: Epic Creation, Server-Started Plans & Cross-Plan Merge Mutex]_
 
+The engine's closed list of these acts and its guard that an ended epic refuses every one are `EpicAct` and
+`EpicActGuard` in `de.planmarshall.workflow.epic` (link:../../../pm-workflow/doc/developer/workflow-epic.adoc#_the_acts_on_an_ended_epic[Epic Package Developer Guide § The Acts on an Ended Epic]).
+
 The operator acts on an epic in either client through operator endpoints of the epic's resource (link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#epic-resource[Runtime & Interaction Model Specification, The Epic as a Resource]), each validated like every operator act, answered with the epic's new state, audited, and re-entering `epic.next-work` as an `operator_action`:
 
 * *Next plan*: has `epic.next-work` start the next launchable row now, in the queue's order, under the same admission tests (prerequisites, surfaces and their overlap, locks, `parallelization_scope`; <<server-started-plans>>); starting it creates its plan. With no launchable row it answers why, per row (`dependency`, `lock`, `scope`, `overlap` with the plan it waits for, `held`); with `parallelization_scope` full it offers to raise it by one, a ledger write of the header, landed like every ledger write. It works in both automatic modes.
