@@ -20,7 +20,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import lombok.experimental.UtilityClass;
 import org.eclipse.jgit.api.BlameCommand;
-import org.eclipse.jgit.api.errors.CanceledException;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.blame.BlameResult;
 import org.eclipse.jgit.diff.DiffEntry;
@@ -289,10 +288,9 @@ final class ProjectReads {
      * @param input      the input
      * @return the preview, or the refusal
      * @throws IOException       if the object store cannot be read
-     * @throws CanceledException if the rename detection of the delete/modify post-processing is cancelled
      */
     static GitResult<MergePreview> mergePreview(Repository repository, MergePreviewInput input)
-            throws IOException, CanceledException {
+            throws IOException {
         var ours = GitIdentity.resolveCommit(repository, input.revision());
         if (!ours.isOk()) {
             return GitResult.of(ours.outcome(), ours.detail());
@@ -334,7 +332,7 @@ final class ProjectReads {
      * the conflict list when the other side's edit merges cleanly into the rename target.
      */
     private static void dischargeRenamedDeletes(Repository repository, ObjectId baseId, ObjectId oursId,
-            ObjectId theirsId, Set<String> conflicts) throws IOException, CanceledException {
+            ObjectId theirsId, Set<String> conflicts) throws IOException {
         if (conflicts.isEmpty()) {
             return;
         }
@@ -355,7 +353,7 @@ final class ProjectReads {
      * there, and the other side's edit merges cleanly into the rename target.
      */
     private static boolean renameMerge(Repository repository, RevTree base, RevTree ours, RevTree theirs, String path)
-            throws IOException, CanceledException {
+            throws IOException {
         boolean oursAbsent = !contains(repository, ours, path);
         if (!contains(repository, base, path) || oursAbsent == !contains(repository, theirs, path)) {
             return false;
@@ -381,7 +379,7 @@ final class ProjectReads {
      * The path the deleting side renamed {@code path} to, empty when the file was deleted without a rename.
      */
     private static Optional<String> renamedTarget(Repository repository, RevTree base, RevTree renamingSide,
-            String path) throws IOException, CanceledException {
+            String path) throws IOException {
         var detector = new RenameDetector(repository);
         detector.setRenameScore(RENAME_SIMILARITY);
         detector.setRenameLimit(RENAME_LIMIT);
