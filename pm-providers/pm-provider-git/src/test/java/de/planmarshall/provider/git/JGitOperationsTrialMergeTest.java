@@ -40,9 +40,9 @@ import de.planmarshall.provider.git.GitOperations.MergePreviewInput;
  * unrelated histories ({@code NO_COMMON_ANCESTOR}), the ambiguous, abbreviated and unknown refusals, and the untouched
  * worktree and object database.
  * <p>
- * The branch names and the contents are generated; the file names and the merge shape of each case are the fixture's
- * contract, and the loose-object directories are git's. The objects are counted from the object directories, which is how
- * a write to the object database would show.
+ * The branch names and most contents are generated; the file names, the merge shape of each case and the few contents a
+ * case needs literal are the fixture's contract, and the loose-object directories are git's. The objects are counted from
+ * the object directories, which is how a write to the object database would show.
  */
 @EnableGeneratorController
 @DisplayName("JGitOperations (native git variant): the trial merge")

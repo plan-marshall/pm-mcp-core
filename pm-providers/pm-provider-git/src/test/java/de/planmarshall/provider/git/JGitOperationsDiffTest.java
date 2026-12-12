@@ -38,8 +38,9 @@ import de.planmarshall.provider.git.GitOperations.TreeEntryKind;
  * file, the path filter, the glob and escaping refusals, the whole tree, two equal revisions, the ambiguous and unknown
  * revisions, and the untouched worktree.
  * <p>
- * The contents and the branch names are generated; the paths and the hunk coordinates are the fixture's contract, because
- * they are what the case asserts (a unified diff header without context lines).
+ * The branch names and most contents are generated; the paths, the hunk coordinates and the few contents a case needs
+ * literal are the fixture's contract, because they are what the case asserts (a unified diff header without context
+ * lines).
  */
 @EnableGeneratorController
 @DisplayName("JGitOperations (native git variant): the diff between two revisions")
