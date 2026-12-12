@@ -270,12 +270,12 @@ class WorkflowStatusCodecTest {
         @DisplayName("a status in the sanity-check phase round-trips and an undeclared phase is refused")
         void sanityCheckPhaseRoundTrips() {
             var status = read(DOCUMENT).withPhase("phase-sanity-check");
+            var unknownPhase = read(DOCUMENT).toBuilder().phase("phase-7-unknown");
 
             assertAll(
                     () -> assertEquals("phase-sanity-check", read(written(status)).phase(),
                             "the sanity-check phase should round-trip"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> read(DOCUMENT).toBuilder().phase("phase-7-unknown").build(),
+                    () -> assertThrows(IllegalArgumentException.class, unknownPhase::build,
                             "a phase outside the closed set should be refused"));
         }
 

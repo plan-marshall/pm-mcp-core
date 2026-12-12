@@ -62,9 +62,9 @@ public final class ChangeTypeDerivation {
      * @param recorder the port the decision log's writer implements
      * @throws NullPointerException if an argument is {@code null}
      */
-    public static void record(OutlineRecord outline, OutlineChangeTypeRecorder recorder) {
+    public static void append(OutlineRecord outline, OutlineChangeTypeRecorder recorder) {
         Objects.requireNonNull(recorder, "recorder");
-        recorder.record(derive(outline));
+        recorder.append(derive(outline));
     }
 
     /**

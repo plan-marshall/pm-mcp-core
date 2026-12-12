@@ -79,7 +79,7 @@ order. The rule is the specification's: the first mutating type of the deliverab
 analysis, else `verification`. The derivation runs when an outline is accepted and again whenever an accepted revision
 changes the deliverables; it is a pure function of the record, so a caller that accepts a revision derives again.
 
-`ChangeTypeDerivation.record(outline, recorder)` derives the content and appends it through `OutlineChangeTypeRecorder`,
+`ChangeTypeDerivation.append(outline, recorder)` derives the content and appends it through `OutlineChangeTypeRecorder`,
 the port this package declares. The writer of the decision log (`PLAN-CL-32`) implements the port, and the caller wires
 it into the transaction that accepts the outline, so the record and the accepted outline commit together; this module
 holds no store and no transaction.

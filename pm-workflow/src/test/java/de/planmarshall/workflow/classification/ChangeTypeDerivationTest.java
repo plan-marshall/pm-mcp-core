@@ -124,12 +124,12 @@ class ChangeTypeDerivationTest {
     @DisplayName("the outline.change-type record is appended through the port in the accepting transaction")
     void recordsThroughThePort() {
         OutlineChangeTypeRecorder recorder = createMock(OutlineChangeTypeRecorder.class);
-        recorder.record(new OutlineChangeTypeDecision(ChangeType.FEATURE,
+        recorder.append(new OutlineChangeTypeDecision(ChangeType.FEATURE,
                 List.of(ChangeType.FEATURE, ChangeType.BUG_FIX)));
         expectLastCall().once();
         replay(recorder);
 
-        ChangeTypeDerivation.record(outline(deliverable(1, OutlineRecord.ChangeType.FEATURE),
+        ChangeTypeDerivation.append(outline(deliverable(1, OutlineRecord.ChangeType.FEATURE),
                 deliverable(2, OutlineRecord.ChangeType.BUG_FIX)), recorder);
 
         verify(recorder);

@@ -80,6 +80,9 @@ public record CompositionRules(String revision, String digest, List<CompositionR
     private static final Set<String> CONFIGURATION_FACTS = Set.of("derived.push_remote");
     private static final String PROVIDER_FACT_PREFIX = "integrations.";
     private static final Pattern RULE_ID = Pattern.compile("^[a-z][a-z0-9-]{0,63}$");
+    /** The member of a bind entry that carries the bound value. */
+    private static final String VALUE_MEMBER = "value";
+
     private static final String OPERATOR_EMPTY = "empty";
 
     private static final String OPERATOR_UNSET = "unset";
@@ -359,7 +362,7 @@ public record CompositionRules(String revision, String digest, List<CompositionR
             var argument = text(members.get("argument"), name + " bind 'argument'");
             if (argument.isPresent()
                     && CompiledInvariants.remediationBudgetParameters().contains(argument.get())
-                    && !zero(members.get("value"))) {
+                    && !zero(members.get(VALUE_MEMBER))) {
                 refuse(Refusal.RAISES_BUDGET, "%s binds the budget '%s' above zero".formatted(name,
                         argument.get()));
                 return Optional.empty();
@@ -368,11 +371,11 @@ public record CompositionRules(String revision, String digest, List<CompositionR
                 refuse(Refusal.NAMES_GATE, name + " binds a gate");
                 return Optional.empty();
             }
-            if (!only(members, name + " bind entry", Set.of("call_site", "argument", "value"))) {
+            if (!only(members, name + " bind entry", Set.of("call_site", "argument", VALUE_MEMBER))) {
                 return Optional.empty();
             }
             var callSite = text(members.get("call_site"), name + " bind 'call_site'");
-            var value = literal(members.get("value"), name + " bind 'value'");
+            var value = literal(members.get(VALUE_MEMBER), name + " bind '" + VALUE_MEMBER + "'");
             return refused() ? Optional.empty()
                     : Optional.of(new CompositionRule.Binding(callSite.get(), argument.get(), value.get()));
         }

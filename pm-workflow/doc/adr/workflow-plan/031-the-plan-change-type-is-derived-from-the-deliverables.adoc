@@ -32,7 +32,7 @@ order. The derived type is the `workflow.classification.ChangeType`; the deliver
 own `ChangeType`, mapped by wire name. `ChangeType.fromWireName` is the mapping's reader.
 
 `OutlineChangeTypeRecorder` is the port the acceptance appends the record through. This module declares it and
-`ChangeTypeDerivation.record(outline, recorder)` derives and calls it; the decision log's writer (`PLAN-CL-32`)
+`ChangeTypeDerivation.append(outline, recorder)` derives and calls it; the decision log's writer (`PLAN-CL-32`)
 implements it, and the caller wires it into the transaction that accepts the outline. The package holds no store, no
 transaction and no writer.
 

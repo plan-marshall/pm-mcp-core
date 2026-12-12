@@ -23,5 +23,5 @@ public interface OutlineChangeTypeRecorder {
     /**
      * @param decision the derived {@code outline.change-type} record's content
      */
-    void record(OutlineChangeTypeDecision decision);
+    void append(OutlineChangeTypeDecision decision);
 }
