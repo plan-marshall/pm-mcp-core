@@ -13,10 +13,13 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -68,5 +71,24 @@ class DocumentationScanTest {
     void yieldsNothingWithoutDocumentation(@TempDir Path root) {
         assertTrue(DocumentationScan.scan(root).isEmpty(),
                 "An empty project carries no documentation module");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("scans a root reached through a symbolic link")
+    void scansThroughASymbolicLink(@TempDir Path base) throws Exception {
+        var real = DiscoveryFixtures.directory(base, "real");
+        DiscoveryFixtures.file(real, "doc/guide.adoc", "see link:reference.adoc[the reference]\n");
+        DiscoveryFixtures.file(real, "doc/reference.adoc", "reference\n");
+        var linked = base.resolve("linked");
+        Files.createSymbolicLink(linked, real);
+
+        var module = DocumentationScan.scan(linked).orElseThrow();
+
+        assertAll(
+                () -> assertEquals("doc", module.documentationRoot(),
+                        "The linked root yields the module root"),
+                () -> assertEquals(List.of("doc/reference.adoc"), module.componentRefs(),
+                        "The references stay repository-relative"));
     }
 }

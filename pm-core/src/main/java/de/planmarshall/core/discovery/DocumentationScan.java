@@ -72,13 +72,19 @@ public final class DocumentationScan {
     }
 
     /**
-     * Scans a project root.
+     * Scans a project root. The root is resolved into its real path first, so a root the caller reaches through a
+     * symbolic link — a temporary directory below macOS' {@code /var}, a checkout below a linked directory — yields the
+     * same module root and component references as its real path does.
      *
-     * @param projectRoot the confined project root
+     * @param projectRoot the confined project root; it need not be canonical
      * @return the documentation module, or empty when the project carries none
      * @throws DescriptorParseException if the documentation tree cannot be read
      */
     public static Optional<DocumentedModule> scan(Path projectRoot) {
+        return scanCanonical(ConfinedFiles.canonicalRoot(projectRoot));
+    }
+
+    private static Optional<DocumentedModule> scanCanonical(Path projectRoot) {
         for (var name : List.of("doc", "docs")) {
             var directory = ConfinedFiles.canonicalUnder(projectRoot, projectRoot.resolve(name));
             if (directory.isPresent() && Files.isDirectory(directory.get())) {

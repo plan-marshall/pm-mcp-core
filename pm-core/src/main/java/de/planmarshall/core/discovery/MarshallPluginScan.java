@@ -117,12 +117,17 @@ public final class MarshallPluginScan {
 
     /**
      * Scans a project root. A malformed marketplace or bundle manifest is a diagnostic and never aborts the remaining
-     * bundles (ADR core-discovery/003).
+     * bundles (ADR core-discovery/003). The root is resolved into its real path first, so a root the caller reaches
+     * through a symbolic link yields the same bundle paths as its real path does.
      *
-     * @param projectRoot the confined project root
+     * @param projectRoot the confined project root; it need not be canonical
      * @return the bundles and the per-manifest failures
      */
     public static ScanResult scan(Path projectRoot) {
+        return scanCanonical(ConfinedFiles.canonicalRoot(projectRoot));
+    }
+
+    private static ScanResult scanCanonical(Path projectRoot) {
         var marketplaceRoot = projectRoot.resolve(MARKETPLACE);
         var marketplaceJson = marketplaceRoot.resolve(CLAUDE_PLUGIN).resolve("marketplace.json");
         if (!Files.isRegularFile(marketplaceJson)) {

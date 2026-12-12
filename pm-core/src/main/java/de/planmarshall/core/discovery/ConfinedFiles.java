@@ -29,6 +29,22 @@ import lombok.experimental.UtilityClass;
 final class ConfinedFiles {
 
     /**
+     * The real path of a scan's project root, so a root the caller reaches through a symbolic link is compared with and
+     * relativized against the same canonical form every file is resolved into. A root that cannot be resolved is
+     * returned as given: the scan that follows then finds nothing, as it did before.
+     *
+     * @param root the confined project root as the caller names it
+     * @return the root's canonical form, or the root itself when it cannot be resolved
+     */
+    static Path canonicalRoot(Path root) {
+        try {
+            return root.toRealPath();
+        } catch (IOException | InvalidPathException _) {
+            return root;
+        }
+    }
+
+    /**
      * @param root      the canonical confined project root
      * @param candidate the file or directory as the descriptor names it
      * @return the canonical path when it lies inside the root; empty when it escapes, does not exist or is no path

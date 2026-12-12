@@ -13,10 +13,13 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -116,5 +119,20 @@ class MarshallPluginScanTest {
     void yieldsNothingWithoutMarketplace(@TempDir Path root) {
         assertTrue(MarshallPluginScan.scan(root).bundles().isEmpty(),
                 "A project without a marketplace carries no bundle");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("scans a root reached through a symbolic link")
+    void scansThroughASymbolicLink(@TempDir Path base) throws Exception {
+        var real = DiscoveryFixtures.directory(base, "real");
+        marketplace(real, "plan-marshall");
+        var linked = base.resolve("linked");
+        Files.createSymbolicLink(linked, real);
+
+        var bundles = MarshallPluginScan.scan(linked).bundles();
+
+        assertEquals("marketplace/bundles/one", bundles.getFirst().path(),
+                "The linked root yields repository-relative bundle paths");
     }
 }
