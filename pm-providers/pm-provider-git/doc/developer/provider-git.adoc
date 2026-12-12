@@ -158,7 +158,7 @@ class-dependency budget (link:../adr/provider-git/010-the-project-reads-live-in-
 
 |`blame` (`git.blame`)
 |`BlameInput(root, revision, path, range)`
-|`OK` with the `BlameLine` list; `UNKNOWN_REVISION`; `GIT_IDENTITY_AMBIGUOUS`; `PATH_NOT_FOUND`; `PATH_REFUSED`; `BINARY_FILE`; `RANGE_REFUSED`; `NOT_A_REPOSITORY`; `FAILED`
+|`OK` with the `BlameLine` list; `UNKNOWN_REVISION`; `GIT_IDENTITY_AMBIGUOUS`; `GIT_IDENTITY_MISMATCH`; `PATH_NOT_FOUND`; `PATH_REFUSED`; `BINARY_FILE`; `RANGE_REFUSED`; `NOT_A_REPOSITORY`; `FAILED`
 |===
 
 `WorktreeStatusReader` is the one status reader of `worktreeSha` and `git.status` (link:../adr/provider-git/005-the-status-and-the-worktree-digest-share-one-reader.adoc[ADR 005]): `changed` is the union of the added, changed
@@ -182,7 +182,7 @@ their kind and never followed. A path narrows the listing to a literal path or a
 `log` and reads the descriptor bytes with the existing `readFile`, opened on the `commonDir` that `open` reports.
 
 `git.blame` attributes every line of one path at one revision to the commit that last changed it, with the author's name
-and e-mail, the commit time, the line's number at the blamed revision and its original path at that commit (link:../adr/provider-git/009-the-blame-follows-renames-and-names-its-closed-outcomes.adoc[ADR 009]). Renames are followed and no copy or move detection runs. A binary file is
+and e-mail, the commit time, the line's number at the blamed revision and its original path at that commit (link:../adr/provider-git/009-the-blame-follows-renames-and-names-its-closed-outcomes.adoc[ADR 009]). Renames are followed and no copy or move detection runs. A file that JGit's binary heuristic (a NUL byte in the inspected prefix) reports binary is
 `BINARY_FILE`, never an empty result, and a line range outside the file is `RANGE_REFUSED`.
 
 `GitPathRule` is the one path rule the tree listing and the blame share (link:../adr/provider-git/006-the-new-reads-share-one-revision-helper-and-one-path-rule.adoc[ADR 006]): a literal path or a segment-bounded directory prefix,

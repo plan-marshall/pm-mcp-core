@@ -30,9 +30,11 @@ the rule for the file.
 
 * *Split the commit, push, fetch or worktree groups out of the variant.* Refused: the plan's Standing Constraints forbid
   changes to `commit`, `push`, `fetch` and the worktree lifecycle; the split is a separate refactor with its own review.
-* *Dismiss the issue through the Sonar API.* Not available: the provider's transition verb posts a JSON body and the
-  Sonar endpoint answers HTTP 400; a manual dismissal in the UI is the operator's act and was not needed once the
-  suppression was chosen.
+* *Dismiss the issue through the Sonar API.* Not available: this repository's `pm-provider-sonar` has no issue-transition
+  verb (its responder is not built). The lane's provider tool,
+  `plan-marshall:workflow-integration-sonar:sonar_rest` from the marketplace, posted a JSON body to
+  `/api/issues/do_transition` and SonarCloud answered HTTP 400 (the endpoint reads form parameters); a manual dismissal
+  in the UI is the operator's act and was not needed once the suppression was chosen.
 * *Change the contract so the nested records become top-level.* Refused: it is a public API break for the assembly and
   every consumer.
 

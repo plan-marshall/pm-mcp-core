@@ -46,7 +46,7 @@ final class GitPathRule {
         }
         for (var index = 0; index < path.length(); index++) {
             char character = path.charAt(index);
-            if (character < 0x20 || character == 0x7f || GLOB_CHARACTERS.indexOf(character) >= 0) {
+            if (Character.isISOControl(character) || GLOB_CHARACTERS.indexOf(character) >= 0) {
                 return true;
             }
         }

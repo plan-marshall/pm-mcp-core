@@ -12,6 +12,7 @@ package de.planmarshall.provider.git;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -73,12 +74,15 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
         var before = sha(repo);
 
         var listing = git.readTreeAt(new ReadTreeAtInput(repo, state.olderCommit(), null));
+        var headListing = git.readTreeAt(new ReadTreeAtInput(repo, HEAD, null)).value();
         var after = sha(repo);
 
         assertAll(listing.detail(),
                 () -> assertEquals(GitOutcome.OK, listing.outcome(), "the older tree is listed"),
                 () -> assertTrue(contains(listing.value(), "old.txt", TreeEntryKind.FILE),
                         "the file at the older commit is listed"),
+                () -> assertNotEquals(objectIdOf(headListing, "old.txt"), objectIdOf(listing.value(), "old.txt"),
+                        "the older listing names the older blob"),
                 () -> assertEquals(before, after, "the listing does not change the worktree digest"),
                 () -> assertEquals(NEW_CONTENT, Files.readString(repo.resolve("old.txt"), StandardCharsets.UTF_8),
                         "the worktree keeps the newer content"));
@@ -103,10 +107,13 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
 
         var glob = git.readTreeAt(new ReadTreeAtInput(repo, HEAD, "src/*"));
         var escaping = git.readTreeAt(new ReadTreeAtInput(repo, HEAD, "../outside"));
+        var control = git.readTreeAt(new ReadTreeAtInput(repo, HEAD, "a\u0085b.txt"));
 
         assertAll(
                 () -> assertEquals(GitOutcome.PATH_REFUSED, glob.outcome(), "a glob is no literal prefix"),
-                () -> assertEquals(GitOutcome.PATH_REFUSED, escaping.outcome(), "an escaping path is refused"));
+                () -> assertEquals(GitOutcome.PATH_REFUSED, escaping.outcome(), "an escaping path is refused"),
+                () -> assertEquals(GitOutcome.PATH_REFUSED, control.outcome(),
+                        "a C1 control character is refused"));
     }
 
     @Test

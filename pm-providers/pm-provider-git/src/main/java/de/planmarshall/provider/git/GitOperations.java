@@ -53,7 +53,7 @@ public interface GitOperations {
      * {@code ignored} the ignored paths, reported collapsed as git reports an ignored directory and only when asked.
      *
      * @param input the input
-     * @return {@code OK} with the sets, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     * @return {@code OK} with the sets, {@code NOT_A_REPOSITORY}, {@code CAPABILITY_MISSING} or {@code FAILED}
      */
     GitResult<WorktreeStatus> status(StatusInput input);
 

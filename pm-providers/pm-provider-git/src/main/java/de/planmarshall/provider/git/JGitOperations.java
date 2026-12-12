@@ -34,6 +34,7 @@ import org.eclipse.jgit.dircache.DirCacheEditor;
 import org.eclipse.jgit.dircache.DirCacheEntry;
 import org.eclipse.jgit.errors.NoWorkTreeException;
 import org.eclipse.jgit.errors.RepositoryNotFoundException;
+import org.eclipse.jgit.errors.RevWalkException;
 import org.eclipse.jgit.errors.TransportException;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
@@ -158,6 +159,8 @@ public final class JGitOperations implements GitOperations {
             return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
         } catch (NoWorkTreeException _) {
             return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root() + " is no worktree");
+        } catch (RefusingFS.CapabilityRefusedException e) {
+            return GitResult.of(GitOutcome.CAPABILITY_MISSING, e.getReason());
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
@@ -756,7 +759,7 @@ public final class JGitOperations implements GitOperations {
             return ProjectReads.mergeBase(repository, input);
         } catch (RepositoryNotFoundException _) {
             return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
-        } catch (IOException | JGitInternalException | IllegalArgumentException e) {
+        } catch (IOException | RevWalkException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
     }

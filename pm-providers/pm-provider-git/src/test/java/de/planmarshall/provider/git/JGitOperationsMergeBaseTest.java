@@ -29,6 +29,8 @@ import org.eclipse.jgit.lib.TreeFormatter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.provider.git.testing.generators.GitGenerators;
+
 /**
  * {@code git.merge-base} on an initialised repository: a linear fork, a diverged pair, a revision that is its own merge
  * base, two unrelated histories ({@code NO_COMMON_ANCESTOR}), a criss-cross history with the stated deterministic base,
@@ -49,6 +51,9 @@ class JGitOperationsMergeBaseTest extends JGitOperationsFixtures {
     private static final long Y1_TIME = 1_700_000_100_000L;
     private static final long M1_TIME = 1_700_000_200_000L;
     private static final long M2_TIME = 1_700_000_300_000L;
+
+    /** The equal commit time of the tie-break fixture. */
+    private static final long SAME_TIME = 1_700_000_500_000L;
 
     @Test
     @DisplayName("a linear fork answers the common ancestor")
@@ -98,7 +103,7 @@ class JGitOperationsMergeBaseTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("a criss-cross history answers the newest base, stable under a repeat and a swap")
     void crissCross() throws Exception {
-        var commits = insertCrissCross();
+        var commits = insertCrissCross(X1_TIME, Y1_TIME);
         var x1 = commits.get(0);
         var y1 = commits.get(1);
         var m1 = commits.get(2);
@@ -114,6 +119,22 @@ class JGitOperationsMergeBaseTest extends JGitOperationsFixtures {
                 () -> assertNotEquals(x1.name(), first.value(), "the older base is not chosen"),
                 () -> assertEquals(first.value(), repeated.value(), "a repeated run answers the same base"),
                 () -> assertEquals(first.value(), swapped.value(), "a swapped argument order answers the same base"));
+    }
+
+    @Test
+    @DisplayName("a criss-cross history with equal base times answers the lowest id")
+    void crissCrossWithEqualTimes() throws Exception {
+        var commits = insertCrissCross(SAME_TIME, SAME_TIME);
+        var x = commits.get(0);
+        var y = commits.get(1);
+        var expected = x.name().compareTo(y.name()) <= 0 ? x.name() : y.name();
+
+        var first = git.mergeBase(new GitOperations.MergeBaseInput(repo, commits.get(2).name(), commits.get(3).name()));
+        var swapped = git.mergeBase(new GitOperations.MergeBaseInput(repo, commits.get(3).name(), commits.get(2).name()));
+
+        assertAll(
+                () -> assertEquals(expected, first.value(), "the lowest id wins on equal base times"),
+                () -> assertEquals(expected, swapped.value(), "the tie-break does not depend on argument order"));
     }
 
     @Test
@@ -164,6 +185,16 @@ class JGitOperationsMergeBaseTest extends JGitOperationsFixtures {
         assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "an unknown name is an unknown revision");
     }
 
+    @Test
+    @DisplayName("a full commit id the repository does not hold is an unknown revision")
+    void absentFullCommitId() {
+        var absent = GitGenerators.commitIds().next();
+
+        var result = git.mergeBase(new GitOperations.MergeBaseInput(repo, absent, HEAD));
+
+        assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "an absent full id is an unknown revision");
+    }
+
     /**
      * Commits {@code count} commits on {@code target}, checking it out first, and returns the last commit id.
      */
@@ -203,15 +234,15 @@ class JGitOperationsMergeBaseTest extends JGitOperationsFixtures {
      * and {@code m2} that both carry {@code x1} and {@code y1} as parents. {@code x1} and {@code y1} are therefore two
      * equally good merge bases, and {@code y1} is the newer.
      */
-    private List<ObjectId> insertCrissCross() throws Exception {
+    private List<ObjectId> insertCrissCross(long xTime, long yTime) throws Exception {
         try (var jgit = Git.open(repo.toFile())) {
             var repository = jgit.getRepository();
             var base = Objects.requireNonNull(repository.resolve(HEAD), "the fixture head");
             var inserter = repository.newObjectInserter();
             try {
                 var tree = inserter.insert(new TreeFormatter());
-                var x1 = insert(inserter, tree, List.of(base), "x1", X1_TIME);
-                var y1 = insert(inserter, tree, List.of(base), "y1", Y1_TIME);
+                var x1 = insert(inserter, tree, List.of(base), "x1", xTime);
+                var y1 = insert(inserter, tree, List.of(base), "y1", yTime);
                 var m1 = insert(inserter, tree, List.of(x1, y1), "m1", M1_TIME);
                 var m2 = insert(inserter, tree, List.of(x1, y1), "m2", M2_TIME);
                 inserter.flush();
