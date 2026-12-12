@@ -77,6 +77,20 @@ class DecisionCalibrationRecordCodecTest {
     }
 
     @Test
+    @DisplayName("a share with another scale is normalized and round-trips")
+    void shareScaleNormalized() {
+        var entry = withShares(sample(), new BigDecimal("50.00"), new BigDecimal("25.50"),
+                new BigDecimal("60.00"));
+
+        var read = DecisionCalibrationRecordCodec.read(directory.resolve("shares.json"),
+                DecisionCalibrationRecordCodec.write(entry));
+
+        assertAll(
+                () -> assertEquals(new BigDecimal("50"), entry.autoShare(), "the share is normalized"),
+                () -> assertEquals(entry, read, "the normalized record round-trips"));
+    }
+
+    @Test
     @DisplayName("a measured split is written as a pair and an unmeasured one keeps its mark")
     void tokenSplitForms() {
         var text = text();
@@ -121,6 +135,7 @@ class DecisionCalibrationRecordCodecTest {
         AN_UNDECLARED_DECISION_KIND("an undeclared decision kind", "decision_kind"),
         A_COUNT_BELOW_ITS_MINIMUM("a count below its minimum", "items_graded"),
         A_SHARE_ABOVE_ITS_MAXIMUM("a share above its maximum", "auto_share"),
+        AN_EXPONENT_THAT_OVERFLOWS("an exponent that overflows", "auto_share"),
         A_MEMBER_OF_ANOTHER_TYPE("a member of another type", "items_graded");
 
         private final String label;
@@ -145,6 +160,8 @@ class DecisionCalibrationRecordCodecTest {
                         "\"decision_kind\":\"gambling\"");
                 case A_COUNT_BELOW_ITS_MINIMUM -> text().replace("\"items_graded\":2", "\"items_graded\":-1");
                 case A_SHARE_ABOVE_ITS_MAXIMUM -> text().replace("\"auto_share\":50", "\"auto_share\":101");
+                case AN_EXPONENT_THAT_OVERFLOWS -> text().replace("\"auto_share\":50",
+                        "\"auto_share\":1e2147483648");
                 case A_MEMBER_OF_ANOTHER_TYPE -> text().replace("\"items_graded\":2", "\"items_graded\":\"two\"");
             };
         }
@@ -152,6 +169,13 @@ class DecisionCalibrationRecordCodecTest {
 
     private static String text() {
         return new String(DecisionCalibrationRecordCodec.write(sample()), UTF_8);
+    }
+
+    private static DecisionCalibrationRecord withShares(DecisionCalibrationRecord base, BigDecimal auto,
+            BigDecimal falseAuto, BigDecimal baseline) {
+        return new DecisionCalibrationRecord(base.decisionKind(), base.declarationDigest(), base.declaration(),
+                base.roles(), base.corpusRevision(), base.itemsGraded(), auto, falseAuto, baseline, base.gradedAt(),
+                base.items());
     }
 
     static DecisionCalibrationRecord sample() {

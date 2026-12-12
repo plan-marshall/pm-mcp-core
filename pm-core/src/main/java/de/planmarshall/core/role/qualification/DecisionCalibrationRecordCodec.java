@@ -326,7 +326,11 @@ public class DecisionCalibrationRecordCodec {
                 && parser.currentToken() != JsonToken.VALUE_NUMBER_FLOAT) {
             throw unreadable("'%s' must be a number".formatted(field));
         }
-        return parser.getDecimalValue();
+        try {
+            return parser.getDecimalValue();
+        } catch (NumberFormatException e) {
+            throw unreadable("'%s' is not a representable decimal".formatted(field), e);
+        }
     }
 
     private static <E> E closed(JsonParser parser, String field, Function<String, Optional<E>> lookup)

@@ -74,9 +74,9 @@ BigDecimal constantBaseline, Instant gradedAt, List<Item> items) {
         if (itemsGraded < 0) {
             throw new IllegalArgumentException("'items_graded' must not be negative: " + itemsGraded);
         }
-        requireShare(autoShare, "auto_share");
-        requireShare(falseAutoShare, "false_auto_share");
-        requireShare(constantBaseline, "constant_baseline");
+        autoShare = share(autoShare, "auto_share");
+        falseAutoShare = share(falseAutoShare, "false_auto_share");
+        constantBaseline = share(constantBaseline, "constant_baseline");
         Objects.requireNonNull(gradedAt, "gradedAt");
         items = List.copyOf(Objects.requireNonNull(items, "items"));
     }
@@ -195,6 +195,16 @@ BigDecimal constantBaseline, Instant gradedAt, List<Item> items) {
         if (value.signum() < 0 || value.compareTo(HUNDRED) > 0) {
             throw new IllegalArgumentException("'%s' lies outside 0 to 100: %s".formatted(field, value));
         }
+    }
+
+    /**
+     * The share in the one form the codec reads back: no trailing zeros, so a share built with another scale survives
+     * the round trip under {@link Object#equals}.
+     */
+    private static BigDecimal share(BigDecimal value, String field) {
+        requireShare(value, field);
+        var canonical = value.stripTrailingZeros();
+        return canonical.scale() < 0 ? canonical.setScale(0) : canonical;
     }
 
     private static void requireText(String value, String field) {
