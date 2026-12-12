@@ -132,7 +132,7 @@ class SelfReviewSubmissionTest {
         void absentUnclaimedIsRefused() {
             var refused = assertInstanceOf(Refused.class,
                     validate(new SelfReviewSubmission(List.of(met("AC-1"), met("AC-2")), null, null)),
-                    "without the required unclaimed list the submission is refused");
+                    "without the unclaimed list the submission is refused");
 
             assertTrue(refused.detail().contains("unclaimed"), "the refusal names the missing unclaimed list");
         }
