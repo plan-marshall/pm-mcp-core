@@ -316,10 +316,11 @@ judge task, the stale record, the verdict a record carries from its answers), `Q
 written documents: the judge-check record as written, and the qualification record with its topic mark and its optional
 judge check), `DecisionCalibrationRecordCodecTest` and `DecisionCalibrationRecordBuilderContractTest` (the record's one
 wire shape, the token split's two forms and the builders), `DeclarationDigestTest` (each sensitivity, the matched control
-of a measurement change and the digest's shape), `DecisionCalibrationStoreTest` (the write and read, the absence, the
-failed write that leaves the old record, the renamed file, the replacement and the dangling link) and
-`DecisionCalibrationRecordSchemaParityTest` (the record's members, required members, enumerations, patterns and bounds
-against the byte-stable schema file).
+of a measurement change, the digest's shape and the declaration form of the digest), `DecisionCalibrationStoreTest` (the
+write and read, the absence, the torn write and the failed write that leave the old record, the unreadable record, the
+renamed file, the replacement and the dangling link) and
+`DecisionCalibrationRecordSchemaParityTest` (the record's members, required members, enumerations, patterns, the digest
+grammar and bounds against the byte-stable schema file).
 
 == Tokens and the Split
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-14[PM-WF-14], link:{docs}/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5]_
