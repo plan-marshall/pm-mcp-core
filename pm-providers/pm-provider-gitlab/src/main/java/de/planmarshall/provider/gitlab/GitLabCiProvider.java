@@ -17,18 +17,24 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import de.planmarshall.provider.ci.CiProvider;
 import de.planmarshall.provider.ci.Identity;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
 import de.planmarshall.provider.ci.IssueRef;
+import de.planmarshall.provider.ci.MergeMethod;
+import de.planmarshall.provider.ci.MergeOutcome;
+import de.planmarshall.provider.ci.MergeRefusal;
 import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
+import de.planmarshall.provider.ci.QueueMembership;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.TokenKind;
 import de.planmarshall.provider.http.HttpClient;
@@ -81,18 +87,42 @@ public final class GitLabCiProvider implements CiProvider {
     /** The web path of the issue of a project, for the comment URL a consumer shows. */
     @SuppressWarnings("java:S1075") // the forge's fixed web grammar, not a configurable endpoint
     private static final String WEB_ISSUE_PATH = "/-/issues/";
+    /** The statuses with which GitLab refuses a merge or a merge-train add and whose body the follow-up read decides. */
+    private static final Set<Integer> AMBIGUOUS_REFUSAL_STATUSES = Set.of(405, 422);
+    /** The refusal texts with which GitLab answers that the head moved since the barrier evaluated it. */
+    private static final List<String> HEAD_MOVED_MARKERS =
+            List.of("sha does not match head", "branch was modified");
 
     private final String origin;
     private final HttpClient http;
+    private final Set<MergeMethod> mergeMethodsAllowed;
 
     /**
+     * A provider without the project's derived fact {@code merge_methods_allowed}: it cannot know which merge methods
+     * the project allows, so a merge write is refused with {@link MergeRefusal#METHOD_NOT_ALLOWED} before anything is
+     * sent (fail closed). The reads, the enqueue and the membership read are unaffected. A caller that holds the fact
+     * uses the three-argument constructor.
+     *
      * @param origin the forge's web origin the provider is bound to
      * @param http   the HTTP base on the {@code /api/v4/} origin, authenticated with the credential
      * @throws IllegalArgumentException if the origin is not an https origin without a path
      */
     public GitLabCiProvider(String origin, HttpClient http) {
+        this(origin, http, Set.of());
+    }
+
+    /**
+     * @param origin              the forge's web origin the provider is bound to
+     * @param http                the HTTP base on the {@code /api/v4/} origin, authenticated with the credential
+     * @param mergeMethodsAllowed the merge methods the project's derived fact {@code merge_methods_allowed} names; a
+     *                            requested method outside it is {@link MergeRefusal#METHOD_NOT_ALLOWED} before anything
+     *                            is sent
+     * @throws IllegalArgumentException if the origin is not an https origin without a path
+     */
+    public GitLabCiProvider(String origin, HttpClient http, Set<MergeMethod> mergeMethodsAllowed) {
         this.origin = RepositoryRef.normaliseOrigin(Objects.requireNonNull(origin, "origin"));
         this.http = Objects.requireNonNull(http, "http");
+        this.mergeMethodsAllowed = Set.copyOf(Objects.requireNonNull(mergeMethodsAllowed, "mergeMethodsAllowed"));
     }
 
     @Override
@@ -226,6 +256,144 @@ public final class GitLabCiProvider implements CiProvider {
                 .behind(behindOf(payload.mergeStatus())).mergeQueueRequired(queueRequired)
                 .mergeCommitSha(payload.mergeCommitSha()).headSha(payload.headSha()).observedAt(Instant.now())
                 .build());
+    }
+
+    @Override
+    public Result<MergeOutcome> merge(PullRequestRef pullRequest, String expectedHeadSha, MergeMethod method) {
+        RepositoryRef repository = pullRequest.repository();
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (expectedHeadSha.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the expected head is never blank");
+        }
+        // GitLab's merge call carries no method: the project's setting decides, and the derived fact names what it allows
+        if (!mergeMethodsAllowed.contains(method)) {
+            return Result.ok(MergeOutcome.notMergeable(MergeRefusal.METHOD_NOT_ALLOWED));
+        }
+        GitLabClient client = client(repository);
+        Result<GitLabClient.WriteAnswer> answer = client.merge(pullRequest.number(), expectedHeadSha, method);
+        if (!answer.isOk()) {
+            return answer.asFailure();
+        }
+        return Result.ok(outcomeOf(client, answer.value(), pullRequest.number()));
+    }
+
+    @Override
+    public Result<MergeOutcome> enqueue(PullRequestRef pullRequest, String expectedHeadSha) {
+        RepositoryRef repository = pullRequest.repository();
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (expectedHeadSha.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the expected head is never blank");
+        }
+        GitLabClient client = client(repository);
+        Result<GitLabClient.WriteAnswer> answer = client.mergeTrainAdd(pullRequest.number(), expectedHeadSha);
+        if (!answer.isOk()) {
+            return answer.asFailure();
+        }
+        if (answer.value() instanceof GitLabClient.WriteAnswer.Refused(var status, var reason)) {
+            return Result.ok(refusedOutcome(client, status, reason, pullRequest.number()));
+        }
+        // the accepted call is never the answer: the merge train's cars count the enqueue
+        Result<QueueMembership> membership = queueMembership(pullRequest);
+        return Result.ok(membership.isOk() && Objects.requireNonNull(membership.value()).queued()
+                ? MergeOutcome.enqueued() : MergeOutcome.enqueuedIndeterminate());
+    }
+
+    @Override
+    public Result<QueueMembership> queueMembership(PullRequestRef pullRequest) {
+        RepositoryRef repository = pullRequest.repository();
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        GitLabClient client = client(repository);
+        Result<GitLabClient.MergeRequestPayload> read = client.mergeRequest(pullRequest.number());
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        Result<Boolean> membership = client.mergeTrainMembership(pullRequest.number(),
+                Objects.requireNonNull(read.value()).baseBranch());
+        if (!membership.isOk()) {
+            // a 404 can mean an unavailable route or a hidden project: the absence is not complete
+            return membership.outcome() == Result.Outcome.NOT_FOUND
+                    ? Result.ok(QueueMembership.absent(false)) : membership.asFailure();
+        }
+        boolean queued = Boolean.TRUE.equals(membership.value());
+        return Result.ok(queued ? QueueMembership.queued(membership.complete())
+                : QueueMembership.absent(membership.complete()));
+    }
+
+    private MergeOutcome outcomeOf(GitLabClient client, GitLabClient.WriteAnswer answer, long iid) {
+        return switch (answer) {
+            case GitLabClient.WriteAnswer.Accepted(var commit) -> MergeOutcome.accepted(commit);
+            case GitLabClient.WriteAnswer.Refused(var status, var reason) ->
+                refusedOutcome(client, status, reason, iid);
+        };
+    }
+
+    private MergeOutcome refusedOutcome(GitLabClient client, int status, String reason, long iid) {
+        return headMoved(status, reason) ? MergeOutcome.headMoved()
+                : MergeOutcome.notMergeable(refusalOf(client, status, reason, iid));
+    }
+
+    private static boolean headMoved(int status, String reason) {
+        if (status == 409) {
+            return true;
+        }
+        String lowered = reason.toLowerCase(Locale.ROOT);
+        return HEAD_MOVED_MARKERS.stream().anyMatch(lowered::contains);
+    }
+
+    /**
+     * Classifies a refusal: the forge's table row first, then one follow-up read of the merge request for an ambiguous
+     * status, and {@link MergeRefusal#UNKNOWN} for a case neither recognises.
+     */
+    private static MergeRefusal refusalOf(GitLabClient client, int status, String reason, long iid) {
+        Optional<MergeRefusal> row = MergeRefusal.bySignature(PROVIDER_ID, status, reason);
+        if (row.isPresent()) {
+            return row.get();
+        }
+        if (AMBIGUOUS_REFUSAL_STATUSES.contains(status)) {
+            Result<GitLabClient.MergeRequestPayload> read = client.mergeRequest(iid);
+            if (read.isOk()) {
+                return refusalOf(Objects.requireNonNull(read.value()));
+            }
+        }
+        return MergeRefusal.UNKNOWN;
+    }
+
+    /**
+     * The refusal the follow-up read yields: the merge request's state decides {@code closed} and {@code merged}, and
+     * GitLab's detailed merge status the rest; a status the mapping does not recognise is {@code unknown}.
+     */
+    private static MergeRefusal refusalOf(GitLabClient.MergeRequestPayload payload) {
+        if (payload.state() == PullRequest.State.CLOSED) {
+            return MergeRefusal.CLOSED;
+        }
+        if (payload.state() == PullRequest.State.MERGED) {
+            return MergeRefusal.MERGED;
+        }
+        String mergeStatus = payload.mergeStatus();
+        if (mergeStatus == null) {
+            return MergeRefusal.UNKNOWN;
+        }
+        return switch (mergeStatus) {
+            case "need_rebase" -> MergeRefusal.BEHIND;
+            case "conflict" -> MergeRefusal.CONFLICT;
+            case "draft_status" -> MergeRefusal.DRAFT;
+            case "ci_still_running", "status_checks_must_pass",
+                "external_status_checks" -> MergeRefusal.CHECKS_PENDING;
+            case "ci_must_pass" -> MergeRefusal.CHECKS_FAILED;
+            case "not_approved", "requested_changes" -> MergeRefusal.REVIEW_REQUIRED;
+            case "blocked_status", "discussions_not_resolved", "security_policy_violations", "locked_paths",
+                "title_regex", "jira_association_missing", "merge_time" -> MergeRefusal.BLOCKED;
+            default -> MergeRefusal.UNKNOWN;
+        };
     }
 
     /**

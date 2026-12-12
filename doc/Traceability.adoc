@@ -668,6 +668,39 @@ link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/013-the-observation-valu
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[ADR provider-ci/014],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[ADR provider-ci/015]
 
+Implementation (the CI contract's part of `finalize.merge-dispatch` and `finalize.merge-refused`, as far as the provider
+modules carry it: the merge `ci.merge`, the enqueue `ci.enqueue` and the queue membership `ci.queue-membership`, each
+bound to the expected head SHA, the closed `MergeOutcome` whose `accepted`, `enqueued`, `enqueued_indeterminate`,
+`head_moved` and `not_mergeable` members are all `OK` values and whose merge commit is optional, the `MergeMethod` of the
+project key `merge_method`, the queue membership's finding with its completeness, the closed `MergeRefusal` of the twelve
+members with its status-and-text table per forge and its one follow-up read on an ambiguous refusal, the GitHub merge
+through `PUT /repos/{owner}/{repo}/pulls/{n}/merge` with `MERGE` and the merge-queue entries through the GraphQL
+`mergeQueue` document with `MERGE_QUEUE_READ`, and the GitLab merge bound to the project's derived fact
+`merge_methods_allowed` and the merge train's add and active cars):
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/MergeOutcome.java[MergeOutcome],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/MergeMethod.java[MergeMethod],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/MergeRefusal.java[MergeRefusal],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/QueueMembership.java[QueueMembership],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CiProvider.java[CiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCiProvider.java[GitHubCiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubClient.java[GitHubClient],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabCiProvider.java[GitLabCiProvider],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabClient.java[GitLabClient]
+
+Verified by: link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/MergeOutcomeTest.java[MergeOutcomeTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/MergeRefusalTest.java[MergeRefusalTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiProviderTest.java[GitHubCiProviderTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubClientTest.java[GitHubClientTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubOperationTest.java[GitHubOperationTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabClientTest.java[GitLabClientTest]
+
+Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-merge-and-the-enqueue[The CI Provider
+Contract Developer Guide § The Merge and the Enqueue],
+link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-closed-refusal-class[§ The Closed Refusal Class],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/016-the-merge-and-the-enqueue-carry-the-expected-head-to-the-forge.adoc[ADR provider-ci/016],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/017-the-refusal-class-is-one-closed-type-with-a-table-per-forge.adoc[ADR provider-ci/017]
+
 Implementation (the last bullet, the archived plan records readable by their id and read only in the project's machine
 store: the plan archive writer that moves a plan's directory into `archive/<plan_id>/` as one rename, the recovery of a
 move a crash cut off, and the location of a plan by its id; the finalize steps, the sanity check, the pre-merge barrier,
@@ -835,6 +868,24 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowSchemaParit
 
 Documentation (the queue row): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
 link:../pm-core/doc/adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]
+
+Implementation (of the staging-time surface disjointness of an epic's staged plans: the declared surface of a row
+resolved against a workspace view of the files git tracks at the epic's `HEAD`, the module directories of module
+discovery and the ignored paths, with the `surface_undeclared` refusal naming its offending entries; and the staging
+check comparing a candidate with the epic's live rows, refusing `surface_overlap` when an overlap is not ordered through
+`prerequisites` and exposing the shared-file count the admission compares with `overlap_max_files`; the assembly's
+construction of the workspace view and the admission at start are not implemented here):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/WorkspaceView.java[WorkspaceView],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DeclaredSurface.java[DeclaredSurface],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicStagingCheck.java[EpicStagingCheck]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/DeclaredSurfaceTest.java[DeclaredSurfaceTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicStagingCheckTest.java[EpicStagingCheckTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_declared_surface_of_a_queue_row[Epic Package Developer Guide § The Declared Surface of a Queue Row],
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_staging_check[Epic Package Developer Guide § The Staging Check],
+link:../pm-workflow/doc/adr/workflow-epic/001-the-surface-check-takes-the-workspace-as-a-value.adoc[ADR workflow-epic/001],
+link:../pm-workflow/doc/adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR workflow-epic/002]
 
 [#PM-WF-16]
 === PM-WF-16: Reusable Compound Sub-Workflows & Config-Driven Git Commit/Push
@@ -1164,6 +1215,16 @@ Verified by: link:../pm-core/src/test/java/de/planmarshall/core/spi/ScopeEndTest
 
 Documentation: link:../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[Primitive SPI Developer Guide § The Engine Ports],
 link:../pm-core/doc/adr/core-spi/021-the-end-port-is-called-by-the-runtime-and-implemented-by-the-engine.adoc[ADR core-spi/021]
+
+Implementation (of the acts on an ended epic: the closed list of the operator's acts and the guard answering whether an
+epic offers one, an epic ended when its header's lifecycle is `terminal` or its machine scope records a terminal reason;
+the refusal code and its route registration are not built here): link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAct.java[EpicAct],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicActGuard.java[EpicActGuard]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicActGuardTest.java[EpicActGuardTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_acts_on_an_ended_epic[Epic Package Developer Guide § The Acts on an Ended Epic],
+link:../pm-workflow/doc/adr/workflow-epic/003-an-ended-epic-refuses-every-act.adoc[ADR workflow-epic/003]
 
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides
