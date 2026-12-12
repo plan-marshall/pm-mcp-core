@@ -56,14 +56,15 @@ prunes.
   text live in `plan-marshall-mcp` and are owed there; this repository carries the engine, the stores and the fixture
   corpus.
 * A later phase whose name does not follow the numbered shape adds its call-state and state-prefix fields to `Phase`.
-* The `land-lane` composition rule binds the remediation and sanity-check calls with `fix_budget=0`, the one budget
+* The `land-lane` composition rule binds `fix_budget=0` at every call that declares the argument — the remediation
+  calls and the sanity-check unit, whose call site owes the argument to `plan-marshall-mcp`; zero is the one budget
   binding a rule may make (link:../../adr/workflow-plan/030-a-lane-prunes-the-phases-it-does-not-call.adoc[workflow-plan ADR 030]).
 
 == Source
 
-* Specification: link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#phase-sub-workflows[Store
-  Schemas § Phases as Sub-Workflows], link:../../../doc/specification/phase-workflows/09-sanity-check.adoc#sanity-check[Phase
-  Workflows § Sanity Check], link:../../../doc/specification/identifiers/01-general-rules-and-registry.adoc#id-phase[Identifier
+* Specification: link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#phase-sub-workflows[Store
+  Schemas § Phases as Sub-Workflows], link:../../../../doc/specification/phase-workflows/09-sanity-check.adoc#sanity-check[Phase
+  Workflows § Sanity Check], link:../../../../doc/specification/identifiers/01-general-rules-and-registry.adoc#id-phase[Identifier
   Registry § `phase`]
-* Work package: link:../../../doc/plans/phase-sub-workflows.adoc[`phase-sub-workflows`], Tasks 1 and 2
-* Requirement: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]
+* Work package: link:../../../../doc/plans/phase-sub-workflows.adoc[`phase-sub-workflows`], Tasks 1 and 2
+* Requirement: link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]

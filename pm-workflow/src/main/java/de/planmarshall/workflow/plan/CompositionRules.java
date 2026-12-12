@@ -56,9 +56,9 @@ import org.jspecify.annotations.Nullable;
  * {@code retry_budget}, {@code fix_budget} or {@code waiver_wait_seconds}, read from its one definition
  * {@link CompiledInvariants#remediationBudgetParameters()}) or name a gate (a {@code gate} element or member); each of these three is refused by its
  * own {@link Refusal}, so the compiled invariants and the operator's waivers stay the only authority over gates and
- * budgets. The one admitted budget binding is the literal zero: it cannot raise a ceiling, and the shipped
- * {@code land-lane} rule binds the remediation and sanity-check calls with {@code fix_budget=0} (Phase Workflows
- * Specification, Land Lane, item 4).
+ * over every budget a rule may not lower to zero. The one admitted budget binding is the literal zero: it cannot raise a
+ * ceiling, and the shipped {@code land-lane} rule binds every call that declares {@code fix_budget} — the remediation
+ * calls and the sanity-check unit — with zero (Phase Workflows Specification, Land Lane, item 4).
  *
  * @param revision the revision of the rule file
  * @param digest   the SHA-256 of the file bytes, 64 lowercase hexadecimal characters

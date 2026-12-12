@@ -16,9 +16,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Optional;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.findings.FindingPhase;
 import de.planmarshall.core.spi.validation.ContentViolation;
 import de.planmarshall.core.spi.validation.OutlineValidator;
@@ -74,6 +76,18 @@ class SeventhPhaseBaseEvidenceTest {
                         "the findings store admits the value"),
                 () -> assertTrue(WorkflowStatus.PHASES.contains(SANITY_CHECK),
                         "the status store admits the value"));
+    }
+
+    @Test
+    @DisplayName("the references store admits the phase value in its unplanned-change enum")
+    void referencesSchemaAdmitsThePhase() {
+        var schema = SchemaResource.load("de/planmarshall/core/store/references.schema.json");
+        var unplanned = SchemaResource.object(SchemaResource.object(schema.get("properties")).get("unplanned_changes"));
+        var phase = SchemaResource.object(SchemaResource.object(unplanned.get("items")).get("properties"))
+                .get("phase");
+        var values = SchemaResource.array(SchemaResource.object(phase).get("enum"));
+
+        assertTrue(values.contains(SANITY_CHECK), "the references store admits the phase value");
     }
 
     @Test

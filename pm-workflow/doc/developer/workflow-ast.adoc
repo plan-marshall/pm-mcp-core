@@ -216,7 +216,7 @@ Rules]).
 |Type |What it is |Scope |Entries |Exits
 
 |`workflow`
-|The process of a scope that the server starts and that is never called: the plan unit, a workflow of the six phase
+|The process of a scope that the server starts and that is never called: the plan unit, a workflow of the seven phase
 sub-workflows, and the epic unit.
 |`plan`, `epic`
 |none

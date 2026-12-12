@@ -42,15 +42,15 @@ import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.LaneClass;
 /**
  * The passing units of the compiled-invariant tests and their inputs, read from {@code unit-fixtures/defaults/}. The
  * units are written for the tests and never copied from the shipped content of the product (PM-IMPL-5): the plan unit
- * {@code plan}, the six phase sub-workflows it calls (PM-WF-16), the land lane as a sub-workflow of the execute phase,
+ * {@code plan}, the seven phase sub-workflows it calls (PM-WF-16), the land lane as a sub-workflow of the execute phase,
  * and the project-ownable sub-workflows {@code adjudicate.decisions}, {@code replan}, {@code git.commit_and_push} and
  * {@code remediation.qgate-findings}. No phase file is merged into another: every phase is a unit of its own, and the
  * compiled invariants are decided over the call-resolved graph of the plan.
  * <p>
- * The plan unit routes the four lanes at {@code phases.init}: {@code deep} through refine, outline, plan, execute and
- * finalize; {@code light} through the light entry of outline, plan, execute and finalize; {@code land} straight into
- * the land entry of execute and then finalize, passing no refine, outline or plan phase; {@code adopt} into the adopt
- * entry of finalize alone.
+ * The plan unit routes the four lanes at {@code phases.init}: {@code deep} through refine, outline, plan, execute,
+ * sanity-check and finalize; {@code light} through the light entry of outline, plan, execute, sanity-check and
+ * finalize; {@code land} straight into the land entry of execute, then sanity-check and finalize, passing no refine,
+ * outline or plan phase; {@code adopt} into the adopt entry of finalize alone.
  * <p>
  * The units name the primitives of {@link #registry()} and the entity kinds of {@link #entityKinds()}, which are
  * written for the tests as well. A refusing unit is the passing source with one named {@link Mutation}: a text that

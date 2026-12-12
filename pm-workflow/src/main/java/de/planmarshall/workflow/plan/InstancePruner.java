@@ -55,9 +55,10 @@ import org.jspecify.annotations.Nullable;
  * </ul>
  * A selector that names nothing the template declares prunes nothing and is not listed; an element two rules prune is
  * listed once, with the reason of the first rule. A binding of a rule replaces the value of an argument the call binds,
- * at every policy call ({@code *}) or at the one call site it names, and a {@code raise} waiver replaces the budget it
- * names at every call of its remediation unit; an argument a call does not bind is never added. A {@code met} waiver
- * marks its gate waived.
+ * at every call ({@code *}) or at the one call site it names — so the {@code land-lane} rule's {@code fix_budget=0}
+ * reaches the sanity-check unit as well as the remediation calls, each of which must declare the argument — and a
+ * {@code raise} waiver replaces the budget it names at every call of its remediation unit; an argument a call does not
+ * bind is never added. A {@code met} waiver marks its gate waived.
  * <p>
  * An axis call site is a kept state that calls a variant of a plan behaviour axis ({@link PlanFacts.Axis}). It calls
  * the variant bound on its axis instead, with the template's entry, arguments and transitions, and every other variant
@@ -341,9 +342,9 @@ final class InstancePruner {
                     .build();
             case StateBehavior.SubWorkflowCall call -> {
                 var bindings = new LinkedHashMap<>(call.paramBindings());
+                var arguments = bind(state, call, selection, effects, waivers);
+                arguments.forEach((name, argument) -> bindings.put(name, argument.value()));
                 if (isPolicyCall(state)) {
-                    var arguments = bind(state, call, selection, effects, waivers);
-                    arguments.forEach((name, argument) -> bindings.put(name, argument.value()));
                     policyCalls.add(PolicyCall.of(state.id(), call.subWorkflowId(), arguments));
                 }
                 yield StateBehavior.SubWorkflowCall.builder()
@@ -389,8 +390,9 @@ final class InstancePruner {
     }
 
     /**
-     * @return the effective arguments of a policy call: the template's values, the actions a prune left out, the
-     *         bindings of the rules and the raises of the waivers, in this order of precedence
+     * @return the effective arguments of a call: the template's values, the actions a prune left out, the bindings of
+     *         the rules and the raises of the waivers, in this order of precedence. A rule binding and a waiver reach
+     *         any call that declares the argument, not only a policy call
      */
     private static Map<String, BoundArgument> bind(StateNode state, StateBehavior.SubWorkflowCall call,
             Selection selection, RuleEffects effects, List<Waiver> waivers) {

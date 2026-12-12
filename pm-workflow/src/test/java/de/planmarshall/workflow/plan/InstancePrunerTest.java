@@ -22,6 +22,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.LinkSpec;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.UnitOrigin;
@@ -257,6 +258,54 @@ class InstancePrunerTest {
                 () -> assertTrue(pruned.states().keySet().containsAll(List.of("phases.init", "phases.finalize",
                                 "phases.finalize.adopt")),
                         "the adopt lane keeps init and the finalize calls"));
+    }
+
+    @Test
+    @DisplayName("a rule's binding reaches a call that is no policy call and declares the argument")
+    void bindingReachesANonPolicyCall() {
+        var template = PlanFixtures.parse("pruner-sanity.pmwf", """
+                ---
+                name: pruner-sanity
+                description: A unit written for the pruner tests.
+                type: workflow
+                icon: workflow.default
+                modification_date: 2026-01-15
+                version: 0.1.0
+                author: plan-marshall
+                ---
+                workflow pruner.sanity version 1 format 1
+                scope plan
+                start phases.sanity-check
+
+                state phases.sanity-check
+                    call phase-sanity-check entry start (fix_budget = 3)
+                        passed -> completed
+                        hand_back -> handed_back
+                        stepped_out -> plan.return
+
+                state plan.return
+                    auto test.mark
+                        done -> handed_back
+
+                state completed terminal merged success
+
+                state handed_back terminal handed_back failure
+                """, UnitOrigin.DEFAULT);
+        var binding = new CompositionRule.Binding("*", "fix_budget", new CallValue.IntValue(0));
+
+        var rebound = callOf(prune(template, new RuleEffects(List.of(), List.of(binding)), null));
+        var kept = callOf(prune(template, NOTHING, null));
+
+        assertAll(
+                () -> assertEquals(new CallValue.IntValue(0), rebound.paramBindings().get("fix_budget"),
+                        "the rule's zero reaches the non-policy call"),
+                () -> assertEquals(new CallValue.IntValue(3), kept.paramBindings().get("fix_budget"),
+                        "a plan without the rule keeps the declared value"));
+    }
+
+    private static StateBehavior.SubWorkflowCall callOf(InstancePruner.Pruned pruned) {
+        return assertInstanceOf(StateBehavior.SubWorkflowCall.class,
+                pruned.states().get("phases.sanity-check").behavior(), "the sanity-check call is kept");
     }
 
     private static List<String> prunedIds(InstancePruner.Pruned pruned) {

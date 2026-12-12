@@ -33,7 +33,14 @@ and plan; `adopt` prunes those plus execute and sanity-check.
 schema only to `0`, which cannot raise a ceiling; every other value stays refused as `RAISES_BUDGET`. The shipped
 `land-lane` rule (revision `4` of `composition-rules.json`) binds `fix_budget=0` at every call site that declares the
 argument, so the remediation calls and the sanity-check unit run a `land` plan with no fix budget and an item the
-operator answers `fix` hands the plan back.
+operator answers `fix` hands the plan back. `InstancePruner` applies a rule's binding to every call that declares the
+argument, not only to a policy call; the sanity-check call site's `fix_budget` argument is part of the unit text owed to
+`plan-marshall-mcp`.
+
+The rule's existing `actions=[retry]` binding makes the security audit findings-only for a `land` plan: the audit's
+findings go to `remediation.review-findings`, and with `retry` as the only action a `FIX` ends the unit `exhausted`
+(Phase Workflows Specification, `security-audit` row). That row is held, not built — the step itself is findings-only for
+every plan.
 
 == Alternatives Considered
 
@@ -54,14 +61,16 @@ operator answers `fix` hands the plan back.
 * A `land` or `adopt` version carries no phase call state it can never enter; its pruned calls are listed in the header
   with `other_lane` and the source fact `lane`.
 * The `land-lane` rule's revision is `4`; a rule that binds a budget to a non-zero value is refused at load.
+* The security audit's findings-only run on a `land` plan is held by the `actions=[retry]` binding (not built here);
+  the plan's unit text owes the sanity-check call site's `fix_budget` argument, which the rule then lowers to zero.
 * The step and lane tests over the fixture corpus assert the called and pruned phases per lane, and the land lane's
   bindings, in `InstancePrunerTest`, `DefaultPlanUnitTest` and `CompositionRuleEvaluatorTest`.
 
 == Source
 
-* Specification: link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#phase-sub-workflows[Store
-  Schemas § Phases as Sub-Workflows], link:../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#land-lane[Phase
-  Workflows § Land Lane, item 4], link:../../../doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc#state-catalogue-plan-unit[State
+* Specification: link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#phase-sub-workflows[Store
+  Schemas § Phases as Sub-Workflows], link:../../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#land-lane[Phase
+  Workflows § Land Lane, item 4], link:../../../../doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc#state-catalogue-plan-unit[State
   Catalogue § Plan Unit]
-* Work package: link:../../../doc/plans/phase-sub-workflows.adoc[`phase-sub-workflows`], Tasks 1 and 2
-* Requirement: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-5[PM-IMPL-5], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]
+* Work package: link:../../../../doc/plans/phase-sub-workflows.adoc[`phase-sub-workflows`], Tasks 1 and 2
+* Requirement: link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-5[PM-IMPL-5], link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]

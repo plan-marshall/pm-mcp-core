@@ -62,9 +62,9 @@ it writes only when a named gate fires.
 
 == Source
 
-* Specification: link:../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#change-type-derivation[Phase
-  Workflows § Server-Derived `change_type`], link:../../../doc/specification/model-work/11-decision-records.adoc#decision-points[Model
-  Work Specification § Decision Points], link:../../../doc/specification/store-schemas/06-task-and-references.adoc#outline-record-store[Store
+* Specification: link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#change-type-derivation[Phase
+  Workflows § Server-Derived `change_type`], link:../../../../doc/specification/model-work/11-decision-records.adoc#decision-points[Model
+  Work Specification § Decision Points], link:../../../../doc/specification/store-schemas/06-task-and-references.adoc#outline-record-store[Store
   Schemas § Outline Record]
-* Work package: link:../../../doc/plans/phase-sub-workflows.adoc[`phase-sub-workflows`], Tasks 4 and 5
-* Requirement: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-11[PM-WF-11], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-5[PM-IMPL-5]
+* Work package: link:../../../../doc/plans/phase-sub-workflows.adoc[`phase-sub-workflows`], Tasks 4 and 5
+* Requirement: link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-11[PM-WF-11], link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-5[PM-IMPL-5]
