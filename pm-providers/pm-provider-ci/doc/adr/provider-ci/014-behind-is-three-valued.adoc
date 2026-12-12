@@ -25,8 +25,8 @@ Each adapter maps its own signal and answers `null` for the state that carries n
 
 * GitHub: `mergeStateStatus` `BEHIND` and `DIRTY` are `true` (a merge commit that cannot be created cleanly needs base
   commits the head does not hold), `CLEAN`, `UNSTABLE` and `HAS_HOOKS` are `false`, and `BLOCKED`, `DRAFT` and `UNKNOWN`
-  are `null` (that is the state GitHub reports for a closed or merged pull request, and a block or a draft says nothing
-  about ancestry);
+  are `null` (`UNKNOWN` is the state GitHub reports for a closed or merged pull request; a block or a draft says
+  nothing about ancestry);
 * GitLab: `detailed_merge_status` `need_rebase` is `true`, `mergeable` is `false`, and every other status — and an answer
   without the member — is `null`.
 

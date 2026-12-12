@@ -1567,7 +1567,7 @@ class GitLabCiProviderTest {
     }
 
     @ParameterizedTest(name = "{0}, trains {1}, train {2} is {3}")
-    @DisplayName("prObserve reads the queue state of every state, train setting and train")
+    @DisplayName("prObserve reads the queue state across the states, settings and train answers")
     @CsvSource({"opened, enabled, car, QUEUED", "opened, enabled, empty, NOT_QUEUED",
             "opened, enabled, cut, UNOBSERVABLE", "opened, enabled, refused, UNOBSERVABLE",
             "merged, enabled, car, QUEUED", "merged, enabled, empty, NOT_QUEUED",

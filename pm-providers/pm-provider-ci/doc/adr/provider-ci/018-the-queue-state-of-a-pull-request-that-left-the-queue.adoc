@@ -81,6 +81,10 @@ reports the value; `NOT_QUEUED` on a closed pull request is what the `declined` 
   queue requirement cannot be read.
 * A provider that reports `EJECTED` later changes only its own adapter's mapping; the contract and the table do not
   move.
+* GitLab's `locked` state is modelled as `CLOSED` by the merge-request view (`GitLabClient.stateOf`), so the state
+  short circuit treats a locked merge request as one that left the queue: with no car observed it reads `NOT_QUEUED`,
+  never `UNOBSERVABLE`. That follows the view's own mapping, which the observation already reports as `prState`; a
+  GitLab that reported `locked` as a state of its own would make the queue state differ for it.
 
 == Source
 

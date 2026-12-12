@@ -52,8 +52,10 @@ import org.jspecify.annotations.Nullable;
  * project that uses merge trains, the target branch's merge train for this merge request's car. {@code behind} is
  * {@code detailed_merge_status} three-valued: {@code need_rebase} is {@code true}, {@code mergeable} is {@code false},
  * every other status and an answer without the member is {@code null} (module ADR {@code provider-ci/014});
- * {@code merge_queue_required} is {@code null} where the project states none, and an unreadable train is
- * {@code QUEUED} state {@code UNOBSERVABLE}, never {@code NOT_QUEUED}.
+ * {@code merge_queue_required} is {@code null} where the project states none. A car of the train is {@code QUEUED}
+ * whatever the merge request's state; without one, a merge request that is no longer open is {@code NOT_QUEUED},
+ * because it cannot be waiting in a queue, and an open one whose train setting or train read cannot decide the question
+ * is {@code UNOBSERVABLE} (module ADR {@code provider-ci/018}).
  * <p>
  * {@code ci.pr-view} reads the merge request, its diffs and the projects that decide the head, for every state:
  * {@code opened} is {@link PullRequest.State#OPEN}, {@code merged} {@link PullRequest.State#MERGED}, {@code closed}
