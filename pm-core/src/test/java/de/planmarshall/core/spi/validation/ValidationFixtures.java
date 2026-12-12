@@ -150,4 +150,21 @@ final class ValidationFixtures {
                 DELIVERABLE_CHANGE + " " + number,
                 List.of(new Verification("mvn verify", "the build is green")), List.of(satisfies));
     }
+
+    /**
+     * @param number     the deliverable number
+     * @param changeType the declared change type
+     * @param intent     the intent of its one affected file
+     * @param satisfies  the criteria it names
+     * @return the deliverable, with one affected file of the given intent
+     */
+    static Deliverable deliverable(int number, ChangeType changeType, FileIntent intent, String... satisfies) {
+        requireSeeded();
+        return new Deliverable(number, DELIVERABLE_NAME + " " + number, DELIVERABLE_DESCRIPTION + " " + number,
+                changeType, ExecutionMode.AUTOMATED, "core", "pm-core", List.of(), null,
+                List.of(Profile.VERIFICATION),
+                List.of(new AffectedFile("pm-core/src/main/java/%d.java".formatted(number), intent, null)),
+                DELIVERABLE_CHANGE + " " + number,
+                List.of(new Verification("mvn verify", "the build is green")), List.of(satisfies));
+    }
 }

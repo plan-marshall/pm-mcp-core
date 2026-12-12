@@ -13,6 +13,7 @@ import static de.planmarshall.core.spi.validation.ValidationFixtures.criterion;
 import static de.planmarshall.core.spi.validation.ValidationFixtures.deliverable;
 import static de.planmarshall.core.spi.validation.ValidationFixtures.intent;
 import static de.planmarshall.core.spi.validation.ValidationFixtures.outline;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -104,6 +105,48 @@ class OutlineCoverageTest {
         var outline = outline(deliverable(1, List.of(), "AC-1"));
         assertTrue(validator.validate(outline, intent).isEmpty(),
                 "a plan without an unchanged criterion is unaffected");
+    }
+
+    @DisplayName("A read-only deliverable with a mutating intent is refused, and a read entry is the control")
+    @Test
+    void refusesAReadOnlyDeliverableThatWrites() {
+        var intent = intent(criterion("AC-1", CriterionKind.NEW, VerifiedBy.TEST));
+        var writing = deliverable(1, OutlineRecord.ChangeType.VERIFICATION, OutlineRecord.FileIntent.WRITE_NEW,
+                "AC-1");
+        var control = deliverable(1, OutlineRecord.ChangeType.VERIFICATION, OutlineRecord.FileIntent.READ, "AC-1");
+
+        var refused = validator.validate(outline(writing), intent);
+        var accepted = validator.validate(outline(control), intent);
+
+        assertAll(
+                () -> assertEquals(1, refused.size(), "the mutating intent of a verification is refused once"),
+                () -> assertEquals(OutlineValidator.RULE_CHANGE_TYPE_SCOPE_DISAGREEMENT,
+                        refused.getFirst().ruleKey(), "the refusal is the change-type scope disagreement"),
+                () -> assertTrue(refused.getFirst().message().contains("verification"),
+                        "the refusal names the read-only type"),
+                () -> assertEquals(0, accepted.size(), "a read entry of a verification is accepted"));
+    }
+
+    @DisplayName("An analysis deliverable that deletes a file is refused too")
+    @Test
+    void refusesAnAnalysisDeliverableThatDeletes() {
+        var intent = intent(criterion("AC-1", CriterionKind.NEW, VerifiedBy.TEST));
+        var deleting = deliverable(1, OutlineRecord.ChangeType.ANALYSIS, OutlineRecord.FileIntent.DELETE, "AC-1");
+
+        var refused = validator.validate(outline(deleting), intent);
+
+        assertEquals(OutlineValidator.RULE_CHANGE_TYPE_SCOPE_DISAGREEMENT, refused.getFirst().ruleKey(),
+                "the delete of an analysis is refused");
+    }
+
+    @DisplayName("A feature deliverable writes a new file, which is no disagreement")
+    @Test
+    void acceptsAMutatingDeliverable() {
+        var intent = intent(criterion("AC-1", CriterionKind.NEW, VerifiedBy.TEST));
+
+        var violations = validator.validate(outline(deliverable(1, List.of(), "AC-1")), intent);
+
+        assertEquals(0, violations.size(), "a feature deliverable writes without a refusal");
     }
 
     @DisplayName("Matched control: the guard first, the change after it, is accepted")

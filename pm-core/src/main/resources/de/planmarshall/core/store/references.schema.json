@@ -36,7 +36,7 @@
           "provenance": { "type": "string", "enum": ["task", "loop_back", "finalize"] },
           "task_id": { "type": ["string", "null"], "pattern": "^TASK-[0-9]{3,}$", "description": "provenance task: the task whose verified submit changed the path." },
           "loop_back_iteration": { "type": ["integer", "null"], "minimum": 1 },
-          "phase": { "type": "string", "enum": ["phase-5-execute", "phase-6-finalize"], "description": "The phase value of the phase sub-workflow on the call stack of the recording transition (store-schemas/03, Phases as Sub-Workflows)." },
+          "phase": { "type": "string", "enum": ["phase-5-execute", "phase-sanity-check", "phase-6-finalize"], "description": "The phase value of the phase sub-workflow on the call stack of the recording transition (store-schemas/03, Phases as Sub-Workflows)." },
           "recorded_at": { "type": "string", "format": "date-time" }
         }
       }

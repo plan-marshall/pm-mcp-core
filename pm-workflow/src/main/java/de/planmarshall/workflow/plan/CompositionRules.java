@@ -56,7 +56,10 @@ import org.jspecify.annotations.Nullable;
  * {@code retry_budget}, {@code fix_budget} or {@code waiver_wait_seconds}, read from its one definition
  * {@link CompiledInvariants#remediationBudgetParameters()}) or name a gate (a {@code gate} element or member); each of these three is refused by its
  * own {@link Refusal}, so the compiled invariants and the operator's waivers stay the only authority over gates and
- * budgets.
+ * over every budget a rule may not lower to zero. The one admitted budget binding is the literal zero: it cannot raise a
+ * ceiling, and the shipped {@code land-lane} rule binds every call that declares {@code fix_budget} — the remediation
+ * calls and the sanity-check unit, whose call site owes the argument in the unit text of {@code plan-marshall-mcp} — with
+ * zero (Phase Workflows Specification, Land Lane, item 4).
  *
  * @param revision the revision of the rule file
  * @param digest   the SHA-256 of the file bytes, 64 lowercase hexadecimal characters
@@ -77,6 +80,9 @@ public record CompositionRules(String revision, String digest, List<CompositionR
     private static final Set<String> CONFIGURATION_FACTS = Set.of("derived.push_remote");
     private static final String PROVIDER_FACT_PREFIX = "integrations.";
     private static final Pattern RULE_ID = Pattern.compile("^[a-z][a-z0-9-]{0,63}$");
+    /** The member of a bind entry that carries the bound value. */
+    private static final String VALUE_MEMBER = "value";
+
     private static final String OPERATOR_EMPTY = "empty";
 
     private static final String OPERATOR_UNSET = "unset";
@@ -173,7 +179,7 @@ public record CompositionRules(String revision, String digest, List<CompositionR
         MALFORMED,
         /** A rule would add an element no template declares. */
         ADDS_ELEMENT,
-        /** A rule would bind a budget. */
+        /** A rule would bind a budget to a value other than zero, which could raise the ceiling. */
         RAISES_BUDGET,
         /** A rule names a gate. */
         NAMES_GATE
@@ -355,19 +361,21 @@ public record CompositionRules(String revision, String digest, List<CompositionR
             }
             var argument = text(members.get("argument"), name + " bind 'argument'");
             if (argument.isPresent()
-                    && CompiledInvariants.remediationBudgetParameters().contains(argument.get())) {
-                refuse(Refusal.RAISES_BUDGET, "%s binds the budget '%s'".formatted(name, argument.get()));
+                    && CompiledInvariants.remediationBudgetParameters().contains(argument.get())
+                    && !zero(members.get(VALUE_MEMBER))) {
+                refuse(Refusal.RAISES_BUDGET, "%s binds the budget '%s' above zero".formatted(name,
+                        argument.get()));
                 return Optional.empty();
             }
             if (argument.filter(GATE::equals).isPresent()) {
                 refuse(Refusal.NAMES_GATE, name + " binds a gate");
                 return Optional.empty();
             }
-            if (!only(members, name + " bind entry", Set.of("call_site", "argument", "value"))) {
+            if (!only(members, name + " bind entry", Set.of("call_site", "argument", VALUE_MEMBER))) {
                 return Optional.empty();
             }
             var callSite = text(members.get("call_site"), name + " bind 'call_site'");
-            var value = literal(members.get("value"), name + " bind 'value'");
+            var value = literal(members.get(VALUE_MEMBER), name + " bind '" + VALUE_MEMBER + "'");
             return refused() ? Optional.empty()
                     : Optional.of(new CompositionRule.Binding(callSite.get(), argument.get(), value.get()));
         }
@@ -386,6 +394,15 @@ public record CompositionRules(String revision, String digest, List<CompositionR
                     yield Optional.empty();
                 }
             };
+        }
+
+        /**
+         * @param value the {@code value} of a binding
+         * @return whether the value is the literal integer zero, the one budget binding that cannot raise a ceiling
+         */
+        private static boolean zero(@Nullable Node value) {
+            return value instanceof NumberNode number && number.integral()
+                    && number.value().compareTo(BigDecimal.ZERO) == 0;
         }
 
         private boolean registered(String fact) {

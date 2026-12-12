@@ -63,9 +63,30 @@ value with `ChangeType.valueOf(name)` only where the name is already known to be
 mapped by its wire name, and an unknown wire name is a refusal of the reader, never of this enum. A caller compares
 constants, never strings.
 
-Nothing in this package decides a type from content: the classification is an input of the plan, and a derivation of it
-(a guess from the diff, the labels of a pull request or the words of a request) belongs to the package that owns that
-input.
+The deliverables' types are an input of the plan: no diff, no label of a pull request and no word of the request
+decides them. The plan's own type is derived from them, by one pure function and never by a model
+(<<_the_plans_derived_type>>).
+
+[#_the_plans_derived_type]
+== The Plan's Derived Type
+
+_Specification: link:{spec}/phase-workflows/03-q-gate-and-execute.adoc#change-type-derivation[Phase Workflows § Server-Derived `change_type`]_
+
+`ChangeTypeDerivation.derive(OutlineRecord)` returns the content of the `outline.change-type` decision-log record
+(`OutlineChangeTypeDecision`): the plan's `change_type` and the deliverables' declared types in the compiled priority
+order. The rule is the specification's: the first mutating type of the deliverables in the priority order `feature`,
+`enhancement`, `bug_fix`, `tech_debt`; only when every deliverable is read-only, `analysis` if one deliverable is an
+analysis, else `verification`. The derivation runs when an outline is accepted and again whenever an accepted revision
+changes the deliverables; it is a pure function of the record, so a caller that accepts a revision derives again.
+
+`ChangeTypeDerivation.append(outline, recorder)` derives the content and appends it through `OutlineChangeTypeRecorder`,
+the port this package declares. The writer of the decision log (`PLAN-CL-32`) implements the port, and the caller wires
+it into the transaction that accepts the outline, so the record and the accepted outline commit together; this module
+holds no store and no transaction.
+
+The read-only rule is checked before acceptance: `OutlineValidator` refuses a deliverable of type `verification` or
+`analysis` that carries `write-new`, `write-replace` or `delete` with the detail `change_type_scope_disagreement`
+(`OutlineCoverageTest`).
 
 == Invariants and Failure Modes
 
@@ -84,10 +105,16 @@ link:{test}/ChangeTypeTest.java[`ChangeTypeTest`]:: every constant with its wire
 priorities from one without a gap or duplicate, the wire names unique, and the expected set derived from the enum at run
 time so a new constant is described before the test passes.
 
+link:{test}/ChangeTypeDerivationTest.java[`ChangeTypeDerivationTest`]:: one deliverable of each type, mixed sets in the
+priority order, the all-read-only sets, a re-derivation after an accepted revision, the evidence order, and the record
+appended through the port.
+
 == Specification Tracing
 
 * Specification: link:{spec}/phase-workflows/03-q-gate-and-execute.adoc[Phase Workflows § Q-Gate Validation,
   Change-Type & Unplanned-Change Contracts],
+  link:{spec}/phase-workflows/03-q-gate-and-execute.adoc#change-type-derivation[§ Server-Derived `change_type`],
   link:{spec}/store-schemas/02-workflow-state-store.adoc[Store Schemas § Workflow State Store] (the closed `change_type`
   enumeration), link:{docs}/specification/module-structure.adoc[Module Structure Specification]
 * Requirement: link:{docs}/Requirements.adoc#PM-WF-11[PM-WF-11]
+* Decisions: link:../adr/workflow-plan/031-the-plan-change-type-is-derived-from-the-deliverables.adoc[ADR workflow-plan/031]

@@ -107,10 +107,11 @@ class DefaultPlanRunTest {
     static Stream<Arguments> lanes() {
         return Stream.of(
                 Arguments.of("deep", List.of("phase-1-init@start", "phase-2-refine@start", "phase-3-outline@start",
-                        "phase-4-plan@start", "phase-5-execute@start", "phase-6-finalize@start"), 2),
+                        "phase-4-plan@start", "phase-5-execute@start", "phase-sanity-check@start",
+                        "phase-6-finalize@start"), 2),
                 Arguments.of("light", List.of("phase-1-init@start", "phase-3-outline@light", "phase-4-plan@start",
-                        "phase-5-execute@start", "phase-6-finalize@start"), 2),
-                Arguments.of("land", List.of("phase-1-init@start", "phase-5-execute@land",
+                        "phase-5-execute@start", "phase-sanity-check@start", "phase-6-finalize@start"), 2),
+                Arguments.of("land", List.of("phase-1-init@start", "phase-5-execute@land", "phase-sanity-check@start",
                         "phase-6-finalize@start"), 2),
                 Arguments.of("adopt", List.of("phase-1-init@start", "phase-6-finalize@adopt"), 1));
     }
@@ -128,7 +129,8 @@ class DefaultPlanRunTest {
         assertAll(
                 () -> assertEquals(List.of("phase-1-init@start", "phase-2-refine@start", "phase-3-outline@start",
                                 "phase-4-plan@start", "phase-5-execute@start", "phase-3-outline@rework",
-                                "phase-4-plan@start", "phase-5-execute@start", "phase-6-finalize@start"), run.entered(),
+                                "phase-4-plan@start", "phase-5-execute@start", "phase-sanity-check@start",
+                                "phase-6-finalize@start"), run.entered(),
                         "outline is entered again at its rework entry"),
                 () -> assertDelivered(run, COMPLETED),
                 () -> assertEquals(CORPUS_DEPTH, run.deepest(), "the fix reaches the deepest call stack"));
@@ -143,8 +145,9 @@ class DefaultPlanRunTest {
 
         assertAll(
                 () -> assertEquals(List.of("phase-1-init@start", "phase-2-refine@start", "phase-3-outline@start",
-                                "phase-4-plan@start", "phase-5-execute@start", "phase-6-finalize@start",
-                                "phase-5-execute@reentry", "phase-6-finalize@start"), run.entered(),
+                                "phase-4-plan@start", "phase-5-execute@start", "phase-sanity-check@start",
+                                "phase-6-finalize@start", "phase-5-execute@reentry", "phase-sanity-check@start",
+                                "phase-6-finalize@start"), run.entered(),
                         "execute is entered again at its reentry entry"),
                 () -> assertDelivered(run, COMPLETED),
                 () -> assertEquals(2, run.deepest(), "the re-entry nests the commit within a phase"));
@@ -160,8 +163,8 @@ class DefaultPlanRunTest {
 
         assertAll(
                 () -> assertEquals(List.of("phase-1-init@start", "phase-2-refine@start", "phase-3-outline@start",
-                                "phase-4-plan@start", "phase-5-execute@start", "phase-6-finalize@start",
-                                "phase-6-finalize@hand_back"), run.entered(),
+                                "phase-4-plan@start", "phase-5-execute@start", "phase-sanity-check@start",
+                                "phase-6-finalize@start", "phase-6-finalize@hand_back"), run.entered(),
                         "finalize is entered again at its hand_back entry"),
                 () -> assertDelivered(run, "handed_back"),
                 () -> assertEquals(OutcomeClass.FAILURE, run.ended().outcomeClass(),
