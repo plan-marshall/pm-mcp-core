@@ -111,6 +111,12 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - `ProjectRecovery.OPTIONAL_STEPS` lets the plan-archive step be left out, so until the assembly passes `PlanArchiveRecoveryStep` crash-cut plans stay un-archived with no failure (`ProjectRecovery.java:92`); owed outside to plan-marshall-mcp, a chosen trade (R16 point 2).
   - Builds on this code: PLAN-CL-16 (its crash test depends on recovery healing the plan), PLAN-CL-31, PLAN-CL-59.
   [keep: open_item — layer-3 majors of PLAN-CL-15 awaiting the operator's word on a fix plan]
+- **PLAN-CL-07 landing, layers 2 and 3 (2026-12-12; `landings/PLAN-CL-07.md`)**: two majors in merged code, reported to the operator, no fix plan staged without the operator's word.
+  - One unrelated live row with an undeclarable surface blocks every candidate: `EpicStagingCheck.checkAgainst` returns `surface_undeclared` naming that member at the first one (`EpicStagingCheck.java:84-86`), the hazard `PM-WATCH-DISP-16` records, and `EpicStagingCheckTest.java:266-280` enshrines it.
+  - The D2 Done-when clause "a candidate checked against a population that holds another epic's row" is not built: `EpicQueueRow` carries no epic id, so the check cannot recognise a foreign row (`EpicStagingCheckTest.java:218-244`); the landing marks D2 met and names no deviation. ADR 002 also says DISP-16 was deleted, while the watch file keeps it (`002:49`).
+  - D3 shipped with chat offered by the operator's decision; the spec's D3 contradicted itself (landing, L1-1).
+  - Builds on this code: PLAN-CL-08 (admission, shared-file count), PLAN-CL-10 (decompose) and PLAN-CL-11.
+  [keep: open_item — layer-2 and layer-3 majors of PLAN-CL-07 awaiting the operator's word on a fix plan]
 
 ## Watches
 
@@ -125,7 +131,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - ADR 011 ignores `java:S4449` (R35). Re-check when a plan touches the Sonar exclusions.
   - A run on a harness other than Claude Code needs the extended verification (R37, old Wa19).
   - `/tmp` inode exhaustion (old Wa6); the assumption of Claude Code (old Wa18) (R65).
-  - The recurring `unknown` landing keys `total_tokens` and `plugin_version` of the runbook lane (R09). All five last landings had them (PLAN-V2-03, -14, -23, -44, -52). Recurrence 2026-12-12: all four landings of the first closure wave (PLAN-CL-05, -15, -22, -45) carry `total_tokens=unknown` and `plugin_version=unknown`, and PLAN-CL-45 also `sonar_open_new_issues=unknown`, so each is `complete: false` on those keys. This is a plan-marshall defect, so its lesson goes to plan-marshall's lessons-routing inbox.
+  - The recurring `unknown` landing keys `total_tokens` and `plugin_version` of the runbook lane (R09). All five last landings had them (PLAN-V2-03, -14, -23, -44, -52). Recurrence 2026-12-12: all four landings of the first closure wave (PLAN-CL-05, -15, -22, -45) and the first of the second wave (PLAN-CL-07) carry `total_tokens=unknown` and `plugin_version=unknown`, and PLAN-CL-45 also `sonar_open_new_issues=unknown`, so each is `complete: false` on those keys. This is a plan-marshall defect, so its lesson goes to plan-marshall's lessons-routing inbox.
   - The compiled-defaults table (the predecessor's open defect "Remainder of the commit unit", 2026-10-29; earlier mislabelled R13): its home is PLAN-CL-86 (grilling G15). The operator reviews the table of values at that plan's outline.
   - The symlink lead of the PLAN-V2-260 landing: does a sandbox follow a link entry? Keep watching until there is evidence.
   [keep: open_item — the predecessor's watches, owned here from 2026-12-11]
