@@ -170,6 +170,31 @@ sweeps both.
   by the recovery of the workspace, which hands the owed records over again.
 * A workspace whose journal still waits for its recovery cannot be written: the step fails and removes nothing.
 
+[#_the_plan_archive_step]
+== The Plan-Archive Step
+
+_Requirements:_ link:{req}/02-workflow.adoc#PM-WF-13[PM-WF-13], link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7]
+
+`PlanArchiveRecoveryStep` is the last step of the per-project recovery: it archives every ended plan still under
+`plans/` of the project's machine store and reports a plan present under both `plans/` and `archive/` as a fault
+naming its id. It runs after the journal roll-forward, the cross-scope reconciliation and the worktree-presence
+reconciliation, so the ended status and every write a plan-end transaction owed are settled before the directory
+moves; it is the runtime end of `PlanArchiveRecovery` of `core.store`, which does the work under the plan lock
+(link:../../../pm-core/doc/developer/core-store.adoc#_plan_archive[`core.store` § The Plan Archive]).
+
+* The step builds the project store of the recovered project from its base directory and the project id and hands the
+  pass to the core recovery. Its report is `archived [<id>, …]`, or `no ended plan under plans/` when nothing was
+  left.
+* A fault — a double presence or an unreadable status — fails the step with every fault named, and the plans the pass
+  archived beside them, so the recovery of the project stops and the operator sees the ids
+  (`PlanArchiveRecoveryStepTest.shouldReportDoublePresence`).
+* A running plan is left where it is, and a directory that is no plan is not a candidate at all
+  (`PlanArchiveRecoveryStepTest.shouldReportNothingToArchive`).
+* The step is one of the names a caller may leave out of `ProjectRecovery`: a caller of the step lists written before
+  it existed still constructs the recovery and gets a seam that does nothing for it, so the assembly `pm-mcp-server` of
+  `plan-marshall-mcp` keeps compiling against this `SNAPSHOT` (R16). Passing the step is the assembly's follow-up
+  (`PlanArchiveRecoveryStepTest.shouldDefaultToTheSeam`).
+
 [#_the_stalled_scope_detection]
 == The Stalled-Scope Detection
 

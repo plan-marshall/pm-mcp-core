@@ -31,8 +31,13 @@ import de.planmarshall.provider.http.Result;
  * <li>{@code ci.issue-view} ({@link #issueView(IssueRef)}): one issue; it keeps its guard that a number naming a pull
  * request is not read as an issue, and {@link #prView(PullRequestRef)} is the read for a pull request;</li>
  * <li>{@code ci.issue-comment} ({@link #issueComment(IssueRef, String)}): one comment on an issue;</li>
- * <li>{@code ci.pr-view} ({@link #prView(PullRequestRef)}): one pull request (a merge request on GitLab).</li>
+ * <li>{@code ci.pr-view} ({@link #prView(PullRequestRef)}): one pull request (a merge request on GitLab);</li>
+ * <li>{@code ci.pr-observe} ({@link #prObserve(PullRequestRef)}): the re-observing read of one pull request.</li>
  * </ul>
+ *
+ * The closed list of the operations, with the owner of every name the specification names and this contract does not
+ * carry yet, is the table of the module's developer guide ({@code provider-ci.adoc} § The Closed List of the CI
+ * Operations). An operation is added to this interface only as a row of that list.
  *
  * @since 0.1
  */
@@ -105,4 +110,21 @@ public interface CiProvider {
      *         sent
      */
     Result<PullRequest> prView(PullRequestRef pullRequest);
+
+    /**
+     * The operation {@code ci.pr-observe}: the re-observing read of one pull request (a merge request on GitLab).
+     * <p>
+     * The observation re-reads the forge on every call: no cache, no memo, so two calls are two reads. It returns the
+     * state of the pull request, its base branch, its queue state, whether the head branch lacks commits of the base
+     * ({@code null} where the forge reports none), whether the base requires the merge queue ({@code null} where the
+     * forge states none or the credential may not read it), the merge commit when it is merged, and the head commit.
+     * <p>
+     * A response that lacks a member the observation requires is {@link Result.Outcome#FAILED}, never a defaulted
+     * value. A pull request the forge does not know is {@link Result.Outcome#NOT_FOUND}; a reference on another origin
+     * or of another forge is {@link Result.Outcome#REJECTED} before anything is sent.
+     *
+     * @param pullRequest the pull request
+     * @return the observation
+     */
+    Result<PullRequestObservation> prObserve(PullRequestRef pullRequest);
 }

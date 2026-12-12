@@ -1390,6 +1390,95 @@ repository), and the one resolution test class (`ProjectResolverTest`, whose `@N
 every row of the table above, beside its resolving counterpart),
 `LinkedWorktreeConfinementTest` and `PathConfinementTest`.
 
+[#_plan_archive]
+== The Plan Archive
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13], link:{docs}/Requirements.adoc#PM-ARCH-10[PM-ARCH-10]_
+
+Every plan that ends is archived: `plans/<plan_id>/` becomes `archive/<plan_id>/` of the project's machine store, and
+the path carries no date. The archive is one rename inside the store directory, not a scope transaction: a transaction
+stages stores and never directories, and no journal entry kind records a directory move
+(link:../adr/core-store/098-the-plan-archive-is-a-rename-with-its-recovery.adoc[ADR 098]).
+
+[horizontal]
+`ProjectStore.planScope(planId)`:: The journal scope of a plan: path base `plans/<plan_id>/`, journal and sidecar below
+`mcp/`, the plan lock as its key. The writer and the recovery take the directory and the key from it.
+`PlanArchive.archive(transaction, store, planId)`:: Holds the plan lock in the caller's transaction and moves the
+directory with `ATOMIC_MOVE`, forcing both directory entries. It answers `Archived(directory)` or
+`Refused(reason)`, the reasons `not_live`, `not_ended`, `already_archived`, `target_exists` and `journal_open`; a status
+that cannot be read is a `StoreRefusal`. It archives only an ended plan: the phase `completed` or `aborted` and an
+`outcome` that is set. The outcome is a retained member of the status schema, so it is read as the raw JSON text it was
+read with. A plan whose journal is still present is refused: a roll-forward that could not hand over the records it
+owes keeps the journal as the intent of those records, and it must stay under `plans/` for the next recovery.
+`PlanArchiveRecovery.recover(lockManager, store)`:: Opens a transaction per candidate, acquires the plan lock and calls
+the writer. It answers `Done(archived)` or `Faulted(archived, faults)`. A plan present under both directories, and a
+plan whose status cannot be read, is a fault naming its id; it is never arbitrated. A plan that is not ended stays.
+
+Candidates come from positive evidence only: a directory of `plans/` whose name is an identifier that is not the
+pending-entry form (`ent-` and hex digits). The status decides whether the plan is ended; a directory without one is
+answered `not_live` and left, and is still reported as a double presence when an archive entry of its id exists beside
+it.
+
+=== The Crash Window
+
+The rename is the window, and it leaves one directory or the other, never half of each:
+
+[cols="2,3"]
+|===
+|State a crash leaves |What the next start does
+
+|the ended status is written, the directory is still under `plans/`
+|the recovery archives it; the pass runs last in the per-project recovery, after the journal roll-forward, the
+cross-scope reconciliation and the worktree-presence reconciliation
+
+|the directory is already under `archive/`
+|nothing is left under `plans/` and the recovery finds no candidate; a repeated archive of the id is
+`already_archived`
+
+|the directory is under both `plans/` and `archive/`, with or without its status
+|a fault naming the id, and neither directory is touched
+
+|the status is written, the directory is still under `plans/`, and its journal is still there
+|nothing is moved: the journal is the intent of the records a roll-forward could not hand over, and the next start
+delivers them before the archive is taken
+|===
+
+=== Pitfalls
+
+* *An archive written as a transaction*: `ScopeTransaction` stages store files, not directories. Naming the parts one
+  by one creates the half-moved state the crash window forbids.
+* *A tombstone read as a free id*: `archive/<plan_id>/deleted.json` is what the cleanup leaves; it is a target that
+  exists, and the writer refuses the archive rather than renaming over it or deleting it.
+* *An ended plan without its outcome*: the terminal phase alone is not the end. A status in `completed` whose
+  `outcome` is absent is refused `not_ended`, exactly as a running plan is.
+* *A directory name taken for a plan*: the candidate filter applies the identifier grammar and refuses the
+  pending-entry form, so no name that fails to parse and no entry directory is ever swept.
+
+[#_plan_location]
+=== The Plan Location by Id
+
+`PlanLocation.locate(planId)` is the one resolver of a plan's location (Filesystem Layout § Plan &amp; Worktree
+Resolution): a plan has exactly one directory, so the answer is one of four in this order.
+
+[cols="2,3"]
+|===
+|Answer |When
+
+|`Live(directory)` |`plans/<plan_id>/mcp/status.json` exists and is readable
+|`Archived(directory)` |`archive/<plan_id>/` holds the archived status; the archive is read only for its callers
+|`Deleted(tombstone)` |the archive entry holds only `deleted.json`; the id stays taken, and the tombstone's date is the
+tombstone's own until PLAN-CL-31 fixes its schema, so the caller reads it
+|`Absent()` |neither directory exists: the error code `scope_not_found`
+|===
+
+A plan present under both directories is `Fault(liveDirectory, archiveDirectory)`, never one of the four: the resolver
+never arbitrates, and the fault is the two directories whether the live one holds its status or not. A status that
+exists and cannot be read — the live one and the archived one alike — is `Unreadable(refusal)`, and so are a live
+directory that holds no status and an archive entry that holds neither its status nor a tombstone — Missing Is Not
+Empty, so an existing but unreadable path is never absent and an empty archive is never archived. The resolver only
+reads: it writes nothing and rejects nothing, so the refusal of a mutation on an ended plan stays with the mutating
+call. An id outside the identifier grammar is refused before any path is read; an archived status that exists is read,
+so a corrupt one is `unreadable`, never `archived`.
+
 [#_slots_metrics_budgets_ledger]
 == The Model-Slot, Metrics, Learned-Budget and Ledger Stores
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-14[PM-WF-14], link:{docs}/Requirements.adoc#PM-WORK-3[PM-WORK-3], link:{docs}/Requirements.adoc#PM-EXEC-3[PM-EXEC-3], link:{docs}/Requirements.adoc#PM-IMPL-2[PM-IMPL-2], link:{docs}/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]_

@@ -1,0 +1,66 @@
+= ADR 021: The End Port Is Called by the Runtime and Implemented by the Engine
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-11
+
+== Context
+
+The runtime ends a plan or an epic on the operator's act, or on the integrity resolution's, and never implements a
+workflow act itself: `pm-runtime` depends on `pm-core` and `pm-api` alone, and the engine's acts live beside the
+workflow DSL (Module Structure Specification). A plan's end writes the terminal status, archives the plan and emits the
+report `plan.ended` (`PLAN-CL-16`); an epic's cancel re-enters `epic.next-work` and takes the epic through `epic.archive`
+(`PLAN-CL-09`). The runtime has to be able to ask for both without reaching into either.
+
+The other engine ports run the other way: `JobStarter`, `QueueTaskCreator`, `QuestionRecordReader`,
+`PendingEntryReader` and `WorkflowClock` are declared in `core.spi` and implemented by `pm-runtime` for the engine. The
+end of a scope is a port of the opposite direction, and the request types must be able to express the operator's act as
+data, validated where it is built, so a later endpoint of the assembly cannot pass an unvalidated outcome or a reasonless
+operator end through.
+
+== Decision
+
+`core.spi.ScopeEnd` is the port: `endPlan(PlanEnd)` and `endEpic(EpicEnd)`, each answering `ended` or a `Refused` with
+its `Cause` (`unknown_scope`, `already_ended`, `not_offered`). `PlanEnd` carries the plan id, an outcome of the closed
+list `cancelled`, `abandoned`, `released`, `aborted`, the reason, the channel and the device; `EpicEnd` carries the epic
+id, the terminal reason (`cancelled`, `aborted`) and the reason. Both request records validate their own closed lists in
+their constructors: an id outside the one identifier grammar of the store and the pending entry's form are refused, and
+the reason must not be blank where the end is the operator's — the three operator outcomes and the epic's cancel; the
+integrity abort carries no reason demand.
+
+No class of `pm-core` or `pm-runtime` implements the port. The implementation is the engine's: the plan half is called
+by the plan's end and by the release of a project, the epic half by the epic cancel and the integrity abort, each in
+the plan that builds the act.
+
+== Alternatives Considered
+
+- **Let the runtime write the terminal status itself.** Rejected: it makes `pm-runtime` an engine, duplicates the
+  transition, the archive and the report, and breaks the module rule that the engine's acts live beside the DSL.
+- **Two ports, one per scope.** Rejected: the two acts share the one operator decision and the one closed cause list,
+  and `PLAN-CL-09` implements the epic half beside the plan half.
+- **No request validation, the endpoint validating.** Rejected: the same act is reached from the plan's end, the
+  release and the integrity resolution; the types that carry it are the one place every caller passes, and a blank
+  operator reason or an id the stores refuse is refused there once.
+- **An `Optional`/record result per cause.** Rejected: `ended` or a refusal with a closed cause is what the caller
+  routes, and the three causes are the closed set of the specification.
+
+== Consequences
+
+- The runtime can end a scope without a dependency on `pm-workflow`, and a later assembly endpoint passes the request
+  through unchanged.
+- A caller that builds a request from unvalidated input fails at construction, not halfway through the act.
+- The epic's terminal reason set of this port is the port's; extending the epic header's `terminal_reason` values is
+  `PLAN-CL-09`'s act and keeps its own closed list in step with this one.
+- `ScopeEndTest` guards every refusal; the identifier grammar is not restated here but read from `LockKey`, and the
+  pending entry's form from `EntryId`.
+
+== Source
+
+Pull request of the work package `epic-resource-and-release` (the port half of `PLAN-CL-15`); State Catalogue
+Specification § Cancelling and Abandoning Archive; Store Schemas Specification § Epic Header; `doc/Traceability.adoc`
+(`PM-WF-23`).

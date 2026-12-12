@@ -29,7 +29,7 @@ class PullRequestFixtureGeneratorTest {
     private final PullRequestFixtureGenerator generator = new PullRequestFixtureGenerator();
 
     @Test
-    @DisplayName("Should yield two texts, both branches and a full commit id on every draw")
+    @DisplayName("Should yield two texts, an author, both branches and a full commit id on every draw")
     void shouldYieldTextsBranchesAndACommitId() {
         var fixtures = IntStream.range(0, DRAWS).mapToObj(index -> generator.next()).toList();
 
@@ -38,6 +38,8 @@ class PullRequestFixtureGeneratorTest {
                         "Every title is a non-blank text"),
                 () -> assertTrue(fixtures.stream().allMatch(fixture -> !fixture.body().isBlank()),
                         "Every body is a non-blank text"),
+                () -> assertTrue(fixtures.stream().allMatch(fixture -> !fixture.author().isBlank()),
+                        "Every author is a generated login"),
                 () -> assertTrue(fixtures.stream().allMatch(fixture -> !fixture.baseBranch().isBlank()),
                         "Every base branch is a generated name"),
                 () -> assertTrue(fixtures.stream().allMatch(fixture -> !fixture.headBranch().isBlank()),

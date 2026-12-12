@@ -286,7 +286,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |Milestone 10
 
 |link:ci-contract-finalize-operations.adoc[`ci-contract-finalize-operations`]
-|The CI contract of the finalize operations: `ci.pr-observe` with its `base_branch` and `behind` mapping, `ci.merge`, `ci.enqueue`, the provider refusal mapped into its closed class, the CI operations a finalize state names at the act (`ci.checks` among them), and the CI-wait record
+|The CI contract of the finalize operations: `ci.pr-observe` with its `base_branch` and `behind` mapping, `ci.merge`, `ci.enqueue`, the provider refusal mapped into its closed class, the operations of the list (the closed list of the contract's operations in the developer guide, guarded by `CiOperationListTest`), and the CI-wait record
 |`open`
 |nothing
 |Milestone 10

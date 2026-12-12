@@ -11,7 +11,7 @@ https://github.com/plan-marshall/plan-marshall-documentation/blob/main/doc/speci
 
 The line is the first sentence of the package's `package-info.java`.
 
-* `de.planmarshall.provider.ci`: the CI provider contract of the engine: the identity of the acting credential, one issue read, one issue comment and one pull-request read (`ci.pr-view`), each answered with the closed `Result` of the shared HTTP base.
+* `de.planmarshall.provider.ci`: the CI provider contract of the engine: the identity of the acting credential, one issue read, one issue comment, one pull-request read (`ci.pr-view`) and the re-observing read of a pull request (`ci.pr-observe`), each answered with the closed `Result` of the shared HTTP base.
 
 == Build and Test
 
