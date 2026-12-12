@@ -66,7 +66,11 @@ public final class GitHubClient {
     private static final String REPO = "repo";
     /** The member name of the base object of a pull request in GitHub's wire format. */
     private static final String BASE = "base";
-    /** The member name of the repository owner, in GitHub's JSON and in the GraphQL variables. */
+    /** The member name of the repository object of a GraphQL answer. */
+    private static final String MEMBER_REPOSITORY = "repository";
+    /** The member name of the pull-request object of a GraphQL answer. */
+    private static final String MEMBER_PULL_REQUEST = "pullRequest";
+    /** The GraphQL variable name of the repository owner. */
     private static final String MEMBER_OWNER = "owner";
     /** The member name of the repository name, in GitHub's JSON and in the GraphQL variables. */
     private static final String MEMBER_NAME = "name";
@@ -257,7 +261,7 @@ public final class GitHubClient {
             if (!data.isOk()) {
                 return data.asFailure();
             }
-            Object connection = Json.at(Objects.requireNonNull(data.value()), "repository", "pullRequest",
+            Object connection = Json.at(Objects.requireNonNull(data.value()), MEMBER_REPOSITORY, MEMBER_PULL_REQUEST,
                     "reviewThreads").orElse(null);
             if (connection == null) {
                 return Result.of(Result.Outcome.NOT_FOUND, owner + "/" + name + "#" + number);
@@ -334,10 +338,10 @@ public final class GitHubClient {
             return data.asFailure();
         }
         Object answer = Objects.requireNonNull(data.value());
-        if (!(answer instanceof Map<?, ?> root) || !root.containsKey("repository")) {
+        if (!(answer instanceof Map<?, ?> root) || !root.containsKey(MEMBER_REPOSITORY)) {
             return Result.of(Result.Outcome.FAILED, "the observation response carries no repository member");
         }
-        Object pullRequest = Json.at(root, "repository", "pullRequest").orElse(null);
+        Object pullRequest = Json.at(root, MEMBER_REPOSITORY, MEMBER_PULL_REQUEST).orElse(null);
         if (pullRequest == null) {
             return Result.of(Result.Outcome.NOT_FOUND, owner + "/" + name + "#" + number);
         }
