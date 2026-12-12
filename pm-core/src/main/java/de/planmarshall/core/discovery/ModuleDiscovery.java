@@ -912,11 +912,11 @@ public final class ModuleDiscovery {
         private String descriptorHash() {
             try {
                 var digest = MessageDigest.getInstance(SHA_256);
-                descriptorHashes.forEach((path, hash) -> {
-                    var pathBytes = path.getBytes(StandardCharsets.UTF_8);
+                descriptorHashes.forEach((descriptorPath, descriptorHash) -> {
+                    var pathBytes = descriptorPath.getBytes(StandardCharsets.UTF_8);
                     digest.update(ByteBuffer.allocate(4).putInt(pathBytes.length).array());
                     digest.update(pathBytes);
-                    var hashBytes = hash.getBytes(StandardCharsets.UTF_8);
+                    var hashBytes = descriptorHash.getBytes(StandardCharsets.UTF_8);
                     digest.update(ByteBuffer.allocate(4).putInt(hashBytes.length).array());
                     digest.update(hashBytes);
                 });
