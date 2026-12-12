@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 
 import mockwebserver3.MockResponse;
@@ -44,11 +45,13 @@ import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
 import de.planmarshall.provider.ci.IssueRef;
 import de.planmarshall.provider.ci.PullRequest;
+import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.TokenKind;
 import de.planmarshall.provider.ci.testing.generators.CiGenerators;
 import de.planmarshall.provider.ci.testing.generators.PullRequestFixture;
+import de.planmarshall.provider.ci.testing.generators.PullRequestObservationRows;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Result;
@@ -61,6 +64,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -164,6 +168,11 @@ class GitLabCiProviderTest {
         return request == null ? null : request.getHeaders().get("Authorization");
     }
 
+    /** The documented rule of the operator's login: {@code operatorLogin} where set, the credential's login otherwise. */
+    private static String operatorLogin(Identity identity) {
+        return identity.operatorLogin() == null ? identity.login() : identity.operatorLogin();
+    }
+
     @Test
     @DisplayName("reads a personal access token identity with its scopes and expiry")
     @MockResponseConfig(path = "/personal_access_tokens/self", method = HttpMethodMapper.GET, status = 200,
@@ -179,6 +188,9 @@ class GitLabCiProviderTest {
 
         assertAll("the token identity",
                 () -> assertEquals("alice", identity.login(), "the username is read"),
+                () -> assertNull(identity.operatorLogin(), "a GitLab token has no operator login"),
+                () -> assertEquals("alice", operatorLogin(identity),
+                        "the operator's login is the username"),
                 () -> assertEquals("7", identity.userId(), "the provider user id is read"),
                 () -> assertEquals(TokenKind.GITLAB_PERSONAL_TOKEN, identity.tokenKind(), "the kind is personal"),
                 () -> assertEquals(List.of("api", "read_user"), identity.scopes(), "the scopes are read from the record"),
@@ -569,13 +581,29 @@ class GitLabCiProviderTest {
      */
     private static Map<String, Object> mergeRequestBody(PullRequestFixture fixture, String state,
             @Nullable Integer sourceProjectId, boolean allowCollaboration) {
+        return mergeRequestBody(fixture, state, sourceProjectId, allowCollaboration, null, null, fixture.author());
+    }
+
+    /**
+     * The same body with the observation's members: GitLab's detailed merge status, the merge commit and the author.
+     *
+     * @param mergeStatus    {@code detailed_merge_status}, {@code null} for an answer without it
+     * @param mergeCommitSha the merge commit, {@code null} for an unmerged merge request
+     * @param author         the author's username
+     */
+    private static Map<String, Object> mergeRequestBody(PullRequestFixture fixture, String state,
+            @Nullable Integer sourceProjectId, boolean allowCollaboration, @Nullable String mergeStatus,
+            @Nullable String mergeCommitSha, String author) {
         var body = new LinkedHashMap<String, Object>();
         body.put("state", state);
         body.put("title", fixture.title());
         body.put("description", fixture.body());
+        body.put("author", Map.of("username", author));
         body.put("target_branch", fixture.baseBranch());
         body.put("source_branch", fixture.headBranch());
         body.put("sha", fixture.headSha());
+        body.put("detailed_merge_status", mergeStatus);
+        body.put("merge_commit_sha", mergeCommitSha);
         body.put("source_project_id", sourceProjectId);
         body.put("target_project_id", fixture.targetProjectId());
         body.put("allow_collaboration", allowCollaboration);
@@ -594,10 +622,24 @@ class GitLabCiProviderTest {
      */
     private static Map<String, Object> projectBody(String path, @Nullable Integer projectLevel,
             @Nullable Integer groupLevel) {
+        return projectBody(path, projectLevel, groupLevel, null);
+    }
+
+    /**
+     * The same body with the project's merge-train setting.
+     *
+     * @param mergeTrains {@code merge_trains_enabled}, {@code null} for an answer without it
+     */
+    private static Map<String, Object> projectBody(String path, @Nullable Integer projectLevel,
+            @Nullable Integer groupLevel, @Nullable Boolean mergeTrains) {
         var permissions = new LinkedHashMap<String, Object>();
         permissions.put("project_access", projectLevel == null ? null : Map.of("access_level", projectLevel));
         permissions.put("group_access", groupLevel == null ? null : Map.of("access_level", groupLevel));
-        return Map.of("path_with_namespace", path, "permissions", permissions);
+        var body = new LinkedHashMap<String, Object>();
+        body.put("path_with_namespace", path);
+        body.put("permissions", permissions);
+        body.put("merge_trains_enabled", mergeTrains);
+        return body;
     }
 
     private static MockResponse json(int status, Object body) {
@@ -1044,6 +1086,183 @@ class GitLabCiProviderTest {
 
         assertAll("the foreign merge request",
                 () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a foreign merge request is refused"),
+                () -> assertEquals(0, server.getRequestCount(), "no request is sent for it"));
+    }
+
+    /** The merge-train read of the fixture project, without its query (the dispatcher keys on the path). */
+    private static final String TRAIN_PATH = "/projects/cuioss%2Fpm/merge_trains";
+
+    /** @return the rows of the shared observation table, as the parameter source of the walk */
+    static Stream<PullRequestObservationRows.Row> observationRows() {
+        return PullRequestObservationRows.rows().stream();
+    }
+
+    /** @return GitLab's state name of a contract state (its wire format) */
+    private static String gitlabState(PullRequest.State state) {
+        return switch (state) {
+            case OPEN -> "opened";
+            case MERGED -> "merged";
+            case CLOSED -> "closed";
+        };
+    }
+
+    /** @return GitLab's detailed merge status of a three-valued behind; {@code null} for an answer without it */
+    private static @Nullable String gitlabMergeStatus(@Nullable Boolean behind) {
+        if (behind == null) {
+            return null;
+        }
+        return behind ? "need_rebase" : "mergeable";
+    }
+
+    /** @return a fixture whose recorded response carries the row's base, head commit and author */
+    private static PullRequestFixture fixtureOf(PullRequestObservationRows.Row row) {
+        var generated = CiGenerators.pullRequests().next();
+        return PullRequestFixture.builder().title(generated.title()).body(generated.body()).author(row.author())
+                .baseBranch(row.baseBranch()).headBranch(generated.headBranch()).headSha(row.headSha())
+                .paths(generated.paths()).targetProjectId(generated.targetProjectId()).build();
+    }
+
+    /** Primes the merge train the row's queue state needs: a car, a refused read, or an empty list. */
+    private void primeTrain(PullRequestObservationRows.Row row, String branch) {
+        if (!Boolean.TRUE.equals(row.mergeQueueRequired())) {
+            return;
+        }
+        String path = TRAIN_PATH + "/" + branch;
+        switch (row.queueState()) {
+            case QUEUED -> prime(path,
+                    json(200, List.of(Map.of("merge_request", Map.of("iid", MERGE_REQUEST.number())))));
+            case UNOBSERVABLE -> prime(path, json(403, Map.of("message", "Forbidden")));
+            default -> prime(path, json(200, List.of()));
+        }
+    }
+
+    @ParameterizedTest(name = "detailed_merge_status {0} is behind {1}")
+    @DisplayName("prObserve maps GitLab's detailed merge status to the three-valued behind")
+    @CsvSource({"need_rebase, true", "mergeable, false", "conflict, false", "checking, null", "unchecked, null",
+            "preparing, null"})
+    // the status names are GitLab's wire format; null is the contract's answered absence
+    void mapsBehindThreeValued(String mergeStatus, String expected, MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false,
+                mergeStatus, null, fixture.author()));
+        primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null, Boolean.FALSE));
+
+        var observation = provider(server).prObserve(MERGE_REQUEST).value();
+
+        assertEquals(expected, String.valueOf(observation.behind()), "the merge status maps the behind value");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("prObserve and prView walk a row of the shared observation table")
+    @MethodSource("observationRows")
+    void walksTheSharedObservationTable(PullRequestObservationRows.Row row, MockWebServer server) {
+        var fixture = fixtureOf(row);
+        primeMergeRequest(fixture, mergeRequestBody(fixture, gitlabState(row.prState()),
+                fixture.targetProjectId(), false, gitlabMergeStatus(row.behind()), row.mergeCommitSha(),
+                row.author()));
+        primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null,
+                row.mergeQueueRequired()));
+        primeTrain(row, fixture.baseBranch());
+        var subject = provider(server);
+        Instant before = Instant.now();
+
+        var observation = subject.prObserve(MERGE_REQUEST).value();
+        var pullRequest = subject.prView(MERGE_REQUEST).value();
+
+        Instant after = Instant.now();
+        assertAll("the row " + row.name(),
+                () -> assertEquals(row.prState(), observation.prState(), "the row's state is observed"),
+                () -> assertEquals(row.baseBranch(), observation.baseBranch(), "the row's base is observed"),
+                () -> assertEquals(row.queueState(), observation.queueState(), "the row's queue state is observed"),
+                () -> assertEquals(row.behind(), observation.behind(), "the row's behind value is observed"),
+                () -> assertEquals(row.mergeQueueRequired(), observation.mergeQueueRequired(),
+                        "the row's queue requirement is observed"),
+                () -> assertEquals(Optional.ofNullable(row.mergeCommitSha()), observation.mergeCommit(),
+                        "the row's merge commit is observed"),
+                () -> assertEquals(row.headSha(), observation.headSha(), "the row's head commit is observed"),
+                () -> assertFalse(observation.observedAt().isBefore(before), "the read is stamped after it began"),
+                () -> assertFalse(observation.observedAt().isAfter(after), "the read is stamped before it ended"),
+                () -> assertEquals(row.author(), pullRequest.author(), "the row's author is read by the view"));
+    }
+
+    @Test
+    @DisplayName("prObserve re-reads the merge request and its project on every call")
+    void rereadsTheMergeRequestOnEveryCall(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeSameProject(fixture, DEVELOPER);
+        var subject = provider(server);
+
+        subject.prObserve(MERGE_REQUEST);
+        subject.prObserve(MERGE_REQUEST);
+
+        assertEquals(4, server.getRequestCount(), "each call reads the merge request and its project");
+    }
+
+    @Test
+    @DisplayName("prObserve reports a merge train a next link outside the origin cut as UNOBSERVABLE")
+    void cutTrainIsUnobservable(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false));
+        primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null, Boolean.TRUE));
+        prime(TRAIN_PATH + "/" + fixture.baseBranch(), new MockResponse.Builder().code(200)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Link", "<https://elsewhere.invalid/merge_trains?page=2>; rel=\"next\"")
+                .body(Json.write(List.of(Map.of("merge_request", Map.of("iid", MERGE_REQUEST.number()))))).build());
+
+        var observation = provider(server).prObserve(MERGE_REQUEST).value();
+
+        assertEquals(PullRequestObservation.QueueState.UNOBSERVABLE, observation.queueState(),
+                "a cut train lists no complete membership");
+    }
+
+    @Test
+    @DisplayName("prObserve refuses a merge request without its author as FAILED")
+    void refusesObservationWithoutAuthor(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        var body = mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false);
+        body.remove("author");
+        primeMergeRequest(fixture, body);
+
+        var result = provider(server).prObserve(MERGE_REQUEST);
+
+        assertAll("the missing author",
+                () -> assertEquals(Result.Outcome.FAILED, result.outcome(), "an absent author is no default"),
+                () -> assertEquals(1, server.getRequestCount(), "nothing is read after the failed read"));
+    }
+
+    @Test
+    @DisplayName("prView refuses a merge request without its author as FAILED")
+    void refusesViewWithoutAuthor(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        var body = mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false);
+        body.remove("author");
+        primeMergeRequest(fixture, body);
+
+        var result = provider(server).prView(MERGE_REQUEST);
+
+        assertEquals(Result.Outcome.FAILED, result.outcome(), "an absent author is no defaulted login");
+    }
+
+    @Test
+    @DisplayName("prObserve answers a merge request GitLab does not know with NOT_FOUND")
+    void unknownMergeRequestIsNotFound(MockWebServer server) {
+        prime(MERGE_REQUEST_PATH, json(404, Map.of("message", "404 Not found")));
+
+        var result = provider(server).prObserve(MERGE_REQUEST);
+
+        assertEquals(Result.Outcome.NOT_FOUND, result.outcome(), "an absent merge request is not a failure");
+    }
+
+    @Test
+    @DisplayName("prObserve refuses a merge request of another origin before sending")
+    void refusesForeignObservation(MockWebServer server) {
+        var foreign = new PullRequestRef(new RepositoryRef(FORGE, "https://gitlab.example.com", OWNER, NAME),
+                MERGE_REQUEST.number());
+
+        var result = provider(server).prObserve(foreign);
+
+        assertAll("the foreign observation",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a foreign origin is refused"),
                 () -> assertEquals(0, server.getRequestCount(), "no request is sent for it"));
     }
 }

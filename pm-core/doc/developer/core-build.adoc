@@ -585,11 +585,102 @@ recorded in link:{coverage-data}/PROVENANCE.adoc[`ported/coverage/PROVENANCE.ado
 behaviour the port decides on top of the original. A coverage parser test reads its fixture through the class path and
 compares the figures with literals read out of the report by hand; no test runs Python.
 
+The gate fixtures below `src/test/resources/ported/gate/` are the expected values of `_gate_coverage.py` and
+`_test_scope_divergence.py` at the same pin, read by hand and committed as JSON: the coverage verdict, the structural
+limits, the uncovered split, the parity population, the scope resolution, the divergence truth table, the test-filter
+detection and the baseline verdict. `PROVENANCE.txt` names the pin and every original. The baseline-verdict digests are
+precomputed plain values, because the fingerprint normalisation is PM-MCP's own (ADR `core-build/016`) and has no Python
+original.
+
 == The Unparsed Evidence
 
 _Requirement:_ link:{docs}/Requirements.adoc#PM-EXEC-6[PM-EXEC-6]
 
 `UnparsedEvidence` is the evidence a build job hands on when it ended `failed_unparsed` (Job Runtime § Unparseable Output Fallback): the bounded, redacted tail of the raw log and the resource URI of the full log. `UnparsedEvidence.of(planId, jobId, rawLog)` strips the ANSI escapes through `BuildLogText.stripAnsi`, reduces each carriage-return frame run to its last frame in one character pass that lists no line, takes the tail of the last `MAX_LINES` (50) lines by scanning back for line beginnings, cuts every kept line to its last `BuildLogText.MAX_LINE_LENGTH` characters, redacts every secret-shaped value through `SecretRedactor`, and keeps at most `MAX_BYTES` (4096) bytes of UTF-8 counted from the end, so the byte bound can cut the earliest retained line. The line cut keeps a line's end, as the byte bound does, because the excerpt is a tail; it comes before the redaction because it is what bounds the redactor's cost on a long hostile line. The accepted residue of that order: a secret that straddles the line cut loses its label before the redactor sees it, so the rest of its value is unlabeled and the label-anchored shapes do not match it. It stays readable only where the byte bound keeps it, which takes a retained value of about 4096 characters or more; masking the retained text of a cut line instead would trade evidence for that case and is a maintainer decision. The URI is `pm://plan/{plan_id}/builds/{job_id}/log`. A million-line log costs the reduced text, never an entry per line. The record has no diagnostic component by design: a failure handler gets the log's own words, never a compiler error the parser did not locate. The full log stays `<job_id>.log` beside the job record, which the URI names.
+
+== The Gate Facts, the Test-Scope Divergence and the Baseline Verdict
+
+_Requirements:_ link:{docs}/Requirements.adoc#PM-EXEC-6[PM-EXEC-6]
+
+Three pure groups of types prepare the facts a gate result carries before it may be marked `fresh`; the settlement step
+that applies them and stamps the ledger is PLAN-AR-11, and the examined population and the side state are PLAN-AR-10.
+
+=== The gate scope
+
+`GateScope` is the scope a gate invocation ran at, computed from its `module` argument, never from its verb: an absent
+module is the whole tree, a present module is that module only. `WholeTreeGateVerb` names the closed set of whole-tree
+gates (`quality-gate`, `verify`, `coverage`, `arch-gate`); `satisfiesWholeTreeGate` answers `true` only for a whole-tree
+run of exactly the required verb, so a module-scoped run of any verb never satisfies one. The set is deliberately not
+`de.planmarshall.core.domain.CanonicalBuildVerb`, which names the verbs a build system declares a template for and is
+not widened.
+
+=== The coverage facts
+
+`GateCoverage` is the honest verdict of a coverage boundary: `COMPLETE` needs an affirmative signal (something checked
+over its full scope) and nothing degraded, `PARTIAL` names the degraded dimensions with their reasons, and `UNKNOWN` is
+the empty boundary, which certifies nothing. `GateFacts` types all eight members of the `gate_facts` object of
+`job-record.schema.json` and derives the six a gate run produces:
+
+* `gate_coverage` and `degraded` — the verdict and the dimensions it does not certify; `degraded` is non-empty exactly
+  for `PARTIAL`.
+* `empty_scope` — the dimensions attempted over an empty scope: neither a pass nor a gap.
+* `structural_limits` — per checked analysis kind what the analysis cannot evaluate (`StructuralLimits`), `UNKNOWN` when
+  none is registered, never omitted. The limits are derived from the dimensions a run actually recorded, so a gate that
+  analysed less states fewer limits.
+* `uncovered` — the dimensions the run did not cover, split into `not_at_this_scope` (the gate performs them, but not at
+  this scope), `not_by_this_gate` (no invocation of the gate performs them) and `undeclared` (the candidate dimensions of
+  a caller that did not state its scope). A degraded dimension is excluded from both derived sets, because the `PARTIAL`
+  verdict already reports it.
+* `parity_population` — the recorded local-gate-versus-CI dimensions, ported from `_gate_coverage.py` at commit
+  `88fcfc9ef`. It is a recorded literal, not a derivation, and it is never empty: a parity table over nothing reads as
+  perfect parity.
+
+`skipped_tests` and `side_state` are typed here because the schema requires them; the steps that produce them fill them
+through the public constructor (`GateFacts.withSkippedTests`, `GateFacts.withSideState`), and the record never grows a
+member the schema does not declare. `GateFactsWriter` emits the object in the schema's member order, and
+`GateFactsSchemaParityTest` validates the written text against the `gate_facts` block through `SchemaResource` and
+`SchemaValidation`. `JobRecord.gateFacts` keeps the text unchanged.
+
+=== The test-scope divergence and the recorded skips
+
+`TestScopeDivergence` carries the ported `resolve_test_scope` and `classify_divergence` beside the detection the
+specification states. `resolve` derives the module set a scoped run would target from the footprint, marks a divergence
+possible when the set spans more than one module, touches shared test infrastructure (a `conftest.py` under a test root,
+`script-shared/scripts/build/` or `{root}/_shared/`) or leaves a path unmapped, and recommends a target only for a
+single isolated module. `classifyDivergence` calls a pair divergent exactly when the scoped run passed and the whole-tree
+run did not. `detectExclusion` decides the specification's question from the invocation's `Selection`: a skipped-test
+property, a test-name filter, or a module scope that leaves a modified module out excludes that module's tests; a
+whole-tree run with no filter and no skip property is the matched control.
+
+`ParsedBuild` carries `skipped_tests`: the tests that skipped themselves at run time, with the module label the parser
+read the test under, and with the reason the log printed (`null` where it printed none), cut to the schema's bound when
+it is longer (ADR `core-build/015`). The settlement maps that label to the module of the realized footprint. A recorded skip blocks
+nothing, changes no `gate_coverage` and is never rendered. The parsers record what their log names: Gradle's
+`<class> > <test> SKIPPED` (the display name may carry spaces) under the last segment of its current task's project path,
+cleared by a non-test task; Jest's `○ skipped` line under the first segment of its suite path, with or without the
+reporter's timing suffix; and pytest's `SKIPPED [1] <path>[:<line>]: <reason>` short-summary line under the first segment
+of its path. Surefire and Failsafe print a skipped count and no name, so the Maven parser records none and says so.
+
+`resolve` recognises the marketplace layout the ported original derives from (`marketplace/bundles/<bundle>/…` and a
+test root's `<module>/…`); every other footprint path is unresolved, so it falls back to the whole tree rather than to a
+confident scoped target.
+
+=== The failure fingerprint and the baseline verdict
+
+`FailureFingerprint` is the SHA-256 of the failure's class, kind, file and normalised message — the definition the
+failure envelope's `fingerprint` uses. A build diagnostic's kind is its category name; a failure envelope passes its own
+closed kind to the general overload. The framing is one line each (`class`, `kind`, `file`, normalised message) joined by
+line feeds, so no component runs into another, and an absent file is the empty line. The normalisation, stated once here
+and in ADR `core-build/016` and the specification, puts the message in Unicode NFC, turns every whitespace run into one
+space and strips the ends; nothing else is normalised, so a message that differs by one visible character is a different
+failure.
+
+`BaselineVerdictEngine.evaluate` separates a plan's diagnostics into `baseline` (present on the base with the same
+fingerprint) and `planCaused` (the rest). A base run or result that could not be obtained or parsed is no evidence: the
+verdict is `failClosed`, every diagnostic is plan-caused and its `facts` say so. A coverage threshold failure in a module
+whose main sources the plan did not change is `BaselineDebt`: one non-blocking finding of severity `info` per module,
+never fanned out. The caller hands a coverage failure as a `CoverageFailure` and not also as a diagnostic (the
+`BaselineInput` contract), so one shortfall is either plan-caused or debt, never both.
 
 == Invariants and Failure Modes
 
@@ -609,10 +700,18 @@ _Requirement:_ link:{docs}/Requirements.adoc#PM-EXEC-6[PM-EXEC-6]
 * *A repeated counter is refused, never an override.* JaCoCo refuses a counter type repeated at the report root or within
   one class, LCOV a counter line repeated within one record, and Istanbul a key repeated within one object.
 * *A counter that measured nothing is absent.* A `0/0` counter is never a measured `0.0`.
+* *An empty boundary certifies nothing.* An empty `GateFacts` is `UNKNOWN`, never `COMPLETE`; `degraded` is non-empty
+  exactly for `PARTIAL`, and the parity population is never empty.
+* *A limit is a property of the analysis, not of its scope.* An unregistered analysis kind is `UNKNOWN` in the limit
+  block, never omitted.
+* *A skip is recorded, never a divergence.* A run-time skip blocks nothing and changes no `gate_coverage`; only an
+  excluded test of a modified module is a divergence, and an unmapped footprint path falls back to the whole tree.
+* *The fingerprint normalises whitespace and nothing more.* A message that differs by one visible character is a
+  different failure, and an unobtainable base attributes every diagnostic to the plan.
 
 == Specification Tracing
 
-* Specification: link:{spec}/job-runtime/03-parsers-and-gates.adoc#_native_build_output_parsers[Job Runtime Specification § Native Build Output Parsers]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_native_coverage_report_parsers[Job Runtime Specification § Native Coverage Report Parsers]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_unparseable_output_fallback_failed_unparsed[Job Runtime Specification § Unparseable Output Fallback]; link:{spec}/store-schemas/13-leases-integrity-testing.adoc#ported-tests[Store Schemas Specification § Ported-Primitive Tests]
+* Specification: link:{spec}/job-runtime/03-parsers-and-gates.adoc#_native_build_output_parsers[Job Runtime Specification § Native Build Output Parsers]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_native_coverage_report_parsers[Job Runtime Specification § Native Coverage Report Parsers]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_unparseable_output_fallback_failed_unparsed[Job Runtime Specification § Unparseable Output Fallback]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime Specification § Gate Honesty Verification]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#evidence-gathering[Job Runtime Specification § Evidence Gathering]; link:{spec}/store-schemas/13-leases-integrity-testing.adoc#ported-tests[Store Schemas Specification § Ported-Primitive Tests]
 * Watch: link:../../../doc/implementation-watch/job-runtime.adoc[Job Runtime]; the watch items this package covers are closed, their
   guards carried by the parser tests of the package
-* Decisions: link:../adr/core-build/001-the-parsed-build-keeps-five-facts-apart.adoc[ADR 001 the parsed build keeps its five components apart], link:../adr/core-build/002-deliberate-changes-against-the-ported-parsers.adoc[ADR 002 the JVM deliberate changes], link:../adr/core-build/003-the-six-remaining-parsers-and-their-deliberate-changes.adoc[ADR 003 the six remaining parsers and their deliberate changes], link:../adr/core-build/004-the-unparsed-excerpt-is-bounded-redacted-and-diagnostic-free.adoc[ADR 004 the unparsed excerpt is bounded, redacted and diagnostic-free], link:../adr/core-build/005-the-coverage-model-and-the-xml-hardening.adoc[ADR 005 the coverage model and the XML hardening], link:../adr/core-build/006-the-redactor-shapes-and-the-npm-diagnostic-redaction.adoc[ADR 006 the redactor shapes and the npm diagnostic redaction], link:../adr/core-build/007-the-read-and-the-patterns-are-bounded.adoc[ADR 007 the read and the patterns are bounded], link:../adr/core-build/008-the-coverage-parsers-read-with-dtd-off-and-bounded.adoc[ADR 008 the coverage parsers read with DTD off and bounded], link:../adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR 009 the redactor shapes, the diagnostic redaction and the input bounds], link:../adr/core-build/010-the-key-block-runs-first-and-the-record-redacts-its-read-outs.adoc[ADR 010 the key block runs first and a record redacts its read-outs], link:../adr/core-build/011-a-cut-build-log-reports-unmeasured.adoc[ADR 011 a cut build log reports unmeasured], link:../adr/core-build/012-the-cut-tails-failing-count-is-taken-per-execution.adoc[ADR 012 the cut tail's failing count is taken per execution], link:../adr/core-build/013-the-cut-tails-failing-count-reduces-per-execution.adoc[ADR 013 the cut tail's failing count reduces per execution]
+* Decisions: link:../adr/core-build/001-the-parsed-build-keeps-five-facts-apart.adoc[ADR 001 the parsed build keeps its five components apart], link:../adr/core-build/002-deliberate-changes-against-the-ported-parsers.adoc[ADR 002 the JVM deliberate changes], link:../adr/core-build/003-the-six-remaining-parsers-and-their-deliberate-changes.adoc[ADR 003 the six remaining parsers and their deliberate changes], link:../adr/core-build/004-the-unparsed-excerpt-is-bounded-redacted-and-diagnostic-free.adoc[ADR 004 the unparsed excerpt is bounded, redacted and diagnostic-free], link:../adr/core-build/005-the-coverage-model-and-the-xml-hardening.adoc[ADR 005 the coverage model and the XML hardening], link:../adr/core-build/006-the-redactor-shapes-and-the-npm-diagnostic-redaction.adoc[ADR 006 the redactor shapes and the npm diagnostic redaction], link:../adr/core-build/007-the-read-and-the-patterns-are-bounded.adoc[ADR 007 the read and the patterns are bounded], link:../adr/core-build/008-the-coverage-parsers-read-with-dtd-off-and-bounded.adoc[ADR 008 the coverage parsers read with DTD off and bounded], link:../adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR 009 the redactor shapes, the diagnostic redaction and the input bounds], link:../adr/core-build/010-the-key-block-runs-first-and-the-record-redacts-its-read-outs.adoc[ADR 010 the key block runs first and a record redacts its read-outs], link:../adr/core-build/011-a-cut-build-log-reports-unmeasured.adoc[ADR 011 a cut build log reports unmeasured], link:../adr/core-build/012-the-cut-tails-failing-count-is-taken-per-execution.adoc[ADR 012 the cut tail's failing count is taken per execution], link:../adr/core-build/013-the-cut-tails-failing-count-reduces-per-execution.adoc[ADR 013 the cut tail's failing count reduces per execution], link:../adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc[ADR 014 the gate facts are typed and written as the schema states], link:../adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc[ADR 015 the parsed build carries the skipped tests], link:../adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR 016 the failure fingerprint normalises the message once]

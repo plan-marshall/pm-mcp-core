@@ -9,9 +9,6 @@
  */
 package de.planmarshall.workflow.question;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -19,14 +16,17 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
 import de.planmarshall.core.store.DecisionPart;
 import de.planmarshall.core.store.DecisionPartReader;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.QuestionRecord.Reversibility;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Reads the decision envelope a worker supplies (Model Work Specification, The Decision Structure; the schema
@@ -81,13 +81,13 @@ public class DecisionEnvelopeReader {
     public sealed interface EnvelopeRead permits Read, Refused {
 
         /** @return the envelope, when it was read */
-        java.util.Optional<DecisionEnvelope> envelope();
+        Optional<DecisionEnvelope> envelope();
 
         /** @return the refusal code, when the payload was refused */
-        java.util.Optional<String> code();
+        Optional<String> code();
 
         /** @return what the refusal says, when the payload was refused */
-        java.util.Optional<String> detail();
+        Optional<String> detail();
     }
 
     /**
@@ -102,18 +102,18 @@ public class DecisionEnvelopeReader {
         }
 
         @Override
-        public java.util.Optional<DecisionEnvelope> envelope() {
-            return java.util.Optional.of(value);
+        public Optional<DecisionEnvelope> envelope() {
+            return Optional.of(value);
         }
 
         @Override
-        public java.util.Optional<String> code() {
-            return java.util.Optional.empty();
+        public Optional<String> code() {
+            return Optional.empty();
         }
 
         @Override
-        public java.util.Optional<String> detail() {
-            return java.util.Optional.empty();
+        public Optional<String> detail() {
+            return Optional.empty();
         }
     }
 
@@ -129,18 +129,18 @@ public class DecisionEnvelopeReader {
         }
 
         @Override
-        public java.util.Optional<DecisionEnvelope> envelope() {
-            return java.util.Optional.empty();
+        public Optional<DecisionEnvelope> envelope() {
+            return Optional.empty();
         }
 
         @Override
-        public java.util.Optional<String> code() {
-            return java.util.Optional.of(INVALID_LINK_ARGS);
+        public Optional<String> code() {
+            return Optional.of(INVALID_LINK_ARGS);
         }
 
         @Override
-        public java.util.Optional<String> detail() {
-            return java.util.Optional.of(message);
+        public Optional<String> detail() {
+            return Optional.of(message);
         }
     }
 

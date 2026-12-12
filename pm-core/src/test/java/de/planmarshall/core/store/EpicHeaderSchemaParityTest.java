@@ -363,12 +363,18 @@ class EpicHeaderSchemaParityTest {
         var header = header();
         var terminal = header.terminated(TerminalReason.COMPLETED, Instant.parse("2026-12-10T09:00:00Z"));
         var withoutIntent = copyOf(header).intent(null).lifecycle(Lifecycle.DECOMPOSING).build();
+        var severalSources = copyOf(header).sources(List.of(
+                new EpicHeader.Source("source-1", SourceKind.ISSUE, "https://example.org/issues/1",
+                        StoreDigest.of("one".getBytes(UTF_8)).sha256()),
+                new EpicHeader.Source("source-2", SourceKind.LESSON, "lesson-x",
+                        StoreDigest.of("two".getBytes(UTF_8)).sha256()))).workstreams(List.of()).build();
         var validator = validator();
 
         assertAll("the written documents",
                 () -> assertValid(validator, EpicHeaderCodec.write(header)),
                 () -> assertValid(validator, EpicHeaderCodec.write(terminal)),
                 () -> assertValid(validator, EpicHeaderCodec.write(withoutIntent)),
+                () -> assertValid(validator, EpicHeaderCodec.write(severalSources)),
                 () -> assertValid(intentValidator(), EpicIntentCodec.write(CoreGenerators.epicIntents().next())));
     }
 

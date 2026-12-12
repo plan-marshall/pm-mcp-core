@@ -70,12 +70,15 @@ include::../../../pm-core/src/main/resources/de/planmarshall/core/store/epic-int
 === Queue Row (`queue/<plan_id>.json`)
 _Implementation watch: link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-53[PM-WATCH-STORE-53], link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-55[PM-WATCH-STORE-55]_
 
-One file per staged plan, created with `CREATE_NEW` and updated row-locally; the closed status vocabulary, the mapping of plan outcomes onto it, and the transfer rules are defined in link:../model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work Specification, Git-Distributed Epic Ledger]. The row follows its plan's state: `pausing` and `paused` while the operator pauses it, `cancelled` when the operator cancels it, `abandoned` when the operator abandons it paused; a plan's outcome `released` changes no row (link:../model-work/08-epic-coordination.adoc#epic-informed[Model Work Specification, The Epic Is Told]).
+One file per staged plan, created by an absent check under the epic lock and updated row-locally; the closed status vocabulary, the mapping of plan outcomes onto it, and the transfer rules are defined in link:../model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work Specification, Git-Distributed Epic Ledger]. The row follows its plan's state: `pausing` and `paused` while the operator pauses it, `cancelled` when the operator cancels it, `abandoned` when the operator abandons it paused; a plan's outcome `released` changes no row (link:../model-work/08-epic-coordination.adoc#epic-informed[Model Work Specification, The Epic Is Told]).
 
 * *What a Row Waits For* is derived on read and never stored: `dependency` (a prerequisite has not shipped), `lock`, `scope` (the epic's `parallelization_scope` is full), or `overlap` (its declared surface shares more than the header's `overlap_max_files` files with a running plan's realized changes; it names that plan and holds until that plan has ended), each shown since the row's `updated_at` (its last write), so that no time of its own is recorded for a wait; the epic's resource serves it (link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#epic-resource[Runtime & Interaction Model Specification, The Epic as a Resource]).
 * *A Pausing or Paused Row Keeps Its Place*: it counts toward `parallelization_scope` like a `running` one.
 * *Staging Order*: `position`, an integer unique within the epic, is the order in which rows are admitted (link:../model-work/08-epic-coordination.adoc#epic-auto[Model Work Specification, Admission]); a staged row is placed last, and only a re-cut the operator agreed moves it (`reorder`). The display-only `ordinal` never orders rows.
 * *A Row Staged from a Chat*: a row the operator accepted in the epic's chat records `origin: {kind: chat, chat_id, turn_id}` beside the operator's channel and device (link:../state-catalogue.adoc#chat-origin[State Catalogue, Origin]).
+
+The row record, its codec and its store under the epic lock are documented in the developer guide
+(link:../../../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[`core.store` § The Epic Ledger Records]).
 
 The schema is the file `pm-core/src/main/resources/de/planmarshall/core/store/queue-row.schema.json`.
 

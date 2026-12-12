@@ -10,6 +10,7 @@
 package de.planmarshall.core.build;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -64,6 +65,16 @@ public class GradleOutputParser {
 
     private static final String TASK_PREFIX = ">";
 
+    /** A task line, {@code > Task :<project>:<task>}, whose project path names the module of the output below it. */
+    private static final Pattern TASK = Pattern.compile("^>\\s+Task\\s+(:\\S+)\\s*$");
+
+    /**
+     * Gradle's per-test line for a test it skipped, {@code <class> > <test> SKIPPED}. The display name may carry spaces,
+     * so everything between the class separator and the marker is the test.
+     */
+    @SuppressWarnings("java:S8786") // a bounded log line; the lazy group is held by the class separator and the marker
+    private static final Pattern SKIPPED_TEST = Pattern.compile("^(\\S+)\\s+>\\s+(.+?)\\s+SKIPPED\\s*$");
+
     /**
      * Parses a Gradle build log.
      *
@@ -95,7 +106,43 @@ public class GradleOutputParser {
         boolean successMarker = bounded.contains(SUCCESS_MARKER);
         boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, successMarker, testCounts,
                 hasNoTestsMarker(bounded));
-        return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan);
+        return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan,
+                skippedTests(lines));
+    }
+
+    /**
+     * Reads the per-test skipped lines Gradle prints under a test task. Each names its test but no reason, so the reason
+     * is {@code null}. The module is the project path of the task the output belongs to, and its last segment is the
+     * module; every task line updates it, so a non-test task that follows a test task clears the test context and a
+     * following line is not attributed to the earlier module. A skipped line outside a test task is not recorded.
+     *
+     * @param lines the bounded log lines
+     * @return the skipped tests in log order
+     */
+    private static List<SkippedTest> skippedTests(List<String> lines) {
+        var skipped = new ArrayList<SkippedTest>();
+        @Nullable String module = null;
+        boolean testTask = false;
+        for (String line : lines) {
+            String stripped = line.strip();
+            Matcher task = TASK.matcher(stripped);
+            if (task.matches()) {
+                String path = task.group(1);
+                int lastSeparator = path.lastIndexOf(':');
+                String name = path.substring(lastSeparator + 1);
+                String projectPath = lastSeparator == 0 ? "" : path.substring(1, lastSeparator);
+                module = projectPath.isEmpty()
+                        ? "root"
+                        : projectPath.substring(projectPath.lastIndexOf(':') + 1);
+                testTask = "test".equals(name) || name.endsWith("Test");
+                continue;
+            }
+            Matcher test = SKIPPED_TEST.matcher(stripped);
+            if (testTask && test.matches()) {
+                skipped.add(SkippedTest.recorded(module, test.group(1) + " > " + test.group(2), null));
+            }
+        }
+        return List.copyOf(skipped);
     }
 
     private static boolean hasNoTestsMarker(String logText) {

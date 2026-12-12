@@ -19,10 +19,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.store.EpicHeader.Lifecycle;
+import de.planmarshall.core.store.EpicHeader.SourceKind;
 import de.planmarshall.core.store.EpicHeader.TerminalReason;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
@@ -187,5 +189,31 @@ class EpicHeaderCodecTest {
 
         assertTrue(refusal.getMessage().contains("content after the document"),
                 "the refusal names the trailing content");
+    }
+
+    @Test
+    @DisplayName("several sources with a reference and an empty workstream list round-trip")
+    void roundTripsSourcesAndAnEmptyDecomposition() {
+        var generated = CoreGenerators.epicHeaders().next();
+        var sources = List.of(
+                new EpicHeader.Source("source-1", SourceKind.ISSUE, "https://example.org/issues/1",
+                        StoreDigest.of("one".getBytes(UTF_8)).sha256()),
+                new EpicHeader.Source("source-2", SourceKind.DESCRIPTION, null,
+                        StoreDigest.of("two".getBytes(UTF_8)).sha256()));
+        var header = new EpicHeader(generated.formatVersion(), generated.epicId(), generated.title(),
+                generated.createdAt(), sources, generated.intent(), List.of(), generated.parallelizationScope(),
+                generated.autoStart(), generated.overlapMaxFiles(), generated.lifecycle(),
+                generated.terminalReason(), generated.archivedAt());
+
+        var first = EpicHeaderCodec.write(header);
+        var read = EpicHeaderCodec.read(FILE, first);
+
+        assertAll("the sources and the empty decomposition",
+                () -> assertArrayEquals(first, EpicHeaderCodec.write(read),
+                        "the second write is the first one byte for byte"),
+                () -> assertEquals(header, read, "the header is the record written"),
+                () -> assertEquals(2, read.sources().size(), "both sources are read"),
+                () -> assertNull(read.sources().getLast().reference(), "the description has no reference"),
+                () -> assertEquals(List.of(), read.workstreams(), "the workstream list is empty again"));
     }
 }

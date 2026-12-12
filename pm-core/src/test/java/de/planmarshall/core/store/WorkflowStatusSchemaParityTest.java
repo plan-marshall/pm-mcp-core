@@ -39,7 +39,6 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -51,7 +50,9 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 /**
  * The closed lists of the status codec keep parity with the schema of the workflow state store (PM-ARCH-6, PM-WF-7):
  * the members {@link WorkflowStatusCodec#MEMBERS} the codec reads and writes are the schema's members in schema
- * order, the {@link RetryRule}s are the property names the schema admits for {@code retry_counters}, the
+ * order, minus the two the schema declares and the plans that own them add later ({@code pause}, PLAN-CL-14, and
+ * {@code outline_review_revisions}, PLAN-CL-42) — the only members the parity may find missing — the
+ * {@link RetryRule}s are the property names the schema admits for {@code retry_counters}, the
  * {@link WorkflowStatus#PHASES} are the values of the schema's {@code phase} enum, and the scope types of
  * {@link JournalScopeType} the status can carry are the values of its {@code scope_type} enum, and the members, the
  * required members and the closed values of a {@link WaiverRequest} are those of the schema of the waiver request
@@ -81,17 +82,45 @@ class WorkflowStatusSchemaParityTest {
         properties = SchemaResource.object(schema.get("properties"));
     }
 
-    @Disabled("the schema carries members of the process-and-overview work package "
-            + "(title, created_at, phase_entered_at, pause, terminal_reason, setup_aspect, "
-            + "outline_review_revisions) that WorkflowStatusCodec.MEMBERS does not; reconciling them is that "
-            + "package's, not PLAN-V2-15's")
-    @Test
-    @DisplayName("the members of the codec are the members of the schema in schema order")
-    void membersEqualSchema() {
-        var expected = properties.keySet().stream().map(String::valueOf).toList();
+    /**
+     * The two members the schema already declares whose codec support another plan owns: {@code pause} belongs to
+     * PLAN-CL-14 and {@code outline_review_revisions} to PLAN-CL-42. A member one of those plans has already added to
+     * the codec is no exclusion any more — it stays in the expected list, so the parity covers it.
+     */
+    private static final List<String> OWED_MEMBERS = List.of("pause", "outline_review_revisions");
 
-        assertFalse(expected.isEmpty(), "the schema declares members");
-        assertEquals(WorkflowStatusCodec.MEMBERS, expected, "the codec members should equal the schema");
+    @Test
+    @DisplayName("the members of the codec are the members of the schema in schema order, minus the only owed members")
+    void membersEqualSchema() {
+        var schemaMembers = properties.keySet().stream().map(String::valueOf).toList();
+        var expected = schemaMembers.stream()
+                .filter(member -> !OWED_MEMBERS.contains(member) || WorkflowStatusCodec.MEMBERS.contains(member))
+                .toList();
+        var missing = schemaMembers.stream().filter(member -> !WorkflowStatusCodec.MEMBERS.contains(member)).toList();
+
+        assertAll(
+                () -> assertFalse(expected.isEmpty(), "the schema declares members"),
+                () -> assertEquals(WorkflowStatusCodec.MEMBERS, expected, "the codec members should equal the schema"),
+                () -> assertTrue(OWED_MEMBERS.containsAll(missing),
+                        "only the owed members may be missing"));
+    }
+
+    @Test
+    @DisplayName("the closed values of the typed scope members are the schema's")
+    void scopeMemberValuesEqualSchema() {
+        var terminalReason = SchemaResource.object(properties.get("terminal_reason"));
+        var expectedReasons = SchemaResource.array(terminalReason.get("enum")).stream().filter(Objects::nonNull)
+                .map(String::valueOf).collect(Collectors.toUnmodifiableSet());
+        var title = SchemaResource.object(properties.get("title"));
+        var setupAspect = SchemaResource.object(properties.get("setup_aspect"));
+
+        assertAll(
+                () -> assertEquals(WorkflowStatus.TERMINAL_REASONS, expectedReasons,
+                        "the terminal reasons should equal the schema enum"),
+                () -> assertEquals(WorkflowStatus.MAX_TITLE_LENGTH, maximumLength(title),
+                        "the title maximum should equal the schema's"),
+                () -> assertEquals(String.valueOf(setupAspect.get("pattern")), WorkflowStatus.SETUP_ASPECT.pattern(),
+                        "the setup aspect grammar should equal the schema's"));
     }
 
     @Test
@@ -471,6 +500,10 @@ class WorkflowStatusSchemaParityTest {
 
     private static int minimumLength(Object declaration) {
         return ((Number) SchemaResource.object(declaration).get("minLength")).intValue();
+    }
+
+    private static int maximumLength(Object declaration) {
+        return ((Number) SchemaResource.object(declaration).get("maxLength")).intValue();
     }
 
 }

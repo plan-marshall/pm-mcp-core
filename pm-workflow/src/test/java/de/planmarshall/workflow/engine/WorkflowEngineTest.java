@@ -119,6 +119,21 @@ class WorkflowEngineTest {
                     stepped_out -> plan.return
             """;
 
+    /** A unit that crosses from the init phase into the execute phase at one job settlement. */
+    private static final String PHASE_CROSSING = """
+            state init.ready
+                job test.build
+                    succeeded -> execute.next
+                    failed -> handed_back
+                    cancelled -> handed_back
+
+            state execute.next
+                job test.build
+                    succeeded -> completed
+                    failed -> handed_back
+                    cancelled -> handed_back
+            """;
+
     private final EngineFixtures fixtures = new EngineFixtures();
 
     // static: the same project id is stubbed into the mock expectation and returned by the port
@@ -394,6 +409,34 @@ class WorkflowEngineTest {
                     () -> assertEquals("execute.build", step.status().state(), "execution resumes at execute.build"),
                     () -> assertEquals(0, fixtures.step.calls(), "the persisted start runs no step"),
                     () -> assertEquals(1, fixtures.mark.calls(), "the mark primitive ran once"));
+        }
+
+        @Test
+        @DisplayName("Should record the creation instant, the phase instant and the title at the start, and move only "
+                + "the phase instant when the phase changes")
+        void recordsTheScopeInstantsAndTitle() {
+            var title = "A plan of " + CoreGenerators.lowerCaseWords(2, 10).next();
+            var engine = fixtures.engine(plan("init.ready", PHASE_CROSSING));
+
+            var started = engine.start(JournalScopeType.PLAN, PLAN_ID, title).status();
+            var job = started.activeJobBinding().orElseThrow().jobId();
+            var entered = T0.plusSeconds(Generators.integers(1, 3600).next());
+            fixtures.clock.tick(Duration.between(T0, entered));
+
+            var advanced = engine.advance(started, new EngineEvent.JobSettled(job, "succeeded")).status();
+
+            assertAll(
+                    () -> assertEquals(title, started.title(), "the start records the title handed in"),
+                    () -> assertEquals(T0, started.createdAt(), "the start records the creation instant"),
+                    () -> assertEquals(T0, started.phaseEnteredAt(), "the start records the phase instant"),
+                    () -> assertEquals("phase-1-init", started.phase(), "the start rests in the init phase"),
+                    () -> assertEquals("phase-5-execute", advanced.phase(), "the advance enters the execute phase"),
+                    () -> assertEquals(T0, advanced.createdAt(), "the creation instant never moves"),
+                    () -> assertEquals(entered, advanced.phaseEnteredAt(),
+                            "the phase change moves only the phase instant"),
+                    () -> assertEquals(title, advanced.title(), "the title stays after the phase change"),
+                    () -> assertEquals(started.createdAt(), started.phaseEnteredAt(),
+                            "no phase change keeps the two instants equal"));
         }
 
         @Test

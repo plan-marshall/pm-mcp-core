@@ -30,9 +30,10 @@ import org.jspecify.annotations.Nullable;
  * no fitness gate, and a domain without {@code triage_skill} falls back to the generic triage vocabulary.
  * <p>
  * {@link #skillsByProfile()} is keyed by the profile as the descriptor spells it, {@link #CORE_PROFILE} included; the
- * activatable entries are the {@link ActivatableProfile} values. {@link #edgeResolvers()}, {@link #claimPaths()} and
- * {@link #domainVerbs()} are carried for the Axis C, D and verb plans; this package validates them and applies none of
- * them.
+ * activatable entries are the {@link ActivatableProfile} values. {@link #edgeResolvers()} is the declared Axis-C resolver
+ * inventory, which the resolvers of a later plan read; {@link #claimPaths()} is read by {@link DeclarativeDomainAxisD}
+ * and merged by the path attribution merge of {@code core.architecture}; {@link #domainVerbs()} is carried for the verb
+ * plans. The closed schema validates all three here.
  *
  * @param formatVersion          the descriptor format version, {@code 1}
  * @param domainId               the domain id, which is the descriptor file's name

@@ -26,6 +26,7 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -570,6 +571,24 @@ class InstanceVersionEngineTest {
                     () -> assertInstanceOf(EngineStep.Ended.class, step, "the start ran to the terminal"),
                     () -> assertEquals(1, store.read().orElseThrow().instanceVersion().intValue(),
                             "the creation version is in force"));
+        }
+
+        @Test
+        @DisplayName("the accepted creation writes the plan's title and both instants into the stored status")
+        void acceptedStartWritesTheTitleAndTheInstants() {
+            composedUnitsOf(1, units(Map.of(1, composedUnit(1)), Map.of()));
+            var composition = composition(Map.of(), composed(1, CompositionEvent.START));
+            var engine = fixtures.engine(builtUnit(), fixtures.instancePorts(composition, noFiles()));
+            var title = "A plan of " + CoreGenerators.lowerCaseWords(2, 10).next();
+
+            committedStep(transaction -> engine.start(JournalScopeType.PLAN, PLAN_ID, title, store, transaction,
+                    history));
+
+            var stored = store.read().orElseThrow();
+            assertAll(
+                    () -> assertEquals(title, stored.title(), "the stored status carries the plan's title"),
+                    () -> assertNotNull(stored.createdAt(), "the stored status carries the creation instant"),
+                    () -> assertNotNull(stored.phaseEnteredAt(), "the stored status carries the phase instant"));
         }
     }
 

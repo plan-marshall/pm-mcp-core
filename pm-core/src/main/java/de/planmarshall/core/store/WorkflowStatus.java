@@ -34,21 +34,29 @@ import de.planmarshall.core.id.RoleName;
  * The status document {@code mcp/status.json} of one plan, epic, workspace or machine scope (PM-ARCH-6: the persisted
  * state machine position; PM-WF-16: the persisted call stack; PM-ARCH-4: every run state lives in the store).
  * <p>
- * The members the workflow engine owns are typed: the position ({@code scope_type}, {@code scope_id}, {@code phase},
- * {@code state}, {@code call_stack}), the loop-back accounting ({@code loop_back_iteration},
- * {@code outline_loop_backs}, {@code policy_counters}), the waiver requests ({@code waiver_requests}), the retry counts
+ * The members the workflow engine owns are typed, and so are the scope members whose writers other plans own: the
+ * position ({@code scope_type}, {@code scope_id}, {@code title},
+ * {@code phase}, {@code state}, {@code call_stack}), the scope's creation and phase instants ({@code created_at},
+ * {@code phase_entered_at}), the epic's end ({@code terminal_reason}), the workspace's setup aspect
+ * ({@code setup_aspect}), the loop-back accounting ({@code loop_back_iteration}, {@code outline_loop_backs},
+ * {@code policy_counters}), the waiver requests ({@code waiver_requests}), the retry counts
  * ({@code retry_counters}), the bindings of the current state ({@code active_job}, {@code active_jobs},
- * {@code active_tasks}), the condition overlay ({@code pending_condition}) and {@code updated_at}. Every other member of the closed schema is kept as the raw JSON
+ * {@code active_tasks}), the condition overlay ({@code pending_condition}) and {@code updated_at}. Every other member of the closed schema that the codec carries is kept as the raw JSON
  * text it was read with ({@link #retained()}) and written back unchanged, so the engine never rewrites what another
  * component owns; a later component types a member by moving it from the retained set to the typed set, without a
- * format change.
+ * format change. The two members the schema declares and a later plan owns (`pause`, `outline_review_revisions`) are
+ * not carried yet, so a document carrying one is refused as an undeclared member.
  * <p>
  * The record is immutable; the engine updates it through its {@code with…} copies. Its closed values (the phase, the
- * job kinds and states, the task states and outcomes, the condition kinds, the policy classes) are checked when it is
+ * job kinds and states, the task states and outcomes, the condition kinds, the policy classes, the terminal reasons)
+ * and the title's bounds and the setup aspect's grammar are checked when it is
  * built, so a copy with a value outside the schema cannot be written.
  *
  * @param scopeType          the type of the scope: plan, epic, workspace or machine
  * @param scopeId            the plan or epic id; {@code null} for the workspace and the machine scope
+ * @param title              the plan's title — one line of at most 200 code points, refused when blank; {@code null} for
+ *                           every other scope, as the schema's description declares. The record types the shape only:
+ *                           which scope writes a title is the writer's rule
  * @param phase              the phase of the state
  * @param state              the fully qualified identifier of the current state
  * @param callStack          the active sub-workflow call frames, bottom to top, at most {@value #MAX_CALL_DEPTH}
@@ -66,8 +74,14 @@ import de.planmarshall.core.id.RoleName;
  * @param activeJobs         the jobs of the current job state by name; empty when there is none
  * @param activeTasks        the queue tasks of the current task state by entity; empty when there is none
  * @param pendingCondition   the condition overlay of the current state; {@code null} when there is none
+ * @param terminalReason     how an epic ended ({@code completed}, {@code cancelled} or {@code released});
+ *                           {@code null} while it lives and for every scope that is not an epic
+ * @param setupAspect        the setup aspect a workspace's setup run is limited to; {@code null} otherwise
+ * @param createdAt          the instant the scope was created; written once and never again
+ * @param phaseEnteredAt     the instant the scope entered its current phase value
  * @param updatedAt          the instant of the last write
- * @param retained           every other member of the schema by name, as raw JSON text in its read order
+ * @param retained           every member the codec carries outside the typed set, by name, as raw JSON text in its read
+ *                           order
  * @since 0.1
  */
 @With
@@ -75,6 +89,7 @@ import de.planmarshall.core.id.RoleName;
 public record WorkflowStatus(
 JournalScopeType scopeType,
 @Nullable String scopeId,
+@Nullable String title,
 String phase,
 String state,
 List<CallFrame> callStack,
@@ -90,6 +105,10 @@ Map<String, JobEntry> activeJobs,
 Map<String, TaskEntry> activeTasks,
 @Nullable PendingCondition pendingCondition,
 Map<String, Slot> slots,
+@Nullable String terminalReason,
+@Nullable String setupAspect,
+Instant createdAt,
+Instant phaseEnteredAt,
 Instant updatedAt,
 Map<String, String> retained) {
 
@@ -107,6 +126,15 @@ Map<String, String> retained) {
     /** The remediation policy classes that key {@code policy_counters}. */
     public static final Set<String> POLICY_CLASSES = Set.of("ci-failure", "review-findings", "build-failure",
             "merge-conflict", "qgate-findings", "analysis");
+
+    /** The reasons an epic's end records in {@code terminal_reason}. */
+    public static final Set<String> TERMINAL_REASONS = Set.of("completed", "cancelled", "released");
+
+    /** The longest title the schema admits. */
+    static final int MAX_TITLE_LENGTH = 200;
+
+    /** The grammar the schema admits for {@code setup_aspect}. */
+    static final Pattern SETUP_ASPECT = Pattern.compile("^[a-z][a-z0-9_]*$");
 
     private static final Pattern SCOPE_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
     private static final Pattern SCOPE_JOB_ID = Pattern.compile("^[bcgp]-[0-9a-f]{16}$");
@@ -131,35 +159,26 @@ Map<String, String> retained) {
     /**
      * @throws NullPointerException     if a required component is {@code null}
      * @throws IllegalArgumentException if a value lies outside the schema: the lesson store as scope type, a scope id
-     *                                  missing for a plan or epic or present for a scope that has none, a phase outside
+     *                                  missing for a plan or epic or present for a scope that has none, a blank or too
+     *                                  long title, a phase outside
      *                                  the schema, a blank state, more than {@value #MAX_CALL_DEPTH} frames, an instance
      *                                  version below 1 or outside a plan scope, a negative counter, loop-back accounting
      *                                  or waiver requests outside a plan scope, an unknown policy class, the same waiver
-     *                                  request id twice, a second pending request, or a binding of another state than the
+     *                                  request id twice, a second pending request, a terminal reason outside its closed
+     *                                  values or on a scope that is not an epic, a setup aspect outside its grammar, or a
+     *                                  binding of another state than the
      *                                  current one
      */
     public WorkflowStatus {
         Objects.requireNonNull(scopeType, "scopeType");
-        if (scopeType == JournalScopeType.LESSONS) {
-            throw new IllegalArgumentException("The lesson store has no status document");
-        }
-        if (scopeType.scopeIdRequired()) {
-            if (scopeId == null) {
-                throw new IllegalArgumentException(
-                        "'scope_id' must be set for a %s scope".formatted(scopeType.wireName()));
-            }
-            requireMatch(SCOPE_ID, scopeId, "scope_id");
-        } else if (scopeId != null) {
-            throw new IllegalArgumentException("'scope_id' must be null for the %s scope: %s"
-                    .formatted(scopeType.wireName(), scopeId));
+        requireScope(scopeType, scopeId);
+        if (title != null) {
+            requireTitle(title);
         }
         requireOneOf(PHASES, phase, "phase");
         requireNonBlank(state, "state");
         callStack = List.copyOf(Objects.requireNonNull(callStack, "callStack"));
-        if (callStack.size() > MAX_CALL_DEPTH) {
-            throw new IllegalArgumentException("'call_stack' has %d frames, at most %d are allowed"
-                    .formatted(callStack.size(), MAX_CALL_DEPTH));
-        }
+        requireCallDepth(callStack);
         if (instanceVersion != null) {
             requireInstanceVersion(scopeType, instanceVersion);
         }
@@ -170,11 +189,7 @@ Map<String, String> retained) {
         waiverRequests = List.copyOf(Objects.requireNonNull(waiverRequests, "waiverRequests"));
         requireOneRequestPerId(waiverRequests);
         requireOnePendingRequest(waiverRequests);
-        if (scopeType != JournalScopeType.PLAN
-                && (outlineLoopBacks != 0 || !policyCounters.isEmpty() || !waiverRequests.isEmpty())) {
-            throw new IllegalArgumentException(
-                    "'outline_loop_backs', 'policy_counters' and 'waiver_requests' are kept for plan scopes only");
-        }
+        requirePlanOnlyAccounting(scopeType, outlineLoopBacks, policyCounters, waiverRequests);
         Objects.requireNonNull(retryCounters, "retryCounters");
         if (activeJob != null && !activeJob.stateId().equals(state)) {
             throw new IllegalArgumentException("'active_job' is bound to '%s', not to the current state '%s'"
@@ -184,6 +199,12 @@ Map<String, String> retained) {
         activeTasks = orderedCopy(activeTasks, "activeTasks",
                 (entity, task) -> requireNonBlank(entity, "active_tasks key"));
         slots = slots == null ? Map.of() : orderedCopy(slots, "slots", (key, slot) -> requireNonBlank(key, "slots key"));
+        requireTerminalReason(scopeType, terminalReason);
+        if (setupAspect != null) {
+            requireMatch(SETUP_ASPECT, setupAspect, "setup_aspect");
+        }
+        Objects.requireNonNull(createdAt, "createdAt");
+        Objects.requireNonNull(phaseEnteredAt, "phaseEnteredAt");
         Objects.requireNonNull(updatedAt, "updatedAt");
         retained = orderedCopy(retained, "retained", (member, raw) -> requireNonBlank(raw, member));
     }
@@ -552,6 +573,77 @@ Map<String, String> retained) {
         }
     }
 
+    /**
+     * The scope type and the scope id: no lesson store, a scope id required for a plan or epic and forbidden for the
+     * workspace and the machine, in the identifier grammar where it is required.
+     *
+     * @param scopeType the scope type
+     * @param scopeId   the scope id, {@code null} for the workspace and the machine
+     * @throws IllegalArgumentException if the store has no status document or the id does not fit the scope
+     */
+    private static void requireScope(JournalScopeType scopeType, @Nullable String scopeId) {
+        if (scopeType == JournalScopeType.LESSONS) {
+            throw new IllegalArgumentException("The lesson store has no status document");
+        }
+        if (scopeType.scopeIdRequired()) {
+            if (scopeId == null) {
+                throw new IllegalArgumentException(
+                        "'scope_id' must be set for a %s scope".formatted(scopeType.wireName()));
+            }
+            requireMatch(SCOPE_ID, scopeId, "scope_id");
+        } else if (scopeId != null) {
+            throw new IllegalArgumentException("'scope_id' must be null for the %s scope: %s"
+                    .formatted(scopeType.wireName(), scopeId));
+        }
+    }
+
+    /**
+     * @param callStack the call frames
+     * @throws IllegalArgumentException if the stack is deeper than {@value #MAX_CALL_DEPTH}
+     */
+    private static void requireCallDepth(List<CallFrame> callStack) {
+        if (callStack.size() > MAX_CALL_DEPTH) {
+            throw new IllegalArgumentException("'call_stack' has %d frames, at most %d are allowed"
+                    .formatted(callStack.size(), MAX_CALL_DEPTH));
+        }
+    }
+
+    /**
+     * The loop-back accounting, the policy counters and the waiver requests are a plan's.
+     *
+     * @param scopeType         the scope type
+     * @param outlineLoopBacks  the outline loop-backs
+     * @param policyCounters    the policy counters
+     * @param waiverRequests    the waiver requests
+     * @throws IllegalArgumentException if any of them is set off the plan scope
+     */
+    private static void requirePlanOnlyAccounting(JournalScopeType scopeType, long outlineLoopBacks,
+            Map<String, PolicyCounter> policyCounters, List<WaiverRequest> waiverRequests) {
+        if (scopeType != JournalScopeType.PLAN
+                && (outlineLoopBacks != 0 || !policyCounters.isEmpty() || !waiverRequests.isEmpty())) {
+            throw new IllegalArgumentException(
+                    "'outline_loop_backs', 'policy_counters' and 'waiver_requests' are kept for plan scopes only");
+        }
+    }
+
+    /**
+     * A terminal reason is the epic's: its closed value, and never on another scope.
+     *
+     * @param scopeType      the scope type
+     * @param terminalReason the reason, {@code null} while the scope lives
+     * @throws IllegalArgumentException if the value is outside the closed set or the scope is not an epic
+     */
+    private static void requireTerminalReason(JournalScopeType scopeType, @Nullable String terminalReason) {
+        if (terminalReason == null) {
+            return;
+        }
+        requireOneOf(TERMINAL_REASONS, terminalReason, "terminal_reason");
+        if (scopeType != JournalScopeType.EPIC) {
+            throw new IllegalArgumentException("'terminal_reason' is kept for the epic scope only: "
+                    + scopeType.wireName());
+        }
+    }
+
     private static void requireOneRequestPerId(List<WaiverRequest> requests) {
         var ids = new HashSet<String>();
         for (var request : requests) {
@@ -601,6 +693,24 @@ Map<String, String> retained) {
         Objects.requireNonNull(value, name);
         if (value.isBlank()) {
             throw new IllegalArgumentException("'%s' must not be blank".formatted(name));
+        }
+    }
+
+    /**
+     * A title is one line of at most {@value #MAX_TITLE_LENGTH} code points — the schema's {@code maxLength} and
+     * pattern — and this codec is the stricter of the two: it refuses a blank title, which the schema's
+     * {@code minLength: 1} would admit.
+     *
+     * @param value the title
+     * @throws IllegalArgumentException if the title is blank, carries a line break or is too long
+     */
+    private static void requireTitle(String value) {
+        requireNonBlank(value, "title");
+        if (value.codePointCount(0, value.length()) > MAX_TITLE_LENGTH) {
+            throw new IllegalArgumentException("'title' is longer than %d characters".formatted(MAX_TITLE_LENGTH));
+        }
+        if (value.indexOf('\n') >= 0) {
+            throw new IllegalArgumentException("'title' must not carry a line break");
         }
     }
 
