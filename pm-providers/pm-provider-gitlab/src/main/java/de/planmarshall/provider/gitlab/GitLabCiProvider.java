@@ -394,7 +394,9 @@ public final class GitLabCiProvider implements CiProvider {
         if (payload.state() == PullRequest.State.MERGED) {
             return MergeRefusal.MERGED;
         }
-        return statusAnswer(payload.mergeStatus()).map(StatusAnswer::refusal).orElse(MergeRefusal.UNKNOWN);
+        return statusAnswer(payload.mergeStatus())
+                .flatMap(answer -> Optional.ofNullable(answer.refusal()))
+                .orElse(MergeRefusal.UNKNOWN);
     }
 
     /**
@@ -478,7 +480,9 @@ public final class GitLabCiProvider implements CiProvider {
      * because the status says nothing about ancestry (module ADR {@code provider-ci/014}).
      */
     private static @Nullable Boolean behindOf(@Nullable String mergeStatus) {
-        return statusAnswer(mergeStatus).map(StatusAnswer::behind).orElse(null);
+        return statusAnswer(mergeStatus)
+                .flatMap(answer -> Optional.ofNullable(answer.behind()))
+                .orElse(null);
     }
 
     /**

@@ -11,7 +11,7 @@ package de.planmarshall.provider.gitlab;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.util.List;
 import java.util.Map;
@@ -81,12 +81,12 @@ class GitLabMergeStatusTest {
     @MethodSource("statusAnswers")
     void walksEveryDocumentedStatus(GitLabCiProvider.StatusAnswer answer) {
         Expected expected = EXPECTED.get(answer.status());
+        assertNotNull(expected, "every named status carries an expected answer");
 
         assertAll("the status " + answer.status(),
-                () -> assertTrue(expected != null, "every named status carries an expected answer"),
-                () -> assertEquals(expected == null ? null : expected.behind(), answer.behind(),
+                () -> assertEquals(expected.behind(), answer.behind(),
                         "the status's behind answer is the documented one"),
-                () -> assertEquals(expected == null ? null : expected.refusal(), answer.refusal(),
+                () -> assertEquals(expected.refusal(), answer.refusal(),
                         "the status's refusal answer is the documented one"));
     }
 
