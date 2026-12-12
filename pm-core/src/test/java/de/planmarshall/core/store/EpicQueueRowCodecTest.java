@@ -22,13 +22,13 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
@@ -96,22 +96,6 @@ class EpicQueueRowCodecTest {
                 .build();
     }
 
-    @ParameterizedTest
-    @EnumSource(Status.class)
-    @DisplayName("a row of every status round-trips byte-stably")
-    void everyStatusRoundTrips(Status status) {
-        var row = rowOf(status);
-
-        var first = EpicQueueRowCodec.write(row);
-        var second = EpicQueueRowCodec.write(EpicQueueRowCodec.read(FILE, first));
-
-        assertAll("a row of every status",
-                () -> assertArrayEquals(first, second, "the second write is the first one byte for byte"),
-                () -> assertEquals(row, EpicQueueRowCodec.read(FILE, first), "the row is the record written"),
-                () -> assertEquals(status, EpicQueueRowCodec.read(FILE, first).status(),
-                        "the status is the one written"));
-    }
-
     private static EpicQueueRow withOptional(EpicQueueRow base, Intake intake, FollowUp followUp,
             Disposition disposition) {
         return EpicQueueRow.builder()
@@ -135,30 +119,34 @@ class EpicQueueRowCodecTest {
                 .build();
     }
 
-    static Stream<Named<EpicQueueRow>> optionalVariants() {
-        var base = rowOf(Status.STAGED);
+    /** One row per status and per combination of the optional members: the whole cross product. */
+    static Stream<Named<EpicQueueRow>> rowsOfEveryStatusAndOptionalCombination() {
         var intake = new Intake("epic-a", "plan-9", "the epic's queue", "msg-0001");
         var followUp = new FollowUp("plan-8", "FU-1", FollowUp.Kind.PREREQUISITE, null);
         var disposition = new Disposition(Disposition.Kind.RE_SCOPED, "msg-0002", AT);
-        return Stream.of(
-                Named.of("no optional member", base),
-                Named.of("the intake", withOptional(base, intake, null, null)),
-                Named.of("the follow-up", withOptional(base, null, followUp, null)),
-                Named.of("the disposition", withOptional(base, null, null, disposition)),
-                Named.of("all three optional members", withOptional(base, intake, followUp, disposition)));
+        return Arrays.stream(Status.values()).flatMap(status -> {
+            var base = rowOf(status);
+            var name = status.wireName();
+            return Stream.of(
+                    Named.of(name + ", no optional member", base),
+                    Named.of(name + ", the intake", withOptional(base, intake, null, null)),
+                    Named.of(name + ", the follow-up", withOptional(base, null, followUp, null)),
+                    Named.of(name + ", the disposition", withOptional(base, null, null, disposition)),
+                    Named.of(name + ", all three optional members",
+                            withOptional(base, intake, followUp, disposition)));
+        });
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("optionalVariants")
-    @DisplayName("a row round-trips with each combination of the optional members")
-    void optionalMembersRoundTrip(EpicQueueRow variant) {
-        var written = EpicQueueRowCodec.write(variant);
-        var read = EpicQueueRowCodec.read(FILE, written);
+    @MethodSource("rowsOfEveryStatusAndOptionalCombination")
+    @DisplayName("a row of every status and every optional combination round-trips byte-stably")
+    void everyStatusAndOptionalCombinationRoundTrips(EpicQueueRow row) {
+        var first = EpicQueueRowCodec.write(row);
+        var second = EpicQueueRowCodec.write(EpicQueueRowCodec.read(FILE, first));
 
-        assertAll("the optional members",
-                () -> assertEquals(variant, read, "the row is the one written"),
-                () -> assertArrayEquals(written, EpicQueueRowCodec.write(read),
-                        "the written document is byte-stable"));
+        assertAll("the round trip",
+                () -> assertArrayEquals(first, second, "the second write is the first one byte for byte"),
+                () -> assertEquals(row, EpicQueueRowCodec.read(FILE, first), "the row is the record written"));
     }
 
     @Test
