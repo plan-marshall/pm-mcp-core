@@ -52,10 +52,15 @@ public interface RecoveryStep {
         ENGINE_DEADLINES,
         /** Step 9: the drive of every non-terminal plan and epic resumes. */
         RESUME_DRIVE,
-        /** Step 10: the directory of a pending entry whose removal a stop cut off is removed. */
+        /**
+         * The pending-entry sweep: a step whose action the specification states under the periodic sweep, so it has no
+         * item of the per-project recovery list.
+         */
         PENDING_RECORD_SWEEP,
-        /** Step 11: baseline scratch worktrees of gone or terminal plans are removed. */
-        BASELINE_WORKTREE_SWEEP
+        /** Step 10: baseline scratch worktrees of gone or terminal plans are removed. */
+        BASELINE_WORKTREE_SWEEP,
+        /** Step 11: an ended plan directory still under {@code plans/} is moved into the archive. */
+        PLAN_ARCHIVE
     }
 
     /**

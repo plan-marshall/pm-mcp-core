@@ -45,6 +45,7 @@ class PullRequestTest {
                 .state(Generators.enumValues(PullRequest.State.class).next())
                 .title(text())
                 .body(text())
+                .author(text())
                 .baseBranch(text())
                 .headBranch(text())
                 .headSha(text())
@@ -121,6 +122,7 @@ class PullRequestTest {
             var state = Generators.enumValues(PullRequest.State.class).next();
             var title = text();
             var body = text();
+            var author = text();
             var baseBranch = text();
             var headBranch = text();
             var headSha = text();
@@ -128,14 +130,15 @@ class PullRequestTest {
             var headWritable = Generators.booleans().next();
             var completeness = Generators.enumValues(PullRequest.PathCompleteness.class).next();
 
-            var pullRequest = validPullRequest().state(state).title(title).body(body).baseBranch(baseBranch)
-                    .headBranch(headBranch).headSha(headSha).headRepositoryRef(headRepository)
+            var pullRequest = validPullRequest().state(state).title(title).body(body).author(author)
+                    .baseBranch(baseBranch).headBranch(headBranch).headSha(headSha).headRepositoryRef(headRepository)
                     .headWritable(headWritable).pathCompleteness(completeness).build();
 
             assertAll("the pull request",
                     () -> assertEquals(state, pullRequest.state(), "the state is carried unchanged"),
                     () -> assertEquals(title, pullRequest.title(), "the title text is carried unchanged"),
                     () -> assertEquals(body, pullRequest.body(), "the body text is carried unchanged"),
+                    () -> assertEquals(author, pullRequest.author(), "the author login is carried unchanged"),
                     () -> assertEquals(baseBranch, pullRequest.baseBranch(), "the base branch is carried as is"),
                     () -> assertEquals(headBranch, pullRequest.headBranch(), "the head branch is carried as is"),
                     () -> assertEquals(headSha, pullRequest.headSha(), "the head commit is carried unchanged"),
@@ -164,9 +167,10 @@ class PullRequestTest {
         }
 
         @Test
-        @DisplayName("refuses a blank title, branch or head commit (the blank text is the boundary)")
+        @DisplayName("refuses a blank title, author, branch or head commit (the blank text is the boundary)")
         void refusesBlankRequiredText() {
             var blankTitle = validPullRequest().title(" ");
+            var blankAuthor = validPullRequest().author(" ");
             var blankBase = validPullRequest().baseBranch(" ");
             var blankHead = validPullRequest().headBranch(" ");
             var blankSha = validPullRequest().headSha(" ");
@@ -174,6 +178,8 @@ class PullRequestTest {
             assertAll("the blank required text",
                     () -> assertThrows(IllegalArgumentException.class, blankTitle::build,
                             "a blank title is refused by the record"),
+                    () -> assertThrows(IllegalArgumentException.class, blankAuthor::build,
+                            "a blank author is refused by the record"),
                     () -> assertThrows(IllegalArgumentException.class, blankBase::build,
                             "a blank base branch is refused by the record"),
                     () -> assertThrows(IllegalArgumentException.class, blankHead::build,
@@ -188,6 +194,7 @@ class PullRequestTest {
             var nullState = validPullRequest().state(null);
             var nullTitle = validPullRequest().title(null);
             var nullBody = validPullRequest().body(null);
+            var nullAuthor = validPullRequest().author(null);
             var nullBase = validPullRequest().baseBranch(null);
             var nullHead = validPullRequest().headBranch(null);
             var nullSha = validPullRequest().headSha(null);
@@ -201,6 +208,8 @@ class PullRequestTest {
                             "a null title is refused by the record"),
                     () -> assertThrows(NullPointerException.class, nullBody::build,
                             "a null body is refused by the record"),
+                    () -> assertThrows(NullPointerException.class, nullAuthor::build,
+                            "a null author is refused by the record"),
                     () -> assertThrows(NullPointerException.class, nullBase::build,
                             "a null base branch is refused by the record"),
                     () -> assertThrows(NullPointerException.class, nullHead::build,

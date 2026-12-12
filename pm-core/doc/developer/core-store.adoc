@@ -49,21 +49,27 @@ link:core-id.adoc[`RoleName` and `HarnessId` of `core.id`].
 _Requirements: link:{docs}/Requirements.adoc#PM-ARCH-6[PM-ARCH-6], link:{docs}/Requirements.adoc#PM-ARCH-4[PM-ARCH-4], link:{docs}/Requirements.adoc#PM-WF-16[PM-WF-16]_
 
 [horizontal]
-`WorkflowStatus`:: The immutable record of one scope's status document. The members the engine owns are typed: the
-position (`scope_type`, `scope_id`, `phase`, `state`, `call_stack` with its `CallFrame` records and `BoundArg` values),
-the loop-back accounting (`loop_back_iteration`, `outline_loop_backs`, `policy_counters`), the retry counts
+`WorkflowStatus`:: The immutable record of one scope's status document. The members the engine owns are typed, and so
+are the scope members whose writers other plans own: the
+position (`scope_type`, `scope_id`, `title`, `phase`, `state`, `call_stack` with its `CallFrame` records and `BoundArg`
+values), the scope's creation and phase instants (`created_at`, `phase_entered_at`), the epic's end
+(`terminal_reason`), the workspace's setup aspect (`setup_aspect`, see
+<<_the_scope_s_title_its_instants_and_the_epic_s_terminal_reason>>), the loop-back accounting
+(`loop_back_iteration`, `outline_loop_backs`, `policy_counters`), the retry counts
 (`retry_counters`), the two caps of the commit sub-process (`commit_attempt_caps`, see <<_commit_attempt_caps>>), the
 bindings of the current state (`active_job`, `active_jobs`, `active_tasks`), the condition
 overlay (`pending_condition`), the waiver requests of a plan (`waiver_requests`, see <<_waiver_requests>>), the instance
 version in force of a plan (`instance_version`, see <<_the_instance_version_in_force>>) and
-`updated_at`. Every other member of the closed schema is kept in `retained()` as the raw JSON text it was read with. The engine updates the record through its `with…` and `toBuilder()` copies; the
+`updated_at`. Every other member the codec carries is kept in `retained()` as the raw JSON text it was read with; the
+two members a later plan owns (`pause`, `outline_review_revisions`) are not carried yet, so a document carrying one is
+refused as an undeclared member (see <<_adding_a_typed_member>>). The engine updates the record through its `with…` and `toBuilder()` copies; the
 constructor checks every closed value, so a copy with a value outside the schema cannot be built.
 `RetryCounters`:: The typed value of the member `retry_counters` (see <<_retry_counters>>).
 `CommitAttemptCaps`:: The typed value of the member `commit_attempt_caps` (see <<_commit_attempt_caps>>).
 `CommitAttemptCounter`:: The pure counter of the two caps over a `CommitAttemptCaps`; both the engine and the assembly may count through it, because it lives here and not in the provider (see <<_commit_attempt_caps>>).
 `WorkflowStatusCodec`:: Reads and writes the document over `StrictJson`. It checks `format_version` first
 (`FORMAT_VERSION` 1), reads the typed members strictly, each with its one JSON type and its closed values, and
-captures every other declared member verbatim. It writes every member in the order the schema declares it: the typed
+captures every declared member it carries verbatim. It writes every member in the order the schema declares it: the typed
 members in one canonical form, the retained members as the bytes they were read with. A document in that form
 round-trips byte for byte. Its readers and writers of a call frame and a condition overlay, and its capture of a raw
 member, are package-private, because the pending entry record holds members of the same shapes
@@ -93,11 +99,15 @@ and `pr_merged` are the hand-back of a plan whose pull request was observed clos
 
 * *Format version first*: a document of another `format_version` is refused before any member is read.
 * *Strict typed members*: a typed member with another JSON type, a value outside its closed set (phase, job kind and
-  status, task state and outcome, condition kind, policy class, retry rule), a negative counter, more than five call
-  frames, a `scope_id` for the workspace or the machine or none for a plan or epic, or a binding of another state than
-  the current one is refused.
-* *Verbatim remainder*: a member the schema declares but the engine does not own is re-emitted unchanged; the engine
-  never rewrites what another component owns.
+  status, task state and outcome, condition kind, policy class, retry rule, terminal reason), a negative counter, more
+  than five call frames, a `scope_id` for the workspace or the machine or none for a plan or epic, a blank or too long
+  title, a `terminal_reason` on a scope that is not an epic, a `setup_aspect` outside its grammar, or a binding of
+  another state than the current one is refused.
+* *Required instants*: a document without `created_at` or `phase_entered_at` is refused; the two are the only members
+  the schema requires of this plan beyond the ones the codec already required.
+* *Verbatim remainder*: a member the schema declares, the engine does not own and the codec carries is re-emitted
+  unchanged; the engine never rewrites what another component owns. A declared member the codec does not carry yet
+  (`pause`, `outline_review_revisions`) is refused as an undeclared member instead (see <<_adding_a_typed_member>>).
 * *Closed schema*: a member the schema does not declare, or a member twice, is refused.
 * *Journal-only writes*: the status is written only as a target of a `ScopeTransaction` of its scope, so a state change
   and the writes of the other stores of the same transaction are one journaled write.
@@ -131,8 +141,10 @@ never a mix.
 
 === Adding a Typed Member
 
-The codec knows every member name of the closed schema (`WorkflowStatusCodec.MEMBERS`); the ones the engine owns are
-`TYPED_MEMBERS`, every other one is retained. A later package that needs to read or write a member types it without a
+The codec carries the member names of the closed schema except those a later plan owns (`WorkflowStatusCodec.MEMBERS`);
+the ones the engine owns are `TYPED_MEMBERS`, every other one is retained. A member the codec does not carry at all is
+refused as an undeclared member: the codec is closed, so a document carrying it does not read until the plan that owns
+it adds it. A later package that needs to read or write a member types it without a
 format change:
 
 . add the component to `WorkflowStatus` with its check in the compact constructor;
@@ -140,7 +152,44 @@ format change:
 . remove it from the retained members of existing test documents and extend `WorkflowStatusCodecTest` with its
   round trip and its refusals.
 
-A document written before the change still reads, because the member was declared and kept verbatim all along.
+A document written before the change still reads when the member was declared and kept verbatim before it; a member the
+codec did not declare at all — `created_at` and `phase_entered_at` before PLAN-CL-22 — was refused as undeclared before
+the change, so a document written without it does not read after it. Format version 1 is replaced in place: there is no
+reader of an older document (R13).
+
+Two members of the schema are not in the codec until the plan that owns them adds them: `pause` (PLAN-CL-14, with the
+pause act) and `outline_review_revisions` (PLAN-CL-42, with the outline review); a document carrying one is refused as
+an undeclared member until then. `WorkflowStatusSchemaParityTest` excludes exactly a member of those two the codec does
+not carry yet, so the member is covered by the parity as soon as its plan
+adds it.
+
+=== The Scope's Title, Its Instants and the Epic's Terminal Reason
+
+Five of the members the codec types are scope properties rather than position (PLAN-CL-22):
+
+* `created_at` — the instant the scope was created. The engine's start writes it once (`WorkflowEngine.initialStatus`)
+  and no later write moves it.
+* `phase_entered_at` — the instant the scope entered its current `phase` value. The start writes it with `created_at`;
+  every change of the phase value moves it and only it: the entry of a state whose phase differs
+  (`WorkflowEngine`'s `enter`), the return from a called frame into a caller of another phase, and the end's move to
+  `completed` or `aborted`. A state entry inside one phase keeps the instant.
+* `title` — the plan's title, one line of at most 200 code points that this codec refuses when blank; `null` for every
+  other scope, as the schema's description declares. The engine writes it at the plan's
+  creation from the title the creating caller hands in; the replacement of the title by the refine or outline phase is
+  owed to the route that receives `submit:refine` and `submit:outline` in `plan-marshall-mcp`.
+* `terminal_reason` — how an epic ended, one of `completed`, `cancelled` and `released`. It is an epic member only: the
+  codec refuses a non-null `terminal_reason` on a plan, workspace or machine scope, on read and on write, naming the
+  member. A plan's end writes `outcome`, never `terminal_reason`. The writers are the epic's archive and cancel
+  (PLAN-CL-09) and the release (PLAN-CL-13), each through the typed member.
+* `setup_aspect` — the aspect a workspace's setup run is limited to (`^[a-z][a-z0-9_]*$`), typed and round-tripped;
+  this plan wires no writer of it.
+
+`WorkflowStatusSchemaParityTest` runs the member parity again, with `pause` and `outline_review_revisions` the only
+exclusions, and compares the terminal reasons, the title's maximum and the setup aspect's grammar with the schema's;
+`WorkflowStatusCodecTest` round-trips the five members and refuses a missing instant, a non-epic terminal
+reason and a malformed title or setup aspect; `WorkflowEngineTest` proves the start's three writes and that a phase
+change moves only `phase_entered_at`
+(link:../adr/core-store/100-the-scope-members-are-typed-and-the-terminal-reason-is-epic-only.adoc[ADR core-store 100]).
 
 === The Instance Version in Force
 
@@ -1344,6 +1393,95 @@ repository), and the one resolution test class (`ProjectResolverTest`, whose `@N
 every row of the table above, beside its resolving counterpart),
 `LinkedWorktreeConfinementTest` and `PathConfinementTest`.
 
+[#_plan_archive]
+== The Plan Archive
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13], link:{docs}/Requirements.adoc#PM-ARCH-10[PM-ARCH-10]_
+
+Every plan that ends is archived: `plans/<plan_id>/` becomes `archive/<plan_id>/` of the project's machine store, and
+the path carries no date. The archive is one rename inside the store directory, not a scope transaction: a transaction
+stages stores and never directories, and no journal entry kind records a directory move
+(link:../adr/core-store/098-the-plan-archive-is-a-rename-with-its-recovery.adoc[ADR 098]).
+
+[horizontal]
+`ProjectStore.planScope(planId)`:: The journal scope of a plan: path base `plans/<plan_id>/`, journal and sidecar below
+`mcp/`, the plan lock as its key. The writer and the recovery take the directory and the key from it.
+`PlanArchive.archive(transaction, store, planId)`:: Holds the plan lock in the caller's transaction and moves the
+directory with `ATOMIC_MOVE`, forcing both directory entries. It answers `Archived(directory)` or
+`Refused(reason)`, the reasons `not_live`, `not_ended`, `already_archived`, `target_exists` and `journal_open`; a status
+that cannot be read is a `StoreRefusal`. It archives only an ended plan: the phase `completed` or `aborted` and an
+`outcome` that is set. The outcome is a retained member of the status schema, so it is read as the raw JSON text it was
+read with. A plan whose journal is still present is refused: a roll-forward that could not hand over the records it
+owes keeps the journal as the intent of those records, and it must stay under `plans/` for the next recovery.
+`PlanArchiveRecovery.recover(lockManager, store)`:: Opens a transaction per candidate, acquires the plan lock and calls
+the writer. It answers `Done(archived)` or `Faulted(archived, faults)`. A plan present under both directories, and a
+plan whose status cannot be read, is a fault naming its id; it is never arbitrated. A plan that is not ended stays.
+
+Candidates come from positive evidence only: a directory of `plans/` whose name is an identifier that is not the
+pending-entry form (`ent-` and hex digits). The status decides whether the plan is ended; a directory without one is
+answered `not_live` and left, and is still reported as a double presence when an archive entry of its id exists beside
+it.
+
+=== The Crash Window
+
+The rename is the window, and it leaves one directory or the other, never half of each:
+
+[cols="2,3"]
+|===
+|State a crash leaves |What the next start does
+
+|the ended status is written, the directory is still under `plans/`
+|the recovery archives it; the pass runs last in the per-project recovery, after the journal roll-forward, the
+cross-scope reconciliation and the worktree-presence reconciliation
+
+|the directory is already under `archive/`
+|nothing is left under `plans/` and the recovery finds no candidate; a repeated archive of the id is
+`already_archived`
+
+|the directory is under both `plans/` and `archive/`, with or without its status
+|a fault naming the id, and neither directory is touched
+
+|the status is written, the directory is still under `plans/`, and its journal is still there
+|nothing is moved: the journal is the intent of the records a roll-forward could not hand over, and the next start
+delivers them before the archive is taken
+|===
+
+=== Pitfalls
+
+* *An archive written as a transaction*: `ScopeTransaction` stages store files, not directories. Naming the parts one
+  by one creates the half-moved state the crash window forbids.
+* *A tombstone read as a free id*: `archive/<plan_id>/deleted.json` is what the cleanup leaves; it is a target that
+  exists, and the writer refuses the archive rather than renaming over it or deleting it.
+* *An ended plan without its outcome*: the terminal phase alone is not the end. A status in `completed` whose
+  `outcome` is absent is refused `not_ended`, exactly as a running plan is.
+* *A directory name taken for a plan*: the candidate filter applies the identifier grammar and refuses the
+  pending-entry form, so no name that fails to parse and no entry directory is ever swept.
+
+[#_plan_location]
+=== The Plan Location by Id
+
+`PlanLocation.locate(planId)` is the one resolver of a plan's location (Filesystem Layout § Plan &amp; Worktree
+Resolution): a plan has exactly one directory, so the answer is one of four in this order.
+
+[cols="2,3"]
+|===
+|Answer |When
+
+|`Live(directory)` |`plans/<plan_id>/mcp/status.json` exists and is readable
+|`Archived(directory)` |`archive/<plan_id>/` holds the archived status; the archive is read only for its callers
+|`Deleted(tombstone)` |the archive entry holds only `deleted.json`; the id stays taken, and the tombstone's date is the
+tombstone's own until PLAN-CL-31 fixes its schema, so the caller reads it
+|`Absent()` |neither directory exists: the error code `scope_not_found`
+|===
+
+A plan present under both directories is `Fault(liveDirectory, archiveDirectory)`, never one of the four: the resolver
+never arbitrates, and the fault is the two directories whether the live one holds its status or not. A status that
+exists and cannot be read — the live one and the archived one alike — is `Unreadable(refusal)`, and so are a live
+directory that holds no status and an archive entry that holds neither its status nor a tombstone — Missing Is Not
+Empty, so an existing but unreadable path is never absent and an empty archive is never archived. The resolver only
+reads: it writes nothing and rejects nothing, so the refusal of a mutation on an ended plan stays with the mutating
+call. An id outside the identifier grammar is refused before any path is read; an archived status that exists is read,
+so a corrupt one is `unreadable`, never `archived`.
+
 [#_slots_metrics_budgets_ledger]
 == The Model-Slot, Metrics, Learned-Budget and Ledger Stores
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-14[PM-WF-14], link:{docs}/Requirements.adoc#PM-WORK-3[PM-WORK-3], link:{docs}/Requirements.adoc#PM-EXEC-3[PM-EXEC-3], link:{docs}/Requirements.adoc#PM-IMPL-2[PM-IMPL-2], link:{docs}/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]_
@@ -1812,7 +1950,7 @@ case per transition, the reason bound, the kept digest and value and the unchang
 `pm-runtime`, `DerivedFactStoreLockTest` (the real lock manager: a plan lock then a refresh, and two keys at once).
 
 [#_the_epic_ledger_records]
-== The Epic Ledger Records (Header)
+== The Epic Ledger Records
 
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-15[PM-WF-15]_
 
@@ -1823,8 +1961,8 @@ link:{spec}/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Mod
 Ledger]). Its records are the header `epic.json`, the queue rows `queue/<plan_id>.json`, the inbox `inbox.jsonl` with the
 plan mailbox, and the registers `register.jsonl`
 (link:{spec}/store-schemas/04-epic-and-change-ledger.adoc#epic-ledger-records[Store Schemas § Epic Ledger Records]).
-This section describes the header half: the record `EpicHeader` with its intent block, and `EpicHeaderStore`. The
-queue-row, inbox and register halves extend this section.
+This section describes the header half — the record `EpicHeader` with its intent block, and `EpicHeaderStore` — and the
+queue row with its record, its codec and its store. The inbox and register halves extend this section.
 
 === The Header Record
 
@@ -1868,12 +2006,70 @@ document with `StoreRefusal.absent`, an unreadable one with the codec's refusal,
 `IllegalArgumentException`. Both writes first refuse a header whose `epic_id` is not the epic lock's id: the directory
 and the lock are the epic's, so the document's identity is theirs as well.
 
-Both writes are one transaction on the epic lock and replace the document through `AtomicStoreFile`, so a reader sees
-the old or the new header and never a part of one. The store uses no journal, no digest sidecar and no git: the
+`update(change)` is the one read-modify-write of the header: it reads the document, applies the caller's change and
+writes the result inside one transaction on the epic lock, with the refusals of `replace`. It is what a settings,
+decomposition or archive writer uses, because a writer that read the header lock-free and then called `replace` would
+overwrite a change another writer made in between; two writers of different members would lose one change without
+either seeing an error. No consumer adds a read-modify-write of its own.
+
+Every write is one transaction on the epic lock and replaces the document through `AtomicStoreFile`, so a reader sees
+the old or the new header and never a part of one. `update` reads and writes in the same transaction, so two writers of
+different members keep both changes. The store uses no journal, no digest sidecar and no git: the
 ledger's integrity is the commit that carries it, and the directory is a parameter because the epic ledger resolution
 seam belongs to the epic packages (link:../adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095]).
 The records live in `core.store` because the lock-held atomic write needs the package-private `SyncedFiles` and
 `StoreLockGuard` (link:../adr/core-store/094-the-epic-ledger-records-live-in-core-store-under-the-epic-prefix.adoc[ADR core-store/094]).
+
+=== The Queue Row Record
+
+`EpicQueueRow` is the immutable record of `queue/<plan_id>.json` with every member of the schema file
+`pm-core/src/main/resources/de/planmarshall/core/store/queue-row.schema.json` in that file's order:
+`format_version` (1), `plan_id`, `ordinal`, `position`, `workstream_id`, `status`, `held`, `prerequisites[]`,
+`declared_surface`, `spec_section`, `done_when`, `intake`, `follow_up`, `disposition`, `staged_at`, `started_at` and
+`updated_at`. `intake`, `follow_up` and `disposition` are the only optional members; the nested types are `Held`,
+`DeclaredSurface`, `Intake`, `FollowUp` with its kind, `Disposition` with its kind, and `Status` with its `Partition`.
+
+The record's bounds and patterns are the file's, and `EpicQueueRowSchemaParityTest` derives them from the file in the
+pattern of `EpicHeaderSchemaParityTest`: the codec's members and required members are the file's in order, every
+enumeration is the file's closed set, the record accepts each length and numeric bound at the file's boundary and
+refuses one past it, and the patterns are the file's character for character. The statuses are the closed plan
+vocabulary of the specification
+(link:{spec}/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work § Git-Distributed Epic
+Ledger]) with its partition into `live`, `terminal.shipped` and `terminal.closed_unshipped`; `Status` carries the one
+derived fact the specification states beside the vocabulary, that `running`, `pausing` and `paused` count toward
+`parallelization_scope`. What a row waits for is derived on read and never stored, so the record carries no wait state.
+
+`position` is the store's member, never the staging caller's: the store's `create` assigns it one past the greatest
+`position` of the epic's readable rows under the epic lock. Its uniqueness within the epic is a read-side invariant — `list()`
+reports two rows that share a position and refuses neither — so no write refuses a duplicate position. Its range is the
+file's, `0` to `2147483647` (the record holds it as a Java `int`), and `create` refuses an epic whose positions are
+exhausted.
+
+A consumer changes a group of members through the row's copy method, as it does on the header:
+
+* `withStatus(status, updatedAt)` for a transition;
+* `withHeld(held, updatedAt)` for a hold and its clearing;
+* `withStaging(prerequisites, declaredSurface, updatedAt)` for the staging and admission writes;
+* `withPosition(position, updatedAt)` for a re-cut's re-order;
+* `disposed(disposition, updatedAt)` for what the row's work left behind.
+
+=== The Queue Row Store
+
+`EpicQueueStore` owns the `queue/` directory of the epic's ledger directory and takes the ledger directory, the epic's
+lock key (`LockKey.epic`) and the `LockManager`, as `EpicHeaderStore` does. `read(planId)` takes no lock: an absent row
+is an empty `Optional`, an unreadable one a `StoreRefusal`, an unreadable file an `UncheckedIOException`. `list()` takes
+no lock and returns the readable rows sorted by plan id, the files it could not read and the positions more than one row
+states; a temporary file of a write is not a row. `create(rowAtPosition)` writes only when the row's file is absent and
+refuses an existing one with an `IllegalStateException` naming the file; it computes `position` — one past the greatest
+position of the epic's readable rows, `0` for the first row — inside the same epic-lock transaction and writes it
+whatever the built row states, so the caller never states a position. `replace(row)` is the row-local read-modify-write: it refuses an absent row with
+`StoreRefusal.absent`, an unreadable one with the codec's refusal, and a stored `plan_id` that differs from the one
+written, and then replaces that one row, so a re-cut's re-order stays crash-resumable row by row.
+
+Both writes are one transaction on the epic lock and replace the row through `AtomicStoreFile`, so a reader sees the old
+or the new row and never a part of one. The create is an absent check under the epic lock, never an exclusive create,
+because the lock decides the absence and the position together (link:../adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]).
+The store uses no journal, no digest sidecar and no git, as the header store does (link:../adr/core-store/095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095]).
 
 === Invariants and Failure Modes
 
@@ -1887,11 +2083,22 @@ The records live in `core.store` because the lock-held atomic write needs the pa
   `<epic.json>.tmp.<uuid>` file, which a reader ignores. The cleanup of a failed write runs only while the process
   continues, so an operator removes the leftover under the epic lock before the ledger is copied or committed.
 * A second `create` and a `replace` of an absent document both write nothing; the first header stays byte-identical.
+* `update` reads and writes in one transaction: two writers that change different members both keep their change, and an
+  update of an absent header is a `StoreRefusal` with the absent outcome.
 * A document of another `format_version` is refused before any member is read (`StoreRefusal` with `format_outdated` or
   `format_newer`), and no reader rewrites a document.
+* A row's `plan_id` is the name of its file; `replace` refuses a stored row whose `plan_id` is another, and a create
+  refuses an existing row with an `IllegalStateException`, leaving the first row byte-identical.
+* A row is written only while the transaction holds the epic lock; a transaction that does not hold it is an
+  `InternalFaultException` with reason `STORE_LOCK_NOT_HELD` and no row is written.
+* A row write stopped after the temporary file and before the rename leaves the old row readable and a sibling
+  `<plan_id>.json.tmp.<id>` file, which a reader and `list()` ignore.
+* `list()` names a row it cannot read and returns the others, and it returns two rows that share a `position` and reports
+  the position; neither row is refused, because uniqueness is a read-side invariant.
 
-Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHeaderStoreTest` and
-`EpicHeaderSchemaParityTest`.
+Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHeaderStoreTest`,
+`EpicHeaderSchemaParityTest`, `EpicQueueRowTest`, `EpicQueueRowCodecTest`, `EpicQueueStoreTest` and
+`EpicQueueRowSchemaParityTest`.
 
 [#_the_store_substrate]
 == The Store Substrate
@@ -2809,7 +3016,7 @@ next line takes from the log itself, so a runtime that restarted continues the s
 
 The derived node states are not here: `de.planmarshall.workflow.plan.PlanProcessStates` reads the lines and the
 instance version's composed files and derives every node's state (done, running, waiting for the operator, failed with
-its outcome, planned, not taken, not in this plan with its prune reason).
+its outcome, planned, not taken, `not_in_plan` with its prune reason).
 
 Tested by `PlanHistoryTest` (one append target per transition under the digest sidecar, the round trip, the next
 sequence number, an unreadable line, append-only commits, the refused appends and the schema boundaries at

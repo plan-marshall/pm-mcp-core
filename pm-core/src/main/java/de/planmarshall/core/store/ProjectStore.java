@@ -37,6 +37,7 @@ public final class ProjectStore {
     /** The name of the identity record in the store directory. */
     public static final String IDENTITY_FILE = "store.json";
 
+    private final Path base;
     private final String projectId;
     private final Path root;
     private final AtomicStoreFile identityFile;
@@ -147,9 +148,10 @@ public final class ProjectStore {
      * @throws IllegalArgumentException if the project id is not a valid identifier
      */
     public ProjectStore(Path base, String projectId) {
-        this.root = LockKey.projectStore(base, projectId);
+        this.base = Objects.requireNonNull(base, "base").toAbsolutePath().normalize();
+        this.root = LockKey.projectStore(this.base, projectId);
         this.projectId = projectId;
-        this.identityFile = new AtomicStoreFile(root.resolve(IDENTITY_FILE), LockKey.workspace(base, projectId));
+        this.identityFile = new AtomicStoreFile(root.resolve(IDENTITY_FILE), LockKey.workspace(this.base, projectId));
     }
 
     /** @return the project of the store */
@@ -168,6 +170,20 @@ public final class ProjectStore {
      */
     public Path directory(Directory directory) {
         return root.resolve(Objects.requireNonNull(directory, "directory").directoryName());
+    }
+
+    /**
+     * The journal scope of a plan of the store: its directory {@code plans/<plan_id>/} as the path base, its journal
+     * and digest sidecar below {@code mcp/}, the plan's directory as the one owned directory, and the plan lock as its
+     * key. The writer of the plan archive and its recovery take the directory and the key of the plan from it, so the
+     * layout is spelled once.
+     *
+     * @param planId the plan
+     * @return the scope of the plan
+     * @throws IllegalArgumentException if the plan id is not an identifier, or is the entry form
+     */
+    public JournalScope planScope(String planId) {
+        return JournalScope.plan(base, projectId, planId);
     }
 
     /** @return the identity record {@code store.json}, absolute and normalized */

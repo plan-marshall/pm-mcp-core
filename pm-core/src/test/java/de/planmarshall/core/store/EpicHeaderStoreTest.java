@@ -17,8 +17,10 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
@@ -26,8 +28,13 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -273,5 +280,173 @@ class EpicHeaderStoreTest {
         Files.createDirectory(store.store());
 
         assertThrows(UncheckedIOException.class, store::read, "an unreadable file is an unchecked failure");
+    }
+
+    @Test
+    @DisplayName("an update reads, changes and writes the header in one transaction")
+    void updateIsOneTransaction() {
+        store.create(header());
+        locks.reset();
+
+        var updated = store.update(header -> header.withSettings(header.parallelizationScope() + 1,
+                !header.autoStart(), header.overlapMaxFiles()));
+
+        assertAll("the update",
+                () -> assertEquals(1, locks.transactions(), "the update opens exactly one transaction"),
+                () -> assertEquals(List.of(epicLock), locks.acquisitions(),
+                        "the one transaction acquires the epic key"),
+                () -> assertEquals(Optional.of(updated), store.read(), "the changed header is the stored one"));
+    }
+
+    @Test
+    @DisplayName("two writers interleaving their changes keep both changes")
+    void interleavedUpdatesKeepBothChanges() {
+        var concurrent = new EpicHeaderStore(ledgerDirectory, epicLock, new SerializingLockManager());
+        concurrent.create(header());
+        var failure = new AtomicReference<RuntimeException>();
+
+        for (var round = 1; round <= 50; round++) {
+            var before = concurrent.read().orElseThrow().parallelizationScope();
+            var barrier = new CyclicBarrier(2);
+            var roundIntent = CoreGenerators.epicIntents().next();
+            var roundWorkstreams = List.of(CoreGenerators.epicHeaders().next().workstreams().getFirst());
+            var settings = Thread.ofPlatform().start(() -> {
+                try {
+                    await(barrier);
+                    concurrent.update(header -> header.withSettings(header.parallelizationScope() + 1,
+                            !header.autoStart(), header.overlapMaxFiles()));
+                } catch (RuntimeException e) {
+                    failure.compareAndSet(null, e);
+                }
+            });
+            var decomposition = Thread.ofPlatform().start(() -> {
+                try {
+                    await(barrier);
+                    concurrent.update(header -> header.withDecomposition(roundIntent, roundWorkstreams,
+                            EpicHeader.Lifecycle.ACTIVE));
+                } catch (RuntimeException e) {
+                    failure.compareAndSet(null, e);
+                }
+            });
+            join(settings);
+            join(decomposition);
+            var stored = concurrent.read().orElseThrow();
+            var expected = before + 1;
+            var roundNumber = round;
+
+            assertAll("both changes, round " + roundNumber,
+                    () -> assertNull(failure.get(), "neither writer failed"),
+                    () -> assertEquals(expected, stored.parallelizationScope(),
+                            "the settings change is kept beside the decomposition"),
+                    () -> assertEquals(roundIntent, stored.intent(), "this round's decomposition is kept"),
+                    () -> assertEquals(roundWorkstreams, stored.workstreams(), "this round's workstreams are kept"));
+        }
+    }
+
+    @Test
+    @DisplayName("an update of an absent header is refused")
+    void updateRefusesAnAbsentHeader() {
+        var refusal = assertThrows(StoreRefusal.class, () -> store.update(header -> header),
+                "an update of an absent header is refused");
+
+        assertEquals(StoreRefusal.Outcome.ABSENT, refusal.outcome(), "the refusal names the absent document");
+    }
+
+    @Test
+    @DisplayName("an update to a header of another epic is refused and the stored header stays")
+    void updateRefusesAChangedIdentity() {
+        var header = header();
+        store.create(header);
+        var other = new EpicHeader(header.formatVersion(), "epic-" + CoreGenerators.lowerCaseWords(4, 12).next(),
+                header.title(), header.createdAt(), header.sources(), header.intent(), header.workstreams(),
+                header.parallelizationScope(), header.autoStart(), header.overlapMaxFiles(), header.lifecycle(),
+                header.terminalReason(), header.archivedAt());
+
+        var refusal = assertThrows(IllegalArgumentException.class, () -> store.update(current -> other),
+                "an update to another epic's header is refused");
+
+        assertAll("a changed identity",
+                () -> assertTrue(refusal.getMessage().contains(epicId), "the refusal names the lock's epic_id"),
+                () -> assertEquals(Optional.of(header), store.read(), "the stored header is unchanged"));
+    }
+
+    @Test
+    @DisplayName("an update whose callback writes the header again is refused and keeps the inner write")
+    void updateRefusesANestedWrite() {
+        var header = header();
+        store.create(header);
+        var inner = header.terminated(TerminalReason.COMPLETED, AT);
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> store.update(current -> {
+                    store.update(ignored -> inner);
+                    return current.withSettings(current.parallelizationScope() + 1, current.autoStart(),
+                            current.overlapMaxFiles());
+                }),
+                "an update that wrote the header again is refused");
+
+        assertAll("a nested write",
+                () -> assertTrue(refusal.getMessage().contains(store.store().toString()),
+                        "the refusal names the store"),
+                () -> assertEquals(Optional.of(inner), store.read(),
+                        "the inner write is the one that stays"));
+    }
+
+    @Test
+    @DisplayName("a failed header write leaves the old header byte-identical and no temporary file")
+    void failedWriteLeavesTheOldHeader() throws Exception {
+        var header = header();
+        store.create(header);
+        var headerFile = ledgerDirectory.resolve("epic.json");
+        var before = Files.readAllBytes(headerFile);
+        Files.setPosixFilePermissions(ledgerDirectory, PosixFilePermissions.fromString("r-x------"));
+        try {
+            assumeFalse(Files.isWritable(ledgerDirectory),
+                    "this user writes the directory without the write permission");
+
+            assertAll("a write into a directory that cannot be written",
+                    () -> assertThrows(UncheckedIOException.class,
+                            () -> store.replace(header.terminated(TerminalReason.COMPLETED, AT)),
+                            "a replace into the directory fails"),
+                    () -> assertThrows(UncheckedIOException.class,
+                            () -> store.update(current -> current.terminated(TerminalReason.COMPLETED, AT)),
+                            "an update into the directory fails"));
+        } finally {
+            Files.setPosixFilePermissions(ledgerDirectory, PosixFilePermissions.fromString("rwx------"));
+        }
+
+        assertAll("a failed write",
+                () -> assertArrayEquals(before, Files.readAllBytes(headerFile),
+                        "the old header is byte-identical"),
+                () -> assertEquals(Optional.of(header), store.read(), "the old header is the one read"),
+                () -> assertEquals(List.of("epic.json"), directoryEntries(), "no temporary file is left behind"));
+    }
+
+    private static void await(CyclicBarrier barrier) {
+        try {
+            barrier.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        } catch (BrokenBarrierException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void join(Thread thread) {
+        try {
+            thread.join(10_000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+        assertFalse(thread.isAlive(), "the writer thread ended before the join");
+    }
+
+    /** The entries of the ledger directory, sorted; a witness for the temporary-file check. */
+    private List<String> directoryEntries() throws IOException {
+        try (var entries = Files.list(ledgerDirectory)) {
+            return entries.map(entry -> entry.getFileName().toString()).sorted().toList();
+        }
     }
 }

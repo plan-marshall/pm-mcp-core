@@ -60,8 +60,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * Every {@link RecoveryStep.Name} has exactly one step. The two enrolment steps, {@code ENROLMENT_INTEGRITY} and
  * {@code OWED_ENROLMENT_AUDIT}, are built from the enrolment store by {@link #withEnrolment}; a caller of a
  * constructor that leaves either out, as the step lists written before the enrolment store did, gets a seam that does
- * nothing for it, and the enrolment check then does not run. Any other missing name is an
- * {@link IllegalArgumentException} naming it. The jobs part of step 3, {@code JOBS_AND_WORKERS}, is a
+ * nothing for it, and the enrolment check then does not run. The plan-archive step, {@code PLAN_ARCHIVE}, is left out
+ * the same way and gets the same seam, so a caller that predates it still constructs the recovery; any other missing
+ * name is an {@link IllegalArgumentException} naming it. The jobs part of step 3, {@code JOBS_AND_WORKERS}, is a
  * {@link JobRecoveryStep}: the overload of {@code withEnrolment} that takes one places it in place of any step of that
  * name in the list, and the overload without it keeps the step the list holds, a seam included.
  * <p>
@@ -82,6 +83,14 @@ public final class ProjectRecovery {
     /** The two steps of the enrolment, which a caller may leave out: each is then a seam that does nothing. */
     private static final Set<RecoveryStep.Name> ENROLMENT_STEPS =
             EnumSet.of(RecoveryStep.Name.ENROLMENT_INTEGRITY, RecoveryStep.Name.OWED_ENROLMENT_AUDIT);
+
+    /**
+     * The steps a caller may leave out beside the two enrolment steps: each is then a seam that does nothing. The plan
+     * archive is one so a caller of the steps written before it existed still constructs the recovery; the assembly
+     * passes {@link PlanArchiveRecoveryStep} once this repository's follow-up lands (R16).
+     */
+    private static final Set<RecoveryStep.Name> OPTIONAL_STEPS =
+            EnumSet.of(RecoveryStep.Name.PLAN_ARCHIVE);
 
     /** The background task of a recovery that was given none: nothing is submitted. */
     private static final Runnable NO_TASK = () -> {
@@ -157,7 +166,8 @@ public final class ProjectRecovery {
      *                 enrolment steps the list does not hold
      * @param executor the executor the recoveries run on
      * @throws IllegalArgumentException if two steps have the same name, or a {@link RecoveryStep.Name} other than the
-     *                                  two enrolment steps has no step; the message names the missing ones
+     *                                  two enrolment steps and the plan-archive step has no step; the message names
+     *                                  the missing ones
      */
     public ProjectRecovery(EnrolledProjects enrolled, List<RecoveryStep> steps, Executor executor) {
         this(enrolled, steps, executor, NO_TASK, RECOVERY_WAIT);
@@ -198,6 +208,9 @@ public final class ProjectRecovery {
         ENROLMENT_STEPS.stream().filter(name -> !names.contains(name)).map(RecoveryStep::notImplemented)
                 .forEach(all::add);
         names.addAll(ENROLMENT_STEPS);
+        OPTIONAL_STEPS.stream().filter(name -> !names.contains(name)).map(RecoveryStep::notImplemented)
+                .forEach(all::add);
+        names.addAll(OPTIONAL_STEPS);
         var missing = EnumSet.complementOf(names);
         if (!missing.isEmpty()) {
             throw new IllegalArgumentException("no recovery step named " + missing);
