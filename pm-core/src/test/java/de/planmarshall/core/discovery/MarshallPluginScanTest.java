@@ -140,6 +140,32 @@ class MarshallPluginScanTest {
 
     @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("reports a dangling marketplace link")
+    void reportsDanglingMarketplaceLink(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.symlink(root, "marketplace/.claude-plugin/marketplace.json", root.resolve("missing.json"));
+
+        var result = MarshallPluginScan.scan(root);
+
+        assertEquals(1, result.diagnostics().size(), "The dangling link is a diagnostic");
+    }
+
+    @Test
+    @DisplayName("reports a refused package file and keeps the package")
+    void reportsRefusedPackageFile(@TempDir Path root) throws Exception {
+        marketplace(root, "plan-marshall");
+        DiscoveryFixtures.file(root, "marketplace/bundles/one/skills/alpha/SKILL.md", "a".repeat(64 * 1024 + 1));
+
+        var result = MarshallPluginScan.scan(root);
+
+        var bundle = result.bundles().getFirst();
+        assertAll(
+                () -> assertEquals(1, result.diagnostics().size(), "The oversized package file is a diagnostic"),
+                () -> assertEquals(List.of(new MarshallPluginScan.PluginPackage("alpha", null)), bundle.skills(),
+                        "The package is kept without a description"));
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("refuses a symlinked bundle directory")
     void refusesSymlinkedBundleDirectory(@TempDir Path root, @TempDir Path outside) throws Exception {
         var outsideBundle = DiscoveryFixtures.directory(outside, "bundle");

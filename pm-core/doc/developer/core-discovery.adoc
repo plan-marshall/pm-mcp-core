@@ -92,7 +92,9 @@ construct` for the file, and nothing is read from it: the reader never guesses.
 * `DocumentationScan` yields one `documentation` module for a `doc/` or `docs/` directory holding `.adoc` or `.md` files
   at any depth, or for a root `README.adoc`, with its outbound cross-document references materialized from the
   `link:`, `xref:` and Markdown links that name an existing file inside the project root. The crawl stores those
-  references relative to the documentation root, so `files` stays a module-relative set.
+  references relative to the documentation root, so `files` stays a module-relative set. The scan does not descend into a
+  third-party tree (`node_modules/`, a directory holding `pyvenv.cfg`), resolves a reference from the walked document
+  path, and bounds the documents it reads to `MAX_FILES` accepted files.
 * `MarshallPluginScan` yields one `marshall-plugin` module per bundle of
   `marketplace/.claude-plugin/marketplace.json`, active only when the marketplace is named `plan-marshall`. Each bundle
   carries its skills, agents and commands as packages with their frontmatter descriptions and the bundles it declares in
@@ -105,10 +107,10 @@ construct` for the file, and nothing is read from it: the reader never guesses.
 `module_discovery` derived fact requires — `descriptor_tree_hash`, `modules` and `diagnostics`
 (`fact-module-discovery.schema.json`). Its `modules` are the Axis A projection `DiscoveredModuleFacts`: the module id,
 its path, its packaging, its declared dependencies, its build systems, whether it has a test directory, the
-module-relative paths that exist in it, its coordinate per build system, the module id of its Maven reactor parent, its
-outbound `component_refs` and the SHA-256 over its descriptor paths and content hashes (not the hash of any one
-descriptor file). A diagnostic names the descriptor path and the parse or refusal message, bounded to the 2000
-characters the schema admits.
+module-relative paths that exist in it, its coordinate per build system, the module id its declared `<parent>`
+coordinate names, its outbound `component_refs` and the SHA-256 over its descriptor paths and content hashes (not the
+hash of any one descriptor file). A diagnostic names the descriptor path and the parse or refusal message, bounded to
+the 2000 characters the schema admits.
 
 `ModuleDiscoveryFact` maps the snapshot into the fact's value, provides the value schema of the kind
 `module_discovery` (`kindSpec()`), returns the registry with the kind registered (`kinds()`) and is the one write path
@@ -125,8 +127,9 @@ check needs no crawl.
 
 The per-module `descriptor_hash` is the SHA-256 over the module's descriptor paths and content hashes; a module without
 a descriptor (a Gradle `include`, the documentation, a plugin bundle without a manifest) carries the hash of no bytes.
-The entry's digest covers the descriptor bytes, never the test directory, the file sets or the plugin lists, so those
-facts are read but not certified unchanged.
+The entry's digest covers the descriptor bytes and, for a descriptor the confined read refuses, its path with a marker
+instead of its bytes, so a refused descriptor's presence is part of the key and its unread content is not. The test
+directory, the file sets and the plugin lists are read but not certified unchanged.
 
 The call of this write path from the setup unit `setup.discover-modules` is owed outside: it belongs to
 `plan-marshall-mcp` and is not built in this repository.

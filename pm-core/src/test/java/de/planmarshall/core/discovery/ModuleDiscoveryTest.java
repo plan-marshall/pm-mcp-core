@@ -525,6 +525,25 @@ class ModuleDiscoveryTest {
                                     .anyMatch(diagnostic -> "pom.xml".equals(diagnostic.path())),
                             "The malformed reactor is a diagnostic"));
         }
+
+        @Test
+        @DisplayName("reports the parse failure of an excluded reactor")
+        void reportsTheParseFailureOfAnExcludedReactor(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", mavenPom("reactor", "pom"));
+            DiscoveryFixtures.file(root, "tools/pom.xml", "<project><artifactId>tools</artifactId>");
+
+            var messages = discover(root).diagnostics().stream()
+                    .filter(diagnostic -> "tools/pom.xml".equals(diagnostic.path()))
+                    .map(DiscoveryDiagnostic::message)
+                    .toList();
+
+            assertAll(
+                    () -> assertEquals(2, messages.size(), "The exclusion and the parse failure are reported"),
+                    () -> assertTrue(messages.stream().anyMatch(message -> message.contains("not a module")),
+                            "The exclusion is reported"),
+                    () -> assertTrue(messages.stream().anyMatch(message -> message.contains("not readable Maven XML")),
+                            "The parse failure is reported"));
+        }
     }
 
     @Nested
@@ -642,6 +661,20 @@ class ModuleDiscoveryTest {
                             "The escaping manifest is a diagnostic"),
                     () -> assertTrue(snapshot.module("bundle").isPresent(),
                             "The bundle is still named by the marketplace"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("refuses a symlinked README and reads nothing")
+        void refusesASymlinkedReadme(@TempDir Path root, @TempDir Path outside) throws Exception {
+            var target = DiscoveryFixtures.file(outside, "README.adoc", "the readme\n");
+            DiscoveryFixtures.symlink(root, "README.adoc", target);
+
+            var snapshot = discover(root);
+
+            assertTrue(snapshot.diagnostics().stream()
+                            .anyMatch(diagnostic -> "README.adoc".equals(diagnostic.path())),
+                    "The escaping README is a diagnostic");
         }
     }
 }

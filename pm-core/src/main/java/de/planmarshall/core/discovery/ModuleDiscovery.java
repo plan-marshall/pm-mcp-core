@@ -32,7 +32,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.regex.Pattern;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -85,6 +84,9 @@ public final class ModuleDiscovery {
     /** The digest algorithm of every hash of the crawl. */
     private static final String SHA_256 = "SHA-256";
 
+    /** The marker the descriptor tree hash uses for a descriptor a confined read refused; no descriptor starts with it. */
+    private static final byte[] UNREADABLE_MARKER = {0};
+
     private static final String MAVEN = "maven";
     private static final String GRADLE = "gradle";
     private static final String NPM = "npm";
@@ -98,12 +100,6 @@ public final class ModuleDiscovery {
 
     /** The directories a crawl never descends into: version control and plan state. */
     private static final Set<String> SKIPPED_DIRECTORIES = Set.of(".git", ".gradle", ".idea", ".plan");
-
-    /** The directories that hold third-party content of a build system and are not crawled. */
-    private static final Set<String> THIRD_PARTY_DIRECTORIES = Set.of("node_modules");
-
-    /** The marker file of a Python virtual environment, a third-party tree the crawl does not descend into. */
-    private static final String PYVENV_MARKER = "pyvenv.cfg";
 
     /** The build-output directories whose descriptors are only modules when a reactor names them. */
     private static final Set<String> BUILD_OUTPUT_DIRECTORIES = Set.of("build", "out", "target");
@@ -146,6 +142,7 @@ public final class ModuleDiscovery {
             if (!modulePaths.contains(descriptor.path()) || readable.containsKey(descriptor.path())) {
                 continue;
             }
+            treeDescriptors.put(descriptor.path(), UNREADABLE_MARKER);
             diagnostics.add(new DiscoveryDiagnostic(descriptor.path(),
                     "the descriptor is not a readable regular file inside the project root, or is larger than %d bytes"
                             .formatted(MAX_DESCRIPTOR_BYTES)));
@@ -195,6 +192,10 @@ public final class ModuleDiscovery {
             } else {
                 diagnostics.add(new DiscoveryDiagnostic(descriptor.path(),
                         exclusionMessage(root, descriptor.file(), buildSystem)));
+                var failure = reactor.failures().get(descriptor.path());
+                if (failure != null) {
+                    diagnostics.add(new DiscoveryDiagnostic(descriptor.path(), failure));
+                }
             }
         }
         return paths;
@@ -233,13 +234,10 @@ public final class ModuleDiscovery {
     }
 
     private static List<String> descriptorNames(String buildSystem) {
-        return switch (buildSystem) {
-            case MAVEN -> List.of(POM);
-            case GRADLE -> List.of(SETTINGS_GRADLE, SETTINGS_GRADLE_KTS);
-            case NPM -> List.of(PACKAGE_JSON);
-            case PYPROJECT_SYSTEM -> List.of(PYPROJECT);
-            default -> List.of();
-        };
+        return DESCRIPTORS.entrySet().stream()
+                .filter(entry -> entry.getValue().equals(buildSystem))
+                .map(Map.Entry::getKey)
+                .toList();
     }
 
     private static boolean isBelowBuildOutput(Path root, Path directory) {
@@ -263,6 +261,7 @@ public final class ModuleDiscovery {
         var members = new TreeMap<String, Set<String>>();
         var unusable = new TreeSet<String>(descriptors.keySet());
         unusable.removeAll(readable.keySet());
+        var failures = new TreeMap<String, String>();
         for (var entry : readable.entrySet()) {
             var descriptor = descriptors.get(entry.getKey());
             try {
@@ -277,13 +276,14 @@ public final class ModuleDiscovery {
                         // A descriptor that is no reactor of the crawl.
                     }
                 }
-            } catch (DescriptorParseException _) {
+            } catch (DescriptorParseException e) {
                 // The parse failure is reported at the descriptor's own turn; a malformed reactor names no module,
                 // so its subtree is decided by the independent-roots leg and its modules are still discovered.
                 unusable.add(descriptor.path());
+                failures.put(descriptor.path(), e.getMessage());
             }
         }
-        return new Reactor(members, unusable);
+        return new Reactor(members, unusable, failures);
     }
 
     private static void mavenMembers(Path root, Descriptor descriptor, byte[] content, Map<String, Set<String>> members) {
@@ -361,40 +361,61 @@ public final class ModuleDiscovery {
         }
         var pattern = normalized.split("/");
         var segments = path.split("/");
-        return matchesSegments(pattern, 0, segments, 0);
+        return matchesSegments(pattern, segments, new byte[pattern.length + 1][segments.length + 1], 0, 0);
     }
 
-    private static boolean matchesSegments(String[] pattern, int patternIndex, String[] segments, int segmentIndex) {
+    private static boolean matchesSegments(String[] pattern, String[] segments, byte[][] memo, int patternIndex,
+            int segmentIndex) {
         if (patternIndex == pattern.length) {
             return segmentIndex == segments.length;
         }
+        if (memo[patternIndex][segmentIndex] != 0) {
+            return memo[patternIndex][segmentIndex] == 1;
+        }
+        var result = false;
         if ("**".equals(pattern[patternIndex])) {
             var start = patternIndex == pattern.length - 1 ? segmentIndex + 1 : segmentIndex;
-            for (var skip = start; skip <= segments.length; skip++) {
-                if (matchesSegments(pattern, patternIndex + 1, segments, skip)) {
-                    return true;
-                }
+            for (var skip = start; skip <= segments.length && !result; skip++) {
+                result = matchesSegments(pattern, segments, memo, patternIndex + 1, skip);
             }
-            return false;
+        } else if (segmentIndex < segments.length) {
+            result = wildcardSegment(pattern[patternIndex], segments[segmentIndex])
+                    && matchesSegments(pattern, segments, memo, patternIndex + 1, segmentIndex + 1);
         }
-        if (segmentIndex == segments.length) {
-            return false;
-        }
-        return wildcardSegment(pattern[patternIndex], segments[segmentIndex])
-                && matchesSegments(pattern, patternIndex + 1, segments, segmentIndex + 1);
+        memo[patternIndex][segmentIndex] = (byte) (result ? 1 : 2);
+        return result;
     }
 
+    /**
+     * @param pattern one path segment of a workspace glob, where {@code *} matches any run of characters and {@code ?}
+     *                one character
+     * @param segment one path segment of the candidate
+     * @return whether the pattern matches the whole segment, in bounded time and without a regular expression
+     */
     private static boolean wildcardSegment(String pattern, String segment) {
-        var expression = new StringBuilder("^");
-        for (var index = 0; index < pattern.length(); index++) {
-            expression.append(switch (pattern.charAt(index)) {
-                case '*' -> "[^/]*";
-                case '?' -> "[^/]";
-                default -> Pattern.quote(String.valueOf(pattern.charAt(index)));
-            });
+        int patternIndex = 0;
+        int segmentIndex = 0;
+        int star = -1;
+        int mark = 0;
+        while (segmentIndex < segment.length()) {
+            if (patternIndex < pattern.length() && (pattern.charAt(patternIndex) == '?'
+                    || pattern.charAt(patternIndex) == segment.charAt(segmentIndex))) {
+                patternIndex++;
+                segmentIndex++;
+            } else if (patternIndex < pattern.length() && pattern.charAt(patternIndex) == '*') {
+                star = patternIndex++;
+                mark = segmentIndex;
+            } else if (star >= 0) {
+                patternIndex = star + 1;
+                segmentIndex = ++mark;
+            } else {
+                return false;
+            }
         }
-        expression.append('$');
-        return segment.matches(expression.toString());
+        while (patternIndex < pattern.length() && pattern.charAt(patternIndex) == '*') {
+            patternIndex++;
+        }
+        return patternIndex == pattern.length();
     }
 
     private static void parse(Path root, Path descriptor, String path, String name, byte[] content,
@@ -426,6 +447,9 @@ public final class ModuleDiscovery {
             files.add(TEST_JAVA);
         }
         var group = maven.groupId() == null ? maven.parentGroupId() : maven.groupId();
+        var coordinate = coordinate(group, maven.artifactId());
+        var parentCoordinate = maven.parentArtifactId() == null ? null
+                : coordinate(maven.parentGroupId(), maven.parentArtifactId());
         merge(modules, repositoryPath(root, descriptor.getParent()), ModuleInput.builder()
                 .moduleId(maven.artifactId())
                 .packaging(maven.packaging())
@@ -433,9 +457,9 @@ public final class ModuleDiscovery {
                 .declaredDependencies(List.of())
                 .testDirectoryPresent(Files.isDirectory(descriptor.getParent().resolve(TEST_JAVA)))
                 .files(files)
-                .coordinates(Map.of(MAVEN, coordinate(group, maven.artifactId())))
-                .mavenArtifactId(maven.artifactId())
-                .parentArtifactId(maven.parentArtifactId())
+                .coordinates(Map.of(MAVEN, coordinate))
+                .mavenCoordinate(coordinate)
+                .parentCoordinate(parentCoordinate)
                 .descriptorPath(path)
                 .descriptorHash(hash(content))
                 .build());
@@ -589,8 +613,7 @@ public final class ModuleDiscovery {
                 public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
                     if (!directory.equals(root)) {
                         var name = directory.getFileName().toString();
-                        if (SKIPPED_DIRECTORIES.contains(name) || THIRD_PARTY_DIRECTORIES.contains(name)
-                                || Files.isRegularFile(directory.resolve(PYVENV_MARKER))) {
+                        if (SKIPPED_DIRECTORIES.contains(name) || ThirdPartyTrees.contains(root, directory)) {
                             return FileVisitResult.SKIP_SUBTREE;
                         }
                     }
@@ -696,11 +719,11 @@ public final class ModuleDiscovery {
         facts.files.addAll(input.files());
         facts.coordinates.putAll(input.coordinates());
         facts.componentRefs.addAll(input.componentRefs());
-        if (facts.mavenArtifactId == null) {
-            facts.mavenArtifactId = input.mavenArtifactId();
+        if (facts.mavenCoordinate == null) {
+            facts.mavenCoordinate = input.mavenCoordinate();
         }
-        if (facts.parentArtifactId == null) {
-            facts.parentArtifactId = input.parentArtifactId();
+        if (facts.parentCoordinate == null) {
+            facts.parentCoordinate = input.parentCoordinate();
         }
         if (input.descriptorPath() != null && input.descriptorHash() != null) {
             facts.descriptorHashes.put(input.descriptorPath(), input.descriptorHash());
@@ -709,15 +732,15 @@ public final class ModuleDiscovery {
 
     private static List<DiscoveredModuleFacts> values(Map<String, Facts> modules) {
         var assigned = assignIds(modules);
-        var idsByArtifact = new LinkedHashMap<String, String>();
+        var idsByCoordinate = new LinkedHashMap<String, String>();
         for (var facts : assigned) {
-            if (facts.mavenArtifactId != null) {
-                idsByArtifact.putIfAbsent(facts.mavenArtifactId, facts.moduleId);
+            if (facts.mavenCoordinate != null) {
+                idsByCoordinate.putIfAbsent(facts.mavenCoordinate, facts.moduleId);
             }
         }
         var result = new ArrayList<DiscoveredModuleFacts>();
         for (var facts : assigned) {
-            var parent = facts.parentArtifactId == null ? null : idsByArtifact.get(facts.parentArtifactId);
+            var parent = facts.parentCoordinate == null ? null : idsByCoordinate.get(facts.parentCoordinate);
             result.add(facts.toFacts(facts.moduleId, parent));
         }
         return List.copyOf(result);
@@ -851,7 +874,7 @@ public final class ModuleDiscovery {
     @Builder
     private record ModuleInput(@Nullable String moduleId, @Nullable String packaging, String buildSystem,
     List<String> declaredDependencies, boolean testDirectoryPresent, Set<String> files,
-    Map<String, String> coordinates, @Nullable String mavenArtifactId, @Nullable String parentArtifactId,
+    Map<String, String> coordinates, @Nullable String mavenCoordinate, @Nullable String parentCoordinate,
     List<String> componentRefs, @Nullable String descriptorPath, @Nullable String descriptorHash) {
 
         private ModuleInput {
@@ -864,8 +887,8 @@ public final class ModuleDiscovery {
     private record Descriptor(Path file, String path, String name) {
     }
 
-    /** The reactor membership of a crawl and the descriptors whose reactor role could not be read. */
-    private record Reactor(Map<String, Set<String>> members, Set<String> unusable) {
+    /** The reactor membership of a crawl, the descriptors whose reactor role could not be read, and their messages. */
+    private record Reactor(Map<String, Set<String>> members, Set<String> unusable, Map<String, String> failures) {
     }
 
     /** The accumulating facts of one module path, merged across the build systems that attribute it. */
@@ -881,8 +904,8 @@ public final class ModuleDiscovery {
         private final Map<String, String> coordinates = new TreeMap<>();
         private final Set<String> componentRefs = new TreeSet<>();
         private final Map<String, String> descriptorHashes = new TreeMap<>();
-        private @Nullable String mavenArtifactId;
-        private @Nullable String parentArtifactId;
+        private @Nullable String mavenCoordinate;
+        private @Nullable String parentCoordinate;
 
         private Facts(String path, String moduleId) {
             this.path = path;

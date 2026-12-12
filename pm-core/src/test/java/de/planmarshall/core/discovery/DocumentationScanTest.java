@@ -20,6 +20,8 @@ import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -71,6 +73,31 @@ class DocumentationScanTest {
     void yieldsNothingWithoutDocumentation(@TempDir Path root) {
         assertNull(DocumentationScan.scan(root).module(),
                 "An empty project carries no documentation module");
+    }
+
+    @Test
+    @DisplayName("does not crawl a third-party tree")
+    void doesNotCrawlThirdPartyTree(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "doc/node_modules/pkg/README.md", "dependency\n");
+        DiscoveryFixtures.file(root, "doc/.venv/pyvenv.cfg", "home = /usr\n");
+        DiscoveryFixtures.file(root, "doc/.venv/lib/readme.md", "venv\n");
+
+        assertNull(DocumentationScan.scan(root).module(),
+                "A third-party tree is not documentation");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("resolves a symlinked document's references from its path")
+    void resolvesReferencesFromTheWalkedPath(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "doc/templates/guide.md", "[ref](ref.md)\n");
+        DiscoveryFixtures.file(root, "doc/ref.md", "ref\n");
+        DiscoveryFixtures.symlink(root, "doc/guide.md", root.resolve("doc/templates/guide.md"));
+
+        var module = Objects.requireNonNull(DocumentationScan.scan(root).module());
+
+        assertTrue(module.componentRefs().contains("doc/ref.md"),
+                "The link resolves from the walked document path");
     }
 
     @Test

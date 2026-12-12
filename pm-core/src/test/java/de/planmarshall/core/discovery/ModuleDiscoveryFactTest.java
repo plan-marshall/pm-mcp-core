@@ -279,4 +279,18 @@ class ModuleDiscoveryFactTest {
                 () -> assertTrue(value.get("modules").isPresent(), "The modules are carried"),
                 () -> assertTrue(value.get("diagnostics").isPresent(), "The diagnostics are carried"));
     }
+
+    @Test
+    @DisplayName("the digest changes when a refused descriptor is removed")
+    void digestCoversARefusedDescriptor(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "pom.xml",
+                "<project><artifactId>big</artifactId><!--" + "a".repeat(1024 * 1024) + "--></project>");
+        var before = crawl(root);
+        Files.delete(root.resolve("pom.xml"));
+
+        var after = crawl(root);
+
+        assertNotEquals(before.descriptorTreeHash(), after.descriptorTreeHash(),
+                "The refused descriptor is part of the digest");
+    }
 }

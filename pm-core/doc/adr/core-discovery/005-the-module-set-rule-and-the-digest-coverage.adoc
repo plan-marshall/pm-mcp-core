@@ -24,21 +24,26 @@ bytes do not contain (test directory, file sets, plugin lists).
 **The module set rule.** A descriptor on disk is a module exactly when a reactor of its own build system names it — the
 Maven `<modules>` block, the Gradle `settings.gradle(.kts)` `include` list, the npm `workspaces` globs, or the pyproject
 workspace members (`[tool.uv.workspace].members`) — or when no ancestor directory up to the project root holds a
-descriptor of the same build system. A descriptor below `build/`, `out/` or `target/` is a module only when a reactor
-names it. A descriptor the rule excludes is a diagnostic naming its path. A directory that holds `pyvenv.cfg` or is a
-`node_modules` tree is third-party content and is not crawled. `ModuleDiscovery.isModule` carries the rule,
+readable descriptor of the same build system. A descriptor below `build/`, `out/` or `target/` is a module only when a
+reactor names it. A descriptor the rule excludes is a diagnostic naming its path. A reactor names the descriptors of its
+modules however the reactor itself is classified; a Gradle `include` without a descriptor is emitted by the settings
+descriptor's own parse when that descriptor is a module, not by an excluded reactor. A directory that holds `pyvenv.cfg`
+or is a `node_modules` tree is third-party content and is not crawled. `ModuleDiscovery.isModule` carries the rule,
 `ModuleDiscovery.matchesGlob` the workspace glob. The specification states the rule once
 (`doc/specification/domain-extensions/03-module-discovery.adoc`, § Server-Owned Module Discovery, the Module Set Rule).
 
 **The digest coverage.** The entry's `input_digest` stays the descriptor tree hash over the descriptors of the module
-set: it is cheap, so `DerivedFactStore.refresh` can decide a skip without a crawl. Per module, the fact value carries
-`descriptor_hash`, the SHA-256 over that module's descriptor path and content hash, which PLAN-AR-08's drift report
-certifies against. The facts beyond descriptor bytes — the test directory, the file sets, the plugin and skill packages —
-are not covered by either hash and are never certified unchanged.
+set: it is cheap, so `DerivedFactStore.refresh` can decide a skip without a crawl. A descriptor the confined read refuses
+contributes its path with a marker and never its bytes, so adding or removing a refused descriptor changes the digest
+while its unread content does not. Per module, the fact value carries `descriptor_hash`, the SHA-256 over that module's
+descriptor path and content hash, which PLAN-AR-08's drift report certifies against. The facts beyond descriptor bytes —
+the test directory, the file sets, the plugin and skill packages — are not covered by either hash and are never certified
+unchanged.
 
 **The carried members.** `DiscoveredModuleFacts` carries `coordinates` (Maven `groupId:artifactId`, Gradle the project
-path, npm the package name, pyproject the `project.name`), `parent` (the module id of the Maven reactor parent),
-`componentRefs` and `descriptorHash`. `ModuleDiscoveryFact` maps the snapshot into the value of the
+path, npm the package name, pyproject the `project.name`), `parent` (the module id of the module the child's declared
+`<parent>` coordinate names; `null` when no module carries that coordinate, including a module whose POM declares no
+`<parent>`), `componentRefs` and `descriptorHash`. `ModuleDiscoveryFact` maps the snapshot into the value of the
 `module_discovery` kind, provides the value schema of `fact-module-discovery.schema.json` (`kindSpec()`), returns the
 registry with the kind registered (`kinds()`) and is the one write path through `DerivedFactStore.refresh` under the
 store's lock.
@@ -48,12 +53,13 @@ hash: the cache key of the snapshot. The In-Process Crawl bullet of the specific
 key of an enrolled discovery job, which covers every file the build tool's job reads (the Maven and Gradle discovery
 templates are PLAN-AR-13, not this plan). A skip check of the fact reads the cheap tree hash and needs no crawl.
 
-**Reactor edge cases.** A reactor inside a tree the rule excludes still names its modules: a reactor is a build root,
-and its members are modules however the reactor itself is classified. A module whose named parent is not itself a module
-carries `parent: null`, because the parent field names a discovered module. A reactor whose descriptor cannot be read
-names no module, so its subtree is decided by the independent-roots leg and its healthy members are still discovered —
-except below build output, where a reactor must name the module; the Reactor record's `unusable` set is what tells the
-rule that the ancestor descriptor is no candidate.
+**Reactor edge cases.** A reactor inside a tree the rule excludes still names the descriptors of its modules: a reactor
+is a build root, and its members are modules however the reactor itself is classified. A Gradle `include` without a
+descriptor is emitted by the settings descriptor's own parse when that descriptor is a module; an excluded settings
+descriptor emits no such member. A module whose declared `<parent>` coordinate names no discovered module carries
+`parent: null`. A reactor whose descriptor cannot be read names no module, so its subtree is decided by the
+independent-roots leg and its healthy members are still discovered — except below build output, where a reactor must name
+the module; the Reactor record's `unusable` set is what tells the rule that the ancestor descriptor is no candidate.
 
 == Alternatives Considered
 

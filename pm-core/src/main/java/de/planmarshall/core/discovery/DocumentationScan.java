@@ -117,10 +117,15 @@ public final class DocumentationScan {
                         "the documentation directory does not resolve inside the project root"));
             }
         }
-        var readme = ConfinedFiles.canonicalUnder(root, root.resolve(README));
+        var readmePath = root.resolve(README);
+        var readme = ConfinedFiles.canonicalUnder(root, readmePath);
         if (readme.isPresent() && Files.isRegularFile(readme.get())) {
-            return new ScanResult(new DocumentedModule(".",
-                    references(root, List.of(readme.get()), diagnostics)), diagnostics);
+            return new ScanResult(new DocumentedModule(".", references(root, List.of(readmePath), diagnostics)),
+                    diagnostics);
+        }
+        if (Files.isSymbolicLink(readmePath)) {
+            diagnostics.add(new DiscoveryDiagnostic(README,
+                    "the documentation file does not resolve inside the project root"));
         }
         return new ScanResult(null, diagnostics);
     }
@@ -128,19 +133,20 @@ public final class DocumentationScan {
     private static List<Path> documents(Path root, Path directory, List<DiscoveryDiagnostic> diagnostics) {
         try (Stream<Path> walk = Files.walk(directory)) {
             var documents = new ArrayList<Path>();
-            walk.filter(Files::isRegularFile)
+            var candidates = walk.filter(Files::isRegularFile)
                     .filter(DocumentationScan::isDocument)
+                    .filter(file -> !ThirdPartyTrees.contains(root, file))
                     .sorted()
-                    .limit(MAX_FILES)
-                    .forEach(file -> {
-                        var canonical = ConfinedFiles.canonicalUnder(root, file);
-                        if (canonical.isPresent()) {
-                            documents.add(canonical.get());
-                        } else {
-                            diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, file),
-                                    "the document resolves outside the project root"));
-                        }
-                    });
+                    .iterator();
+            while (candidates.hasNext() && documents.size() < MAX_FILES) {
+                var file = candidates.next();
+                if (ConfinedFiles.canonicalUnder(root, file).isPresent()) {
+                    documents.add(file);
+                } else {
+                    diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, file),
+                            "the document resolves outside the project root"));
+                }
+            }
             return List.copyOf(documents);
         } catch (IOException | UncheckedIOException e) {
             throw new DescriptorParseException("%s: the documentation tree is not readable: %s"

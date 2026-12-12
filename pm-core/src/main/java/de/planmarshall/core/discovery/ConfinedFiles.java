@@ -10,6 +10,7 @@
 package de.planmarshall.core.discovery;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -74,7 +75,8 @@ final class ConfinedFiles {
 
     /**
      * Reads one file confined to the project root and bounded to the given size: the canonical path must lie inside
-     * the root and name a regular file of at most {@code maxBytes} bytes.
+     * the root and name a regular file of at most {@code maxBytes} bytes. The bound is enforced on the bytes actually
+     * read, so a file that grows after the size check is refused rather than read in full.
      *
      * @param root      the project root, canonical or not
      * @param candidate the file as the descriptor names it
@@ -85,7 +87,7 @@ final class ConfinedFiles {
         return canonicalUnder(canonicalRoot(root), candidate)
                 .filter(Files::isRegularFile)
                 .filter(file -> sizeWithin(file, maxBytes))
-                .flatMap(ConfinedFiles::read);
+                .flatMap(file -> read(file, maxBytes));
     }
 
     private static boolean sizeWithin(Path file, long maxBytes) {
@@ -96,9 +98,11 @@ final class ConfinedFiles {
         }
     }
 
-    private static Optional<byte[]> read(Path file) {
-        try {
-            return Optional.of(Files.readAllBytes(file));
+    private static Optional<byte[]> read(Path file, long maxBytes) {
+        var limit = (int) Math.min(maxBytes + 1, Integer.MAX_VALUE);
+        try (InputStream stream = Files.newInputStream(file)) {
+            var content = stream.readNBytes(limit);
+            return content.length > maxBytes ? Optional.empty() : Optional.of(content);
         } catch (IOException _) {
             return Optional.empty();
         }
