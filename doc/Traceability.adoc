@@ -1796,11 +1796,13 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/TimingFeedFacts.jav
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ResidueClassifier.java[ResidueClassifier],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ResidueProbe.java[ResidueProbe],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ColdStartProbe.java[ColdStartProbe],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/TimingObservationStep.java[TimingObservationStep]
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/TimingObservationStep.java[TimingObservationStep],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SeededWaitBudget.java[SeededWaitBudget]
 
 Verified by (the feed rules): link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/TimingFeedRuleTest.java[TimingFeedRuleTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ResidueClassifierTest.java[ResidueClassifierTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/TimingObservationStepTest.java[TimingObservationStepTest]
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/TimingObservationStepTest.java[TimingObservationStepTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SeededWaitBudgetTest.java[SeededWaitBudgetTest]
 
 Documentation (the feed rules): link:../pm-runtime/doc/developer/runtime-job.adoc#_adaptive_timeout_learning[Job Runtime Developer Guide § Adaptive Timeout Learning],
 link:../pm-runtime/doc/adr/runtime-job/028-the-residue-and-cold-start-facts-arrive-through-two-seams.adoc[ADR runtime-job/028]

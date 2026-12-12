@@ -404,6 +404,12 @@ The `budget_derivation` of the job is written by the fate step into the job reco
 report the timing step produces (link:../../../doc/specification/hypermedia-format/01-representation-and-link-forms.adoc#model-facing-minimality[Hypermedia Format § Model-Facing Minimality]);
 a `timed_out` outcome is `no_verdict` whatever the derivation.
 
+`SeededWaitBudget.expectedDuration(WaitKind, String, BuildTimingsStore, ProjectEnrolment)` answers the expected duration
+of a wait, which the wait record of the closure epic carries: the learned figure of the CI key, else the operator budget
+of the key in the enrolment, else the compiled fallback `3600` seconds. It is an expected duration and no deadline — a CI
+wait is re-polled and continues, and the figure only seeds the `overdue` span. A review-bot wait answers empty: it is
+bounded by the bot's rate window, re-review timeout and attempt ceiling, never by a learned or seeded figure.
+
 [#_confinement_and_environment]
 == Confinement and Job Environment
 
