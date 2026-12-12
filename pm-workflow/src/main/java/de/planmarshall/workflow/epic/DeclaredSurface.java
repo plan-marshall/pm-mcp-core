@@ -159,7 +159,9 @@ public record DeclaredSurface(List<DeclaredPath> paths, Map<String, String> modu
                     }
                 }
                 case UNTRACKED -> {
-                    // an untracked entry covers nothing else
+                    if (path.entry().equals(untracked)) {
+                        return true;
+                    }
                 }
             }
         }
