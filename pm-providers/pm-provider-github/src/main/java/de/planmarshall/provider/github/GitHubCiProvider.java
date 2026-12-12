@@ -438,16 +438,21 @@ public final class GitHubCiProvider implements CiProvider {
     }
 
     /**
-     * The queue state GitHub reports. An entry is {@code QUEUED}. Without an entry, the state is {@code NOT_QUEUED}
-     * only when the base branch's rules were read and require no queue; where they require one, an ejection and an
-     * entry not yet made are indistinguishable and where they could not be read the requirement itself is unknown, so
-     * both are {@code UNOBSERVABLE} — GitHub reports an ejection through no field of the pull request itself (settled
-     * at the grilling of 2026-12-11).
+     * The queue state GitHub reports. An entry is {@code QUEUED}, whatever the state: the forge is the only authority
+     * on an entry it still lists. Without an entry, a pull request that is no longer open is {@code NOT_QUEUED}
+     * whatever the base's rules say, because a merged or closed pull request cannot be waiting in a queue. An open pull
+     * request without an entry is {@code NOT_QUEUED} only when the base branch's rules were read and require no queue;
+     * where they require one, an ejection and an entry not yet made are indistinguishable, and where they could not be
+     * read the requirement itself is unknown, so both are {@code UNOBSERVABLE} — GitHub reports an ejection through no
+     * field of the pull request itself (settled at the grilling of 2026-12-11; module ADR {@code provider-ci/018}).
      */
     private static PullRequestObservation.QueueState queueState(GitHubClient.ObservationPayload payload,
             @Nullable Boolean queueRequired) {
         if (payload.inMergeQueue()) {
             return PullRequestObservation.QueueState.QUEUED;
+        }
+        if (payload.state() != PullRequest.State.OPEN) {
+            return PullRequestObservation.QueueState.NOT_QUEUED;
         }
         return Boolean.FALSE.equals(queueRequired) ? PullRequestObservation.QueueState.NOT_QUEUED
                 : PullRequestObservation.QueueState.UNOBSERVABLE;

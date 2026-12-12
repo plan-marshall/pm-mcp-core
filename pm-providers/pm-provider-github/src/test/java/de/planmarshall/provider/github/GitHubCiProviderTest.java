@@ -1446,6 +1446,38 @@ class GitHubCiProviderTest {
                         "an unknown requirement leaves the queue state unobservable"));
     }
 
+    @ParameterizedTest(name = "{0}, entry {1}, rules {2} is {3}")
+    @DisplayName("prObserve reads the queue state of a pull request that is no longer open")
+    @CsvSource({"OPEN, false, required, UNOBSERVABLE", "OPEN, false, unrequired, NOT_QUEUED",
+            "OPEN, false, unreadable, UNOBSERVABLE", "OPEN, true, required, QUEUED",
+            "MERGED, false, required, NOT_QUEUED", "MERGED, false, unrequired, NOT_QUEUED",
+            "MERGED, false, unreadable, NOT_QUEUED", "MERGED, true, required, QUEUED",
+            "CLOSED, false, required, NOT_QUEUED", "CLOSED, false, unrequired, NOT_QUEUED",
+            "CLOSED, false, unreadable, NOT_QUEUED", "CLOSED, true, required, QUEUED"})
+    // the states are GitHub's GraphQL wire format and the queue states the contract's; required, unrequired and
+    // unreadable are this test's three answers of the branch-rules read
+    void readsEveryStateEntryAndRuleAnswer(String state, boolean inQueue, String rules, String expected,
+            MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeObservation(state, fixture.baseBranch(), fixture.headSha(), "CLEAN", inQueue,
+                "MERGED".equals(state) ? fixture.headSha() : null);
+        primeRules(rules);
+
+        var observation = tokenProvider(server, CLASSIC_TOKEN).prObserve(PULL_REQUEST).value();
+
+        assertEquals(PullRequestObservation.QueueState.valueOf(expected), observation.queueState(),
+                "the state, the entry and the rules decide the queue state");
+    }
+
+    /** Primes one of the rules read's three answers: a merge-queue rule, an empty list, or a refusal. */
+    private void primeRules(String rules) {
+        switch (rules) {
+            case "required" -> rulesResponse.set(json(200, List.of(Map.of("type", "merge_queue"))));
+            case "unrequired" -> rulesResponse.set(json(200, List.of()));
+            default -> rulesResponse.set(json(403, Map.of("message", "Resource not accessible by integration")));
+        }
+    }
+
     @Test
     @DisplayName("prObserve re-reads the forge on every call")
     void rereadsTheForgeOnEveryCall(MockWebServer server) {

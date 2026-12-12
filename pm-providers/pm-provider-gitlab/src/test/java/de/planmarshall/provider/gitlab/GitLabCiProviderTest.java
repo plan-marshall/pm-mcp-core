@@ -1510,8 +1510,8 @@ class GitLabCiProviderTest {
     }
 
     @Test
-    @DisplayName("prObserve reports a merge train a next link outside the origin cut as UNOBSERVABLE")
-    void cutTrainIsUnobservable(MockWebServer server) {
+    @DisplayName("prObserve reads a car found on a page-capped train as QUEUED")
+    void cutTrainWithCarIsQueued(MockWebServer server) {
         var fixture = CiGenerators.pullRequests().next();
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false));
         primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null, Boolean.TRUE));
@@ -1522,8 +1522,73 @@ class GitLabCiProviderTest {
 
         var observation = provider(server).prObserve(MERGE_REQUEST).value();
 
+        assertEquals(PullRequestObservation.QueueState.QUEUED, observation.queueState(),
+                "the found car is the value, before the read's completeness");
+    }
+
+    @Test
+    @DisplayName("prObserve reports an absent car on a page-capped train as UNOBSERVABLE")
+    void cutTrainWithoutCarIsUnobservable(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false));
+        primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null, Boolean.TRUE));
+        prime(TRAIN_PATH + "/" + fixture.baseBranch(), new MockResponse.Builder().code(200)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Link", "<https://elsewhere.invalid/merge_trains?page=2>; rel=\"next\"")
+                .body(Json.write(List.of())).build());
+
+        var observation = provider(server).prObserve(MERGE_REQUEST).value();
+
         assertEquals(PullRequestObservation.QueueState.UNOBSERVABLE, observation.queueState(),
-                "a cut train lists no complete membership");
+                "a cut train without the car lists no complete membership");
+    }
+
+    @ParameterizedTest(name = "{0}, car {1} is {2}")
+    @DisplayName("prObserve reads a merge train's car in every state of the merge request")
+    @CsvSource({"opened, true, QUEUED", "opened, false, NOT_QUEUED", "merged, true, QUEUED",
+            "merged, false, NOT_QUEUED", "closed, true, QUEUED", "closed, false, NOT_QUEUED"})
+    // the states are GitLab's wire format and the queue states the contract's
+    void readsTheTrainOfEveryState(String state, boolean car, String expected, MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeMergeRequest(fixture, mergeRequestBody(fixture, state, fixture.targetProjectId(), false));
+        primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null, Boolean.TRUE));
+        prime(trainMembershipPath(fixture.baseBranch()), json(200, car
+                ? List.of(Map.of("merge_request", Map.of("iid", MERGE_REQUEST.number()))) : List.of()));
+
+        var observation = provider(server).prObserve(MERGE_REQUEST).value();
+
+        assertEquals(PullRequestObservation.QueueState.valueOf(expected), observation.queueState(),
+                "a train's car is queued in every state of the request");
+    }
+
+    @ParameterizedTest(name = "{0} without the train setting")
+    @DisplayName("prObserve reads a project without the train setting as UNOBSERVABLE in every state")
+    @ValueSource(strings = {"opened", "merged", "closed"})
+    // the states are GitLab's wire format
+    void readsNoTrainSettingAsUnobservable(String state, MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeMergeRequest(fixture, mergeRequestBody(fixture, state, fixture.targetProjectId(), false));
+        primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null, null));
+
+        var observation = provider(server).prObserve(MERGE_REQUEST).value();
+
+        assertEquals(PullRequestObservation.QueueState.UNOBSERVABLE, observation.queueState(),
+                "a project without the setting leaves the queue unobservable");
+    }
+
+    @ParameterizedTest(name = "{0} without merge trains")
+    @DisplayName("prObserve reads a project without merge trains as NOT_QUEUED in every state")
+    @ValueSource(strings = {"opened", "merged", "closed"})
+    // the states are GitLab's wire format
+    void readsNoMergeTrainsAsNotQueued(String state, MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeMergeRequest(fixture, mergeRequestBody(fixture, state, fixture.targetProjectId(), false));
+        primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null, Boolean.FALSE));
+
+        var observation = provider(server).prObserve(MERGE_REQUEST).value();
+
+        assertEquals(PullRequestObservation.QueueState.NOT_QUEUED, observation.queueState(),
+                "a project without merge trains is never queued");
     }
 
     @Test

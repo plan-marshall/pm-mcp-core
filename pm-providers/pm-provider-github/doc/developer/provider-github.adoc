@@ -231,8 +231,11 @@ about ancestry and are `null`
 (link:../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[`provider.ci` ADR 014])
 
 |`queue_state`
-|`mergeQueueEntry` present is `QUEUED`; absent is `NOT_QUEUED` only where the rules were read and require no queue, and
-`UNOBSERVABLE` where they require one or could not be read
+|`mergeQueueEntry` present is `QUEUED` whatever the pull request's state; absent is `NOT_QUEUED` when the pull request
+is not `OPEN` (it cannot be waiting in a queue), and for an `OPEN` one only where the rules were read and require no
+queue; `UNOBSERVABLE` where they require one or could not be read
+(link:../../../pm-provider-ci/doc/adr/provider-ci/018-the-queue-state-of-a-pull-request-that-left-the-queue.adoc[`provider.ci`
+ADR 018])
 
 |`merge_queue_required`
 |the branch rules: `true`, `false`, or `null` where they cannot be read
@@ -242,9 +245,10 @@ about ancestry and are `null`
 |===
 
 *`ejected` is never reported on GitHub.* No field of the pull request reports an ejection, so the state that would be
-`ejected` is `UNOBSERVABLE` — with an entry absent on a queue-requiring base, an ejection and an entry not yet made are
-indistinguishable (settled at the grilling of 2026-12-11). The enum value exists in the contract, so a consumer's
-mapping over it stays exhaustive.
+`ejected` is `UNOBSERVABLE` while the pull request is open — with an entry absent on a queue-requiring base, an
+ejection and an entry not yet made are indistinguishable (settled at the grilling of 2026-12-11). A pull request that
+is no longer open reads `NOT_QUEUED` instead; it cannot be waiting in a queue. The enum value exists in the contract,
+so a consumer's mapping over it stays exhaustive.
 
 [#_the_merge_the_enqueue_and_the_membership]
 === The Merge, the Enqueue and the Membership

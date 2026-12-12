@@ -398,9 +398,10 @@ public final class GitLabCiProvider implements CiProvider {
 
     /**
      * The queue state GitLab reports: {@code NOT_QUEUED} when the project states that it uses no merge trains;
-     * {@code QUEUED} when the target branch's merge train holds a car of this merge request; {@code NOT_QUEUED} when a
-     * complete read lists none; and {@code UNOBSERVABLE} when the project states no setting, the train cannot be read,
-     * or the page cap cut the list.
+     * {@code QUEUED} when the target branch's merge train holds a car of this merge request — the car is the value, so
+     * it is tested before the read's completeness; {@code NOT_QUEUED} when a complete read lists none; and
+     * {@code UNOBSERVABLE} when the project states no setting, the train cannot be read, or a page cap cut a read that
+     * holds no car (module ADR {@code provider-ci/018}).
      */
     private static Result<PullRequestObservation.QueueState> queueState(GitLabClient client, long iid,
             GitLabClient.MergeRequestPayload payload, @Nullable Boolean queueRequired) {
@@ -417,11 +418,11 @@ public final class GitLabCiProvider implements CiProvider {
                     ? Result.ok(PullRequestObservation.QueueState.UNOBSERVABLE)
                     : membership.asFailure();
         }
-        if (!membership.complete()) {
-            return Result.ok(PullRequestObservation.QueueState.UNOBSERVABLE);
+        if (Boolean.TRUE.equals(membership.value())) {
+            return Result.ok(PullRequestObservation.QueueState.QUEUED);
         }
-        return Result.ok(Boolean.TRUE.equals(membership.value()) ? PullRequestObservation.QueueState.QUEUED
-                : PullRequestObservation.QueueState.NOT_QUEUED);
+        return Result.ok(membership.complete() ? PullRequestObservation.QueueState.NOT_QUEUED
+                : PullRequestObservation.QueueState.UNOBSERVABLE);
     }
 
     /**
