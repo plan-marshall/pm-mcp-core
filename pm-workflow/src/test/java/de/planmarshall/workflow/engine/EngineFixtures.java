@@ -630,6 +630,8 @@ final class EngineFixtures {
                 .retryCounters(RetryCounters.empty())
                 .activeJobs(Map.of())
                 .activeTasks(Map.of())
+                .createdAt(T0)
+                .phaseEnteredAt(T0)
                 .updatedAt(T0)
                 .retained(Map.of())
                 .build();

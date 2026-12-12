@@ -252,6 +252,8 @@ class StalledScopeDetectorTest {
                 .retryCounters(RetryCounters.empty())
                 .activeJobs(Map.of())
                 .activeTasks(Map.of())
+                .createdAt(at)
+                .phaseEnteredAt(at)
                 .updatedAt(at)
                 .retained(Map.of());
     }
