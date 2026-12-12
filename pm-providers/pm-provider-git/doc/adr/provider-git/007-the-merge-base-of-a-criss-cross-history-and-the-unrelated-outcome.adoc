@@ -1,0 +1,52 @@
+= ADR provider-git 007: The Merge Base of a Criss-Cross History and the Unrelated Outcome
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-11
+
+== Context
+
+The baseline worktree is created at `merge-base(HEAD, origin/<base>)`
+(link:../../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#side-state[Job Runtime] and the baseline
+rule it cites), and the trial merge of a later plan reuses the same base. A merge base is not always unique: a criss-cross
+history — two merges that carry the same two parents — has several equally good bases, and git's own `merge-base` answers
+one of them by an order that must not depend on the argument order. Two histories without a common ancestor have no base
+at all, and that is a domain answer, not a failure.
+
+== Decision
+
+`git.merge-base` takes two revisions of one repository and answers the full commit id of their merge base. Both revisions
+go through `GitIdentity.resolveCommit` (link:006-the-new-reads-share-one-revision-helper-and-one-path-rule.adoc[ADR 006]).
+
+The operation reads JGit's `RevFilter.MERGE_BASE`, which yields every equally good base, and selects one by a
+deterministic, order-independent tie-break: the newest commit time wins, and among equal times the lowest commit id. The
+answer is therefore the same on a repeated call and with the arguments swapped.
+
+Two unrelated histories are the new closed outcome `NO_COMMON_ANCESTOR`, never a value. The member is named here and
+reused by the trial-merge plan, which cites this ADR and does not re-derive a base.
+
+== Alternatives Considered
+
+* *Answer the first commit the walk yields.* Refused: the walk's order is an implementation detail and can differ between
+  runs; the answer would be stable only by accident.
+* *Answer the newest base alone.* Refused: an equal commit time would need a second order anyway, and naming both makes
+  the rule complete.
+* *Answer a value for unrelated histories (an empty id).* Refused: an empty id is a value no caller can tell from a
+  base; the outcome names the answer.
+
+== Consequences
+
+The baseline worktree and the trial merge name the same base for the same pair. A criss-cross history is answered, not
+refused. `NO_COMMON_ANCESTOR` joins the closed outcome set; a caller that reaches it reports an unrelated history instead
+of a git failure.
+
+== Source
+
+* link:../../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc[Job Runtime Specification], the baseline
+  worktree at `merge-base(HEAD, origin/<base>)`
+* `PLAN-PV-01` Deliverable 2; `PLAN-PV-09`, which reuses it

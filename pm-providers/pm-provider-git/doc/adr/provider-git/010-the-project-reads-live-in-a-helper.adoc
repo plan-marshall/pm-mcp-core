@@ -1,0 +1,51 @@
+= ADR provider-git 010: The Project Reads Live in a Helper
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-12
+
+== Context
+
+The merge base, the tree listing and the blame are served by the native variant `JGitOperations`. Their JGit types —
+`BlameCommand`, `BlameResult`, `RawText`, `RevFilter` and `PathFilterGroup` — pushed the class's dependency count from
+below the structural budget to 25, over the 20 Sonar allows (`java:S6539`, a new-code INFO finding on the pull request of
+`PLAN-PV-01`). The class already carries the open, commit, log, transport and worktree operations, and splitting those is a
+larger refactor than this plan's surface.
+
+== Decision
+
+The three reads are implemented in the package-private `ProjectReads`, a Lombok utility class beside the variant. Each
+`GitOperations` method on `JGitOperations` opens the repository, catches the outcome and delegates:
+
+* `mergeBase(repository, input)` — the merge base under the deterministic tie-break;
+* `readTreeAt(repository, input)` — the tree entries at a revision;
+* `blame(repository, input)` — the line attribution at a revision.
+
+Both callers read the same package-private collaborators (`GitIdentity.resolveCommit`, `GitPathRule`), so the behaviour is
+unchanged; only the file that holds the JGit types moves. `JGitOperations` drops the five imports and stays at 20
+dependencies, inside the budget.
+
+== Alternatives Considered
+
+* *Keep the reads in `JGitOperations` and dismiss `S6539`.* Not taken: the operator chose the refactor, and the class
+  would keep growing with every future read.
+* *Split `JGitOperations` by operation group (worktree, transport, cache).* Refused for this plan: it is a wider refactor
+  of code the plan did not otherwise touch, with its own review burden.
+* *A per-read class (`MergeBaseReader`, `TreeReader`, `BlameReader`).* Refused: three classes for three short reads add
+  names without a seam; the three share the repository and the identity/path rules.
+
+== Consequences
+
+The class-dependency budget is met without a dismissal. A future read is added to `ProjectReads` and delegated, so the
+variant class does not grow. The developer guide names `ProjectReads`; the traceability lines still point at
+`GitOperations` and `JGitOperations`, which remain the contract and its variant.
+
+== Source
+
+* Sonar `java:S6539` on the pull request of `PLAN-PV-01` (operator decision: refactor)
+* `PLAN-PV-01` Deliverables 2, 3 and 4
