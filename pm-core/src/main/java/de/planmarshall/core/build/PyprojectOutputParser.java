@@ -202,7 +202,7 @@ public class PyprojectOutputParser {
             }
             String path = match.group(1);
             String reason = match.group(3).strip();
-            skipped.add(new SkippedTest(moduleOf(path), path + ":" + match.group(2),
+            skipped.add(SkippedTest.recorded(moduleOf(path), path + ":" + match.group(2),
                     reason.isEmpty() ? null : reason));
         }
         return List.copyOf(skipped);

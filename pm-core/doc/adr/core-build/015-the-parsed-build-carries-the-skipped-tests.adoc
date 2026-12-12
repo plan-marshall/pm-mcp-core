@@ -27,7 +27,10 @@ port; the difference is recorded here.
 
 * `ParsedBuild` gains a `skippedTests` component, a frozen `List<SkippedTest>`; the five-member constructor keeps working
   and passes an empty list, so a parse that names no skip is unchanged.
-* `SkippedTest` is `(module, test, reason)`; the reason is nullable and a blank reason is normalised to `null`.
+* `SkippedTest` is `(module, test, reason)`; the reason is nullable and a blank reason is normalised to `null`. The
+  schema's bounds (`test` 512, `reason` 1000) are cut at the parser boundary through `SkippedTest.recorded`, never
+  thrown: the parsers read untrusted text whose per-line cap admits a longer value, and a throwing parse would lose every
+  diagnostic of the run for one hostile line.
 * Each parser records what its log names and nothing more, under the module label the parser reads; the settlement maps
   that label to the module of the realized footprint. Gradle records a `<class> > <test> SKIPPED` line under the last
   segment of its `> Task :<module>:test`; Jest records a `○ skipped <name>` line under the first segment of its suite

@@ -317,6 +317,18 @@
       "reason": null
     },
     {
+      "id": "a_gradle_root_project_test_task_names_the_root",
+      "parser": "gradle",
+      "log": [
+        "> Task :test",
+        "com.example.SkippedTest > off SKIPPED",
+        "2 tests completed, 1 skipped"
+      ],
+      "module": "root",
+      "test": "com.example.SkippedTest > off",
+      "reason": null
+    },
+    {
       "id": "a_jest_skipped_line_carries_the_suite_module",
       "parser": "jest",
       "log": [

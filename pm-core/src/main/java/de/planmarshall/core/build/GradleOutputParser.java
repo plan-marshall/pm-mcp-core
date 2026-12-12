@@ -65,8 +65,8 @@ public class GradleOutputParser {
 
     private static final String TASK_PREFIX = ">";
 
-    /** A test task line, {@code > Task :<module>:test}, which names the module the following tests ran under. */
-    private static final Pattern TEST_TASK = Pattern.compile("^>\\s+Task\\s+(:\\S*):test\\s*$");
+    /** A test task line, {@code > Task :<module>:test} or {@code > Task :test}, which names the module tests run under. */
+    private static final Pattern TEST_TASK = Pattern.compile("^>\\s+Task\\s+(\\S*):test\\s*$");
 
     /** Gradle's per-test line for a test it skipped, {@code <class> > <test> SKIPPED}. */
     private static final Pattern SKIPPED_TEST = Pattern.compile("^(\\S+)\\s+>\\s+(\\S+)\\s+SKIPPED\\s*$");
@@ -126,7 +126,7 @@ public class GradleOutputParser {
             }
             Matcher test = SKIPPED_TEST.matcher(stripped);
             if (module != null && test.matches()) {
-                skipped.add(new SkippedTest(module, test.group(1) + " > " + test.group(2), null));
+                skipped.add(SkippedTest.recorded(module, test.group(1) + " > " + test.group(2), null));
             }
         }
         return List.copyOf(skipped);

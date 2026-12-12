@@ -131,7 +131,7 @@ public class JestOutputParser {
             if (module != null && stripped.startsWith(SKIPPED_MARKER)) {
                 String name = stripped.substring(SKIPPED_MARKER.length()).strip();
                 if (!name.isEmpty()) {
-                    skipped.add(new SkippedTest(module, name, null));
+                    skipped.add(SkippedTest.recorded(module, name, null));
                 }
             }
         }

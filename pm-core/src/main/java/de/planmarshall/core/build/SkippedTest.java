@@ -58,4 +58,24 @@ public record SkippedTest(String module, String test, @Nullable String reason) {
             throw new IllegalArgumentException("a skip reason is at most " + MAX_REASON + " characters");
         }
     }
+
+    /**
+     * Records a skipped test read from a build log, cutting a value longer than the schema's bound.
+     * <p>
+     * The parsers read untrusted log text whose per-line cap admits a name or reason longer than the schema's bounds, so
+     * a value is cut here rather than thrown: a throwing parse would lose every diagnostic of the run for one hostile
+     * line. A caller that already holds a bounded value uses the constructor, which refuses an over-long one.
+     *
+     * @param module the module label the parser read the test under
+     * @param test   the test name as the log printed it
+     * @param reason the skip reason the log printed, or {@code null} where it printed none
+     * @return the record
+     */
+    public static SkippedTest recorded(String module, String test, @Nullable String reason) {
+        return new SkippedTest(module, cut(test, MAX_TEST), reason == null ? null : cut(reason, MAX_REASON));
+    }
+
+    private static String cut(String value, int max) {
+        return value.length() <= max ? value : value.substring(0, max);
+    }
 }
