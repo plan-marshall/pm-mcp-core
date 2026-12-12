@@ -258,12 +258,12 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
 
-The tests of the module read the twelve units of `src/test/resources/unit-fixtures/defaults/`, written for the tests
+The tests of the module read the thirteen units of `src/test/resources/unit-fixtures/defaults/`, written for the tests
 and never copied from the product: the plan unit `plan.pmwf`, the seven phase sub-workflows `init.pmwf`, `refine.pmwf`,
-`outline.pmwf`, `phase-4-plan.pmwf`, `execute.pmwf` and `finalize.pmwf`, the land lane `land.pmwf`, and the
-project-ownable sub-workflows `adjudicate-decisions.pmwf`, `replan.pmwf`, `git-commit-and-push.pmwf` and
-`remediation-qgate-findings.pmwf`. `InvariantFixtures` of `workflow.verify` reads them, with the primitives and entity
-kinds they name.
+`outline.pmwf`, `phase-4-plan.pmwf`, `execute.pmwf`, `phase-sanity-check.pmwf` and `finalize.pmwf`, the land lane
+`land.pmwf`, and the project-ownable sub-workflows `adjudicate-decisions.pmwf`, `replan.pmwf`,
+`git-commit-and-push.pmwf` and `remediation-qgate-findings.pmwf`. `InvariantFixtures` of `workflow.verify` reads them,
+with the primitives and entity kinds they name.
 
 The lanes are routes of the plan unit at `phases.init`: `phase-1-init` leaves on one exit per lane, chosen at
 `init.ready` (link:../adr/workflow-unit/008-lanes-as-routes-of-the-fixture-plan-unit.adoc[ADR 008]).

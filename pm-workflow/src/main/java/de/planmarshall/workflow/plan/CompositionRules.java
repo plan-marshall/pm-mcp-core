@@ -58,7 +58,8 @@ import org.jspecify.annotations.Nullable;
  * own {@link Refusal}, so the compiled invariants and the operator's waivers stay the only authority over gates and
  * over every budget a rule may not lower to zero. The one admitted budget binding is the literal zero: it cannot raise a
  * ceiling, and the shipped {@code land-lane} rule binds every call that declares {@code fix_budget} — the remediation
- * calls and the sanity-check unit — with zero (Phase Workflows Specification, Land Lane, item 4).
+ * calls and the sanity-check unit, whose call site owes the argument in the unit text of {@code plan-marshall-mcp} — with
+ * zero (Phase Workflows Specification, Land Lane, item 4).
  *
  * @param revision the revision of the rule file
  * @param digest   the SHA-256 of the file bytes, 64 lowercase hexadecimal characters

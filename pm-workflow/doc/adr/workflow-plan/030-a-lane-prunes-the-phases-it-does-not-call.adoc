@@ -37,10 +37,10 @@ operator answers `fix` hands the plan back. `InstancePruner` applies a rule's bi
 argument, not only to a policy call; the sanity-check call site's `fix_budget` argument is part of the unit text owed to
 `plan-marshall-mcp`.
 
-The rule's existing `actions=[retry]` binding makes the security audit findings-only for a `land` plan: the audit's
-findings go to `remediation.review-findings`, and with `retry` as the only action a `FIX` ends the unit `exhausted`
-(Phase Workflows Specification, `security-audit` row). That row is held, not built — the step itself is findings-only for
-every plan.
+The security audit is findings-only for every plan by its own definition (its task files findings and edits nothing).
+For a `land` plan the rule's existing `actions=[retry]` binding removes the in-branch `fix` and the `loop_back` from the
+`remediation.review-findings` call the audit's findings enter, so a `FIX` finding ends the unit `exhausted` instead of
+being fixed in the branch (Phase Workflows Specification, `security-audit` row). That row is held, not built.
 
 == Alternatives Considered
 

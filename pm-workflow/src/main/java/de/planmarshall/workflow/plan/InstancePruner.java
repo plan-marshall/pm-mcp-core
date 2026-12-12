@@ -38,9 +38,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Applies the effects of the composition rules, the bound axis variants and the waivers to the plan template
- * (PM-IMPL-5, PM-WF-25): it leaves out the pruned elements, binds the arguments of the policy calls and the variant of
- * each axis call site, and names every effect with its provenance. It only ever removes or rebinds what the template
- * declares; it adds no state, link, transition or argument.
+ * (PM-IMPL-5, PM-WF-25): it leaves out the pruned elements, binds the arguments of every call that declares them and
+ * the variant of each axis call site, and names every effect with its provenance. It only ever removes or rebinds what
+ * the template declares; it adds no state, link, transition or argument.
  * <p>
  * A prune names its target as a selector, resolved against the template and the plan's step lists:
  * <ul>
