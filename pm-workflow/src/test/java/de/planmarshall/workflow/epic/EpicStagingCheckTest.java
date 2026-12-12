@@ -19,11 +19,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueRow.Status;
 import de.planmarshall.workflow.epic.DeclaredSurface.Resolved;
@@ -34,9 +35,13 @@ import de.planmarshall.workflow.epic.EpicStagingCheck.Outcome;
  * epic (Model Work § Staging-Time Surface Disjointness, item 2). Two surfaces overlap in the tracked files both match
  * plus the untracked entries they share; an overlap is admitted only when the two rows are ordered through
  * {@code prerequisites}, one depending transitively on the other, and an unordered overlap is refused
- * {@code surface_overlap} naming the overlapping plans and paths. The population is exactly the other non-terminal rows
- * handed in: a terminal row, a row of another epic and the epic's own archive are never members (PM-WATCH-DISP-16).
+ * {@code surface_overlap} naming the overlapping plans and paths.
+ * <p>
+ * The population is exactly the rows the caller read, filtered to the live partition of the closed vocabulary. The check
+ * carries no epic identity, so the caller's read of one epic's queue is the boundary: a row of another epic's ledger is
+ * never handed in, and a terminal row of this epic is not a member.
  */
+@EnableGeneratorController
 @DisplayName("Epic staging check")
 class EpicStagingCheckTest {
 
@@ -52,6 +57,10 @@ class EpicStagingCheckTest {
                 Set.of(EPIC_TOKENS, EPIC_PACKAGE, QUEUE_ROW, POM),
                 Map.of("pm-workflow", "pm-workflow", "pm-core", "pm-core"),
                 Set.of(".marshall/local"));
+    }
+
+    private static String id(String marker) {
+        return marker + Generators.integers(1_000, 999_999).next();
     }
 
     private static EpicQueueRow row(String planId, Status status, List<String> prerequisites, String... paths) {
@@ -91,32 +100,38 @@ class EpicStagingCheckTest {
         @Test
         @DisplayName("an overlap in a tracked file is refused naming the plan and the path")
         void trackedFile() {
-            var refused = refused(check(row("plan-a", Status.STAGED, List.of(), POM),
-                    row("plan-b", Status.STAGED, List.of(), POM)));
+            var candidate = id("plan-a");
+            var other = id("plan-b");
+            var refused = refused(check(row(candidate, Status.STAGED, List.of(), POM),
+                    row(other, Status.STAGED, List.of(), POM)));
 
             assertAll(
                     () -> assertEquals(EpicStagingCheck.SURFACE_OVERLAP, refused.refusal(),
                             "the refusal is surface_overlap"),
-                    () -> assertEquals(List.of("plan-b"), refused.plans(), "the refusal names the other plan"),
+                    () -> assertEquals(List.of(other), refused.plans(), "the refusal names the other plan"),
                     () -> assertEquals(Set.of(POM), refused.paths(), "the refusal names the shared path"));
         }
 
         @Test
         @DisplayName("an overlap in a shared untracked entry is refused naming the path")
         void sharedUntracked() {
-            var refused = refused(check(row("plan-a", Status.STAGED, List.of(), NEW_FILE),
-                    row("plan-b", Status.STAGED, List.of(), NEW_FILE)));
+            var candidate = id("plan-a");
+            var other = id("plan-b");
+            var refused = refused(check(row(candidate, Status.STAGED, List.of(), NEW_FILE),
+                    row(other, Status.STAGED, List.of(), NEW_FILE)));
 
             assertAll(
                     () -> assertEquals(Set.of(NEW_FILE), refused.paths(), "the refusal names the untracked path"),
-                    () -> assertEquals(List.of("plan-b"), refused.plans(), "the refusal names the other plan"));
+                    () -> assertEquals(List.of(other), refused.plans(), "the refusal names the other plan"));
         }
 
         @Test
         @DisplayName("an untracked entry the other covers by its directory is an overlap")
         void untrackedCoveredByDirectory() {
-            var refused = refused(check(row("plan-a", Status.STAGED, List.of(), NEW_FILE),
-                    row("plan-b", Status.STAGED, List.of(), EPIC_DIR)));
+            var candidate = id("plan-a");
+            var other = id("plan-b");
+            var refused = refused(check(row(candidate, Status.STAGED, List.of(), NEW_FILE),
+                    row(other, Status.STAGED, List.of(), EPIC_DIR)));
 
             assertEquals(Set.of(NEW_FILE), refused.paths(), "the directory covers the untracked entry");
         }
@@ -124,8 +139,8 @@ class EpicStagingCheckTest {
         @Test
         @DisplayName("two disjoint surfaces are admitted")
         void none() {
-            var outcome = check(row("plan-a", Status.STAGED, List.of(), POM),
-                    row("plan-b", Status.STAGED, List.of(), QUEUE_ROW));
+            var outcome = check(row(id("plan-a"), Status.STAGED, List.of(), POM),
+                    row(id("plan-b"), Status.STAGED, List.of(), QUEUE_ROW));
 
             assertInstanceOf(Outcome.Admitted.class, outcome, "disjoint surfaces are admitted");
         }
@@ -147,11 +162,13 @@ class EpicStagingCheckTest {
         @Test
         @DisplayName("an unordered overlap is refused and names its recovery")
         void unordered() {
-            var refused = refused(check(row("plan-a", Status.STAGED, List.of(), EPIC_TOKENS),
-                    row("plan-b", Status.STAGED, List.of(), EPIC_TOKENS)));
+            var candidate = id("plan-a");
+            var other = id("plan-b");
+            var refused = refused(check(row(candidate, Status.STAGED, List.of(), EPIC_TOKENS),
+                    row(other, Status.STAGED, List.of(), EPIC_TOKENS)));
 
             assertAll(
-                    () -> assertEquals(List.of("plan-b"), refused.plans(), "the refusal names the other plan"),
+                    () -> assertEquals(List.of(other), refused.plans(), "the refusal names the other plan"),
                     () -> assertEquals(Set.of(EPIC_TOKENS), refused.paths(), "the refusal names the shared path"),
                     () -> assertTrue(refused.recovery().contains("re-cut"),
                             "the refusal names the recovery"));
@@ -160,8 +177,10 @@ class EpicStagingCheckTest {
         @Test
         @DisplayName("an overlap ordered directly through prerequisites is admitted")
         void directlyOrdered() {
-            var outcome = check(row("plan-a", Status.STAGED, List.of("plan-b"), EPIC_TOKENS),
-                    row("plan-b", Status.STAGED, List.of(), EPIC_TOKENS));
+            var candidate = id("plan-a");
+            var other = id("plan-b");
+            var outcome = check(row(candidate, Status.STAGED, List.of(other), EPIC_TOKENS),
+                    row(other, Status.STAGED, List.of(), EPIC_TOKENS));
 
             assertInstanceOf(Outcome.Admitted.class, outcome, "a direct ordering admits the overlap");
         }
@@ -169,9 +188,12 @@ class EpicStagingCheckTest {
         @Test
         @DisplayName("an overlap ordered transitively is admitted")
         void transitivelyOrdered() {
-            var outcome = check(row("plan-a", Status.STAGED, List.of("plan-b"), EPIC_TOKENS),
-                    row("plan-b", Status.STAGED, List.of("plan-c"), POM),
-                    row("plan-c", Status.STAGED, List.of(), EPIC_TOKENS));
+            var candidate = id("plan-a");
+            var middle = id("plan-b");
+            var other = id("plan-c");
+            var outcome = check(row(candidate, Status.STAGED, List.of(middle), EPIC_TOKENS),
+                    row(middle, Status.STAGED, List.of(other), POM),
+                    row(other, Status.STAGED, List.of(), EPIC_TOKENS));
 
             assertInstanceOf(Outcome.Admitted.class, outcome, "a transitive ordering admits the overlap");
         }
@@ -179,8 +201,10 @@ class EpicStagingCheckTest {
         @Test
         @DisplayName("an overlap where the other row depends on the candidate is admitted")
         void otherWayOrdered() {
-            var outcome = check(row("plan-a", Status.STAGED, List.of(), EPIC_TOKENS),
-                    row("plan-b", Status.STAGED, List.of("plan-a"), EPIC_TOKENS));
+            var candidate = id("plan-a");
+            var other = id("plan-b");
+            var outcome = check(row(candidate, Status.STAGED, List.of(), EPIC_TOKENS),
+                    row(other, Status.STAGED, List.of(candidate), EPIC_TOKENS));
 
             assertInstanceOf(Outcome.Admitted.class, outcome, "the reverse ordering admits the overlap");
         }
@@ -191,21 +215,31 @@ class EpicStagingCheckTest {
     class Population {
 
         @Test
-        @DisplayName("a terminal row of another epic is not a population member")
-        void terminalRowNotMember() {
-            var admitted = check(row("plan-a", Status.STAGED, List.of(), EPIC_TOKENS),
-                    row("plan-b", Status.TRANSFERRED, List.of(), EPIC_TOKENS));
+        @DisplayName("a transferred row is terminal and not a member")
+        void transferredRowNotMember() {
+            var admitted = check(row(id("plan-a"), Status.STAGED, List.of(), EPIC_TOKENS),
+                    row(id("plan-b"), Status.TRANSFERRED, List.of(), EPIC_TOKENS));
 
-            assertInstanceOf(Outcome.Admitted.class, admitted, "a terminal row is never a member");
+            assertInstanceOf(Outcome.Admitted.class, admitted, "a transferred row is never a member");
         }
 
         @Test
-        @DisplayName("a live local row is a member and refuses the overlap")
-        void liveRowIsMember() {
-            var refused = refused(check(row("plan-a", Status.STAGED, List.of(), EPIC_TOKENS),
-                    row("plan-b", Status.STAGED, List.of(), EPIC_TOKENS)));
+        @DisplayName("the population is the live rows handed in, terminal rows excluded")
+        void populationIsTheLiveRowsHandedIn() {
+            var candidate = id("plan-a");
+            var shipped = id("plan-b");
+            var transferred = id("plan-c");
+            var live = id("plan-d");
 
-            assertEquals(List.of("plan-b"), refused.plans(), "a live local row refuses the overlap");
+            var refused = refused(check(row(candidate, Status.STAGED, List.of(), EPIC_TOKENS),
+                    row(shipped, Status.MERGED, List.of(), EPIC_TOKENS),
+                    row(transferred, Status.TRANSFERRED, List.of(), EPIC_TOKENS),
+                    row(live, Status.STAGED, List.of(), EPIC_TOKENS)));
+
+            assertAll(
+                    () -> assertEquals(List.of(live), refused.plans(),
+                            "only the live row is a population member"),
+                    () -> assertEquals(Set.of(EPIC_TOKENS), refused.paths(), "the live row refuses the overlap"));
         }
     }
 
@@ -216,11 +250,30 @@ class EpicStagingCheckTest {
         @Test
         @DisplayName("an undeclarable candidate is refused surface_undeclared")
         void undeclarableCandidate() {
-            var refused = refused(check(row("plan-a", Status.STAGED, List.of(), ".marshall/local/x.json")));
+            var candidate = id("plan-a");
+            var refused = refused(check(row(candidate, Status.STAGED, List.of(), ".marshall/local/x.json")));
 
             assertAll(
                     () -> assertEquals(DeclaredSurface.SURFACE_UNDECLARED, refused.refusal(),
                             "the refusal is surface_undeclared"),
+                    () -> assertTrue(refused.paths().contains(".marshall/local/x.json"),
+                            "the refusal names the offending entry"),
+                    () -> assertTrue(refused.recovery().contains("declare"),
+                            "the refusal names its recovery"));
+        }
+
+        @Test
+        @DisplayName("an undeclarable member is refused surface_undeclared naming it")
+        void undeclarableMember() {
+            var candidate = id("plan-a");
+            var other = id("plan-b");
+            var refused = refused(check(row(candidate, Status.STAGED, List.of(), EPIC_TOKENS),
+                    row(other, Status.STAGED, List.of(), ".marshall/local/x.json")));
+
+            assertAll(
+                    () -> assertEquals(DeclaredSurface.SURFACE_UNDECLARED, refused.refusal(),
+                            "the refusal is surface_undeclared"),
+                    () -> assertEquals(List.of(other), refused.plans(), "the refusal names the member plan"),
                     () -> assertTrue(refused.paths().contains(".marshall/local/x.json"),
                             "the refusal names the offending entry"));
         }

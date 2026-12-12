@@ -38,8 +38,10 @@ undeclarable surface as disjoint was rejected: a surface is either declared and 
 == Consequences
 
 The check carries no lock and writes nothing; the caller holds the epic lock and writes the row only on `Admitted`. The
-population is the caller's read of the epic's rows, so a row of another epic is excluded by the partition it carries. A
-future non-terminal state joins the live partition on the closed vocabulary, never in this class.
+population is the caller's read of one epic's queue, filtered to the live partition: the check carries no epic identity,
+so a live row of a sibling epic that a caller hands in would be compared, and the caller's read is the boundary. A
+terminal row, a transferred row and the epic's own archive are never members. A future non-terminal state joins the live
+partition on the closed vocabulary, never in this class.
 
 == Source
 

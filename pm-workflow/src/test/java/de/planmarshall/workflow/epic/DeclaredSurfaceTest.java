@@ -52,7 +52,7 @@ class DeclaredSurfaceTest {
     private static WorkspaceView view() {
         return new WorkspaceView(
                 Set.of(EPIC_TOKENS, EPIC_PACKAGE, QUEUE_ROW, POM),
-                Map.of("pm-workflow", "pm-workflow", "pm-core", "pm-core"),
+                Map.of("pm-workflow", "pm-workflow", "pm-core", "pm-core", "root", ".", "empty", "empty-dir"),
                 Set.of(".marshall/local", "target"));
     }
 
@@ -108,6 +108,23 @@ class DeclaredSurfaceTest {
                     () -> assertEquals(Set.of(EPIC_TOKENS, EPIC_PACKAGE), surface.trackedFiles(),
                             "the module carries its tracked files"));
         }
+
+        @Test
+        @DisplayName("a glob with ** matches zero path segments")
+        void globZeroSegments() {
+            var surface = resolved(DeclaredSurface.resolve(view(), surface(List.of("**/pom.xml"), List.of())));
+
+            assertEquals(Set.of(POM), surface.trackedFiles(), "the glob matches the root file");
+        }
+
+        @Test
+        @DisplayName("a root module covers an untracked entry")
+        void rootModule() {
+            var root = resolved(DeclaredSurface.resolve(view(), surface(List.of(), List.of("root"))));
+            var untracked = resolved(DeclaredSurface.resolve(view(), surface(List.of(NEW_IN_EPIC), List.of())));
+
+            assertEquals(Set.of(NEW_IN_EPIC), root.overlap(untracked), "the root module covers the entry");
+        }
     }
 
     @Nested
@@ -115,14 +132,16 @@ class DeclaredSurfaceTest {
     class Refusals {
 
         @Test
-        @DisplayName("an empty surface is refused and names no entry")
+        @DisplayName("an empty surface is refused, a named path is the control")
         void empty() {
             var refused = undeclared(DeclaredSurface.resolve(view(), surface(List.of(), List.of())));
+            var control = resolved(DeclaredSurface.resolve(view(), surface(List.of(POM), List.of())));
 
             assertAll(
                     () -> assertEquals(DeclaredSurface.SURFACE_UNDECLARED, refused.refusal(),
                             "the refusal is surface_undeclared"),
-                    () -> assertTrue(refused.entries().isEmpty(), "an empty surface names no entry"));
+                    () -> assertTrue(refused.entries().isEmpty(), "an empty surface names no entry"),
+                    () -> assertEquals(Set.of(POM), control.trackedFiles(), "a named path is admitted"));
         }
 
         @Test
@@ -144,11 +163,13 @@ class DeclaredSurfaceTest {
         @DisplayName("a path outside the workspace is refused and named")
         void outside(String entry) {
             var refused = undeclared(DeclaredSurface.resolve(view(), surface(List.of(entry), List.of())));
+            var control = resolved(DeclaredSurface.resolve(view(), surface(List.of(POM), List.of())));
 
             assertAll(
                     () -> assertEquals(DeclaredSurface.SURFACE_UNDECLARED, refused.refusal(),
                             "the refusal is surface_undeclared"),
-                    () -> assertTrue(refused.entries().contains(entry), "the refusal names the outside entry"));
+                    () -> assertTrue(refused.entries().contains(entry), "the refusal names the outside entry"),
+                    () -> assertEquals(Set.of(POM), control.trackedFiles(), "a relative path is admitted"));
         }
 
         @Test
@@ -186,8 +207,12 @@ class DeclaredSurfaceTest {
         void emptyDirectory() {
             var entry = "newdir/";
             var refused = undeclared(DeclaredSurface.resolve(view(), surface(List.of(entry), List.of())));
+            var control = resolved(DeclaredSurface.resolve(view(), surface(List.of(EPIC_DIR), List.of())));
 
-            assertTrue(refused.entries().contains(entry), "the refusal names the empty directory");
+            assertAll(
+                    () -> assertTrue(refused.entries().contains(entry), "the refusal names the empty directory"),
+                    () -> assertEquals(Set.of(EPIC_TOKENS, EPIC_PACKAGE), control.trackedFiles(),
+                            "a tracked directory is admitted"));
         }
 
         @Test
@@ -202,6 +227,14 @@ class DeclaredSurfaceTest {
                     () -> assertTrue(refused.entries().contains("pm-unknown"), "the refusal names the unknown module"),
                     () -> assertEquals(Map.of("pm-core", "pm-core"), control.moduleDirectories(),
                             "a known module is admitted"));
+        }
+
+        @Test
+        @DisplayName("a module with no tracked file is refused")
+        void emptyModule() {
+            var refused = undeclared(DeclaredSurface.resolve(view(), surface(List.of(), List.of("empty"))));
+
+            assertTrue(refused.entries().contains("empty"), "the refusal names the empty module");
         }
     }
 }

@@ -23,6 +23,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeader.Lifecycle;
 import de.planmarshall.core.store.EpicHeader.TerminalReason;
@@ -33,20 +35,22 @@ import de.planmarshall.core.store.EpicHeader.TerminalReason;
  * every act; an active and a decomposing epic offer them. The completeness test derives its expected set from
  * {@link EpicAct} at run time, so an act added without a rule fails it (R15 (4)).
  */
+@EnableGeneratorController
 @DisplayName("Epic act guard")
 class EpicActGuardTest {
 
     private static EpicHeader header(Lifecycle lifecycle) {
+        var suffix = Generators.integers(1_000, 999_999).next();
         return EpicHeader.builder()
                 .formatVersion(EpicHeader.FORMAT_VERSION)
-                .epicId("epic-1")
-                .title("An epic")
-                .createdAt(Instant.EPOCH)
+                .epicId("epic-" + suffix)
+                .title("Epic " + suffix)
+                .createdAt(Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next()))
                 .sources(List.of())
                 .workstreams(List.of())
-                .parallelizationScope(4)
-                .autoStart(true)
-                .overlapMaxFiles(0)
+                .parallelizationScope(Generators.integers(1, 8).next())
+                .autoStart(Generators.booleans().next())
+                .overlapMaxFiles(Generators.integers(0, 5).next())
                 .lifecycle(lifecycle)
                 .terminalReason(lifecycle == Lifecycle.TERMINAL ? TerminalReason.COMPLETED : null)
                 .build();

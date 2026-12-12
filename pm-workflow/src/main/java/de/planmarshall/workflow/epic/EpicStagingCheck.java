@@ -31,8 +31,9 @@ import lombok.experimental.UtilityClass;
  * only when one row depends, transitively over {@code prerequisites}, on the other, so it can only start after the other
  * reached {@code terminal.shipped}; an unordered overlap is refused naming the overlapping plans and paths and its
  * recovery. The population is exactly the rows handed in, filtered to the live states of the closed vocabulary: a
- * terminal row (a row of another epic, a transferred row, the epic's own archive) is never a member, and an
- * undeclarable surface is never read as empty or disjoint (PM-WATCH-DISP-16).
+ * terminal row, a transferred row and the epic's own archive are never members, and an undeclarable surface is never
+ * read as empty or disjoint. The check carries no epic identity; the caller reads one epic's queue, so a row of another
+ * epic's ledger is never handed in, and that read is the boundary (PM-WATCH-DISP-16).
  * <p>
  * The check carries no lock and writes nothing: the caller holds the epic lock and writes the row only when the check
  * admits it. {@link #sharedFileCount(DeclaredSurface, DeclaredSurface)} is the value the admission compares with the

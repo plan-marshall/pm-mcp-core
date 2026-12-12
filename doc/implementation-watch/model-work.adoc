@@ -698,6 +698,23 @@ Guard:: A `mailbox_send` of kind `spec_amendment` to a running plan changes neit
 an ordering is refused `surface_overlap`.
 Source:: epic F0b/D14.
 
+[#PM-WATCH-DISP-16]
+=== PM-WATCH-DISP-16: A fail-closed epic gate needs a correct population and a recovery path
+
+Anchor:: link:../specification/model-work/08-epic-coordination.adoc#epic-surface-disjointness[Model Work § Staging-Time Surface Disjointness]
+Hazard:: One unrelated indeterminate member blocked every candidate: sibling-epic staged specs and a plan-less live
+entry blocked all emission, and a parse failure read as disjoint.
+Guard:: The staging-time half is covered by `EpicStagingCheckTest` and `DeclaredSurfaceTest`: the comparison population
+is exactly the live rows handed in, an unordered overlap refuses `surface_overlap` naming every plan and path, an overlap
+ordered through prerequisites is admitted, and an undeclarable surface refuses `surface_undeclared` per row. Remaining:
+a start compares the row's declared surface only with the same epic's running plans, so no member outside the epic can
+block a start — the admission of `PLAN-CL-08`, not built here.
+Fixture:: 95 of 581 sibling-epic-spec candidates across 25 epics plus one plan-marshall `NO_PLAN` placeholder row blocked
+emission;
+94 indeterminate candidates, about half from a self-collision; 12 of 62 case-variant headings → 0 overlaps (69
+after the fix); 154 table claims parsed to 0; partition 104 / 0 / 26 / 201 = 331.
+Source:: PLAN-11 D3; code-intelligence D10, D11, D13.
+
 [#PM-WATCH-DISP-18]
 === PM-WATCH-DISP-18: Citations are verified when written
 

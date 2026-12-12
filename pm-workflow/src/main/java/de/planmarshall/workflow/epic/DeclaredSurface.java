@@ -82,8 +82,13 @@ public record DeclaredSurface(List<DeclaredPath> paths, Map<String, String> modu
                 offenders.add(moduleId);
                 continue;
             }
+            var files = view.filesUnder(directory);
+            if (files.isEmpty() && !".".equals(directory)) {
+                offenders.add(moduleId);
+                continue;
+            }
             modules.put(moduleId, directory);
-            paths.add(new DeclaredPath(directory, Kind.DIRECTORY, view.filesUnder(directory)));
+            paths.add(new DeclaredPath(directory, Kind.DIRECTORY, files));
         }
         if (!offenders.isEmpty()) {
             return new Undeclared(SURFACE_UNDECLARED, offenders);
@@ -149,7 +154,7 @@ public record DeclaredSurface(List<DeclaredPath> paths, Map<String, String> modu
                     }
                 }
                 case DIRECTORY -> {
-                    if (untracked.startsWith(path.entry() + "/")) {
+                    if (".".equals(path.entry()) || untracked.startsWith(path.entry() + "/")) {
                         return true;
                     }
                 }
@@ -270,8 +275,13 @@ public record DeclaredSurface(List<DeclaredPath> paths, Map<String, String> modu
             switch (current) {
                 case '*' -> {
                     if (index + 1 < glob.length() && glob.charAt(index + 1) == '*') {
-                        regex.append(".*");
                         index++;
+                        if (index + 1 < glob.length() && glob.charAt(index + 1) == '/') {
+                            regex.append("(?:.*/)?");
+                            index++;
+                        } else {
+                            regex.append(".*");
+                        }
                     } else {
                         regex.append("[^/]*");
                     }
