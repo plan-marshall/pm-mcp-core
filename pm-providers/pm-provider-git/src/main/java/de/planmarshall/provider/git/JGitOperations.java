@@ -11,6 +11,7 @@ package de.planmarshall.provider.git;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -21,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import org.eclipse.jgit.api.CommitCommand;
@@ -390,7 +392,7 @@ public final class JGitOperations implements GitOperations {
                 return GitResult.of(GitOutcome.NOTHING_TO_COMMIT, NO_CHANGES);
             }
             var staged = paths.isEmpty() ? wholeIndex(repository) : indexEntries(repository, paths);
-            stage(git, command, paths);
+            stage(repository, git, command, paths);
             if (isEmptyAfterStaging(repository, paths)) {
                 // the status saw a staged change the worktree reverted: staging would overwrite the index and the
                 // commit would be empty, so the index is restored and the call commits nothing
@@ -443,17 +445,81 @@ public final class JGitOperations implements GitOperations {
     /**
      * Stages the listed paths — every change of the worktree for an empty list — and narrows the command to them, so an
      * entry some other process staged earlier is not carried into the commit.
+     * <p>
+     * A listed path that is a symbolic link in the worktree while the index still holds a directory tree at it is staged
+     * through the index, not through JGit's {@code add}: the command's working-tree walk descends into such a link as if
+     * it were the directory the index names, and its content filter fails on a working-tree entry that has no index
+     * entry. The link is recorded as the link it is, and the directory's entries are dropped from the index.
      */
-    private static void stage(Git git, CommitCommand command, List<String> paths) throws GitAPIException {
+    private static void stage(Repository repository, Git git, CommitCommand command, List<String> paths)
+            throws GitAPIException, IOException {
         if (paths.isEmpty()) {
             git.add().addFilepattern(".").call();
             git.add().addFilepattern(".").setUpdate(true).call();
             return;
         }
         for (var path : paths) {
-            git.add().addFilepattern(path).call();
-            git.add().addFilepattern(path).setUpdate(true).call();
+            if (replacingLink(repository, path)) {
+                stageReplacingLink(repository, path);
+            } else {
+                git.add().addFilepattern(path).call();
+                git.add().addFilepattern(path).setUpdate(true).call();
+            }
             command.setOnly(path);
+        }
+    }
+
+    /**
+     * Whether the listed path is a symbolic link in the worktree while the index holds entries below it, so the link
+     * replaces a tracked directory.
+     *
+     * @param repository the repository
+     * @param path       the listed repository-relative path
+     * @return whether the path is a replacing link
+     * @throws IOException when the index cannot be read
+     */
+    private static boolean replacingLink(Repository repository, String path) throws IOException {
+        if (!Files.isSymbolicLink(repository.getWorkTree().toPath().resolve(path))) {
+            return false;
+        }
+        var index = repository.readDirCache();
+        for (var position = 0; position < index.getEntryCount(); position++) {
+            if (index.getEntry(position).getPathString().startsWith(path + "/")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Records a symbolic link that replaces a tracked directory as the link it is: its target is the blob of the entry,
+     * and the directory's entries leave the index. JGit's {@code add} cannot stage this shape (see {@link #stage}).
+     *
+     * @param repository the repository
+     * @param path       the listed repository-relative path of the link
+     * @throws IOException when the link cannot be read or the index cannot be written
+     */
+    private static void stageReplacingLink(Repository repository, String path) throws IOException {
+        var target = Files.readSymbolicLink(repository.getWorkTree().toPath().resolve(path)).toString();
+        try (var inserter = repository.newObjectInserter()) {
+            var blob = inserter.insert(Constants.OBJ_BLOB, target.getBytes(StandardCharsets.UTF_8));
+            inserter.flush();
+            var index = repository.lockDirCache();
+            var kept = new TreeMap<String, DirCacheEntry>();
+            for (var position = 0; position < index.getEntryCount(); position++) {
+                var entry = index.getEntry(position);
+                var name = entry.getPathString();
+                if (!name.equals(path) && !name.startsWith(path + "/")) {
+                    kept.put(name, new DirCacheEntry(entry));
+                }
+            }
+            var link = new DirCacheEntry(path);
+            link.setFileMode(FileMode.SYMLINK);
+            link.setObjectId(blob);
+            kept.put(path, link);
+            var builder = index.builder();
+            kept.values().forEach(builder::add);
+            builder.commit();
         }
     }
 
