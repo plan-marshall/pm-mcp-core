@@ -825,6 +825,28 @@ class GitLabCiProviderTest {
     }
 
     @Test
+    @DisplayName("ci.merge refuses a blank expected head before sending")
+    void mergeRefusesBlankExpectedHead(MockWebServer server) {
+        var result = provider(server).merge(MERGE_REQUEST, " ", MergeMethod.MERGE);
+
+        assertAll("the blank expected head",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "a blank head is refused before the merge"),
+                () -> assertEquals(0, server.getRequestCount(), "no request is sent for a blank head"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue refuses a blank expected head before sending")
+    void enqueueRefusesBlankExpectedHead(MockWebServer server) {
+        var result = provider(server).enqueue(MERGE_REQUEST, "");
+
+        assertAll("the blank expected head",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "a blank head is refused before the enqueue"),
+                () -> assertEquals(0, server.getRequestCount(), "no request is sent for a blank head"));
+    }
+
+    @Test
     @DisplayName("ci.queue-membership reads the active cars of the base branch's train")
     void queueMembershipQueued(MockWebServer server) {
         var fixture = CiGenerators.pullRequests().next();

@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import lombok.Builder;
 
 /**
  * The closed class of a provider's refusal of a merge or of an enqueue ({@code finalize.merge-refused}'s
@@ -90,6 +91,7 @@ public enum MergeRefusal {
      * @param fragment the part of the forge's refusal text the row matches, lower case
      * @param refusal  the member the refusal maps to
      */
+    @Builder
     public record Row(String forge, int status, String fragment, MergeRefusal refusal) {
     }
 
@@ -141,7 +143,8 @@ public enum MergeRefusal {
         rows.add(new Row(GITHUB, 405, "merge queue", QUEUE_REQUIRED));
         rows.add(new Row(GITHUB, 405, "not allowed", METHOD_NOT_ALLOWED));
         rows.add(new Row(GITHUB, 422, "not allowed", METHOD_NOT_ALLOWED));
-        // GitLab's REST merge and merge-train refusal bodies, recorded from GitLab's wire messages.
+        // GitLab's REST merge and merge-train refusal bodies. The disabled merge train's 400 body is a recorded
+        // response of GitLabClientTest; every other GitLab row is an assumption of the ADR of the closed class.
         rows.add(new Row(GITLAB, 405, "merge trains are not enabled", QUEUE_REQUIRED));
         rows.add(new Row(GITLAB, 405, "not allowed to merge", BLOCKED));
         rows.add(new Row(GITLAB, 406, "cannot be merged", CONFLICT));

@@ -1857,6 +1857,28 @@ class GitHubCiProviderTest {
                 "a required check not reported yet still waits");
     }
 
+    @Test
+    @DisplayName("ci.merge refuses a blank expected head before sending")
+    void mergeRefusesBlankExpectedHead(MockWebServer server) {
+        var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, " ", MergeMethod.SQUASH);
+
+        assertAll("the blank expected head",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "a blank head is refused before the merge"),
+                () -> assertEquals(0, server.getRequestCount(), "no request is sent for a blank head"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue refuses a blank expected head before sending")
+    void enqueueRefusesBlankExpectedHead(MockWebServer server) {
+        var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, "");
+
+        assertAll("the blank expected head",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "a blank head is refused before the enqueue"),
+                () -> assertEquals(0, server.getRequestCount(), "no request is sent for a blank head"));
+    }
+
     /** @return the GitHub rows of the closed class's table, as the parameter source of the walk */
     static Stream<MergeRefusal.Row> githubRefusalRows() {
         return MergeRefusal.rows().stream().filter(row -> MergeRefusal.GITHUB.equals(row.forge()));
