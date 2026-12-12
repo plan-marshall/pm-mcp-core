@@ -104,11 +104,9 @@ public final class ModuleDiscoveryFact {
         members.put("descriptor_tree_hash", new JsonString(snapshot.descriptorTreeHash()));
         members.put("modules", new JsonList(snapshot.modules().stream()
                 .map(ModuleDiscoveryFact::module)
-                .map(value -> (JsonValue) value)
                 .toList()));
         members.put("diagnostics", new JsonList(snapshot.diagnostics().stream()
                 .map(ModuleDiscoveryFact::diagnostic)
-                .map(value -> (JsonValue) value)
                 .toList()));
         return new JsonObject(members);
     }

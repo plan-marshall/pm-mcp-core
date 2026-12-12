@@ -82,6 +82,9 @@ public final class ModuleDiscovery {
     /** The largest descriptor the crawl reads, in bytes. */
     static final long MAX_DESCRIPTOR_BYTES = 1024L * 1024;
 
+    /** The digest algorithm of every hash of the crawl. */
+    private static final String SHA_256 = "SHA-256";
+
     private static final String MAVEN = "maven";
     private static final String GRADLE = "gradle";
     private static final String NPM = "npm";
@@ -125,12 +128,41 @@ public final class ModuleDiscovery {
 
     private static ModuleDiscoverySnapshot crawl(Path root) {
         var diagnostics = new ArrayList<DiscoveryDiagnostic>();
+        var descriptors = descriptors(root, diagnostics);
+        var readable = readable(root, descriptors);
+        var reactor = reactorMembers(root, readable, descriptors);
+        var modulePaths = modulePaths(root, descriptors, reactor, diagnostics);
+        var modules = new LinkedHashMap<String, Facts>();
+        var treeDescriptors = new TreeMap<String, byte[]>();
+        for (var entry : readable.entrySet()) {
+            if (!modulePaths.contains(entry.getKey())) {
+                continue;
+            }
+            var descriptor = descriptors.get(entry.getKey());
+            treeDescriptors.put(entry.getKey(), entry.getValue());
+            parse(root, descriptor.file(), descriptor.path(), descriptor.name(), entry.getValue(), modules, diagnostics);
+        }
+        for (var descriptor : descriptors.values()) {
+            if (!modulePaths.contains(descriptor.path()) || readable.containsKey(descriptor.path())) {
+                continue;
+            }
+            diagnostics.add(new DiscoveryDiagnostic(descriptor.path(),
+                    "the descriptor is not a readable regular file inside the project root, or is larger than %d bytes"
+                            .formatted(MAX_DESCRIPTOR_BYTES)));
+            fallback(root, descriptor.file().getParent(), modules, buildSystem(descriptor.name()));
+        }
+        documentation(root, modules, diagnostics);
+        marshallPlugins(root, treeDescriptors, modules, diagnostics);
+        return new ModuleDiscoverySnapshot(digest(treeDescriptors), values(modules), diagnostics);
+    }
+
+    private static Map<String, Descriptor> descriptors(Path root, List<DiscoveryDiagnostic> diagnostics) {
         List<Path> descriptorFiles;
         try {
             descriptorFiles = descriptorFiles(root, diagnostics);
         } catch (DescriptorParseException e) {
             diagnostics.add(new DiscoveryDiagnostic(ROOT, e.getMessage()));
-            descriptorFiles = List.of();
+            return Map.of();
         }
         var descriptors = new LinkedHashMap<String, Descriptor>();
         for (var file : descriptorFiles) {
@@ -138,35 +170,34 @@ public final class ModuleDiscovery {
             if (path.isBlank()) {
                 diagnostics.add(new DiscoveryDiagnostic(file.toString(),
                         "the module path is not representable in the snapshot"));
-                continue;
+            } else {
+                descriptors.put(path, new Descriptor(file, path, file.getFileName().toString()));
             }
-            var content = ConfinedFiles.readBounded(root, file, MAX_DESCRIPTOR_BYTES);
-            descriptors.put(path, new Descriptor(file, path, file.getFileName().toString(), content.orElse(null)));
         }
-        var reactor = reactorMembers(root, descriptors.values());
-        var modules = new LinkedHashMap<String, Facts>();
-        var treeDescriptors = new TreeMap<String, byte[]>();
+        return descriptors;
+    }
+
+    private static Map<String, byte[]> readable(Path root, Map<String, Descriptor> descriptors) {
+        var readable = new LinkedHashMap<String, byte[]>();
+        descriptors.forEach((path, descriptor) -> ConfinedFiles
+                .readBounded(root, descriptor.file(), MAX_DESCRIPTOR_BYTES)
+                .ifPresent(content -> readable.put(path, content)));
+        return readable;
+    }
+
+    private static Set<String> modulePaths(Path root, Map<String, Descriptor> descriptors, Reactor reactor,
+            List<DiscoveryDiagnostic> diagnostics) {
+        var paths = new TreeSet<String>();
         for (var descriptor : descriptors.values()) {
             var buildSystem = buildSystem(descriptor.name());
-            if (!isModule(root, descriptor.file(), buildSystem, reactor)) {
+            if (isModule(root, descriptor.file(), buildSystem, reactor)) {
+                paths.add(descriptor.path());
+            } else {
                 diagnostics.add(new DiscoveryDiagnostic(descriptor.path(),
                         exclusionMessage(root, descriptor.file(), buildSystem)));
-                continue;
             }
-            var content = descriptor.content();
-            if (content == null) {
-                diagnostics.add(new DiscoveryDiagnostic(descriptor.path(),
-                        "the descriptor is not a readable regular file inside the project root, or is larger than %d bytes"
-                                .formatted(MAX_DESCRIPTOR_BYTES)));
-                fallback(root, descriptor.file().getParent(), modules, buildSystem);
-                continue;
-            }
-            treeDescriptors.put(descriptor.path(), content);
-            parse(root, descriptor.file(), descriptor.path(), descriptor.name(), content, modules, diagnostics);
         }
-        documentation(root, modules, diagnostics);
-        marshallPlugins(root, treeDescriptors, modules, diagnostics);
-        return new ModuleDiscoverySnapshot(digest(treeDescriptors), values(modules), diagnostics);
+        return paths;
     }
 
     /**
@@ -228,21 +259,20 @@ public final class ModuleDiscovery {
                 + "directory holds a %s descriptor".formatted(buildSystem);
     }
 
-    private static Reactor reactorMembers(Path root, Collection<Descriptor> descriptors) {
+    private static Reactor reactorMembers(Path root, Map<String, byte[]> readable, Map<String, Descriptor> descriptors) {
         var members = new TreeMap<String, Set<String>>();
-        var unusable = new TreeSet<String>();
-        for (var descriptor : descriptors) {
-            if (descriptor.content() == null) {
-                unusable.add(descriptor.path());
-                continue;
-            }
+        var unusable = new TreeSet<String>(descriptors.keySet());
+        unusable.removeAll(readable.keySet());
+        for (var entry : readable.entrySet()) {
+            var descriptor = descriptors.get(entry.getKey());
             try {
                 switch (descriptor.name()) {
-                    case POM -> mavenMembers(root, descriptor, members);
+                    case POM -> mavenMembers(root, descriptor, entry.getValue(), members);
                     case SETTINGS_GRADLE, SETTINGS_GRADLE_KTS ->
-                        gradleMembers(root, descriptor, members);
-                    case PACKAGE_JSON -> npmMembers(root, descriptor, members, descriptors);
-                    case PYPROJECT -> pyprojectMembers(root, descriptor, members, descriptors);
+                        gradleMembers(root, descriptor, entry.getValue(), members);
+                    case PACKAGE_JSON -> npmMembers(root, descriptor, entry.getValue(), members, descriptors.values());
+                    case PYPROJECT -> pyprojectMembers(root, descriptor, entry.getValue(), members,
+                            descriptors.values());
                     default -> {
                         // A descriptor that is no reactor of the crawl.
                     }
@@ -256,8 +286,8 @@ public final class ModuleDiscovery {
         return new Reactor(members, unusable);
     }
 
-    private static void mavenMembers(Path root, Descriptor descriptor, Map<String, Set<String>> members) {
-        var pom = PomDescriptorParser.parse(descriptor.content(), descriptor.path());
+    private static void mavenMembers(Path root, Descriptor descriptor, byte[] content, Map<String, Set<String>> members) {
+        var pom = PomDescriptorParser.parse(content, descriptor.path());
         for (var module : pom.modules()) {
             var directory = ConfinedFiles.canonicalUnder(root, descriptor.file().getParent(), module);
             if (directory.isPresent() && Files.isRegularFile(directory.get().resolve(POM))) {
@@ -266,54 +296,47 @@ public final class ModuleDiscovery {
         }
     }
 
-    private static void gradleMembers(Path root, Descriptor descriptor, Map<String, Set<String>> members) {
-        var settings = GradleDescriptorParser.parse(descriptor.content(), descriptor.path());
+    private static void gradleMembers(Path root, Descriptor descriptor, byte[] content,
+            Map<String, Set<String>> members) {
+        var settings = GradleDescriptorParser.parse(content, descriptor.path());
         for (var included : settings.includedProjects()) {
             ConfinedFiles.canonicalUnder(root, descriptor.file().getParent(), included)
                     .ifPresent(directory -> addMember(root, members, GRADLE, directory));
         }
     }
 
-    private static void npmMembers(Path root, Descriptor descriptor, Map<String, Set<String>> members,
+    private static void npmMembers(Path root, Descriptor descriptor, byte[] content, Map<String, Set<String>> members,
             Collection<Descriptor> descriptors) {
-        var npm = PackageJsonParser.parse(descriptor.content(), descriptor.path());
+        var npm = PackageJsonParser.parse(content, descriptor.path());
         if (npm.workspaces().isEmpty()) {
             return;
         }
         var base = descriptor.file().getParent();
         for (var candidate : descriptors) {
-            if (!PACKAGE_JSON.equals(candidate.name()) || candidate.content() == null) {
-                continue;
-            }
             var directory = candidate.file().getParent();
-            if (!directory.startsWith(base) || directory.equals(base)) {
-                continue;
-            }
-            var relative = base.relativize(directory).toString().replace('\\', '/');
-            if (npm.workspaces().stream().anyMatch(glob -> matchesGlob(glob, relative))) {
-                addMember(root, members, NPM, directory);
+            if (PACKAGE_JSON.equals(candidate.name()) && directory.startsWith(base) && !directory.equals(base)) {
+                var relative = base.relativize(directory).toString().replace('\\', '/');
+                if (npm.workspaces().stream().anyMatch(glob -> matchesGlob(glob, relative))) {
+                    addMember(root, members, NPM, directory);
+                }
             }
         }
     }
 
-    private static void pyprojectMembers(Path root, Descriptor descriptor, Map<String, Set<String>> members,
-            Collection<Descriptor> descriptors) {
-        var pyproject = PyprojectParser.parse(descriptor.content(), descriptor.file().getParent(), descriptor.path());
+    private static void pyprojectMembers(Path root, Descriptor descriptor, byte[] content,
+            Map<String, Set<String>> members, Collection<Descriptor> descriptors) {
+        var pyproject = PyprojectParser.parse(content, descriptor.file().getParent(), descriptor.path());
         if (pyproject.members().isEmpty()) {
             return;
         }
         var base = descriptor.file().getParent();
         for (var candidate : descriptors) {
-            if (!PYPROJECT.equals(candidate.name()) || candidate.content() == null) {
-                continue;
-            }
             var directory = candidate.file().getParent();
-            if (!directory.startsWith(base) || directory.equals(base)) {
-                continue;
-            }
-            var relative = base.relativize(directory).toString().replace('\\', '/');
-            if (pyproject.members().stream().anyMatch(glob -> matchesGlob(glob, relative))) {
-                addMember(root, members, PYPROJECT_SYSTEM, directory);
+            if (PYPROJECT.equals(candidate.name()) && directory.startsWith(base) && !directory.equals(base)) {
+                var relative = base.relativize(directory).toString().replace('\\', '/');
+                if (pyproject.members().stream().anyMatch(glob -> matchesGlob(glob, relative))) {
+                    addMember(root, members, PYPROJECT_SYSTEM, directory);
+                }
             }
         }
     }
@@ -364,14 +387,11 @@ public final class ModuleDiscovery {
     private static boolean wildcardSegment(String pattern, String segment) {
         var expression = new StringBuilder("^");
         for (var index = 0; index < pattern.length(); index++) {
-            var character = pattern.charAt(index);
-            if (character == '*') {
-                expression.append("[^/]*");
-            } else if (character == '?') {
-                expression.append("[^/]");
-            } else {
-                expression.append(Pattern.quote(String.valueOf(character)));
-            }
+            expression.append(switch (pattern.charAt(index)) {
+                case '*' -> "[^/]*";
+                case '?' -> "[^/]";
+                default -> Pattern.quote(String.valueOf(pattern.charAt(index)));
+            });
         }
         expression.append('$');
         return segment.matches(expression.toString());
@@ -688,27 +708,7 @@ public final class ModuleDiscovery {
     }
 
     private static List<DiscoveredModuleFacts> values(Map<String, Facts> modules) {
-        var byId = new TreeMap<String, List<Facts>>();
-        for (var facts : modules.values()) {
-            byId.computeIfAbsent(baseId(facts), key -> new ArrayList<>()).add(facts);
-        }
-        var used = new LinkedHashSet<String>();
-        var assigned = new ArrayList<Facts>();
-        for (var entry : byId.entrySet()) {
-            var group = new ArrayList<>(entry.getValue());
-            group.sort(Comparator.comparing(facts -> facts.path));
-            for (var index = 0; index < group.size(); index++) {
-                var facts = group.get(index);
-                var candidate = index == 0 ? entry.getKey() : suffixed(entry.getKey(), facts.path, index);
-                var counter = index;
-                while (!used.add(candidate)) {
-                    counter++;
-                    candidate = suffixed(entry.getKey(), facts.path, counter);
-                }
-                facts.moduleId = candidate;
-                assigned.add(facts);
-            }
-        }
+        var assigned = assignIds(modules);
         var idsByArtifact = new LinkedHashMap<String, String>();
         for (var facts : assigned) {
             if (facts.mavenArtifactId != null) {
@@ -723,6 +723,35 @@ public final class ModuleDiscovery {
         return List.copyOf(result);
     }
 
+    private static List<Facts> assignIds(Map<String, Facts> modules) {
+        var byId = new TreeMap<String, List<Facts>>();
+        for (var facts : modules.values()) {
+            byId.computeIfAbsent(baseId(facts), key -> new ArrayList<>()).add(facts);
+        }
+        var used = new LinkedHashSet<String>();
+        var assigned = new ArrayList<Facts>();
+        for (var entry : byId.entrySet()) {
+            var group = new ArrayList<>(entry.getValue());
+            group.sort(Comparator.comparing(facts -> facts.path));
+            for (var index = 0; index < group.size(); index++) {
+                assigned.add(assign(entry.getKey(), group, index, used));
+            }
+        }
+        return assigned;
+    }
+
+    private static Facts assign(String base, List<Facts> group, int index, Set<String> used) {
+        var facts = group.get(index);
+        var candidate = index == 0 ? base : suffixed(base, facts.path, index);
+        var counter = index;
+        while (!used.add(candidate)) {
+            counter++;
+            candidate = suffixed(base, facts.path, counter);
+        }
+        facts.moduleId = candidate;
+        return facts;
+    }
+
     private static String baseId(Facts facts) {
         return facts.moduleId == null ? moduleName(facts.path) : facts.moduleId;
     }
@@ -734,41 +763,19 @@ public final class ModuleDiscovery {
 
     private static String shortHash(String text) {
         try {
-            var digest = MessageDigest.getInstance("SHA-256");
+            var digest = MessageDigest.getInstance(SHA_256);
             return HexFormat.of().formatHex(digest.digest(text.getBytes(StandardCharsets.UTF_8))).substring(0, 8);
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is available on every JVM", e);
+            throw new IllegalStateException(SHA_256 + " is available on every JVM", e);
         }
     }
 
     /** @return the SHA-256 of one descriptor's content, lowercase hexadecimal */
     private static String hash(byte[] content) {
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+            return HexFormat.of().formatHex(MessageDigest.getInstance(SHA_256).digest(content));
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is available on every JVM", e);
-        }
-    }
-
-    /**
-     * @param hashes the descriptor hashes of one module, keyed by the descriptor's repository-relative path
-     * @return the SHA-256 over the module's descriptor paths and hashes; the hash of no bytes for a module with no
-     *         descriptor
-     */
-    private static String moduleDescriptorHash(Map<String, String> hashes) {
-        try {
-            var digest = MessageDigest.getInstance("SHA-256");
-            hashes.forEach((path, hash) -> {
-                var pathBytes = path.getBytes(StandardCharsets.UTF_8);
-                digest.update(ByteBuffer.allocate(4).putInt(pathBytes.length).array());
-                digest.update(pathBytes);
-                var hashBytes = hash.getBytes(StandardCharsets.UTF_8);
-                digest.update(ByteBuffer.allocate(4).putInt(hashBytes.length).array());
-                digest.update(hashBytes);
-            });
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is available on every JVM", e);
+            throw new IllegalStateException(SHA_256 + " is available on every JVM", e);
         }
     }
 
@@ -778,7 +785,7 @@ public final class ModuleDiscovery {
 
     private static String digest(Map<String, byte[]> descriptors) {
         try {
-            var digest = MessageDigest.getInstance("SHA-256");
+            var digest = MessageDigest.getInstance(SHA_256);
             descriptors.forEach((path, content) -> {
                 var pathBytes = path.getBytes(StandardCharsets.UTF_8);
                 digest.update(ByteBuffer.allocate(4).putInt(pathBytes.length).array());
@@ -788,7 +795,7 @@ public final class ModuleDiscovery {
             });
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is available on every JVM", e);
+            throw new IllegalStateException(SHA_256 + " is available on every JVM", e);
         }
     }
 
@@ -853,9 +860,8 @@ public final class ModuleDiscovery {
         }
     }
 
-    /** One descriptor the crawl read: its file, its repository-relative path and its live content when accepted. */
-    @Builder
-    private record Descriptor(Path file, String path, String name, @Nullable byte[] content) {
+    /** One descriptor file the crawl found: its file, its repository-relative path and its name. */
+    private record Descriptor(Path file, String path, String name) {
     }
 
     /** The reactor membership of a crawl and the descriptors whose reactor role could not be read. */
@@ -895,8 +901,29 @@ public final class ModuleDiscovery {
                     .coordinates(Map.copyOf(coordinates))
                     .parent(parent)
                     .componentRefs(List.copyOf(componentRefs))
-                    .descriptorHash(moduleDescriptorHash(descriptorHashes))
+                    .descriptorHash(descriptorHash())
                     .build();
+        }
+
+        /**
+         * @return the SHA-256 over the module's descriptor paths and hashes; the hash of no bytes for a module with no
+         *         descriptor
+         */
+        private String descriptorHash() {
+            try {
+                var digest = MessageDigest.getInstance(SHA_256);
+                descriptorHashes.forEach((path, hash) -> {
+                    var pathBytes = path.getBytes(StandardCharsets.UTF_8);
+                    digest.update(ByteBuffer.allocate(4).putInt(pathBytes.length).array());
+                    digest.update(pathBytes);
+                    var hashBytes = hash.getBytes(StandardCharsets.UTF_8);
+                    digest.update(ByteBuffer.allocate(4).putInt(hashBytes.length).array());
+                    digest.update(hashBytes);
+                });
+                return HexFormat.of().formatHex(digest.digest());
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException(SHA_256 + " is available on every JVM", e);
+            }
         }
     }
 }
