@@ -102,6 +102,8 @@ class WaiverDeclineTest {
                 .retryCounters(RetryCounters.empty())
                 .activeJobs(Map.of())
                 .activeTasks(Map.of())
+                .createdAt(requested)
+                .phaseEnteredAt(requested)
                 .updatedAt(requested)
                 .retained(Map.of())
                 .build();

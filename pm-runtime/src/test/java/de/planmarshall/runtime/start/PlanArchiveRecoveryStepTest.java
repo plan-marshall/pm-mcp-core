@@ -85,6 +85,7 @@ class PlanArchiveRecoveryStepTest {
 
     /** Writes the ended status of a plan: the closed phase {@code completed} with its outcome set. */
     private void writeEndedPlan(String planId) throws IOException {
+        var at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
         var status = WorkflowStatus.builder()
                 .scopeType(JournalScopeType.PLAN)
                 .scopeId(planId)
@@ -96,7 +97,9 @@ class PlanArchiveRecoveryStepTest {
                 .retryCounters(RetryCounters.empty())
                 .activeJobs(Map.of())
                 .activeTasks(Map.of())
-                .updatedAt(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()))
+                .createdAt(at)
+                .phaseEnteredAt(at)
+                .updatedAt(at)
                 .retained(Map.of("outcome", "\"merged\""))
                 .build();
         var file = new WorkflowStatusStore(store.planScope(planId)).store();
@@ -151,6 +154,7 @@ class PlanArchiveRecoveryStepTest {
     @DisplayName("a project without an ended plan reports that it archived nothing")
     void shouldReportNothingToArchive() throws Exception {
         var running = planId();
+        var at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
         var status = WorkflowStatus.builder()
                 .scopeType(JournalScopeType.PLAN)
                 .scopeId(running)
@@ -162,7 +166,9 @@ class PlanArchiveRecoveryStepTest {
                 .retryCounters(RetryCounters.empty())
                 .activeJobs(Map.of())
                 .activeTasks(Map.of())
-                .updatedAt(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()))
+                .createdAt(at)
+                .phaseEnteredAt(at)
+                .updatedAt(at)
                 .retained(Map.of())
                 .build();
         var file = new WorkflowStatusStore(store.planScope(running)).store();

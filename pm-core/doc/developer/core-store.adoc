@@ -49,21 +49,27 @@ link:core-id.adoc[`RoleName` and `HarnessId` of `core.id`].
 _Requirements: link:{docs}/Requirements.adoc#PM-ARCH-6[PM-ARCH-6], link:{docs}/Requirements.adoc#PM-ARCH-4[PM-ARCH-4], link:{docs}/Requirements.adoc#PM-WF-16[PM-WF-16]_
 
 [horizontal]
-`WorkflowStatus`:: The immutable record of one scope's status document. The members the engine owns are typed: the
-position (`scope_type`, `scope_id`, `phase`, `state`, `call_stack` with its `CallFrame` records and `BoundArg` values),
-the loop-back accounting (`loop_back_iteration`, `outline_loop_backs`, `policy_counters`), the retry counts
+`WorkflowStatus`:: The immutable record of one scope's status document. The members the engine owns are typed, and so
+are the scope members whose writers other plans own: the
+position (`scope_type`, `scope_id`, `title`, `phase`, `state`, `call_stack` with its `CallFrame` records and `BoundArg`
+values), the scope's creation and phase instants (`created_at`, `phase_entered_at`), the epic's end
+(`terminal_reason`), the workspace's setup aspect (`setup_aspect`, see
+<<_the_scope_s_title_its_instants_and_the_epic_s_terminal_reason>>), the loop-back accounting
+(`loop_back_iteration`, `outline_loop_backs`, `policy_counters`), the retry counts
 (`retry_counters`), the two caps of the commit sub-process (`commit_attempt_caps`, see <<_commit_attempt_caps>>), the
 bindings of the current state (`active_job`, `active_jobs`, `active_tasks`), the condition
 overlay (`pending_condition`), the waiver requests of a plan (`waiver_requests`, see <<_waiver_requests>>), the instance
 version in force of a plan (`instance_version`, see <<_the_instance_version_in_force>>) and
-`updated_at`. Every other member of the closed schema is kept in `retained()` as the raw JSON text it was read with. The engine updates the record through its `with…` and `toBuilder()` copies; the
+`updated_at`. Every other member the codec carries is kept in `retained()` as the raw JSON text it was read with; the
+two members a later plan owns (`pause`, `outline_review_revisions`) are not carried yet, so a document carrying one is
+refused as an undeclared member (see <<_adding_a_typed_member>>). The engine updates the record through its `with…` and `toBuilder()` copies; the
 constructor checks every closed value, so a copy with a value outside the schema cannot be built.
 `RetryCounters`:: The typed value of the member `retry_counters` (see <<_retry_counters>>).
 `CommitAttemptCaps`:: The typed value of the member `commit_attempt_caps` (see <<_commit_attempt_caps>>).
 `CommitAttemptCounter`:: The pure counter of the two caps over a `CommitAttemptCaps`; both the engine and the assembly may count through it, because it lives here and not in the provider (see <<_commit_attempt_caps>>).
 `WorkflowStatusCodec`:: Reads and writes the document over `StrictJson`. It checks `format_version` first
 (`FORMAT_VERSION` 1), reads the typed members strictly, each with its one JSON type and its closed values, and
-captures every other declared member verbatim. It writes every member in the order the schema declares it: the typed
+captures every declared member it carries verbatim. It writes every member in the order the schema declares it: the typed
 members in one canonical form, the retained members as the bytes they were read with. A document in that form
 round-trips byte for byte. Its readers and writers of a call frame and a condition overlay, and its capture of a raw
 member, are package-private, because the pending entry record holds members of the same shapes
@@ -93,11 +99,15 @@ and `pr_merged` are the hand-back of a plan whose pull request was observed clos
 
 * *Format version first*: a document of another `format_version` is refused before any member is read.
 * *Strict typed members*: a typed member with another JSON type, a value outside its closed set (phase, job kind and
-  status, task state and outcome, condition kind, policy class, retry rule), a negative counter, more than five call
-  frames, a `scope_id` for the workspace or the machine or none for a plan or epic, or a binding of another state than
-  the current one is refused.
-* *Verbatim remainder*: a member the schema declares but the engine does not own is re-emitted unchanged; the engine
-  never rewrites what another component owns.
+  status, task state and outcome, condition kind, policy class, retry rule, terminal reason), a negative counter, more
+  than five call frames, a `scope_id` for the workspace or the machine or none for a plan or epic, a blank or too long
+  title, a `terminal_reason` on a scope that is not an epic, a `setup_aspect` outside its grammar, or a binding of
+  another state than the current one is refused.
+* *Required instants*: a document without `created_at` or `phase_entered_at` is refused; the two are the only members
+  the schema requires of this plan beyond the ones the codec already required.
+* *Verbatim remainder*: a member the schema declares, the engine does not own and the codec carries is re-emitted
+  unchanged; the engine never rewrites what another component owns. A declared member the codec does not carry yet
+  (`pause`, `outline_review_revisions`) is refused as an undeclared member instead (see <<_adding_a_typed_member>>).
 * *Closed schema*: a member the schema does not declare, or a member twice, is refused.
 * *Journal-only writes*: the status is written only as a target of a `ScopeTransaction` of its scope, so a state change
   and the writes of the other stores of the same transaction are one journaled write.
@@ -131,8 +141,10 @@ never a mix.
 
 === Adding a Typed Member
 
-The codec knows every member name of the closed schema (`WorkflowStatusCodec.MEMBERS`); the ones the engine owns are
-`TYPED_MEMBERS`, every other one is retained. A later package that needs to read or write a member types it without a
+The codec carries the member names of the closed schema except those a later plan owns (`WorkflowStatusCodec.MEMBERS`);
+the ones the engine owns are `TYPED_MEMBERS`, every other one is retained. A member the codec does not carry at all is
+refused as an undeclared member: the codec is closed, so a document carrying it does not read until the plan that owns
+it adds it. A later package that needs to read or write a member types it without a
 format change:
 
 . add the component to `WorkflowStatus` with its check in the compact constructor;
@@ -140,7 +152,44 @@ format change:
 . remove it from the retained members of existing test documents and extend `WorkflowStatusCodecTest` with its
   round trip and its refusals.
 
-A document written before the change still reads, because the member was declared and kept verbatim all along.
+A document written before the change still reads when the member was declared and kept verbatim before it; a member the
+codec did not declare at all — `created_at` and `phase_entered_at` before PLAN-CL-22 — was refused as undeclared before
+the change, so a document written without it does not read after it. Format version 1 is replaced in place: there is no
+reader of an older document (R13).
+
+Two members of the schema are not in the codec until the plan that owns them adds them: `pause` (PLAN-CL-14, with the
+pause act) and `outline_review_revisions` (PLAN-CL-42, with the outline review); a document carrying one is refused as
+an undeclared member until then. `WorkflowStatusSchemaParityTest` excludes exactly a member of those two the codec does
+not carry yet, so the member is covered by the parity as soon as its plan
+adds it.
+
+=== The Scope's Title, Its Instants and the Epic's Terminal Reason
+
+Five of the members the codec types are scope properties rather than position (PLAN-CL-22):
+
+* `created_at` — the instant the scope was created. The engine's start writes it once (`WorkflowEngine.initialStatus`)
+  and no later write moves it.
+* `phase_entered_at` — the instant the scope entered its current `phase` value. The start writes it with `created_at`;
+  every change of the phase value moves it and only it: the entry of a state whose phase differs
+  (`WorkflowEngine`'s `enter`), the return from a called frame into a caller of another phase, and the end's move to
+  `completed` or `aborted`. A state entry inside one phase keeps the instant.
+* `title` — the plan's title, one line of at most 200 code points that this codec refuses when blank; `null` for every
+  other scope, as the schema's description declares. The engine writes it at the plan's
+  creation from the title the creating caller hands in; the replacement of the title by the refine or outline phase is
+  owed to the route that receives `submit:refine` and `submit:outline` in `plan-marshall-mcp`.
+* `terminal_reason` — how an epic ended, one of `completed`, `cancelled` and `released`. It is an epic member only: the
+  codec refuses a non-null `terminal_reason` on a plan, workspace or machine scope, on read and on write, naming the
+  member. A plan's end writes `outcome`, never `terminal_reason`. The writers are the epic's archive and cancel
+  (PLAN-CL-09) and the release (PLAN-CL-13), each through the typed member.
+* `setup_aspect` — the aspect a workspace's setup run is limited to (`^[a-z][a-z0-9_]*$`), typed and round-tripped;
+  this plan wires no writer of it.
+
+`WorkflowStatusSchemaParityTest` runs the member parity again, with `pause` and `outline_review_revisions` the only
+exclusions, and compares the terminal reasons, the title's maximum and the setup aspect's grammar with the schema's;
+`WorkflowStatusCodecTest` round-trips the five members and refuses a missing instant, a non-epic terminal
+reason and a malformed title or setup aspect; `WorkflowEngineTest` proves the start's three writes and that a phase
+change moves only `phase_entered_at`
+(link:../adr/core-store/100-the-scope-members-are-typed-and-the-terminal-reason-is-epic-only.adoc[ADR core-store 100]).
 
 === The Instance Version in Force
 
@@ -2967,7 +3016,7 @@ next line takes from the log itself, so a runtime that restarted continues the s
 
 The derived node states are not here: `de.planmarshall.workflow.plan.PlanProcessStates` reads the lines and the
 instance version's composed files and derives every node's state (done, running, waiting for the operator, failed with
-its outcome, planned, not taken, not in this plan with its prune reason).
+its outcome, planned, not taken, `not_in_plan` with its prune reason).
 
 Tested by `PlanHistoryTest` (one append target per transition under the digest sidecar, the round trip, the next
 sequence number, an unreadable line, append-only commits, the refused appends and the schema boundaries at

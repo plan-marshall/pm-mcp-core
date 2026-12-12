@@ -322,7 +322,7 @@ public final class WorkflowEngine {
     }
 
     /**
-     * Starts a scope at the unit's start state and chains from there.
+     * Starts a scope at the unit's start state and chains from there, without a title.
      *
      * @param scopeType the type of the scope
      * @param scopeId   the plan or epic id; {@code null} for the workspace and the machine scope
@@ -331,7 +331,22 @@ public final class WorkflowEngine {
      *                                  started), or the scope does not fit the status store
      */
     public EngineStep start(JournalScopeType scopeType, @Nullable String scopeId) {
-        var status = initialStatus(scopeType, scopeId);
+        return start(scopeType, scopeId, null);
+    }
+
+    /**
+     * Starts a scope at the unit's start state and chains from there, recording the plan's title in the first status.
+     *
+     * @param scopeType the type of the scope
+     * @param scopeId   the plan or epic id; {@code null} for the workspace and the machine scope
+     * @param title     the plan's title, which the creating caller hands in; {@code null} when it has none
+     * @return the step the start ends in, with the first status of the scope
+     * @throws IllegalArgumentException if the unit declares no start state (a unit with entries is called, never
+     *                                  started), the title lies outside the schema, or the scope does not fit the
+     *                                  status store
+     */
+    public EngineStep start(JournalScopeType scopeType, @Nullable String scopeId, @Nullable String title) {
+        var status = initialStatus(scopeType, scopeId, title);
         return new Run(status, Provenance.of(Trigger.START)).chain(startStateOf(unit).id());
     }
 
@@ -356,10 +371,36 @@ public final class WorkflowEngine {
      */
     public EngineStep start(JournalScopeType scopeType, @Nullable String scopeId, WorkflowStatusStore store,
             ScopeTransaction transaction, PlanHistory history) {
+        return start(scopeType, scopeId, null, store, transaction, history);
+    }
+
+    /**
+     * Starts a scope at the unit's start state, recording the plan's title and composing version 1 of a plan instance
+     * in the same creation transaction, and chains from there.
+     * <p>
+     * {@code start} is the creation's composition event (Workflow DSL § Versions &amp; Composition Events): the version
+     * is composed before the first state is entered, so it is in force from the plan's first state, and a refused
+     * creation composition creates no plan.
+     *
+     * @param scopeType   the type of the scope
+     * @param scopeId     the plan or epic id; {@code null} for the workspace and the machine scope
+     * @param title       the plan's title, which the creating caller hands in; {@code null} when it has none
+     * @param store       the status store of the scope
+     * @param transaction the transaction that creates the scope
+     * @param history     the plan's history
+     * @return the step the start ends in, with the first status of the scope; the refused creation composition as a
+     *         {@link EngineStep.ConditionRaised} of kind {@value #PRECONDITION_UNMET} carrying the refusal's reason
+     *         and violations, with the status not written, so the caller creates no plan and commits only the
+     *         composition log line
+     * @throws IllegalArgumentException if the unit declares no start state, the title lies outside the schema, or the
+     *                                  scope does not fit the status store
+     */
+    public EngineStep start(JournalScopeType scopeType, @Nullable String scopeId, @Nullable String title,
+            WorkflowStatusStore store, ScopeTransaction transaction, PlanHistory history) {
         Objects.requireNonNull(store, "store");
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(history, "history");
-        var before = initialStatus(scopeType, scopeId);
+        var before = initialStatus(scopeType, scopeId, title);
         var run = new Run(before, history, transaction, Provenance.of(Trigger.START));
         var refused = run.composeStart();
         if (refused.isPresent()) {
@@ -368,12 +409,14 @@ public final class WorkflowEngine {
         return persisted(before, run.chain(startStateOf(run.unitOf(CallStack.empty())).id()), store, transaction);
     }
 
-    private WorkflowStatus initialStatus(JournalScopeType scopeType, @Nullable String scopeId) {
+    private WorkflowStatus initialStatus(JournalScopeType scopeType, @Nullable String scopeId,
+            @Nullable String title) {
         var startState = startStateOf(unit);
         var now = clock.now();
         var status = WorkflowStatus.builder()
                 .scopeType(scopeType)
                 .scopeId(scopeId)
+                .title(title)
                 .phase(initialPhase(scopeType))
                 .state(startState.id())
                 .callStack(List.of())
@@ -382,6 +425,8 @@ public final class WorkflowEngine {
                 .retryCounters(RetryCounters.empty())
                 .activeJobs(Map.of())
                 .activeTasks(Map.of())
+                .createdAt(now)
+                .phaseEnteredAt(now)
                 .updatedAt(now)
                 .retained(Map.of())
                 .build();
@@ -908,7 +953,9 @@ public final class WorkflowEngine {
     private EngineStep ended(WorkflowStatus status, StateNode terminal, List<CommandSettlement> settlements) {
         var outcome = terminalOutcomeOf(terminal);
         var phase = ABORTED_OUTCOME.equals(outcome.id()) ? ABORTED_PHASE : COMPLETED_PHASE;
-        var endedStatus = phase.equals(status.phase()) ? status : status.toBuilder().phase(phase).build();
+        var at = clock.now();
+        var endedStatus = phase.equals(status.phase()) ? status
+                : status.toBuilder().phase(phase).phaseEnteredAt(at).updatedAt(at).build();
         return new EngineStep.Ended(endedStatus, outcome.id(), outcome.outcomeClass(), settlements);
     }
 
@@ -1484,9 +1531,11 @@ public final class WorkflowEngine {
         /** Makes the state current: its phase applies, and the bindings of the state left are cleared. */
         private @Nullable Map<String, String> enter(StateNode node) {
             var phase = phaseOf(unitOf(stack), node.id(), stack, status);
+            var phaseEnteredAt = phase.equals(status.phase()) ? status.phaseEnteredAt() : clock.now();
             status = status.toBuilder()
                     .state(node.id())
                     .phase(phase)
+                    .phaseEnteredAt(phaseEnteredAt)
                     .callStack(stack.toStore())
                     .activeJob(null)
                     .activeJobs(Map.of())
@@ -2045,8 +2094,10 @@ public final class WorkflowEngine {
             stack = popped.remaining();
             var frame = popped.frame();
             var caller = stateOf(unitOf(stack), frame.callerStateId());
+            var phase = phaseOf(unitOf(stack), caller.id(), stack, status);
             status = status.toBuilder()
-                    .phase(phaseOf(unitOf(stack), caller.id(), stack, status))
+                    .phase(phase)
+                    .phaseEnteredAt(phase.equals(status.phase()) ? status.phaseEnteredAt() : clock.now())
                     .callStack(stack.toStore())
                     .retryCounters(clearedFor(status.retryCounters(), callee))
                     .build();

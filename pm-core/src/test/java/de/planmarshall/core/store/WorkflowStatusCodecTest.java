@@ -83,8 +83,10 @@ class WorkflowStatusCodecTest {
 
     /** A plan status in the canonical form, with members of other components around the engine's (golden document). */
     static final String DOCUMENT = "{\"format_version\":1,\"scope_type\":\"plan\",\"scope_id\":\"workflow-engine\","
+            + "\"title\":null,\"created_at\":\"2026-10-12T09:00:00Z\","
+            + "\"phase_entered_at\":\"2026-10-12T10:00:00Z\","
             + "\"main_sha\":\"0123456789abcdef0123456789abcdef01234567\",\"phase\":\"phase-6-finalize\","
-            + "\"instance_version\":3,"
+            + "\"terminal_reason\":null,\"instance_version\":3,\"setup_aspect\":null,"
             + "\"state\":\"finalize.merge-sync\",\"call_stack\":[{\"caller_workflow_id\":\"finalize\","
             + "\"caller_state_id\":\"finalize.settle-commit\","
             + "\"subworkflow_id\":\"git.commit_and_push\",\"entry\":\"commit\","
@@ -112,10 +114,21 @@ class WorkflowStatusCodecTest {
 
     /** A workspace status in the canonical form, the matched control of the scope id refusals (golden document). */
     static final String WORKSPACE = "{\"format_version\":1,\"scope_type\":\"workspace\",\"scope_id\":null,"
-            + "\"phase\":\"workspace\",\"instance_version\":null,"
+            + "\"title\":null,\"created_at\":\"2026-10-12T09:00:00Z\","
+            + "\"phase_entered_at\":\"2026-10-12T10:00:00Z\","
+            + "\"phase\":\"workspace\",\"terminal_reason\":null,\"instance_version\":null,\"setup_aspect\":null,"
             + "\"state\":\"setup.entry\",\"call_stack\":[],\"slots\":{},\"loop_back_iteration\":0,"
             + "\"retry_counters\":{},\"commit_attempt_caps\":null,\"active_jobs\":{},\"active_job\":null,\"active_tasks\":{},"
             + "\"pending_condition\":null,\"updated_at\":\"2026-10-12T10:04:00Z\"}";
+
+    /** An epic status in the canonical form, the matched control of the epic-only {@code terminal_reason}. */
+    static final String EPIC = "{\"format_version\":1,\"scope_type\":\"epic\",\"scope_id\":\"epic-1\","
+            + "\"title\":null,\"created_at\":\"2026-10-12T09:00:00Z\","
+            + "\"phase_entered_at\":\"2026-10-12T09:30:00Z\","
+            + "\"phase\":\"epic\",\"terminal_reason\":\"completed\",\"instance_version\":null,\"setup_aspect\":null,"
+            + "\"state\":\"epic.archived\",\"call_stack\":[],\"slots\":{},\"loop_back_iteration\":0,"
+            + "\"retry_counters\":{},\"commit_attempt_caps\":null,\"active_jobs\":{},\"active_job\":null,"
+            + "\"active_tasks\":{},\"pending_condition\":null,\"updated_at\":\"2026-10-12T10:04:00Z\"}";
 
     // static: only the source of the derived request ids, which are compared with themselves.
     private static final int REQUEST_NUMBER = Generators.integers(1, 99_000).next();
@@ -218,6 +231,61 @@ class WorkflowStatusCodecTest {
                             "the parsed fixture covers every provenance"),
                     () -> assertArrayEquals(bytes(document), WorkflowStatusCodec.write(status),
                             "every provenance should round-trip byte for byte"));
+        }
+
+        @Test
+        @DisplayName("the five scope members round-trip as typed members: title, both instants and both scope members")
+        void scopeMembersRoundTrip() {
+            var title = "A plan of " + CoreGenerators.lowerCaseWords(2, 10).next();
+            var status = read(DOCUMENT).withTitle(title);
+            var epic = read(EPIC);
+            var workspace = read(WORKSPACE).withSetupAspect("plan_marshall");
+
+            var readBack = read(written(status));
+            var epicBack = read(written(epic));
+            var workspaceBack = read(written(workspace));
+
+            assertAll(
+                    () -> assertEquals(title, status.title(), "the title should be typed"),
+                    () -> assertEquals(Instant.parse("2026-10-12T09:00:00Z"), status.createdAt(),
+                            "the creation instant should be typed"),
+                    () -> assertEquals(Instant.parse("2026-10-12T10:00:00Z"), status.phaseEnteredAt(),
+                            "the phase instant should be typed"),
+                    () -> assertEquals(title, readBack.title(), "the title should round-trip"),
+                    () -> assertEquals(status.createdAt(), readBack.createdAt(),
+                            "the creation instant should round-trip"),
+                    () -> assertEquals(status.phaseEnteredAt(), readBack.phaseEnteredAt(),
+                            "the phase instant should round-trip"),
+                    () -> assertEquals("completed", epicBack.terminalReason(),
+                            "the epic's terminal reason should round-trip"),
+                    () -> assertEquals("plan_marshall", workspaceBack.setupAspect(),
+                            "the workspace's setup aspect should round-trip"),
+                    () -> assertNull(epicBack.title(), "an epic carries no title, as the schema declares"),
+                    () -> assertNull(epicBack.setupAspect(), "an epic carries no setup aspect"),
+                    () -> assertNull(readBack.terminalReason(), "a plan carries no terminal reason"),
+                    () -> assertNull(readBack.setupAspect(), "a plan carries no setup aspect"));
+        }
+
+        @Test
+        @DisplayName("the epic document is written back byte for byte (golden document, matched control)")
+        void epicByteForByte() {
+            assertArrayEquals(bytes(EPIC), WorkflowStatusCodec.write(read(EPIC)),
+                    "the epic document should be written as read");
+        }
+
+        @Test
+        @DisplayName("a title of 200 code points with astral characters is the schema's longest title")
+        void titleLengthCountsCodePoints() {
+            // the schema's maxLength is 200 code points; each astral character is two UTF-16 units
+            var title = "\uD83D\uDE00".repeat(WorkflowStatus.MAX_TITLE_LENGTH);
+            var longest = read(DOCUMENT).withTitle(title);
+            var tooLong = read(DOCUMENT).toBuilder().title(title + "\uD83D\uDE00");
+
+            assertAll(
+                    () -> assertEquals(title, read(written(longest)).title(),
+                            "the longest title should round-trip"),
+                    () -> assertThrows(IllegalArgumentException.class, tooLong::build,
+                            "a title of 201 code points should be refused"));
         }
 
         @Test
@@ -382,6 +450,26 @@ class WorkflowStatusCodecTest {
                         "\"loop_back_iteration\":2,\"loop_back_iteration\":2,"), "field 'loop_back_iteration' twice"),
                 Arguments.of("a missing required member", DOCUMENT.replace("\"state\":\"finalize.merge-sync\",", ""),
                         "field 'state' of the document is missing"),
+                Arguments.of("a status without created_at",
+                        DOCUMENT.replace("\"created_at\":\"2026-10-12T09:00:00Z\",", ""),
+                        "field 'created_at' of the document is missing"),
+                Arguments.of("a status without phase_entered_at",
+                        DOCUMENT.replace("\"phase_entered_at\":\"2026-10-12T10:00:00Z\",", ""),
+                        "field 'phase_entered_at' of the document is missing"),
+                Arguments.of("a terminal reason on a plan",
+                        DOCUMENT.replace("\"terminal_reason\":null", "\"terminal_reason\":\"completed\""),
+                        "'terminal_reason' is kept for the epic scope only: plan"),
+                Arguments.of("a terminal reason outside its closed values",
+                        EPIC.replace("\"terminal_reason\":\"completed\"", "\"terminal_reason\":\"stopped\""),
+                        "'terminal_reason' has the undeclared value 'stopped'"),
+                Arguments.of("a blank title", DOCUMENT.replace("\"title\":null", "\"title\":\"\""),
+                        "'title' must not be blank"),
+                Arguments.of("a title with a line break",
+                        DOCUMENT.replace("\"title\":null", "\"title\":\"a\\ntitle\""),
+                        "'title' must not carry a line break"),
+                Arguments.of("a setup aspect outside the grammar",
+                        WORKSPACE.replace("\"setup_aspect\":null", "\"setup_aspect\":\"Setup Aspect\""),
+                        "'setup_aspect' does not match"),
                 Arguments.of("a phase outside the schema", DOCUMENT.replace("\"phase\":\"phase-6-finalize\"",
                         "\"phase\":\"6-finalize\""), "'phase' has the undeclared value '6-finalize'"),
                 Arguments.of("a call stack deeper than 5", DOCUMENT.replace("\"call_stack\":[", "\"call_stack\":["
@@ -500,6 +588,38 @@ class WorkflowStatusCodecTest {
 
             assertThrows(IllegalArgumentException.class, () -> WorkflowStatusCodec.write(status),
                     "a foreign retained member should be refused");
+        }
+
+        @ParameterizedTest(name = "a terminal reason on the {0} scope")
+        @ValueSource(strings = {"plan", "workspace", "machine"})
+        @DisplayName("a terminal reason on a scope that is not an epic is refused with the member named")
+        void terminalReasonIsEpicOnly(String scope) {
+            var document = switch (scope) {
+                case "plan" -> EPIC.replace("\"scope_type\":\"epic\"", "\"scope_type\":\"plan\"");
+                case "workspace" -> EPIC.replace("\"scope_type\":\"epic\",\"scope_id\":\"epic-1\"",
+                        "\"scope_type\":\"workspace\",\"scope_id\":null");
+                case "machine" -> EPIC.replace("\"scope_type\":\"epic\",\"scope_id\":\"epic-1\"",
+                        "\"scope_type\":\"machine\",\"scope_id\":null");
+                default -> throw new IllegalArgumentException("the fixture names no scope: " + scope);
+            };
+
+            var refusal = assertThrows(StoreRefusal.class, () -> read(document),
+                    "a non-epic scope with a terminal reason should be refused");
+
+            assertTrue(refusal.getMessage().contains("'terminal_reason' is kept for the epic scope only: " + scope),
+                    "the refusal should name the member and the scope");
+        }
+
+        @Test
+        @DisplayName("a status of a non-epic scope cannot be built with a terminal reason, so it cannot be written")
+        void terminalReasonCannotBeWritten() {
+            var withTerminalReason = read(DOCUMENT).toBuilder().terminalReason("completed");
+
+            var refused = assertThrows(IllegalArgumentException.class, withTerminalReason::build,
+                    "the builder refuses a plan's terminal reason");
+
+            assertTrue(refused.getMessage().contains("'terminal_reason' is kept for the epic scope only: plan"),
+                    "the write-side refusal should name the member and the scope");
         }
     }
 

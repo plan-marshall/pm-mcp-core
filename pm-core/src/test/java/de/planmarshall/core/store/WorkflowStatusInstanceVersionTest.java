@@ -30,9 +30,10 @@ class WorkflowStatusInstanceVersionTest {
     private static final Instant AT = Instant.parse("2026-11-18T10:00:00Z");
 
     private static WorkflowStatus status(JournalScopeType scopeType, Integer instanceVersion) {
-        return new WorkflowStatus(scopeType, scopeType == JournalScopeType.PLAN ? "plan-core" : null,
+        return new WorkflowStatus(scopeType, scopeType == JournalScopeType.PLAN ? "plan-core" : null, null,
                 "phase-1-init", "init.begin", List.of(), instanceVersion, 0, 0, Map.of(), List.of(),
-                RetryCounters.empty(), null, null, Map.of(), Map.of(), null, Map.of(), AT, Map.of());
+                RetryCounters.empty(), null, null, Map.of(), Map.of(), null, Map.of(), null, null, AT, AT, AT,
+                Map.of());
     }
 
     @Test

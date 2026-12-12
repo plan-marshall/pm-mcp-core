@@ -1321,7 +1321,7 @@ class PlanInstanceComposerTest {
 
         @Test
         @DisplayName("a state pruned inside a composed unit has no state in its file, is listed in the header and is "
-                + "reported not_in_this_plan")
+                + "reported not_in_plan")
         void prunedStateInsideAComposedUnit() {
             var rules = ((CompositionRules.Loaded) CompositionRules.parse("""
                     {"format_version": 1, "revision": "t1", "rules": [
@@ -1333,6 +1333,8 @@ class PlanInstanceComposerTest {
             var instance = composed(PlanFixtures.mergedComposer(rules).compose(PlanFixtures.mergedRequest(
                     CompositionEvent.START, facts().build(), null, AT_INIT, List.of())));
             var phase = instance.composed("phase-5-execute").orElseThrow();
+            var prunedState = PlanProcessStates.derive(instance, List.of()).stream()
+                    .filter(node -> "execute.deliverable-build".equals(node.node())).findFirst().orElseThrow();
 
             assertAll(
                     () -> assertFalse(phase.definition().states().containsKey("execute.deliverable-build"),
@@ -1342,11 +1344,12 @@ class PlanInstanceComposerTest {
                                             && "execute.deliverable-build".equals(pruned.id())
                                             && pruned.reason() == PruneReason.OTHER_LANE),
                             "the header lists the nested prune other_lane"),
-                    () -> assertEquals(PlanProcessStates.State.NOT_IN_THIS_PLAN,
-                            PlanProcessStates.derive(instance, List.of()).stream()
-                                    .filter(node -> "execute.deliverable-build".equals(node.node())).findFirst()
-                                    .orElseThrow().state(),
-                            "the pruned nested state is not in this plan"));
+                    () -> assertEquals(PlanProcessStates.State.NOT_IN_PLAN, prunedState.state(),
+                            "the pruned nested state is not in this plan"),
+                    () -> assertEquals("not_in_plan", prunedState.state().wireName(),
+                            "a pruned state yields the specification's wire value"),
+                    () -> assertEquals("other_lane", prunedState.reason(),
+                            "the pruned state names its prune reason"));
         }
 
         @Test

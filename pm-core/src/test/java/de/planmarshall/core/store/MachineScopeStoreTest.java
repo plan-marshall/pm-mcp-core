@@ -90,6 +90,7 @@ class MachineScopeStoreTest {
         var run = "\"" + Generators.letterStrings(1, 20).next() + "\"";
         // JSON wire document of the onboarding steps, kept as the retained member stores it.
         var steps = "[{\"step\": \"language\", \"state\": \"done\"}]";
+        var at = Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());
         var status = WorkflowStatus.builder()
                 .scopeType(JournalScopeType.MACHINE)
                 .phase("machine")
@@ -100,7 +101,9 @@ class MachineScopeStoreTest {
                 .retryCounters(RetryCounters.empty())
                 .activeJobs(Map.of())
                 .activeTasks(Map.of())
-                .updatedAt(Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next()))
+                .createdAt(at)
+                .phaseEnteredAt(at)
+                .updatedAt(at)
                 .retained(Map.of("onboard_run", run, "onboard_steps", steps))
                 .build();
 

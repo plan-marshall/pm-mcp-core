@@ -46,6 +46,7 @@ class StalledScopeDetectorRecordsTest {
     private static final String STATE = "execute.review";
 
     private static WorkflowStatus status() {
+        var at = instant();
         return WorkflowStatus.builder()
                 .scopeType(JournalScopeType.PLAN)
                 .scopeId(RuntimeGenerators.planIds().next())
@@ -57,7 +58,9 @@ class StalledScopeDetectorRecordsTest {
                 .retryCounters(RetryCounters.empty())
                 .activeJobs(Map.of())
                 .activeTasks(Map.of())
-                .updatedAt(instant())
+                .createdAt(at)
+                .phaseEnteredAt(at)
+                .updatedAt(at)
                 .retained(Map.of())
                 .build();
     }
