@@ -21,9 +21,10 @@ does not. The two modules adapt the same CI contract (`pm-provider-ci`), and tha
 == Decision
 
 The fixture is one generated record of the CI contract's artifact: `PullRequestFixture` with the components `title`,
-`body`, `baseBranch`, `headBranch`, `headSha`, `paths` and `targetProjectId`, drawn by `CiGenerators.pullRequests()`
-(`PullRequestFixtureGenerator`). Both adapters draw it and both records are gone; GitHub's tests ignore the target
-project id, which is the field only GitLab's wire format carries.
+`body`, `author`, `baseBranch`, `headBranch`, `headSha`, `paths` and `targetProjectId`, drawn by
+`CiGenerators.pullRequests()` (`PullRequestFixtureGenerator`). Both adapters draw it and both records are gone; GitHub's
+tests ignore the target project id, which is the field only GitLab's wire format carries. The `author` component was
+added by PLAN-PV-02, when `PullRequest` gained its required author login.
 
 The generator draws the three paths in DESCENDING order (`z/…`, `m/…`, `a/…` over one generated file name), so an
 implementation that sorts the paths of a change is detected, as the deleted private helpers drew them.

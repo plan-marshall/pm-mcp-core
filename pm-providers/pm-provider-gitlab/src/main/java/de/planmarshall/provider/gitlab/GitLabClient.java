@@ -52,6 +52,10 @@ public final class GitLabClient {
     private static final String ACCESS_LEVEL = "access_level";
     private static final String STATE = "state";
     private static final String TITLE = "title";
+    /** The member name of a user's login in GitLab's wire format. */
+    private static final String USERNAME = "username";
+    /** The member name of an author object in GitLab's wire format. */
+    private static final String AUTHOR = "author";
     /**
      * The {@code changes_count} with which GitLab states that its diff limit (1000 files by default) capped the
      * changed files of a merge request.
@@ -114,9 +118,12 @@ public final class GitLabClient {
      * @param state              the state; {@code locked} is {@link PullRequest.State#CLOSED}
      * @param title              the title
      * @param body               the description, empty when the merge request has none
+     * @param author             the login of the merge request's author
      * @param baseBranch         the target branch
      * @param headBranch         the source branch
      * @param headSha            the head commit
+     * @param mergeStatus        GitLab's {@code detailed_merge_status}; {@code null} when the answer carries none
+     * @param mergeCommitSha     the merge commit; {@code null} unless the merge request is merged
      * @param sourceProjectRef   the id of the source project; {@code null} when GitLab no longer knows it
      * @param targetProjectId    the id of the target project
      * @param allowCollaboration whether the author allows the members of the target project to push to the source
@@ -126,8 +133,9 @@ public final class GitLabClient {
      *                           its diff APIs list no file past the limit
      */
     @Builder
-    public record MergeRequestPayload(PullRequest.State state, String title, String body, String baseBranch,
-    String headBranch, String headSha, @Nullable String sourceProjectRef,
+    public record MergeRequestPayload(PullRequest.State state, String title, String body, String author,
+    String baseBranch, String headBranch, String headSha, @Nullable String mergeStatus,
+    @Nullable String mergeCommitSha, @Nullable String sourceProjectRef,
     String targetProjectId, boolean allowCollaboration, boolean providerResultCap) {
 
         /**
@@ -135,6 +143,13 @@ public final class GitLabClient {
          */
         public Optional<String> sourceProject() {
             return Optional.ofNullable(sourceProjectRef);
+        }
+
+        /**
+         * @return the merge commit; empty unless the merge request is merged
+         */
+        public Optional<String> mergeCommit() {
+            return Optional.ofNullable(mergeCommitSha);
         }
 
         /**
@@ -148,11 +163,13 @@ public final class GitLabClient {
     /**
      * A project as the credential sees it.
      *
-     * @param path            the full path ({@code group/sub/project})
-     * @param developerAccess whether the credential's access level on the project, as a project or a group member,
-     *                        is {@value GitLabClient#DEVELOPER_ACCESS} or above
+     * @param path              the full path ({@code group/sub/project})
+     * @param developerAccess   whether the credential's access level on the project, as a project or a group member,
+     *                          is {@value GitLabClient#DEVELOPER_ACCESS} or above
+     * @param mergeTrainsEnabled whether the project uses merge trains; {@code null} where the answer carries no such
+     *                          member
      */
-    public record Project(String path, boolean developerAccess) {
+    public record Project(String path, boolean developerAccess, @Nullable Boolean mergeTrainsEnabled) {
     }
 
     /**
@@ -327,7 +344,7 @@ public final class GitLabClient {
             return Result.of(Result.Outcome.FAILED, "the issue response carries no title, state or URL");
         }
         var labels = Json.list(json, "labels").stream().map(String::valueOf).toList();
-        var assignees = Json.list(json, "assignees").stream().map(assignee -> Json.string(assignee, "username"))
+        var assignees = Json.list(json, "assignees").stream().map(assignee -> Json.string(assignee, USERNAME))
                 .flatMap(Optional::stream).toList();
         return Result.ok(Issue.builder().title(title.get()).body(Json.string(json, "description").orElse(""))
                 .labels(labels)
@@ -368,22 +385,54 @@ public final class GitLabClient {
         Object json = Json.parseOrNull(response.body()).orElse(null);
         Optional<PullRequest.State> state = Json.string(json, STATE).flatMap(GitLabClient::stateOf);
         Optional<String> title = text(json, TITLE);
+        Optional<String> author = text(json, AUTHOR, USERNAME);
         Optional<String> baseBranch = text(json, "target_branch");
         Optional<String> headBranch = text(json, "source_branch");
         Optional<String> headSha = text(json, "sha");
         Optional<String> targetProjectId = text(json, "target_project_id");
-        if (state.isEmpty() || title.isEmpty() || baseBranch.isEmpty() || headBranch.isEmpty() || headSha.isEmpty()
-                || targetProjectId.isEmpty()) {
+        if (state.isEmpty() || title.isEmpty() || author.isEmpty() || baseBranch.isEmpty() || headBranch.isEmpty()
+                || headSha.isEmpty() || targetProjectId.isEmpty()) {
             return Result.of(Result.Outcome.FAILED,
-                    "the merge request response carries no state, title, branches, sha or target project");
+                    "the merge request response carries no state, title, author, branches, sha or target project");
         }
         return Result.ok(MergeRequestPayload.builder().state(state.get()).title(title.get())
-                .body(Json.string(json, "description").orElse("")).baseBranch(baseBranch.get())
-                .headBranch(headBranch.get()).headSha(headSha.get())
+                .body(Json.string(json, "description").orElse("")).author(author.get())
+                .baseBranch(baseBranch.get()).headBranch(headBranch.get()).headSha(headSha.get())
+                .mergeStatus(text(json, "detailed_merge_status").orElse(null))
+                .mergeCommitSha(text(json, "merge_commit_sha").orElse(null))
                 .sourceProjectRef(text(json, "source_project_id").orElse(null)).targetProjectId(targetProjectId.get())
                 .allowCollaboration(Json.bool(json, "allow_collaboration"))
                 .providerResultCap(Json.string(json, "changes_count").filter(CHANGES_COUNT_CAPPED::equals).isPresent())
                 .build());
+    }
+
+    /**
+     * Reads whether a merge request holds an active car of its target branch's merge train: {@code GET
+     * projects/{id}/merge_trains/{branch}}, the branch-scoped read, restricted to the active cars so a completed car
+     * cannot report a merged merge request as queued.
+     *
+     * @param iid          the merge-request iid
+     * @param targetBranch the merge request's target branch
+     * @return whether the train lists an active car of that merge request; {@code complete} is {@code false} when the
+     *         page cap cut the list, so the caller never reads a cut list as "not queued"
+     */
+    public Result<Boolean> mergeTrainMembership(long iid, String targetBranch) {
+        PagedResult pages = http.getAll(project + "/merge_trains/"
+                + URLEncoder.encode(targetBranch, StandardCharsets.UTF_8) + "?scope=active&per_page=100", MAX_PAGES);
+        if (pages.pages().isEmpty()) {
+            return Result.failed(pages.last());
+        }
+        for (String page : pages.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> cars)) {
+                return Result.of(Result.Outcome.FAILED, "a merge-train page is not a JSON array");
+            }
+            boolean member = cars.stream().anyMatch(car -> text(car, "merge_request", "iid")
+                    .flatMap(GitLabClient::level).filter(held -> held == iid).isPresent());
+            if (member) {
+                return Result.ok(Boolean.TRUE, pages.complete());
+            }
+        }
+        return Result.ok(Boolean.FALSE, pages.complete());
     }
 
     /**
@@ -437,7 +486,8 @@ public final class GitLabClient {
             return Result.of(Result.Outcome.FAILED, "the project response carries no path");
         }
         int level = Math.max(accessLevel(json, "project_access"), accessLevel(json, "group_access"));
-        return Result.ok(new Project(path.get(), level >= DEVELOPER_ACCESS));
+        return Result.ok(new Project(path.get(), level >= DEVELOPER_ACCESS,
+                Json.at(json, "merge_trains_enabled").map(Boolean.TRUE::equals).orElse(null)));
     }
 
     private static int accessLevel(@Nullable Object json, String kind) {
@@ -473,7 +523,7 @@ public final class GitLabClient {
         var notes = Json.list(json, "notes").stream()
                 .map(note -> Note.builder()
                         .id(Json.string(note, "id").orElse(""))
-                        .author(Json.string(note, "author", "username").orElse(""))
+                        .author(Json.string(note, AUTHOR, USERNAME).orElse(""))
                         .body(Json.string(note, "body").orElse(""))
                         .resolvable(Json.bool(note, "resolvable"))
                         .resolved(Json.bool(note, "resolved"))

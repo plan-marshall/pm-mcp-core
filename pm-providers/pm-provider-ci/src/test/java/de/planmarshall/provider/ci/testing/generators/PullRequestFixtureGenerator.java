@@ -39,6 +39,7 @@ public final class PullRequestFixtureGenerator implements TypedGenerator<PullReq
         return PullRequestFixture.builder()
                 .title(Generators.nonBlankStrings().next())
                 .body(Generators.nonBlankStrings().next())
+                .author(Generators.letterStrings(3, 20).next())
                 .baseBranch(branch())
                 .headBranch(branch())
                 .headSha(Generators.strings(HEX, COMMIT_ID_LENGTH, COMMIT_ID_LENGTH).next())

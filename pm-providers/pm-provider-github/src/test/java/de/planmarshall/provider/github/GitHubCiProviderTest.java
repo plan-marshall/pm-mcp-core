@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
@@ -37,11 +38,13 @@ import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
 import de.planmarshall.provider.ci.IssueRef;
 import de.planmarshall.provider.ci.PullRequest;
+import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.TokenKind;
 import de.planmarshall.provider.ci.testing.generators.CiGenerators;
 import de.planmarshall.provider.ci.testing.generators.PullRequestFixture;
+import de.planmarshall.provider.ci.testing.generators.PullRequestObservationRows;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Result;
@@ -60,6 +63,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -70,8 +74,10 @@ import org.junit.jupiter.params.provider.ValueSource;
  * {@code @MockResponseConfig} name them; the token prefixes {@code ghp_}, {@code github_pat_}, {@code ghs_} and
  * {@code ghu_}, from which the provider derives the token kind (PLAN-V2-62); the response bodies and headers of the
  * static configurations, which are recorded GitHub wire shapes with the expiry formats GitHub sends; the URL grammar
- * of the derived web URLs; the state, outcome and status names of the contract and of HTTP. The titles, bodies,
- * branches, commits, paths, comment texts and fork owners of the dynamic reads are generated.
+ * of the derived web URLs; the GraphQL and REST member names of the observation and of the branch rules, the merge
+ * states, the {@code merge_queue} rule type and the {@code ghost} login of a deleted account; the state, outcome and
+ * status names of the contract and of HTTP. The titles, bodies, branches, commits, paths, comment texts and fork owners
+ * of the dynamic reads are generated.
  */
 @EnableMockWebServer
 @EnableGeneratorController
@@ -110,6 +116,10 @@ class GitHubCiProviderTest {
     private static final String REPOSITORY_PATH = REPOSITORIES_PATH + "/" + OWNER + "/" + NAME;
     /** The pull-request reads of {@link #PULL_REQUEST}, answered by {@link #getModuleDispatcher()}. */
     private static final String PULLS_PATH = REPOSITORY_PATH + "/pulls";
+    /** The branch-rules read of the base branch (contract: GitHub's URL grammar). */
+    private static final String RULES_PATH = REPOSITORY_PATH + "/rules/branches/";
+    /** The GraphQL read of the observation (contract: GitHub's GraphQL path). */
+    private static final String GRAPHQL_PATH = "/graphql";
     /** The issue reads of {@link #REPOSITORY}, answered by {@link #getModuleDispatcher()} when a test primed one. */
     private static final String ISSUES_PATH = REPOSITORY_PATH + "/issues/";
 
@@ -118,20 +128,23 @@ class GitHubCiProviderTest {
     private final AtomicReference<MockResponse> filesResponse = new AtomicReference<>();
     private final AtomicReference<MockResponse> repositoryResponse = new AtomicReference<>();
     private final AtomicReference<MockResponse> issueResponse = new AtomicReference<>();
+    private final AtomicReference<MockResponse> rulesResponse = new AtomicReference<>();
+    private final AtomicReference<MockResponse> graphqlResponse = new AtomicReference<>();
 
     /**
-     * Answers the pull-request read, the changed-files read and a primed issue read; the two pull-request reads
-     * carry generated titles, bodies, branches and paths, which a static {@code @MockResponseConfig} cannot, and the
-     * issue read is the guard of {@code issueComment}. The repository's permission read is answered only when a test
-     * primed it, so a test can vary the permission between two reads; every other path is left to the static
-     * configurations. The base URL is the parent of every path it answers rather than one of them, because a dispatcher
-     * whose base URL equals the path of a static configuration is refused as a conflict.
+     * Answers the reads a test primes: the pull request, its changed files, the repository's permissions, an issue,
+     * the base branch's rules and the GraphQL observation read. Their bodies carry generated titles, bodies, branches,
+     * paths, logins and commit ids, which a static {@code @MockResponseConfig} cannot; the issue read is the guard of
+     * {@code issueComment}, and the repository's permission read is answered only when a test primed it, so a test can
+     * vary the permission between two reads. The base URL is the root of every path the dispatcher answers rather than
+     * one of them, because a dispatcher whose base URL equals the path of a static configuration is refused as a
+     * conflict; an unprimed path falls through to the static configurations.
      */
     ModuleDispatcherElement getModuleDispatcher() {
         return new ModuleDispatcherElement() {
             @Override
             public String getBaseUrl() {
-                return REPOSITORIES_PATH;
+                return "/";
             }
 
             @Override
@@ -139,6 +152,9 @@ class GitHubCiProviderTest {
                 String path = request.getUrl().encodedPath();
                 if (REPOSITORY_PATH.equals(path)) {
                     return Optional.ofNullable(repositoryResponse.get());
+                }
+                if (path.startsWith(RULES_PATH)) {
+                    return Optional.ofNullable(rulesResponse.get());
                 }
                 if (path.startsWith(ISSUES_PATH)) {
                     return Optional.ofNullable(issueResponse.get());
@@ -151,8 +167,14 @@ class GitHubCiProviderTest {
             }
 
             @Override
+            public Optional<MockResponse> handlePost(RecordedRequest request) {
+                return GRAPHQL_PATH.equals(request.getUrl().encodedPath())
+                        ? Optional.ofNullable(graphqlResponse.get()) : Optional.empty();
+            }
+
+            @Override
             public Set<HttpMethodMapper> supportedMethods() {
-                return Set.of(HttpMethodMapper.GET);
+                return Set.of(HttpMethodMapper.GET, HttpMethodMapper.POST);
             }
         };
     }
@@ -213,6 +235,9 @@ class GitHubCiProviderTest {
         Identity identity = result.value();
         assertAll("the token identity",
                 () -> assertEquals("octocat", identity.login(), "the login is read from the user"),
+                () -> assertNull(identity.operatorLogin(), "a personal token has no operator login"),
+                () -> assertEquals("octocat", operatorLogin(identity),
+                        "the operator's login is the token's own login"),
                 () -> assertEquals("583231", identity.userId(), "the provider user id is read"),
                 () -> assertEquals(TokenKind.GITHUB_CLASSIC_PAT, identity.tokenKind(), "the token kind is a classic PAT"),
                 () -> assertEquals(Map.of("push", "true", "pull", "true"), identity.permissions(),
@@ -285,6 +310,8 @@ class GitHubCiProviderTest {
                 () -> assertEquals("456", identity.userId(), "the bot user id is read"),
                 () -> assertEquals(TokenKind.GITHUB_APP, identity.tokenKind(), "the token kind is the App"),
                 () -> assertEquals("operator", identity.operatorLogin(), "the operator login is read"),
+                () -> assertEquals("operator", operatorLogin(identity),
+                        "the operator's login is the App operator's login"),
                 () -> assertEquals(Map.of("admin", "false", "push", "true"), identity.permissions(),
                         "the repository permissions are read"),
                 () -> assertEquals(BEARER + APP_JWT, authorization(appRequest),
@@ -834,6 +861,7 @@ class GitHubCiProviderTest {
         body.put("merged", merged);
         body.put("title", fixture.title());
         body.put("body", fixture.body());
+        body.put("user", Map.of("login", fixture.author()));
         body.put("base", Map.of("ref", fixture.baseBranch(), "repo", Map.of("full_name", OWNER + "/" + NAME)));
         body.put("head", head);
         body.put("maintainer_can_modify", maintainerCanModify);
@@ -888,6 +916,7 @@ class GitHubCiProviderTest {
         PullRequest read = result.value();
         assertAll("the open pull request",
                 () -> assertEquals(PullRequest.State.OPEN, read.state(), "an open pull request is OPEN"),
+                () -> assertEquals(fixture.author(), read.author(), "the author login is read from the user"),
                 () -> assertEquals(fixture.title(), read.title(), "the title is read unchanged"),
                 () -> assertEquals(fixture.body(), read.body(), "the body is read unchanged"),
                 () -> assertEquals(fixture.baseBranch(), read.baseBranch(), "the base branch is read"),
@@ -1264,5 +1293,276 @@ class GitHubCiProviderTest {
     @DisplayName("has the CI provider id")
     void hasProviderId(MockWebServer server) {
         assertEquals(FORGE, tokenProvider(server, CLASSIC_TOKEN).id(), "the provider id is github");
+    }
+
+    /** The documented rule of the operator's login: {@code operatorLogin} where set, the credential's login otherwise. */
+    private static String operatorLogin(Identity identity) {
+        return identity.operatorLogin() == null ? identity.login() : identity.operatorLogin();
+    }
+
+    /**
+     * Primes the GraphQL observation answer; the member names are GitHub's GraphQL wire format.
+     *
+     * @param mergeStateStatus GitHub's merge state, {@code null} for an answer without one
+     * @param inQueue          whether the answer carries a merge-queue entry
+     * @param mergeCommitSha   the merge commit, {@code null} for an unmerged pull request
+     */
+    private void primeObservation(String state, String baseBranch, String headSha,
+            @Nullable String mergeStateStatus, boolean inQueue, @Nullable String mergeCommitSha) {
+        var pullRequest = new LinkedHashMap<String, Object>();
+        pullRequest.put("state", state);
+        pullRequest.put("baseRefName", baseBranch);
+        pullRequest.put("headRefOid", headSha);
+        pullRequest.put("mergeStateStatus", mergeStateStatus);
+        pullRequest.put("mergeQueueEntry", inQueue ? Map.of("state", "QUEUED") : null);
+        pullRequest.put("mergeCommit", mergeCommitSha == null ? null : Map.of("oid", mergeCommitSha));
+        graphqlResponse.set(
+                json(200, Map.of("data", Map.of("repository", Map.of("pullRequest", pullRequest)))));
+    }
+
+    @Test
+    @DisplayName("prObserve reads an open pull request neither behind nor queued")
+    void observesOpenPullRequest(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeObservation("OPEN", fixture.baseBranch(), fixture.headSha(), "CLEAN", false, null);
+        rulesResponse.set(json(200, List.of()));
+        Instant before = Instant.now();
+
+        Result<PullRequestObservation> result = tokenProvider(server, CLASSIC_TOKEN).prObserve(PULL_REQUEST);
+
+        Instant after = Instant.now();
+        PullRequestObservation observation = result.value();
+        assertAll("the observation",
+                () -> assertEquals(Result.Outcome.OK, result.outcome(), "the observation is a value"),
+                () -> assertEquals(PullRequest.State.OPEN, observation.prState(), "an open pull request is OPEN"),
+                () -> assertEquals(fixture.baseBranch(), observation.baseBranch(), "the base branch is read"),
+                () -> assertEquals(fixture.headSha(), observation.headSha(), "the head commit is read"),
+                () -> assertEquals(PullRequestObservation.QueueState.NOT_QUEUED, observation.queueState(),
+                        "no entry on an unqueued base is NOT_QUEUED"),
+                () -> assertEquals(Boolean.FALSE, observation.behind(), "a clean merge state is not behind"),
+                () -> assertEquals(Boolean.FALSE, observation.mergeQueueRequired(), "the rules carry no queue rule"),
+                () -> assertTrue(observation.mergeCommit().isEmpty(), "an unmerged pull request has no merge commit"),
+                () -> assertFalse(observation.observedAt().isBefore(before), "the read is stamped after it began"),
+                () -> assertFalse(observation.observedAt().isAfter(after), "the read is stamped before it ended"));
+    }
+
+    @ParameterizedTest(name = "mergeStateStatus {0} is behind {1}")
+    @DisplayName("prObserve maps GitHub's merge state to the three-valued behind")
+    @CsvSource({"BEHIND, true", "DIRTY, true", "CLEAN, false", "HAS_HOOKS, false", "BLOCKED, null", "DRAFT, null", "UNKNOWN, null"})
+    // the merge-state names are GitHub's GraphQL wire format; null is the contract's answered absence
+    void mapsBehindThreeValued(String mergeStateStatus, String expected, MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeObservation("OPEN", fixture.baseBranch(), fixture.headSha(), mergeStateStatus, false, null);
+        rulesResponse.set(json(200, List.of()));
+
+        var observation = tokenProvider(server, CLASSIC_TOKEN).prObserve(PULL_REQUEST).value();
+
+        assertEquals(expected, String.valueOf(observation.behind()), "the merge state maps the behind value");
+    }
+
+    @ParameterizedTest(name = "state {0}")
+    @DisplayName("prObserve maps every GraphQL state, the merged commit included")
+    @ValueSource(strings = {"OPEN", "CLOSED", "MERGED"})
+    // the state names are GitHub's GraphQL wire format and the contract's enum constants
+    void mapsEveryObservationState(String state, MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        boolean merged = "MERGED".equals(state);
+        primeObservation(state, fixture.baseBranch(), fixture.headSha(), "CLEAN", false,
+                merged ? fixture.headSha() : null);
+        rulesResponse.set(json(200, List.of()));
+
+        var observation = tokenProvider(server, CLASSIC_TOKEN).prObserve(PULL_REQUEST).value();
+
+        assertAll("the state " + state,
+                () -> assertEquals(state, observation.prState().name(), "the state is mapped from GraphQL"),
+                () -> assertEquals(merged, observation.mergeCommit().isPresent(),
+                        "only a merged pull request carries a merge commit"));
+    }
+
+    @Test
+    @DisplayName("prObserve reads a queue entry as QUEUED")
+    void observesQueueEntryAsQueued(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeObservation("OPEN", fixture.baseBranch(), fixture.headSha(), "CLEAN", true, null);
+        rulesResponse.set(json(200, List.of(Map.of("type", "merge_queue"))));
+
+        var observation = tokenProvider(server, CLASSIC_TOKEN).prObserve(PULL_REQUEST).value();
+
+        assertAll("the queue entry",
+                () -> assertEquals(PullRequestObservation.QueueState.QUEUED, observation.queueState(),
+                        "an entry of the queue is QUEUED"),
+                () -> assertEquals(Boolean.TRUE, observation.mergeQueueRequired(),
+                        "the base requires the merge queue"),
+                () -> assertEquals(Boolean.FALSE, observation.behind(), "a blocked pull request is not behind"));
+    }
+
+    @Test
+    @DisplayName("prObserve reports the state that would be ejected as UNOBSERVABLE")
+    void observesEjectedAsUnobservable(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeObservation("OPEN", fixture.baseBranch(), fixture.headSha(), "CLEAN", false, null);
+        rulesResponse.set(json(200, List.of(Map.of("type", "merge_queue"))));
+
+        var observation = tokenProvider(server, CLASSIC_TOKEN).prObserve(PULL_REQUEST).value();
+
+        assertAll("the unobservable queue",
+                () -> assertEquals(PullRequestObservation.QueueState.UNOBSERVABLE, observation.queueState(),
+                        "no entry on a queued base cannot tell ejected from unqueued"));
+    }
+
+    @Test
+    @DisplayName("prObserve reports an unreadable rules read as a null queue requirement")
+    void unreadableRulesAreNull(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeObservation("OPEN", fixture.baseBranch(), fixture.headSha(), "CLEAN", false, null);
+        rulesResponse.set(json(403, Map.of("message", "Resource not accessible by integration")));
+
+        Result<PullRequestObservation> result = tokenProvider(server, CLASSIC_TOKEN).prObserve(PULL_REQUEST);
+
+        assertAll("the unreadable rules",
+                () -> assertEquals(Result.Outcome.OK, result.outcome(), "unreadable rules are no failure"),
+                () -> assertNull(result.value().mergeQueueRequired(), "the requirement is unknown, not false"),
+                () -> assertEquals(PullRequestObservation.QueueState.UNOBSERVABLE, result.value().queueState(),
+                        "an unknown requirement leaves the queue state unobservable"));
+    }
+
+    @Test
+    @DisplayName("prObserve re-reads the forge on every call")
+    void rereadsTheForgeOnEveryCall(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeObservation("OPEN", fixture.baseBranch(), fixture.headSha(), "CLEAN", false, null);
+        rulesResponse.set(json(200, List.of()));
+        var provider = tokenProvider(server, CLASSIC_TOKEN);
+
+        provider.prObserve(PULL_REQUEST);
+        provider.prObserve(PULL_REQUEST);
+
+        assertEquals(4, server.getRequestCount(), "each call reads the pull request and the rules");
+    }
+
+    @Test
+    @DisplayName("prObserve refuses an answer without the head commit as FAILED")
+    void refusesIncompleteObservation(MockWebServer server) {
+        graphqlResponse.set(json(200, Map.of("data", Map.of("repository", Map.of("pullRequest",
+                Map.of("state", "OPEN", "baseRefName", "main"))))));
+
+        Result<PullRequestObservation> result = tokenProvider(server, CLASSIC_TOKEN).prObserve(PULL_REQUEST);
+
+        assertAll("the incomplete answer",
+                () -> assertEquals(Result.Outcome.FAILED, result.outcome(), "a missing member is no default"),
+                () -> assertEquals(1, server.getRequestCount(), "no rules read follows the failed observation"));
+    }
+
+    @Test
+    @DisplayName("prObserve answers a pull request GitHub does not know with NOT_FOUND")
+    void unknowPullRequestIsNotFound(MockWebServer server) {
+        graphqlResponse.set(json(200, Map.of("data", Map.of("repository", Map.of()))));
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).prObserve(PULL_REQUEST);
+
+        assertEquals(Result.Outcome.NOT_FOUND, result.outcome(), "an absent pull request is not a failure");
+    }
+
+    @Test
+    @DisplayName("prObserve refuses a pull request of another origin before sending")
+    void refusesForeignObservation(MockWebServer server) {
+        var foreign = new PullRequestRef(new RepositoryRef(FORGE, "https://github.example.com", OWNER, NAME),
+                PULL_REQUEST.number());
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).prObserve(foreign);
+
+        assertAll("the foreign observation",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a foreign origin is refused"),
+                () -> assertEquals(0, server.getRequestCount(), "no request is sent for it"));
+    }
+
+    @Test
+    @DisplayName("prView reads the deleted account's ghost login as it is")
+    @MockResponseConfig(path = "/repos/cuioss/pm", method = HttpMethodMapper.GET, status = 200,
+            stringContent = "{\"permissions\":{\"push\":true}}")
+    void readsGhostLogin(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        var body = pullBody(fixture, "open", false, OWNER, false, fixture.paths().size());
+        body.put("user", Map.of("login", "ghost"));
+        prime(fixture, body);
+
+        PullRequest read = tokenProvider(server, CLASSIC_TOKEN).prView(PULL_REQUEST).value();
+
+        assertEquals("ghost", read.author(), "the deleted account's login is read as is");
+    }
+
+    @Test
+    @DisplayName("prView refuses a pull request without its author as FAILED")
+    void refusesMissingAuthor(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        var body = pullBody(fixture, "open", false, OWNER, false, fixture.paths().size());
+        body.remove("user");
+        prime(fixture, body);
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).prView(PULL_REQUEST);
+
+        assertAll("the missing author",
+                () -> assertEquals(Result.Outcome.FAILED, result.outcome(), "an absent author is no default"),
+                () -> assertEquals(1, server.getRequestCount(), "nothing is read after the failed read"));
+    }
+
+    /** @return the rows of the shared observation table, as the parameter source of the walk */
+    static Stream<PullRequestObservationRows.Row> observationRows() {
+        return PullRequestObservationRows.rows().stream();
+    }
+
+    /** @return GitHub's merge state of a three-valued behind (its GraphQL wire format) */
+    private static String gitHubMergeState(@Nullable Boolean behind) {
+        if (behind == null) {
+            return "UNKNOWN";
+        }
+        return behind ? "BEHIND" : "CLEAN";
+    }
+
+    /** Primes the branch-rules answer the row's queue requirement needs: a rule, an empty list, or a refusal. */
+    private void primeRulesFor(PullRequestObservationRows.Row row) {
+        if (row.mergeQueueRequired() == null) {
+            rulesResponse.set(json(403, Map.of("message", "Resource not accessible by integration")));
+        } else if (row.mergeQueueRequired()) {
+            rulesResponse.set(json(200, List.of(Map.of("type", "merge_queue"))));
+        } else {
+            rulesResponse.set(json(200, List.of()));
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("prObserve and prView walk a row of the shared observation table")
+    @MethodSource("observationRows")
+    void walksTheSharedObservationTable(PullRequestObservationRows.Row row, MockWebServer server) {
+        primeObservation(row.prState().name(), row.baseBranch(), row.headSha(), gitHubMergeState(row.behind()),
+                row.queueState() == PullRequestObservation.QueueState.QUEUED, row.mergeCommitSha());
+        primeRulesFor(row);
+        var generated = CiGenerators.pullRequests().next();
+        var fixture = PullRequestFixture.builder().title(generated.title()).body(generated.body())
+                .author(row.author()).baseBranch(generated.baseBranch()).headBranch(generated.headBranch())
+                .headSha(generated.headSha()).paths(generated.paths())
+                .targetProjectId(generated.targetProjectId()).build();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
+        repositoryResponse.set(permissions(true));
+        var subject = tokenProvider(server, CLASSIC_TOKEN);
+        Instant before = Instant.now();
+
+        var observation = subject.prObserve(PULL_REQUEST).value();
+        PullRequest pullRequest = subject.prView(PULL_REQUEST).value();
+
+        Instant after = Instant.now();
+        assertAll("the row " + row.name(),
+                () -> assertEquals(row.prState(), observation.prState(), "the row's state is observed"),
+                () -> assertEquals(row.baseBranch(), observation.baseBranch(), "the row's base is observed"),
+                () -> assertEquals(row.queueState(), observation.queueState(), "the row's queue state is observed"),
+                () -> assertEquals(row.behind(), observation.behind(), "the row's behind value is observed"),
+                () -> assertEquals(row.mergeQueueRequired(), observation.mergeQueueRequired(),
+                        "the row's queue requirement is observed"),
+                () -> assertEquals(Optional.ofNullable(row.mergeCommitSha()), observation.mergeCommit(),
+                        "the row's merge commit is observed"),
+                () -> assertEquals(row.headSha(), observation.headSha(), "the row's head commit is observed"),
+                () -> assertFalse(observation.observedAt().isBefore(before), "the read is stamped after it began"),
+                () -> assertFalse(observation.observedAt().isAfter(after), "the read is stamped before it ended"),
+                () -> assertEquals(row.author(), pullRequest.author(), "the row's author is read by the view"));
     }
 }
