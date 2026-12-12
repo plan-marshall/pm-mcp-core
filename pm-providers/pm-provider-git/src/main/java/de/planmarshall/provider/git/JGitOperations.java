@@ -71,6 +71,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @since 0.1
  */
+@SuppressWarnings("java:S6539") // the variant implements the contract's many operations; the metric is inherent (ADR 011)
 public final class JGitOperations implements GitOperations {
 
     /** The compiled transport timeout of {@code git.fetch-commit}, in seconds: connect and every read. */
