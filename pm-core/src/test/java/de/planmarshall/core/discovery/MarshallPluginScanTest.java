@@ -17,6 +17,8 @@ import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -116,5 +118,82 @@ class MarshallPluginScanTest {
     void yieldsNothingWithoutMarketplace(@TempDir Path root) {
         assertTrue(MarshallPluginScan.scan(root).bundles().isEmpty(),
                 "A project without a marketplace carries no bundle");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("refuses a symlinked marketplace descriptor")
+    void refusesSymlinkedMarketplace(@TempDir Path root, @TempDir Path outside) throws Exception {
+        DiscoveryFixtures.file(root, "marketplace/bundles/one/.claude-plugin/plugin.json",
+                "{ \"name\": \"one\" }");
+        var target = DiscoveryFixtures.file(outside, "marketplace.json", """
+                { "name": "plan-marshall", "plugins": [ { "name": "outside", "source": "./bundles/one" } ] }
+                """);
+        DiscoveryFixtures.symlink(root, "marketplace/.claude-plugin/marketplace.json", target);
+
+        var result = MarshallPluginScan.scan(root);
+
+        assertAll(
+                () -> assertEquals(1, result.diagnostics().size(), "The escaping descriptor is a diagnostic"),
+                () -> assertTrue(result.bundles().isEmpty(), "No bundle is read from outside the root"));
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("reports a dangling marketplace link")
+    void reportsDanglingMarketplaceLink(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.symlink(root, "marketplace/.claude-plugin/marketplace.json", root.resolve("missing.json"));
+
+        var result = MarshallPluginScan.scan(root);
+
+        assertEquals(1, result.diagnostics().size(), "The dangling link is a diagnostic");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("reports a dangling Markdown package link")
+    void reportsDanglingMarkdownPackage(@TempDir Path root) throws Exception {
+        marketplace(root, "plan-marshall");
+        DiscoveryFixtures.symlink(root, "marketplace/bundles/one/commands/missing.md",
+                root.resolve("missing.md"));
+
+        var result = MarshallPluginScan.scan(root);
+
+        assertTrue(result.diagnostics().stream()
+                        .anyMatch(diagnostic -> diagnostic.path().endsWith("commands/missing.md")),
+                "The dangling package link is a diagnostic");
+    }
+
+    @Test
+    @DisplayName("reports a refused package file and keeps the package")
+    void reportsRefusedPackageFile(@TempDir Path root) throws Exception {
+        marketplace(root, "plan-marshall");
+        DiscoveryFixtures.file(root, "marketplace/bundles/one/skills/alpha/SKILL.md", "a".repeat(64 * 1024 + 1));
+
+        var result = MarshallPluginScan.scan(root);
+
+        var bundle = result.bundles().getFirst();
+        assertAll(
+                () -> assertEquals(1, result.diagnostics().size(), "The oversized package file is a diagnostic"),
+                () -> assertEquals(List.of(new MarshallPluginScan.PluginPackage("alpha", null)), bundle.skills(),
+                        "The package is kept without a description"));
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("refuses a symlinked bundle directory")
+    void refusesSymlinkedBundleDirectory(@TempDir Path root, @TempDir Path outside) throws Exception {
+        var outsideBundle = DiscoveryFixtures.directory(outside, "bundle");
+        DiscoveryFixtures.file(outside, "bundle/.claude-plugin/plugin.json", "{ \"name\": \"outside\" }");
+        DiscoveryFixtures.file(root, "marketplace/.claude-plugin/marketplace.json", """
+                { "name": "plan-marshall", "plugins": [ { "name": "bundle", "source": "./bundles/b" } ] }
+                """);
+        DiscoveryFixtures.symlink(root, "marketplace/bundles/b", outsideBundle);
+
+        var result = MarshallPluginScan.scan(root);
+
+        assertAll(
+                () -> assertEquals(1, result.diagnostics().size(), "The escaping bundle is a diagnostic"),
+                () -> assertTrue(result.bundles().isEmpty(), "No bundle is read from outside the root"));
     }
 }
