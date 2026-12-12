@@ -297,7 +297,7 @@ public final class GitLabCiProvider implements CiProvider {
             return answer.asFailure();
         }
         if (answer.value() instanceof GitLabClient.WriteAnswer.Refused(var status, var reason)) {
-            return Result.ok(refusedOutcome(client, status, reason, pullRequest.number()));
+            return Result.ok(enqueueRefusalOutcome(client, status, reason, pullRequest.number()));
         }
         // the accepted call is never the answer: the merge train's cars count the enqueue
         Result<QueueMembership> membership = queueMembership(pullRequest);
@@ -340,6 +340,18 @@ public final class GitLabCiProvider implements CiProvider {
     private MergeOutcome refusedOutcome(GitLabClient client, int status, String reason, long iid) {
         return headMoved(status, reason) ? MergeOutcome.headMoved()
                 : MergeOutcome.notMergeable(refusalOf(client, status, reason, iid));
+    }
+
+    /**
+     * The enqueue's refusal: a merge train the project does not offer is {@link MergeRefusal#QUEUE_REQUIRED} where the
+     * merge is refused, because the base then requires the queue; on the enqueue call the dispatch already chose the
+     * queue, so the refusal says the queue it chose is not available — a state no retry repairs — and it is
+     * {@link MergeRefusal#BLOCKED}, the hand-back (module ADR {@code provider-ci/019}).
+     */
+    private MergeOutcome enqueueRefusalOutcome(GitLabClient client, int status, String reason, long iid) {
+        MergeOutcome outcome = refusedOutcome(client, status, reason, iid);
+        return outcome.refusal() == MergeRefusal.QUEUE_REQUIRED
+                ? MergeOutcome.notMergeable(MergeRefusal.BLOCKED) : outcome;
     }
 
     private static boolean headMoved(int status, String reason) {

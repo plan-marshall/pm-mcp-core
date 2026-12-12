@@ -132,6 +132,7 @@ public enum MergeRefusal {
         var rows = new ArrayList<Row>();
         // GitHub's REST merge refusal bodies. A GitHub GraphQL enqueue refusal carries no status and takes the
         // follow-up read; a body no row shows is an assumption of the ADR of the closed class.
+        rows.add(new Row(GITHUB, 405, "is failing", CHECKS_FAILED));
         rows.add(new Row(GITHUB, 405, "required status check", CHECKS_PENDING));
         rows.add(new Row(GITHUB, 405, "is expected", CHECKS_PENDING));
         rows.add(new Row(GITHUB, 405, "review required", REVIEW_REQUIRED));

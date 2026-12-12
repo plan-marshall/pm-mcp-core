@@ -232,7 +232,9 @@ without a train is the confirmed absence.
 statuses (`ci_still_running`, `status_checks_must_pass`, `external_status_checks`) to `checks_pending`, `ci_must_pass`
 to `checks_failed`, `not_approved` and `requested_changes` to `review_required`, and the blocked statuses to `blocked`;
 the merge request's state decides `closed` and `merged`. `checking`, `preparing`, `approvals_syncing` and `mergeable` are
-`unknown`, because they precede or confirm an answer rather than name a refusal.
+`unknown`, because they precede or confirm an answer rather than name a refusal. The disabled merge train is
+`queue_required` where the merge is refused and `blocked` where the merge-train add is refused (module ADR
+`provider-ci/019`): on the enqueue call the queue the dispatch chose is not available, which no retry repairs.
 
 == The `glab` Variant
 

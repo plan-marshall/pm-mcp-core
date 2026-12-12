@@ -796,9 +796,9 @@ class GitLabCiProviderTest {
     }
 
     @Test
-    @DisplayName("ci.enqueue answers a not-mergeable refusal with its class and reads no membership")
+    @DisplayName("ci.enqueue answers the disabled train as BLOCKED and reads no membership")
     void enqueueNotMergeable(MockWebServer server) {
-        // the disabled-train refusal names the queue requirement; ADR provider-ci/017 records its enqueue-side meaning
+        // the same refusal as on the merge call: the queue the dispatch chose is not available, which no retry repairs
         primeWrite("POST", trainAddPath(),
                 json(405, Map.of("message", "Merge trains are not enabled for this project")));
 
@@ -807,9 +807,21 @@ class GitLabCiProviderTest {
         assertAll("the refused enqueue",
                 () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
                         "the refusal is not mergeable"),
-                () -> assertEquals(MergeRefusal.QUEUE_REQUIRED, result.value().refusal(),
-                        "the table maps the refusal to its member"),
+                () -> assertEquals(MergeRefusal.BLOCKED, result.value().refusal(),
+                        "the enqueue hands back instead of re-entering the queue"),
                 () -> assertEquals(1, server.getRequestCount(), "no membership read follows the refusal"));
+    }
+
+    @Test
+    @DisplayName("ci.merge answers the disabled train as QUEUE_REQUIRED")
+    void mergeDisabledTrainIsQueueRequired(MockWebServer server) {
+        // on the merge call the same refusal says that the base requires the queue
+        primeMerge(405, Map.of("message", "Merge trains are not enabled for this project"));
+
+        var result = provider(server).merge(MERGE_REQUEST, comment(), MergeMethod.MERGE);
+
+        assertEquals(MergeRefusal.QUEUE_REQUIRED, result.value().refusal(),
+                "the merge call's refusal names the queue requirement");
     }
 
     @Test

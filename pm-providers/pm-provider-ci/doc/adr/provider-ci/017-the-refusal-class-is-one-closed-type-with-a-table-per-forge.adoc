@@ -47,6 +47,7 @@ by the walk; it falls to `unknown` until its row is corrected.
 |===
 |Forge |Status |Text the row matches |Member
 
+|`github` |405 |`is failing` (a required check that is red) |`checks_failed`
 |`github` |405 |`required status check` |`checks_pending`
 |`github` |405 |`is expected` (a required check not reported) |`checks_pending`
 |`github` |405 |`review required` |`review_required`
@@ -64,13 +65,16 @@ by the walk; it falls to `unknown` until its row is corrected.
 |`gitlab` |422 |`cannot be merged` |`conflict`
 |===
 
+The order of a forge's rows is part of the table: the first matching row wins. The `is failing` row precedes the
+`required status check` row because GitHub's failing-check text carries the phrase the pending row matches.
+
 `409` is not a row of either forge's table: a moved head is the `head_moved` member of the outcome, not a refusal of
 the class.
 
-The `merge trains are not enabled` row is `queue_required` on both calls. On the merge call it says the base requires the
-queue; on the enqueue call it says the queue the dispatch chose is not available, and the gate re-enters (`queue_required`)
-within its compiled retry budget before it hands back. The class is the same; what the refusal means for the routing is
-the state's.
+The `merge trains are not enabled` row is `queue_required` in the table, and the call gives that member its meaning
+(ADR 019). On the merge call it says the base requires the queue, and the dispatch enqueues. On the enqueue call the
+dispatch has already chosen the queue, so the adapter maps the same member to `blocked` beside its enqueue refusal: the
+queue it chose is not available, which no retry repairs, and `blocked` hands back instead of re-entering.
 
 === The Follow-Up Read
 
@@ -117,7 +121,7 @@ anything is sent (ADR 016), not from a row: GitLab's endpoint carries no method.
   texts); a live forge that words a row differently falls to `unknown`, which is safe (not waivable, not retried) but
   loses the specific routing until the row is corrected.
 * `UNSTABLE` is read as `checks_failed` and `HAS_HOOKS` as `blocked`; GitHub's merge state cannot separate a pending
-  from a failing check, and a pre-receive hook is a block.
+  from a failing check, and the refusal text does: `is failing` is `checks_failed`, `is expected` `checks_pending`.
 * A follow-up read that fails leaves the refusal `unknown`, never a guessed member.
 
 == Source

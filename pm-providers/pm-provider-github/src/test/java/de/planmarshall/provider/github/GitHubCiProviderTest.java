@@ -1834,6 +1834,29 @@ class GitHubCiProviderTest {
                 "a complete read without the entry is not queued");
     }
 
+    @Test
+    @DisplayName("ci.merge answers a failing required check as CHECKS_FAILED")
+    void failingRequiredCheckIsFailed(MockWebServer server) {
+        // the refusal text is GitHub's documented wording of a protected branch's failing required check
+        primeMerge(405, "Required status check \"build\" is failing.");
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, comment(), MergeMethod.SQUASH);
+
+        assertEquals(MergeRefusal.CHECKS_FAILED, result.value().refusal(),
+                "a failing required check no longer waits as pending");
+    }
+
+    @Test
+    @DisplayName("ci.merge answers a pending required check as CHECKS_PENDING")
+    void pendingRequiredCheckIsPending(MockWebServer server) {
+        primeMerge(405, "Required status check \"build\" is expected.");
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, comment(), MergeMethod.SQUASH);
+
+        assertEquals(MergeRefusal.CHECKS_PENDING, result.value().refusal(),
+                "a required check not reported yet still waits");
+    }
+
     /** @return the GitHub rows of the closed class's table, as the parameter source of the walk */
     static Stream<MergeRefusal.Row> githubRefusalRows() {
         return MergeRefusal.rows().stream().filter(row -> MergeRefusal.GITHUB.equals(row.forge()));

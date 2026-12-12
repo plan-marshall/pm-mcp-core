@@ -486,18 +486,20 @@ closed on every merge write); `merge_commit_sha` is optional. The enqueue is
 A refusal is classified by a status-and-text table per forge plus one follow-up read on an ambiguous refusal (module ADR
 `provider-ci/017`). The table is data (`MergeRefusal.rows()`) and a test walks it: a refusal status a client answers
 without a row fails the walk, and so does a row whose status no client answers. A forge message reworded at a covered
-status is not caught by the walk; it falls to `unknown` until its row is corrected.
+status is not caught by the walk; it falls to `unknown` until its row is corrected. The order of a forge's rows is part
+of the table, because the first matching row wins.
 
 [cols="1,1,2,1",options="header"]
 |===
 |Forge |Status |Text the row matches |Member
 
+|GitHub |405 |`is failing` (a required check that is red) |`checks_failed`
 |GitHub |405 |`required status check`, `is expected` |`checks_pending`
 |GitHub |405 |`review required`, `approving review` |`review_required`
 |GitHub |405 |`draft` |`draft`
 |GitHub |405 |`merge queue` |`queue_required`
 |GitHub |405, 422 |`not allowed` |`method_not_allowed`
-|GitLab |400, 405 |`merge trains are not enabled` |`queue_required`
+|GitLab |400, 405 |`merge trains are not enabled` |`queue_required`, `blocked` on the enqueue (ADR 019)
 |GitLab |405 |`not allowed to merge` |`blocked`
 |GitLab |406 |`cannot be merged`, `conflict` |`conflict`
 |GitLab |422 |`cannot be merged` |`conflict`
