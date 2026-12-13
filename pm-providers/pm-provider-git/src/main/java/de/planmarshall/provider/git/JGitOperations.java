@@ -9,100 +9,84 @@
  */
 package de.planmarshall.provider.git;
 
+import de.cuioss.git.document.core.CapabilityRefusedException;
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
+import de.cuioss.git.document.core.JGitRepositoryOperations;
+import de.cuioss.git.document.core.RefusingFS;
+import de.cuioss.git.document.core.RemotePolicy;
+import de.cuioss.git.document.core.RepositoryOperations;
+import de.cuioss.git.document.core.worktrees.JGitWorktreeOperations;
+import de.cuioss.git.document.core.worktrees.WorktreeOperations;
 import java.io.IOException;
-import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
-import java.util.regex.Pattern;
 import org.eclipse.jgit.api.CommitCommand;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.EmptyCommitException;
 import org.eclipse.jgit.api.errors.GitAPIException;
-import org.eclipse.jgit.api.errors.InvalidRemoteException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.dircache.DirCache;
-import org.eclipse.jgit.dircache.DirCacheCheckout;
 import org.eclipse.jgit.dircache.DirCacheEntry;
 import org.eclipse.jgit.errors.NoWorkTreeException;
 import org.eclipse.jgit.errors.RepositoryNotFoundException;
 import org.eclipse.jgit.errors.RevWalkException;
-import org.eclipse.jgit.errors.TransportException;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
-import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.PersonIdent;
-import org.eclipse.jgit.lib.Ref;
-import org.eclipse.jgit.lib.RefUpdate.Result;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
-import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
-import org.eclipse.jgit.transport.FetchResult;
-import org.eclipse.jgit.transport.PushResult;
-import org.eclipse.jgit.transport.RefLeaseSpec;
-import org.eclipse.jgit.transport.RefSpec;
-import org.eclipse.jgit.transport.RemoteConfig;
-import org.eclipse.jgit.transport.RemoteRefUpdate;
-import org.eclipse.jgit.transport.TagOpt;
-import org.eclipse.jgit.transport.Transport;
-import org.eclipse.jgit.transport.URIish;
-import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.eclipse.jgit.treewalk.TreeWalk;
-import org.eclipse.jgit.util.FS;
 import org.eclipse.jgit.util.FileUtils;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The native variant of the git contract on JGit.
+ * The native variant of the git contract on JGit: a facade over the shared foundation {@code git-core} for every
+ * operation the library serves, and this module's own code for what the library does not (PLAN-PV-10).
  * <p>
- * Every repository is opened with a {@link RefusingFS}, so no operation starts a process; an
- * operation that would run a hook or a filter driver ends {@link GitOutcome#CAPABILITY_MISSING}.
- * Commits are never signed. Transport operations contact only remotes the {@link RemotePolicy}
- * admits, checked against the effective URL after {@code insteadOf} rewriting, before anything is
- * sent.
+ * {@code open}, {@code log}, {@code fetch}, {@code push}, {@code init}, {@code initCache}, {@code fetchCommit} and
+ * {@code readFile} are served by {@link JGitRepositoryOperations}; the working trees, the commit with an explicit path
+ * set, the worktree digest, the project reads and the capture operations stay local and obtain their repository
+ * through the one opening point of {@link CommitPathRefusals}, which builds it on the library's {@link RefusingFS}, so
+ * no operation of this module starts a process.
+ * <p>
+ * The results speak the library's {@link GitResult} and {@link GitOutcome}. The outcomes this module's local
+ * behaviour once named on its own are mapped in {@link GitCoreMapping}, in one place.
  *
  * @since 0.1
  */
 @SuppressWarnings("java:S6539") // the variant implements the contract's many operations; the metric is inherent (ADR 011)
 public final class JGitOperations implements GitOperations {
 
-    /** The compiled transport timeout of {@code git.fetch-commit}, in seconds: connect and every read. */
+    /**
+     * The transport timeout of {@code git.fetch-commit} in seconds: connect and every read. The library applies the
+     * same bound to the cache transport ({@code JGitRepositoryOperations.TRANSPORT_TIMEOUT_SECONDS}).
+     */
     public static final int FETCH_TIMEOUT_SECONDS = 60;
-
-    /** The refs that keep the pinned commits of a cache repository reachable. */
-    static final String PINNED_REFS = "refs/pinned/";
-
-    /** git's {@code upload-pack} refusing a want it does not serve, lower case. */
-    private static final String NOT_OUR_REF = "not our ref";
 
     /** The detail of {@link GitOutcome#NOTHING_TO_COMMIT}. */
     private static final String NO_CHANGES = "no changes";
 
-    /** The detail of a refused abbreviated start point or log revision. */
-    private static final String ABBREVIATED_COMMIT_ID = "abbreviated commit id: ";
-
-    /** A remote refusing a want by its object id: JGit's {@code UploadPack} or a remote reporting it absent. */
-    private static final Pattern WANT_REFUSED =
-            Pattern.compile("(?i)\\bwant [0-9a-f]{40}(?:[0-9a-f]{24})? not (?:valid|found)\\b");
-
-    private final FS fs;
-    private final RemotePolicy remotePolicy;
+    private final RefusingFS fs;
+    private final RepositoryOperations repositories;
+    private final WorktreeOperations worktrees;
 
     /**
      * @param remotePolicy the remotes the transport may contact
      */
     public JGitOperations(RemotePolicy remotePolicy) {
         this.fs = new RefusingFS();
-        this.remotePolicy = Objects.requireNonNull(remotePolicy, "remotePolicy");
+        this.repositories = new JGitRepositoryOperations(remotePolicy);
+        this.worktrees = new JGitWorktreeOperations();
     }
 
     /**
@@ -113,22 +97,17 @@ public final class JGitOperations implements GitOperations {
      * @return {@code OK} with the repository facts, or {@code FAILED}
      */
     public GitResult<RepositoryInfo> init(Path root, String initialBranch) {
-        try (Git git = Git.init().setDirectory(root.toFile()).setInitialBranch(initialBranch).setFs(fs).call()) {
-            return GitResult.ok(info(git.getRepository()));
-        } catch (GitAPIException | IOException | JGitInternalException e) {
-            return failure(e);
-        }
+        GitResult<RepositoryOperations.RepositoryInfo> created =
+                repositories.init(root, initialBranch);
+        return created.isOk() ? GitResult.ok(info(Objects.requireNonNull(created.value())))
+                : withoutValue(created);
     }
 
     @Override
     public GitResult<RepositoryInfo> open(Path root) {
-        try (Repository repository = openRepository(root)) {
-            return GitResult.ok(info(repository));
-        } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, root.toString());
-        } catch (IOException | IllegalArgumentException e) {
-            return failure(e);
-        }
+        GitResult<RepositoryOperations.RepositoryInfo> opened = repositories.open(root);
+        return opened.isOk() ? GitResult.ok(info(Objects.requireNonNull(opened.value())))
+                : withoutValue(opened);
     }
 
     @Override
@@ -138,7 +117,7 @@ public final class JGitOperations implements GitOperations {
             step = "head";
             ObjectId head = repository.resolve(Constants.HEAD);
             if (head == null) {
-                return GitResult.of(GitOutcome.UNAVAILABLE, "head: unresolvable HEAD");
+                return GitCoreMapping.unavailable("head: unresolvable HEAD");
             }
             step = "status";
             WorktreeStatus status = WorktreeStatusReader.read(repository, false);
@@ -146,8 +125,10 @@ public final class JGitOperations implements GitOperations {
             String digest = WorktreeShaDigest.digest(head.name(), repository.getWorkTree().toPath(),
                     WorktreeStatusReader.digestPaths(status));
             return GitResult.ok(new WorktreeSha(digest, WorktreeSha.CURRENT_VERSION));
+        } catch (NoWorkTreeException _) {
+            return GitCoreMapping.unavailable(step + ": no worktree");
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
-            return GitResult.of(GitOutcome.UNAVAILABLE, step + ": " + e.getClass().getName());
+            return GitCoreMapping.unavailable(step + ": " + e.getClass().getName());
         }
     }
 
@@ -159,8 +140,8 @@ public final class JGitOperations implements GitOperations {
             return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
         } catch (NoWorkTreeException _) {
             return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root() + " is no worktree");
-        } catch (RefusingFS.CapabilityRefusedException e) {
-            return GitResult.of(GitOutcome.CAPABILITY_MISSING, e.getReason());
+        } catch (CapabilityRefusedException e) {
+            return GitCoreMapping.capabilityRefused(e.getReason());
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
@@ -168,209 +149,32 @@ public final class JGitOperations implements GitOperations {
 
     @Override
     public GitResult<Worktree> worktreeAdd(WorktreeAddInput input) {
-        Path target;
-        try {
-            Path root = input.root().toRealPath();
-            target = canonical(input.path());
-            if (!target.startsWith(root) || target.equals(root)) {
-                return GitResult.of(GitOutcome.PATH_REFUSED, input.path() + " is not inside " + root);
-            }
-            if (Files.exists(target) && !isEmptyDirectory(target)) {
-                return GitResult.of(GitOutcome.ALREADY_EXISTS, target.toString());
-            }
-        } catch (IOException e) {
-            return failure(e);
-        }
-        try (Repository main = openRepository(input.root())) {
-            return addWorktree(main, input, target);
-        } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
-        } catch (RefusingFS.CapabilityRefusedException e) {
-            return GitResult.of(GitOutcome.CAPABILITY_MISSING, e.getReason());
-        } catch (IOException | JGitInternalException | IllegalArgumentException e) {
-            return failure(e);
-        }
-    }
-
-    private GitResult<Worktree> addWorktree(Repository main, WorktreeAddInput input, Path target) throws IOException {
-        Path commonDir = main.getCommonDirectory().toPath().toRealPath();
-        Optional<String> branchRef = Optional.ofNullable(input.branch()).map(b -> Constants.R_HEADS + b);
-        var resolution = GitIdentity.resolution(main, input.startPoint());
-        if (GitIdentity.isAmbiguous(resolution)) {
-            return GitResult.of(GitOutcome.GIT_IDENTITY_AMBIGUOUS, input.startPoint());
-        }
-        if (resolution == GitIdentity.Resolution.ABBREVIATED_COMMIT_ID) {
-            return GitResult.of(GitOutcome.UNKNOWN_REVISION, ABBREVIATED_COMMIT_ID + input.startPoint());
-        }
-        var resolved = branchRef.isPresent() && !input.createBranch()
-                ? existingBranchStart(main, commonDir, Objects.requireNonNull(input.branch()), branchRef.get())
-                : newStart(main, input, branchRef.orElse(null));
-        if (resolved.refusal() != null) {
-            return Objects.requireNonNull(resolved.refusal(), "refusal");
-        }
-        if (branchRef.isPresent() && !input.createBranch() && GitIdentity.isFullCommitId(input.startPoint())
-                && !resolved.id().name().equalsIgnoreCase(input.startPoint())) {
-            return GitResult.of(GitOutcome.GIT_IDENTITY_MISMATCH,
-                    Objects.requireNonNull(input.branch()) + " is at " + resolved.id().name() + ", not "
-                            + input.startPoint());
-        }
-        ObjectId start = resolved.id();
-        Files.createDirectories(target);
-        Path admin = LinkedWorktrees.create(commonDir, target, branchRef.orElse(start.name()));
-        try (Repository linked = openRepository(target); RevWalk walk = new RevWalk(linked)) {
-            RevCommit commit = walk.parseCommit(start);
-            var checkout = new DirCacheCheckout(linked, linked.lockDirCache(), commit.getTree());
-            checkout.setFailOnConflict(true);
-            checkout.checkout();
-            LinkedWorktrees.unlock(admin);
-            return GitResult.ok(Worktree.builder()
-                    .path(target)
-                    .name(admin.getFileName().toString())
-                    .branch(input.branch())
-                    .head(start.name())
-                    .main(false)
-                    .locked(false)
-                    .prunable(false)
-                    .build());
-        } catch (IOException | JGitInternalException e) {
-            LinkedWorktrees.delete(commonDir, admin.getFileName().toString(), target);
-            throw e;
-        }
-    }
-
-    /** The commit a new worktree starts at, or the refusal that ends the operation. */
-    private record StartPoint(@Nullable ObjectId id, @Nullable GitResult<Worktree> refusal) {
-
-        static StartPoint of(ObjectId id) {
-            return new StartPoint(id, null);
-        }
-
-        static StartPoint refused(GitOutcome outcome, String detail) {
-            return new StartPoint(null, GitResult.of(outcome, detail));
-        }
-    }
-
-    private static StartPoint existingBranchStart(Repository main, Path commonDir, String branch, String branchRef)
-            throws IOException {
-        Ref existing = main.exactRef(branchRef);
-        if (existing == null) {
-            return StartPoint.refused(GitOutcome.UNKNOWN_REVISION, branchRef);
-        }
-        if (checkedOut(main, commonDir, branch)) {
-            return StartPoint.refused(GitOutcome.BRANCH_CHECKED_OUT, branch);
-        }
-        return StartPoint.of(existing.getObjectId());
-    }
-
-    private static StartPoint newStart(Repository main, WorktreeAddInput input, @Nullable String branchRef)
-            throws IOException {
-        var resolution = GitIdentity.resolution(main, input.startPoint());
-        if (GitIdentity.isAmbiguous(resolution)) {
-            return StartPoint.refused(GitOutcome.GIT_IDENTITY_AMBIGUOUS, input.startPoint());
-        }
-        if (resolution == GitIdentity.Resolution.ABBREVIATED_COMMIT_ID) {
-            return StartPoint.refused(GitOutcome.UNKNOWN_REVISION, ABBREVIATED_COMMIT_ID + input.startPoint());
-        }
-        ObjectId start = main.resolve(input.startPoint() + "^{commit}");
-        if (start == null) {
-            return StartPoint.refused(GitOutcome.UNKNOWN_REVISION, input.startPoint());
-        }
-        if (resolution == GitIdentity.Resolution.FULL_COMMIT_ID && !start.name().equalsIgnoreCase(input.startPoint())) {
-            return StartPoint.refused(GitOutcome.GIT_IDENTITY_MISMATCH,
-                    "the pin " + input.startPoint() + " reached " + start.name());
-        }
-        if (branchRef != null) {
-            if (main.exactRef(branchRef) != null) {
-                return StartPoint.refused(GitOutcome.ALREADY_EXISTS, branchRef);
-            }
-            var update = main.updateRef(branchRef);
-            update.setNewObjectId(start);
-            update.setExpectedOldObjectId(ObjectId.zeroId());
-            update.setRefLogMessage("branch: Created from " + input.startPoint(), false);
-            Result result = update.update();
-            if (result != Result.NEW) {
-                return StartPoint.refused(GitOutcome.FAILED, "branch creation: " + result);
-            }
-        }
-        return StartPoint.of(start);
-    }
-
-    private static boolean checkedOut(Repository main, Path commonDir, String branch) throws IOException {
-        if (!main.isBare() && branch.equals(main.getBranch())) {
-            return true;
-        }
-        return LinkedWorktrees.list(commonDir).stream().anyMatch(w -> branch.equals(w.branch()));
+        GitResult<WorktreeOperations.Worktree> added =
+                worktrees.worktreeAdd(
+                        WorktreeOperations.WorktreeAddInput.builder()
+                                .root(input.root())
+                                .path(input.path())
+                                .branch(input.branch())
+                                .createBranch(input.createBranch())
+                                .startPoint(input.startPoint())
+                                .build());
+        return added.isOk() ? GitResult.ok(toWorktree(Objects.requireNonNull(added.value())))
+                : withoutValue(added);
     }
 
     @Override
     public GitResult<List<Worktree>> worktreeList(Path root) {
-        try (Repository repository = openRepository(root)) {
-            Path commonDir = repository.getCommonDirectory().toPath().toRealPath();
-            var worktrees = new ArrayList<Worktree>();
-            try (Repository main = mainRepository(commonDir)) {
-                Optional<ObjectId> head = Optional.ofNullable(main.resolve(Constants.HEAD));
-                Ref headRef = main.exactRef(Constants.HEAD);
-                Optional<String> branch = headRef != null && headRef.isSymbolic()
-                        ? Optional.of(Repository.shortenRefName(headRef.getTarget().getName()))
-                        : Optional.empty();
-                worktrees.add(Worktree.builder()
-                        .path(main.getWorkTree().toPath().toRealPath())
-                        .name(null)
-                        .branch(branch.orElse(null))
-                        .head(head.map(ObjectId::name).orElse(null))
-                        .main(true)
-                        .locked(false)
-                        .prunable(false)
-                        .build());
-            }
-            worktrees.addAll(LinkedWorktrees.list(commonDir));
-            return GitResult.ok(List.copyOf(worktrees));
-        } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, root.toString());
-        } catch (IOException | IllegalArgumentException e) {
-            return failure(e);
+        GitResult<List<WorktreeOperations.Worktree>> listed =
+                worktrees.worktreeList(root);
+        if (!listed.isOk()) {
+            return withoutValue(listed);
         }
+        return GitResult.ok(Objects.requireNonNull(listed.value()).stream().map(JGitOperations::toWorktree).toList());
     }
 
     @Override
     public GitResult<Path> worktreeRemove(Path root, Path worktree) {
-        GitResult<List<Worktree>> listed = worktreeList(root);
-        if (!listed.isOk()) {
-            return GitResult.of(listed.outcome(), listed.detail());
-        }
-        try {
-            Path target = worktree.toAbsolutePath().normalize();
-            Path real = Files.exists(target) ? target.toRealPath() : target;
-            Optional<Worktree> match = Objects.requireNonNull(listed.value()).stream()
-                    .filter(w -> w.path().equals(real) || w.path().equals(target)).findFirst();
-            if (match.isEmpty()) {
-                return GitResult.of(GitOutcome.WORKTREE_NOT_FOUND, target.toString());
-            }
-            Worktree found = match.get();
-            if (found.main()) {
-                return GitResult.of(GitOutcome.PATH_REFUSED, "the main worktree cannot be removed");
-            }
-            if (found.locked()) {
-                return GitResult.of(GitOutcome.WORKTREE_LOCKED, found.path().toString());
-            }
-            Path commonDir;
-            try (Repository repository = openRepository(root)) {
-                commonDir = repository.getCommonDirectory().toPath().toRealPath();
-            }
-            if (!found.prunable()) {
-                try (Repository linked = openRepository(found.path())) {
-                    if (!Git.wrap(linked).status().call().isClean()) {
-                        return GitResult.of(GitOutcome.WORKTREE_DIRTY, found.path().toString());
-                    }
-                }
-            }
-            LinkedWorktrees.delete(commonDir, Objects.requireNonNull(found.name()), found.path());
-            return GitResult.ok(found.path());
-        } catch (RefusingFS.CapabilityRefusedException e) {
-            return GitResult.of(GitOutcome.CAPABILITY_MISSING, e.getReason());
-        } catch (GitAPIException | IOException | JGitInternalException e) {
-            return failure(e);
-        }
+        return worktrees.worktreeRemove(root, worktree);
     }
 
     @Override
@@ -397,13 +201,13 @@ public final class JGitOperations implements GitOperations {
                 restore(repository, paths, staged);
                 return GitResult.of(GitOutcome.NOTHING_TO_COMMIT, NO_CHANGES);
             }
-            return GitResult.ok(toInfo(command.call()));
+            return GitResult.ok(ProjectReads.commitInfo(command.call()));
         } catch (EmptyCommitException _) {
             return GitResult.of(GitOutcome.NOTHING_TO_COMMIT, NO_CHANGES);
         } catch (RepositoryNotFoundException _) {
             return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
-        } catch (RefusingFS.CapabilityRefusedException e) {
-            return GitResult.of(GitOutcome.CAPABILITY_MISSING, e.getReason());
+        } catch (CapabilityRefusedException e) {
+            return GitCoreMapping.capabilityRefused(e.getReason());
         } catch (JGitInternalException e) {
             return failure(e);
         } catch (GitAPIException | IOException e) {
@@ -427,7 +231,7 @@ public final class JGitOperations implements GitOperations {
             return Optional.of(GitResult.of(GitOutcome.PATH_REFUSED, trackedTree.first()));
         }
         return refusedConflict(repository, paths)
-                .map(path -> GitResult.of(GitOutcome.FAILED,
+                .map(path -> GitResult.<CommitInfo>of(GitOutcome.FAILED,
                         "the index of " + path + " holds unresolved conflict entries"));
     }
 
@@ -773,36 +577,12 @@ public final class JGitOperations implements GitOperations {
 
     @Override
     public GitResult<List<CommitInfo>> log(Path root, String revision, int maxCount) {
-        try (Repository repository = openRepository(root); RevWalk walk = new RevWalk(repository)) {
-            var resolution = GitIdentity.resolution(repository, revision);
-            if (GitIdentity.isAmbiguous(resolution)) {
-                return GitResult.of(GitOutcome.GIT_IDENTITY_AMBIGUOUS, revision);
-            }
-            if (resolution == GitIdentity.Resolution.ABBREVIATED_COMMIT_ID) {
-                return GitResult.of(GitOutcome.UNKNOWN_REVISION, ABBREVIATED_COMMIT_ID + revision);
-            }
-            ObjectId start = repository.resolve(revision + "^{commit}");
-            if (start == null) {
-                return GitResult.of(GitOutcome.UNKNOWN_REVISION, revision);
-            }
-            if (resolution == GitIdentity.Resolution.FULL_COMMIT_ID && !start.name().equalsIgnoreCase(revision)) {
-                return GitResult.of(GitOutcome.GIT_IDENTITY_MISMATCH,
-                        "the pin " + revision + " reached " + start.name());
-            }
-            walk.markStart(walk.parseCommit(start));
-            var commits = new ArrayList<CommitInfo>();
-            for (RevCommit commit : walk) {
-                if (commits.size() >= Math.max(1, maxCount)) {
-                    break;
-                }
-                commits.add(toInfo(commit));
-            }
-            return GitResult.ok(List.copyOf(commits));
-        } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, root.toString());
-        } catch (IOException e) {
-            return failure(e);
+        GitResult<List<RepositoryOperations.GitCommitInfo>> listed =
+                repositories.log(root, revision, maxCount);
+        if (!listed.isOk()) {
+            return withoutValue(listed);
         }
+        return GitResult.ok(Objects.requireNonNull(listed.value()).stream().map(JGitOperations::toInfo).toList());
     }
 
     @Override
@@ -895,288 +675,162 @@ public final class JGitOperations implements GitOperations {
 
     @Override
     public GitResult<List<RefUpdate>> fetch(RemoteInput input) {
-        try (Repository repository = openRepository(input.root()); Git git = Git.wrap(repository)) {
-            Optional<GitResult<List<RefUpdate>>> refused = checkRemote(repository, input.remote(), false);
-            if (refused.isPresent()) {
-                return refused.get();
-            }
-            var command = git.fetch().setRemote(input.remote())
-                    .setRefSpecs(input.refSpecs().stream().map(RefSpec::new).toList());
-            GitCredential credential = input.credential();
-            if (credential != null) {
-                command.setCredentialsProvider(
-                        new UsernamePasswordCredentialsProvider(credential.username(), credential.secret()));
-            }
-            FetchResult result = command.call();
-            var updates = result.getTrackingRefUpdates().stream()
-                    .map(update -> RefUpdate.builder()
-                            .ref(update.getLocalName())
-                            .oldId(id(update.getOldObjectId()).orElse(null))
-                            .newId(id(update.getNewObjectId()).orElse(null))
-                            .status(update.getResult().name().toLowerCase(Locale.ROOT))
-                            .build())
-                    .toList();
-            return GitResult.ok(updates);
-        } catch (RefusingFS.CapabilityRefusedException e) {
-            return GitResult.of(GitOutcome.CAPABILITY_MISSING, e.getReason());
-        } catch (InvalidRemoteException _) {
-            return GitResult.of(GitOutcome.UNKNOWN_REVISION, input.remote());
-        } catch (GitAPIException | IOException | JGitInternalException | URISyntaxException e) {
-            return failure(e);
+        GitResult<List<RepositoryOperations.RefUpdate>> fetched = repositories.fetch(
+                RepositoryOperations.FetchInput.builder()
+                        .root(input.root())
+                        .remote(input.remote())
+                        .refSpecs(input.refSpecs())
+                        .credentials(GitCoreMapping.credentials(input.credential()))
+                        .build());
+        if (!fetched.isOk()) {
+            return withoutValue(fetched);
         }
+        return GitResult.ok(Objects.requireNonNull(fetched.value()).stream().map(JGitOperations::toUpdate).toList());
     }
 
     @Override
     public GitResult<RefUpdate> push(PushInput input) {
-        try (Repository repository = openRepository(input.root()); Git git = Git.wrap(repository)) {
-            Optional<GitResult<RefUpdate>> refused = checkRemote(repository, input.remote(), true);
-            if (refused.isPresent()) {
-                return refused.get();
-            }
-            ObjectId local = repository.resolve(input.localRef());
-            if (local == null) {
-                return GitResult.of(GitOutcome.UNKNOWN_REVISION, input.localRef());
-            }
-            var command = git.push().setRemote(input.remote())
-                    .setRefSpecs(new RefSpec(local.name() + ":" + input.remoteRef()));
-            String expectedRemoteHead = input.expectedRemoteHead();
-            if (expectedRemoteHead != null) {
-                command.setRefLeaseSpecs(new RefLeaseSpec(input.remoteRef(), expectedRemoteHead));
-            }
-            GitCredential credential = input.credential();
-            if (credential != null) {
-                command.setCredentialsProvider(
-                        new UsernamePasswordCredentialsProvider(credential.username(), credential.secret()));
-            }
-            for (PushResult result : command.call()) {
-                RemoteRefUpdate update = result.getRemoteUpdate(input.remoteRef());
-                if (update != null) {
-                    return toPushResult(update);
-                }
-            }
-            return GitResult.of(GitOutcome.FAILED, "no update reported for " + input.remoteRef());
-        } catch (RefusingFS.CapabilityRefusedException e) {
-            return GitResult.of(GitOutcome.CAPABILITY_MISSING, e.getReason());
-        } catch (InvalidRemoteException _) {
-            return GitResult.of(GitOutcome.UNKNOWN_REVISION, input.remote());
-        } catch (GitAPIException | IOException | JGitInternalException | URISyntaxException e) {
-            return failure(e);
-        }
+        GitResult<RepositoryOperations.RefUpdate> pushed = repositories.push(
+                RepositoryOperations.PushInput.builder()
+                        .root(input.root())
+                        .remote(input.remote())
+                        .localRef(input.localRef())
+                        .remoteRef(input.remoteRef())
+                        .expectedRemoteHead(input.expectedRemoteHead())
+                        .credentials(GitCoreMapping.credentials(input.credential()))
+                        .build());
+        return pushed.isOk() ? GitResult.ok(toUpdate(Objects.requireNonNull(pushed.value()))) : withoutValue(pushed);
     }
 
     @Override
     public GitResult<Path> initCache(Path cache) {
-        try {
-            if (Files.exists(cache) && !isEmptyDirectory(cache)) {
-                try (Repository repository = new FileRepositoryBuilder().setFS(fs).setMustExist(true)
-                             .setGitDir(cache.toFile()).build()) {
-                    return repository.isBare() ? GitResult.ok(cache.toRealPath())
-                            : GitResult.of(GitOutcome.NOT_A_REPOSITORY, cache + " is no bare repository");
-                }
-            }
-            Files.createDirectories(cache);
-            try (var _ = Git.init().setBare(true).setGitDir(cache.toFile()).setFs(fs).call()) {
-                return GitResult.ok(cache.toRealPath());
-            }
-        } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, cache.toString());
-        } catch (GitAPIException | IOException | JGitInternalException e) {
-            return failure(e);
-        }
+        return repositories.initCache(cache);
     }
 
     @Override
     public GitResult<String> fetchCommit(FetchCommitInput input) {
-        URIish uri;
-        try {
-            uri = new URIish(input.url());
-        } catch (URISyntaxException _) {
-            return GitResult.of(GitOutcome.REMOTE_ORIGIN_MISMATCH, "not a URL: " + input.url());
-        }
-        if (!input.policy().permits(uri)) {
-            return GitResult.of(GitOutcome.REMOTE_ORIGIN_MISMATCH, uri.toString());
-        }
-        if (!ObjectId.isId(input.commit())) {
-            return GitResult.of(GitOutcome.UNKNOWN_REVISION, "not a full commit id: " + input.commit());
-        }
-        var commit = ObjectId.fromString(input.commit());
-        try (Repository repository = openCache(input.cache())) {
-            if (isCommit(repository, commit)) {
-                return GitResult.ok(commit.name());
-            }
-            try (Transport transport = Transport.open(repository, uri)) {
-                if (!input.policy().permits(transport.getURI())) {
-                    return GitResult.of(GitOutcome.REMOTE_ORIGIN_MISMATCH, transport.getURI().toString());
-                }
-                transport.setTimeout(FETCH_TIMEOUT_SECONDS);
-                transport.setTagOpt(TagOpt.NO_TAGS);
-                transport.setCheckFetchedObjects(true);
-                transport.fetch(NullProgressMonitor.INSTANCE,
-                        List.of(new RefSpec("+" + commit.name() + ":" + PINNED_REFS + commit.name())));
-            }
-            return isCommit(repository, commit) ? GitResult.ok(commit.name())
-                    : GitResult.of(GitOutcome.UNKNOWN_REVISION, uri + " did not serve " + commit.name());
-        } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.cache().toString());
-        } catch (RefusingFS.CapabilityRefusedException e) {
-            return GitResult.of(GitOutcome.CAPABILITY_MISSING, e.getReason());
-        } catch (TransportException e) {
-            return isUnservedWant(e) ? GitResult.of(GitOutcome.UNKNOWN_REVISION, uri + ": " + e.getMessage())
-                    : failure(e);
-        } catch (IOException | JGitInternalException e) {
-            return failure(e);
-        }
+        return repositories.fetchCommit(RepositoryOperations.GitFetchCommitInput.builder()
+                .cache(input.cache())
+                .url(input.url())
+                .commit(input.commit())
+                .policy(input.policy())
+                .build());
     }
 
     @Override
     public GitResult<byte[]> readFile(ReadFileInput input) {
+        GitResult<byte[]> read = repositories.readFile(new RepositoryOperations.ReadFileInput(
+                input.cache(), input.commit(), input.path()));
+        if (read.outcome() != GitOutcome.NOT_A_REPOSITORY) {
+            return read;
+        }
+        return readFileOfWorkingRepository(input);
+    }
+
+    /**
+     * Reads the raw blob of a path at a commit of a git directory that belongs to a working repository. The library
+     * serves a bare cache only and answers {@link GitOutcome#NOT_A_REPOSITORY} for a working repository's git
+     * directory; this module's contract has always served that directory as well, and two tests pin it, so the
+     * behaviour stays here. The gap is an upstream request (a cache read of any git directory).
+     *
+     * @param input the input
+     * @return {@code OK} with the bytes, or the refusal
+     */
+    private GitResult<byte[]> readFileOfWorkingRepository(ReadFileInput input) {
         if (!ObjectId.isId(input.commit())) {
-            return GitResult.of(GitOutcome.UNKNOWN_REVISION, "not a full commit id: " + input.commit());
+            return GitCoreMapping.unknownRevision("not a full commit id: " + input.commit());
         }
         var commitId = ObjectId.fromString(input.commit());
-        try (Repository repository = openCache(input.cache()); RevWalk walk = new RevWalk(repository)) {
-            if (!isCommit(repository, commitId)) {
-                return GitResult.of(GitOutcome.UNKNOWN_REVISION, commitId.name());
+        try (Repository repository = openRepository(input.cache()); RevWalk walk = new RevWalk(repository)) {
+            if (!repository.getObjectDatabase().has(commitId)
+                    || repository.open(commitId).getType() != Constants.OBJ_COMMIT) {
+                return GitCoreMapping.unknownRevision(commitId.name());
             }
             RevCommit commit = walk.parseCommit(commitId);
             try (TreeWalk tree = TreeWalk.forPath(repository, input.path(), commit.getTree())) {
                 if (tree == null || (tree.getRawMode(0) & FileMode.TYPE_MASK) != FileMode.TYPE_FILE) {
-                    return GitResult.of(GitOutcome.PATH_NOT_FOUND, input.path() + " at " + commitId.name());
+                    return GitCoreMapping.pathNotFound(input.path() + " at " + commitId.name());
                 }
-                try (var content = repository.open(tree.getObjectId(0), Constants.OBJ_BLOB).openStream()) {
+                var blob = tree.getObjectId(0);
+                // the library's authoritative limit, checked before the content is read (GDR-CORE-8)
+                long size = repository.getObjectDatabase().open(blob).getSize();
+                if (size > JGitRepositoryOperations.READ_FILE_LIMIT_BYTES) {
+                    return GitResult.of(GitOutcome.REFUSED_BY_POLICY, input.path() + " at " + commitId.name()
+                            + " exceeds " + JGitRepositoryOperations.READ_FILE_LIMIT_BYTES + " bytes");
+                }
+                try (var content = repository.open(blob, Constants.OBJ_BLOB).openStream()) {
                     return GitResult.ok(content.readAllBytes());
                 }
             }
         } catch (RepositoryNotFoundException _) {
             return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.cache().toString());
         } catch (IllegalArgumentException e) {
-            return GitResult.of(GitOutcome.PATH_NOT_FOUND, input.path() + ": " + e.getMessage());
+            return GitCoreMapping.pathNotFound(input.path() + ": " + e.getMessage());
         } catch (IOException | JGitInternalException e) {
             return failure(e);
         }
-    }
-
-    private Repository openCache(Path cache) throws IOException {
-        return new FileRepositoryBuilder().setFS(fs).setMustExist(true).setGitDir(cache.toFile()).setBare().build();
-    }
-
-    private static boolean isCommit(Repository repository, ObjectId id) throws IOException {
-        if (!repository.getObjectDatabase().has(id)) {
-            return false;
-        }
-        return repository.open(id).getType() == Constants.OBJ_COMMIT;
-    }
-
-    /** @return {@code true} if the remote answered but refused to serve the wanted object */
-    private static boolean isUnservedWant(TransportException e) {
-        return isUnservedWant(e.getMessage());
-    }
-
-    /**
-     * Recognises the closed set of messages by which a remote that answered refuses to serve a wanted object; the test
-     * ignores case. A transport failure with any other message is {@code FAILED}.
-     * <ul>
-     * <li>{@code not our ref}: the wording of git's {@code upload-pack}, which GitHub and GitLab run, for a want it
-     * does not advertise or no longer has, e.g. {@code upload-pack: not our ref <sha>} or
-     * {@code remote error: upload-pack: not our ref <sha>}.</li>
-     * <li>{@code want <object id> not valid}: the wording of JGit's {@code UploadPack}.</li>
-     * <li>{@code want <object id> not found}: a want the remote reports as absent.</li>
-     * </ul>
-     *
-     * @param message the message of a transport failure; {@code null} if it has none
-     * @return {@code true} if the message is one of the set
-     */
-    static boolean isUnservedWant(@Nullable String message) {
-        if (message == null) {
-            return false;
-        }
-        return message.toLowerCase(Locale.ROOT).contains(NOT_OUR_REF) || WANT_REFUSED.matcher(message).find();
-    }
-
-    private static GitResult<RefUpdate> toPushResult(RemoteRefUpdate update) {
-        var ref = RefUpdate.builder()
-                .ref(update.getRemoteName())
-                .oldId(id(update.getExpectedOldObjectId()).orElse(null))
-                .newId(id(update.getNewObjectId()).orElse(null))
-                .status(update.getStatus().name().toLowerCase(Locale.ROOT))
-                .build();
-        return switch (update.getStatus()) {
-            case OK, UP_TO_DATE -> GitResult.ok(ref);
-            case REJECTED_NONFASTFORWARD -> GitResult.of(GitOutcome.REJECTED_NON_FAST_FORWARD, update.getRemoteName());
-            case REJECTED_REMOTE_CHANGED -> GitResult.of(GitOutcome.REJECTED_LEASE, update.getRemoteName());
-            default -> GitResult.of(GitOutcome.FAILED, update.getStatus() + ": " + update.getMessage());
-        };
-    }
-
-    private <V> Optional<GitResult<V>> checkRemote(Repository repository, String remote, boolean push)
-            throws URISyntaxException {
-        var config = new RemoteConfig(repository.getConfig(), remote);
-        List<URIish> uris = push && !config.getPushURIs().isEmpty() ? config.getPushURIs() : config.getURIs();
-        if (uris.isEmpty()) {
-            return Optional.of(GitResult.of(GitOutcome.UNKNOWN_REVISION, "remote " + remote));
-        }
-        for (URIish uri : uris) {
-            if (!remotePolicy.permits(uri)) {
-                return Optional.of(GitResult.of(GitOutcome.REMOTE_ORIGIN_MISMATCH, uri.toString()));
-            }
-        }
-        return Optional.empty();
     }
 
     private Repository openRepository(Path root) throws IOException {
         return CommitPathRefusals.open(root, fs);
     }
 
-    private Repository mainRepository(Path commonDir) throws IOException {
-        return new FileRepositoryBuilder().setFS(fs).setMustExist(true).setGitDir(commonDir.toFile()).build();
-    }
-
-    private static RepositoryInfo info(Repository repository) throws IOException {
-        Path gitDir = repository.getDirectory().toPath().toRealPath();
-        Path commonDir = repository.getCommonDirectory().toPath().toRealPath();
-        Ref head = repository.exactRef(Constants.HEAD);
-        Optional<String> branch = head != null && head.isSymbolic()
-                ? Optional.of(Repository.shortenRefName(head.getTarget().getName()))
-                : Optional.empty();
-        Optional<String> id = Optional.ofNullable(repository.resolve(Constants.HEAD)).map(ObjectId::name);
+    private static RepositoryInfo info(RepositoryOperations.RepositoryInfo info) {
         return RepositoryInfo.builder()
-                .worktreeRoot(repository.getWorkTree().toPath().toRealPath())
-                .gitDir(gitDir)
-                .commonDir(commonDir)
-                .head(id.orElse(null))
-                .branch(branch.orElse(null))
-                .linked(!gitDir.equals(commonDir))
+                .worktreeRoot(info.worktreeRoot())
+                .gitDir(info.gitDir())
+                .commonDir(info.commonDir())
+                .head(info.head())
+                .branch(info.branch())
+                .linked(info.linked())
                 .build();
     }
 
-    private static CommitInfo toInfo(RevCommit commit) {
-        return ProjectReads.commitInfo(commit);
+    private static CommitInfo toInfo(RepositoryOperations.GitCommitInfo commit) {
+        return CommitInfo.builder()
+                .id(commit.id())
+                .parents(commit.parents())
+                .author(new Identity(commit.author().name(), commit.author().email()))
+                .authoredAt(commit.authoredAt())
+                .committer(new Identity(commit.committer().name(), commit.committer().email()))
+                .committedAt(commit.committedAt())
+                .message(commit.message())
+                .build();
     }
 
-    private static Optional<String> id(@Nullable ObjectId id) {
-        return id == null || ObjectId.zeroId().equals(id) ? Optional.empty() : Optional.of(id.name());
+    private static RefUpdate toUpdate(RepositoryOperations.RefUpdate update) {
+        return RefUpdate.builder()
+                .ref(update.ref())
+                .oldId(update.oldId())
+                .newId(update.newId())
+                .status(update.status())
+                .build();
+    }
+
+    private static Worktree toWorktree(
+            WorktreeOperations.Worktree worktree) {
+        return Worktree.builder()
+                .path(worktree.path())
+                .name(worktree.name())
+                .branch(worktree.branch())
+                .head(worktree.head())
+                .main(worktree.main())
+                .locked(worktree.locked())
+                .prunable(worktree.prunable())
+                .build();
     }
 
     /**
-     * Resolves a path that may not exist yet: the nearest existing ancestor is resolved with
-     * {@link Path#toRealPath}, the missing segments are appended.
+     * Re-types a failure of the library for a caller whose value type differs, keeping the outcome and the detail.
+     *
+     * @param failed a non-success of the library
+     * @param <V>    the value type of the caller
+     * @return the same outcome and detail
      */
-    private static Path canonical(Path path) throws IOException {
-        Path absolute = path.toAbsolutePath().normalize();
-        Path existing = absolute;
-        while (!Files.exists(existing)) {
-            existing = existing.getParent();
-        }
-        return existing.toRealPath().resolve(existing.relativize(absolute));
-    }
-
-    private static boolean isEmptyDirectory(Path path) throws IOException {
-        if (!Files.isDirectory(path)) {
-            return false;
-        }
-        try (var entries = Files.list(path)) {
-            return entries.findAny().isEmpty();
-        }
+    private static <V> GitResult<V> withoutValue(GitResult<?> failed) {
+        var outcome = Objects.requireNonNull(failed.outcome());
+        var detail = failed.detail();
+        return GitResult.of(outcome, detail == null || detail.isBlank() ? outcome.name() : detail);
     }
 
     private static <V> GitResult<V> failure(Exception e) {

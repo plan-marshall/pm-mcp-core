@@ -14,6 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
@@ -31,8 +33,6 @@ import de.planmarshall.core.spi.CycleMeasure;
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.core.spi.PrimitiveRegistry;
 import de.planmarshall.core.store.ScopeType;
-import de.planmarshall.provider.git.GitOutcome;
-import de.planmarshall.provider.git.GitResult;
 import de.planmarshall.provider.git.primitive.GitStageAndCommitPrimitive.Outcome;
 import de.planmarshall.provider.git.primitive.GitStageAndCommitPrimitive.Params;
 import de.planmarshall.provider.git.primitive.GitStageAndCommitPrimitive.Reason;
@@ -54,7 +54,7 @@ class GitStageAndCommitPrimitiveDeclarationsTest extends GitStageAndCommitPrimit
         var result = GitStageAndCommitPrimitive.map(gitOutcome == GitOutcome.OK ? GitResult.ok(info)
                 : GitResult.of(gitOutcome, detail), repo);
 
-        // the native variant runs no hook: CAPABILITY_MISSING is commit_failed like every other refusal
+        // the native variant runs no hook: REFUSED_BY_POLICY is commit_failed like every other refusal
         var expected = switch (gitOutcome) {
             case OK -> Outcome.COMMITTED;
             case NOTHING_TO_COMMIT -> Outcome.NOTHING_TO_COMMIT;
@@ -75,17 +75,17 @@ class GitStageAndCommitPrimitiveDeclarationsTest extends GitStageAndCommitPrimit
     }
 
     @Test
-    @DisplayName("CAPABILITY_MISSING of the native variant is failed with commit_failed")
+    @DisplayName("a refused capability of the native variant is failed with commit_failed")
     void capabilityMissingIsCommitFailed() {
         var detail = Generators.letterStrings(1, 30).next();
 
-        var result = GitStageAndCommitPrimitive.map(GitResult.of(GitOutcome.CAPABILITY_MISSING, detail), repo);
+        var result = GitStageAndCommitPrimitive.map(GitResult.of(GitOutcome.REFUSED_BY_POLICY, detail), repo);
 
         assertAll("capability missing",
                 () -> assertEquals(Outcome.FAILED, result.outcome(), "the missing capability fails the commit"),
                 () -> assertEquals(Reason.COMMIT_FAILED, result.reason(), "the reason is commit_failed"),
                 // the wire name of the git outcome is the fact the specification names
-                () -> assertEquals("CAPABILITY_MISSING",
+                () -> assertEquals("REFUSED_BY_POLICY",
                         result.updatedFacts().get(GitStageAndCommitPrimitive.GIT_OUTCOME_FACT),
                         "the facts name the git outcome"));
     }
@@ -168,16 +168,6 @@ class GitStageAndCommitPrimitiveDeclarationsTest extends GitStageAndCommitPrimit
         assertEquals("java.io.IOException: ./x",
                 result.updatedFacts().get(GitStageAndCommitPrimitive.DETAIL_FACT),
                 "The root inside a message becomes the relative root");
-    }
-
-    @Test
-    @DisplayName("a detail without text is carried as the outcome's code")
-    void blankDetailIsACode() {
-        var result = GitStageAndCommitPrimitive.map(GitResult.of(GitOutcome.FAILED, " "), repo);
-
-        assertEquals("FAILED",
-                result.updatedFacts().get(GitStageAndCommitPrimitive.DETAIL_FACT),
-                "A blank detail becomes the code");
     }
 
     @ParameterizedTest(name = "relative name in \"{0}\"")

@@ -1,0 +1,89 @@
+= ADR provider-git 018: `GitOperations` Stays the Facade over `git-core`
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-13
+
+== Context
+
+The JGit foundation of this module moved into `git-core` and is consumed from there as a `SNAPSHOT`
+(ADR provider-git/017). The library offers `RepositoryOperations` with `open`, `init`, `cloneIfMissing`, `log`,
+`fetch`, `push`, `initCache`, `fetchCommit` and `readFile` — seven of which this module's contract also declares — plus
+`de.cuioss.git.document.core.RefusingFS`, `RemotePolicy`, `GitIdentity`, `GitResult` and `GitOutcome`.
+
+The contract `GitOperations` is what the assembly `plan-marshall-mcp` consumes, and the CLI variant of the product
+serves the same contract. Two facts constrain the step:
+
+. *The assembly is out of this plan's scope.* A switch of the assembly onto the library's own interfaces is a change in
+  another repository, and the plan's standing constraints name the assembly as out of scope.
+. *The two vocabularies differ.* The library's `GitResult<V>` is bound to its own closed `GitOutcome`, whose list is
+  smaller than this module's: it has no `NO_COMMON_ANCESTOR`, `BINARY_FILE`, `RANGE_REFUSED`, `PATH_NOT_FOUND`,
+  `UNKNOWN_REVISION`, `UNBORN_HEAD` or `UNAVAILABLE`, and the operations that stay local (the merge base, the blame, the
+  status with ignored paths, the digest, the capture operations) report several of those.
+
+The operator decided on 2026-12-13 that the contract adopts the library's smaller outcome sub-set now, and that the
+missing types are proposed to `git-document-repository` as an inbox item rather than kept here.
+
+== Decision
+
+`GitOperations` stays the contract of this module; `JGitOperations` serves it as a facade:
+
+* `open`, `init`, `log`, `fetch`, `push`, `initCache`, `fetchCommit` and `readFile` are served by
+  `JGitRepositoryOperations`, and their results are mapped onto the contract's records in the facade
+  (`RepositoryInfo`, `CommitInfo`, `RefUpdate`).
+* The operations the library does not serve stay local and obtain their repository through the one opening point,
+  `CommitPathRefusals.open(Path, FS)`, which builds it on the library's `RefusingFS`: the working trees, the commit with
+  an explicit path set, the worktree digest, the project reads and the capture operations (the working trees move to
+  `git-core.worktrees` in ADR provider-git/019).
+* The contract speaks the library's `GitResult` and `GitOutcome`; the module's own `GitResult`, `GitOutcome`,
+  `RefusingFS` and `RemotePolicy` are deleted.
+* *The mapping lives in one class*, `GitCoreMapping`: the contract's `GitCredential` onto a JGit
+  `CredentialsProvider` for every call the library takes one for, and every outcome the library does not name onto its
+  nearest constant with a detail that opens with the lost class — `unknown revision` and a missing path on `NOT_FOUND`,
+  the ambiguous name on `AMBIGUOUS`, the pin that reached another commit on `IDENTITY_MISMATCH`, a refused remote and a
+  refused capability on `REFUSED_BY_POLICY`, two unrelated histories on `CONFLICT` (the library's own outcome for a
+  history its in-core merger cannot reconcile), a binary file, a refused line range, an unborn head and an unavailable
+  digest on `FAILED` with `binary file:`, `range refused:`, `unborn head:` and `unavailable:` respectively.
+* `GitIdentity` keeps the two things that are the contract's and not the foundation's: the runtime reference
+  `refs/pm-mcp/<name>`, which the library dropped as a term of PM-MCP, and the shared revision helper
+  `resolveCommit(Repository, String)`, whose classification is the library's `GitIdentity.lookup`.
+* `readFile` serves a bare cache repository through the library. A working repository's git directory, which the
+  library refuses as no bare cache, stays served here (`readFileOfWorkingRepository`), because this module's contract
+  has always served it and two tests pin the behaviour.
+
+== Alternatives Considered
+
+* *Expose the library's `RepositoryOperations` and `WorktreeOperations` to the assembly and delete `GitOperations`.*
+  Refused for this step: the assembly is a different repository and out of this plan's scope, and the CLI variant serves
+  the same contract; the switch of the assembly is its own work package.
+* *Keep the module's `GitOutcome` and `GitResult` beside the library's.* Refused by the operator's decision of
+  2026-12-13: two closed lists of one vocabulary drift, and the contract would have to translate in both directions.
+* *Report the local-only outcomes as `FAILED` with no naming convention.* Refused: a caller could no longer tell a
+  binary file from an I/O failure, and the naming detail is what keeps that distinction until the library names them.
+* *Serve `readFile` from the library for a working repository as well.* Refused: the library answers
+  `NOT_A_REPOSITORY` for it, and two tests of this module pin the behaviour the contract declares.
+
+== Consequences
+
+The assembly's source changes: it imports `de.cuioss.git.document.core.GitResult` and `GitOutcome` from the library, and
+the outcome constants it reads carry the library's names. That change is owed outside this repository and is named in
+the pull request.
+
+`GitCoreMapping` is the one place a later release of the library is met: when it names `NO_COMMON_ANCESTOR`,
+`BINARY_FILE`, `RANGE_REFUSED`, `PATH_NOT_FOUND` or `UNAVAILABLE`, the factory methods of the mapping change and no
+operation does. The inbox item to `git-document-repository` proposes exactly those five.
+
+The facade keeps one opening point for the repositories it opens itself, so the guard of PLAN-PV-10 D4 (no
+`FileRepositoryBuilder` outside it) holds for every local operation.
+
+== Source
+
+* Operator decision of 2026-12-13: adopt the library's smaller outcome sub-set, and propose the additional types upstream
+* `git-document-repository/doc/clients/pm-mcp-core.adoc` § What Moves Where, § What `git-core` Took and Changed
+* ADR provider-git/017 (the SNAPSHOT dependency)
+* `PLAN-PV-10` Deliverable 2

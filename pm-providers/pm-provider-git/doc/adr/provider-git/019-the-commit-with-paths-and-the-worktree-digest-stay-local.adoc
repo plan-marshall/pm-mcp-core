@@ -1,0 +1,90 @@
+= ADR provider-git 019: The Commit with Paths and the Worktree Digest Stay Local
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-13
+
+== Context
+
+`git-core.worktrees` now serves the linked working trees: `worktreeAdd`, `worktreeList`, `worktreeRemove`, the commit
+from a working tree, `worktreeStatus` and `releaseBranchReservation` (ADR provider-git/017). Two behaviours of this
+module cannot be served by it:
+
+* *The commit takes an explicit path set.* `WorktreeOperations.commit(GitCommitInput)` stages every change of the
+  working tree and takes no path set. `GitOperations.commit(CommitInput)` takes {@code paths}, refuses through
+  `CommitPathRefusals` (the textual rule, the file-system rule and the tracked-tree rule), narrows the commit to the
+  listed paths, restores the index when the worktree reverted a staged change, and refuses an index with unresolved
+  conflict entries. That contract is what the commit primitives and the assembly use.
+* *The digest hashes a path set the library does not report as one.* `git.worktree-sha` is the version-1 framing of
+  PM-MCP (ADR provider-git/005): its path set is the union of the status's four non-ignored sets, `changed`,
+  `deleted`, `untracked` **and `conflicting`**. The library's `WorktreeStatus` folds the conflicting paths into
+  `changed` and reports no ignored paths at all. The union the library's three sets produce was therefore not shown to
+  be the union the digest reads, and the ported fixtures (`ported/*`, `WorktreeShaDigestTest`) pin the digest against
+  the old behaviour and stay green; only the unavailable outcome's constant moved with the operator's decision of
+  2026-12-13.
+
+The module's own worktree administration (`LinkedWorktrees`) is the copy the library took and hardened: it claims its
+directory atomically, reserves the branch, and writes `HEAD` last (GDR-CORE-12). Two copies of that write would drift,
+so the local one goes.
+
+== Decision
+
+`LinkedWorktrees` is deleted. `worktreeAdd`, `worktreeList` and `worktreeRemove` are served by
+`JGitWorktreeOperations`, and their results are mapped onto the contract's `Worktree` record in the facade. The
+library's guards reach the contract unchanged: a bare root, a path outside the main working tree and the main working
+tree itself are `PATH_REFUSED`, an unknown branch is `NOT_FOUND`, an invalid branch name is `REFUSED_BY_POLICY`, a
+repository at the registered path that is not the registered working tree is `WORKTREE_NOT_FOUND`.
+
+`commit` with an explicit path set stays here in full: `CommitPaths`, `CommitPathRefusals`, `GitPathRule` and the
+staging/restore logic, and it opens its repository through the one opening point, so it runs on the library's
+`RefusingFS` with every refusal it had. Its own tests stay here and stay green: only the outcome constant of an unknown
+revision moved to the library's `NOT_FOUND`, and the assertions are otherwise the ones they were.
+
+`git.worktree-sha` and `WorktreeShaDigest` stay: the version-1 framing is a contract of PM-MCP, and the digest keeps
+its single reader, `WorktreeStatusReader`, which ADR provider-git/005 names as the reader the status and the digest
+share. The reader is also the only source of the ignored-path listing, which the library does not serve. The ported
+fixtures (`ported/*`, `WorktreeShaDigestTest`) keep every assertion they pin: the one edit the switch forces is the
+outcome of an unavailable digest, which is now `FAILED` with the detail `unavailable: <step>:` instead of the deleted
+`UNAVAILABLE`, so the fixtures assert the prefix where they asserted the constant.
+
+`releaseBranchReservation` is *not* taken into the facade: no consumer in this repository needs it, and the contract's
+interface does not change in this plan. A process that ends during an addition leaves a reservation its next addition
+reports as `BRANCH_CHECKED_OUT`; the operation that frees it is named in the developer guide for the operator, not
+exposed as a contract operation.
+
+== Alternatives Considered
+
+* *Serve `commit` through the library and stage the path set first.* Refused: the library's commit stages every change
+  of the working tree, so a caller's index entries staged by another process would be carried into the commit this
+  contract exists to narrow; and the restorations and refusals around it are pinned by tests.
+* *Build the digest on the library's `worktreeStatus`.* Not done: the equality the spec conditions on ("where the path
+  sets are equal") does not hold, because the digest includes the conflicting paths as a fourth set and the library
+  folds them into `changed`; the ported fixtures pin the digest and would be the only way to prove the union equal,
+  and a digest that changes silently is worse than a reader kept.
+* *Keep `LinkedWorktrees` beside the library's.* Refused: two writers of git's working-tree administration files are
+  exactly the drift this plan removes.
+* *Expose `releaseBranchReservation` on the contract.* Refused for this step: no consumer, and the interface does not
+  change in this plan (ADR provider-git/018).
+
+== Consequences
+
+The module no longer writes working-tree administration files; the library's guards, its rollback of a refused addition
+and its branch reservation are what the contract now has, with the outcome names ADR provider-git/018 maps. The
+worktree part of the module's test suite exercises the facade over the library; the behaviours the library proves are
+proved in its own `JGitWorktreeOperationsTest`, `LinkedWorktreesTest` and `WorktreeStatusTest`.
+
+Upstream requests (owed outside, R24): a commit with an explicit path set, a working-tree status that reports the
+conflicting paths as their own set and the ignored paths, and a cache read of any git directory (ADR provider-git/018).
+Until the library serves them, the behaviours stay here and the contract's documentation says so.
+
+== Source
+
+* `git-document-repository/doc/clients/pm-mcp-core.adoc` § What the Worktrees Package Took and Changed
+* `git-core/doc/design.adoc` GDR-CORE-12 to GDR-CORE-15
+* ADR provider-git/005 (one reader for the status and the digest), ADR provider-git/003 (the commit is the listed paths)
+* `PLAN-PV-10` Deliverable 3

@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -35,7 +36,9 @@ import de.planmarshall.provider.git.GitOperations.CommitInput;
 
 /**
  * {@link JGitOperations} on an initialised repository: opening it and its facts, a commit of every change or of the
- * listed paths, and the history walk.
+ * listed paths, and the history walk. The commit with an explicit path set is the module's own (PLAN-PV-10 D3), so its
+ * tests stay here; the repository and working-tree administration it used to reach through the facade is the library's
+ * and is proved there.
  */
 @EnableGeneratorController
 @DisplayName("JGitOperations (native git variant): open, commit and log")
@@ -349,8 +352,8 @@ class JGitOperationsTest extends JGitOperationsFixtures {
                         all.subList(0, 2).stream().map(CommitInfo::id).toList(), "the newest commits come first"),
                 () -> assertEquals(3, all.size(), "the history holds the three commits"),
                 () -> assertEquals(List.of(third), one, "a count of one yields the newest commit"),
-                () -> assertEquals(GitOutcome.UNKNOWN_REVISION, git.log(repo, names.next(), 1).outcome(),
-                        "an unknown branch is an unknown revision"));
+                () -> assertEquals(GitOutcome.NOT_FOUND, git.log(repo, names.next(), 1).outcome(),
+                        "an unknown branch is not found"));
     }
 
     private DirCacheEntry indexEntry(String path) throws IOException {

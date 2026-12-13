@@ -18,7 +18,7 @@ This guide covers the contract and its variants, the cache repository operations
 of the fetch that `pm-core` declares as `SourceRepository` (see link:../../../../pm-core/doc/developer/core-role-corpus.adoc[`core-role-corpus.adoc`]).
 
 The operations are on the shared contract, with typed inputs and closed outcomes, rather than in a separate fetch client (link:../adr/provider-git/001-cache-repository-operations-on-the-shared-git-contract.adoc[ADR 001]).
-Like every operation of `JGitOperations`, they run in process: the repository is opened with `RefusingFS`, so no hook, filter driver or other process ever starts.
+Like every operation of `JGitOperations`, they run in process: the repository is opened on the library's `RefusingFS`, so no hook, filter driver or other process ever starts.
 
 [#_the_git_contract]
 == The Git Contract
@@ -26,7 +26,8 @@ Like every operation of `JGitOperations`, they run in process: the repository is
 _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5]
 
 link:{src}/GitOperations.java[`GitOperations`] is the contract: typed inputs and one closed outcome enumeration,
-`GitResult<T>` with a `GitOutcome` and its value or detail. The operations fall into five groups:
+`de.cuioss.git.document.core.GitResult<T>` with the library's `GitOutcome` and its value or detail. The operations fall
+into five groups:
 
 * *Repository*: `open(root)` (`RepositoryInfo`: worktree root, git directory, common directory, head, branch), and
   `worktreeSha(root)` (`WorktreeSha`: the digest and its version).
@@ -41,33 +42,56 @@ link:{src}/GitOperations.java[`GitOperations`] is the contract: typed inputs and
 * *Trial merge, diff, range log and capture*: `mergePreview`, `diff`, `logRange`, `captureSnapshot` and
   `captureRefWrite` (<<the-trial-merge-the-diff-the-range-log-and-the-capture>>).
 
-`GitOutcome` is closed; its constants are the source of the outcome set, grouped here by what they answer: the repository
-and worktree outcomes, the identity and revision outcomes, the transport and remote-policy outcomes, and `FAILED` for a
-failure none of them names. A caller switches on the outcome; the detail is for the operator and never decides a branch of
-the caller's logic.
+`GitOutcome` is closed and is the library's list (GDR-GEN-3). An outcome this module's behaviour once named on its own
+is reported under its nearest constant with a detail that opens with the lost class, mapped in one place,
+link:{src}/GitCoreMapping.java[`GitCoreMapping`]: `NOT_FOUND` for an unknown revision and a missing path, `AMBIGUOUS`,
+`IDENTITY_MISMATCH`, `REFUSED_BY_POLICY` for a refused remote and a refused capability, `CONFLICT` for two histories
+without a common ancestor, and `FAILED` for a binary file (`binary file:`), a refused line range (`range refused:`), an
+unborn head (`unborn head:`) and an unavailable digest (`unavailable:`). A caller switches on the outcome; the detail
+is for the operator and never decides a branch of the caller's logic.
 
 `GitCredential` carries a username and a `char[]` secret, and its `toString`, `equals` and `hashCode` never write the
-secret; it is passed only where a remote needs it. `RemotePolicy` decides which remote URLs an operation may contact, and
-it is checked before the transport opens. `GitIdentity` classifies a revision string as `FULL_COMMIT_ID`, `REF`,
+secret; it is passed only where a remote needs it, and `GitCoreMapping` maps it onto JGit's `CredentialsProvider` for the
+one call. The library's `RemotePolicy` decides which remote URLs an operation may contact, and it is checked before the
+transport opens. The library's `GitIdentity` classifies a revision string as `FULL_COMMIT_ID`, `REF`,
 `ABBREVIATED_COMMIT_ID`, `REF_AND_COMMIT_ID`, `TWO_REFS` or `UNKNOWN`; a pinned commit is passed and compared as its full
 40-character object id, never abbreviated and never as a ref name
-(link:../adr/provider-git/002-pinned-commits-are-identities.adoc[ADR 002]).
+(link:../adr/provider-git/002-pinned-commits-are-identities.adoc[ADR 002]). This module's `GitIdentity` keeps the
+runtime reference `refs/pm-mcp/<name>` and the shared `resolveCommit` helper.
+
+== The Shared Foundation
+
+The hardened JGit layer is `de.cuioss:git-core` of `git-document-repository`, declared as a `SNAPSHOT` until the
+library's first release (link:../adr/provider-git/017-the-foundation-is-a-snapshot-dependency-on-git-core.adoc[ADR 017]).
+It carries `RefusingFS`, `RemotePolicy`, `GitIdentity`, `GitResult`/`GitOutcome`, `RepositoryOperations` and
+`de.cuioss.git.document.core.worktrees.WorktreeOperations`. This module is a facade over them: `open`, `init`, `log`,
+`fetch`, `push`, `initCache`, `fetchCommit`, `readFile`, `worktreeAdd`, `worktreeList` and `worktreeRemove` are the
+library's, and their records are mapped onto the contract's in `JGitOperations`
+(link:../adr/provider-git/018-git-operations-stays-the-facade-over-git-core.adoc[ADR 018]).
+link:../adr/provider-git/019-the-commit-with-paths-and-the-worktree-digest-stay-local.adoc[ADR 019] records what stays
+here and why; link:../adr/provider-git/020-the-project-reads-are-matched-to-the-library-per-operation.adoc[ADR 020] the
+operation-by-operation match of the reads.
 
 == The Native Variant
 
-link:{src}/JGitOperations.java[`JGitOperations`] serves the contract in process and never starts a process: every
-repository is opened with link:{src}/RefusingFS.java[`RefusingFS`], which refuses JGit's process entry points — repository
-hooks that are present, shell commands, filter drivers and process execution in general — with
-`CapabilityRefusedException` (`capability_missing`). An absent hook is reported as not present, as JGit does, so a
-repository without hooks runs unchanged.
+link:{src}/JGitOperations.java[`JGitOperations`] serves the contract in process and never starts a process: the library's
+`RefusingFS` refuses JGit's process entry points — repository hooks that are present, shell commands, filter drivers and
+process execution in general — with `CapabilityRefusedException` (`REFUSED_BY_POLICY`). An absent hook is reported as not
+present, as JGit does, so a repository without hooks runs unchanged. Every repository the module opens itself goes
+through the one opening point, `CommitPathRefusals.open(Path, FS)`, and `SingleOpeningPointTest` reads the sources and
+fails if any other class names a repository builder.
 
-Linked worktrees are created, listed and removed natively on JGit primitives, because JGit has no `git worktree` command.
-An ambiguous start point is `GIT_IDENTITY_AMBIGUOUS`, an abbreviated one `UNKNOWN_REVISION`, and an existing branch that
-is not at the pin `GIT_IDENTITY_MISMATCH` with both ids; `log` refuses the ambiguous and the abbreviated form too.
+The linked worktrees are the library's (`de.cuioss.git.document.core.worktrees`): it claims its administration directory
+atomically, reserves the branch until the working tree is complete, and refuses a bare root as `PATH_REFUSED`, an
+unknown branch as `NOT_FOUND` and an invalid branch name as `REFUSED_BY_POLICY`. A reservation a process left behind is
+released with the library's `releaseBranchReservation`, which the contract does not expose because no consumer here
+needs it.
 
 `WorktreeShaDigest` is the digest the `worktreeSha` operation answers: the content digest and the version of the rule that
 produced it. It is compared as a pair, so a change of the rule is visible instead of looking like a changed worktree.
-`LinkedWorktrees` holds the linked-worktree facts the operations report.
+`WorktreeStatusReader` is the single reader of the status and of the digest's path set, because the digest hashes the
+union of four sets — the conflicting paths included — and the ignored listing, neither of which the library's
+`worktreeStatus` reports.
 
 [#_the_commit_set]
 === The Commit Set
@@ -137,8 +161,9 @@ _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5]
 Four reads of a project repository are on the contract beside the operations above: `status(StatusInput)`
 (`git.status`), `mergeBase(MergeBaseInput)` (`git.merge-base`), `readTreeAt(ReadTreeAtInput)` (`git.read-tree-at`) and
 `blame(BlameInput)` (`git.blame`). They serve the gate's untracked side state, the baseline worktree, the change map's
-crawl of the tree at a base ref, and the removed-guard rule. Every one reads the repository in process through
-`RefusingFS`, starts no process and never checks the worktree out at another commit. The three reads after the status are
+crawl of the tree at a base ref, and the removed-guard rule. Every one reads the repository in process through the
+library's `RefusingFS`, starts no process and never checks the worktree out at another commit. The three reads after the
+status are
 implemented in the package-private `ProjectReads` beside the variant, so `JGitOperations` stays within its
 class-dependency budget (link:../adr/provider-git/010-the-project-reads-live-in-a-helper.adoc[ADR 010]).
 
@@ -152,15 +177,15 @@ class-dependency budget (link:../adr/provider-git/010-the-project-reads-live-in-
 
 |`mergeBase` (`git.merge-base`)
 |`MergeBaseInput(root, revision, other)`
-|`OK` with the merge base's full commit id; `NO_COMMON_ANCESTOR`; `UNKNOWN_REVISION`; `GIT_IDENTITY_AMBIGUOUS`; `GIT_IDENTITY_MISMATCH`; `NOT_A_REPOSITORY`; `FAILED`
+|`OK` with the merge base's full commit id; `CONFLICT`; `NOT_FOUND`; `AMBIGUOUS`; `IDENTITY_MISMATCH`; `NOT_A_REPOSITORY`; `FAILED`
 
 |`readTreeAt` (`git.read-tree-at`)
 |`ReadTreeAtInput(root, revision, path)`
-|`OK` with the `TreeEntry` list; `UNKNOWN_REVISION`; `GIT_IDENTITY_AMBIGUOUS`; `GIT_IDENTITY_MISMATCH`; `PATH_REFUSED`; `NOT_A_REPOSITORY`; `FAILED`
+|`OK` with the `TreeEntry` list; `NOT_FOUND`; `AMBIGUOUS`; `IDENTITY_MISMATCH`; `PATH_REFUSED`; `NOT_A_REPOSITORY`; `FAILED`
 
 |`blame` (`git.blame`)
 |`BlameInput(root, revision, path, range)`
-|`OK` with the `BlameLine` list; `UNKNOWN_REVISION`; `GIT_IDENTITY_AMBIGUOUS`; `GIT_IDENTITY_MISMATCH`; `PATH_NOT_FOUND`; `PATH_REFUSED`; `BINARY_FILE`; `RANGE_REFUSED`; `NOT_A_REPOSITORY`; `FAILED`
+|`OK` with the `BlameLine` list; `NOT_FOUND`; `AMBIGUOUS`; `IDENTITY_MISMATCH`; `PATH_REFUSED`; `NOT_A_REPOSITORY`; `FAILED` (a binary file and a refused range among them)
 |===
 
 `WorktreeStatusReader` is the one status reader of `worktreeSha` and `git.status` (link:../adr/provider-git/005-the-status-and-the-worktree-digest-share-one-reader.adoc[ADR 005]): `changed` is the union of the added, changed
@@ -169,10 +194,10 @@ and modified paths, `deleted` the union of the removed and missing paths, and th
 reported collapsed as git reports it — an ignored directory as one entry with a trailing `/` — and only when asked.
 
 `GitIdentity.resolveCommit` is the one revision helper of the three new reads (link:../adr/provider-git/006-the-new-reads-share-one-revision-helper-and-one-path-rule.adoc[ADR 006]): an ambiguous name is
-`GIT_IDENTITY_AMBIGUOUS`, an abbreviated id `UNKNOWN_REVISION` (never widened), an unresolvable one `UNKNOWN_REVISION`,
-and a full commit id that reaches another commit `GIT_IDENTITY_MISMATCH`. A full `refs/...` name is a REF.
+`AMBIGUOUS`, an abbreviated id `NOT_FOUND` (never widened), an unresolvable one `NOT_FOUND`,
+and a full commit id that reaches another commit `IDENTITY_MISMATCH`. A full `refs/...` name is a REF.
 
-`git.merge-base` answers the merge base of two revisions. Two unrelated histories are `NO_COMMON_ANCESTOR`. A criss-cross
+`git.merge-base` answers the merge base of two revisions. Two unrelated histories are `CONFLICT`. A criss-cross
 history has several equally good bases; the operation answers the first base of JGit's `RevFilter.MERGE_BASE` with the
 tie-break newest commit time, then lowest commit id, so a repeat and a swapped argument order answer the same base
 (link:../adr/provider-git/007-the-merge-base-of-a-criss-cross-history-and-the-unrelated-outcome.adoc[ADR 007]).
@@ -185,7 +210,8 @@ their kind and never followed. A path narrows the listing to a literal path or a
 
 `git.blame` attributes every line of one path at one revision to the commit that last changed it, with the author's name
 and e-mail, the commit time, the line's number at the blamed revision and its original path at that commit (link:../adr/provider-git/009-the-blame-follows-renames-and-names-its-closed-outcomes.adoc[ADR 009]). Renames are followed and no copy or move detection runs. A file that JGit's binary heuristic (a NUL byte in the inspected prefix) reports binary is
-`BINARY_FILE`, never an empty result, and a line range outside the file is `RANGE_REFUSED`.
+a binary file ends `FAILED` with a detail that opens `binary file:`, never an empty result, and a line range outside the
+file ends `FAILED` with a detail that opens `range refused:`.
 
 `GitPathRule` is the one path rule the tree listing and the blame share (link:../adr/provider-git/006-the-new-reads-share-one-revision-helper-and-one-path-rule.adoc[ADR 006]): a literal path or a segment-bounded directory prefix,
 never a glob, refused with `PATH_REFUSED`. It is in the style of `CommitPathRefusals` and keeps a different rule: the
@@ -212,30 +238,30 @@ link:{spec}/store-schemas/03-findings-and-review-records.adoc#fix-attribution[St
 
 |`mergePreview` (`git.merge-preview`)
 |`MergePreviewInput(root, revision, other)`
-|`OK` with the `MergePreview` (clean, the sorted distinct conflicted paths); `NO_COMMON_ANCESTOR`; `UNKNOWN_REVISION`; `GIT_IDENTITY_AMBIGUOUS`; `GIT_IDENTITY_MISMATCH`; `NOT_A_REPOSITORY`; `FAILED`
+|`OK` with the `MergePreview` (clean, the sorted distinct conflicted paths); `CONFLICT`; `NOT_FOUND`; `AMBIGUOUS`; `IDENTITY_MISMATCH`; `NOT_A_REPOSITORY`; `FAILED`
 
 |`diff` (`git.diff`)
 |`DiffInput(root, oldRevision, newRevision, paths)`
-|`OK` with the `ChangedFile` list; `UNKNOWN_REVISION`; `GIT_IDENTITY_AMBIGUOUS`; `GIT_IDENTITY_MISMATCH`; `PATH_REFUSED`; `NOT_A_REPOSITORY`; `FAILED`
+|`OK` with the `ChangedFile` list; `NOT_FOUND`; `AMBIGUOUS`; `IDENTITY_MISMATCH`; `PATH_REFUSED`; `NOT_A_REPOSITORY`; `FAILED`
 
 |`logRange` (`git.log-range`)
 |`LogRangeInput(root, head, base, prefixes, maxCount)`
-|`OK` with the `LoggedCommit` list; `UNKNOWN_REVISION`; `GIT_IDENTITY_AMBIGUOUS`; `GIT_IDENTITY_MISMATCH`; `PATH_REFUSED`; `NOT_A_REPOSITORY`; `FAILED`
+|`OK` with the `LoggedCommit` list; `NOT_FOUND`; `AMBIGUOUS`; `IDENTITY_MISMATCH`; `PATH_REFUSED`; `NOT_A_REPOSITORY`; `FAILED`
 
 |`captureSnapshot` (`git.capture-snapshot`)
 |`Path root`
-|`OK` with the commit id; `UNBORN_HEAD`; `NOT_A_REPOSITORY`; `FAILED`
+|`OK` with the commit id; `NOT_A_REPOSITORY`; `FAILED` (an unborn head among them)
 
 |`captureRefWrite` (`git.capture-ref-write`)
 |`CaptureRefWriteInput(root, planId, commit)`
-|`OK` with the ref name; `ALREADY_EXISTS` when the ref holds another commit; `UNKNOWN_REVISION`; `PATH_REFUSED`; `NOT_A_REPOSITORY`; `FAILED`
+|`OK` with the ref name; `ALREADY_EXISTS` when the ref holds another commit; `NOT_FOUND`; `PATH_REFUSED`; `NOT_A_REPOSITORY`; `FAILED`
 |===
 
 [horizontal]
 `mergePreview`:: The trial merge is one operation with both variants: it answers whether the merge of the plan's `HEAD`
 with the base commit is clean and the distinct conflicted paths, sorted, each named once, so the conflict count is the
 size of that list. The native variant runs JGit's recursive merger in core, always, so a criss-cross history is
-handled; an explicit merge-base probe runs first, so two unrelated histories are `NO_COMMON_ANCESTOR`, never a clean
+handled; an explicit merge-base probe runs first, so two unrelated histories are `CONFLICT`, never a clean
 merge. A delete/modify conflict whose deleting side renamed the file is post-processed: the other side's edit is
 three-way merged into the rename target and the path leaves the list only when that merge is clean, at git's 50 %
 similarity and its rename limit of 7000 files (JGit counts the larger of the added and the deleted side; above the limit
@@ -254,7 +280,7 @@ not listed. The path set follows `GitPathRule`, and an empty set lists the whole
 (link:../adr/provider-git/014-the-diff-names-change-and-entry-kinds-and-detects-no-renames.adoc[ADR 014]).
 `logRange`:: The commits reachable from the head and not from the base that change a path under one of the prefixes,
 newest first, each with its `CommitInfo` and the changed paths under the prefixes. The base is a full ref name or a full
-commit id; a base that does not exist is `UNKNOWN_REVISION`, never an empty list, because the caller decides what an
+commit id; a base that does not exist is `NOT_FOUND`, never an empty list, because the caller decides what an
 absent upstream means. The prefixes are literal paths or segment-bounded directory prefixes, never globs; the directory
 spelling with a trailing separator names the same prefix, which is why the guard's `.marshall/epics/**` is passed as
 `.marshall/epics/`. A commit's change is read against its first parent, so a merge that brings a side branch's change
@@ -263,10 +289,11 @@ under a prefix is listed although the merge's tree equals that side's tree
 `captureSnapshot`:: A commit whose parent is `HEAD` and whose tree is the worktree's staged, unstaged and untracked (not
 ignored) state. The tree is built in an in-core `DirCache` from the index as it is read, never locked, so the index,
 `HEAD` and every ref stay untouched; a gitlink keeps its index entry, a symbolic link keeps its link mode and an ignored
-file is absent. A clean tree still answers a commit; an unborn `HEAD` is `UNBORN_HEAD`
+file is absent. A clean tree still answers a commit; an unborn `HEAD` ends `FAILED` with a detail that opens
+`unborn head:`
 (link:../adr/provider-git/016-the-snapshot-is-a-commit-of-a-temporary-tree-and-the-capture-ref-is-conditional.adoc[ADR 016]).
 `captureRefWrite`:: Sets `refs/pm-mcp/captures/<plan_id>` to a full commit id: created only while absent (with the
-expected-absent old value), idempotent for the id it already carries, `ALREADY_EXISTS` for another, `UNKNOWN_REVISION`
+expected-absent old value), idempotent for the id it already carries, `ALREADY_EXISTS` for another, `NOT_FOUND`
 for a commit the repository does not hold and `PATH_REFUSED` for a plan id that derives no valid ref name. The recovery
 re-creates a missing ref from the recorded `snapshot_sha` the same way.
 
@@ -288,19 +315,19 @@ _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5], link:{req}/06
 
 |`fetchCommit` (`git.fetch-commit`)
 |`FetchCommitInput(cache, url, commit, policy)`
-|`OK` with the commit id; `REMOTE_ORIGIN_MISMATCH` if the policy does not admit the URL (nothing sent); `UNKNOWN_REVISION` if the id is not a full commit id or the remote does not serve it; `NOT_A_REPOSITORY`; `CAPABILITY_MISSING` if the transport would start a process; `FAILED` if the remote did not answer
+|`OK` with the commit id; `REFUSED_BY_POLICY` if the policy does not admit the URL (nothing sent) or the transport would start a process; `NOT_FOUND` if the id is not a full commit id; `UNSERVED` if the remote does not serve the commit; `UNREACHABLE`; `CREDENTIALS_INVALID`; `NOT_A_REPOSITORY`; `FAILED`
 
 |`readFile` (`git.read-file`)
 |`ReadFileInput(cache, commit, path)`
-|`OK` with the bytes; `UNKNOWN_REVISION` if the commit is not in the cache; `PATH_NOT_FOUND` if the path is no file at the commit; `NOT_A_REPOSITORY`; `FAILED`
+|`OK` with the bytes; `NOT_FOUND` if the commit is not in the cache or the path is no file at the commit; `REFUSED_BY_POLICY` if the blob is larger than the library's 16 MiB read limit; `NOT_A_REPOSITORY`; `FAILED`
 |===
 
 [horizontal]
-`initCache`:: Creates a bare repository at the path (an empty directory is accepted), or opens the bare repository there. Calling it again is idempotent.
-`fetchCommit`:: Fetches exactly one commit by its full id into the ref `refs/pinned/<id>`, which keeps it reachable, without tags and with the fetched objects checked. The policy is checked against the URL before the transport opens and again against the effective URL after `insteadOf` rewriting. The transport timeout `JGitOperations.FETCH_TIMEOUT_SECONDS` (60 s) bounds the connect and every read. No credential is sent. A commit already in the cache is answered without contacting the remote. A remote that answers but refuses the wanted object is `UNKNOWN_REVISION`, never a fallback to a ref. The refusal is recognised by a closed set of transport messages (`JGitOperations.isUnservedWant`, case ignored): `not our ref`, the wording of git's `upload-pack` that GitHub and GitLab run (`upload-pack: not our ref <sha>`, also behind `remote error:` or `ERR`), and `want <object id> not valid` or `not found`, the wording of JGit's `UploadPack`. Any other transport failure is `FAILED`.
-`readFile`:: Reads the raw blob of the path through the object reader. No smudge filter runs, so a file kept in Git LFS is read as its pointer; the object comes over HTTP from `LfsBatchClient` of `pm-runtime`.
+`initCache`:: Creates a bare repository at the path (an empty directory is accepted), or opens the bare repository there. Calling it again is idempotent. The library creates and opens it.
+`fetchCommit`:: Fetches exactly one commit by its full id into the ref `refs/pinned/<id>`, which keeps it reachable, without tags and with the fetched objects checked. The policy is checked against the URL before the transport opens and again against the effective URL after `insteadOf` rewriting. The library's transport timeout bounds the connect and every read. No credential is sent. A commit already in the cache is answered without contacting the remote. A remote that answers but refuses the wanted object is `UNSERVED`, never a fallback to a ref; the library recognises the refusal by its own closed set of transport messages. Any other unreachable remote is `UNREACHABLE`, a refused authentication `CREDENTIALS_INVALID`.
+`readFile`:: Reads the raw blob of the path through the object reader, from a bare cache repository. No smudge filter runs, so a file kept in Git LFS is read as its pointer; the object comes over HTTP from `LfsBatchClient` of `pm-runtime`. A working repository's git directory, which the library refuses as no bare cache, is served by the module's own path (`readFileOfWorkingRepository`), because the contract has always served it and two tests pin the behaviour.
 
-`GitOutcome` gained the member `PATH_NOT_FOUND` for `readFile`.
+The library names `NOT_FOUND` and `UNSERVED` for `readFile` and `fetchCommit`.
 
 == `JGitSourceRepository`
 
@@ -314,8 +341,8 @@ Each source has its bare cache repository at `<cache root>/repositories/<name>.g
 |`GitOutcome` |`SourceFetch.Outcome`
 
 |`OK` |`FETCHED`
-|`UNKNOWN_REVISION`, `PATH_NOT_FOUND` |`PIN_MISSING`
-|`FAILED`, `REMOTE_ORIGIN_MISMATCH` and every other outcome |`UNREACHABLE`
+|`NOT_FOUND`, `UNSERVED` |`PIN_MISSING`
+|`FAILED`, `REFUSED_BY_POLICY`, `UNREACHABLE`, `CREDENTIALS_INVALID` and every other outcome |`UNREACHABLE`
 |===
 
 The detail of a failed step names the outcome, the manifest's repository and the detail of the operation; `SourceFetch` removes the user information of every URI in it.
@@ -332,8 +359,8 @@ The policy is passed with every `fetchCommit`; it is independent of the policy `
 _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5]
 
 `GitIdentity` is the contract's identity rule (link:../adr/provider-git/002-pinned-commits-are-identities.adoc[ADR 002]): a pinned commit is passed and compared as its full 40-character object id, never abbreviated and never as a ref name.
-It classifies a revision string as `FULL_COMMIT_ID`, `REF`, `ABBREVIATED_COMMIT_ID`, `REF_AND_COMMIT_ID`, `TWO_REFS` or `UNKNOWN`, and it names the full ref spellings `refs/heads/<branch>`, `refs/pm-mcp/<name>` and `refs/remotes/<remote>/<branch>`.
-`JGitOperations.worktreeAdd` refuses an ambiguous start point `git_identity_ambiguous`, an abbreviated one `UNKNOWN_REVISION`, and an existing branch that is not at the pin `git_identity_mismatch` with both ids; `log` refuses the ambiguous and abbreviated forms too.
+The classification is the library's (`de.cuioss.git.document.core.GitIdentity.lookup`): `FULL_COMMIT_ID`, `REF`, `ABBREVIATED_COMMIT_ID`, `REF_AND_COMMIT_ID`, `TWO_REFS` or `UNKNOWN`. What stays here is the runtime reference `refs/pm-mcp/<name>` and the shared `resolveCommit` helper the project reads use.
+`JGitOperations.worktreeAdd` is the library's: an ambiguous start point is `AMBIGUOUS`, an abbreviated one `NOT_FOUND`, and an existing branch that is not at the pin `IDENTITY_MISMATCH` with both ids; `log` refuses the ambiguous and abbreviated forms too.
 The CLI variant's `--end-of-options` and `^{commit}` handling and the comparisons after a fetch, checkout, reset or rebase are not in this module.
 
 == Testing
@@ -342,15 +369,22 @@ _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5], link:{req}/16
 
 The tests need no network.
 A fixture repository is created by the test on disk with `JGitOperations` itself (`init`, `commit`) and configured with `uploadpack.allowAnySHA1InWant` so it serves a commit by its id, as public hosts do; the test fetches from its `file://` URL under `RemotePolicy.localOnly()`.
+The behaviours of the foundation itself — the cache repository, the transport classification, the identity rules, the
+refusing file system, the linked working trees — are proved in `git-core`'s own test tree
+(`JGitRepositoryOperationsTest`, `JGitCacheRepositoryTest`, `UnservedWantTest`, `TransportFailuresTest`,
+`GitIdentityTest`, `RefusingFSTest`, `RemotePolicyTest`, `JGitWorktreeOperationsTest`, `LinkedWorktreesTest`), so this
+module keeps only the tests of its facade and of what it still carries.
 
 [horizontal]
-link:{test}/JGitCacheRepositoryTest.java[`JGitCacheRepositoryTest`]:: `initCache` creates and reopens a bare repository, refuses anything else, and is `FAILED` for a cache that cannot be created; the pinned commit is fetched, a plain file and an LFS pointer are read raw; a commit already in the cache is served without the remote; an unknown or abbreviated commit is `UNKNOWN_REVISION`; a remote that does not answer is `FAILED`; a missing path or a directory is `PATH_NOT_FOUND`; a file whose object the cache lost is `FAILED` to `readFile`; a remote the policy does not admit is `REMOTE_ORIGIN_MISMATCH` with nothing sent. `CAPABILITY_MISSING` of `fetchCommit` has no test of its own: the in-process transport of a `file://` remote runs neither a hook nor a process, so no fixture reaches it; the refusal itself is the `RefusingFS` that `JGitOperationsCapabilityTest` proves for `commit` and the worktree operations.
+link:{test}/GitCoreMappingTest.java[`GitCoreMappingTest`]:: one case per mapped outcome (14), each asserting the library's
+constant and the naming detail of the lost class, and the credential mapping onto JGit's `CredentialsProvider`, absent
+credential included.
+link:{test}/SingleOpeningPointTest.java[`SingleOpeningPointTest`]:: the production sources name no repository builder
+outside `CommitPathRefusals`, and the opening point builds on the library's `RefusingFS`.
 link:{test}/JGitSourceRepositoryTest.java[`JGitSourceRepositoryTest`]:: `CorpusImport` of `pm-core` end to end with this adapter over two fixture repositories and an in-test `LfsObjectSource`: the pinned sources are fetched, verified and generated into items that `CorpusValidator` accepts; a changed file fails its hash and the run; a removed fixture repository is missed by name while the other source's items remain; a pinned commit the repository does not serve and a path that is no file at the pin are `pin_missing`; the default constructor fetches through `Remote.of`, whose policy admits the manifest's https origin with its port and nothing else.
-link:{test}/UnservedWantTest.java[`UnservedWantTest`]:: Each recognised refusal wording is `UNKNOWN_REVISION`; a connection, status or timeout failure, and a message that only resembles one, are not.
-link:{test}/GitIdentityTest.java[`GitIdentityTest`]:: A branch named like the pinned commit and a name that resolves as two refs are `GIT_IDENTITY_AMBIGUOUS`; an abbreviated commit id is `UNKNOWN_REVISION` naming it; a branch that is not at its pin is `GIT_IDENTITY_MISMATCH` with both ids; `log` refuses an ambiguous revision; the ref spellings.
-link:{test}/JGitOperationsTest.java[`JGitOperationsTest`]:: the project operations through JGit: open, commit, log, the
-commit that leaves the index untouched when it has nothing to commit, the staged change the worktree reverted kept in the
-index for a listed path and for an empty path list, and a conflicted index refused with its path.
+link:{test}/GitIdentityTest.java[`GitIdentityTest`]:: the runtime reference and its recognition, the resolution of a full
+commit id, an unknown name as `NOT_FOUND`, an abbreviated id as `NOT_FOUND` with its naming detail, and a branch named
+like the commit as `AMBIGUOUS`.
 link:{test}/JGitOperationsPathTest.java[`JGitOperationsPathTest`]:: the literal path rule: a glob and an option-shaped
 name committed literally, a link to a directory and a dangling link committed as links, a link that replaces a tracked
 directory, and the refusals of a magic, a directory, an absolute, a parent, an outside and a non-normal path, of a path
@@ -361,7 +395,7 @@ link:{test}/JGitOperationsStatusTest.java[`JGitOperationsStatusTest`]:: every se
 an untracked, a conflicting and an ignored path), the ignored directory collapsed, the ignored set empty unless asked,
 the digest hashing the union of the four non-ignored sets, and a plain directory refused.
 link:{test}/JGitOperationsMergeBaseTest.java[`JGitOperationsMergeBaseTest`]:: a linear fork, a diverged pair, a revision
-that is its own base, an unrelated history (`NO_COMMON_ANCESTOR`), a criss-cross history with the newest base stable
+that is its own base, an unrelated history (`CONFLICT`), a criss-cross history with the newest base stable
 under a repeat and a swap, a full `refs/...` name and the abbreviated, ambiguous and unknown refusals.
 link:{test}/JGitOperationsTreeTest.java[`JGitOperationsTreeTest`]:: the listing at `HEAD` and at an older commit, the
 segment-bounded prefix, the symbolic link and the submodule listed by kind and never followed, the glob and escaping
@@ -372,7 +406,7 @@ refused path, the ambiguous and unknown revisions, and the untouched worktree.
 link:{test}/JGitOperationsTrialMergeTest.java[`JGitOperationsTrialMergeTest`]:: a clean merge, two conflicting files,
 one file conflicting in two hunks, a rename against a clean and against a conflicting edit, the exact-only fallback above
 the rename limit, a delete without a rename, a conflicting binary file, a criss-cross history, an unrelated history
-(`NO_COMMON_ANCESTOR`), the ambiguous, abbreviated and unknown revisions, and the unchanged worktree and loose-object
+(`CONFLICT`), the ambiguous, abbreviated and unknown revisions, and the unchanged worktree and loose-object
 count.
 link:{test}/JGitOperationsDiffTest.java[`JGitOperationsDiffTest`]:: the coordinates of two hunks, an addition and a
 deletion, a mode-only change, a symbolic link and a submodule, a rename as a deletion and an addition, a binary file, the
@@ -387,10 +421,8 @@ file in the snapshot's tree, the ignored file absent, the index, `HEAD` and the 
 capture ref written, repeated and refused, the unborn `HEAD`, the refused plan id and the absent commit.
 link:{test}/JGitOperationsTransportTest.java[`JGitOperationsTransportTest`]:: fetch and push over `file://` with their
 outcomes, the remote policy and the credential's equality.
-link:{test}/JGitOperationsCapabilityTest.java[`JGitOperationsCapabilityTest`]:: `RefusingFS` proving that a hook or a
-filter driver is `capability_missing`.
-link:{test}/RefusingFSTest.java[`RefusingFSTest`]:: every process entry point refused with `capability_missing`, an
-absent hook reported as absent, and the `git` executable discovery answering none.
+link:{test}/JGitOperationsCapabilityTest.java[`JGitOperationsCapabilityTest`]:: the library's `RefusingFS` proving that a
+hook or a filter driver is `REFUSED_BY_POLICY`.
 link:{test}/WorktreeShaDigestTest.java[`WorktreeShaDigestTest`]:: the framing of the digest input — file, link and deleted
 entries with their tags and payloads — and the empty set, against an independently computed SHA-256.
 link:{test}/ported/WorktreeShaPortedTest.java[`WorktreeShaPortedTest`]:: the ported scenarios of `git.worktree-sha` over
@@ -400,7 +432,7 @@ plain file fixtures, with `DigestRelations` and `PortedFixtures`.
 
 _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5]
 
-1. **No ref fallback**: `fetchCommit` fetches the commit by id or reports `UNKNOWN_REVISION`. Never resolve a branch or tag instead; the pin is the commit.
+1. **No ref fallback**: `fetchCommit` fetches the commit by id or reports `NOT_FOUND`. Never resolve a branch or tag instead; the pin is the commit.
 2. **No filter driver**: do not route `readFile` through a checkout or `git lfs`; the pointer is what the import checks against the manifest.
 3. **No credential**: the corpus sources are public; the cache operations never take a credential provider.
 

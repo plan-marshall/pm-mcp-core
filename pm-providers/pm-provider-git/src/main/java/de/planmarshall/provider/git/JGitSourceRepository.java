@@ -9,6 +9,12 @@
  */
 package de.planmarshall.provider.git;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
+import de.cuioss.git.document.core.RemotePolicy;
+import de.cuioss.git.document.core.RepositoryOperations;
+import de.cuioss.git.document.core.RepositoryOperations.GitFetchCommitInput;
+import de.cuioss.git.document.core.RepositoryOperations.ReadFileInput;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -18,19 +24,19 @@ import java.util.function.Function;
 import de.planmarshall.core.role.corpus.SourceFetch;
 import de.planmarshall.core.role.corpus.SourceManifest;
 import de.planmarshall.core.role.corpus.SourceRepository;
-import de.planmarshall.provider.git.GitOperations.FetchCommitInput;
-import de.planmarshall.provider.git.GitOperations.ReadFileInput;
 
 /**
  * The git part of the fetch of the corpus sources (PM-WORK-6, PM-EXEC-5) over the cache repository operations of
- * the git contract: {@link SourceRepository} of {@code pm-core}, implemented natively.
+ * {@code git-core} (PLAN-PV-10): {@link SourceRepository} of {@code pm-core}, implemented natively.
  * <p>
  * Each source has its bare cache repository {@code <cache root>/repositories/<name>.git}. The pinned commit is fetched
  * from the source's repository, admitted by a {@link RemotePolicy} of its HTTPS origin alone, without credential.
  * The outcomes map onto those of the fetch: {@link GitOutcome#OK} is {@link SourceFetch.Outcome#FETCHED},
- * {@link GitOutcome#UNKNOWN_REVISION} and {@link GitOutcome#PATH_NOT_FOUND} are {@link SourceFetch.Outcome#PIN_MISSING},
- * and {@link GitOutcome#FAILED}, {@link GitOutcome#REMOTE_ORIGIN_MISMATCH} and every other outcome are
- * {@link SourceFetch.Outcome#UNREACHABLE}, each with its detail.
+ * {@link GitOutcome#NOT_FOUND} (an unknown commit or path, and the abbreviated id the contract never widens) and
+ * {@link GitOutcome#UNSERVED} (a remote that does not serve the pin) are {@link SourceFetch.Outcome#PIN_MISSING},
+ * and {@link GitOutcome#FAILED}, {@link GitOutcome#REFUSED_BY_POLICY}, {@link GitOutcome#UNREACHABLE},
+ * {@link GitOutcome#CREDENTIALS_INVALID} and every other outcome are {@link SourceFetch.Outcome#UNREACHABLE}, each
+ * with its detail.
  *
  * @since 0.1
  */
@@ -39,7 +45,7 @@ public final class JGitSourceRepository implements SourceRepository {
     /** The directory of the cache repositories below the cache root. */
     public static final String REPOSITORIES = "repositories";
 
-    private final GitOperations git;
+    private final RepositoryOperations git;
     private final Function<SourceManifest, Remote> remotes;
 
     /**
@@ -73,19 +79,19 @@ public final class JGitSourceRepository implements SourceRepository {
     /**
      * Fetches every source from the repository its manifest names.
      *
-     * @param git the git contract
+     * @param git the cache repository operations of the foundation
      */
-    public JGitSourceRepository(GitOperations git) {
+    public JGitSourceRepository(RepositoryOperations git) {
         this(git, Remote::of);
     }
 
     /**
      * Fetches every source from the remote the function gives, for a mirror or a local fixture repository.
      *
-     * @param git     the git contract
+     * @param git     the cache repository operations of the foundation
      * @param remotes the remote of the manifest of a source
      */
-    public JGitSourceRepository(GitOperations git, Function<SourceManifest, Remote> remotes) {
+    public JGitSourceRepository(RepositoryOperations git, Function<SourceManifest, Remote> remotes) {
         this.git = Objects.requireNonNull(git, "git");
         this.remotes = Objects.requireNonNull(remotes, "remotes");
     }
@@ -100,7 +106,7 @@ public final class JGitSourceRepository implements SourceRepository {
     @Override
     public SourceFetch fetchCommit(Path cacheRoot, SourceManifest manifest) {
         var remote = remotes.apply(manifest);
-        var result = git.fetchCommit(FetchCommitInput.builder()
+        var result = git.fetchCommit(GitFetchCommitInput.builder()
                 .cache(cache(cacheRoot, manifest))
                 .url(remote.url())
                 .commit(manifest.commit())
@@ -129,10 +135,10 @@ public final class JGitSourceRepository implements SourceRepository {
     }
 
     private static SourceFetch failed(GitResult<?> result, SourceManifest manifest) {
-        var detail = "%s of %s: %s".formatted(result.outcome().name().toLowerCase(Locale.ROOT),
+        var detail = "%s of %s: %s".formatted(Objects.requireNonNull(result.outcome()).name().toLowerCase(Locale.ROOT),
                 manifest.repository(), result.detail());
         return switch (result.outcome()) {
-            case UNKNOWN_REVISION, PATH_NOT_FOUND -> SourceFetch.pinMissing(detail);
+            case NOT_FOUND, UNSERVED -> SourceFetch.pinMissing(detail);
             default -> SourceFetch.unreachable(detail);
         };
     }

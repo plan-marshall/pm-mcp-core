@@ -13,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import java.util.Map;
@@ -94,7 +96,7 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
 
         var result = range(head, "refs/remotes/origin/" + names.next(), List.of(PREFIX), 10);
 
-        assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "a missing base is an unknown revision");
+        assertEquals(GitOutcome.NOT_FOUND, result.outcome(), "a missing base is an unknown revision");
     }
 
     @Test
@@ -174,7 +176,7 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
 
         var result = range(head, head, List.of(PREFIX), 10);
 
-        assertEquals(GitOutcome.GIT_IDENTITY_AMBIGUOUS, result.outcome(), "an ambiguous revision is refused");
+        assertEquals(GitOutcome.AMBIGUOUS, result.outcome(), "an ambiguous revision is refused");
     }
 
     @Test
@@ -182,7 +184,7 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
     void unknownHead() {
         var result = git.logRange(new LogRangeInput(repo, names.next(), HEAD, List.of(PREFIX), 10));
 
-        assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "an unknown head is an unknown revision");
+        assertEquals(GitOutcome.NOT_FOUND, result.outcome(), "an unknown head is an unknown revision");
     }
 
     @Test
@@ -192,7 +194,7 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
 
         var result = range(head.substring(0, ABBREVIATED), HEAD, List.of(PREFIX), 10);
 
-        assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "an abbreviated id is never widened");
+        assertEquals(GitOutcome.NOT_FOUND, result.outcome(), "an abbreviated id is never widened");
     }
 
     @Test
