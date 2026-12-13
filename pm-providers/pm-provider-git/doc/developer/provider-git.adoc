@@ -32,7 +32,8 @@ into five groups:
 * *Repository*: `open(root)` (`RepositoryInfo`: worktree root, git directory, common directory, head, branch), and
   `worktreeSha(root)` (`WorktreeSha`: the digest and its version).
 * *Linked worktrees*: `worktreeAdd(WorktreeAddInput)`, `worktreeList(root)`, `worktreeRemove(root, worktree)`. The input
-  names the root, the path, an optional branch, whether to create it, and the start point.
+  names the root, the path, an optional branch, whether to create it, and the start point. The start point is checked
+  even when the branch already exists (<<pinned-commits-and-ref-identities>>).
 * *History and transport*: `commit(CommitInput)` with an `Identity` for author and committer, `log(root, revision,
   maxCount)`, `fetch(RemoteInput)` and `push(PushInput)`. A push carries an optional expected remote head, so a
   non-fast-forward and a lost lease are two outcomes, not one failure; a commit carries the optional `paths` it commits
@@ -366,7 +367,7 @@ _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5]
 
 `GitIdentity` is the contract's identity rule (link:../adr/provider-git/002-pinned-commits-are-identities.adoc[ADR 002]): a pinned commit is passed and compared as its full 40-character object id, never abbreviated and never as a ref name.
 The classification is the library's (`de.cuioss.git.document.core.GitIdentity.lookup`): `FULL_COMMIT_ID`, `REF`, `ABBREVIATED_COMMIT_ID`, `REF_AND_COMMIT_ID`, `TWO_REFS` or `UNKNOWN`. What stays here is the runtime reference `refs/pm-mcp/<name>` and the shared `resolveCommit` helper the project reads use.
-`JGitOperations.worktreeAdd` is the library's: an ambiguous start point is `AMBIGUOUS`, an abbreviated one `NOT_FOUND`, and an existing branch that is not at the pin `IDENTITY_MISMATCH` with both ids; `log` refuses the ambiguous and abbreviated forms too.
+`JGitOperations.worktreeAdd` is the library's: an ambiguous start point is `AMBIGUOUS`, an abbreviated or unknown one `NOT_FOUND` — for an existing branch too — and an existing branch that is not at the pin `IDENTITY_MISMATCH` with both ids; `log` refuses the ambiguous and abbreviated forms too.
 The CLI variant's `--end-of-options` and `^{commit}` handling and the comparisons after a fetch, checkout, reset or rebase are not in this module.
 
 == Testing
