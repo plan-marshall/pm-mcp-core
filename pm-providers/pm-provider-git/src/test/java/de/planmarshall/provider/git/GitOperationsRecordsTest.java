@@ -9,6 +9,11 @@
  */
 package de.planmarshall.provider.git;
 
+import de.cuioss.git.document.core.RemotePolicy;
+
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 

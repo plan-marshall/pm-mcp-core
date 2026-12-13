@@ -9,6 +9,9 @@
  */
 package de.planmarshall.provider.git.primitive;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
+
 import static org.easymock.EasyMock.expect;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,12 +30,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
 import de.planmarshall.core.spi.CycleMeasure;
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.core.spi.PrimitiveRegistry;
 import de.planmarshall.core.store.ScopeType;
-import de.planmarshall.provider.git.GitOutcome;
-import de.planmarshall.provider.git.GitResult;
 import de.planmarshall.provider.git.primitive.GitStageAndCommitPrimitive.Outcome;
 import de.planmarshall.provider.git.primitive.GitStageAndCommitPrimitive.Params;
 import de.planmarshall.provider.git.primitive.GitStageAndCommitPrimitive.Reason;
@@ -79,13 +82,13 @@ class GitStageAndCommitPrimitiveDeclarationsTest extends GitStageAndCommitPrimit
     void capabilityMissingIsCommitFailed() {
         var detail = Generators.letterStrings(1, 30).next();
 
-        var result = GitStageAndCommitPrimitive.map(GitResult.of(GitOutcome.CAPABILITY_MISSING, detail), repo);
+        var result = GitStageAndCommitPrimitive.map(GitResult.of(GitOutcome.REFUSED_BY_POLICY, detail), repo);
 
         assertAll("capability missing",
                 () -> assertEquals(Outcome.FAILED, result.outcome(), "the missing capability fails the commit"),
                 () -> assertEquals(Reason.COMMIT_FAILED, result.reason(), "the reason is commit_failed"),
                 // the wire name of the git outcome is the fact the specification names
-                () -> assertEquals("CAPABILITY_MISSING",
+                () -> assertEquals("REFUSED_BY_POLICY",
                         result.updatedFacts().get(GitStageAndCommitPrimitive.GIT_OUTCOME_FACT),
                         "the facts name the git outcome"));
     }
@@ -168,16 +171,6 @@ class GitStageAndCommitPrimitiveDeclarationsTest extends GitStageAndCommitPrimit
         assertEquals("java.io.IOException: ./x",
                 result.updatedFacts().get(GitStageAndCommitPrimitive.DETAIL_FACT),
                 "The root inside a message becomes the relative root");
-    }
-
-    @Test
-    @DisplayName("a detail without text is carried as the outcome's code")
-    void blankDetailIsACode() {
-        var result = GitStageAndCommitPrimitive.map(GitResult.of(GitOutcome.FAILED, " "), repo);
-
-        assertEquals("FAILED",
-                result.updatedFacts().get(GitStageAndCommitPrimitive.DETAIL_FACT),
-                "A blank detail becomes the code");
     }
 
     @ParameterizedTest(name = "relative name in \"{0}\"")

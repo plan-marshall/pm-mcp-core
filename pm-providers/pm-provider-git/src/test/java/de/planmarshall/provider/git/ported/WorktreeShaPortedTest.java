@@ -15,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
@@ -39,9 +41,9 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
 import de.planmarshall.provider.git.GitOperations.WorktreeSha;
-import de.planmarshall.provider.git.GitOutcome;
-import de.planmarshall.provider.git.GitResult;
 import de.planmarshall.provider.git.ported.PortedFixtures.Directive;
 import de.planmarshall.provider.git.ported.PortedFixtures.Fixture;
 import de.planmarshall.provider.git.ported.PortedFixtures.Header;
@@ -317,7 +319,8 @@ class WorktreeShaPortedTest {
 
         /** @return an {@code unavailable} result of that step, its failure text generated */
         private GitResult<WorktreeSha> unavailable(String step) {
-            return GitResult.of(GitOutcome.UNAVAILABLE, step + ": " + Generators.letterStrings(3, 30).next());
+            return GitResult.of(GitOutcome.FAILED, "unavailable: " + step + ": "
+                    + Generators.letterStrings(3, 30).next());
         }
 
         @Test

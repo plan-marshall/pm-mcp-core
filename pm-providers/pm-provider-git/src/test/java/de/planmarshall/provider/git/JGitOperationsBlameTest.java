@@ -11,6 +11,7 @@ package de.planmarshall.provider.git;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.domain.EmailGenerator;
@@ -21,6 +22,7 @@ import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.git.document.core.GitOutcome;
 import de.planmarshall.provider.git.GitOperations.BlameInput;
 import de.planmarshall.provider.git.GitOperations.BlameLine;
 import de.planmarshall.provider.git.GitOperations.CommitInfo;
@@ -127,7 +129,9 @@ class JGitOperationsBlameTest extends JGitOperationsFixtures {
 
         var result = git.blame(new BlameInput(repo, HEAD, STORY, new LineRange(4, 1)));
 
-        assertEquals(GitOutcome.RANGE_REFUSED, result.outcome(), "a range past the file is refused");
+        assertAll("the refused range",
+                () -> assertEquals(GitOutcome.FAILED, result.outcome(), "a range past the file is refused"),
+                () -> assertTrue(result.detail().startsWith("range refused:"), "the detail names the range"));
     }
 
     @Test
@@ -137,7 +141,7 @@ class JGitOperationsBlameTest extends JGitOperationsFixtures {
 
         var result = git.blame(new BlameInput(repo, HEAD, names.next() + ".txt", null));
 
-        assertEquals(GitOutcome.PATH_NOT_FOUND, result.outcome(), "an absent path is not found");
+        assertEquals(GitOutcome.NOT_FOUND, result.outcome(), "an absent path is not found");
     }
 
     @Test
@@ -148,7 +152,9 @@ class JGitOperationsBlameTest extends JGitOperationsFixtures {
 
         var result = git.blame(new BlameInput(repo, HEAD, "bin.dat", null));
 
-        assertEquals(GitOutcome.BINARY_FILE, result.outcome(), "a binary file has no line attribution");
+        assertAll("the binary file",
+                () -> assertEquals(GitOutcome.FAILED, result.outcome(), "a binary file is refused"),
+                () -> assertTrue(result.detail().startsWith("binary file:"), "the detail names the binary file"));
     }
 
     @Test
@@ -172,7 +178,7 @@ class JGitOperationsBlameTest extends JGitOperationsFixtures {
 
         var result = git.blame(new BlameInput(repo, head, STORY, null));
 
-        assertEquals(GitOutcome.GIT_IDENTITY_AMBIGUOUS, result.outcome(), "a branch named like the id is ambiguous");
+        assertEquals(GitOutcome.AMBIGUOUS, result.outcome(), "a branch named like the id is ambiguous");
     }
 
     @Test
@@ -182,7 +188,7 @@ class JGitOperationsBlameTest extends JGitOperationsFixtures {
 
         var result = git.blame(new BlameInput(repo, names.next(), STORY, null));
 
-        assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "an unknown name is an unknown revision");
+        assertEquals(GitOutcome.NOT_FOUND, result.outcome(), "an unknown name is an unknown revision");
     }
 
     @Test

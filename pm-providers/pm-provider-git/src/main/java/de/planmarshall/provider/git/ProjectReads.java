@@ -45,6 +45,8 @@ import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.treewalk.filter.PathFilterGroup;
 import org.eclipse.jgit.util.io.DisabledOutputStream;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
 import de.planmarshall.provider.git.GitOperations.BlameInput;
 import de.planmarshall.provider.git.GitOperations.BlameLine;
 import de.planmarshall.provider.git.GitOperations.ChangeKind;
@@ -142,7 +144,7 @@ final class ProjectReads {
                 }
             }
             if (best == null) {
-                return GitResult.of(GitOutcome.NO_COMMON_ANCESTOR, firstDetail + " and " + secondDetail);
+                return GitCoreMapping.noCommonAncestor(firstDetail + " and " + secondDetail);
             }
             return GitResult.ok(best.name());
         }
@@ -230,11 +232,11 @@ final class ProjectReads {
         ObjectId commitId = Objects.requireNonNull(revision.value(), "revision");
         var content = blobAt(repository, commitId, input.path());
         if (content.isEmpty()) {
-            return GitResult.of(GitOutcome.PATH_NOT_FOUND, input.path() + " at " + commitId.name());
+            return GitCoreMapping.pathNotFound(input.path() + " at " + commitId.name());
         }
         byte[] bytes = content.get();
         if (RawText.isBinary(bytes)) {
-            return GitResult.of(GitOutcome.BINARY_FILE, input.path() + " at " + commitId.name());
+            return GitCoreMapping.binaryFile(input.path() + " at " + commitId.name());
         }
         int lineCount = new RawText(bytes).size();
         int from = 1;
@@ -243,7 +245,7 @@ final class ProjectReads {
         if (range != null) {
             long end = (long) range.start() + range.count() - 1;
             if (range.start() < 1 || range.count() < 1 || end > lineCount) {
-                return GitResult.of(GitOutcome.RANGE_REFUSED,
+                return GitCoreMapping.rangeRefused(
                         range.start() + "+" + range.count() + " of " + lineCount + " lines");
             }
             from = range.start();

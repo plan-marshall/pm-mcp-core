@@ -9,6 +9,9 @@
  */
 package de.planmarshall.provider.git;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
+
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -163,7 +166,9 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
 
         var result = git.captureSnapshot(root);
 
-        assertEquals(GitOutcome.UNBORN_HEAD, result.outcome(), "an unborn HEAD is a closed outcome");
+        assertAll("the unborn head",
+                () -> assertEquals(GitOutcome.FAILED, result.outcome(), "an unborn head is a closed outcome"),
+                () -> assertTrue(result.detail().startsWith("unborn head:"), "the detail names the unborn head"));
     }
 
     @Test
@@ -184,7 +189,7 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
         var result = git.captureRefWrite(new CaptureRefWriteInput(repo, planId,
                 GitGenerators.commitIds().next()));
 
-        assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "an absent commit is an unknown revision");
+        assertEquals(GitOutcome.NOT_FOUND, result.outcome(), "an absent commit is an unknown revision");
     }
 
     @Test
@@ -195,7 +200,7 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
 
         var result = git.captureRefWrite(new CaptureRefWriteInput(repo, names.next(), blob));
 
-        assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "a blob id is no commit for the capture ref");
+        assertEquals(GitOutcome.NOT_FOUND, result.outcome(), "a blob id is no commit for the capture ref");
     }
 
     @Test

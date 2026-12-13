@@ -29,10 +29,10 @@ import org.eclipse.jgit.lib.StoredConfig;
 import de.planmarshall.provider.git.GitOperations.CommitInput;
 import de.planmarshall.provider.git.GitOperations.Identity;
 import de.planmarshall.provider.git.GitOperations.WorktreeSha;
-import de.planmarshall.provider.git.GitOutcome;
-import de.planmarshall.provider.git.GitResult;
 import de.planmarshall.provider.git.JGitOperations;
-import de.planmarshall.provider.git.RemotePolicy;
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
+import de.cuioss.git.document.core.RemotePolicy;
 import de.planmarshall.provider.git.ported.PortedFixtures.Directive;
 import de.planmarshall.provider.git.ported.PortedFixtures.Fixture;
 import de.planmarshall.provider.git.ported.PortedFixtures.Shape;
@@ -47,7 +47,8 @@ import de.planmarshall.provider.git.ported.PortedFixtures.Shape;
  * {@link JGitOperations#worktreeSha}, the public contract, and keeps the result under its label.
  * <p>
  * The legacy mapping of {@code script-shared/scripts/worktree_sha.py} lives here and nowhere else: the original's
- * {@code None} digest is {@link GitOutcome#UNAVAILABLE} (a failing step named in the detail), and its
+ * {@code None} digest is {@link GitOutcome#FAILED} with a detail that opens {@code unavailable:} (a failing step named
+ * after it), and its
  * {@code str | Path} argument is a {@link Path}. The {@code initial} repository of a fixture is the original suite's
  * {@code _init_repo}: one commit holding {@code tracked.txt} with the content {@code original\n}.
  * <p>

@@ -9,6 +9,10 @@
  */
 package de.planmarshall.provider.git;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
+import de.cuioss.git.document.core.RemotePolicy;
+
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -86,6 +90,61 @@ abstract class JGitOperationsFixtures {
 
     static String text() {
         return Generators.letterStrings(1, 40).next();
+    }
+
+    /** The fixture path of the plain file of a source repository. */
+    static final String CSV_PATH = "data/test.csv";
+
+    /** The fixture path of the LFS pointer of a source repository. */
+    static final String POINTER_PATH = "data/big.jsonl";
+
+    /** @return a generated full commit id: 40 lower-case hex digits */
+    static String commitId() {
+        return GitGenerators.commitIds().next();
+    }
+
+    /** @return generated text of one line, ended by a line feed */
+    static String line() {
+        return Generators.letterStrings(1, 40).next() + "\n";
+    }
+
+    /**
+     * @return a generated LFS pointer; its three keys and their order are the wire format of the Git LFS
+     *         specification, the object id and size are generated
+     */
+    static String lfsPointer() {
+        return "version https://git-lfs.github.com/spec/v1\noid sha256:"
+                + Generators.strings("0123456789abcdef", 64, 64).next() + "\nsize "
+                + Generators.integers(1, 100_000).next() + "\n";
+    }
+
+    /**
+     * Creates a source repository with a plain file and an LFS pointer, configured to serve any commit by its id.
+     *
+     * @param git     the operations creating it
+     * @param root    the working tree of the source repository
+     * @param csv     the content of the plain file {@value #CSV_PATH}
+     * @param pointer the content of the LFS pointer {@value #POINTER_PATH}
+     * @return the id of its one commit
+     */
+    static String sourceRepository(JGitOperations git, Path root, String csv, String pointer) throws IOException {
+        var author = new Identity(Generators.letterStrings(3, 12).next(), new EmailGenerator().next());
+        assertTrue(git.init(root, Generators.strings("ghijklmnopqrstuvwxyz", 4, 12).next()).isOk(),
+                "the source repository is initialised");
+        Files.createDirectories(root.resolve("data"));
+        Files.writeString(root.resolve(CSV_PATH), csv, StandardCharsets.UTF_8);
+        Files.writeString(root.resolve(POINTER_PATH), pointer, StandardCharsets.UTF_8);
+        var committed = git.commit(
+                new CommitInput(root, Generators.letterStrings(3, 30).next(), author, author, List.of()));
+        assertAll(committed.detail(),
+                () -> assertEquals(GitOutcome.OK, committed.outcome(), "the source repository's commit is made"));
+        try (Git jgit = Git.open(root.toFile())) {
+            var config = jgit.getRepository().getConfig();
+            // the configuration key by which a remote serves any commit by its id
+            config.setBoolean("uploadpack", null, "allowAnySHA1InWant", true);
+            config.save();
+        }
+        return committed.value().id();
     }
 
     String file() {

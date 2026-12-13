@@ -9,6 +9,9 @@
  */
 package de.planmarshall.provider.git;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
+
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -136,7 +139,7 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
 
         var listing = git.readTreeAt(new ReadTreeAtInput(repo, names.next(), null));
 
-        assertEquals(GitOutcome.UNKNOWN_REVISION, listing.outcome(), "an unknown revision is unknown");
+        assertEquals(GitOutcome.NOT_FOUND, listing.outcome(), "an unknown revision is unknown");
     }
 
     @Test

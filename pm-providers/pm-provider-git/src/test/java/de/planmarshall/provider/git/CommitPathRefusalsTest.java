@@ -9,6 +9,8 @@
  */
 package de.planmarshall.provider.git;
 
+import de.cuioss.git.document.core.RefusingFS;
+
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

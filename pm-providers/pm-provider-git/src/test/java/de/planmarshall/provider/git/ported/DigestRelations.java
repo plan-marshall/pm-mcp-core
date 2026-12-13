@@ -26,9 +26,9 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.function.Executable;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
 import de.planmarshall.provider.git.GitOperations.WorktreeSha;
-import de.planmarshall.provider.git.GitOutcome;
-import de.planmarshall.provider.git.GitResult;
 import de.planmarshall.provider.git.ported.PortedFixtures.Directive;
 
 /**
@@ -39,8 +39,8 @@ import de.planmarshall.provider.git.ported.PortedFixtures.Directive;
  * <ul>
  * <li>{@code same a b}: both results succeeded and their digests are equal.</li>
  * <li>{@code different a b}: both results succeeded and their digests differ.</li>
- * <li>{@code unavailable a step}: the result is {@link GitOutcome#UNAVAILABLE} and its detail names the failing
- * step.</li>
+ * <li>{@code unavailable a step}: the result failed fail-closed ({@link GitOutcome#FAILED}) and its detail names the
+ * failing step after the {@code unavailable:} marker.</li>
  * </ul>
  * Every successful result carries hash version {@code 1} and a digest of 64 lower-case hexadecimal characters (its
  * form, never its value). An unavailable result never enters an equality assertion: {@code same} or {@code different}
@@ -111,8 +111,8 @@ final class DigestRelations {
         GitResult<WorktreeSha> first = result(where, results, args.getFirst());
         switch (expectation.keyword()) {
             case UNAVAILABLE -> assertAll(where + ": detail " + first.detail(),
-                    () -> assertEquals(GitOutcome.UNAVAILABLE, first.outcome(), "outcome of an unavailable result"),
-                    () -> assertTrue(first.detail().startsWith(args.get(1) + STEP_SEPARATOR),
+                    () -> assertEquals(GitOutcome.FAILED, first.outcome(), "outcome of an unavailable result"),
+                    () -> assertTrue(first.detail().startsWith("unavailable: " + args.get(1) + STEP_SEPARATOR),
                             "detail names the expected failing step"));
             case SAME, DIFFERENT -> {
                 GitResult<WorktreeSha> second = result(where, results, args.get(1));

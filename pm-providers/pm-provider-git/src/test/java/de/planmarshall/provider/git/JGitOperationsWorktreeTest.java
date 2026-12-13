@@ -9,6 +9,9 @@
  */
 package de.planmarshall.provider.git;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
+
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -184,10 +187,10 @@ class JGitOperationsWorktreeTest extends JGitOperationsFixtures {
                 () -> assertEquals(GitOutcome.BRANCH_CHECKED_OUT, git.worktreeAdd(new WorktreeAddInput(repo,
                                 worktrees().resolve(again), branch, false, HEAD)).outcome(),
                         "the main worktree's branch is checked out"),
-                () -> assertEquals(GitOutcome.UNKNOWN_REVISION, git.worktreeAdd(new WorktreeAddInput(repo,
+                () -> assertEquals(GitOutcome.NOT_FOUND, git.worktreeAdd(new WorktreeAddInput(repo,
                                 worktrees().resolve(again), names.next(), false, HEAD)).outcome(),
                         "a missing branch is an unknown revision"),
-                () -> assertEquals(GitOutcome.UNKNOWN_REVISION, git.worktreeAdd(new WorktreeAddInput(repo,
+                () -> assertEquals(GitOutcome.NOT_FOUND, git.worktreeAdd(new WorktreeAddInput(repo,
                                 worktrees().resolve(again), null, false, names.next())).outcome(),
                         "an unknown start point is refused"),
                 () -> assertEquals(GitOutcome.NOT_A_REPOSITORY, git.worktreeAdd(new WorktreeAddInput(plain,
