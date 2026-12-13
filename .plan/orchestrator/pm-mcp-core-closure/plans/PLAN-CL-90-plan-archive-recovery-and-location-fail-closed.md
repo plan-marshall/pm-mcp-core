@@ -20,7 +20,7 @@ Plan parameters:
 
 ## Objective
 
-Two merged readers of the plan store answer "fine" where they could not tell. `PlanArchiveRecovery` leaves an ended plan under `plans/` at every start with no signal when the roll-forward retains its journal, and `PlanLocation` reads an existence it could not determine as absence and lets an unreadable existing status escape as an exception instead of the `Unreadable` answer its own type promises. Both break Missing Is Not Empty and ADR-019. `PLAN-CL-16` (the end acts and its crash test, which depends on recovery healing the plan), `PLAN-CL-31` and `PLAN-CL-59` (the id-availability re-check through the location) build on both, so this plan is run before them.
+Two merged readers of the plan store answer "fine" where they could not tell. `PlanArchiveRecovery` leaves an ended plan under `plans/` at every start with no signal when the roll-forward retains its journal, and `PlanLocation` reads an existence it could not determine as absence and lets an unreadable existing status escape as an exception instead of the `Unreadable` answer its own type promises. Both break Missing Is Not Empty and ADR-019. `PLAN-CL-16` (the end acts and its crash test, whose test needs recovery to heal the plan), `PLAN-CL-31` and `PLAN-CL-59` (the id-availability re-check through the location) build on both, so this plan is run before them.
 
 ## Provenance
 

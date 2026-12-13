@@ -131,6 +131,11 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - Builds on this code: PLAN-CL-11 (the review reads the registers) and every plan that appends to the epic inbox or a mailbox.
   - Fix plan staged on the operator's word (2026-12-13): PLAN-CL-91 (`epic-message-identity-duplicates-and-fallback`, WS-02, two deliverables, one operator decision owed at its outline). It shares `store-schemas.adoc` with the running PLAN-CL-81 (weighted overlap 2.5, no shared code file declared); sequence it behind PLAN-CL-81 if that plan edits `MessageLog`.
   [keep: open_item — the PLAN-CL-06 findings are carried by the staged fix plan PLAN-CL-91 until it lands]
+- **PLAN-CL-01 landing, layer 3 (2026-12-13; `landings/PLAN-CL-01.md`)**: one major in the merged owed-outside register, reported to the operator, no fix plan staged without the operator's word.
+  - Four rows of the register's Unowned table (`doc/plans/owed-outside.adoc`, after the D5/D6/D7 row) say a gap has no owner, and the tree or a staged spec says otherwise: `DeclarativeDomainAxisD` exists in `pm-core` (built by PLAN-AR-01); the commit-boundary families are PLAN-CL-53 deliverables 1 and 2 (`PLAN-CL-53:30`); the `no_code_delta` prune is built and tested (`PLAN-CL-52:89`); the enrolment's egress members are PLAN-CL-73 deliverable 1 (`PLAN-CL-73:37`). The rows came from the older `regr-E` and `regr-F` notes and were not re-read at the head. Two minors travel with the repair: the D5/D6/D7 row is half owned (D5 has `worker-integration-tests`), and four items are entered twice.
+  - Also open, no owner: ADR `workflow-scenario/007` is partly self-contradictory (Status `Accepted`, alternative 3 and the first consequence still say the package stays open, `:6`, `:49-56`, `:14`, `:70`), and five ADRs name the deleted package files by path (`core-queue/012`, `013`, `runtime-worker/028`, `workflow-scenario/009`, `010`).
+  - Builds on this code: the register is read by PLAN-CL-72 and PLAN-CL-73 (which write their own tails into it) and by every later routing of an owed-outside item.
+  [keep: open_item — the PLAN-CL-01 register findings await the operator's word on a fix plan]
 
 ## Watches
 
