@@ -64,7 +64,6 @@ timers: the system view reads them from the runtime's stamp (ADR `runtime-metric
 
 The waits this plan owns are `build`, `model_job` and `git`. A wait is opened with `MetricsRecorder.beginWait(reason,
 phase)` and ended with `WaitHandle.end(transaction)`:
-
 * the end derives the slices of the interval with `PauseSlices` over the sleep spans the runtime observed
   (`SleepSpanObserver`), so a wait that crossed a sleep span yields its own row beside a `paused` slice with
   `deliberate: true`;
@@ -77,8 +76,9 @@ The rows of the other reasons belong to their owners and are written through the
 `provider_rate_limit` PLAN-CL-55's; `merge_mutex` PLAN-CL-55 deliverable 1's; `prerequisite` PLAN-CL-43's;
 `review_bot_window` PLAN-CL-51 deliverable 5's; `integrity_hold` PLAN-CL-17's.
 
-A start calls `restore()`, which counts the waits the plan's store already holds, so a restart rebuilds the figure from
-the store instead of resetting it.
+A start calls `restore()`, which counts the waits the plan's store already holds, and `restoreGauges(snapshot)`, which
+sets every gauge the recovered state carries — so a restart rebuilds the figures from the state instead of resetting
+them. A wait whose append fails stays open: it is neither stored nor counted, and the caller may end it again.
 
 == The Models' Windows
 
@@ -87,12 +87,13 @@ the store instead of resetting it.
 * the `hour` window per UTC hour of a task row's `recorded_at`;
 * `today` and `7d` on the UTC day.
 
-A task row contributes one call and its measured token total; a usage-aggregate row contributes its calls and its three
-token figures to `today` and `7d` only, because it is one row per UTC day, project, model and role — a deleted plan keeps
-`today` and `7d` and no hourly split. A window is measured only when every row it rests on was read and every token
-figure was measured: an unreadable store and a window whose rows carry an unmeasured total answer `unavailable`, never
-`0`. `fill(registry)` sets `models.calls`, `models.total_tokens`, `models.tokens_in` and `models.tokens_out` for the
-current hour, today and the seven days.
+A task row contributes one call and its measured token figures; a usage-aggregate row contributes its calls and its three
+token figures to `today` and `7d` only. The aggregate writes one row per deletion, per UTC day, project, model and role,
+and `ModelWindows` is the reader that folds the rows of one key by summation — a deleted plan keeps `today` and `7d` and
+no hourly split. A window is measured only when every row it rests on was read and every token figure was measured: an
+unreadable store, and a window whose rows carry an unmeasured total, answer `unavailable`, never `0`. `fill(registry)`
+sets `models.calls`, `models.total_tokens`, `models.tokens_in` and `models.tokens_out` for the current hour, today and the
+seven days, and marks the instances a previous fill recorded unavailable when a source cannot be read.
 
 == The Snapshot and the Change Feed
 
@@ -110,9 +111,14 @@ current hour, today and the seven days.
 * *`unavailable` is never `0`*: a gauge nothing measured, an unreadable store and an unmeasured token total all read
   `unavailable`; a measured `0` is a value of its own.
 * *A wait row always carries a phase*: it is written to a plan's metrics store, never to an epic's or the workspace's.
+* *A wait is deliberate exactly when its reason is*: `WaitReason.deliberate()` is the schema's rule, and `WaitRow` refuses
+  a row whose `deliberate` disagrees with its reason.
 * *The held and paused states read `unavailable` until their owners land* — PLAN-CL-17's hold record and PLAN-CL-14's
-  pause record — and so does `runtime.disk.machine_store` until PLAN-CL-29 implements its port; the landing message
-  lists them as not built.
+  pause record — and so does `runtime.disk.machine_store` until PLAN-CL-29 implements its port.
+* *Seven catalogue figures are not built by this plan and read `unavailable`*: `runtime.uptime`, `runtime.memory.heap`,
+  `runtime.memory.resident`, `runtime.cpu` and `runtime.listeners` (the start sequence's and the transport's) and
+  `models.errors` and `models.retries` (the attempt-end transaction's). The runtime's owners record them when they are
+  wired; the landing message and the pull request list them as not built.
 
 == Testing
 

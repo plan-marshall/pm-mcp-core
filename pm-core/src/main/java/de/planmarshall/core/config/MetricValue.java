@@ -65,6 +65,9 @@ public record MetricValue(String name, MetricKind kind, String unit, List<Metric
         if (value != null && measuredAt == null) {
             throw new IllegalArgumentException("A measured figure carries the instant it was taken at: " + name);
         }
+        if (value != null && !Double.isFinite(value)) {
+            throw new IllegalArgumentException("A measured figure is a finite number: " + name);
+        }
     }
 
     /**

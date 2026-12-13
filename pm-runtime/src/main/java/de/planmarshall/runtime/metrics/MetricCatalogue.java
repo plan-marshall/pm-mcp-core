@@ -9,9 +9,13 @@
  */
 package de.planmarshall.runtime.metrics;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.config.InMemoryMetricsRegistry;
@@ -97,39 +101,47 @@ public class MetricCatalogue {
     private static final String TASK_ROW = "the transaction that writes a task row";
     private static final String ATTEMPT_END = "the transaction that ends an attempt";
 
+    /** The closed value set of the {@code kind} label of `work.waits`: the thirteen wait reasons. */
+    private static final Set<String> WAIT_REASONS = Arrays.stream(WaitReason.values())
+            .map(WaitReason::wireName).collect(Collectors.toCollection(TreeSet::new));
+
+    /** The closed value set of the {@code kind} label of the models' figures: the three windows. */
+    private static final Set<String> WINDOWS = Arrays.stream(ModelWindows.Window.values())
+            .map(ModelWindows.Window::wireName).collect(Collectors.toCollection(TreeSet::new));
+
     /**
      * @return the catalogue, one definition per figure, in name order
      */
     public static List<MetricDefinition> definitions() {
         return List.of(
                 gauge("models.calls", "count", Set.of("model", "role", KIND), Set.of("model", "role", KIND),
-                        TASK_ROW),
+                        Map.of(KIND, WINDOWS), TASK_ROW),
                 gauge("models.errors", "count", Set.of("model", "role", KIND, STATE),
-                        Set.of("model", "role", KIND), ATTEMPT_END),
+                        Set.of("model", "role", KIND), Map.of(KIND, WINDOWS), ATTEMPT_END),
                 gauge("models.retries", "count", Set.of("model", "role", KIND, STATE),
-                        Set.of("model", "role", KIND), ATTEMPT_END),
+                        Set.of("model", "role", KIND), Map.of(KIND, WINDOWS), ATTEMPT_END),
                 gauge("models.tokens_in", "tokens", Set.of("model", "role", KIND), Set.of("model", "role", KIND),
-                        TASK_ROW),
+                        Map.of(KIND, WINDOWS), TASK_ROW),
                 gauge("models.tokens_out", "tokens", Set.of("model", "role", KIND), Set.of("model", "role", KIND),
-                        TASK_ROW),
+                        Map.of(KIND, WINDOWS), TASK_ROW),
                 gauge("models.total_tokens", "tokens", Set.of("model", "role", KIND), Set.of("model", "role", KIND),
-                        TASK_ROW),
-                gauge("runtime.cpu", "percent", Set.of(), Set.of(), START_SEQUENCE),
-                gauge(RUNTIME_DISK_MACHINE_STORE, "bytes", Set.of(), Set.of(), PERIODIC_SWEEP),
-                gauge("runtime.listeners", "count", Set.of(STATE), Set.of(STATE), TRANSPORT),
-                gauge("runtime.memory.heap", "bytes", Set.of(), Set.of(), START_SEQUENCE),
-                gauge("runtime.memory.resident", "bytes", Set.of(), Set.of(), START_SEQUENCE),
-                gauge("runtime.uptime", "seconds", Set.of(), Set.of(), START_SEQUENCE),
-                gauge(WORK_JOBS, "count", Set.of(KIND, STATE), Set.of(KIND, STATE), JOB_RUNNER),
-                gauge(WORK_LEASES, "count", Set.of(), Set.of(), LOCKS_AND_LEASES),
-                gauge(WORK_LOCKS, "count", Set.of(), Set.of(), LOCKS_AND_LEASES),
-                gauge(WORK_SCOPES, "count", Set.of(KIND, STATE, "project"), Set.of(KIND, STATE, "project"),
+                        Map.of(KIND, WINDOWS), TASK_ROW),
+                gauge("runtime.cpu", "percent", Set.of(), Set.of(), Map.of(), START_SEQUENCE),
+                gauge(RUNTIME_DISK_MACHINE_STORE, "bytes", Set.of(), Set.of(), Map.of(), PERIODIC_SWEEP),
+                gauge("runtime.listeners", "count", Set.of(STATE), Set.of(STATE), Map.of(), TRANSPORT),
+                gauge("runtime.memory.heap", "bytes", Set.of(), Set.of(), Map.of(), START_SEQUENCE),
+                gauge("runtime.memory.resident", "bytes", Set.of(), Set.of(), Map.of(), START_SEQUENCE),
+                gauge("runtime.uptime", "seconds", Set.of(), Set.of(), Map.of(), START_SEQUENCE),
+                gauge(WORK_JOBS, "count", Set.of(KIND, STATE), Set.of(KIND, STATE), Map.of(), JOB_RUNNER),
+                gauge(WORK_LEASES, "count", Set.of(), Set.of(), Map.of(), LOCKS_AND_LEASES),
+                gauge(WORK_LOCKS, "count", Set.of(), Set.of(), Map.of(), LOCKS_AND_LEASES),
+                gauge(WORK_SCOPES, "count", Set.of(KIND, STATE, "project"), Set.of(KIND, STATE, "project"), Map.of(),
                         TRANSITIONS),
-                gauge(WORK_SLOTS, "count", Set.of(KIND, STATE), Set.of(KIND, STATE), SLOT_SCHEDULER),
-                gauge(WORK_TASKS, "count", Set.of(STATE, "role"), Set.of(STATE, "role"), TASK_QUEUE),
-                counter(WORK_WAITS, Set.of(KIND), Set.of(KIND), WAIT_REGISTRATIONS),
+                gauge(WORK_SLOTS, "count", Set.of(KIND, STATE), Set.of(KIND, STATE), Map.of(), SLOT_SCHEDULER),
+                gauge(WORK_TASKS, "count", Set.of(STATE, "role"), Set.of(STATE, "role"), Map.of(), TASK_QUEUE),
+                counter(WORK_WAITS, Set.of(KIND), Set.of(KIND), Map.of(KIND, WAIT_REASONS), WAIT_REGISTRATIONS),
                 gauge(WORK_WORKERS, "count", Set.of("role", "harness", "model", STATE),
-                        Set.of("role", "harness", "model", STATE), SUPERVISOR));
+                        Set.of("role", "harness", "model", STATE), Map.of(), SUPERVISOR));
     }
 
     /**
@@ -151,13 +163,14 @@ public class MetricCatalogue {
     }
 
     private static MetricDefinition gauge(String name, String unit, Set<String> labels, Set<String> required,
-            String owner) {
+            Map<String, Set<String>> closedValues, String owner) {
         return MetricDefinition.builder().name(name).kind(MetricKind.GAUGE).unit(unit).tagNames(labels)
-                .requiredTagNames(required).owner(owner).build();
+                .requiredTagNames(required).closedValues(closedValues).owner(owner).build();
     }
 
-    private static MetricDefinition counter(String name, Set<String> labels, Set<String> required, String owner) {
+    private static MetricDefinition counter(String name, Set<String> labels, Set<String> required,
+            Map<String, Set<String>> closedValues, String owner) {
         return MetricDefinition.builder().name(name).kind(MetricKind.COUNTER).unit("count").tagNames(labels)
-                .requiredTagNames(required).owner(owner).build();
+                .requiredTagNames(required).closedValues(closedValues).owner(owner).build();
     }
 }

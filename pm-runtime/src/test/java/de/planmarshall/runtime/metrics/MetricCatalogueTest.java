@@ -132,13 +132,28 @@ class MetricCatalogueTest {
         }
 
         @Test
+        @DisplayName("is refused with the value named when the kind is no wait reason")
+        void undeclaredWaitReason() {
+            MetricsRegistry registry = MetricCatalogue.inMemoryRegistry();
+
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> registry.increment(MetricCatalogue.WORK_WAITS,
+                            List.of(new MetricTag(MetricCatalogue.KIND, "waiting"))),
+                    "a wait reason outside the thirteen should be refused");
+
+            assertTrue(refusal.getMessage().contains("waiting"),
+                    "the refusal should name the undeclared reason");
+        }
+
+        @Test
         @DisplayName("is refused with the label named when the label is outside the figure's set")
         void labelOutsideTheSet() {
             MetricsRegistry registry = MetricCatalogue.inMemoryRegistry();
 
             var refusal = assertThrows(IllegalArgumentException.class,
                     () -> registry.increment(MetricCatalogue.WORK_WAITS,
-                            List.of(new MetricTag(MetricCatalogue.KIND, "waiting"), new MetricTag("model", "any"))),
+                            List.of(new MetricTag(MetricCatalogue.KIND, WaitReason.BUILD.wireName()),
+                                    new MetricTag("model", "any"))),
                     "a label outside the closed set should be refused");
 
             assertTrue(refusal.getMessage().contains("model"),

@@ -41,7 +41,8 @@ Instant startedAt) {
 
     /**
      * @throws NullPointerException     if the phase, the reason or the start is {@code null}
-     * @throws IllegalArgumentException if the duration is negative
+     * @throws IllegalArgumentException if the duration is negative, or the deliberation is not the one the reason
+     *                                  fixes ({@link WaitReason#deliberate()})
      */
     public WaitRow {
         Objects.requireNonNull(phase, "phase");
@@ -49,6 +50,10 @@ Instant startedAt) {
         Objects.requireNonNull(startedAt, "startedAt");
         if (durationMs < 0) {
             throw new IllegalArgumentException("A wait is not negative: " + durationMs);
+        }
+        if (deliberate != waitReason.deliberate()) {
+            throw new IllegalArgumentException("The reason '%s' is deliberate: %s"
+                    .formatted(waitReason.wireName(), waitReason.deliberate()));
         }
     }
 }

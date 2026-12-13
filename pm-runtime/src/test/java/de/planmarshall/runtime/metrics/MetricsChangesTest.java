@@ -30,6 +30,7 @@ import de.planmarshall.core.config.MetricDefinition;
 import de.planmarshall.core.config.MetricTag;
 import de.planmarshall.core.config.MetricsRegistry;
 import de.planmarshall.core.store.WaitReason;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The snapshot and the changed-figure feed (Runtime Lifecycle Specification § The Runtime's Metrics): the snapshot lists
@@ -88,6 +89,21 @@ class MetricsChangesTest {
 
             assertEquals(1D, snapshot.figure(MetricCatalogue.WORK_WAITS, tags).orElseThrow()
                     .measuredValue().orElseThrow(), "the snapshot should carry the counted wait");
+        }
+
+        @Test
+        @DisplayName("finds a figure whose labels the caller gives in another order")
+        void labelOrder() {
+            var registry = registry();
+            var role = CoreGenerators.lowerCaseWords(2, 20).next();
+            registry.setGauge(MetricCatalogue.WORK_TASKS, List.of(new MetricTag("role", role),
+                    new MetricTag(MetricCatalogue.STATE, "queued")), 2D);
+
+            var snapshot = MetricsSnapshot.capture(registry);
+
+            assertTrue(snapshot.figure(MetricCatalogue.WORK_TASKS, List.of(
+                    new MetricTag(MetricCatalogue.STATE, "queued"), new MetricTag("role", role)))
+                    .isPresent(), "the lookup should ignore the caller's label order");
         }
     }
 
@@ -152,6 +168,24 @@ class MetricsChangesTest {
             changes.drain();
 
             assertFalse(changes.drain().isPresent(), "an interval without a change should yield nothing");
+        }
+
+        @Test
+        @DisplayName("yields nothing when a figure is re-recorded with an unchanged value")
+        void unchangedValue() {
+            var registry = registry();
+            registry.setGauge(MetricCatalogue.RUNTIME_DISK_MACHINE_STORE, List.of(), 1_024D);
+            var beginning = start();
+            Clock clock = createMock(Clock.class);
+            expect(clock.instant()).andReturn(beginning).andReturn(beginning.plusSeconds(1));
+            replay(clock);
+            var changes = new MetricsChanges(registry, clock);
+            changes.drain();
+
+            registry.setGauge(MetricCatalogue.RUNTIME_DISK_MACHINE_STORE, List.of(), 1_024D);
+
+            assertFalse(changes.drain().isPresent(),
+                    "a re-recorded but unchanged value should yield nothing");
         }
 
         @Test

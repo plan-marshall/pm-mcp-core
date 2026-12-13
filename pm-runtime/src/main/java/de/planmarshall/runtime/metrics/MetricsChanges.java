@@ -15,6 +15,7 @@ import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.config.MetricValue;
 import de.planmarshall.core.config.MetricsEventInterval;
 import de.planmarshall.core.config.MetricsRegistry;
 
@@ -78,7 +79,21 @@ public final class MetricsChanges {
         if (previous == null) {
             return Optional.of(current);
         }
-        var changed = current.figures().stream().filter(value -> !previous.contains(value)).toList();
+        var changed = current.figures().stream()
+                .filter(value -> previous.figures().stream().noneMatch(earlier -> sameFigure(earlier, value)))
+                .toList();
         return changed.isEmpty() ? Optional.empty() : Optional.of(MetricsSnapshot.of(changed));
+    }
+
+    /**
+     * @param earlier a figure of the last emitted set
+     * @param current a figure of the captured set
+     * @return whether the two are the same figure of the same value; the instant differs on every re-recording of an
+     *         unchanged value, and an unchanged value is no change
+     */
+    private static boolean sameFigure(MetricValue earlier, MetricValue current) {
+        return earlier.name().equals(current.name()) && earlier.kind() == current.kind()
+                && earlier.unit().equals(current.unit()) && earlier.tags().equals(current.tags())
+                && Objects.equals(earlier.value(), current.value());
     }
 }

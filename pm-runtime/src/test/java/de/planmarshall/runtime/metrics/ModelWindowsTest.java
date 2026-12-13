@@ -48,6 +48,7 @@ import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.ServedModels;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.metrics.ModelWindows.Window;
 
@@ -64,18 +65,18 @@ class ModelWindowsTest {
 
     private static final String MODEL = "model";
     private static final String ROLE = "role";
-    private static final String PROJECT = "pm-mcp-core";
-
     @TempDir
     Path base;
 
     private final AtomicInteger tasks = new AtomicInteger();
+    private String project;
     private Instant now;
     private AuditSink audit;
     private FileLockManager locks;
 
     @BeforeEach
     void createWindows() {
+        project = CoreGenerators.lowerCaseWords(2, 20).next();
         now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next())
                 .truncatedTo(ChronoUnit.DAYS).plusSeconds(12 * 3600L + 60);
         audit = createNiceMock(AuditSink.class);
@@ -88,7 +89,8 @@ class ModelWindowsTest {
     }
 
     private Plan plan() throws IOException {
-        var scope = JournalScope.plan(base, PROJECT,
+        var scope = JournalScope.plan(base,
+                "project-" + Generators.letterStrings(6, 12).next().toLowerCase(Locale.ROOT),
                 "plan-" + Generators.letterStrings(6, 12).next().toLowerCase(Locale.ROOT));
         Files.createDirectories(scope.journalFile().getParent());
         return new Plan(scope, new MetricsStore(scope));
@@ -164,7 +166,7 @@ class ModelWindowsTest {
             var before = new ModelWindows(List.of(plan.store()), aggregate(List.of()), clock()).derive();
 
             var day = LocalDate.ofInstant(now, ZoneOffset.UTC);
-            var after = new ModelWindows(List.of(), aggregate(List.of(UsageRow.builder().day(day).projectId(PROJECT)
+            var after = new ModelWindows(List.of(), aggregate(List.of(UsageRow.builder().day(day).projectId(project)
                     .model(MODEL).role(ROLE).calls(2).tokensIn(1_000L).tokensOut(0L).totalTokens(1_000L).tasks(2)
                     .tasksUnmeasured(0).totalIsFloor(false).build())), clock()).derive();
 
@@ -219,6 +221,24 @@ class ModelWindowsTest {
                             .measuredValue().orElseThrow(), "the hour's calls should be the rows of the hour"),
                     () -> assertEquals(1_000D, registry.figure(MetricCatalogue.MODELS_TOTAL_TOKENS, tags)
                             .measuredValue().orElseThrow(), "the hour's tokens should be the rows' total"));
+        }
+
+        @Test
+        @DisplayName("mark a previously filled window unavailable when the source cannot be read")
+        void marksAStaleWindowUnavailable() throws Exception {
+            var plan = plan();
+            append(plan, now.minusSeconds(30), 500L);
+            MetricsRegistry registry = MetricCatalogue.inMemoryRegistry();
+            var windows = new ModelWindows(List.of(plan.store()), aggregate(List.of()), clock());
+            windows.fill(registry);
+            Files.writeString(plan.store().store(), "{\"format_version\":2,\"rows\":[]}", StandardCharsets.UTF_8);
+
+            windows.fill(registry);
+
+            var tags = List.of(new MetricTag("model", MODEL), new MetricTag("role", ROLE),
+                    new MetricTag(MetricCatalogue.KIND, Window.HOUR.wireName()));
+            assertFalse(registry.figure(MetricCatalogue.MODELS_CALLS, tags).isMeasured(),
+                    "a stale window should read unavailable, not its old value");
         }
     }
 }

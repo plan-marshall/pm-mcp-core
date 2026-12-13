@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.config.MetricKind;
 import de.planmarshall.core.config.MetricTag;
 import de.planmarshall.core.config.MetricsRegistry;
 import de.planmarshall.core.service.AuditSink;
@@ -177,7 +178,7 @@ class MetricsRecorderTest {
         }
 
         @Test
-        @DisplayName("rebuilds the counted waits from the store after a restart")
+        @DisplayName("rebuilds the counted waits and the gauges from the recovered state after a restart")
         void restartEqualsBefore() {
             for (var index = 0; index < 2; index++) {
                 endWait(recorder(start, end.plusSeconds(index), List.of())
@@ -185,9 +186,16 @@ class MetricsRecorderTest {
             }
             endWait(recorder(start, end, List.of())
                     .beginWait(WaitReason.GIT, MetricsRow.Phase.PHASE_5_EXECUTE));
+            var first = recorder(start, end, List.of());
+            first.recordJobs("build", "running", 3L);
+            first.recordWorkers("writer", "opencode", "m", "busy", 2L);
+            first.recordLocksAndLeases(4L, 5L);
+            var recovered = MetricsSnapshot.capture(registry);
 
             var afterRestart = MetricCatalogue.inMemoryRegistry();
-            new MetricsRecorder(afterRestart, store, List::of, Clock.systemUTC()).restore();
+            var restored = new MetricsRecorder(afterRestart, store, List::of, Clock.systemUTC());
+            restored.restore();
+            restored.restoreGauges(recovered);
 
             assertAll(
                     () -> assertEquals(2D, afterRestart.figure(MetricCatalogue.WORK_WAITS,
@@ -195,7 +203,12 @@ class MetricsRecorderTest {
                             "a restart should rebuild the build waits"),
                     () -> assertEquals(1D, afterRestart.figure(MetricCatalogue.WORK_WAITS,
                                     MetricCatalogue.waitKind(WaitReason.GIT)).measuredValue().orElseThrow(),
-                            "a restart should rebuild the git waits"));
+                            "a restart should rebuild the git waits"),
+                    () -> assertEquals(recovered.figures().stream().filter(value -> value.kind() == MetricKind.GAUGE)
+                                    .toList(),
+                            MetricsSnapshot.capture(afterRestart).figures().stream()
+                                    .filter(value -> value.kind() == MetricKind.GAUGE).toList(),
+                            "the gauges after a restart should equal those before"));
         }
     }
 
@@ -208,11 +221,15 @@ class MetricsRecorderTest {
         void oneFigurePerOwner() {
             var recorder = recorder(start, end, List.of());
             var inUse = Generators.longs(1, 5).next();
-
+            var role = CoreGenerators.lowerCaseWords(2, 20).next();
+            var harness = CoreGenerators.lowerCaseWords(2, 20).next();
+            var model = CoreGenerators.lowerCaseWords(2, 20).next();
+            var project = CoreGenerators.lowerCaseWords(2, 20).next();
+            // The job, worker and task states are the specification's vocabulary, not test data.
             recorder.recordJobs("build", "running", inUse);
-            recorder.recordWorkers("writer", "opencode", "m", "busy", inUse);
-            recorder.recordTasks("queued", "writer", inUse);
-            recorder.recordScopes("pm-mcp-core", "plan", "running", inUse);
+            recorder.recordWorkers(role, harness, model, "busy", inUse);
+            recorder.recordTasks("queued", role, inUse);
+            recorder.recordScopes(project, "plan", "running", inUse);
             recorder.recordSlots("build", "in_use", inUse);
             recorder.recordLocksAndLeases(inUse, inUse);
 
@@ -222,14 +239,14 @@ class MetricsRecorderTest {
                                     new MetricTag(MetricCatalogue.STATE, "running"))).measuredValue().orElseThrow(),
                             "the job figure should be the owner's count"),
                     () -> assertEquals((double) inUse, registry.figure(MetricCatalogue.WORK_WORKERS, List.of(
-                            new MetricTag("role", "writer"), new MetricTag("harness", "opencode"),
-                            new MetricTag("model", "m"), new MetricTag(MetricCatalogue.STATE, "busy")))
+                            new MetricTag("role", role), new MetricTag("harness", harness),
+                            new MetricTag("model", model), new MetricTag(MetricCatalogue.STATE, "busy")))
                             .measuredValue().orElseThrow(), "the worker figure should be the owner's count"),
                     () -> assertEquals((double) inUse, registry.figure(MetricCatalogue.WORK_TASKS, List.of(
-                            new MetricTag(MetricCatalogue.STATE, "queued"), new MetricTag("role", "writer")))
+                            new MetricTag(MetricCatalogue.STATE, "queued"), new MetricTag("role", role)))
                             .measuredValue().orElseThrow(), "the queue's depth should be the queued count"),
                     () -> assertEquals((double) inUse, registry.figure(MetricCatalogue.WORK_SCOPES, List.of(
-                                    new MetricTag("project", "pm-mcp-core"), new MetricTag(MetricCatalogue.KIND, "plan"),
+                                    new MetricTag("project", project), new MetricTag(MetricCatalogue.KIND, "plan"),
                                     new MetricTag(MetricCatalogue.STATE, "running"))).measuredValue().orElseThrow(),
                             "the scope figure should be the transition's count"),
                     () -> assertEquals((double) inUse, registry.figure(MetricCatalogue.WORK_SLOTS, List.of(

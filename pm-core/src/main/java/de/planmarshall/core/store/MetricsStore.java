@@ -170,10 +170,8 @@ public final class MetricsStore {
         var before = snapshot();
         var waits = new ArrayList<>(before.waitRows());
         waits.addAll(waitRows);
-        // A wait row carries no identity, so two equal intervals are two rows: the document is staged even when its
-        // content is unchanged, which the equality shortcut of the other appends would skip.
-        transaction.replace(storePath, MetricsCodec.write(new MetricsCodec.Document(before.taskRows(),
-                before.idleRows(), waits, before.foreignRows())));
+        update(transaction, document -> new MetricsCodec.Document(document.taskRows(), document.idleRows(),
+                waits, document.foreignRows()));
     }
 
     /**

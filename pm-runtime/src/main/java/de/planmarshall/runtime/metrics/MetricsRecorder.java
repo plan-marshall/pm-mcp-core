@@ -16,8 +16,11 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
+import de.planmarshall.core.config.MetricKind;
 import de.planmarshall.core.config.MetricTag;
+import de.planmarshall.core.config.MetricValue;
 import de.planmarshall.core.config.MetricsRegistry;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
@@ -97,6 +100,34 @@ public final class MetricsRecorder {
         }
         counted.forEach((reason, count) -> registry.increment(MetricCatalogue.WORK_WAITS,
                 MetricCatalogue.waitKind(reason), count));
+    }
+
+    /**
+     * Sets every gauge the recovered state carries into a fresh registry at start, so a restart shows the figures the
+     * state holds instead of resetting them. A figure the state carries as {@code unavailable} stays unavailable.
+     *
+     * @param recovered the figures of the state the runtime recovered
+     */
+    public void restoreGauges(MetricsSnapshot recovered) {
+        Objects.requireNonNull(recovered, "recovered");
+        for (var value : recovered.figures()) {
+            if (value.kind() != MetricKind.GAUGE || !restorable(value)) {
+                continue;
+            }
+            if (value.isMeasured()) {
+                registry.setGauge(value.name(), value.tags(), value.value(), value.measuredAt());
+            } else {
+                registry.setGaugeUnavailable(value.name(), value.tags());
+            }
+        }
+    }
+
+    /** @return whether the figure's labels satisfy its definition, so it is an instance and no catalogue placeholder */
+    private boolean restorable(MetricValue value) {
+        var carried = value.tags().stream().map(MetricTag::name).collect(Collectors.toSet());
+        return registry.definition(value.name())
+                .map(definition -> carried.containsAll(definition.requiredTagNames()))
+                .orElse(false);
     }
 
     /**
@@ -241,7 +272,6 @@ public final class MetricsRecorder {
             if (!open) {
                 throw new IllegalStateException("The wait of the reason '" + reason.wireName() + "' ended already");
             }
-            open = false;
             var slices = PauseSlices.derive(startedAt, clock.instant(), reason, reason.deliberate(), sleepSpans.get());
             var rows = new ArrayList<WaitRow>();
             for (var slice : slices) {
@@ -253,6 +283,7 @@ public final class MetricsRecorder {
             for (var row : rows) {
                 registry.increment(MetricCatalogue.WORK_WAITS, MetricCatalogue.waitKind(row.waitReason()));
             }
+            open = false;
             return List.copyOf(rows);
         }
     }

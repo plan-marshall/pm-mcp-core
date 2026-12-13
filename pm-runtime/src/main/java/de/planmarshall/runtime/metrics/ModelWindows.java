@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -38,11 +39,13 @@ import de.planmarshall.core.store.StoreRefusal;
  * calls — the hour, today and the seven days — per model and role, filled from the task rows of the plans' metrics stores
  * and, for the plans the cleanup deleted, from the machine's usage aggregate.
  * <p>
- * A usage-aggregate row is one per UTC day, project, model and role, so it keeps the {@code today} and {@code 7d}
- * figures of a deleted plan and not its hourly split (Store Schemas § Machine Stores, Usage aggregate; orchestrator
- * decision 2026-12-11, grilling pass 4, D-13). A window is measured only when every row it rests on was read and every
- * row's total was measured: an unreadable store, and a window whose rows carry an unmeasured total, answer
- * {@code unavailable} — never {@code 0}; a measured {@code 0} is a figure of its own.
+ * A usage-aggregate row is written per cleanup deletion, per UTC day, project, model and role
+ * (Store Schemas § Machine Stores, Usage aggregate), and a reader folds the rows of one day, project, model and role by
+ * summation; that fold is this class's. Because the row is per day it keeps the {@code today} and {@code 7d} figures of a
+ * deleted plan and not its hourly split (orchestrator decision 2026-12-11, grilling pass 4, D-13). A window is measured
+ * only when every row it rests on was read and every token figure was measured: an unreadable store, and a window whose
+ * rows carry an unmeasured total, answer {@code unavailable} — never {@code 0}; a measured {@code 0} is a figure of its
+ * own.
  * <p>
  * {@link #fill(MetricsRegistry)} sets the {@code models.*} figures for the current hour, today and the seven days; it is
  * the recording call of the start, so a restart shows the state the stores hold.
@@ -54,6 +57,10 @@ public final class ModelWindows {
     private final List<MetricsStore> stores;
     private final UsageRows usageRows;
     private final Clock clock;
+
+    /** The window figures this class fills. */
+    private static final Set<String> WINDOW_FIGURES = Set.of(MetricCatalogue.MODELS_CALLS,
+            MetricCatalogue.MODELS_TOTAL_TOKENS, MetricCatalogue.MODELS_TOKENS_IN, MetricCatalogue.MODELS_TOKENS_OUT);
 
     /**
      * @param stores    the metrics stores of the plans the runtime holds
@@ -77,17 +84,19 @@ public final class ModelWindows {
                     addRow(totals, row);
                 }
             }
+            for (var row : usageRows.rows()) {
+                addAggregate(totals, row);
+            }
         } catch (StoreRefusal | UncheckedIOException e) {
             return ModelWindowSet.unavailable();
-        }
-        for (var row : usageRows.rows()) {
-            addAggregate(totals, row);
         }
         return ModelWindowSet.of(flatten(totals));
     }
 
     /**
-     * Sets the {@code models.*} figures for the current hour, today and the seven days of the derived windows.
+     * Sets the {@code models.*} figures for the current hour, today and the seven days of the derived windows. A source
+     * that cannot be read marks the window figures it filled before unavailable, so the operator never reads a stale
+     * number.
      *
      * @param registry the registry the figures are recorded into
      */
@@ -95,6 +104,7 @@ public final class ModelWindows {
         Objects.requireNonNull(registry, "registry");
         var derived = derive();
         if (!derived.readable()) {
+            markUnavailable(registry);
             return;
         }
         var hour = Instant.now(clock).truncatedTo(ChronoUnit.HOURS);
@@ -111,6 +121,15 @@ public final class ModelWindows {
             setOrUnavailable(registry, MetricCatalogue.MODELS_TOTAL_TOKENS, tags, window.tokens());
             setOrUnavailable(registry, MetricCatalogue.MODELS_TOKENS_IN, tags, window.tokensIn());
             setOrUnavailable(registry, MetricCatalogue.MODELS_TOKENS_OUT, tags, window.tokensOut());
+        }
+    }
+
+    /** Marks the window figures a previous fill recorded unavailable, because this fill could not read its sources. */
+    private static void markUnavailable(MetricsRegistry registry) {
+        for (var value : registry.figures()) {
+            if (WINDOW_FIGURES.contains(value.name())) {
+                registry.setGaugeUnavailable(value.name(), value.tags());
+            }
         }
     }
 

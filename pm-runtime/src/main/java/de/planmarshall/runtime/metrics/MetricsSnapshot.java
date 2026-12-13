@@ -74,13 +74,17 @@ public final class MetricsSnapshot {
 
     /**
      * @param name the figure's name
-     * @param tags the labels of the instance
+     * @param tags the labels of the instance, in any order
      * @return the figure of that instance; empty when the snapshot does not carry it
      */
     public Optional<MetricValue> figure(String name, List<MetricTag> tags) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(tags, "tags");
-        return figures.stream().filter(value -> value.name().equals(name) && value.tags().equals(tags)).findFirst();
+        var sorted = new ArrayList<>(tags);
+        sorted.sort((left, right) -> left.name().compareTo(right.name()));
+        var wanted = List.copyOf(sorted);
+        return figures.stream().filter(value -> value.name().equals(name) && value.tags().equals(wanted))
+                .findFirst();
     }
 
     /**

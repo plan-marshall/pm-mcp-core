@@ -16,10 +16,12 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One row of the machine's usage aggregate (Store Schemas § Machine Stores, Usage aggregate): what a plan used before
- * the cleanup deleted its metrics rows, one row per UTC day, project, model and role.
+ * the cleanup deleted its metrics rows — one row written per deletion, per UTC day, project, model and role.
  * <p>
- * The row is what the runtime's model windows read for a plan the cleanup deleted; it holds tokens only, never a cost,
- * and a figure it could not measure stays {@code unmeasured} — a {@code null} component — instead of {@code 0}.
+ * The rows are folded by their reader: the runtime's {@code ModelWindows} sums the rows of one day, project, model and
+ * role, which is the figure the aggregate stands for. The row holds tokens only, never a cost, and a figure it could not
+ * measure stays {@code unmeasured} — a {@code null} component — instead of {@code 0}. The port that answers these rows is
+ * {@link UsageRows}.
  *
  * @param day              the UTC day the usage belongs to
  * @param projectId        the project

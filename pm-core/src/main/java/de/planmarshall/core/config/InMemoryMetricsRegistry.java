@@ -165,7 +165,7 @@ public final class InMemoryMetricsRegistry implements MetricsRegistry {
         return definition;
     }
 
-    /** The figure's closed label set, every declared name at most once, and every required name present. */
+    /** The figure's closed label set, every declared name at most once, every required name present, every closed value kept. */
     private static void requireLabels(MetricDefinition definition, List<MetricTag> tags) {
         Objects.requireNonNull(tags, "tags");
         var seen = new HashSet<String>();
@@ -177,6 +177,11 @@ public final class InMemoryMetricsRegistry implements MetricsRegistry {
             if (!seen.add(tag.name())) {
                 throw new IllegalArgumentException("The figure '%s' carries the label '%s' twice"
                         .formatted(definition.name(), tag.name()));
+            }
+            var closed = definition.closedValues().get(tag.name());
+            if (closed != null && !closed.contains(tag.value())) {
+                throw new IllegalArgumentException("The figure '%s' declares no value '%s' of the label '%s'"
+                        .formatted(definition.name(), tag.value(), tag.name()));
             }
         }
         for (var required : definition.requiredTagNames()) {

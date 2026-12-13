@@ -250,9 +250,11 @@ logged per read.
 holder, a Lombok `@UtilityClass` whose lookup returns an `Optional`; a linker that refuses the binding is an absent
 clock, never a failed class initialisation, and `create()` answers empty for a platform or a C library without the
 clock, so the observer then keeps no span.
-`PauseSlices`:: The attribution of a wait interval to its slices: a kept span becomes a slice with the wait reason
-`paused` and `deliberate: true`, the rest keeps the wait's own reason, and the slices are contiguous and sum to the
-interval. It is the derivation and its contract only; the wiring into the wait recorder is the metrics registry's.
+`PauseSlices`:: The attribution of a wait interval to its slices, which lives in
+link:../../../pm-core/doc/developer/core-store.adoc[`core.store`] since PLAN-CL-26: a kept span becomes a slice with the
+wait reason `paused` and `deliberate: true`, the rest keeps the wait's own reason, and the slices are contiguous and sum
+to the interval. The runtime's observer feeds it
+(link:runtime-metrics.adoc[`runtime.metrics`, the recorder]).
 
 The detector calls the observer at each read. Its idle span is the awake time since the progress stamp the workflow
 engine writes through `ProgressAwakeClock` (the runtime's `ProgressAwakeStamps`), so a sleep is excluded and a wall-clock

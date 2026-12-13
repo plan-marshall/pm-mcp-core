@@ -506,6 +506,15 @@ class MetricsStoreTest {
         }
 
         @Test
+        @DisplayName("refuses a deliberation its reason does not fix (wire document)")
+        void refusesAWrongDeliberation() {
+            assertThrows(IllegalArgumentException.class,
+                    () -> WaitRow.builder().phase(Phase.PHASE_5_EXECUTE).waitReason(WaitReason.BUILD)
+                            .deliberate(true).durationMs(1).startedAt(recordedAt).build(),
+                    "a poll miss written as deliberate should be refused");
+        }
+
+        @Test
         @DisplayName("refuses a wait row in a store that is not a plan's")
         void refusedOutsideAPlan() throws Exception {
             var workspace = JournalScope.workspace(base, PROJECT);

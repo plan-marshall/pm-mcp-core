@@ -21,6 +21,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -54,12 +55,20 @@ class MetricsRegistryTest {
 
     private static MetricDefinition counter(String name, Set<String> tags, Set<String> required) {
         return MetricDefinition.builder().name(name).kind(MetricKind.COUNTER).unit("count")
-                .tagNames(tags).requiredTagNames(required).owner("the wait registrations").build();
+                .tagNames(tags).requiredTagNames(required).closedValues(Map.of()).owner("the waiter")
+                .build();
+    }
+
+    private static MetricDefinition closedWaitCounter() {
+        return MetricDefinition.builder().name(WAITS).kind(MetricKind.COUNTER).unit("count").tagNames(Set.of(KIND))
+                .requiredTagNames(Set.of(KIND)).closedValues(Map.of(KIND, Set.of(WAITS_REASON)))
+                .owner("the wait registrations").build();
     }
 
     private static MetricDefinition gauge(String name, String unit) {
         return MetricDefinition.builder().name(name).kind(MetricKind.GAUGE).unit(unit)
-                .tagNames(Set.of()).requiredTagNames(Set.of()).owner("the start sequence").build();
+                .tagNames(Set.of()).requiredTagNames(Set.of()).closedValues(Map.of()).owner("the start sequence")
+                .build();
     }
 
     @BeforeEach
@@ -197,10 +206,24 @@ class MetricsRegistryTest {
         }
 
         @Test
+        @DisplayName("is refused with the value named when the label's closed set does not declare it")
+        void undeclaredLabelValue() {
+            var closed = InMemoryMetricsRegistry.of(List.of(closedWaitCounter()),
+                    Clock.fixed(measuredAt, ZoneOffset.UTC));
+
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> closed.increment(WAITS, List.of(new MetricTag(KIND, "waiting"))),
+                    "a value outside the label's closed set should be refused");
+
+            assertTrue(refusal.getMessage().contains("waiting"),
+                    "the refusal should name the undeclared value");
+        }
+
+        @Test
         @DisplayName("is refused when the timer records a negative duration")
         void negativeDuration() {
             var timer = MetricDefinition.builder().name("work.drain").kind(MetricKind.TIMER).unit("milliseconds")
-                    .tagNames(Set.of()).requiredTagNames(Set.of()).owner("the drain").build();
+                    .tagNames(Set.of()).requiredTagNames(Set.of()).closedValues(Map.of()).owner("the drain").build();
             var withTimer = InMemoryMetricsRegistry.of(List.of(timer), Clock.fixed(measuredAt, ZoneOffset.UTC));
 
             assertThrows(IllegalArgumentException.class, () -> withTimer.record("work.drain", List.of(), -1L),
