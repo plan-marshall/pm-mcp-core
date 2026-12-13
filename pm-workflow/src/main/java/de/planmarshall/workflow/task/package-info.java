@@ -9,9 +9,10 @@
  */
 /**
  * The task protocol unit {@code worker-task}: offers, acknowledgement, leases and fencing, task outcomes and re-
- * offers.
+ * offers; and the operator's pause and start of a plan's activity.
  * <p>
- * Specification: {@code doc/specification/model-work/02-task-protocol.adoc}.
+ * Specification: {@code doc/specification/model-work/02-task-protocol.adoc}, and
+ * {@code doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc} for the pause and start.
  */
 @NullMarked
 package de.planmarshall.workflow.task;

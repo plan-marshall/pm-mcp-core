@@ -77,7 +77,26 @@ public record PlanPauseRecord(String point, Instant requestedAt, @Nullable Insta
         requireOneOf(POINTS, point, "pause.point");
         Objects.requireNonNull(requestedAt, "requestedAt");
         Objects.requireNonNull(channel, "channel");
-        requireOneOf(CHANNELS, channel, "pause.channel");
+        requireSource(channel, deviceId);
+        if (reachedAt != null && reachedAt.isBefore(requestedAt)) {
+            throw new IllegalArgumentException(
+                    "'pause.reached_at' is before 'pause.requested_at': %s < %s".formatted(reachedAt, requestedAt));
+        }
+    }
+
+    /**
+     * The channel-and-device rule an operator act on a plan shares with its pause record: the channel is one of
+     * {@link #CHANNELS}, and a device id is the {@code web} channel's alone and follows its grammar. Both acts apply
+     * it, so a start that writes no record is checked by the same rule as the pause that writes one.
+     *
+     * @param channel  the channel of the act
+     * @param deviceId the paired device of a {@code web} act; {@code null} on the {@code cli} channel
+     * @throws NullPointerException     if the channel is {@code null}
+     * @throws IllegalArgumentException if the channel lies outside the schema, or the device is on another channel or
+     *                                  outside its grammar
+     */
+    public static void requireSource(String channel, @Nullable String deviceId) {
+        requireOneOf(CHANNELS, Objects.requireNonNull(channel, "channel"), "pause.channel");
         if (deviceId != null) {
             if (!WEB.equals(channel)) {
                 throw new IllegalArgumentException("'pause.device_id' is the web channel's, not the %s channel's"
@@ -87,10 +106,6 @@ public record PlanPauseRecord(String point, Instant requestedAt, @Nullable Insta
                 throw new IllegalArgumentException("'pause.device_id' does not match %s: %s"
                         .formatted(DEVICE_ID, deviceId));
             }
-        }
-        if (reachedAt != null && reachedAt.isBefore(requestedAt)) {
-            throw new IllegalArgumentException(
-                    "'pause.reached_at' is before 'pause.requested_at': %s < %s".formatted(reachedAt, requestedAt));
         }
     }
 
