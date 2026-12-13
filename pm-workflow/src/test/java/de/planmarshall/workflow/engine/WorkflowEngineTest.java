@@ -29,11 +29,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -60,6 +62,7 @@ import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.CommandSettlement;
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.RetryCounters.RetryRule;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -1020,6 +1023,378 @@ class WorkflowEngineTest {
                     .facts(Map.of())
                     .settledAt(T0)
                     .build();
+        }
+    }
+
+    /**
+     * The three points a plan's pause names (Runtime Lifecycle § Pausing and Starting a Plan): the plan holds at the
+     * state a settled task reaches, it holds where a phase sub-workflow returns to the plan unit, and a pause at once
+     * starts nothing, stops a retry's backoff clock and drains the rebase-to-merge section of the merge path before it
+     * holds. The instant of the transition that reaches the point is written to {@code pause.reached_at}, and the
+     * matched control of an unpaused plan takes the same transition.
+     */
+    @Nested
+    @DisplayName("Pause points")
+    class PausePoints {
+
+        /** A task state that routes its settlement to a job state, which an unpaused plan starts. */
+        private static final String TASK_TO_JOB = """
+                state execute.review
+                    job llm change role reviewer
+                        approved -> execute.build
+                        lost -> handed_back
+
+                state execute.build
+                    job test.build
+                        succeeded -> completed
+                        failed -> handed_back
+                        cancelled -> handed_back
+                """;
+
+        /** The execute phase unit: a job that returns the phase through its terminal {@code done}. */
+        private static final String PHASE_EXECUTE = """
+                ---
+                name: phase-5-execute
+                description: A unit written for the tests of pm-workflow.
+                type: subworkflow
+                icon: phase.plan
+                entry: start
+                exit: done
+                modification_date: 2026-01-15
+                version: 0.1.0
+                author: plan-marshall
+                ---
+                workflow phase-5-execute version 1 format 1
+                scope subworkflow
+                entry start -> execute.run
+
+                state execute.run
+                    job test.build
+                        succeeded -> execute.done
+                        failed -> execute.stepped-out
+                        cancelled -> execute.stepped-out
+
+                state execute.done terminal done success
+
+                state execute.stepped-out terminal stepped_out stepped_out
+                """;
+
+        /** The outline phase unit: an operator wait that returns the phase through its terminal {@code done}. */
+        private static final String PHASE_OUTLINE = """
+                ---
+                name: phase-3-outline
+                description: A unit written for the tests of pm-workflow.
+                type: subworkflow
+                icon: phase.plan
+                entry: start
+                exit: done
+                modification_date: 2026-01-15
+                version: 0.1.0
+                author: plan-marshall
+                ---
+                workflow phase-3-outline version 1 format 1
+                scope subworkflow
+                entry start -> outline.wait
+
+                state outline.wait
+                    skill pm/test/await
+                    link next proceed ()
+                        do test.proceed
+                            done -> outline.done
+                            failed -> outline.stepped-out
+
+                state outline.done terminal done success
+
+                state outline.stepped-out terminal stepped_out stepped_out
+                """;
+
+        /** A plan unit that enters the execute phase and loops back to the outline phase when it returns. */
+        private static final String PHASE_LOOP_BACK = """
+                state phases.phase-5-execute
+                    call phase-5-execute entry start
+                        done -> phases.phase-3-outline
+                        stepped_out -> plan.return
+
+                state phases.phase-3-outline
+                    call phase-3-outline entry start
+                        done -> completed
+                        stepped_out -> plan.return
+                """;
+
+        /** A plan unit that enters the outline phase at its operator wait and continues into the execute phase. */
+        private static final String PHASE_OPERATOR_WAIT = """
+                state phases.phase-3-outline
+                    call phase-3-outline entry start
+                        done -> phases.phase-5-execute
+                        stepped_out -> plan.return
+
+                state phases.phase-5-execute
+                    call phase-5-execute entry start
+                        done -> completed
+                        stepped_out -> plan.return
+                """;
+
+        /** The merge path of the finalize phase: the rebase-to-merge section and the state that leaves it. */
+        private static final String MERGE_SECTION = """
+                state finalize.merge-sync
+                    auto test.step
+                        done -> finalize.merge-barrier
+                        failed -> handed_back
+
+                state finalize.merge-barrier
+                    auto test.proceed
+                        done -> finalize.land
+                        failed -> handed_back
+
+                state finalize.land
+                    job test.build
+                        succeeded -> completed
+                        failed -> handed_back
+                        cancelled -> handed_back
+                """;
+
+        /** A plan unit that waits for the backoff of a server retry. */
+        private static final String BACKOFF = """
+                state execute.backoff
+                    composite_job test.backoff
+                        succeeded -> completed
+                        failed -> handed_back
+                        cancelled -> handed_back
+                """;
+
+        @Test
+        @DisplayName("Should hold a plan paused after its task at the state the task settlement reaches, before the "
+                + "job starts")
+        void shouldHoldAfterTheTaskAtTheReachedState() {
+            var engine = fixtures.engine(plan("execute.review", TASK_TO_JOB));
+            var atTask = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
+            var reachedAt = fixtures.clock.tick(Duration.ofSeconds(30));
+            var paused = atTask.toBuilder().pause(pausing(PlanPauseRecord.AFTER_TASK)).build();
+
+            var held = assertInstanceOf(EngineStep.Resting.class,
+                    engine.advance(paused, new EngineEvent.TasksSettled(Map.of("change", "submitted"), Map.of(),
+                            "approved")),
+                    "the settled task holds the plan at the state it reaches");
+
+            assertAll(
+                    () -> assertEquals("execute.build", held.stateId(), "the plan reaches the state the task routes to"),
+                    () -> assertEquals(reachedAt, held.status().pause().reachedAt(),
+                            "the reaching transition stamps reached_at"),
+                    () -> assertEquals(T0, held.status().pause().requestedAt(), "the request instant is the act's"),
+                    () -> assertEquals(PlanPauseRecord.AFTER_TASK, held.status().pause().point(),
+                            "the point stays after_task"),
+                    () -> assertTrue(fixtures.jobRequests.getValues().isEmpty(), "no new job starts at the paused plan"),
+                    () -> assertEquals(0, fixtures.build.calls(), "the reached state's job primitive never ran"));
+        }
+
+        @Test
+        @DisplayName("Matched control: an unpaused plan takes the task's transition and starts the job")
+        void shouldTakeTheTaskTransitionWithoutAPause() {
+            var engine = fixtures.engine(plan("execute.review", TASK_TO_JOB));
+            var atTask = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
+
+            var resting = assertInstanceOf(EngineStep.Resting.class,
+                    engine.advance(atTask, new EngineEvent.TasksSettled(Map.of("change", "submitted"), Map.of(),
+                            "approved")),
+                    "the unpaused plan takes the task's transition");
+
+            assertAll(
+                    () -> assertEquals("execute.build", resting.stateId(), "the control reaches the same state"),
+                    () -> assertEquals(1, fixtures.jobRequests.getValues().size(),
+                            "the unpaused plan starts the job"),
+                    () -> assertNull(resting.status().pause(), "the control carries no pause record"));
+        }
+
+        @Test
+        @DisplayName("Should hold a plan paused after its phase before the plan unit's loop-back call")
+        void shouldHoldAfterThePhaseBeforeTheLoopBackCall() {
+            var engine = fixtures.engine(callingPlan("phases.phase-5-execute", PHASE_LOOP_BACK),
+                    parse("phase-5-execute.pmwf", PHASE_EXECUTE), parse("phase-3-outline.pmwf", PHASE_OUTLINE));
+            var atJob = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
+            var job = atJob.activeJobBinding().orElseThrow().jobId();
+            var reachedAt = fixtures.clock.tick(Duration.ofSeconds(45));
+            var paused = atJob.toBuilder().pause(pausing(PlanPauseRecord.AFTER_PHASE)).build();
+
+            var held = assertInstanceOf(EngineStep.Resting.class,
+                    engine.advance(paused, new EngineEvent.JobSettled(job, "succeeded")),
+                    "the phase returns and the plan holds before the call");
+
+            assertAll(
+                    () -> assertEquals("phases.phase-3-outline", held.stateId(),
+                            "the plan holds at its loop-back call state"),
+                    () -> assertTrue(held.status().callStack().isEmpty(),
+                            "the phase sub-workflow returned before the hold"),
+                    () -> assertEquals(reachedAt, held.status().pause().reachedAt(),
+                            "the return transition stamps reached_at"),
+                    () -> assertEquals(1, fixtures.jobRequests.getValues().size(),
+                            "the loop-back call starts no job"));
+        }
+
+        @Test
+        @DisplayName("Matched control: an unpaused plan calls the phase its loop-back names")
+        void shouldCallTheLoopBackPhaseWithoutAPause() {
+            var engine = fixtures.engine(callingPlan("phases.phase-5-execute", PHASE_LOOP_BACK),
+                    parse("phase-5-execute.pmwf", PHASE_EXECUTE), parse("phase-3-outline.pmwf", PHASE_OUTLINE));
+            var atJob = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
+            var job = atJob.activeJobBinding().orElseThrow().jobId();
+
+            var resting = assertInstanceOf(EngineStep.Resting.class,
+                    engine.advance(atJob, new EngineEvent.JobSettled(job, "succeeded")),
+                    "the unpaused plan calls the next phase");
+
+            assertAll(
+                    () -> assertEquals("outline.wait", resting.stateId(), "the control enters the loop-back phase"),
+                    () -> assertEquals(List.of("phase-3-outline"), resting.status().callStack().stream()
+                                    .map(WorkflowStatus.CallFrame::subworkflowId).toList(),
+                            "the control holds a frame of the loop-back phase"),
+                    () -> assertNull(resting.status().pause(), "the control carries no pause record"));
+        }
+
+        @Test
+        @DisplayName("Should let a phase's operator wait be answered and hold when the phase returns")
+        void shouldHoldAfterAPhaseThatEndsAtAnOperatorWait() {
+            var engine = fixtures.engine(callingPlan("phases.phase-3-outline", PHASE_OPERATOR_WAIT),
+                    parse("phase-3-outline.pmwf", PHASE_OUTLINE), parse("phase-5-execute.pmwf", PHASE_EXECUTE));
+            var atWait = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
+            var reachedAt = fixtures.clock.tick(Duration.ofSeconds(60));
+            var paused = atWait.toBuilder().pause(pausing(PlanPauseRecord.AFTER_PHASE)).build();
+
+            var held = assertInstanceOf(EngineStep.Resting.class,
+                    engine.advance(paused, new EngineEvent.OperatorAct("outline.wait", "proceed")),
+                    "the answered phase returns before the next call");
+
+            assertAll(
+                    () -> assertEquals("phases.phase-5-execute", held.stateId(),
+                            "the plan holds at the next phase call state"),
+                    () -> assertTrue(held.status().callStack().isEmpty(),
+                            "the outline phase returned before the hold"),
+                    () -> assertEquals(reachedAt, held.status().pause().reachedAt(),
+                            "the return transition stamps reached_at"),
+                    () -> assertTrue(fixtures.jobRequests.getValues().isEmpty(),
+                            "the held plan starts no job of the next phase"));
+        }
+
+        @Test
+        @DisplayName("Should hold a pause-after-task at an operator wait, where nothing of the plan runs")
+        void shouldHoldAfterTheTaskAtAnOperatorWait() {
+            var engine = fixtures.engine(callingPlan("phases.phase-3-outline", PHASE_OPERATOR_WAIT),
+                    parse("phase-3-outline.pmwf", PHASE_OUTLINE), parse("phase-5-execute.pmwf", PHASE_EXECUTE));
+            var atWait = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
+            var reachedAt = fixtures.clock.tick(Duration.ofSeconds(60));
+            var paused = atWait.toBuilder().pause(pausing(PlanPauseRecord.AFTER_TASK)).build();
+
+            var held = assertInstanceOf(EngineStep.Resting.class,
+                    engine.advance(paused, new EngineEvent.OperatorAct("outline.wait", "proceed")),
+                    "nothing runs, so the pause holds at the operator wait");
+
+            assertAll(
+                    () -> assertEquals("outline.wait", held.stateId(), "the plan holds at the operator wait"),
+                    () -> assertEquals(reachedAt, held.status().pause().reachedAt(),
+                            "the observed rest stamps reached_at"),
+                    () -> assertEquals(0, fixtures.proceed.calls(),
+                            "the paused plan takes no answer to its link"));
+        }
+
+        @Test
+        @DisplayName("Should hold a plan paused at once at its operator wait, before the answer is taken")
+        void shouldHoldAtOnceAtAnOperatorWait() {
+            var engine = fixtures.engine(callingPlan("phases.phase-3-outline", PHASE_OPERATOR_WAIT),
+                    parse("phase-3-outline.pmwf", PHASE_OUTLINE), parse("phase-5-execute.pmwf", PHASE_EXECUTE));
+            var atWait = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
+            var at = fixtures.clock.tick(Duration.ofSeconds(20));
+            var paused = atWait.toBuilder().pause(pausedNow(at)).build();
+
+            var held = assertInstanceOf(EngineStep.Resting.class,
+                    engine.advance(paused, new EngineEvent.OperatorAct("outline.wait", "proceed")),
+                    "the paused plan takes no answer to its operator wait");
+
+            assertAll(
+                    () -> assertEquals("outline.wait", held.stateId(), "the plan holds at the operator wait"),
+                    () -> assertSame(paused, held.status(), "the paused status is returned unchanged"),
+                    () -> assertEquals(0, fixtures.proceed.calls(), "the link's primitive never ran while paused"));
+        }
+
+        @Test
+        @DisplayName("Should hold a plan paused at once at its backoff state without running the retry")
+        void shouldHoldAtOnceAndStopTheBackoff() {
+            var engine = fixtures.engine(plan("execute.backoff", BACKOFF));
+            var atBackoff = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
+            var at = fixtures.clock.tick(Duration.ofSeconds(15));
+            var paused = atBackoff.toBuilder().pause(pausedNow(at)).build();
+
+            var held = assertInstanceOf(EngineStep.Resting.class,
+                    engine.advance(paused, new EngineEvent.TimeElapsed(at.plusSeconds(60))),
+                    "the paused plan does not resume its backoff");
+
+            assertAll(
+                    () -> assertEquals("execute.backoff", held.stateId(), "the plan holds where it was"),
+                    () -> assertEquals(at, held.status().pause().reachedAt(),
+                            "the act's instant stays reached_at"),
+                    () -> assertSame(paused, held.status(), "the paused status is returned unchanged"),
+                    () -> assertEquals(0, fixtures.backoff.calls(), "the retry primitive never ran while paused"));
+        }
+
+        @Test
+        @DisplayName("Matched control: an unpaused plan runs the retry its time event names")
+        void shouldRunTheBackoffWithoutAPause() {
+            var engine = fixtures.engine(plan("execute.backoff", BACKOFF));
+            var atBackoff = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
+
+            var advanced = engine.advance(atBackoff, new EngineEvent.TimeElapsed(T0.plusSeconds(60)));
+
+            assertAll(
+                    () -> assertEquals("completed", advanced.status().state(), "the control's retry ends the plan"),
+                    () -> assertEquals(1, fixtures.backoff.calls(), "the control runs the retry primitive once"),
+                    () -> assertNull(advanced.status().pause(), "the control carries no pause record"));
+        }
+
+        @Test
+        @DisplayName("Should finish the rebase-to-merge section and hold when the paused plan leaves it")
+        void shouldDrainTheMergeSectionBeforeHolding() {
+            var engine = fixtures.engine(plan("finalize.merge-sync", MERGE_SECTION));
+            var at = T0.plusSeconds(20);
+            var paused = planStatus("phase-6-finalize", "finalize.merge-sync").toBuilder()
+                    .pause(pausedNow(at)).build();
+
+            var held = assertInstanceOf(EngineStep.Resting.class, engine.advance(paused),
+                    "the paused plan leaves its merge section before it holds");
+
+            assertAll(
+                    () -> assertEquals("finalize.land", held.stateId(),
+                            "the plan holds at the first state after the section"),
+                    () -> assertEquals(at, held.status().pause().reachedAt(),
+                            "the act's instant stays reached_at"),
+                    () -> assertEquals(1, fixtures.step.calls(), "the sync's primitive ran before the hold"),
+                    () -> assertEquals(1, fixtures.proceed.calls(), "the barrier's primitive ran before the hold"),
+                    () -> assertTrue(fixtures.jobRequests.getValues().isEmpty(),
+                            "no job outside the section starts"));
+        }
+
+        @Test
+        @DisplayName("Matched control: an unpaused plan starts the job after the merge section")
+        void shouldStartTheJobAfterTheMergeSectionWithoutAPause() {
+            var engine = fixtures.engine(plan("finalize.merge-sync", MERGE_SECTION));
+
+            var resting = assertInstanceOf(EngineStep.Resting.class,
+                    engine.advance(planStatus("phase-6-finalize", "finalize.merge-sync")),
+                    "the unpaused plan runs the section and starts the job");
+
+            assertAll(
+                    () -> assertEquals("finalize.land", resting.stateId(), "the control reaches the same state"),
+                    () -> assertEquals(1, fixtures.jobRequests.getValues().size(),
+                            "the control starts the job after the section"),
+                    () -> assertNull(resting.status().pause(), "the control carries no pause record"));
+        }
+
+        /** @return a pause record that has not reached its point */
+        private static PlanPauseRecord pausing(String point) {
+            return PlanPauseRecord.builder().point(point).requestedAt(T0).channel(PlanPauseRecord.CLI).build();
+        }
+
+        /** @return the pause record of an act at the point {@code now}, reached at the act's instant */
+        private static PlanPauseRecord pausedNow(Instant at) {
+            return PlanPauseRecord.builder().point(PlanPauseRecord.NOW).requestedAt(T0).reachedAt(at)
+                    .channel(PlanPauseRecord.CLI).build();
         }
     }
 
