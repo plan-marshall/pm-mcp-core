@@ -252,6 +252,52 @@ Verified by (the worker side): link:../pm-runtime/src/test/java/de/planmarshall/
 Documentation (the worker side): link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervision Developer Guide],
 link:../pm-runtime/doc/adr/runtime-worker/009-transport-notifications-and-the-protocol-adapter.adoc[ADR runtime-worker/009]
 
+[#PM-ARCH-9]
+=== PM-ARCH-9: Runtime Metrics
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-9[PM-ARCH-9]
+
+Implementation (the registry seam and the closed catalogue, as far as the library modules `pm-core` and `pm-runtime` carry
+it and not yet wired into the runtime `pm-mcpd`: the plain-Java port `MetricsRegistry` of `core.config`, which names no
+metrics library, and its in-memory implementation; the closed catalogue of the twenty figures with their kinds, units,
+closed label sets and owners, `work.waits` among them with the thirteen `WaitReason`s of `core.store` as its `kind`; the
+recording at each owner — the waits as typed `wait` rows beside the `paused` slice of an observed sleep span, jobs,
+workers, tasks, scopes, slots, locks and leases, and the machine store's size through the port `MachineStoreSize`; the
+models' windows of calls and tokens over the task rows and the `UsageRows` port; and the snapshot and the interval-gated
+change feed over `MetricsEventInterval`. The Micrometer registry behind the port, the system view and the stream, and the
+figures' rendering are `pm-mcp-server`'s and the clients'): link:../pm-core/src/main/java/de/planmarshall/core/config/MetricsRegistry.java[MetricsRegistry],
+link:../pm-core/src/main/java/de/planmarshall/core/config/InMemoryMetricsRegistry.java[InMemoryMetricsRegistry],
+link:../pm-core/src/main/java/de/planmarshall/core/config/MetricsEventInterval.java[MetricsEventInterval],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WaitReason.java[WaitReason],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WaitRow.java[WaitRow],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PauseSlices.java[PauseSlices],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/UsageRows.java[UsageRows],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/metrics/MetricCatalogue.java[MetricCatalogue],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/metrics/MetricsRecorder.java[MetricsRecorder],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/metrics/ModelWindows.java[ModelWindows],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/metrics/MetricsSnapshot.java[MetricsSnapshot],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/metrics/MetricsChanges.java[MetricsChanges],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/metrics/MachineStoreSize.java[MachineStoreSize]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/config/MetricsRegistryTest.java[MetricsRegistryTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/MetricsEventIntervalTest.java[MetricsEventIntervalTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/CoreDependencySetTest.java[CoreDependencySetTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WaitReasonSchemaParityTest.java[WaitReasonSchemaParityTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/metrics/MetricCatalogueTest.java[MetricCatalogueTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/metrics/MetricsRecorderTest.java[MetricsRecorderTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/metrics/ModelWindowsTest.java[ModelWindowsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/metrics/MetricsChangesTest.java[MetricsChangesTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-metrics.adoc[The Runtime's Metrics Developer Guide],
+link:../pm-core/doc/developer/core-config.adoc[`core.config` Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc[`core.store` Developer Guide],
+link:../pm-runtime/doc/adr/runtime-metrics/001-the-catalogue-lives-where-the-figures-are-recorded.adoc[ADR runtime-metrics/001],
+link:../pm-runtime/doc/adr/runtime-metrics/002-the-snapshot-is-complete-and-the-feed-is-interval-gated.adoc[ADR runtime-metrics/002],
+link:../pm-core/doc/adr/core-config/011-the-registry-seam-names-no-library-type.adoc[ADR core-config/011],
+link:../pm-core/doc/adr/core-store/107-the-wait-reasons-are-one-closed-enum-of-the-store.adoc[ADR core-store/107],
+link:../pm-core/doc/adr/core-store/108-the-wait-row-is-typed-and-the-pause-slices-derive-it.adoc[ADR core-store/108],
+link:../pm-core/doc/adr/core-spi/023-the-usage-rows-port-is-the-foundations.adoc[ADR core-spi/023]
+
 [#PM-ARCH-10]
 === PM-ARCH-10: One Cleanup of Work History & Automatic Removal of Residue
 
@@ -4404,6 +4450,10 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/WorkerState.java[Worker
 
 Implementation (the usage figures a turn keeps raw — the five token components, `tool_uses` and the reported cost):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ActivityEventMapper.java[ActivityEventMapper]
+
+Implementation (the models' figures of the runtime's metrics over the task rows a settled turn keeps and the machine's
+usage aggregate, per model and role and in the hour, today and seven-day windows):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/metrics/ModelWindows.java[ModelWindows]
 
 Verified by (the turn's usage figures):
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/ActivityEventMapperTest.java[ActivityEventMapperTest]

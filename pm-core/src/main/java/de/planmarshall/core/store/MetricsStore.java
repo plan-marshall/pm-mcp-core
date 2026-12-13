@@ -12,12 +12,13 @@ package de.planmarshall.core.store;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
 
 /**
- * The writer and reader of a {@code metrics.json} (Store Schemas § Metrics &amp; Quality Report): the rows of a task
- * and of a worker's idle turns, in the metrics store of the task's scope.
+ * The writer and reader of a {@code metrics.json} (Store Schemas § Metrics &amp; Quality Report): the rows of a task, of
+ * a worker's idle turns and of a wait, in the metrics store of the task's scope.
  * <p>
  * A write never commits on its own: it adds the whole document as one replace target to the {@link ScopeTransaction} of
  * the caller, which holds the lock of the scope, so the digest sidecar of the scope covers {@code metrics.json} like
@@ -46,6 +47,8 @@ public final class MetricsStore {
     public static final String FILE_NAME = "metrics.json";
 
     private static final String WORKSPACE_DIRECTORY = "workspace";
+    private static final String PARAMETER_TRANSACTION = "transaction";
+    private static final String STORE_NAME = "metrics store";
 
     private final JournalScope scope;
     private final String storePath;
@@ -78,9 +81,9 @@ public final class MetricsStore {
      * @throws UncheckedIOException     if the store cannot be read
      */
     public void append(ScopeTransaction transaction, MetricsRow row) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, PARAMETER_TRANSACTION);
         Objects.requireNonNull(row, "row");
-        WaiverLog.requireOwnScope(transaction, scope, "metrics store");
+        WaiverLog.requireOwnScope(transaction, scope, STORE_NAME);
         requireTaskRowOfThisScope(row);
         update(transaction, document -> {
             for (var existing : document.taskRows()) {
@@ -93,7 +96,8 @@ public final class MetricsStore {
             }
             var tasks = new ArrayList<>(document.taskRows());
             tasks.add(row);
-            return new MetricsCodec.Document(tasks, document.idleRows(), document.foreignRows());
+            return new MetricsCodec.Document(tasks, document.idleRows(), document.waitRows(),
+                    document.foreignRows());
         });
     }
 
@@ -111,9 +115,9 @@ public final class MetricsStore {
      * @throws UncheckedIOException     if the store cannot be read
      */
     public void append(ScopeTransaction transaction, WorkerIdleRow row) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, PARAMETER_TRANSACTION);
         Objects.requireNonNull(row, "row");
-        WaiverLog.requireOwnScope(transaction, scope, "metrics store");
+        WaiverLog.requireOwnScope(transaction, scope, STORE_NAME);
         requireIdleRowOfThisScope();
         update(transaction, document -> {
             for (var existing : document.idleRows()) {
@@ -124,7 +128,51 @@ public final class MetricsStore {
             }
             var idle = new ArrayList<>(document.idleRows());
             idle.add(row);
-            return new MetricsCodec.Document(document.taskRows(), idle, document.foreignRows());
+            return new MetricsCodec.Document(document.taskRows(), idle, document.waitRows(),
+                    document.foreignRows());
+        });
+    }
+
+    /**
+     * Adds one wait row as the new content of the store to a transaction of the scope; it is written when the caller
+     * commits the transaction.
+     *
+     * @param transaction an open transaction of this store's scope, opened by the caller's lock transaction
+     * @param row         the row
+     * @throws IllegalArgumentException if the store is not a plan's — a wait row always carries a phase — or the
+     *                                  transaction belongs to another scope or holds the store as a target already
+     * @throws StoreRefusal             if the store is in another format version or unreadable
+     * @throws IllegalStateException    if the transaction was committed
+     * @throws UncheckedIOException     if the store cannot be read
+     */
+    public void append(ScopeTransaction transaction, WaitRow row) {
+        append(transaction, List.of(row));
+    }
+
+    /**
+     * Adds the wait rows of one ended interval as the new content of the store to a transaction of the scope, in one
+     * step: a wait that crossed an observed sleep span is its own row beside the {@code paused} slice, and both are
+     * written together or not at all.
+     *
+     * @param transaction an open transaction of this store's scope, opened by the caller's lock transaction
+     * @param rows        the rows, in their order
+     * @throws IllegalArgumentException if the store is not a plan's or the transaction belongs to another scope
+     * @throws StoreRefusal             if the store is in another format version or unreadable
+     * @throws IllegalStateException    if the transaction was committed
+     * @throws UncheckedIOException     if the store cannot be read
+     */
+    public void append(ScopeTransaction transaction, List<WaitRow> rows) {
+        Objects.requireNonNull(transaction, PARAMETER_TRANSACTION);
+        var waitRows = List.copyOf(Objects.requireNonNull(rows, "rows"));
+        WaiverLog.requireOwnScope(transaction, scope, STORE_NAME);
+        requireWaitRowsOfThisScope();
+        if (waitRows.isEmpty()) {
+            return;
+        }
+        update(transaction, document -> {
+            var waits = new ArrayList<>(document.waitRows());
+            waits.addAll(waitRows);
+            return new MetricsCodec.Document(document.taskRows(), document.idleRows(), waits, document.foreignRows());
         });
     }
 
@@ -163,6 +211,14 @@ public final class MetricsStore {
             throw new IllegalArgumentException(
                     "The worker-idle rows of the project's warm workers belong to the workspace metrics store, not to "
                             + "the " + scopeName());
+        }
+    }
+
+    private void requireWaitRowsOfThisScope() {
+        if (scope.type() != JournalScopeType.PLAN) {
+            throw new IllegalArgumentException(
+                    "A wait row carries the phase of the plan it belongs to, so it is written to a plan's metrics "
+                            + "store, not to " + scopeName());
         }
     }
 

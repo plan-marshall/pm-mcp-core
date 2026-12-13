@@ -20,6 +20,7 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.LimitProperties;
+import de.planmarshall.core.store.SleepSpan;
 
 /**
  * The observer of the sleep spans of the machine, over the two monotonic clocks the specification names

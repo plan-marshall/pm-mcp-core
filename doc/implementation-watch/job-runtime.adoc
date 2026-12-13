@@ -100,7 +100,8 @@ returns `status: running` with its `job_id`, a `pm_build` continuing on the `job
 scope returns that build's terminal result, and one continuing on an unknown `job_id`, or one of another scope, is
 refused `invalid_arguments`. The engine's wait windows are covered by `WaitSelection`, `ModelWait` and
 `ModelWaitTest`.
-Not built (owner `runtime-metrics`): time deferred by a provider rate limit is attributed
+Not built (owner PLAN-CL-55 for the `provider_rate_limit` attribution, `runtime.metrics` for the figure that counts it):
+time deferred by a provider rate limit is attributed
 `provider_rate_limit` and never counted as a timeout, and the wait population below is the baseline for wait metrics.
 Fixture:: 600 s budget burned in seconds ("CodeRabbit absent" while running); a script cost rollup of 2,051 calls, 14,423,580 ms, dominated by the three wait notations
 build_server 27.4%, ci 27.3%, ci_complete_precondition 23.1% (77.8% together). Wait attribution by reason:
