@@ -29,8 +29,9 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 /**
  * {@link PlanLocation} answers {@code live}, {@code archived}, {@code deleted} or {@code absent} in that order, reports
  * a presence under both directories as a fault and distinguishes an absent path from an unreadable one (Filesystem
- * Layout § Plan &amp; Worktree Resolution; the Missing Is Not Empty rule). The project and plan ids are generated; the
- * tombstone's name and the traversal id are contract literals.
+ * Layout § Plan &amp; Worktree Resolution; the Missing Is Not Empty rule). An existence that cannot be determined and a
+ * status the filesystem refuses to deliver are unreadable too, never absent and never an exception. The project and
+ * plan ids are generated; the tombstone's name and the traversal id are contract literals.
  */
 @EnableGeneratorController
 @DisplayName("Plan location")
@@ -188,6 +189,68 @@ class PlanLocationTest {
         var answer = location.locate(planId);
 
         assertInstanceOf(PlanLocation.Unreadable.class, answer, "an empty archive entry must be unreadable");
+    }
+
+    @Test
+    @DisplayName("a live directory whose existence cannot be determined is unreadable, never absent")
+    void undeterminedLiveDirectoryIsUnreadable() throws Exception {
+        var planId = planId();
+        var plans = liveDirectory(planId).getParent();
+        Files.createDirectories(plans.getParent());
+        // Fixture: a component of the plan's path is a regular file, so the path is no determined absence
+        Files.writeString(plans, "", StandardCharsets.UTF_8);
+
+        var answer = location.locate(planId);
+
+        assertInstanceOf(PlanLocation.Unreadable.class, answer,
+                "an undeterminable plan directory must be unreadable");
+    }
+
+    @Test
+    @DisplayName("an archive entry whose existence cannot be determined is unreadable, never absent")
+    void undeterminedArchiveEntryIsUnreadable() throws Exception {
+        var planId = planId();
+        var archive = archiveDirectory(planId).getParent();
+        Files.createDirectories(archive.getParent());
+        // Fixture: a component of the entry's path is a regular file, so the path is no determined absence
+        Files.writeString(archive, "", StandardCharsets.UTF_8);
+
+        var answer = location.locate(planId);
+
+        assertInstanceOf(PlanLocation.Unreadable.class, answer,
+                "an undeterminable archive entry must be unreadable");
+    }
+
+    @Test
+    @DisplayName("an existing live status that cannot be read from the filesystem is unreadable, without a throw")
+    void unreadableLiveStatusFromTheFilesystem() throws Exception {
+        var planId = planId();
+        var status = liveDirectory(planId).resolve("mcp/status.json");
+        // Fixture: a status that exists and cannot be read as a document, a directory standing at its path
+        Files.createDirectories(status);
+
+        var answer = location.locate(planId);
+
+        var unreadable = assertInstanceOf(PlanLocation.Unreadable.class, answer,
+                "an unreadable live status must answer unreadable");
+        assertEquals(StoreRefusal.Outcome.UNREADABLE, unreadable.refusal().outcome(),
+                "the refusal must be the unreadable outcome");
+    }
+
+    @Test
+    @DisplayName("an existing archived status that cannot be read from the filesystem is unreadable, without a throw")
+    void unreadableArchivedStatusFromTheFilesystem() throws Exception {
+        var planId = planId();
+        var status = archiveDirectory(planId).resolve("mcp/status.json");
+        // Fixture: a status that exists and cannot be read as a document, a directory standing at its path
+        Files.createDirectories(status);
+
+        var answer = location.locate(planId);
+
+        var unreadable = assertInstanceOf(PlanLocation.Unreadable.class, answer,
+                "an unreadable archived status must answer unreadable");
+        assertEquals(StoreRefusal.Outcome.UNREADABLE, unreadable.refusal().outcome(),
+                "the refusal must be the unreadable outcome");
     }
 
     @Test

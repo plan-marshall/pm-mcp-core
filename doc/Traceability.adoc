@@ -320,6 +320,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/PlanLocationTest.java[P
 
 Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_start_drain_and_recovery[Runtime Start Developer Guide § The Start Sequence, the Drain and the Recovery],
 link:../pm-core/doc/developer/core-store.adoc#_plan_archive[Scope Stores Developer Guide § The Plan Archive],
+link:../pm-core/doc/developer/core-store.adoc#_plan_location[Scope Stores Developer Guide § The Plan Location by Id],
 link:../pm-runtime/doc/adr/runtime-start/016-the-sweep-removes-pending-entry-residue-by-evidence.adoc[ADR runtime-start/016],
 link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109]
 

@@ -9,8 +9,12 @@
  */
 package de.planmarshall.core.store;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Objects;
 
 /**
@@ -28,9 +32,14 @@ import java.util.Objects;
  * <li>{@code absent}: neither directory exists — the error code {@link #SCOPE_NOT_FOUND}.</li>
  * </ul>
  * An absent path is never an unreadable one (Missing Is Not Empty): a status that exists and cannot be read — the live
- * one and the archived one alike — is {@code unreadable} with its refusal, and so is a live directory that holds no
- * status and an archive entry that holds neither its status nor a tombstone; none of them is ever {@code absent} and an
- * empty archive is never {@code archived}.
+ * one and the archived one alike, whether its content is refused or the filesystem cannot deliver it — is
+ * {@code unreadable} with its refusal, and so is a live directory that holds no status and an archive entry that holds
+ * neither its status nor a tombstone; none of them is ever {@code absent} and an empty archive is never {@code archived}.
+ * <p>
+ * The same rule governs the two presence probes: a path is {@code absent} only when it is determined to be missing. The
+ * probe treats every failure to read the path's attributes other than a missing file — a component that is not a
+ * directory, a permission that hides an ancestor, a link whose target is missing — as an undetermined presence, which is
+ * {@code unreadable}, never {@code absent}.
  * <p>
  * A plan present under both directories is a fault, and the answer is that fault whether the live directory holds its
  * status or not: the fault is the two directories, which the resolver never arbitrates.
@@ -62,9 +71,8 @@ public final class PlanLocation {
      *
      * @param planId the plan
      * @return which of the four locations the plan has, a fault of a double presence, or the refusal of an unreadable
-     *         status
+     *         status or of an existence that cannot be determined
      * @throws IllegalArgumentException if the plan id is not an identifier, or is the entry form; no path is read then
-     * @throws java.io.UncheckedIOException if a status exists and cannot be read from the filesystem
      */
     public Answer locate(String planId) {
         var scope = store.planScope(planId);
@@ -72,10 +80,16 @@ public final class PlanLocation {
         var archiveDirectory = store.directory(ProjectStore.Directory.ARCHIVE).resolve(planId);
         // The archive is probed first: a move that lands between the two probes then reads as archived, not as a fault
         // the plan never had.
-        var archived = Files.exists(archiveDirectory);
-        var live = Files.exists(liveDirectory);
-        if (live && archived) {
+        var archived = presence(archiveDirectory);
+        var live = presence(liveDirectory);
+        if (live == Presence.PRESENT && archived == Presence.PRESENT) {
             return new Fault(liveDirectory, archiveDirectory);
+        }
+        if (live == Presence.UNDETERMINED) {
+            return unreadable(liveDirectory, "the plan directory's existence cannot be determined");
+        }
+        if (archived == Presence.UNDETERMINED) {
+            return unreadable(archiveDirectory, "the archive entry's existence cannot be determined");
         }
         return statusAnswer(scope, archiveDirectory);
     }
@@ -85,20 +99,33 @@ public final class PlanLocation {
      * failure and never a missing status: a plan whose status reads is live; for one whose status is absent the archive
      * is probed afresh — a move may have landed since the caller's first probe — and answers archived or deleted; when
      * the archive has none either, a live directory that is still there is unreadable (Missing Is Not Empty), and only
-     * two missing directories are {@code absent}.
+     * two determined-missing directories are {@code absent}. A status the filesystem refuses to deliver is unreadable
+     * with its refusal, never an exception that escapes.
      */
     private static Answer statusAnswer(JournalScope scope, Path archiveDirectory) {
+        var statusStore = new WorkflowStatusStore(scope);
         try {
-            if (new WorkflowStatusStore(scope).read().isPresent()) {
+            if (statusStore.read().isPresent()) {
                 return new Live(scope.pathBase());
             }
         } catch (StoreRefusal e) {
             return new Unreadable(e);
+        } catch (UncheckedIOException e) {
+            return new Unreadable(StoreRefusal.unreadable(statusStore.store(), WorkflowStatusCodec.FORMAT_VERSION,
+                    "the status exists and cannot be read", e));
         }
-        if (Files.exists(archiveDirectory)) {
+        var archived = presence(archiveDirectory);
+        if (archived == Presence.UNDETERMINED) {
+            return unreadable(archiveDirectory, "the archive entry's existence cannot be determined");
+        }
+        if (archived == Presence.PRESENT) {
             return archivedAnswer(archiveDirectory);
         }
-        if (Files.exists(scope.pathBase())) {
+        var live = presence(scope.pathBase());
+        if (live == Presence.UNDETERMINED) {
+            return unreadable(scope.pathBase(), "the plan directory's existence cannot be determined");
+        }
+        if (live == Presence.PRESENT) {
             return new Unreadable(StoreRefusal.unreadable(scope.pathBase(), WorkflowStatusCodec.FORMAT_VERSION,
                     "the plan directory holds no " + STATUS, null));
         }
@@ -107,7 +134,11 @@ public final class PlanLocation {
 
     private static Answer archivedAnswer(Path archiveDirectory) {
         var statusFile = archiveDirectory.resolve(STATUS);
-        if (Files.exists(statusFile)) {
+        var status = presence(statusFile);
+        if (status == Presence.UNDETERMINED) {
+            return unreadable(statusFile, "the archived status's existence cannot be determined");
+        }
+        if (status == Presence.PRESENT) {
             try {
                 var content = StoreSnapshot.read(statusFile).content();
                 if (content.isPresent()) {
@@ -116,13 +147,59 @@ public final class PlanLocation {
                 }
             } catch (StoreRefusal e) {
                 return new Unreadable(e);
+            } catch (UncheckedIOException e) {
+                return new Unreadable(StoreRefusal.unreadable(statusFile, WorkflowStatusCodec.FORMAT_VERSION,
+                        "the archived status exists and cannot be read", e));
             }
         }
-        if (Files.exists(archiveDirectory.resolve(TOMBSTONE))) {
-            return new Deleted(archiveDirectory.resolve(TOMBSTONE));
+        var tombstone = archiveDirectory.resolve(TOMBSTONE);
+        var tombstonePresence = presence(tombstone);
+        if (tombstonePresence == Presence.UNDETERMINED) {
+            return unreadable(tombstone, "the tombstone's existence cannot be determined");
+        }
+        if (tombstonePresence == Presence.PRESENT) {
+            return new Deleted(tombstone);
         }
         return new Unreadable(StoreRefusal.unreadable(archiveDirectory, WorkflowStatusCodec.FORMAT_VERSION,
                 "the archive entry holds neither " + STATUS + " nor " + TOMBSTONE, null));
+    }
+
+    /**
+     * Whether a path is present, determined to be missing, or undeterminable. Only a missing file whose parent chain is
+     * intact decides absence: a failure the filesystem cannot judge — a permission that hides an ancestor — and a link
+     * whose target is missing leave the answer undetermined, as does a parent that exists and is not a directory (the
+     * filesystem answers "no such file" for a path below a regular file, yet that says nothing about the entry). A false
+     * {@code Files.exists} that is no determined absence therefore never decides {@link Presence#ABSENT}.
+     */
+    private static Presence presence(Path path) {
+        try {
+            Files.readAttributes(path, BasicFileAttributes.class);
+            return Presence.PRESENT;
+        } catch (NoSuchFileException _) {
+            return determinedAbsent(path) ? Presence.ABSENT : Presence.UNDETERMINED;
+        } catch (IOException _) {
+            return Presence.UNDETERMINED;
+        }
+    }
+
+    /** A missing path is a determined absence unless it is a link, or a parent that exists is not a directory. */
+    private static boolean determinedAbsent(Path path) {
+        if (Files.isSymbolicLink(path)) {
+            return false;
+        }
+        var parent = path.getParent();
+        return parent == null || !Files.exists(parent) || Files.isDirectory(parent);
+    }
+
+    private static Unreadable unreadable(Path path, String detail) {
+        return new Unreadable(StoreRefusal.unreadable(path, WorkflowStatusCodec.FORMAT_VERSION, detail, null));
+    }
+
+    /** The three answers a presence probe can give. */
+    private enum Presence {
+        PRESENT,
+        ABSENT,
+        UNDETERMINED
     }
 
     /**
