@@ -52,6 +52,7 @@ import de.planmarshall.core.store.DerivedFactStore;
 import de.planmarshall.core.store.DerivedFacts;
 import de.planmarshall.core.store.DerivedFactsCodec;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.ProjectEnrolment;
 
 /**
  * The write of a discovery job's result into the {@code module_discovery} derived fact (Domain Extensions §
@@ -68,7 +69,9 @@ class DiscoveryJobFactsTest {
     private static final Instant NOW = Instant.parse("2026-12-13T12:00:00Z");
     private static final DerivedFactKey KEY = new DerivedFactKey(DerivedFactKind.MODULE_DISCOVERY, null);
     private static final String TEMPLATE = DiscoveryTemplates.TEMPLATE;
+    private static final String RECORDING_KEY = "maven.modules";
     private static final String JOB_ID = "b-0123456789abcdef";
+    private static final ProjectEnrolment.BuildSystem MAVEN = ProjectEnrolment.BuildSystem.MAVEN;
 
     @TempDir
     Path base;
@@ -137,6 +140,7 @@ class DiscoveryJobFactsTest {
 
     private static DiscoveryJobFacts.JobOutcome ran(String template, Map<String, DiscoveryJobOutput> modules) {
         return DiscoveryJobFacts.JobOutcome.builder()
+                .buildSystem(MAVEN)
                 .template(template)
                 .jobId(JOB_ID)
                 .key(key())
@@ -207,17 +211,17 @@ class DiscoveryJobFactsTest {
                     () -> assertEquals(List.of(), ModuleDiscoveryFact.kinds()
                                     .validate(DerivedFactKind.MODULE_DISCOVERY, stored.value()),
                             "The stored value satisfies the fact schema"),
-                    () -> assertEquals(JOB_ID, text(jobFact(stored.value(), "app", TEMPLATE), "job_id"),
+                    () -> assertEquals(JOB_ID, text(jobFact(stored.value(), "app", RECORDING_KEY), "job_id"),
                             "The job facts carry the job id"),
-                    () -> assertEquals("ran", text(jobValue(stored.value(), "app", TEMPLATE), "outcome"),
+                    () -> assertEquals("ran", text(jobValue(stored.value(), "app", RECORDING_KEY), "outcome"),
                             "The job facts carry the outcome"),
                     () -> assertEquals(List.of("de.example:child"),
-                            strings(jobValue(stored.value(), "app", TEMPLATE), "module_dependencies"),
+                            strings(jobValue(stored.value(), "app", RECORDING_KEY), "module_dependencies"),
                             "The job facts carry the inter-module dependency"),
                     () -> assertEquals(List.of("plan-marshall"),
-                            strings(jobValue(stored.value(), "app", TEMPLATE), "active_profiles"),
+                            strings(jobValue(stored.value(), "app", RECORDING_KEY), "active_profiles"),
                             "The job facts carry the profiles"),
-                    () -> assertTrue(jobValue(stored.value(), "app", TEMPLATE).get("reported")
+                    () -> assertTrue(jobValue(stored.value(), "app", RECORDING_KEY).get("reported")
                                     .map(value -> value instanceof JsonValue.JsonBoolean flag && flag.value())
                                     .orElse(false),
                             "The reported module is marked as reported"));
@@ -228,6 +232,7 @@ class DiscoveryJobFactsTest {
         void recordsATimeoutWithoutDependency() throws Exception {
             var snap = snapshot(digest(), module("app", "de.example:app"));
             var timedOut = DiscoveryJobFacts.JobOutcome.builder()
+                    .buildSystem(MAVEN)
                     .template(TEMPLATE)
                     .jobId(JOB_ID)
                     .key(key())
@@ -238,7 +243,7 @@ class DiscoveryJobFactsTest {
             DiscoveryJobFacts.write(store(base), snap, timedOut, NOW);
 
             var value = readBack(file).fact(KEY).orElseThrow().value();
-            var facts = jobValue(value, "app", TEMPLATE);
+            var facts = jobValue(value, "app", RECORDING_KEY);
             assertAll(
                     () -> assertEquals("timeout", text(facts, "outcome"), "The outcome is the timeout"),
                     () -> assertFalse(facts.get("module_dependencies").isPresent(),
@@ -254,6 +259,7 @@ class DiscoveryJobFactsTest {
         void recordsANeverStartedJobUnderTheReservedId() throws Exception {
             var snap = snapshot(digest(), module("app", "de.example:app"));
             var neverStarted = DiscoveryJobFacts.JobOutcome.builder()
+                    .buildSystem(MAVEN)
                     .template(TEMPLATE)
                     .key(key())
                     .outcome(DiscoveryJobOutput.Outcome.FAILED_TO_START)
@@ -265,9 +271,9 @@ class DiscoveryJobFactsTest {
             var value = readBack(file).fact(KEY).orElseThrow().value();
             assertAll(
                     () -> assertEquals(DiscoveryJobFacts.RESERVED_JOB_ID,
-                            text(jobFact(value, "app", TEMPLATE), "job_id"),
+                            text(jobFact(value, "app", RECORDING_KEY), "job_id"),
                             "A job that never started has no id of its own"),
-                    () -> assertEquals("failed_to_start", text(jobValue(value, "app", TEMPLATE), "outcome"),
+                    () -> assertEquals("failed_to_start", text(jobValue(value, "app", RECORDING_KEY), "outcome"),
                             "The outcome names the missing wrapper"));
         }
 
@@ -304,9 +310,9 @@ class DiscoveryJobFactsTest {
 
             var value = readBack(file).fact(KEY).orElseThrow().value();
             assertAll(
-                    () -> assertTrue(jobFacts(value, "app").get(TEMPLATE).isPresent(),
+                    () -> assertTrue(jobFacts(value, "app").get(RECORDING_KEY).isPresent(),
                             "The first template's facts stay"),
-                    () -> assertTrue(jobFacts(value, "app").get("other").isPresent(),
+                    () -> assertTrue(jobFacts(value, "app").get("maven.other").isPresent(),
                             "The second template's facts are added"));
         }
 
@@ -326,7 +332,7 @@ class DiscoveryJobFactsTest {
                     () -> assertEquals(1, modules.size(), "The crawl states one module after the drop"),
                     () -> assertEquals("app", text((JsonObject) modules.getFirst(), "module_id"),
                             "The remaining module is the crawled one"),
-                    () -> assertTrue(jobFacts(value, "app").get(TEMPLATE).isPresent(),
+                    () -> assertTrue(jobFacts(value, "app").get(RECORDING_KEY).isPresent(),
                             "The remaining module keeps its job facts"));
         }
 
@@ -341,10 +347,10 @@ class DiscoveryJobFactsTest {
 
             var value = readBack(file).fact(KEY).orElseThrow().value();
             assertAll(
-                    () -> assertTrue(jobFacts(value, "app").get(TEMPLATE).isPresent(),
+                    () -> assertTrue(jobFacts(value, "app").get(RECORDING_KEY).isPresent(),
                             "The crawl's write carries the job's facts"),
                     () -> assertEquals(List.of("main", "test"),
-                            strings(jobValue(value, "app", TEMPLATE), "source_sets"),
+                            strings(jobValue(value, "app", RECORDING_KEY), "source_sets"),
                             "The carried job facts keep their value"));
         }
 
@@ -354,16 +360,16 @@ class DiscoveryJobFactsTest {
             var snap = snapshot(digest(), module("app", "de.example:app"));
             var derivedFacts = store(base);
             DiscoveryJobFacts.write(derivedFacts, snap, ran(TEMPLATE, Map.of("app", output())), NOW);
-            var firstKey = text(jobValue(derivedFacts.fact(KEY).orElseThrow().value(), "app", TEMPLATE), "cache_key");
+            var firstKey = text(jobValue(derivedFacts.fact(KEY).orElseThrow().value(), "app", RECORDING_KEY), "cache_key");
 
             DiscoveryJobFacts.write(derivedFacts, snap, ran(TEMPLATE, Map.of("app", output())), NOW.plusSeconds(60));
 
-            var secondKey = text(jobValue(derivedFacts.fact(KEY).orElseThrow().value(), "app", TEMPLATE), "cache_key");
+            var secondKey = text(jobValue(derivedFacts.fact(KEY).orElseThrow().value(), "app", RECORDING_KEY), "cache_key");
             assertAll(
                     () -> assertNotEquals(firstKey, secondKey, "A new job key replaces the recorded value"),
                     () -> assertEquals(DiscoveryJobOutput.Outcome.RAN,
                             DiscoveryJobOutput.Outcome.fromWireName(
-                                    text(jobValue(derivedFacts.fact(KEY).orElseThrow().value(), "app", TEMPLATE),
+                                    text(jobValue(derivedFacts.fact(KEY).orElseThrow().value(), "app", RECORDING_KEY),
                                             "outcome")).orElseThrow(),
                             "The value keeps its outcome"));
         }
@@ -375,7 +381,7 @@ class DiscoveryJobFactsTest {
 
             DiscoveryJobFacts.write(store(base), snap, ran(TEMPLATE, Map.of()), NOW);
 
-            var facts = jobValue(readBack(file).fact(KEY).orElseThrow().value(), "app", TEMPLATE);
+            var facts = jobValue(readBack(file).fact(KEY).orElseThrow().value(), "app", RECORDING_KEY);
             assertAll(
                     () -> assertEquals("ran", text(facts, "outcome"), "The module carries the job's outcome"),
                     () -> assertFalse(facts.get("reported")
@@ -388,7 +394,7 @@ class DiscoveryJobFactsTest {
         }
 
         @Test
-        @DisplayName("resolves a Gradle project path against the module path")
+        @DisplayName("resolves a Gradle project path and records under the Gradle key")
         void resolvesAGradleProjectPath() throws Exception {
             var gradle = DiscoveredModuleFacts.builder()
                     .moduleId("app")
@@ -402,12 +408,50 @@ class DiscoveryJobFactsTest {
                     .descriptorHash(digest())
                     .build();
             var snap = snapshot(digest(), gradle);
+            var job = DiscoveryJobFacts.JobOutcome.builder()
+                    .buildSystem(ProjectEnrolment.BuildSystem.GRADLE)
+                    .template(TEMPLATE)
+                    .jobId(JOB_ID)
+                    .key(key())
+                    .outcome(DiscoveryJobOutput.Outcome.RAN)
+                    .modules(Map.of(":app", output(":lib")))
+                    .build();
 
-            DiscoveryJobFacts.write(store(base), snap, ran(TEMPLATE, Map.of(":app", output(":lib"))), NOW);
+            DiscoveryJobFacts.write(store(base), snap, job, NOW);
 
-            var facts = jobValue(readBack(file).fact(KEY).orElseThrow().value(), "app", TEMPLATE);
-            assertEquals(List.of(":lib"), strings(facts, "module_dependencies"),
-                    "The Gradle project path keys the module output");
+            var value = readBack(file).fact(KEY).orElseThrow().value();
+            assertAll(
+                    () -> assertEquals(List.of(":lib"),
+                            strings(jobValue(value, "app", "gradle.modules"), "module_dependencies"),
+                            "The Gradle project path keys the module output"),
+                    () -> assertFalse(jobFacts(value, "app").get(RECORDING_KEY).isPresent(),
+                            "A Gradle job writes no Maven entry"));
+        }
+
+        @Test
+        @DisplayName("leaves the module of another build system untouched")
+        void leavesAnotherBuildSystemUntouched() throws Exception {
+            var snap = snapshot(digest(), module("maven-module", "de.example:app"),
+                    DiscoveredModuleFacts.builder()
+                            .moduleId("node-module")
+                            .path("ui")
+                            .buildSystems(Set.of("npm"))
+                            .declaredDependencies(List.of())
+                            .testDirectoryPresent(false)
+                            .files(Set.of())
+                            .coordinates(Map.of("npm", "app"))
+                            .componentRefs(List.of())
+                            .descriptorHash(digest())
+                            .build());
+
+            DiscoveryJobFacts.write(store(base), snap, ran(TEMPLATE, Map.of("app", output())), NOW);
+
+            var value = readBack(file).fact(KEY).orElseThrow().value();
+            assertAll(
+                    () -> assertTrue(jobFacts(value, "maven-module").get(RECORDING_KEY).isPresent(),
+                            "The Maven module carries the job's facts"),
+                    () -> assertTrue(module(value, "node-module").get("job_facts").isEmpty(),
+                            "The npm module carries no job facts of the Maven job"));
         }
     }
 }

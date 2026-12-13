@@ -131,6 +131,26 @@ class GradleDiscoveryOutputParserTest {
                     () -> assertEquals(List.of("main", "test", "integrationTest"), output.sourceSets(),
                             "A bracketed source-set list names the source sets"));
         }
+
+        @Test
+        @DisplayName("keeps the namespace of an explicit plugin id")
+        void keepsTheNamespaceOfAnExplicitPluginId() {
+            var lines = List.of(
+                    "> Task :app:properties",
+                    "",
+                    "------------------------------------------------------------",
+                    "Project ':app'",
+                    "------------------------------------------------------------",
+                    "",
+                    "plugins: [com.diffplug.spotless, org.gradle.api.plugins.JavaPlugin@1a2b]",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+
+            assertEquals(List.of("com.diffplug.spotless", "java"), output.plugins(),
+                    "An explicit id keeps its namespace");
+        }
     }
 
     @Nested
@@ -190,6 +210,51 @@ class GradleDiscoveryOutputParserTest {
                     () -> assertTrue(output.diagnostics().stream()
                                     .anyMatch(diagnostic -> diagnostic.contains("ends without the build's closing line")),
                             "The missing closing line is the diagnostic"));
+        }
+
+        @Test
+        @DisplayName("records no constraint as a dependency")
+        void recordsNoConstraintAsADependency() {
+            var lines = List.of(
+                    "> Task :app:dependencies",
+                    "",
+                    "------------------------------------------------------------",
+                    "Project ':app'",
+                    "------------------------------------------------------------",
+                    "",
+                    "compileClasspath - Compile classpath for source set 'main'.",
+                    "+--- org.example:library:1.0",
+                    "\\--- org.example:bom:2.0 (c)",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+
+            assertEquals(List.of(new ExternalDependency("org.example:library:1.0", "compileClasspath")),
+                    output.externalDependencies(), "The constraint of the tree is no dependency");
+        }
+
+        @Test
+        @DisplayName("reports a project the output states no dependency report of")
+        void reportsAProjectWithoutADependencyReport() {
+            var lines = List.of(
+                    "> Task :app:properties",
+                    "",
+                    "------------------------------------------------------------",
+                    "Project ':app'",
+                    "------------------------------------------------------------",
+                    "",
+                    "sourceSets: SourceSet container",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+
+            assertAll(
+                    () -> assertTrue(output.externalDependencies().isEmpty(), "The report states no dependency"),
+                    () -> assertTrue(output.diagnostics().contains(
+                                    "the output states no dependency report of :app"),
+                            "The missing report is the diagnostic"));
         }
 
         @Test

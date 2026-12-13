@@ -70,6 +70,7 @@ public final class GradleDiscoveryOutputParser {
     private static final String PLUGIN_SUFFIX = "Plugin";
     private static final String GENERATED = "@";
     private static final String ROOT_PATH = ":";
+    private static final String CONSTRAINT = "(c)";
     private static final int DIRECT_DEPTH = 1;
     private static final int MINIMUM_DASHES = 40;
     private static final Pattern SOURCE_SET_NAME = Pattern.compile("source set '([^']+)'");
@@ -146,10 +147,12 @@ public final class GradleDiscoveryOutputParser {
 
     private static void readDependency(Reading reading, State state, String line) {
         if (line.startsWith(NO_DEPENDENCY)) {
+            reading.dependencyReport(state.project);
             return;
         }
         var branch = branch(line);
         if (branch.isPresent()) {
+            reading.dependencyReport(state.project);
             if (state.configuration == null) {
                 reading.unreadable(state.project, "a dependency line names no configuration: " + line.trim());
                 return;
@@ -163,6 +166,7 @@ public final class GradleDiscoveryOutputParser {
             return;
         }
         if (looksLikeTree(line)) {
+            reading.dependencyReport(state.project);
             reading.unreadable(state.project, "an unreadable dependency line: " + line.trim());
         }
     }
@@ -233,11 +237,14 @@ public final class GradleDiscoveryOutputParser {
         if (value.startsWith(PROJECT_DEPENDENCY)) {
             var path = value.substring(PROJECT_DEPENDENCY.length()).trim();
             var end = path.indexOf(' ');
-            return Optional.of(new Branch(depth + 1, projectReference(path.substring(0, end < 0 ? path.length() : end)),
-                    Kind.PROJECT));
+            return Optional.of(new Branch(depth + 1,
+                    projectReference(path.substring(0, end < 0 ? path.length() : end)), Kind.PROJECT));
         }
         var end = value.indexOf(' ');
         var coordinate = end < 0 ? value : value.substring(0, end);
+        if (value.contains(CONSTRAINT)) {
+            return Optional.of(new Branch(depth + 1, coordinate, Kind.CONSTRAINT));
+        }
         return Optional.of(new Branch(depth + 1, coordinate,
                 coordinate.split(PROJECT_SEPARATOR).length >= 2 ? Kind.EXTERNAL : Kind.UNREADABLE));
     }
@@ -269,6 +276,7 @@ public final class GradleDiscoveryOutputParser {
         private final Set<String> moduleDependencies = new LinkedHashSet<>();
         private final Set<ExternalDependency> externalDependencies = new LinkedHashSet<>();
         private final List<String> diagnostics = new ArrayList<>();
+        private boolean dependencyReport;
     }
 
     /** The facts of every project the output names. */
@@ -339,14 +347,15 @@ public final class GradleDiscoveryOutputParser {
             if (generated >= 0) {
                 name = name.substring(0, generated);
             }
+            if (!name.endsWith(PLUGIN_SUFFIX)) {
+                // An explicit id keeps its namespace: the report states the id, not a class name.
+                return plugin;
+            }
             var dot = name.lastIndexOf('.');
             if (dot >= 0) {
                 name = name.substring(dot + 1);
             }
-            if (name.endsWith(PLUGIN_SUFFIX)) {
-                name = name.substring(0, name.length() - PLUGIN_SUFFIX.length());
-            }
-            return kebabCase(name);
+            return kebabCase(name.substring(0, name.length() - PLUGIN_SUFFIX.length()));
         }
 
         private static String kebabCase(String name) {
@@ -390,6 +399,9 @@ public final class GradleDiscoveryOutputParser {
                 case PROJECT -> entry.moduleDependencies.add(branch.coordinate());
                 case EXTERNAL -> entry.externalDependencies.add(new ExternalDependency(branch.coordinate(),
                         configuration));
+                case CONSTRAINT -> {
+                    // A constraint is no dependency: it states a version another dependency resolves to.
+                }
                 case UNREADABLE -> entry.diagnostics.add(
                         "an unreadable dependency coordinate of %s: %s".formatted(configuration,
                                 branch.coordinate()));
@@ -400,12 +412,20 @@ public final class GradleDiscoveryOutputParser {
             factsOf(project).diagnostics.add(diagnostic);
         }
 
+        private void dependencyReport(String project) {
+            factsOf(project).dependencyReport = true;
+        }
+
         private void truncated(State state) {
-            if (state.closed || facts.isEmpty()) {
-                return;
+            if (!state.closed && !facts.isEmpty()) {
+                factsOf(state.project).diagnostics.add(
+                        "the output of %s ends without the build's closing line".formatted(state.project));
             }
-            factsOf(state.project).diagnostics.add(
-                    "the output of %s ends without the build's closing line".formatted(state.project));
+            facts.forEach((project, entry) -> {
+                if (!entry.dependencyReport) {
+                    entry.diagnostics.add("the output states no dependency report of %s".formatted(project));
+                }
+            });
         }
 
         private Map<String, DiscoveryJobOutput> outputs() {
@@ -431,6 +451,8 @@ public final class GradleDiscoveryOutputParser {
         PROJECT,
         /** A dependency outside the build. */
         EXTERNAL,
+        /** A dependency constraint, which the report states is no dependency. */
+        CONSTRAINT,
         /** A line of the tree the parser cannot read as a coordinate. */
         UNREADABLE
     }

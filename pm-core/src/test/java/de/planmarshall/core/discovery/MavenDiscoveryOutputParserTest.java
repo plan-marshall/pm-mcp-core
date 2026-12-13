@@ -28,12 +28,15 @@ import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
 
 /**
  * The parse of the Maven discovery job output (Domain Extensions § Server-Owned Module Discovery). The fixture is the
- * recorded output named in {@code discovery-jobs/PROVENANCE.txt}; its module ids and coordinates are the contract.
+ * recorded output named in {@code discovery-jobs/PROVENANCE.txt}; its module coordinates are the contract.
  */
 @DisplayName("Maven discovery output parser")
 class MavenDiscoveryOutputParserTest {
 
     private static final String FIXTURE = "/discovery-jobs/maven-reactor-output.txt";
+    private static final String PM_CORE = "de.planmarshall:pm-core";
+    private static final String PM_WORKFLOW = "de.planmarshall:pm-workflow";
+    private static final String PM_RUNTIME = "de.planmarshall:pm-runtime";
 
     private static String fixture() {
         try (InputStream stream = MavenDiscoveryOutputParserTest.class.getResourceAsStream(FIXTURE)) {
@@ -54,17 +57,22 @@ class MavenDiscoveryOutputParserTest {
         return output;
     }
 
+    private static String truncateAfter(int index) {
+        var lines = fixture().lines().toList();
+        return String.join("\n", lines.subList(0, index));
+    }
+
     @Nested
     @DisplayName("the reactor modules")
     class ReactorModules {
 
         @Test
-        @DisplayName("yields one output per module the output names")
+        @DisplayName("yields one output per module, keyed by groupId and artifactId")
         void yieldsOneOutputPerModule() {
             var outputs = MavenDiscoveryOutputParser.parse(fixture());
 
-            assertEquals(List.of("pm-core", "pm-workflow", "pm-runtime"), List.copyOf(outputs.keySet()),
-                    "The artifact ids of the reactor are the module keys");
+            assertEquals(List.of(PM_CORE, PM_WORKFLOW, PM_RUNTIME), List.copyOf(outputs.keySet()),
+                    "The coordinates of the reactor are the module keys");
         }
 
         @Test
@@ -73,20 +81,18 @@ class MavenDiscoveryOutputParserTest {
             var outputs = MavenDiscoveryOutputParser.parse(fixture());
 
             assertAll(
-                    () -> assertEquals(List.of("de.planmarshall:pm-core"),
-                            module(outputs, "pm-workflow").moduleDependencies(),
+                    () -> assertEquals(List.of(PM_CORE), module(outputs, PM_WORKFLOW).moduleDependencies(),
                             "pm-workflow depends on pm-core, once per coordinate"),
-                    () -> assertEquals(List.of("de.planmarshall:pm-core"),
-                            module(outputs, "pm-runtime").moduleDependencies(),
+                    () -> assertEquals(List.of(PM_CORE), module(outputs, PM_RUNTIME).moduleDependencies(),
                             "pm-runtime depends on pm-core, once per coordinate"),
-                    () -> assertTrue(module(outputs, "pm-core").moduleDependencies().isEmpty(),
+                    () -> assertTrue(module(outputs, PM_CORE).moduleDependencies().isEmpty(),
                             "pm-core declares no module dependency"));
         }
 
         @Test
         @DisplayName("reads the external dependencies with their scope")
         void readsTheExternalDependencies() {
-            var output = module(MavenDiscoveryOutputParser.parse(fixture()), "pm-workflow");
+            var output = module(MavenDiscoveryOutputParser.parse(fixture()), PM_WORKFLOW);
 
             assertAll(
                     () -> assertTrue(output.externalDependencies().contains(
@@ -95,14 +101,14 @@ class MavenDiscoveryOutputParserTest {
                     () -> assertTrue(output.externalDependencies().contains(
                                     new ExternalDependency("org.easymock:easymock:5.7.0", "test")),
                             "The test dependency keeps its scope"),
-                    () -> assertFalse(output.diagnostics().contains("an unreadable dependency line"),
-                            "No dependency line of the fixture is unreadable"));
+                    () -> assertTrue(output.diagnostics().isEmpty(),
+                            "The fixture leaves no diagnostic for pm-workflow"));
         }
 
         @Test
         @DisplayName("records a direct dependency, not the transitive tree")
         void recordsOnlyDirectDependencies() {
-            var output = module(MavenDiscoveryOutputParser.parse(fixture()), "pm-runtime");
+            var output = module(MavenDiscoveryOutputParser.parse(fixture()), PM_RUNTIME);
 
             assertAll(
                     () -> assertTrue(output.externalDependencies().contains(
@@ -121,7 +127,7 @@ class MavenDiscoveryOutputParserTest {
         @Test
         @DisplayName("separates the active profiles from the optional ones")
         void separatesActiveFromOptional() {
-            var output = module(MavenDiscoveryOutputParser.parse(fixture()), "pm-core");
+            var output = module(MavenDiscoveryOutputParser.parse(fixture()), PM_CORE);
 
             assertAll(
                     () -> assertEquals(List.of("plan-marshall"), output.activeProfiles(),
@@ -140,11 +146,11 @@ class MavenDiscoveryOutputParserTest {
             var outputs = MavenDiscoveryOutputParser.parse(fixture());
 
             assertAll(
-                    () -> assertEquals(List.of("plan-marshall"), module(outputs, "pm-runtime").activeProfiles(),
+                    () -> assertEquals(List.of("plan-marshall"), module(outputs, PM_RUNTIME).activeProfiles(),
                             "pm-runtime reads its own active profile"),
-                    () -> assertTrue(module(outputs, "pm-runtime").optionalProfiles().contains("sonar"),
+                    () -> assertTrue(module(outputs, PM_RUNTIME).optionalProfiles().contains("sonar"),
                             "pm-runtime reads its own optional profile"),
-                    () -> assertFalse(module(outputs, "pm-workflow").optionalProfiles().contains("integration-tests"),
+                    () -> assertFalse(module(outputs, PM_WORKFLOW).optionalProfiles().contains("integration-tests"),
                             "A profile of another module is not attributed"));
         }
     }
@@ -154,22 +160,62 @@ class MavenDiscoveryOutputParserTest {
     class UnreadableOutput {
 
         @Test
-        @DisplayName("reports a truncated dependency tree as a diagnostic")
+        @DisplayName("reports a tree whose module coordinate never arrived")
+        void reportsATreeWithoutACoordinate() {
+            var lines = fixture().lines().toList();
+            var banner = lines.indexOf("[INFO] --- dependency:3.11.0:tree (default-cli) @ pm-runtime ---");
+            assertTrue(banner > 0, "The fixture carries the pm-runtime tree banner");
+
+            var outputs = MavenDiscoveryOutputParser.parse(truncateAfter(banner + 1));
+            var output = module(outputs, "pm-runtime");
+
+            assertAll(
+                    () -> assertTrue(output.ran(), "The job ran, so the outcome stays ran"),
+                    () -> assertTrue(output.moduleDependencies().isEmpty(), "A tree without a coordinate states no edge"),
+                    () -> assertTrue(output.diagnostics().contains(
+                                    "the dependency tree of pm-runtime states no readable module coordinate"),
+                            "The missing coordinate is the diagnostic"));
+        }
+
+        @Test
+        @DisplayName("reports a tree the output cuts off")
         void reportsATruncatedTree() {
             var lines = fixture().lines().toList();
             var banner = lines.indexOf("[INFO] --- dependency:3.11.0:tree (default-cli) @ pm-runtime ---");
             assertTrue(banner > 0, "The fixture carries the pm-runtime tree banner");
-            var truncated = String.join("\n", lines.subList(0, banner + 1));
 
-            var output = module(MavenDiscoveryOutputParser.parse(truncated), "pm-runtime");
+            var outputs = MavenDiscoveryOutputParser.parse(truncateAfter(banner + 3));
+            var output = module(outputs, PM_RUNTIME);
 
             assertAll(
-                    () -> assertTrue(output.ran(), "The job ran, so the outcome stays ran"),
-                    () -> assertTrue(output.moduleDependencies().isEmpty(), "A truncated tree states no edge"),
-                    () -> assertTrue(output.externalDependencies().isEmpty(), "A truncated tree states no dependency"),
-                    () -> assertTrue(output.diagnostics().stream()
-                                    .anyMatch(diagnostic -> diagnostic.contains("no readable module coordinate")),
-                            "The missing coordinate is the diagnostic"));
+                    () -> assertEquals(List.of(new ExternalDependency("org.projectlombok:lombok:1.18.48", "provided")),
+                            output.externalDependencies(),
+                            "The truncated tree keeps the dependency it carried"),
+                    () -> assertTrue(output.diagnostics().contains(
+                                    "the dependency tree of de.planmarshall:pm-runtime is truncated by the end of the "
+                                            + "output"),
+                            "The truncation is the diagnostic"));
+        }
+
+        @Test
+        @DisplayName("reports a module whose dependency tree never arrived")
+        void reportsAModuleWithoutADependencyTree() {
+            var lines = fixture().lines().toList();
+            var firstTree = lines.indexOf("[INFO] --- dependency:3.11.0:tree (default-cli) @ pm-core ---");
+            assertTrue(firstTree > 0, "The fixture carries the profiles before the first tree");
+
+            var outputs = MavenDiscoveryOutputParser.parse(truncateAfter(firstTree));
+
+            assertAll(
+                    () -> assertEquals(List.of(PM_CORE, PM_WORKFLOW, PM_RUNTIME), List.copyOf(outputs.keySet()),
+                            "The profile headings name all three modules"),
+                    () -> assertTrue(module(outputs, PM_WORKFLOW).moduleDependencies().isEmpty(),
+                            "A module without a tree states no edge"),
+                    () -> assertTrue(module(outputs, PM_WORKFLOW).diagnostics().contains(
+                                    "the output states no dependency tree of de.planmarshall:pm-workflow"),
+                            "The missing tree is the diagnostic"),
+                    () -> assertTrue(module(outputs, PM_WORKFLOW).optionalProfiles().contains("coverage"),
+                            "The profiles of the module are still read"));
         }
 
         @Test
@@ -180,7 +226,7 @@ class MavenDiscoveryOutputParserTest {
                     "[INFO] de.example:app:jar:1.0",
                     "[INFO] +- not-a-coordinate");
 
-            var output = module(MavenDiscoveryOutputParser.parse(String.join("\n", lines)), "app");
+            var output = module(MavenDiscoveryOutputParser.parse(String.join("\n", lines)), "de.example:app");
 
             assertAll(
                     () -> assertTrue(output.externalDependencies().isEmpty(), "The unreadable line is no dependency"),
@@ -193,6 +239,36 @@ class MavenDiscoveryOutputParserTest {
         @DisplayName("yields no module for an output that names none")
         void yieldsNoModuleForAnEmptyOutput() {
             assertTrue(MavenDiscoveryOutputParser.parse("").isEmpty(), "An empty output names no module");
+        }
+
+        @Test
+        @DisplayName("keeps two modules apart that share an artifact id")
+        void keepsTwoModulesApart() {
+            var lines = List.of(
+                    "Listing Profiles for Project: a:shared:jar:1.0",
+                    "  Profile Id: first (Active: true, Source: pom)",
+                    "Listing Profiles for Project: b:shared:jar:1.0",
+                    "  Profile Id: second (Active: true, Source: pom)",
+                    "[INFO] --- dependency:3.11.0:tree (default-cli) @ shared ---",
+                    "[INFO] a:shared:jar:1.0",
+                    "[INFO] +- de.example:one:jar:1.0:compile",
+                    "[INFO] --- dependency:3.11.0:tree (default-cli) @ shared ---",
+                    "[INFO] b:shared:jar:1.0",
+                    "[INFO] +- de.example:two:jar:1.0:compile");
+
+            var outputs = MavenDiscoveryOutputParser.parse(String.join("\n", lines));
+
+            assertAll(
+                    () -> assertEquals(List.of("a:shared", "b:shared"), List.copyOf(outputs.keySet()),
+                            "Two modules sharing an artifact id stay apart"),
+                    () -> assertEquals(List.of("first"), module(outputs, "a:shared").activeProfiles(),
+                            "The first module keeps its own profile"),
+                    () -> assertTrue(module(outputs, "a:shared").externalDependencies().contains(
+                                    new ExternalDependency("de.example:one:1.0", "compile")),
+                            "The first module keeps its own dependency"),
+                    () -> assertTrue(module(outputs, "b:shared").externalDependencies().contains(
+                                    new ExternalDependency("de.example:two:1.0", "compile")),
+                            "The second module keeps its own dependency"));
         }
     }
 }

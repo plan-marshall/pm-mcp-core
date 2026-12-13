@@ -19,6 +19,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -286,6 +287,26 @@ class DiscoveryJobKeyTest {
             assertEquals(without.descriptorDigest(), key.descriptorDigest(),
                     "A path outside the listing is no descriptor");
         }
+    }
+
+    @Test
+    @DisplayName("tells two templates apart that differ only in the module group's boundary")
+    void tellsTwoTemplatesApartByTheGroupBoundary() {
+        var inside = new ProjectEnrolment.Argv(List.of(
+                new ProjectEnrolment.Argv.Literal("dependencies"),
+                new ProjectEnrolment.Argv.ModuleGroup(List.of("-p", "{module}", "literal", "tasks"))));
+        var outside = new ProjectEnrolment.Argv(List.of(
+                new ProjectEnrolment.Argv.Literal("dependencies"),
+                new ProjectEnrolment.Argv.ModuleGroup(List.of("-p", "{module}")),
+                new ProjectEnrolment.Argv.Literal("literal"),
+                new ProjectEnrolment.Argv.Literal("tasks")));
+
+        var insideKey = DiscoveryJobKey.of(MAVEN, mavenFiles(), inside, digest(), digest());
+        var outsideKey = DiscoveryJobKey.of(MAVEN, mavenFiles(), outside, insideKey.environmentDigest(),
+                insideKey.settingsDigest());
+
+        assertNotEquals(insideKey.templateDigest(), outsideKey.templateDigest(),
+                "The module group's boundary is part of the template digest");
     }
 
     @Test

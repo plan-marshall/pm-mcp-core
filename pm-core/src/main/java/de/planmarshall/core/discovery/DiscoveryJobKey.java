@@ -221,6 +221,7 @@ String settingsDigest) {
                 }
                 case ProjectEnrolment.Argv.ModuleGroup(var arguments) -> {
                     update(digest, "module-group");
+                    update(digest, Integer.toString(arguments.size()));
                     arguments.forEach(argument -> update(digest, argument));
                 }
             }

@@ -170,13 +170,18 @@ carry this package's share of that contract, and the start of the job is owed ou
   truncated tree included — as a diagnostic of that module. The Gradle source sets come from the configurations' own
   descriptions (`for source set 'main'`), and its applied plugins from a `plugins: [<id>]` property: Gradle 9 renders
   `plugins: Plugin collection` and names no id, so a compiled-template run states no plugin for either build system.
-* `DiscoveryJobFacts` merges one job result into the `module_discovery` fact as `job_facts[<template>] = {job_id, value}`
-  of every module and is the job's write path (`write(DerivedFactStore, ModuleDiscoverySnapshot, JobOutcome, Instant)`).
-  The value carries `cache_key` and `outcome` and, for a job that ran, `reported` and the parsed facts; a module the
-  output does not report carries `reported: false` and no dependency key, so a resolver reads its edges as unknown instead
-  of as an empty set, exactly as a job that could not run carries its outcome and the statement why. A job that never
-  started has no allocated id and is recorded under `RESERVED_JOB_ID`. The merge is pure, keeps the other templates'
-  entries and reads the value the store held before, so a second template does not drop the first one's facts.
+* `DiscoveryJobFacts` merges one job result into the `module_discovery` fact as
+  `job_facts[<build system>.<template>] = {job_id, value}` of every module of that build system and is the job's write
+  path (`write(DerivedFactStore, ModuleDiscoverySnapshot, JobOutcome, Instant)`). A Maven job and a Gradle job keep
+  separate entries, and a module of another build system is left untouched. The value carries `cache_key` and `outcome`
+  and, for a job that ran, `reported` and the parsed facts; a module of the job's build system that the output does not
+  report carries `reported: false` and no dependency key, so a resolver reads its edges as unknown instead of as an
+  empty set, exactly as a job that could not run carries its outcome and the statement why. A module the output names
+  without a dependency section carries a diagnostic, which is the resolver's signal that the list is incomplete. A job
+  that never started has no allocated id and is recorded under `RESERVED_JOB_ID`. The merge is pure, matches a module by
+  the build system's own identifier (its `groupId:artifactId` or project path, the crawl's module id last), keeps the
+  other templates' entries and reads the value the store held before keyed by the module's path, so a second template
+  does not drop the first one's facts and a reassigned module id carries no facts to another module.
 
 The start, the confinement and egress of the job, the capture of the build environment digest and of the user settings
 digest, and the call of `DiscoveryJobFacts.write` with the job's recorded output are owed to

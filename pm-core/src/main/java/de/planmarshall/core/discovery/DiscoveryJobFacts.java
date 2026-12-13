@@ -38,19 +38,22 @@ import de.planmarshall.core.store.DerivedFactKey;
 import de.planmarshall.core.store.DerivedFactKind;
 import de.planmarshall.core.store.DerivedFactReading;
 import de.planmarshall.core.store.DerivedFactStore;
+import de.planmarshall.core.store.ProjectEnrolment;
 
 /**
  * The write of a discovery job's output into the {@code module_discovery} derived fact (Domain Extensions §
  * Server-Owned Module Discovery).
  * <p>
- * A job's facts are stored per module as {@code job_facts[<template name>] = {job_id, value}} of the module; the value
- * carries the cache key of {@link DiscoveryJobKey}, the {@link DiscoveryJobOutput.Outcome} and, for a job that ran, the
- * parsed profiles, plugins, source sets and dependencies of {@link DiscoveryJobOutput} beside the {@code reported} flag:
- * a module the job's output does not report is recorded as {@code ran} with {@code reported: false} and no dependency, so
- * that a resolver reads the module's edges as unknown and never as an empty set. A job that could not run (no enrolled
- * wrapper, refused, failed to start, timed out) is recorded with its outcome and no dependency, so that the resolvers of
- * PLAN-AR-06 report {@code NOT_RUN} for the module and PLAN-AR-02's widening flag is derived from it. A job that never
- * started has no allocated job id, so it is recorded under the reserved {@link #RESERVED_JOB_ID}.
+ * A job's facts are stored per module as {@code job_facts[<build system>.<template>] = {job_id, value}} of the module, so
+ * a Maven job and a Gradle job never overwrite a module's entry of the other; a module that discovery attributes another
+ * build system keeps its entry untouched by this job. The value carries the cache key of {@link DiscoveryJobKey}, the
+ * {@link DiscoveryJobOutput.Outcome} and, for a job that ran, the parsed profiles, plugins, source sets and dependencies
+ * of {@link DiscoveryJobOutput} beside the {@code reported} flag: a module of the job's build system that the output does
+ * not report is recorded as {@code ran} with {@code reported: false} and no dependency, so that a resolver reads the
+ * module's edges as unknown and never as an empty set. A job that could not run (no enrolled wrapper, refused, failed to
+ * start, timed out) is recorded with its outcome and no dependency, so that the resolvers of PLAN-AR-06 report
+ * {@code NOT_RUN} for the module and PLAN-AR-02's widening flag is derived from it. A job that never started has no
+ * allocated job id, so it is recorded under the reserved {@link #RESERVED_JOB_ID}.
  * <p>
  * The merge is pure: the module records come from the crawl's {@link ModuleDiscoverySnapshot}, and the job facts of the
  * other templates come from the value the store held before, so a module the crawl no longer finds drops its job facts
@@ -76,30 +79,34 @@ public final class DiscoveryJobFacts {
     private static final String ROOT_PATH = ".";
 
     /**
-     * One job's result: the template and job it belongs to, its cache key, its outcome and, for a job that ran, the
-     * output per module.
+     * One job's result: the build system and template it belongs to, its cache key, its outcome and, for a job that ran,
+     * the output per module.
      *
-     * @param template   the discovery template name, {@link DiscoveryTemplates#TEMPLATE} for the compiled one
-     * @param jobId      the id of the job; {@code null} for a job that never started, which is recorded under
-     *                   {@link #RESERVED_JOB_ID}
-     * @param key        the job's cache key
-     * @param outcome    whether the job ran
-     * @param diagnostic the statement why the job did not run; {@code null} for a job that ran
-     * @param modules    the parsed output per module id, as the build system's own parser keys it
+     * @param buildSystem the build system whose job this is; the job's facts are recorded for the modules that
+     *                    discovery attributes it, and under the key {@code <build system>.<template>}, so a Maven job and
+     *                    a Gradle job never overwrite each other's entry
+     * @param template    the discovery template name, {@link DiscoveryTemplates#TEMPLATE} for the compiled one
+     * @param jobId       the id of the job; {@code null} for a job that never started, which is recorded under
+     *                    {@link #RESERVED_JOB_ID}
+     * @param key         the job's cache key
+     * @param outcome     whether the job ran
+     * @param diagnostic  the statement why the job did not run; {@code null} for a job that ran
+     * @param modules     the parsed output per module id, as the build system's own parser keys it
      * @since 0.1
      */
     @Builder
-    public record JobOutcome(String template, @Nullable String jobId, DiscoveryJobKey key,
-    DiscoveryJobOutput.Outcome outcome, @Nullable String diagnostic,
+    public record JobOutcome(ProjectEnrolment.BuildSystem buildSystem, String template, @Nullable String jobId,
+    DiscoveryJobKey key, DiscoveryJobOutput.Outcome outcome, @Nullable String diagnostic,
     @Nullable Map<String, DiscoveryJobOutput> modules) {
 
         /**
-         * @throws NullPointerException     if the template, the key or the outcome is {@code null}
+         * @throws NullPointerException     if the build system, the template, the key or the outcome is {@code null}
          * @throws IllegalArgumentException if the template is blank, the job id is set and no discovery job id, the
          *                                  outcome ran and carries a diagnostic, or the job did not run and states
          *                                  module output
          */
         public JobOutcome {
+            Objects.requireNonNull(buildSystem, "buildSystem");
             Objects.requireNonNull(template, "template");
             Objects.requireNonNull(key, "key");
             Objects.requireNonNull(outcome, "outcome");
@@ -121,6 +128,16 @@ public final class DiscoveryJobFacts {
         /** @return the id the job is recorded under: its own, or the reserved one for a job that never started */
         public String recordedJobId() {
             return jobId == null ? RESERVED_JOB_ID : jobId;
+        }
+
+        /** @return the key of this job's entry in a module's {@code job_facts}: {@code maven.modules} */
+        public String recordingKey() {
+            return buildSystem.wireName() + "." + template;
+        }
+
+        /** @return the name of the build system, as a module record's {@code build_systems} states it */
+        public String buildSystemName() {
+            return buildSystem.wireName();
         }
     }
 
@@ -173,13 +190,22 @@ public final class DiscoveryJobFacts {
 
     private static JsonValue withJobFact(JsonObject module, JobOutcome job) {
         var members = new LinkedHashMap<>(module.members());
+        if (!attributes(members, job.buildSystemName())) {
+            return module;
+        }
         var jobFacts = new LinkedHashMap<String, JsonValue>();
         if (members.get("job_facts") instanceof JsonObject(var carried)) {
             jobFacts.putAll(carried);
         }
-        jobFacts.put(job.template(), jobFactsEntry(module, members.get("facts"), job));
+        jobFacts.put(job.recordingKey(), jobFactsEntry(module, members.get("facts"), job));
         members.put("job_facts", new JsonObject(jobFacts));
         return new JsonObject(members);
+    }
+
+    /** @return whether the module record's {@code build_systems} states the build system */
+    private static boolean attributes(Map<String, JsonValue> members, String buildSystem) {
+        return members.get("build_systems") instanceof JsonList(var buildSystems)
+                && buildSystems.stream().anyMatch(entry -> entry instanceof JsonString(var name) && name.equals(buildSystem));
     }
 
     private static JsonValue jobFactsEntry(JsonObject module, JsonValue facts, JobOutcome job) {
@@ -240,9 +266,10 @@ public final class DiscoveryJobFacts {
      */
     private static List<String> candidates(JsonObject module, JsonValue facts) {
         var candidates = new ArrayList<String>();
-        module.get("module_id").filter(JsonString.class::isInstance).map(JsonString.class::cast)
-                .map(JsonString::value).ifPresent(candidates::add);
         if (facts instanceof JsonObject(var members) && members.get("coordinates") instanceof JsonObject coordinates) {
+            coordinates.get(MAVEN).filter(JsonString.class::isInstance).map(JsonString.class::cast)
+                    .map(JsonString::value)
+                    .ifPresent(candidates::add);
             coordinates.get(MAVEN).filter(JsonString.class::isInstance).map(JsonString.class::cast)
                     .map(JsonString::value)
                     .map(coordinate -> coordinate.substring(coordinate.indexOf(':') + 1))
@@ -251,6 +278,8 @@ public final class DiscoveryJobFacts {
                     .map(JsonString::value)
                     .map(DiscoveryJobFacts::projectPath)
                     .ifPresent(candidates::add);
+            candidates.add(module.get("module_id").filter(JsonString.class::isInstance).map(JsonString.class::cast)
+                    .map(JsonString::value).orElse(""));
         }
         return candidates;
     }
@@ -281,7 +310,8 @@ public final class DiscoveryJobFacts {
     private static String inputDigest(ModuleDiscoverySnapshot snapshot, JobOutcome job) {
         try {
             var digest = MessageDigest.getInstance(SHA_256);
-            for (var part : List.of(snapshot.descriptorTreeHash(), job.template(), job.key().key())) {
+            for (var part : List.of(snapshot.descriptorTreeHash(), job.buildSystemName(), job.template(),
+                    job.key().key())) {
                 var bytes = part.getBytes(StandardCharsets.UTF_8);
                 digest.update(ByteBuffer.allocate(4).putInt(bytes.length).array());
                 digest.update(bytes);

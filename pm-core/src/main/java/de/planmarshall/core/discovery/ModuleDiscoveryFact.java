@@ -119,11 +119,11 @@ public final class ModuleDiscoveryFact {
      *         it
      */
     public static JsonValue value(ModuleDiscoverySnapshot snapshot, @Nullable JsonValue previous) {
-        var jobFacts = jobFactsByModule(previous);
+        var jobFacts = jobFactsByPath(previous);
         var members = new LinkedHashMap<String, JsonValue>();
         members.put("descriptor_tree_hash", new JsonString(snapshot.descriptorTreeHash()));
         members.put("modules", new JsonList(snapshot.modules().stream()
-                .map(module -> moduleValue(module, jobFacts.get(module.moduleId())))
+                .map(module -> moduleValue(module, jobFacts.get(module.path())))
                 .toList()));
         members.put("diagnostics", new JsonList(snapshot.diagnostics().stream()
                 .map(ModuleDiscoveryFact::diagnosticValue)
@@ -162,17 +162,21 @@ public final class ModuleDiscoveryFact {
         return new JsonObject(members);
     }
 
-    /** @return the {@code job_facts} object of every module of a value, keyed by module id */
-    private static Map<String, JsonValue> jobFactsByModule(@Nullable JsonValue value) {
+    /**
+     * @param value the value the store held before
+     * @return the {@code job_facts} object of every module of that value, keyed by the module's path, which stays the
+     *         module's identity when the crawl reassigns module ids as the module set changes
+     */
+    private static Map<String, JsonValue> jobFactsByPath(@Nullable JsonValue value) {
         var jobFacts = new LinkedHashMap<String, JsonValue>();
         if (!(value instanceof JsonObject(var members)) || !(members.get("modules") instanceof JsonList(var modules))) {
             return jobFacts;
         }
         for (var entry : modules) {
             if (entry instanceof JsonObject(var module)
-                    && module.get("module_id") instanceof JsonString(var moduleId)
+                    && module.get("path") instanceof JsonString(var path)
                     && module.get("job_facts") instanceof JsonObject jobFactsOfModule) {
-                jobFacts.put(moduleId, jobFactsOfModule);
+                jobFacts.put(path, jobFactsOfModule);
             }
         }
         return jobFacts;

@@ -40,10 +40,12 @@ link:../../../pm-core/doc/developer/core-discovery.adoc[Core Discovery Developer
 The job's output is parsed once into one value per module: the closed outcome (`ran`, `failed_to_start`, `timeout`,
 `refused`) and, for `ran`, the module's profiles, applied plugins, source sets, inter-module dependencies as coordinates
 and external dependencies with the scope or configuration they are resolved in. The value is recorded in the module's
-`job_facts` of the `module_discovery` fact together with the job's cache key and outcome, so a module whose job could not
-run carries `NOT_RUN` and never an empty edge set. A write that carries a job's result keys the fact's entry by the
-crawl's descriptor tree hash, the template and the job's cache key together, so a changed job key refreshes the stored
-value although no descriptor byte moved; the crawl's own write keys it by the tree hash alone.
+`job_facts` of the `module_discovery` fact under the job's build system and template together, with the job's cache key
+and outcome, so a module whose job could not run carries `NOT_RUN` and never an empty edge set, a module the output does
+not report is marked as unreported, and a module of another build system keeps that build system's entry. A write that
+carries a job's result keys the fact's entry by the crawl's descriptor tree hash, the build system, the template and the
+job's cache key together, so a changed job key refreshes the stored value although no descriptor byte moved; the crawl's
+own write keys it by the tree hash alone.
 
 * **What a File Declares, What the Build Tool Computes**: The compiled-in parsers read only what a file states literally: the module list (Maven `<modules>`, Gradle `settings.gradle(.kts)` `include`, npm `workspaces`, the `pyproject` root and its members) and the declarative fields of npm and `pyproject`. What a build tool computes from its build files (Maven and Gradle plugins, source sets, profiles, inter-module and external dependencies) is never parsed from them: it is read from the build system's discovery job output. Python imports are no edges: a module dependency the build files do not declare is not derived from the source (*deliberate change vs. `plan-marshall`*, whose `pm-dev-python` resolver joins Python imports).
 
