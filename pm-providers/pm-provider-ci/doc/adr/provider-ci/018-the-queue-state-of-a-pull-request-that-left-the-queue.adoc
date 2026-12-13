@@ -1,0 +1,94 @@
+= ADR 018: The Queue State of a Pull Request That Left the Queue
+:nofooter:
+
+== Status
+
+Accepted. GitHub's and GitLab's parts rest on their published API documentation and on the fixtures of the adapters'
+tests; no recorded forge response shows a queue state, and the observation's GitHub state member is read from the
+GraphQL document the module already records.
+
+== Date
+
+2026-12-12.
+
+== Context
+
+`PullRequestObservation.queueState` is `NOT_QUEUED`, `QUEUED`, `EJECTED` or `UNOBSERVABLE`, and the Merge Outcome
+Mapping reads it (`doc/specification/store-schemas/02-workflow-state-store.adoc` § Merge Outcome Mapping). Two rows of
+that mapping consume the value of a pull request that is not open:
+
+* the row `open` or `closed`, `ejected` — the pull request left the queue unmerged — is `dequeued`, so a **closed** pull
+  request's queue state is read, and the value that row needs is `ejected`. No row reads the queue state of a `merged`
+  pull request: those rows key on the merge commit and the head commit.
+* `closed` unmerged without the `ejected` value is the row `declined`, and an observation that failed is the last row,
+  which leaves the plan unarchived and has `archive-plan` re-observe it.
+
+The merged code answered `UNOBSERVABLE` for a closed or merged GitHub pull request without a queue entry whose base
+requires the queue: `queueState` read the payload and the requirement and never the pull request's state. That value is
+the failed-read shape of the mapping, so a plan whose pull request was closed on a queue-requiring base could never be
+archived. GitLab answered the same fixture through its merge-request membership read as `NOT_QUEUED`, because a closed
+merge request lists no car, so the two forges disagreed about one and the same fixture.
+
+A second disagreement sat inside one forge: `GitLabCiProvider.queueState` tested the merge-train read's completeness
+before its value, so a car found on a page-capped read was `UNOBSERVABLE`, while `queueMembership` — the leaf both reads
+share — reported the same car as queued.
+
+== Decision
+
+The queue state follows the pull request's state, and a found entry is the value before any question of completeness.
+
+* GitHub: an entry (`mergeQueueEntry`) is `QUEUED` whatever the state — the forge is the only authority on an entry it
+  still lists, so a merged pull request that still lists one is `QUEUED`, and the adapter's test pins what its fixture
+  says. Without an entry, a pull request that is not `OPEN` is `NOT_QUEUED` whatever the base's rules say, because a
+  merged or closed pull request cannot be waiting in a queue. An `OPEN` pull request without an entry keeps its answer:
+  `NOT_QUEUED` when the rules were read and require no queue, `UNOBSERVABLE` otherwise, because an ejection and an entry
+  not yet made are indistinguishable (settled at the grilling of 2026-12-11).
+* GitLab: a car of the merge request in the target branch's train is `QUEUED` as soon as the read finds it, before the
+  completeness question (the value `queueMembership` already answers). A merge request that is no longer open is
+  `NOT_QUEUED` when no car was found — on a complete read, on a cut read, on a refused read and on a project that states
+  no train setting — because it cannot be waiting in a queue; only an open merge request whose train setting or train
+  read could not decide the question is `UNOBSERVABLE`. A project that states it uses no merge trains stays
+  `NOT_QUEUED`.
+
+The contract's `EJECTED` stays a member (ADR 013) although neither adapter reports it: GitHub reports an ejection
+through no field of the pull request, and GitLab's active-car read lists an ejected merge request's car no more, which a
+complete read answers as `NOT_QUEUED`. The mapping's `ejected` row is therefore reachable only from a provider that
+reports the value; `NOT_QUEUED` on a closed pull request is what the `declined` row needs.
+
+== Alternatives Considered
+
+* *Keep `UNOBSERVABLE` for a non-open pull request.* Rejected: it is the mapping's failed-read shape, so it holds the
+  plan unarchived for a fact the forge did report, and a pull request that left the queue while closing is not a failed
+  read.
+* *Read the pull request's state in GitLab as well.* Taken, for the same reason as on GitHub: a merged or closed merge
+  request cannot be waiting in a train, so its state settles the question where the project's setting or its train read
+  cannot. Without it, the two forges answered one and the same non-open fixture differently, and GitLab's answer was the
+  mapping's failed-read shape.
+* *Test the train read's completeness before its value (the merged behaviour).* Rejected: one forge then answered two
+  values for one car, and a found car is a fact a capped page does not weaken.
+* *A new member for "the pull request left the queue".* Rejected: `EJECTED` is the contract's member and the
+  specification's; the correction is of the answer, not of the type.
+
+== Consequences
+
+* A closed or merged pull request without an entry reads `NOT_QUEUED` on both forges, whatever the base's rules or a
+  forge's train read say, which the Merge Outcome Mapping maps to the `declined` row or, for a merged one, to the merged
+  rows that do not read the queue state.
+* `UNOBSERVABLE` means what the mapping's last row assumes: the read could not decide, and only a pull request that is
+  still open leaves the question open. An ejection remains unobservable on both forges.
+* The shared observation table (`PullRequestObservationRows`) carries the closed row as `NOT_QUEUED` on a base that
+  states no queue, so both adapters walk one row for one fixture; the per-forge tests cover the non-open fixture whose
+  queue requirement cannot be read.
+* A provider that reports `EJECTED` later changes only its own adapter's mapping; the contract and the table do not
+  move.
+* GitLab's `locked` state is modelled as `CLOSED` by the merge-request view (`GitLabClient.stateOf`), so the state
+  short circuit treats a locked merge request as one that left the queue: with no car observed it reads `NOT_QUEUED`,
+  never `UNOBSERVABLE`. That follows the view's own mapping, which the observation already reports as `prState`; a
+  GitLab that reported `locked` as a state of its own would make the queue state differ for it.
+
+== Source
+
+* Plan: PLAN-PV-11, deliverable 1; findings L3-1, L3-2 and L3-3 of the analyses of PLAN-PV-02 and PLAN-PV-03.
+* Specification: `doc/specification/store-schemas/02-workflow-state-store.adoc` § Merge Outcome Mapping.
+* Sibling decisions: link:013-the-observation-values-are-closed-types.adoc[ADR 013],
+  link:014-behind-is-three-valued.adoc[ADR 014], link:015-the-observation-reads-github-through-graphql.adoc[ADR 015].

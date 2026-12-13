@@ -23,12 +23,41 @@ answers: `false` would tell the merge path that no rebase is needed, which is a 
 `behind` is a `@Nullable Boolean` on `PullRequestObservation`: `true`, `false`, or `null` where the forge reports none.
 Each adapter maps its own signal and answers `null` for the state that carries no answer:
 
-* GitHub: `mergeStateStatus` `BEHIND` is `true`, `UNKNOWN` is `null` (that is the state GitHub reports for a closed or
-  merged pull request), every other state is `false`;
-* GitLab: the merge request's own rebase indication (`detailed_merge_status` `need_rebase` is `true`), `null` where the
-  merge request names none.
+* GitHub: `mergeStateStatus` `BEHIND` and `DIRTY` are `true` (a merge commit that cannot be created cleanly needs base
+  commits the head does not hold), `CLEAN`, `UNSTABLE` and `HAS_HOOKS` are `false`, and `BLOCKED`, `DRAFT` and `UNKNOWN`
+  are `null` (`UNKNOWN` is the state GitHub reports for a closed or merged pull request; a block or a draft says
+  nothing about ancestry);
+* GitLab: `detailed_merge_status` `need_rebase` is `true`, `mergeable` is `false`, and every other status — and an answer
+  without the member — is `null`.
 
 A consumer that treats `null` as `false` does so in its own code and names the choice; the contract never makes it.
+
+=== GitLab's Statuses
+
+GitLab's documentation lists the `detailed_merge_status` values but no order of evaluation, so the adapter answers the
+rebase question only where the status itself settles it:
+
+[cols="2,1,3",options="header"]
+|===
+|`detailed_merge_status` |`behind` |What the status proves
+
+|`need_rebase` |`true` |the head must be rebased: GitLab reports it when the rebase requirement is unmet
+|`mergeable` |`false` |the branch can merge cleanly into the target branch, which is reported once the rebase
+requirement was evaluated and is met
+|every other status — `approvals_syncing`, `checking`, `preparing`, `unchecked`, `ci_must_pass`, `ci_still_running`,
+`status_checks_must_pass`, `external_status_checks`, `conflict`, `draft_status`, `not_approved`, `requested_changes`,
+`discussions_not_resolved`, `merge_time`, `merge_request_blocked`, `blocked_status`, `not_open`, `commits_status`,
+`jira_association_missing`, `locked_paths`, `locked_lfs_files`, `security_policy_pipeline_check`,
+`security_policy_violations`, `title_regex` |`null` |nothing about ancestry: GitLab reports the status before, beside or
+instead of the rebase answer
+|===
+
+`blocked_status` and `external_status_checks` are the names an older GitLab answers; the adapter keeps them beside the
+documented ones. *Assumption:* no recorded GitLab response exists in this repository for any status, so the table is the
+documentation's, not a measurement. The two answers are read as the documentation's words for them. Nothing detects an
+evaluation order: a status GitLab reports under a name the table knows keeps the table's answer, so a GitLab that
+reordered its statuses needs an adapter change, not a fallback. A status the table does not know is `null` — the
+answered absence, and never a decision.
 
 == Alternatives Considered
 
@@ -37,6 +66,12 @@ A consumer that treats `null` as `false` does so in its own code and names the c
 * *An enum `BEHIND`/`UP_TO_DATE`/`UNKNOWN`.* Rejected: it puts a third name where the specification, the store and every
   consumer already spell the third state as `null`, and it would need a mapping in the consumer's own JSON.
 * *Optional&lt;Boolean&gt;.* Rejected: `Optional` is a return type only, never a record component (repository ADR 013).
+* *Drop `false` for every GitLab status, keeping only `need_rebase`.* This is the fallback PLAN-PV-11 named for the case
+  in which GitLab's documentation shows nothing about the order of evaluation. It was not taken: the documentation does
+  not publish an order, but it does say that `need_rebase` is the unmet rebase requirement and that `mergeable` means
+  the branch can merge cleanly into the target, which a branch that still had to be rebased could not do. The reading is
+  recorded as an assumption above; because nothing detects an evaluation order, a reordered GitLab needs a change of the
+  catalogue, and until then the table's answer stands.
 
 == Consequences
 
