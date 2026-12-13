@@ -98,14 +98,11 @@ public class EpicStagingCheck {
         var undeclarablePlans = new TreeSet<String>();
         var undeclarablePaths = new TreeSet<String>();
         for (var row : epicRows) {
-            if (row.planId().equals(candidate.planId()) || row.status().partition() != EpicQueueRow.Partition.LIVE) {
-                continue;
-            }
-            if (ordered(graph, candidate.planId(), row.planId()) || ordered(graph, row.planId(), candidate.planId())) {
+            if (!isMember(graph, candidate, row)) {
                 continue;
             }
             switch (DeclaredSurface.resolve(view, row.declaredSurface())) {
-                case DeclaredSurface.Undeclared(String _, Set<String> entries) -> {
+                case DeclaredSurface.Undeclared(_, Set<String> entries) -> {
                     undeclarablePlans.add(row.planId());
                     undeclarablePaths.addAll(entries);
                 }
@@ -127,6 +124,13 @@ public class EpicStagingCheck {
                     undeclarablePaths);
         }
         return new Outcome.Admitted();
+    }
+
+    private static boolean isMember(Map<String, Set<String>> graph, EpicQueueRow candidate, EpicQueueRow row) {
+        return !row.planId().equals(candidate.planId())
+                && row.status().partition() == EpicQueueRow.Partition.LIVE
+                && !ordered(graph, candidate.planId(), row.planId())
+                && !ordered(graph, row.planId(), candidate.planId());
     }
 
     private static List<String> refusedPlans(Set<String> overlappingPlans, Set<String> undeclarablePlans) {
