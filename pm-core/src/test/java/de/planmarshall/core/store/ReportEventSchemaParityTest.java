@@ -92,7 +92,7 @@ class ReportEventSchemaParityTest {
     @DisplayName("the members each event requires are the file's conditional lists")
     void perEventRequiredMembers() {
         var expected = new LinkedHashMap<String, List<String>>();
-        requiredByEvent().forEach((event, required) -> expected.put(event, required));
+        requiredByEvent().forEach(expected::put);
         var recorded = new LinkedHashMap<String, List<String>>();
         ReportEventCodec.REQUIRED_BY_EVENT.forEach((event, required) ->
                 recorded.put(event.wireName(), required));
@@ -156,7 +156,7 @@ class ReportEventSchemaParityTest {
                 () -> assertEquals(projectIdPattern().pattern(), ReportFrom.IDENTIFIER.pattern(),
                         "the origin id pattern is the file's"),
                 () -> assertEquals(String.valueOf(SchemaParity.object(SchemaParity.object(definition("text")
-                                .get("properties")).get("key")).get("pattern")), ReportText.KEY.pattern(),
+                                .get("properties")).get("key")).get("pattern")), ReportText.KEY_FORM.pattern(),
                         "the subject key pattern is the file's"));
     }
 

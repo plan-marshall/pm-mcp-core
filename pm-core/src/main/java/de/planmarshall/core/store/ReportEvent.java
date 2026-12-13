@@ -72,9 +72,11 @@ public record ReportEvent(int formatVersion, Event event, Instant at, @Nullable 
     public static final int FORMAT_VERSION = 1;
 
     /** The grammar of a device id, the schema file's pattern character for character. */
+    @SuppressWarnings("java:S6353") // the schema file's pattern character for character; the parity test pins it
     static final Pattern DEVICE_ID = Pattern.compile("^dev-[0-9a-f]{12}$");
 
     /** The grammar of a cleanup job id, the schema file's pattern character for character. */
+    @SuppressWarnings("java:S6353") // the schema file's pattern character for character; the parity test pins it
     static final Pattern JOB_ID = Pattern.compile("^cln-[0-9]{4,}$");
 
     private static final Set<Event> REPORT = Set.of(Event.REPORT);

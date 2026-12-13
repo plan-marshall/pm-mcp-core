@@ -38,6 +38,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * The member names of the mutations below are the schema's own wire names, which is the contract this test pins.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds the value under test in the assertion, by design
 @DisplayName("Report event codec")
 class ReportEventCodecTest {
 

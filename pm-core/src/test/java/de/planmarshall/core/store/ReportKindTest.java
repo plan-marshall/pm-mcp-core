@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -41,6 +42,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * the catalogue fails this test.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds the value under test in the assertion, by design
 @DisplayName("Report kind catalogue")
 class ReportKindTest {
 
@@ -91,7 +94,7 @@ class ReportKindTest {
 
             assertAll("the subject key of " + kind.wireName(),
                     () -> assertEquals(expected, kind.subjectKey(), "the subject key follows the naming rule"),
-                    () -> assertTrue(ReportText.KEY.matcher(kind.subjectKey()).matches(),
+                    () -> assertTrue(ReportText.KEY_FORM.matcher(kind.subjectKey()).matches(),
                             "the subject key is a message key"));
         }
     }
@@ -101,7 +104,7 @@ class ReportKindTest {
     void detailKindAndOwnerAreClosed() {
         for (var kind : ReportKind.values()) {
             assertAll("the catalogue row of " + kind.wireName(),
-                    () -> assertTrue(kind.detailKind() != null, "the kind names a detail kind"),
+                    () -> assertNotNull(kind.detailKind(), "the kind names a detail kind"),
                     () -> assertFalse(kind.owner().isBlank(), "the kind names its owner transition"));
         }
     }

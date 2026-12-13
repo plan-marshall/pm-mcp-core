@@ -205,7 +205,7 @@ public final class ReportJournal {
     private void clearIntent(LockTransaction transaction) {
         try {
             intent.clear(transaction);
-        } catch (UncheckedIOException ignored) {
+        } catch (UncheckedIOException _) {
             // the intent stays owed; the next append rewrites the same events, and the fold keeps one report per id
         }
     }

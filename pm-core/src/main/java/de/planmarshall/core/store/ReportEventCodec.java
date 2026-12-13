@@ -289,7 +289,7 @@ public class ReportEventCodec {
             var field = nextField(parser, seen);
             switch (field) {
                 case FIELD_KEY -> key = string(parser, field);
-                case FIELD_ARGS -> args = map(parser, field, (values, argument) -> string(values, argument));
+                case FIELD_ARGS -> args = map(parser, field, StrictJson::string);
                 default -> throw undeclared(field);
             }
         }

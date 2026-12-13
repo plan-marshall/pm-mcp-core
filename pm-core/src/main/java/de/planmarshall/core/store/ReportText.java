@@ -30,7 +30,7 @@ import java.util.regex.Pattern;
 public record ReportText(String key, Map<String, String> args) {
 
     /** The grammar of a message key, the schema file's pattern character for character. */
-    static final Pattern KEY = Pattern.compile("^[a-z][a-z0-9_.-]{0,127}$");
+    static final Pattern KEY_FORM = Pattern.compile("^[a-z][a-z0-9_.-]{0,127}$");
 
     /**
      * @throws NullPointerException     if the key, the arguments or an argument value is {@code null}
@@ -38,7 +38,7 @@ public record ReportText(String key, Map<String, String> args) {
      */
     public ReportText {
         Objects.requireNonNull(key, "key");
-        if (!KEY.matcher(key).matches()) {
+        if (!KEY_FORM.matcher(key).matches()) {
             throw new IllegalArgumentException("Not a message key (lower case, digits, '.', '_' and '-'): " + key);
         }
         var sorted = new TreeMap<String, String>();

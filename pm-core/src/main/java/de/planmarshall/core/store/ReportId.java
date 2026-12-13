@@ -30,6 +30,7 @@ public record ReportId(String value) implements Comparable<ReportId> {
     public static final int MAX_LENGTH = 64;
 
     /** The grammar of a report id, the schema file's pattern character for character. */
+    @SuppressWarnings("java:S6353") // the schema file's pattern character for character; the parity test pins it
     static final Pattern FORM = Pattern.compile("^rep-[0-9]{4,}$");
 
     private static final String PREFIX = "rep-";

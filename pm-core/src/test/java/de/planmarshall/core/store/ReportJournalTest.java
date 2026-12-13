@@ -52,6 +52,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * owed in the intent beside the journal and the next start writes once.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds the value under test in the assertion, by design
 @DisplayName("Report journal")
 class ReportJournalTest {
 
