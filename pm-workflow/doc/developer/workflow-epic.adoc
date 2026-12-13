@@ -71,7 +71,7 @@ The population is the `EpicPopulation` the caller hands in: it names the epic th
 attributes every row to the epic of the queue file it was read from, `EpicPopulation.of` attributing every row a caller
 read from one queue. The check filters the population's own rows to the live partition of `EpicQueueRow.Status`: a
 terminal row, a transferred row and the epic's own archive are never members, and an ordered member is never compared, so
-a member that cannot race the candidate never blocks it. `EpicStagingCheck.sharedFileCount` exposes the size of two
+no member that cannot race the candidate is compared. `EpicStagingCheck.sharedFileCount` exposes the size of two
 surfaces' overlap, the value the admission compares with the epic's `overlap_max_files`.
 
 == The acts on an ended epic

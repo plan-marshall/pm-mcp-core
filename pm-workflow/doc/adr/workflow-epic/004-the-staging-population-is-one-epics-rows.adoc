@@ -51,7 +51,10 @@ The population is one value the caller builds from one epic's queue, and a row t
 a caller error the check reports instead of comparing. The guard rests on the attribution: `of` attributes every row it
 is given to the population's epic, so a caller that reads across epics must attribute each row through a `Member` of its
 own — the population trusts the attribution it is handed, and a sibling row attributed to the own epic is outside the
-guard. A caller that reads one epic's queue and attributes every row through `EpicPopulation.of` needs no further change.
+guard. The guard therefore fires only for a caller that attributes rows itself; the documented one-queue read through
+`of` cannot produce a foreign row, and the refusal exists so that such a caller's mistake is named rather than silently
+compared. A caller that reads one epic's queue and attributes every row through `EpicPopulation.of` needs no further
+change.
 The epic id is validated against the epic-id grammar of the epic header schema; `EpicHeader`'s pattern is package-private
 in `pm-core`, so `EpicPopulation` carries its own copy of the schema's pattern, the way `EpicQueueRow` carries its member
 patterns, and a change to the schema must reach both. `EpicQueueRow` stays free of epic identity, and the row's file

@@ -40,7 +40,7 @@ import de.planmarshall.workflow.epic.EpicStagingCheck.Outcome;
  * <p>
  * A member ordered with the candidate in either direction is never compared, so its undeclarable surface refuses no
  * candidate. The scan evaluates every unordered member: one refusal names every member whose surface cannot be
- * evaluated beside every overlap it found, so a single refusal carries the whole recovery.
+ * evaluated beside every overlap it found, with every offending entry, so one repair pass covers the population.
  * <p>
  * The population is the {@link EpicPopulation} the caller hands in: it names the epic being staged into, attributes
  * every row to the epic of the queue file it was read from, and is filtered to the live partition of the closed
@@ -264,8 +264,6 @@ class EpicStagingCheckTest {
             assertAll(
                     () -> assertEquals(EpicStagingCheck.FOREIGN_POPULATION_ROW, refused.refusal(),
                             "the foreign row refuses the population"),
-                    () -> assertEquals("foreign_population_row", EpicStagingCheck.FOREIGN_POPULATION_ROW,
-                            "the refusal code is the closed vocabulary"),
                     () -> assertEquals(List.of(other), refused.plans(), "the refusal names the foreign row"),
                     () -> assertTrue(refused.recovery().contains("epic's queue"),
                             "the recovery names the population"));
@@ -378,6 +376,23 @@ class EpicStagingCheckTest {
                             "both the member and the overlap are named"),
                     () -> assertEquals(Set.of(".marshall/local/x.json", EPIC_TOKENS), refused.paths(),
                             "both the entry and the shared path are named"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Vocabulary")
+    class Vocabulary {
+
+        @Test
+        @DisplayName("the refusal codes are the closed vocabulary the specification names")
+        void refusalCodes() {
+            assertAll(
+                    () -> assertEquals("surface_overlap", EpicStagingCheck.SURFACE_OVERLAP,
+                            "the overlap code is unchanged"),
+                    () -> assertEquals("surface_undeclared", DeclaredSurface.SURFACE_UNDECLARED,
+                            "the undeclared code is unchanged"),
+                    () -> assertEquals("foreign_population_row", EpicStagingCheck.FOREIGN_POPULATION_ROW,
+                            "the foreign row's code is the wire contract"));
         }
     }
 }

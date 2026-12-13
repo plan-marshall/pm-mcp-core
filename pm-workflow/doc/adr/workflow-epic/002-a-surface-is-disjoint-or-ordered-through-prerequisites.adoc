@@ -15,14 +15,14 @@ first text left open, and retracts its false claim that PM-WATCH-DISP-16 had bee
 Model Work § Staging-Time Surface Disjointness, item 2, makes disjointness an invariant the epic establishes when it
 cuts its work into plans, not a property the server re-evaluates at runtime. The engine has to compare a candidate row's
 declared surface with the other rows of the epic and decide whether the write may proceed. The comparison must be
-fail-closed: it must not read an undeclarable surface as empty or disjoint, and it must not let a row that cannot race
-the candidate — a terminal one, a row of another epic, or one ordered with the candidate — block the staging. Where a
-live unordered member cannot be evaluated, the staging is refused, and the hazard PM-WATCH-DISP-16 records is answered
-by naming every such member at once rather than one per attempt.
+fail-closed: it must not read an undeclarable surface as empty or disjoint, and it must not compare a row that cannot race
+the candidate — a terminal row is not a member, an ordered one is skipped, and a row of another epic is a caller error
+refused before anything is compared. Where a live unordered member cannot be evaluated, the staging is refused, and the
+hazard PM-WATCH-DISP-16 records is answered by naming every such member at once rather than one per attempt.
 
-The first text of this record left two things open: it refused an undeclarable member the same way it refuses an
-undeclarable candidate, so any one broken member blocked every staging and the operator learned of them one at a time,
-and it stated that the population carries no epic identity and left that boundary to the caller's read.
+The first text of this record left two things open: it stopped at the first member it could not evaluate, so the operator
+learned of them one per attempt while the rest stayed hidden, and it stated that the population carries no epic identity
+and left that boundary to the caller's read.
 
 == Decision
 
@@ -59,7 +59,8 @@ transferred row or the epic's own archive would block every candidate, the failu
 undeclarable surface as disjoint was rejected: a surface is either declared and comparable, or the staging is refused.
 Admitting the candidate with the unevaluable members reported on the admitted outcome was the operator's second option
 (PLAN-CL-89, 2026-12-13) and was rejected: the specification's fail-closed rule and the undeclarable-surface rule of
-item 1 do not let a member that cannot be compared pass as disjoint. Comparing an ordered member's surface was rejected
+items 2 and 7 do not let a member that cannot be compared pass as disjoint. Comparing an ordered member's surface was
+rejected
 for the same reason an ordered overlap is admitted: the ordering already settles the race the comparison exists for.
 Refusing at the first unevaluable member was rejected because it makes one repair per attempt and hides the rest.
 
