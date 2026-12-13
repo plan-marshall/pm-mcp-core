@@ -223,7 +223,8 @@ class GitLabCiOperationsTest {
 
     @Test
     @DisplayName("findPullRequests answers a branch without a merge request as an empty list")
-    void findNoneIsEmpty() {        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100", json("[]"));
+    void findNoneIsEmpty() {
+        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100", json("[]"));
 
         Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", null);
 
