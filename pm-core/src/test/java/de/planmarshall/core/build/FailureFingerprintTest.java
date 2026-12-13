@@ -87,9 +87,11 @@ class FailureFingerprintTest {
         var above = FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "compile", FILE, message);
         var bounded = FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "compile", FILE,
                 message.substring(0, ENVELOPE_MESSAGE_BOUND));
+        var diagnostic = Diagnostic.builder().file(FILE).message(message)
+                .category(Category.COMPILATION_ERROR).severity(Severity.ERROR).build();
 
         assertAll("the bounded message",
-                () -> assertEquals(above, FailureFingerprint.of(diagnostic(Category.COMPILATION_ERROR)),
+                () -> assertEquals(above, FailureFingerprint.of(diagnostic),
                         "The diagnostic fingerprint equals the envelope side"),
                 () -> assertEquals(bounded, above, "A message above the bound is cut to the envelope's bound"));
     }
