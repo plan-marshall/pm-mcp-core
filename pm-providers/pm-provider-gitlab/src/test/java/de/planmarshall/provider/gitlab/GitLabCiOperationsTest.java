@@ -198,7 +198,6 @@ class GitLabCiOperationsTest {
     @Test
     @DisplayName("findPullRequests lists the merge requests of a branch with their state")
     void findListsEveryState() {
-        String url = "\"" + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/";
         on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
                 json("[{\"iid\":1,\"state\":\"opened\",\"web_url\":\"" + WEB_ORIGIN + "/" + GROUP + "/" + NAME
                         + "/-/merge_requests/1\"},"

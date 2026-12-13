@@ -57,6 +57,7 @@ public final class GitLabClient {
     private static final String STATE = "state";
     private static final String STATUS = "status";
     private static final String DESCRIPTION = "description";
+    private static final String WEB_URL = "web_url";
     private static final String NOTES = "/notes";
     private static final String NOTE_WITHOUT_ID = "note response without id";
     private static final String TITLE = "title";
@@ -466,7 +467,7 @@ public final class GitLabClient {
         }
         Optional<String> title = Json.string(json, TITLE).filter(value -> !value.isBlank());
         Optional<String> state = Json.string(json, STATE).filter(value -> !value.isBlank());
-        Optional<String> url = Json.string(json, "web_url").filter(value -> !value.isBlank());
+        Optional<String> url = Json.string(json, WEB_URL).filter(value -> !value.isBlank());
         if (title.isEmpty() || state.isEmpty() || url.isEmpty()) {
             return Result.of(Result.Outcome.FAILED, "the issue response carries no title, state or URL");
         }
@@ -810,7 +811,7 @@ public final class GitLabClient {
         }
         Object json = Json.parseOrNull(response.body()).orElse(null);
         Optional<Long> iid = text(json, "iid").flatMap(GitLabClient::longValue);
-        Optional<String> url = text(json, "web_url");
+        Optional<String> url = text(json, WEB_URL);
         if (iid.isEmpty() || !validIid(iid.get()) || url.isEmpty()) {
             return Result.of(Result.Outcome.FAILED, "the merge-request answer carries no valid iid or URL");
         }
@@ -916,7 +917,7 @@ public final class GitLabClient {
      * fork. {@code null} when the answer carries no URL.
      */
     private static @Nullable String sourceOwner(Object mergeRequest) {
-        Optional<String> url = text(mergeRequest, "web_url");
+        Optional<String> url = text(mergeRequest, WEB_URL);
         if (url.isEmpty()) {
             return null;
         }
