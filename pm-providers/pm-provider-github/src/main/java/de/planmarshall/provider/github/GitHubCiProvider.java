@@ -17,6 +17,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,8 +28,8 @@ import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.provider.ci.CiProvider;
 import de.planmarshall.provider.ci.CheckRuns;
+import de.planmarshall.provider.ci.CiProvider;
 import de.planmarshall.provider.ci.Identity;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
@@ -502,9 +503,9 @@ public final class GitHubCiProvider implements CiProvider {
             // a cut list would miss runs of the head: fail closed rather than cancel a part of them
             return Result.of(Result.Outcome.FAILED, "the workflow-run read reached its page cap");
         }
-        var cancelled = new java.util.ArrayList<RunCancellation.Run>();
-        var finished = new java.util.ArrayList<RunCancellation.Run>();
-        var uncancelled = new java.util.ArrayList<RunCancellation.Uncancelled>();
+        var cancelled = new ArrayList<RunCancellation.Run>();
+        var finished = new ArrayList<RunCancellation.Run>();
+        var uncancelled = new ArrayList<RunCancellation.Uncancelled>();
         for (GitHubClient.RunEntry entry : Objects.requireNonNull(runs.value())) {
             if (!commitSha.equals(entry.headSha())) {
                 continue;

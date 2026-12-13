@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -23,8 +24,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import de.planmarshall.provider.ci.CiProvider;
 import de.planmarshall.provider.ci.CheckRuns;
+import de.planmarshall.provider.ci.CiProvider;
 import de.planmarshall.provider.ci.Identity;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
@@ -456,9 +457,9 @@ public final class GitLabCiProvider implements CiProvider {
         if (!pipelines.complete()) {
             return Result.of(Result.Outcome.FAILED, "the pipeline read reached its page cap");
         }
-        var cancelled = new java.util.ArrayList<RunCancellation.Run>();
-        var finished = new java.util.ArrayList<RunCancellation.Run>();
-        var uncancelled = new java.util.ArrayList<RunCancellation.Uncancelled>();
+        var cancelled = new ArrayList<RunCancellation.Run>();
+        var finished = new ArrayList<RunCancellation.Run>();
+        var uncancelled = new ArrayList<RunCancellation.Uncancelled>();
         for (GitLabClient.PipelineEntry pipeline : Objects.requireNonNull(pipelines.value())) {
             if (!commitSha.equals(pipeline.sha())) {
                 continue;

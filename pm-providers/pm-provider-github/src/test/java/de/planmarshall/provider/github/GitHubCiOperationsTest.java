@@ -22,10 +22,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import mockwebserver3.MockResponse;
-import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 
 import de.planmarshall.core.testing.routing.Routing;
@@ -125,8 +125,8 @@ class GitHubCiOperationsTest {
             }
 
             @Override
-            public java.util.Set<HttpMethodMapper> supportedMethods() {
-                return java.util.Set.of(HttpMethodMapper.GET, HttpMethodMapper.POST, HttpMethodMapper.PUT,
+            public Set<HttpMethodMapper> supportedMethods() {
+                return Set.of(HttpMethodMapper.GET, HttpMethodMapper.POST, HttpMethodMapper.PUT,
                         HttpMethodMapper.PATCH);
             }
         };
@@ -400,7 +400,7 @@ class GitHubCiOperationsTest {
         assertAll("the already closed pull request",
                 () -> assertSame(PullRequestClosure.Outcome.ALREADY_CLOSED, result.value().outcome(),
                         "it is already closed"),
-                () -> assertTrue(routing.requests().size() == 1, "only the state read is sent"),
+                () -> assertEquals(1, routing.requests().size(), "only the state read is sent"),
                 () -> assertTrue(patchRequests.isEmpty(), "no close request is sent"));
     }
 

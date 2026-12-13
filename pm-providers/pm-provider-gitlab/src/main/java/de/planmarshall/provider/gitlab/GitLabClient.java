@@ -855,7 +855,7 @@ public final class GitLabClient {
         }
         return text(Json.parseOrNull(response.body()).orElse(null), STATE).flatMap(GitLabClient::stateOf)
                 .map(Result::ok).orElseGet(
-                        () -> Result.of(Result.Outcome.FAILED, "the merge request answer carries no usable state"));
+                () -> Result.of(Result.Outcome.FAILED, "the merge request answer carries no usable state"));
     }
 
     /**
