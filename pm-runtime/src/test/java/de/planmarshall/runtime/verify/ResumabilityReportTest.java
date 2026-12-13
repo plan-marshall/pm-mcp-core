@@ -23,10 +23,12 @@ import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import org.easymock.EasyMock;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
@@ -123,7 +125,7 @@ class ResumabilityReportTest {
     @Test
     @DisplayName("starts the resume job at once when the draft chose no delay")
     void aZeroDelayStartsTheResumeAtOnce() {
-        var resumeStarted = new java.util.concurrent.atomic.AtomicReference<java.time.Instant>();
+        var resumeStarted = new AtomicReference<Instant>();
         var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true, 0));
         var evaluators = prerequisites();
         evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
@@ -138,7 +140,7 @@ class ResumabilityReportTest {
                     var canary = canaryOf(task);
                     var name = task.argv().getLast();
                     if (ResumabilityStage.RESUME_TASK.equals(name)) {
-                        resumeStarted.set(java.time.Instant.now());
+                        resumeStarted.set(Instant.now());
                         return job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID);
                     }
                     return job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID);

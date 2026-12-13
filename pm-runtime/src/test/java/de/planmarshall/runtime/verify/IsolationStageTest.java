@@ -549,8 +549,7 @@ class IsolationStageTest {
                                 "A replaced job root is no reason to fail the stage"),
                         () -> assertEquals("{\"operator\":true}", Files.readString(victim),
                                 "The settings file the link points at is untouched"),
-                        () -> assertTrue(Boolean.TRUE.equals(cleanedWork.get()),
-                                "A real work directory is cleaned before the next stage"));
+                        () -> assertEquals(Boolean.TRUE, cleanedWork.get(), "A real work directory is cleaned before the next stage"));
             }
         }
 
