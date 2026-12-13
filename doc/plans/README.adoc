@@ -347,9 +347,9 @@ The register of everything this repository owes to, or waits for from, another r
 |`epic-surface-and-ended-acts` (its staging check)
 |Milestone 12
 
-|link:profile-verification-stages.adoc[`profile-verification-stages`]
+|`profile-verification-stages`
 |The stage runner and every stage of the profile verification — `identity`, `launch`, `detection`, `events`, `usage`, `settings`, `egress`, `isolation`, `classes`, `limits`, `paths`, `resumability` and `faults`; outside the window: starts when its milestone is planned
-|`open`
+|`done`
 |nothing
 |Milestone 14
 
