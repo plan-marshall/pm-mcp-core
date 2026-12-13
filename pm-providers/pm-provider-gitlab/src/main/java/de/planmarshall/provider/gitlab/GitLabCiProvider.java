@@ -346,7 +346,7 @@ public final class GitLabCiProvider implements CiProvider {
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
-        if (commitSha == null || commitSha.isBlank()) {
+        if (commitSha.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the commit is never blank");
         }
         return client(repository).checks(commitSha);
@@ -374,9 +374,6 @@ public final class GitLabCiProvider implements CiProvider {
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
-        if (body == null) {
-            return Result.of(Result.Outcome.REJECTED, "the body is never null");
-        }
         Result<GitLabClient.CreatedPayload> answer = client(repository).editMergeRequestBody(pullRequest.number(), body);
         if (!answer.isOk()) {
             return answer.asFailure();
@@ -391,7 +388,7 @@ public final class GitLabCiProvider implements CiProvider {
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
-        if (headBranch == null || headBranch.isBlank()) {
+        if (headBranch.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the head branch is never blank");
         }
         // GitLab addresses a source branch of a fork by the project, so a head owner names another project's path
@@ -413,7 +410,7 @@ public final class GitLabCiProvider implements CiProvider {
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
-        if (reason == null || reason.isBlank()) {
+        if (reason.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the reason is never blank");
         }
         GitLabClient client = client(repository);
@@ -446,7 +443,7 @@ public final class GitLabCiProvider implements CiProvider {
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
-        if (commitSha == null || commitSha.isBlank()) {
+        if (commitSha.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the commit is never blank");
         }
         GitLabClient client = client(repository);
@@ -461,19 +458,19 @@ public final class GitLabCiProvider implements CiProvider {
         var finished = new ArrayList<RunCancellation.Run>();
         var uncancelled = new ArrayList<RunCancellation.Uncancelled>();
         for (GitLabClient.PipelineEntry pipeline : Objects.requireNonNull(pipelines.value())) {
-            if (!commitSha.equals(pipeline.sha())) {
-                continue;
-            }
-            var run = new RunCancellation.Run(pipeline.id(), pipeline.name());
-            if (FINISHED_PIPELINE_STATUSES.contains(pipeline.status())) {
-                finished.add(run);
-                continue;
-            }
-            Result<Boolean> cancel = client.cancelPipeline(pipeline.id());
-            if (cancel.isOk()) {
-                cancelled.add(run);
-            } else {
-                uncancelled.add(new RunCancellation.Uncancelled(pipeline.id(), pipeline.name(), cancel.detail()));
+            if (commitSha.equals(pipeline.sha())) {
+                var run = new RunCancellation.Run(pipeline.id(), pipeline.name());
+                if (FINISHED_PIPELINE_STATUSES.contains(pipeline.status())) {
+                    finished.add(run);
+                } else {
+                    Result<Boolean> cancel = client.cancelPipeline(pipeline.id());
+                    if (cancel.isOk()) {
+                        cancelled.add(run);
+                    } else {
+                        uncancelled.add(new RunCancellation.Uncancelled(pipeline.id(), pipeline.name(),
+                                cancel.detail()));
+                    }
+                }
             }
         }
         return Result.ok(new RunCancellation(cancelled, finished, uncancelled));

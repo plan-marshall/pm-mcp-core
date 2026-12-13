@@ -47,7 +47,7 @@ String body, boolean draft) {
     }
 
     private static void requireText(String value, String name) {
-        if (value == null || value.isBlank()) {
+        if (value.isBlank()) {
             throw new IllegalArgumentException(name + " is never blank");
         }
     }

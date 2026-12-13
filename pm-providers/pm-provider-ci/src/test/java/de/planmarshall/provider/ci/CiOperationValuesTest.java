@@ -48,13 +48,16 @@ class CiOperationValuesTest {
     @DisplayName("a creation carries its branches and refuses a blank one")
     void creationCarriesItsBranches() {
         var repository = repository();
-        var creation = new PullRequestCreation(repository, word(), word(), word(), "", true);
+        String head = word();
+        String base = word();
+        String title = word();
+        var creation = new PullRequestCreation(repository, head, base, title, "", true);
 
         assertAll("the creation",
                 () -> assertEquals(repository, creation.repository(), "the repository is carried"),
                 () -> assertTrue(creation.draft(), "the draft flag is carried"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new PullRequestCreation(repository, " ", word(), word(), "", false),
+                        () -> new PullRequestCreation(repository, " ", base, title, "", false),
                         "a blank head branch is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new PullRequestCreation.Created(new PullRequestRef(repository, number()), " "),
@@ -97,7 +100,9 @@ class CiOperationValuesTest {
     void cancellationKeepsTheThreeLists() {
         var cancelled = new RunCancellation.Run("1", word());
         var finished = new RunCancellation.Run("2", word());
-        var uncancelled = new RunCancellation.Uncancelled("3", word(), word());
+        String uncancelledName = word();
+        String cause = word();
+        var uncancelled = new RunCancellation.Uncancelled("3", uncancelledName, cause);
 
         var cancellation = new RunCancellation(List.of(cancelled), List.of(finished), List.of(uncancelled));
 
@@ -106,7 +111,7 @@ class CiOperationValuesTest {
                 () -> assertEquals(List.of(finished), cancellation.finished(), "the finished runs are carried"),
                 () -> assertEquals(List.of(uncancelled), cancellation.uncancelled(), "the uncancelled runs are carried"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new RunCancellation.Uncancelled("4", word(), " "),
+                        () -> new RunCancellation.Uncancelled("4", uncancelledName, " "),
                         "an uncancelled run carries its cause"));
     }
 

@@ -68,6 +68,8 @@ public final class GitHubClient {
     private static final String REPOS = "repos/";
     private static final String PULLS = "/pulls/";
     private static final String STATE = "state";
+    private static final String STATUS = "status";
+    private static final String MERGED = "merged";
     private static final String TITLE = "title";
     private static final String LOGIN = "login";
     /** The member name of the head object of a pull request in GitHub's wire format. */
@@ -103,7 +105,7 @@ public final class GitHubClient {
     /** The permission read of the repository, its pull requests and its commit statuses. */
     private static final String COMMITS = "/commits/";
     private static final String CHECK_RUNS = "/check-runs?filter=all&per_page=100";
-    private static final String STATUS = "/status";
+    private static final String STATUS_PATH = "/status";
     private static final String CHECK_SUITES = "/check-suites";
     private static final String ACTIONS_RUNS = "/actions/runs?per_page=100&head_sha=";
 
@@ -439,7 +441,7 @@ public final class GitHubClient {
                 return Result.of(Result.Outcome.FAILED, "the merge answer is no JSON object");
             }
             Optional<String> commit = text(answer, "sha");
-            if (commit.isEmpty() && !Json.bool(answer, "merged")) {
+            if (commit.isEmpty() && !Json.bool(answer, MERGED)) {
                 return Result.of(Result.Outcome.FAILED, "the merge answer names neither a commit nor a merge");
             }
             return Result.ok(new WriteAnswer.Accepted(commit.orElse(null)));
@@ -705,7 +707,7 @@ public final class GitHubClient {
         }
         Object json = Json.parseOrNull(response.body()).orElse(null);
         Optional<PullRequest.State> state = Json.string(json, STATE)
-                .flatMap(value -> stateOf(value, Json.bool(json, "merged")));
+                .flatMap(value -> stateOf(value, Json.bool(json, MERGED)));
         Optional<String> title = text(json, TITLE);
         Optional<String> author = text(json, "user", LOGIN);
         Optional<String> baseBranch = text(json, BASE, "ref");
@@ -806,7 +808,7 @@ public final class GitHubClient {
             }
             for (Object run : Json.list(json, "check_runs")) {
                 Optional<String> runName = text(run, "name");
-                Optional<String> status = text(run, "status");
+                Optional<String> status = text(run, STATUS);
                 if (runName.isEmpty() || status.isEmpty()) {
                     return Result.of(Result.Outcome.FAILED, "a check run carries no name or status");
                 }
@@ -822,7 +824,7 @@ public final class GitHubClient {
      * can see, with the incomplete completeness the refused check-run read leaves.
      */
     private Result<CheckRuns> checksFromStatuses(String owner, String name, String commitSha) {
-        Response status = http.get(REPOS + owner + "/" + name + COMMITS + commitSha + STATUS);
+        Response status = http.get(REPOS + owner + "/" + name + COMMITS + commitSha + STATUS_PATH);
         if (!status.isOk()) {
             return Result.failed(status);
         }
@@ -830,34 +832,51 @@ public final class GitHubClient {
         if (json == null) {
             return Result.of(Result.Outcome.FAILED, "the commit-status response is not JSON");
         }
-        var checks = new ArrayList<CheckRuns.Check>();
-        for (Object entry : Json.list(json, "statuses")) {
-            Optional<String> context = text(entry, "context");
-            Optional<String> state = text(entry, "state");
-            if (context.isEmpty() || state.isEmpty()) {
-                return Result.of(Result.Outcome.FAILED, "a commit status carries no context or state");
-            }
-            checks.add(new CheckRuns.Check(context.get(), commitStatusState(state.get()),
-                    commitStatusConclusion(state.get())));
+        Result<List<CheckRuns.Check>> statuses = commitStatusChecks(json);
+        if (!statuses.isOk()) {
+            return statuses.asFailure();
         }
         Response suites = http.get(REPOS + owner + "/" + name + COMMITS + commitSha + CHECK_SUITES);
+        var checks = new ArrayList<>(Objects.requireNonNull(statuses.value()));
         if (suites.isOk()) {
-            Object suiteJson = Json.parseOrNull(suites.body()).orElse(null);
-            for (Object suite : Json.list(suiteJson, "check_suites")) {
-                Optional<String> suiteName = text(suite, "app", "name");
-                Optional<String> suiteStatus = text(suite, "status");
-                if (suiteName.isEmpty() || suiteStatus.isEmpty()) {
-                    return Result.of(Result.Outcome.FAILED, "a check suite carries no app name or status");
-                }
-                checks.add(new CheckRuns.Check(suiteName.get(), checkState(suiteStatus.get()),
-                        conclusionOf(suite)));
+            Result<List<CheckRuns.Check>> suiteChecks = suiteChecks(Json.parseOrNull(suites.body()).orElse(null));
+            if (!suiteChecks.isOk()) {
+                return suiteChecks.asFailure();
             }
+            checks.addAll(Objects.requireNonNull(suiteChecks.value()));
         } else if (suites.outcome() != Response.Outcome.HTTP_ERROR
                 || (suites.status() != 403 && suites.status() != 404)) {
             return Result.failed(suites);
         }
         return Result.ok(CheckRuns.incomplete(checks,
                 "the credential cannot read the check runs of the commit; read the commit statuses and check suites"));
+    }
+
+    private static Result<List<CheckRuns.Check>> commitStatusChecks(Object json) {
+        var checks = new ArrayList<CheckRuns.Check>();
+        for (Object entry : Json.list(json, "statuses")) {
+            Optional<String> context = text(entry, "context");
+            Optional<String> state = text(entry, STATE);
+            if (context.isEmpty() || state.isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a commit status carries no context or state");
+            }
+            checks.add(new CheckRuns.Check(context.get(), commitStatusState(state.get()),
+                    commitStatusConclusion(state.get())));
+        }
+        return Result.ok(List.copyOf(checks));
+    }
+
+    private static Result<List<CheckRuns.Check>> suiteChecks(Object suiteJson) {
+        var checks = new ArrayList<CheckRuns.Check>();
+        for (Object suite : Json.list(suiteJson, "check_suites")) {
+            Optional<String> suiteName = text(suite, "app", "name");
+            Optional<String> suiteStatus = text(suite, STATUS);
+            if (suiteName.isEmpty() || suiteStatus.isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a check suite carries no app name or status");
+            }
+            checks.add(new CheckRuns.Check(suiteName.get(), checkState(suiteStatus.get()), conclusionOf(suite)));
+        }
+        return Result.ok(List.copyOf(checks));
     }
 
     /**
@@ -903,7 +922,7 @@ public final class GitHubClient {
             return Result.failed(response);
         }
         Object json = Json.parseOrNull(response.body()).orElse(null);
-        Optional<Integer> number = Json.string(json, "number").flatMap(GitHubClient::count);
+        Optional<Integer> number = Json.string(json, MEMBER_NUMBER).flatMap(GitHubClient::count);
         Optional<String> url = text(json, "html_url");
         if (number.isEmpty() || url.isEmpty()) {
             return Result.of(Result.Outcome.FAILED, "the pull-request answer carries no number or URL");
@@ -936,7 +955,7 @@ public final class GitHubClient {
             for (Object pullRequest : pullRequests) {
                 Optional<Integer> number = Json.string(pullRequest, MEMBER_NUMBER).flatMap(GitHubClient::count);
                 Optional<PullRequest.State> state = Json.string(pullRequest, STATE)
-                        .flatMap(value -> stateOf(value, Json.bool(pullRequest, "merged")));
+                        .flatMap(value -> stateOf(value, Json.bool(pullRequest, MERGED)));
                 if (number.isEmpty() || state.isEmpty()) {
                     return Result.of(Result.Outcome.FAILED,
                             "a pull-request list entry carries no number or no known state");
@@ -962,7 +981,7 @@ public final class GitHubClient {
             return Result.failed(response);
         }
         Object json = Json.parseOrNull(response.body()).orElse(null);
-        return Json.string(json, STATE).flatMap(value -> stateOf(value, Json.bool(json, "merged")))
+        return Json.string(json, STATE).flatMap(value -> stateOf(value, Json.bool(json, MERGED)))
                 .map(Result::ok)
                 .orElseGet(() -> Result.of(Result.Outcome.FAILED, "the pull request answer carries no usable state"));
     }
@@ -1004,7 +1023,7 @@ public final class GitHubClient {
             }
             for (Object run : Json.list(json, "workflow_runs")) {
                 Optional<String> id = text(run, "id");
-                Optional<String> status = text(run, "status");
+                Optional<String> status = text(run, STATUS);
                 Optional<String> headSha = text(run, "head_sha");
                 if (id.isEmpty() || status.isEmpty() || headSha.isEmpty()) {
                     return Result.of(Result.Outcome.FAILED, "a workflow run carries no id, status or head commit");

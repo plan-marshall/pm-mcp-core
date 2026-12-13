@@ -382,7 +382,7 @@ public final class GitHubCiProvider implements CiProvider {
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
-        if (commitSha == null || commitSha.isBlank()) {
+        if (commitSha.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the commit is never blank");
         }
         // the check read is a read of the installation token, narrowed to the check read's permission set
@@ -413,9 +413,6 @@ public final class GitHubCiProvider implements CiProvider {
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
-        if (body == null) {
-            return Result.of(Result.Outcome.REJECTED, "the body is never null");
-        }
         Result<GitHubClient.CreatedPayload> answer = userClient().editPullRequestBody(repository.ownerOrPath(),
                 repository.name(), pullRequest.number(), body);
         if (!answer.isOk()) {
@@ -431,7 +428,7 @@ public final class GitHubCiProvider implements CiProvider {
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
-        if (headBranch == null || headBranch.isBlank()) {
+        if (headBranch.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the head branch is never blank");
         }
         String owner = headOwner == null || headOwner.isBlank() ? repository.ownerOrPath() : headOwner;
@@ -453,7 +450,7 @@ public final class GitHubCiProvider implements CiProvider {
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
-        if (reason == null || reason.isBlank()) {
+        if (reason.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the reason is never blank");
         }
         String owner = repository.ownerOrPath();
@@ -489,7 +486,7 @@ public final class GitHubCiProvider implements CiProvider {
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
-        if (commitSha == null || commitSha.isBlank()) {
+        if (commitSha.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the commit is never blank");
         }
         String owner = repository.ownerOrPath();
@@ -507,19 +504,18 @@ public final class GitHubCiProvider implements CiProvider {
         var finished = new ArrayList<RunCancellation.Run>();
         var uncancelled = new ArrayList<RunCancellation.Uncancelled>();
         for (GitHubClient.RunEntry entry : Objects.requireNonNull(runs.value())) {
-            if (!commitSha.equals(entry.headSha())) {
-                continue;
-            }
-            var run = new RunCancellation.Run(entry.id(), entry.name());
-            if ("completed".equals(entry.status())) {
-                finished.add(run);
-                continue;
-            }
-            Result<Boolean> cancel = writer.cancelRun(owner, name, entry.id());
-            if (cancel.isOk()) {
-                cancelled.add(run);
-            } else {
-                uncancelled.add(new RunCancellation.Uncancelled(entry.id(), entry.name(), cancel.detail()));
+            if (commitSha.equals(entry.headSha())) {
+                var run = new RunCancellation.Run(entry.id(), entry.name());
+                if ("completed".equals(entry.status())) {
+                    finished.add(run);
+                } else {
+                    Result<Boolean> cancel = writer.cancelRun(owner, name, entry.id());
+                    if (cancel.isOk()) {
+                        cancelled.add(run);
+                    } else {
+                        uncancelled.add(new RunCancellation.Uncancelled(entry.id(), entry.name(), cancel.detail()));
+                    }
+                }
             }
         }
         return Result.ok(new RunCancellation(cancelled, finished, uncancelled));

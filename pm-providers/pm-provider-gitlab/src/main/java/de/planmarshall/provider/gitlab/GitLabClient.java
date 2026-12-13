@@ -55,6 +55,10 @@ public final class GitLabClient {
     private static final String MERGE_REQUESTS = "/merge_requests/";
     private static final String ACCESS_LEVEL = "access_level";
     private static final String STATE = "state";
+    private static final String STATUS = "status";
+    private static final String DESCRIPTION = "description";
+    private static final String NOTES = "/notes";
+    private static final String NOTE_WITHOUT_ID = "note response without id";
     private static final String TITLE = "title";
     /** The member name of a user's login in GitLab's wire format. */
     private static final String USERNAME = "username";
@@ -361,13 +365,13 @@ public final class GitLabClient {
      * @return the note id
      */
     public Result<String> reply(long iid, String discussionId, String body) {
-        Response response = http.send("POST", discussionPath(iid, discussionId) + "/notes",
+        Response response = http.send("POST", discussionPath(iid, discussionId) + NOTES,
                 Json.write(Map.of("body", body)), null);
         if (!response.isOk()) {
             return Result.failed(response);
         }
         return Json.string(Json.parseOrNull(response.body()).orElse(null), "id").map(Result::ok)
-                .orElseGet(() -> Result.of(Result.Outcome.FAILED, "note response without id"));
+                .orElseGet(() -> Result.of(Result.Outcome.FAILED, NOTE_WITHOUT_ID));
     }
 
     /**
@@ -467,7 +471,7 @@ public final class GitLabClient {
         var labels = Json.list(json, "labels").stream().map(String::valueOf).toList();
         var assignees = Json.list(json, "assignees").stream().map(assignee -> Json.string(assignee, USERNAME))
                 .flatMap(Optional::stream).toList();
-        return Result.ok(Issue.builder().title(title.get()).body(Json.string(json, "description").orElse(""))
+        return Result.ok(Issue.builder().title(title.get()).body(Json.string(json, DESCRIPTION).orElse(""))
                 .labels(labels)
                 .milestone(Json.string(json, "milestone", TITLE).filter(value -> !value.isBlank()).orElse(null))
                 .assignees(assignees).state(state.get()).url(url.get()).build());
@@ -481,13 +485,13 @@ public final class GitLabClient {
      * @return the note id
      */
     public Result<String> issueComment(long iid, String body) {
-        Response response = http.send("POST", project + "/issues/" + iid + "/notes",
+        Response response = http.send("POST", project + "/issues/" + iid + NOTES,
                 Json.write(Map.of("body", body)), null);
         if (!response.isOk()) {
             return Result.failed(response);
         }
         return Json.string(Json.parseOrNull(response.body()).orElse(null), "id").map(Result::ok)
-                .orElseGet(() -> Result.of(Result.Outcome.FAILED, "note response without id"));
+                .orElseGet(() -> Result.of(Result.Outcome.FAILED, NOTE_WITHOUT_ID));
     }
 
     /**
@@ -517,7 +521,7 @@ public final class GitLabClient {
                     "the merge request response carries no state, title, author, branches, sha or target project");
         }
         return Result.ok(MergeRequestPayload.builder().state(state.get()).title(title.get())
-                .body(Json.string(json, "description").orElse("")).author(author.get())
+                .body(Json.string(json, DESCRIPTION).orElse("")).author(author.get())
                 .baseBranch(baseBranch.get()).headBranch(headBranch.get()).headSha(headSha.get())
                 .mergeStatus(text(json, "detailed_merge_status").orElse(null))
                 .mergeCommitSha(text(json, "merge_commit_sha").orElse(null))
@@ -648,7 +652,7 @@ public final class GitLabClient {
             }
             for (Object entry : statuses) {
                 Optional<String> name = text(entry, "name");
-                Optional<String> status = text(entry, "status");
+                Optional<String> status = text(entry, STATUS);
                 if (name.isEmpty() || status.isEmpty()) {
                     return Result.of(Result.Outcome.FAILED, "a commit status carries no name or status");
                 }
@@ -699,7 +703,7 @@ public final class GitLabClient {
             }
             for (Object job : jobs) {
                 Optional<String> name = text(job, "name");
-                Optional<String> status = text(job, "status");
+                Optional<String> status = text(job, STATUS);
                 if (name.isEmpty() || status.isEmpty()) {
                     return Result.of(Result.Outcome.FAILED, "a pipeline job carries no name or status");
                 }
@@ -751,7 +755,7 @@ public final class GitLabClient {
         payload.put("source_branch", sourceBranch);
         payload.put("target_branch", targetBranch);
         payload.put(TITLE, draft ? "Draft: " + title : title);
-        payload.put("description", body);
+        payload.put(DESCRIPTION, body);
         return created(http.send("POST", project + "/merge_requests", Json.write(payload), null));
     }
 
@@ -764,7 +768,7 @@ public final class GitLabClient {
      */
     public Result<CreatedPayload> editMergeRequestBody(long iid, String body) {
         return created(http.send("PUT", project + MERGE_REQUESTS + iid,
-                Json.write(Map.of("description", body)), null));
+                Json.write(Map.of(DESCRIPTION, body)), null));
     }
 
     /**
@@ -789,13 +793,13 @@ public final class GitLabClient {
      * @return the note id
      */
     public Result<String> mergeRequestComment(long iid, String body) {
-        Response response = http.send("POST", project + MERGE_REQUESTS + iid + "/notes",
+        Response response = http.send("POST", project + MERGE_REQUESTS + iid + NOTES,
                 Json.write(Map.of("body", body)), null);
         if (!response.isOk()) {
             return Result.failed(response);
         }
         return Json.string(Json.parseOrNull(response.body()).orElse(null), "id").map(Result::ok)
-                .orElseGet(() -> Result.of(Result.Outcome.FAILED, "note response without id"));
+                .orElseGet(() -> Result.of(Result.Outcome.FAILED, NOTE_WITHOUT_ID));
     }
 
     private static Result<CreatedPayload> created(Response response) {
@@ -877,7 +881,7 @@ public final class GitLabClient {
             }
             for (Object pipeline : pipelines) {
                 Optional<String> id = text(pipeline, "id");
-                Optional<String> status = text(pipeline, "status");
+                Optional<String> status = text(pipeline, STATUS);
                 Optional<String> sha = text(pipeline, "sha");
                 if (id.isEmpty() || status.isEmpty() || sha.isEmpty()) {
                     return Result.of(Result.Outcome.FAILED, "a pipeline carries no id, status or sha");

@@ -32,7 +32,7 @@ public class UnsupportedOperation {
      * @return the closed unsupported answer of the operation
      */
     public static <V> Result<V> of(String operation) {
-        if (operation == null || operation.isBlank()) {
+        if (operation.isBlank()) {
             throw new IllegalArgumentException("an unsupported answer names its operation");
         }
         return Result.of(Result.Outcome.UNSUPPORTED, operation + " is unsupported by this provider");
@@ -43,6 +43,6 @@ public class UnsupportedOperation {
      * @return whether the result is the closed unsupported answer
      */
     public static boolean isUnsupported(Result<?> result) {
-        return result != null && result.outcome() == Result.Outcome.UNSUPPORTED;
+        return result.outcome() == Result.Outcome.UNSUPPORTED;
     }
 }
