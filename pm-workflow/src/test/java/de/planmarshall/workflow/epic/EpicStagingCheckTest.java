@@ -42,9 +42,10 @@ import de.planmarshall.workflow.epic.EpicStagingCheck.Outcome;
  * candidate. The scan evaluates every unordered member: one refusal names every member whose surface cannot be
  * evaluated beside every overlap it found, so a single refusal carries the whole recovery.
  * <p>
- * The population is exactly the rows the caller read, filtered to the live partition of the closed vocabulary. The check
- * carries no epic identity, so the caller's read of one epic's queue is the boundary: a row of another epic's ledger is
- * never handed in, and a terminal row of this epic is not a member.
+ * The population is the {@link EpicPopulation} the caller hands in: it names the epic being staged into, attributes
+ * every row to the epic of the queue file it was read from, and is filtered to the live partition of the closed
+ * vocabulary. A row of another epic is refused {@code foreign_population_row} instead of compared, and a terminal row of
+ * this epic is not a member.
  */
 @EnableGeneratorController
 @DisplayName("Epic staging check")
@@ -91,7 +92,7 @@ class EpicStagingCheckTest {
     }
 
     private static Outcome check(EpicQueueRow candidate, EpicQueueRow... population) {
-        return EpicStagingCheck.check(candidate, List.of(population), view());
+        return EpicStagingCheck.check(candidate, EpicPopulation.of(id("epic-a"), List.of(population)), view());
     }
 
     private static Outcome.Refused refused(Outcome outcome) {
@@ -245,6 +246,41 @@ class EpicStagingCheckTest {
                     () -> assertEquals(List.of(live), refused.plans(),
                             "only the live row is a population member"),
                     () -> assertEquals(Set.of(EPIC_TOKENS), refused.paths(), "the live row refuses the overlap"));
+        }
+
+        @Test
+        @DisplayName("a population holding another epic's row is refused naming it")
+        void foreignEpicRowRefused() {
+            var epicId = id("epic-a");
+            var foreignEpic = id("epic-b");
+            var candidate = row(id("plan-a"), Status.STAGED, List.of(), POM);
+            var other = id("plan-b");
+            var population = new EpicPopulation(epicId, List.of(
+                    new EpicPopulation.Member(epicId, candidate),
+                    new EpicPopulation.Member(foreignEpic, row(other, Status.STAGED, List.of(), POM))));
+
+            var refused = refused(EpicStagingCheck.check(candidate, population, view()));
+
+            assertAll(
+                    () -> assertEquals(EpicStagingCheck.FOREIGN_POPULATION_ROW, refused.refusal(),
+                            "the foreign row refuses the population"),
+                    () -> assertEquals(List.of(other), refused.plans(), "the refusal names the foreign row"),
+                    () -> assertTrue(refused.recovery().contains("epic's queue"),
+                            "the recovery names the population"));
+        }
+
+        @Test
+        @DisplayName("the same rows attributed to one epic are admitted")
+        void oneEpicPopulationAdmitted() {
+            var epicId = id("epic-a");
+            var candidate = row(id("plan-a"), Status.STAGED, List.of(), POM);
+            var other = id("plan-b");
+            var population = EpicPopulation.of(epicId, List.of(candidate,
+                    row(other, Status.STAGED, List.of(), QUEUE_ROW)));
+
+            var outcome = EpicStagingCheck.check(candidate, population, view());
+
+            assertInstanceOf(Outcome.Admitted.class, outcome, "a one-epic population is admitted");
         }
     }
 
