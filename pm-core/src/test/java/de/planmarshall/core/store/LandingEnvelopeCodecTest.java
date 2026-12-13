@@ -57,7 +57,7 @@ class LandingEnvelopeCodecTest {
               "steps": [],
               "waivers_and_gaps": {},
               "review": {},
-              "fix_balance": {},
+              "fix_balance": [],
               "late_findings": [],
               "quality_report": "not_run",
               "findings": [],
@@ -91,7 +91,7 @@ class LandingEnvelopeCodecTest {
               "steps": [],
               "waivers_and_gaps": {},
               "review": {},
-              "fix_balance": {},
+              "fix_balance": [],
               "late_findings": [],
               "quality_report": "not_run",
               "findings": [],
@@ -191,16 +191,31 @@ class LandingEnvelopeCodecTest {
     }
 
     @Test
-    @DisplayName("an open member is accepted as an object and refused as a string")
-    void openMembers() {
-        var refused = MERGED.replace("\"fix_balance\": {}", "\"fix_balance\": \"open\"");
+    @DisplayName("the fix balance is an array of open objects and a string is refused")
+    void fixBalanceArray() {
+        var refused = MERGED.replace("\"fix_balance\": []", "\"fix_balance\": \"open\"");
         var refusal = assertThrows(StoreRefusal.class, () -> read(refused),
-                "an open member as a string is refused");
+                "a fix balance as a string is refused");
 
-        assertAll("the open member",
+        assertAll("the fix balance",
                 () -> assertTrue(refusal.getMessage().contains("fix_balance"), "the refusal names fix_balance"),
-                () -> assertTrue(MERGED.contains("\"fix_balance\": {}"),
-                        "the fixture carries fix_balance as an open object"));
+                () -> assertTrue(MERGED.contains("\"fix_balance\": []"),
+                        "the fixture carries fix_balance as an array"),
+                () -> assertTrue(LandingEnvelopeCodec.write(read(MERGED.replace("\"fix_balance\": []",
+                        "\"fix_balance\": [{\"round\": 1}]"))).length > 0,
+                        "a fix balance with one open entry is written"));
+    }
+
+    @Test
+    @DisplayName("a merge fact n/a on a merged landing is refused")
+    void notApplicableMergeFact() {
+        var document = MERGED.replace(
+                "{\"value\": \"0123456789abcdef\", \"provenance\": \"derived\"}",
+                "{\"value\": \"n/a\", \"provenance\": \"derived\"}");
+        var refusal = assertThrows(StoreRefusal.class, () -> read(document),
+                "a merge fact as n/a on a merged landing is refused");
+
+        assertTrue(refusal.getMessage().contains("merge_commit_sha"), "the refusal names the merge fact");
     }
 
     @Test

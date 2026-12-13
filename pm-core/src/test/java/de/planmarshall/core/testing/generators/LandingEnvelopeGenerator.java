@@ -11,6 +11,8 @@ package de.planmarshall.core.testing.generators;
 
 import de.cuioss.test.generator.TypedGenerator;
 import java.util.LinkedHashMap;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.LandingEnvelope;
 import de.planmarshall.core.store.LandingEnvelopeCodec;
@@ -26,10 +28,23 @@ import de.planmarshall.core.store.LandingEnvelopeCodec;
 public final class LandingEnvelopeGenerator implements TypedGenerator<LandingEnvelope> {
 
     private final TypedGenerator<String> words = new WordGenerator(4, 12);
+    private final @Nullable String planId;
+
+    /** Generates envelopes for a plan id chosen by the generator. */
+    public LandingEnvelopeGenerator() {
+        this.planId = null;
+    }
+
+    /**
+     * @param planId the plan id every generated envelope names in its identity
+     */
+    public LandingEnvelopeGenerator(String planId) {
+        this.planId = Objects.requireNonNull(planId, "planId");
+    }
 
     @Override
     public LandingEnvelope next() {
-        var planId = "plan-" + words.next();
+        var id = planId == null ? "plan-" + words.next() : planId;
         var members = new LinkedHashMap<String, String>();
         members.put(LandingEnvelopeCodec.FIELD_IDENTITY, """
                 {"plan_id":"%s","outcome":"merged","landing":"full","plan_sources":["description"],\
@@ -37,7 +52,7 @@ public final class LandingEnvelopeGenerator implements TypedGenerator<LandingEnv
                 "merged_pr_numbers":{"value":[1],"provenance":"derived"},\
                 "merge_commit_sha":{"value":"0123456789abcdef","provenance":"derived"},\
                 "merge_state":{"value":"landed","provenance":"derived"},"owed":[]}"""
-                .formatted(planId));
+                .formatted(id));
         members.put(LandingEnvelopeCodec.FIELD_FIGURES, """
                 {"total_tokens":{"value":{"total":1,"population":1},"provenance":"derived"},\
                 "total_wall_seconds":{"value":1,"provenance":"derived"},\
@@ -47,7 +62,7 @@ public final class LandingEnvelopeGenerator implements TypedGenerator<LandingEnv
         members.put(LandingEnvelopeCodec.FIELD_STEPS, "[]");
         members.put(LandingEnvelopeCodec.FIELD_WAIVERS_AND_GAPS, "{}");
         members.put(LandingEnvelopeCodec.FIELD_REVIEW, "{}");
-        members.put(LandingEnvelopeCodec.FIELD_FIX_BALANCE, "{}");
+        members.put(LandingEnvelopeCodec.FIELD_FIX_BALANCE, "[]");
         members.put(LandingEnvelopeCodec.FIELD_LATE_FINDINGS, "[]");
         members.put(LandingEnvelopeCodec.FIELD_QUALITY_REPORT, "\"not_run\"");
         members.put(LandingEnvelopeCodec.FIELD_FINDINGS, "[]");

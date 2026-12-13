@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.epic;
 
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Arrays;
@@ -130,7 +131,7 @@ public final class OutboxSend {
         try {
             return new WorkflowStatusStore(store.planScope(planId)).read()
                     .flatMap(MailboxDelivery::originEpicId);
-        } catch (StoreRefusal _) {
+        } catch (StoreRefusal | UncheckedIOException _) {
             return Optional.empty();
         }
     }
@@ -149,6 +150,10 @@ public final class OutboxSend {
         var summaryRefusal = requireText("summary", summary, SUMMARY_MAX_LENGTH);
         if (summaryRefusal.isPresent()) {
             return summaryRefusal;
+        }
+        if (summary != null && (summary.indexOf('\n') >= 0 || summary.indexOf('\r') >= 0)) {
+            return Optional.of(new Refused(INVALID_LINK_ARGS, "summary", null, null,
+                    "'summary' is one line"));
         }
         var bodyRefusal = requireText("body", body, BODY_MAX_LENGTH);
         if (bodyRefusal.isPresent()) {

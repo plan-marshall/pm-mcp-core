@@ -99,7 +99,7 @@ public final class EpicLinkage {
                 return Optional.of(new Resolution(State.ORCHESTRATED, epicId, directory, null));
             }
             return Optional.of(indeterminate(epicId, "the active directory holds another epic's header: " + directory));
-        } catch (StoreRefusal | IllegalArgumentException e) {
+        } catch (StoreRefusal | IllegalArgumentException | UncheckedIOException e) {
             return Optional.of(indeterminate(epicId, "the active header is unreadable: " + e.getMessage()));
         }
     }
@@ -116,7 +116,7 @@ public final class EpicLinkage {
                 } else if (unreadable == null) {
                     unreadable = "a directory holds no header: " + directory;
                 }
-            } catch (StoreRefusal | IllegalArgumentException e) {
+            } catch (StoreRefusal | IllegalArgumentException | UncheckedIOException e) {
                 if (unreadable == null) {
                     unreadable = "a header is unreadable: " + e.getMessage();
                 }
@@ -143,8 +143,15 @@ public final class EpicLinkage {
      */
     Optional<EpicHeader> header(Path directory) {
         var name = directory.getFileName() == null ? "" : directory.getFileName().toString();
-        var store = new EpicHeaderStore(directory, LockKey.epic(base, projectId, name), lockManager);
-        return store.read();
+        var file = directory.resolve(EpicHeaderStore.FILE_NAME);
+        try {
+            var store = new EpicHeaderStore(directory, LockKey.epic(base, projectId, name), lockManager);
+            return store.read();
+        } catch (IllegalArgumentException _) {
+            // An archived basename longer than a lock identifier: the document is read through the header's codec,
+            // because no lock key can name the directory. The identity stays the header's.
+            return StoreSnapshot.read(file).content().map(document -> EpicHeaderCodec.read(file, document));
+        }
     }
 
     /**
@@ -177,25 +184,23 @@ public final class EpicLinkage {
      */
     public enum State {
         /** The plan names no epic. */
-        NOT_ORCHESTRATED("not_orchestrated", LandingDelivery.Linkage.NOT_ORCHESTRATED),
+        NOT_ORCHESTRATED(LandingDelivery.Linkage.NOT_ORCHESTRATED),
         /** The plan names an epic whose header is readable in the archived root. */
-        DETACHED("detached", LandingDelivery.Linkage.DETACHED),
+        DETACHED(LandingDelivery.Linkage.DETACHED),
         /** The plan names an epic whose header is readable in neither root, or an unreadable header. */
-        INDETERMINATE("indeterminate", LandingDelivery.Linkage.INDETERMINATE),
+        INDETERMINATE(LandingDelivery.Linkage.INDETERMINATE),
         /** The plan names an epic whose header is readable in the active root. */
-        ORCHESTRATED("orchestrated", LandingDelivery.Linkage.ORCHESTRATED);
+        ORCHESTRATED(LandingDelivery.Linkage.ORCHESTRATED);
 
-        private final String wireName;
         private final LandingDelivery.Linkage landingLinkage;
 
-        State(String wireName, LandingDelivery.Linkage landingLinkage) {
-            this.wireName = wireName;
+        State(LandingDelivery.Linkage landingLinkage) {
             this.landingLinkage = landingLinkage;
         }
 
         /** @return the name of the value in the specification and the documents */
         public String wireName() {
-            return wireName;
+            return landingLinkage.wireName();
         }
 
         /** @return the same linkage as the landing stores read it */

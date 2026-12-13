@@ -60,5 +60,10 @@ public record LandingRecord(int formatVersion, String planId, LandingEnvelope en
             throw new IllegalArgumentException("'plan_id' is not a plan id: " + planId);
         }
         Objects.requireNonNull(envelope, "envelope");
+        LandingEnvelopeCodec.planId(envelope).filter(envelopePlanId -> !envelopePlanId.equals(planId))
+                .ifPresent(envelopePlanId -> {
+                    throw new IllegalArgumentException(
+                            "The envelope's plan_id is the record's: %s, not %s".formatted(planId, envelopePlanId));
+                });
     }
 }

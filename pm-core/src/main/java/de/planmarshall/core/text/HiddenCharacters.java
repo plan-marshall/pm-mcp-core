@@ -45,6 +45,11 @@ public class HiddenCharacters {
     private static final int VARIATION_SELECTOR_END = 0xFE0F;
     private static final int SUPPLEMENTARY_VARIATION_SELECTOR_START = 0xE0100;
     private static final int SUPPLEMENTARY_VARIATION_SELECTOR_END = 0xE01EF;
+    private static final int MONGOLIAN_VARIATION_SELECTOR_START = 0x180B;
+    private static final int MONGOLIAN_VARIATION_SELECTOR_END = 0x180D;
+    private static final int MONGOLIAN_FREE_VARIATION_SELECTOR_FOUR = 0x180F;
+    private static final int BELL = 0x07;
+    private static final int STRING_TERMINATOR = '\\';
 
     /**
      * The class of a hidden character (Job Runtime Specification, Hidden Characters).
@@ -116,14 +121,16 @@ public class HiddenCharacters {
             var codePoint = text.codePointAt(index);
             if (codePoint == ESCAPE) {
                 occurrences.add(new Occurrence(position, ESCAPE, Kind.ANSI_SEQUENCE));
-                index = escapeSequenceEnd(text, index);
+                var end = escapeSequenceEnd(text, index);
+                position += text.codePointCount(index, end);
+                index = end;
             } else {
                 var at = position;
                 kindOf(codePoint).ifPresent(kind ->
                         occurrences.add(new Occurrence(at, codePoint, kind)));
                 index += Character.charCount(codePoint);
+                position++;
             }
-            position++;
         }
         return List.copyOf(occurrences);
     }
@@ -194,6 +201,9 @@ public class HiddenCharacters {
 
     private static boolean isVariationSelector(int codePoint) {
         return codePoint >= VARIATION_SELECTOR_START && codePoint <= VARIATION_SELECTOR_END
+                || codePoint >= MONGOLIAN_VARIATION_SELECTOR_START
+                && codePoint <= MONGOLIAN_VARIATION_SELECTOR_END
+                || codePoint == MONGOLIAN_FREE_VARIATION_SELECTOR_FOUR
                 || codePoint >= SUPPLEMENTARY_VARIATION_SELECTOR_START
                 && codePoint <= SUPPLEMENTARY_VARIATION_SELECTOR_END;
     }
@@ -204,6 +214,19 @@ public class HiddenCharacters {
     private static int escapeSequenceEnd(String text, int start) {
         var index = start + 1;
         if (index >= text.length()) {
+            return index;
+        }
+        if (text.charAt(index) == ']') {
+            index++;
+            while (index < text.length()) {
+                var character = text.charAt(index++);
+                if (character == BELL) {
+                    return index;
+                }
+                if (character == ESCAPE && index < text.length() && text.charAt(index) == STRING_TERMINATOR) {
+                    return index + 1;
+                }
+            }
             return index;
         }
         if (text.charAt(index) != '[') {

@@ -226,6 +226,23 @@ class MailboxDeliveryTest {
     }
 
     @Test
+    @DisplayName("an archived plan with a malformed status takes no message and recreates no live directory")
+    void archivedMalformedStatus() throws Exception {
+        createRow(planId);
+        var archived = store.directory(ProjectStore.Directory.ARCHIVE).resolve(planId).resolve("mcp");
+        Files.createDirectories(archived);
+        Files.writeString(archived.resolve("status.json"), "not a status");
+
+        var result = delivery.send(auditSink, AT, epicId, planId, MessageEvent.Kind.ADVISORY, "a summary", null);
+
+        assertAll("the archived malformed status",
+                () -> assertEquals(MailboxDelivery.TARGET_UNDELIVERABLE, ((Refused) result).reason(),
+                        "the archived entry takes no message"),
+                () -> assertFalse(Files.exists(store.planScope(planId).pathBase()),
+                        "no live plan directory is recreated"));
+    }
+
+    @Test
     @DisplayName("a plan without an origin epic is refused as target_undeliverable")
     void withoutOrigin() throws Exception {
         createRow(planId);

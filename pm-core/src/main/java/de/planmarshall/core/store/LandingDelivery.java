@@ -201,6 +201,11 @@ public final class LandingDelivery {
         Objects.requireNonNull(planId, "planId");
         Objects.requireNonNull(envelope, "envelope");
         Objects.requireNonNull(linkage, "linkage");
+        LandingEnvelopeCodec.planId(envelope).filter(envelopePlanId -> !envelopePlanId.equals(planId))
+                .ifPresent(envelopePlanId -> {
+                    throw new IllegalArgumentException(
+                            "The envelope's plan_id is the plan's: %s, not %s".formatted(planId, envelopePlanId));
+                });
         if (!linkage.keepsEnvelope()) {
             return Optional.empty();
         }
@@ -220,8 +225,11 @@ public final class LandingDelivery {
     public static Optional<LandingRecord> reconcile(KeptLandingEnvelope kept, LandingStore store, AuditSink auditSink) {
         Objects.requireNonNull(kept, "kept");
         Objects.requireNonNull(store, "store");
+        if (store.contains(kept.planId())) {
+            return Optional.empty();
+        }
         var envelope = kept.read();
-        if (envelope.isEmpty() || store.contains(kept.planId())) {
+        if (envelope.isEmpty()) {
             return Optional.empty();
         }
         return Optional.of(store.append(auditSink,

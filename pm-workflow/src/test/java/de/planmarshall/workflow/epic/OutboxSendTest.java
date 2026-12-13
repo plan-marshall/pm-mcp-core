@@ -256,6 +256,10 @@ class OutboxSendTest {
                                 outbox.send(planId, "blocker_report", "a", "x".repeat(16385)),
                                 "a long body is refused").field(),
                         "a body above 16384 characters is refused"),
+                () -> assertEquals("summary", assertInstanceOf(Refused.class,
+                                outbox.send(planId, "blocker_report", "a\nb", "c"),
+                                "a multi-line summary is refused").field(),
+                        "a summary holding a line feed is refused"),
                 () -> assertInstanceOf(Sent.class,
                         outbox.send(planId, "landing_notification", "x".repeat(200), "y".repeat(16384)),
                         "the bounds' ceilings are accepted"));

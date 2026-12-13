@@ -107,6 +107,18 @@ class EpicEnumerationTest {
     }
 
     @Test
+    @DisplayName("an active directory holding another epic's header is named unreadable")
+    void activeIdentityMismatch() throws Exception {
+        EpicLinkageTest.writeHeader(activeRoot.resolve("epic-claimed"), "epic-other", Lifecycle.ACTIVE);
+
+        var report = list();
+
+        assertAll("the mismatch",
+                () -> assertTrue(report.active().listed().isEmpty(), "another epic's header is not listed"),
+                () -> assertEquals(1, report.active().unreadable().size(), "the directory is named unreadable"));
+    }
+
+    @Test
     @DisplayName("the sibling listing leaves out every archived snapshot of the enumerating epic")
     void siblingsLeaveOutOwnSnapshots() throws Exception {
         EpicLinkageTest.writeHeader(activeRoot.resolve("epic-self"), "epic-self", Lifecycle.ACTIVE);

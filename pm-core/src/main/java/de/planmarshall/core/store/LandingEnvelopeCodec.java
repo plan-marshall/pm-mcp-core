@@ -26,11 +26,13 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -44,8 +46,8 @@ import org.jspecify.annotations.Nullable;
  * {@code verified_by}, {@code complete: false} without a non-empty {@code missing_facts}, and a merge fact present when
  * the plan did not merge — the rules the companion schema file states, which the parity test pins to this codec. The
  * The members whose shape the specification only names ({@code steps}, {@code waivers_and_gaps}, {@code review},
- * {@code fix_balance}) are accepted as the coarse kind they are: {@code steps} an array of open objects, the other
- * three open objects.
+ * {@code fix_balance}) are accepted as the coarse kind they are: {@code steps} and {@code fix_balance} arrays of open
+ * objects, {@code waivers_and_gaps} and {@code review} open objects.
  * <p>
  * The codec is the only reader and writer of an envelope: no production class validates a landing document against a
  * JSON schema. A member is carried as the raw JSON text it was read with, so an envelope that is read and written again
@@ -64,6 +66,9 @@ public class LandingEnvelopeCodec {
 
     /** The step record; its shape is not stated by the specification and it stays an array of open objects. */
     public static final String FIELD_STEPS = "steps";
+
+    /** The name of the envelope document in a refusal; it is no file of its own. */
+    private static final Path FILE = Path.of("landing-envelope.json");
 
     /** The waivers and gaps; its shape is not stated by the specification and it stays an open object. */
     public static final String FIELD_WAIVERS_AND_GAPS = "waivers_and_gaps";
@@ -138,12 +143,13 @@ public class LandingEnvelopeCodec {
     private static final String RECOVERED_BY_HAND = "recovered_by_hand";
     private static final String PROVISIONAL = "provisional";
     private static final String MERGED = "merged";
+    private static final String NOT_APPLICABLE = "n/a";
 
     private static final List<String> IDENTITY_REQUIRED = List.of(FIELD_PLAN_ID, FIELD_OUTCOME, FIELD_LANDING,
             FIELD_PLAN_SOURCES, FIELD_RECIPE, FIELD_PRS, FIELD_MERGE_STATE, FIELD_OWED);
     private static final List<String> OUTCOMES = List.of(MERGED, "handed_back", "returned", "no_change");
-    private static final List<String> PLAN_SOURCES = List.of("description", "documents", "issue", "lesson",
-            "local_changes", "pr", "epic_row");
+    private static final List<String> PLAN_SOURCES = Arrays.stream(SourceManifest.Kind.values())
+            .map(SourceManifest.Kind::wireName).toList();
     private static final List<String> FIGURES_REQUIRED = List.of(FIELD_TOTAL_TOKENS, FIELD_TOTAL_WALL_SECONDS,
             FIELD_WAIT_LAPSES, FIELD_REALIZED_FOOTPRINT);
     private static final List<String> LATE_FINDING_MEMBERS = List.of(FIELD_FINDING_ID, FIELD_SOURCE, FIELD_SEVERITY,
@@ -161,7 +167,9 @@ public class LandingEnvelopeCodec {
         } catch (IOException e) {
             throw new UncheckedIOException("The landing envelope cannot be written", e);
         }
-        return out.toByteArray();
+        var document = out.toByteArray();
+        read(FILE, document);
+        return document;
     }
 
     /**
@@ -210,6 +218,34 @@ public class LandingEnvelopeCodec {
             throw StoreRefusal.unreadable(file, LandingRecord.FORMAT_VERSION, e.getMessage(), e.getCause());
         } catch (IOException e) {
             throw StoreRefusal.unreadable(file, LandingRecord.FORMAT_VERSION, String.valueOf(e.getMessage()), e);
+        }
+    }
+
+    /**
+     * @param envelope the envelope
+     * @return the plan id the envelope's identity names; empty when it names none or the member is unreadable
+     */
+    public static Optional<String> planId(LandingEnvelope envelope) {
+        Objects.requireNonNull(envelope, "envelope");
+        var identity = envelope.members().get(FIELD_IDENTITY);
+        if (identity == null) {
+            return Optional.empty();
+        }
+        try (var parser = StrictJson.factory().createParser(identity)) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) {
+                return Optional.empty();
+            }
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var field = parser.currentName();
+                parser.nextToken();
+                if (FIELD_PLAN_ID.equals(field) && parser.currentToken() == JsonToken.VALUE_STRING) {
+                    return Optional.of(parser.getText());
+                }
+                parser.skipChildren();
+            }
+            return Optional.empty();
+        } catch (IOException e) {
+            return Optional.empty();
         }
     }
 
@@ -283,7 +319,8 @@ public class LandingEnvelopeCodec {
                 case FIELD_FIGURES -> readFigures(parser);
                 case FIELD_STEPS, FIELD_FINDINGS, FIELD_AMENDMENTS, FIELD_QUESTIONS ->
                     readObjectArray(parser, member);
-                case FIELD_WAIVERS_AND_GAPS, FIELD_REVIEW, FIELD_FIX_BALANCE -> readOpenObject(parser, member);
+                case FIELD_WAIVERS_AND_GAPS, FIELD_REVIEW -> readOpenObject(parser, member);
+                case FIELD_FIX_BALANCE -> readObjectArray(parser, member);
                 case FIELD_LATE_FINDINGS -> readLateFindings(parser);
                 case FIELD_QUALITY_REPORT -> readQualityReport(parser);
                 case FIELD_NARRATIVE -> requireNonEmpty(string(parser, member), member);
@@ -301,6 +338,8 @@ public class LandingEnvelopeCodec {
     private static void readIdentity(JsonParser parser) throws IOException {
         requireObject(parser, FIELD_IDENTITY);
         String outcome = null;
+        String mergeSha = null;
+        String mergedPrs = null;
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
@@ -311,7 +350,9 @@ public class LandingEnvelopeCodec {
                 case FIELD_PLAN_SOURCES -> readEnumArray(parser, field, PLAN_SOURCES);
                 case FIELD_RECIPE -> readNullableString(parser, field);
                 case FIELD_PRS -> readPrNumbers(parser, field);
-                case FIELD_MERGED_PR_NUMBERS, FIELD_MERGE_COMMIT_SHA, FIELD_MERGE_STATE -> readFact(parser, field);
+                case FIELD_MERGED_PR_NUMBERS -> mergedPrs = readFact(parser, field);
+                case FIELD_MERGE_COMMIT_SHA -> mergeSha = readFact(parser, field);
+                case FIELD_MERGE_STATE -> readFact(parser, field);
                 case FIELD_OWED -> readObjectArray(parser, field);
                 default -> throw undeclared(field);
             }
@@ -320,6 +361,8 @@ public class LandingEnvelopeCodec {
         if (MERGED.equals(outcome)) {
             requireFields(seen, "a merged landing identity",
                     FIELD_MERGE_COMMIT_SHA, FIELD_MERGED_PR_NUMBERS);
+            requireNotNotApplicable(FIELD_MERGE_COMMIT_SHA, mergeSha);
+            requireNotNotApplicable(FIELD_MERGED_PR_NUMBERS, mergedPrs);
         } else {
             requireAbsent(seen, "a landing that did not merge", FIELD_MERGE_COMMIT_SHA, FIELD_MERGED_PR_NUMBERS);
         }
@@ -342,14 +385,21 @@ public class LandingEnvelopeCodec {
         requireFields(seen, "the landing figures", FIGURES_REQUIRED.toArray(String[]::new));
     }
 
-    private static void readFact(JsonParser parser, String name) throws IOException {
+    private static @Nullable String readFact(JsonParser parser, String name) throws IOException {
         requireObject(parser, name);
         var seen = new HashSet<String>();
         String provenance = null;
+        String value = null;
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
             switch (field) {
-                case FIELD_VALUE -> parser.skipChildren();
+                case FIELD_VALUE -> {
+                    if (parser.currentToken() == JsonToken.VALUE_STRING) {
+                        value = parser.getText();
+                    } else {
+                        parser.skipChildren();
+                    }
+                }
                 case FIELD_PROVENANCE -> provenance = enumValue(parser, field, List.of(DERIVED, RECOVERED_BY_HAND));
                 case FIELD_VERIFIED_BY -> requireNonEmpty(string(parser, field), field);
                 default -> throw undeclared(field);
@@ -358,6 +408,14 @@ public class LandingEnvelopeCodec {
         requireFields(seen, name, FIELD_VALUE, FIELD_PROVENANCE);
         if (RECOVERED_BY_HAND.equals(provenance) && !seen.contains(FIELD_VERIFIED_BY)) {
             throw unreadable("'%s' is recovered_by_hand and requires 'verified_by'".formatted(name));
+        }
+        return value;
+    }
+
+    /** A merge fact is never {@code "n/a"} on a landing that merged (Phase Workflows § Landing Envelope, rules). */
+    private static void requireNotNotApplicable(String name, @Nullable String value) {
+        if (NOT_APPLICABLE.equals(value)) {
+            throw unreadable("'%s' is never 'n/a' on a merged landing".formatted(name));
         }
     }
 

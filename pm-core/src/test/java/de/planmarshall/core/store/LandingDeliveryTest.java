@@ -79,7 +79,8 @@ class LandingDeliveryTest {
     }
 
     private LandingRecord landing() {
-        return new LandingRecord(LandingRecord.FORMAT_VERSION, planId, CoreGenerators.landingEnvelopes().next());
+        return new LandingRecord(LandingRecord.FORMAT_VERSION, planId,
+                CoreGenerators.landingEnvelopes(planId).next());
     }
 
     @Test
@@ -164,7 +165,7 @@ class LandingDeliveryTest {
     @DisplayName("the keep rule of the epic linkage")
     class Keep {
 
-        private final LandingEnvelope envelope = CoreGenerators.landingEnvelopes().next();
+        private final LandingEnvelope envelope = CoreGenerators.landingEnvelopes("plan-a").next();
 
         @Test
         @DisplayName("a not-orchestrated or detached plan keeps no envelope")
@@ -194,7 +195,7 @@ class LandingDeliveryTest {
         @Test
         @DisplayName("a kept envelope is delivered unchanged")
         void deliversUnchanged() {
-            var envelope = CoreGenerators.landingEnvelopes().next();
+            var envelope = CoreGenerators.landingEnvelopes(planId).next();
             kept.write(envelope);
 
             var delivered = LandingDelivery.reconcile(kept, store, auditSink);
@@ -209,7 +210,7 @@ class LandingDeliveryTest {
         @Test
         @DisplayName("a plan the store already records is skipped")
         void skipsRecorded() {
-            kept.write(CoreGenerators.landingEnvelopes().next());
+            kept.write(CoreGenerators.landingEnvelopes(planId).next());
             store.append(auditSink, landing());
 
             var delivered = LandingDelivery.reconcile(kept, store, auditSink);

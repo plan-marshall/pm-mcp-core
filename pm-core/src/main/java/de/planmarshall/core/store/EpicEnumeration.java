@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -55,10 +56,15 @@ public final class EpicEnumeration {
      * @return the report per root
      */
     public Report list(Path activeRoot, Path archivedRoot) {
-        return new Report(scan(activeRoot), scan(archivedRoot));
+        return new Report(scan(activeRoot, true), scan(archivedRoot, false));
     }
 
-    private RootReport scan(Path root) {
+    /**
+     * @param root   the root to scan
+     * @param active whether the root is the active one, where a directory is the epic its name states: another epic's
+     *               header there is a fault, not an epic of the root
+     */
+    private RootReport scan(Path root, boolean active) {
         Objects.requireNonNull(root, "root");
         var listed = new ArrayList<EpicSummary>();
         var unreadable = new ArrayList<Path>();
@@ -67,12 +73,13 @@ public final class EpicEnumeration {
             scanned++;
             try {
                 Optional<EpicHeader> header = headers.header(directory);
-                if (header.isEmpty()) {
+                var name = directory.getFileName() == null ? "" : directory.getFileName().toString();
+                if (header.isEmpty() || active && !header.get().epicId().equals(name)) {
                     unreadable.add(directory);
                 } else {
                     listed.add(new EpicSummary(header.get().epicId(), directory, header.get().lifecycle()));
                 }
-            } catch (StoreRefusal | IllegalArgumentException _) {
+            } catch (StoreRefusal | IllegalArgumentException | UncheckedIOException _) {
                 unreadable.add(directory);
             }
         }

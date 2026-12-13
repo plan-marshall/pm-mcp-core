@@ -15,14 +15,15 @@ exceptions.
 `HiddenCharacters` classifies a text by code point and reports every hidden character with its position and its class:
 
 * the Unicode tag block `U+E0000`–`U+E007F`;
-* every variation selector (`U+FE00`–`U+FE0F` and `U+E0100`–`U+E01EF`);
+* every variation selector (`U+FE00`–`U+FE0F`, `U+180B`–`U+180D`, `U+180F` and `U+E0100`–`U+E01EF`);
 * the general category `Cf` (format characters);
 * the general category `Co` (private use);
 * the general category `Cn` (unassigned);
 * the general category `Cc` (controls), line feed and tab excepted;
 * a surrogate code point without its pair;
-* an escape sequence introduced by `ESC` (`U+001B`), removed with its whole sequence — a CSI sequence
-  `ESC [ … final` up to and including its final byte, and a two-character escape otherwise.
+* an escape sequence introduced by `ESC` (`U+001B`), removed with its whole sequence: a CSI sequence `ESC [ … final` up
+  to and including its final byte, an OSC sequence `ESC ] …` up to and including its `BEL` or `ESC \` terminator, and a
+  two-character escape otherwise.
 
 == The Two Policies
 

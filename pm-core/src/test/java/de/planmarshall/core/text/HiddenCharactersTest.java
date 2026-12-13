@@ -103,6 +103,45 @@ class HiddenCharactersTest {
     }
 
     @Test
+    @DisplayName("the position after an escape sequence counts the sequence's code points")
+    void positionAfterEscapeSequence() {
+        var text = "\u001B[31mX\u200B";
+
+        var occurrences = HiddenCharacters.detect(text);
+
+        assertAll("the position",
+                () -> assertEquals(6, occurrences.get(1).position(), "U+200B follows the five characters"),
+                () -> assertEquals("X", HiddenCharacters.remove(text), "the sequence and the hidden character go"));
+    }
+
+    @Test
+    @DisplayName("a Mongolian variation selector is detected and removed")
+    void mongolianVariationSelectors() {
+        for (var codePoint : List.of(0x180B, 0x180C, 0x180D, 0x180F)) {
+            var hidden = new String(Character.toChars(codePoint));
+            assertAll("the Mongolian selector U+" + Integer.toHexString(codePoint),
+                    () -> assertTrue(HiddenCharacters.isHidden("a" + hidden + "b"),
+                            "the selector is detected"),
+                    () -> assertEquals("ab", HiddenCharacters.remove("a" + hidden + "b"),
+                            "the selector is removed"));
+        }
+    }
+
+    @Test
+    @DisplayName("an OSC sequence is removed with its payload and terminator")
+    void removesOscSequence() {
+        var withBell = "before\u001B]0;title\u0007after";
+        var withStringTerminator = "before\u001B]0;title\u001B\\after";
+
+        assertAll("the OSC sequence",
+                () -> assertEquals("beforeafter", HiddenCharacters.remove(withBell),
+                        "the BEL-terminated payload is removed"),
+                () -> assertEquals("beforeafter", HiddenCharacters.remove(withStringTerminator),
+                        "the ST-terminated payload is removed"),
+                () -> assertEquals(1, HiddenCharacters.detect(withBell).size(), "the sequence is one occurrence"));
+    }
+
+    @Test
     @DisplayName("a clean text is returned unchanged")
     void cleanText() {
         var text = CoreGenerators.lowerCaseWords(6, 20).next() + " with spaces";

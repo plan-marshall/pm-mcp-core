@@ -191,6 +191,17 @@ class LandingRecordSchemaParityTest {
     }
 
     @Test
+    @DisplayName("the plan_sources enum is the source manifest's kinds")
+    void planSourcesAreTheManifestKinds() {
+        var definitions = SchemaParity.object(envelopeSchema().get("$defs"));
+        var identity = SchemaParity.object(SchemaParity.object(definitions.get("identity")).get("properties"));
+        var items = SchemaParity.object(SchemaParity.object(identity.get("plan_sources")).get("items"));
+
+        assertEquals(SchemaParity.wireNames(SourceManifest.Kind.values(), SourceManifest.Kind::wireName),
+                SchemaParity.values(items), "the plan_sources enum is the manifest's kinds");
+    }
+
+    @Test
     @DisplayName("the envelope schema holds the closed top level and the fact definition")
     void closedShape() {
         var schema = envelopeSchema();

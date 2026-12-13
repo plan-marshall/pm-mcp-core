@@ -11,6 +11,9 @@ package de.planmarshall.core.store;
 
 import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Objects;
@@ -91,14 +94,38 @@ public final class MailboxDelivery {
             String summary, @Nullable String body) {
         Objects.requireNonNull(epicId, "epicId");
         Objects.requireNonNull(planId, PLAN_ID);
-        var row = queueRows.read(planId);
+        Optional<EpicQueueRow> row;
+        try {
+            row = queueRows.read(planId);
+        } catch (StoreRefusal refusal) {
+            // The queue row's own codec refuses a document that is not the addressed row: that is a pointer mismatch,
+            // every other unreadable row is a row the ledger does not hold.
+            return new Refused(String.valueOf(refusal.getMessage()).contains("'plan_id' is")
+                    ? EPIC_POINTER_MISMATCH
+                    : ROW_UNKNOWN);
+        }
         if (row.isEmpty()) {
             return new Refused(ROW_UNKNOWN);
         }
         if (!row.get().planId().equals(planId)) {
             return new Refused(EPIC_POINTER_MISMATCH);
         }
-        var location = new PlanLocation(store).locate(planId);
+        var liveDirectory = store.planScope(planId).pathBase();
+        PlanLocation.Answer location;
+        try {
+            location = new PlanLocation(store).locate(planId);
+        } catch (UncheckedIOException _) {
+            // The status could not be read from the filesystem: an existing live directory is an indeterminate target,
+            // and no other one is deliverable.
+            return Files.exists(liveDirectory, LinkOption.NOFOLLOW_LINKS)
+                    ? deliver(auditSink, at, epicId, planId, kind, summary, body, new StatusRead(Optional.empty(), true))
+                    : new Refused(TARGET_UNDELIVERABLE);
+        }
+        if (location instanceof PlanLocation.Unreadable
+                && !Files.exists(liveDirectory, LinkOption.NOFOLLOW_LINKS)) {
+            // An archived entry with a malformed status is not a live plan: nothing may be written into a live directory.
+            return new Refused(TARGET_UNDELIVERABLE);
+        }
         if (!(location instanceof PlanLocation.Live || location instanceof PlanLocation.Unreadable)) {
             return new Refused(TARGET_UNDELIVERABLE);
         }
@@ -109,6 +136,11 @@ public final class MailboxDelivery {
                 return new Refused(origin.isEmpty() ? TARGET_UNDELIVERABLE : EPIC_POINTER_MISMATCH);
             }
         }
+        return deliver(auditSink, at, epicId, planId, kind, summary, body, status);
+    }
+
+    private SendResult deliver(AuditSink auditSink, Instant at, String epicId, String planId,
+            MessageEvent.Kind kind, String summary, @Nullable String body, StatusRead status) {
         var mailbox = new PlanMailbox(store.planScope(planId).pathBase(),
                 epicLock(epicId), mailboxLock(planId), lockManager);
         var message = mailbox.appendMessage(auditSink, at, new MessageEvent.Sender(Scope.EPIC, epicId), kind,
@@ -124,7 +156,12 @@ public final class MailboxDelivery {
      */
     public MailboxFacts facts(String planId) {
         Objects.requireNonNull(planId, PLAN_ID);
-        var fold = log(planId).fold();
+        Fold fold;
+        try {
+            fold = log(planId).fold();
+        } catch (UncheckedIOException _) {
+            return new MailboxFacts(MailboxState.UNREADABLE, DeliveryState.UNMEASURED, 0);
+        }
         return switch (fold.state()) {
             case NO_FILE, EMPTY_FILE -> new MailboxFacts(MailboxState.READABLE, DeliveryState.NEVER_DELIVERED, 0);
             case UNREADABLE -> new MailboxFacts(MailboxState.UNREADABLE, DeliveryState.UNMEASURED, unconsumed(fold));
@@ -196,7 +233,7 @@ public final class MailboxDelivery {
         try {
             var status = new WorkflowStatusStore(store.planScope(planId)).read();
             return new StatusRead(status, false);
-        } catch (StoreRefusal _) {
+        } catch (StoreRefusal | UncheckedIOException _) {
             return new StatusRead(Optional.empty(), true);
         }
     }

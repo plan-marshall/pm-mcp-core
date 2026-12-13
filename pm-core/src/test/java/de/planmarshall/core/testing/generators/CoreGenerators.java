@@ -92,6 +92,14 @@ public class CoreGenerators {
         return new LandingEnvelopeGenerator();
     }
 
+    /**
+     * @param planId the plan id every generated envelope names
+     * @return a generator of valid landing envelopes of one plan
+     */
+    public static TypedGenerator<LandingEnvelope> landingEnvelopes(String planId) {
+        return new LandingEnvelopeGenerator(planId);
+    }
+
     /** @return a generator of valid commands */
     public static TypedGenerator<Command> commands() {
         return new CommandGenerator();

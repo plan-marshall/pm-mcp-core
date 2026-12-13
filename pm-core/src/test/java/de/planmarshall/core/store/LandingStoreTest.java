@@ -68,7 +68,8 @@ class LandingStoreTest {
     }
 
     private static LandingRecord at(String planId) {
-        return new LandingRecord(LandingRecord.FORMAT_VERSION, planId, CoreGenerators.landingEnvelopes().next());
+        return new LandingRecord(LandingRecord.FORMAT_VERSION, planId,
+                CoreGenerators.landingEnvelopes(planId).next());
     }
 
     @Test
@@ -140,7 +141,7 @@ class LandingStoreTest {
                 Map.entry(LandingEnvelopeCodec.FIELD_STEPS, "[]"),
                 Map.entry(LandingEnvelopeCodec.FIELD_WAIVERS_AND_GAPS, "{}"),
                 Map.entry(LandingEnvelopeCodec.FIELD_REVIEW, "{}"),
-                Map.entry(LandingEnvelopeCodec.FIELD_FIX_BALANCE, "{}"),
+                Map.entry(LandingEnvelopeCodec.FIELD_FIX_BALANCE, "[]"),
                 Map.entry(LandingEnvelopeCodec.FIELD_LATE_FINDINGS, "[]"),
                 Map.entry(LandingEnvelopeCodec.FIELD_QUALITY_REPORT, "\"not_run\""),
                 Map.entry(LandingEnvelopeCodec.FIELD_FINDINGS, "[]"),

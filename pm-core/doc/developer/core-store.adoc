@@ -2210,9 +2210,9 @@ Workflows § Landing Envelope] is `LandingEnvelope`, read and written by `Landin
 The envelope is not a typed tree. Its closed top level carries the members the specification's bullets name, in a closed
 set of fourteen, each as the raw JSON text it was read with, so an envelope that is read and written again is unchanged.
 The four members whose shape the specification only names — `steps`, `waivers_and_gaps`, `review` and `fix_balance` —
-stay untyped below their coarse kind (`steps` an array of open objects; the other three open objects), bounded only by
-the closed top level; a later writer fills a shape by changing the codec, the schema file and the parity test together.
-`fix_balance` is the one of them this plan leaves open for `PLAN-CL-85`.
+stay untyped below their coarse kind (`steps` and `fix_balance` arrays of open objects; `waivers_and_gaps` and `review`
+open objects), bounded only by the closed top level; a later writer fills a shape by changing the codec, the schema file
+and the parity test together. `fix_balance` is the one of them this plan leaves open for `PLAN-CL-85`.
 
 The codec enforces four rules the companion schema file states as well:
 
@@ -2223,7 +2223,7 @@ The codec enforces four rules the companion schema file states as well:
   pull request that introduced the codec);
 * the completeness rule: `complete: false` is accepted only with a non-empty `missing_facts`;
 * the merge rule: the merge facts `merge_commit_sha` and `merged_pr_numbers` are required when the plan merged and must
-  be absent when it did not — never present as `"n/a"`.
+  be absent when it did not — never present as `"n/a"`, and never carrying `"n/a"` as their value on a merged landing.
 
 No production class validates a landing document against a JSON schema: the codec is the strict reader, and
 `landing-record.schema.json` and `landing-envelope.schema.json` are pinned to it by `LandingRecordSchemaParityTest`,

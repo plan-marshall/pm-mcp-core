@@ -182,6 +182,7 @@ public final class KeptLandingEnvelope {
     }
 
     private static byte[] document(LandingEnvelope envelope) {
+        LandingEnvelopeCodec.write(envelope);
         var out = new ByteArrayOutputStream();
         try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
             generator.writeStartObject();

@@ -27,7 +27,7 @@
     "steps": { "type": "array", "items": { "type": "object" } },
     "waivers_and_gaps": { "type": "object" },
     "review": { "type": "object" },
-    "fix_balance": { "type": "object" },
+    "fix_balance": { "type": "array", "items": { "type": "object" } },
     "late_findings": { "type": "array", "items": { "$ref": "#/$defs/lateFinding" } },
     "quality_report": {
       "oneOf": [
@@ -66,6 +66,13 @@
         }
       ]
     },
+    "mergeFact": {
+      "description": "A merge fact of a landing that merged: a fact whose value is never \"n/a\" (Phase Workflows Specification, Landing Envelope, rules).",
+      "allOf": [ { "$ref": "#/$defs/fact" } ],
+      "properties": {
+        "value": { "not": { "const": "n/a" } }
+      }
+    },
     "identity": {
       "description": "Identity and merge facts (Phase Workflows Specification, Landing Envelope). The merge facts merge_commit_sha and merged_pr_numbers are required when the plan merged and absent when it did not, never \"n/a\".",
       "type": "object",
@@ -83,7 +90,10 @@
           }
         },
         "recipe": { "type": ["string", "null"] },
-        "prs": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+        "prs": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 }
+        },
         "merged_pr_numbers": { "$ref": "#/$defs/fact" },
         "merge_commit_sha": { "$ref": "#/$defs/fact" },
         "merge_state": { "$ref": "#/$defs/fact" },
@@ -92,7 +102,13 @@
       "allOf": [
         {
           "if": { "required": ["outcome"], "properties": { "outcome": { "const": "merged" } } },
-          "then": { "required": ["merge_commit_sha", "merged_pr_numbers"] },
+          "then": {
+            "required": ["merge_commit_sha", "merged_pr_numbers"],
+            "properties": {
+              "merge_commit_sha": { "$ref": "#/$defs/mergeFact" },
+              "merged_pr_numbers": { "$ref": "#/$defs/mergeFact" }
+            }
+          },
           "else": {
             "properties": {
               "merge_commit_sha": false,
