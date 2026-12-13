@@ -1,0 +1,261 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.discovery;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.store.ProjectEnrolment;
+
+/**
+ * The cache key of a discovery job (Domain Extensions § Server-Owned Module Discovery): the four inputs the
+ * specification names decide between {@code reuse} and {@code run}. The descriptor file names are the contract of the
+ * build system's descriptor set, so the fixture paths are written literally; the digests are generated.
+ */
+@EnableGeneratorController
+@DisplayName("Discovery job key")
+class DiscoveryJobKeyTest {
+
+    private static final ProjectEnrolment.BuildSystem MAVEN = ProjectEnrolment.BuildSystem.MAVEN;
+    private static final ProjectEnrolment.BuildSystem GRADLE = ProjectEnrolment.BuildSystem.GRADLE;
+
+    /** The one key input a case changes. */
+    private enum ChangedInput {
+        DESCRIPTOR,
+        TEMPLATE,
+        ENVIRONMENT,
+        SETTINGS
+    }
+
+    /** The one Gradle file of the descriptor set a case changes. */
+    private enum ChangedGradleFile {
+        SETTINGS("settings.gradle"),
+        BUILD("app/build.gradle"),
+        PROPERTIES("gradle.properties"),
+        CATALOG("gradle/libs.versions.toml"),
+        NAMED_CATALOG("catalog/deps.toml"),
+        BUILD_SRC("buildSrc/build.gradle.kts");
+
+        private final String path;
+
+        ChangedGradleFile(String path) {
+            this.path = path;
+        }
+    }
+
+    private static String digest() {
+        var digits = Generators.integers(0, 15);
+        var builder = new StringBuilder(64);
+        for (var index = 0; index < 64; index++) {
+            builder.append(Character.forDigit(digits.next(), 16));
+        }
+        return builder.toString();
+    }
+
+    private static byte[] bytes(String content) {
+        return content.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static ProjectEnrolment.Argv mavenTemplate() {
+        return DiscoveryTemplates.compiledDefault(MAVEN).orElseThrow();
+    }
+
+    private static Map<String, byte[]> mavenFiles() {
+        var files = new LinkedHashMap<String, byte[]>();
+        files.put("pom.xml", bytes("<project><artifactId>reactor</artifactId></project>"));
+        files.put("child/pom.xml", bytes("<project><artifactId>child</artifactId></project>"));
+        files.put(".mvn/maven.config", bytes("-Dstyle.color=never"));
+        files.put(".mvn/jvm.config", bytes("-Xmx1g"));
+        files.put("README.md", bytes("# reactor"));
+        files.put("package.json", bytes("{}"));
+        return files;
+    }
+
+    private static Map<String, byte[]> gradleFiles() {
+        var files = new LinkedHashMap<String, byte[]>();
+        files.put("settings.gradle", bytes("rootProject.name = 'demo'\n"
+                + "versionCatalogs { from(files(\"catalog/deps.toml\")) }\n"
+                + "include 'app'\n"));
+        files.put("app/build.gradle", bytes("plugins { id 'java' }\n"));
+        files.put("gradle.properties", bytes("org.gradle.parallel=true\n"));
+        files.put("gradle/libs.versions.toml", bytes("[versions]\n"));
+        files.put("catalog/deps.toml", bytes("[libraries]\n"));
+        files.put("buildSrc/build.gradle.kts", bytes("plugins { `kotlin-dsl` }\n"));
+        files.put("README.md", bytes("# demo\n"));
+        return files;
+    }
+
+    private static Map<String, byte[]> with(Map<String, byte[]> files, String path, String content) {
+        var changed = new LinkedHashMap<>(files);
+        changed.put(path, bytes(content));
+        return changed;
+    }
+
+    @Nested
+    @DisplayName("the decision")
+    class Decision {
+
+        @Test
+        @DisplayName("licenses reuse for the recorded key of the same inputs")
+        void licensesReuseForTheRecordedKey() {
+            var key = DiscoveryJobKey.of(MAVEN, mavenFiles(), mavenTemplate(), digest(), digest());
+
+            assertEquals(DiscoveryJobKey.Decision.REUSE, key.decision(key.key()),
+                    "An unchanged key reuses the recorded output");
+        }
+
+        @Test
+        @DisplayName("runs the job when the store holds no entry")
+        void runsTheJobWithoutARecordedEntry() {
+            var key = DiscoveryJobKey.of(MAVEN, mavenFiles(), mavenTemplate(), digest(), digest());
+
+            assertEquals(DiscoveryJobKey.Decision.RUN, key.decision(null), "A first job stores its output");
+        }
+
+        @ParameterizedTest
+        @EnumSource(ChangedInput.class)
+        @DisplayName("runs the job when one of the four inputs changes")
+        void runsTheJobWhenOneInputChanges(ChangedInput input) {
+            var files = mavenFiles();
+            var template = mavenTemplate();
+            var environment = digest();
+            var settings = digest();
+            var recorded = DiscoveryJobKey.of(MAVEN, files, template, environment, settings).key();
+            var changed = switch (input) {
+                case DESCRIPTOR -> DiscoveryJobKey.of(MAVEN,
+                        with(files, "pom.xml", "<project><artifactId>renamed</artifactId></project>"), template,
+                        environment, settings);
+                case TEMPLATE -> DiscoveryJobKey.of(MAVEN, files,
+                        ProjectEnrolment.Argv.of("dependency:tree", "-DoutputType=text"), environment, settings);
+                case ENVIRONMENT -> DiscoveryJobKey.of(MAVEN, files, template, digest(), settings);
+                case SETTINGS -> DiscoveryJobKey.of(MAVEN, files, template, environment, digest());
+            };
+
+            assertEquals(DiscoveryJobKey.Decision.RUN, changed.decision(recorded),
+                    "A changed input runs the job again");
+        }
+
+        @Test
+        @DisplayName("answers a 64 digit lower-case hexadecimal key")
+        void answersAHexadecimalKey() {
+            var key = DiscoveryJobKey.of(MAVEN, mavenFiles(), mavenTemplate(), digest(), digest()).key();
+
+            assertTrue(key.matches("[0-9a-f]{64}"), "The cache key is a SHA-256 in lower case");
+        }
+    }
+
+    @Nested
+    @DisplayName("the Maven descriptor set")
+    class MavenDescriptorSet {
+
+        @Test
+        @DisplayName("changes the key for a root or module pom")
+        void changesTheKeyForAPom() {
+            var key = DiscoveryJobKey.of(MAVEN, mavenFiles(), mavenTemplate(), digest(), digest());
+
+            assertAll(
+                    () -> assertNotEquals(key.descriptorDigest(), DiscoveryJobKey.of(MAVEN,
+                            with(mavenFiles(), "pom.xml", "<project><artifactId>other</artifactId></project>"),
+                            mavenTemplate(), key.environmentDigest(), key.settingsDigest()).descriptorDigest(),
+                            "A changed root pom changes the descriptor hash"),
+                    () -> assertNotEquals(key.descriptorDigest(), DiscoveryJobKey.of(MAVEN,
+                            with(mavenFiles(), "child/pom.xml", "<project><artifactId>other</artifactId></project>"),
+                            mavenTemplate(), key.environmentDigest(), key.settingsDigest()).descriptorDigest(),
+                            "A changed module pom changes the descriptor hash"));
+        }
+
+        @Test
+        @DisplayName("changes the key for a Maven configuration file")
+        void changesTheKeyForAMavenConfiguration() {
+            var key = DiscoveryJobKey.of(MAVEN, mavenFiles(), mavenTemplate(), digest(), digest());
+
+            assertAll(
+                    () -> assertNotEquals(key.descriptorDigest(), DiscoveryJobKey.of(MAVEN,
+                            with(mavenFiles(), ".mvn/maven.config", "-Dstyle.color=always"), mavenTemplate(),
+                            key.environmentDigest(), key.settingsDigest()).descriptorDigest(),
+                            "A changed maven.config changes the descriptor hash"),
+                    () -> assertNotEquals(key.descriptorDigest(), DiscoveryJobKey.of(MAVEN,
+                            with(mavenFiles(), ".mvn/jvm.config", "-Xmx2g"), mavenTemplate(), key.environmentDigest(),
+                            key.settingsDigest()).descriptorDigest(),
+                            "A changed jvm.config changes the descriptor hash"));
+        }
+
+        @Test
+        @DisplayName("leaves the key unchanged for a file outside the descriptor set")
+        void leavesTheKeyUnchangedOutsideTheDescriptorSet() {
+            var key = DiscoveryJobKey.of(MAVEN, mavenFiles(), mavenTemplate(), digest(), digest());
+
+            var outside = DiscoveryJobKey.of(MAVEN,
+                    with(with(mavenFiles(), "README.md", "# changed"), "package.json", "{\"name\":\"x\"}"),
+                    mavenTemplate(), key.environmentDigest(), key.settingsDigest());
+
+            assertEquals(key.descriptorDigest(), outside.descriptorDigest(),
+                    "A README and a package.json are no Maven input");
+        }
+    }
+
+    @Nested
+    @DisplayName("the Gradle descriptor set")
+    class GradleDescriptorSet {
+
+        @ParameterizedTest
+        @EnumSource(ChangedGradleFile.class)
+        @DisplayName("changes the key for a file of the Gradle descriptor set")
+        void changesTheKeyForAGradleDescriptor(ChangedGradleFile file) {
+            var key = DiscoveryJobKey.of(GRADLE, gradleFiles(),
+                    DiscoveryTemplates.compiledDefault(GRADLE).orElseThrow(), digest(), digest());
+
+            var changed = DiscoveryJobKey.of(GRADLE, with(gradleFiles(), file.path, "# changed\n"),
+                    DiscoveryTemplates.compiledDefault(GRADLE).orElseThrow(), key.environmentDigest(),
+                    key.settingsDigest());
+
+            assertNotEquals(key.descriptorDigest(), changed.descriptorDigest(),
+                    "A Gradle descriptor of the set changes the hash");
+        }
+
+        @Test
+        @DisplayName("leaves the key unchanged for a file outside the descriptor set")
+        void leavesTheKeyUnchangedOutsideTheDescriptorSet() {
+            var key = DiscoveryJobKey.of(GRADLE, gradleFiles(),
+                    DiscoveryTemplates.compiledDefault(GRADLE).orElseThrow(), digest(), digest());
+
+            var outside = DiscoveryJobKey.of(GRADLE, with(gradleFiles(), "README.md", "# changed"),
+                    DiscoveryTemplates.compiledDefault(GRADLE).orElseThrow(), key.environmentDigest(),
+                    key.settingsDigest());
+
+            assertEquals(key.descriptorDigest(), outside.descriptorDigest(),
+                    "A README is no Gradle input");
+        }
+    }
+
+    @Test
+    @DisplayName("refuses a digest that is not 64 lower-case hexadecimal digits")
+    void refusesAMalformedDigest() {
+        var exception = assertThrows(IllegalArgumentException.class,
+                () -> new DiscoveryJobKey("not-a-digest", digest(), digest(), digest()),
+                "A malformed digest is refused");
+
+        assertTrue(exception.getMessage().contains("descriptorDigest"), "The refusal names the digest");
+    }
+}
