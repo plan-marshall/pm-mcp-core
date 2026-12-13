@@ -1775,6 +1775,24 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-5[PM-EXEC-5
 Implementation (in part: the cache repository operations of the git contract that the corpus sources use, served natively in process on JGit with typed inputs and closed outcomes; the CLI variants and the integration variants are not traced here, and the provider operations are traced by the paragraph below): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/JGitOperations.java[JGitOperations]
 
+Implementation (the shared foundation, now delegated: every repository and working-tree operation of the contract is
+served by `de.cuioss:git-core` of `git-document-repository` — its `RepositoryOperations` for `open`, `init`, `log`,
+`fetch`, `push`, `initCache`, `fetchCommit` and `readFile`, and its `git-core.worktrees` package for `worktreeAdd`,
+`worktreeList` and `worktreeRemove` — together with the hardened file system, the remote policy, the identity rules and
+the result and outcome types; those behaviours are traced by that library's requirements (GDR-GEN-3, GDR-CORE-1 to
+GDR-CORE-15), and the paragraphs of this entry cover what this module still carries): the dependency, the facade and its
+one mapping class in
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitCoreMapping.java[GitCoreMapping],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitIdentity.java[GitIdentity] (the
+runtime reference and the shared revision helper) and
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/CommitPathRefusals.java[CommitPathRefusals]
+(the one opening point); verified by
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/GitCoreMappingTest.java[GitCoreMappingTest]
+and
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/SingleOpeningPointTest.java[SingleOpeningPointTest];
+documented in link:../pm-providers/pm-provider-git/doc/adr/provider-git/017-the-foundation-is-a-snapshot-dependency-on-git-core.adoc[ADR provider-git/017]
+to link:../pm-providers/pm-provider-git/doc/adr/provider-git/020-the-project-reads-are-matched-to-the-library-per-operation.adoc[ADR provider-git/020].
+
 Implementation (the four project reads of the git contract, served natively in process on JGit with typed inputs and
 closed outcomes — `git.status` with its ignored listing, `git.merge-base`, `git.read-tree-at` and `git.blame`; the CLI
 variants, the differential test and the assembly wiring are owed outside): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
