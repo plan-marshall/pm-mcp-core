@@ -41,6 +41,11 @@ import de.planmarshall.core.store.WaitRow;
  * {@link WaitReason#MODEL_JOB} and {@link WaitReason#GIT}; the rows of the other reasons belong to their owners
  * (ADR {@code core-store/105}).
  * <p>
+ * The count and the rows are not atomic with the caller's commit: the rows reach the store when the caller commits, while
+ * the counter is advanced in the {@code end} call. An abandoned transaction therefore leaves a count the store does not
+ * hold, and the handle is closed; {@link #restore()} rebuilds the count from the rows at the next start, which removes it.
+ * A commit-outcome seam on the scope transaction would close the window earlier; no such seam exists today.
+ * <p>
  * The gauges are set from the state the caller recovered: {@link #restore()} counts the waits the plan's store already
  * holds, so a start rebuilds the figure from the store instead of resetting it. A figure whose owner has not landed —
  * the held state of {@code work.scopes} and the paused state of the work figures — is never set, and reads
@@ -49,6 +54,8 @@ import de.planmarshall.core.store.WaitRow;
  * @since 0.1
  */
 public final class MetricsRecorder {
+
+    private static final String HELD = "held";
 
     private final MetricsRegistry registry;
     private final MetricsStore store;
@@ -130,9 +137,16 @@ public final class MetricsRecorder {
     /** @return whether the figure's labels satisfy its definition, so it is an instance and no catalogue placeholder */
     private boolean restorable(MetricValue value) {
         var carried = value.tags().stream().map(MetricTag::name).collect(Collectors.toSet());
-        return registry.definition(value.name())
+        var satisfied = registry.definition(value.name())
                 .map(definition -> carried.containsAll(definition.requiredTagNames()))
                 .orElse(false);
+        return satisfied && !(MetricCatalogue.WORK_SCOPES.equals(value.name()) && heldScope(value));
+    }
+
+    /** @return whether the value is a held scope, the figure PLAN-CL-17 owns and this plan never sets */
+    private static boolean heldScope(MetricValue value) {
+        return value.tags().stream()
+                .anyMatch(tag -> MetricCatalogue.STATE.equals(tag.name()) && HELD.equals(tag.value()));
     }
 
     /**
@@ -185,6 +199,10 @@ public final class MetricsRecorder {
      * @param count   the scopes of that state
      */
     public void recordScopes(String project, String kind, String state, long count) {
+        if (HELD.equals(state)) {
+            throw new IllegalArgumentException(
+                    "The held state of a scope is PLAN-CL-17's to record, not this plan's");
+        }
         registry.setGauge(MetricCatalogue.WORK_SCOPES, List.of(new MetricTag("project", project),
                         new MetricTag(MetricCatalogue.KIND, kind), new MetricTag(MetricCatalogue.STATE, state)),
                 (double) count);

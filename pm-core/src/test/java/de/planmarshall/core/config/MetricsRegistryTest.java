@@ -226,6 +226,19 @@ class MetricsRegistryTest {
         }
 
         @Test
+        @DisplayName("is refused when the counter's total would pass the exact range of a double")
+        void exactCounterRange() {
+            var tooLarge = 9_007_199_254_740_993L;
+
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> registry.increment(WAITS, List.of(new MetricTag(KIND, WAITS_REASON)), tooLarge),
+                    "an increment past 2^53 should be refused");
+
+            assertTrue(refusal.getMessage().contains(WAITS),
+                    "the refusal should name the figure that cannot hold it");
+        }
+
+        @Test
         @DisplayName("is refused when the gauge's value is not a finite number")
         void nonFiniteGauge() {
             var refusal = assertThrows(IllegalArgumentException.class,

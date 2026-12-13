@@ -77,20 +77,25 @@ public final class ModelWindows {
      * @return the windows of every model and role, or the answered absence when a source could not be read
      */
     public ModelWindowSet derive() {
+        return derive(clock.instant());
+    }
+
+    /** One derivation over ONE instant, so no window moves under a fill that crosses a midnight. */
+    private ModelWindowSet derive(Instant now) {
         var totals = new TreeMap<ModelRole, Windows>();
         try {
             for (var store : stores) {
                 for (var row : store.snapshot().taskRows()) {
-                    addRow(totals, row);
+                    addRow(totals, row, now);
                 }
             }
             for (var row : usageRows.rows()) {
-                addAggregate(totals, row);
+                addAggregate(totals, row, now);
             }
         } catch (StoreRefusal | UncheckedIOException _) {
             return ModelWindowSet.unavailable();
         }
-        return ModelWindowSet.of(flatten(totals));
+        return ModelWindowSet.of(flatten(totals, now));
     }
 
     /**
@@ -102,14 +107,15 @@ public final class ModelWindows {
      */
     public void fill(MetricsRegistry registry) {
         Objects.requireNonNull(registry, "registry");
-        var derived = derive();
+        var now = clock.instant();
+        var derived = derive(now);
         if (!derived.readable()) {
             markUnavailable(registry);
             return;
         }
         // The previous hour's instances are no figure of this fill: mark them unavailable before the current ones are set.
         markUnavailable(registry);
-        var hour = Instant.now(clock).truncatedTo(ChronoUnit.HOURS);
+        var hour = now.truncatedTo(ChronoUnit.HOURS);
         for (var window : derived.windows()) {
             if (window.window() == Window.HOUR && !hour.equals(window.windowStart())) {
                 continue;
@@ -141,7 +147,7 @@ public final class ModelWindows {
         }
     }
 
-    private void addRow(Map<ModelRole, Windows> totals, MetricsRow row) {
+    private void addRow(Map<ModelRole, Windows> totals, MetricsRow row, Instant now) {
         if (row.model() == null || row.role() == null) {
             return;
         }
@@ -154,46 +160,46 @@ public final class ModelWindows {
         var tokensOut = usage.tokensOut().isPresent() ? usage.tokensOut().getAsLong() : null;
         windows.addRow(Window.HOUR, instant.truncatedTo(ChronoUnit.HOURS), total, tokensIn, tokensOut);
         addToDays(windows, Instant.ofEpochSecond(instant.getEpochSecond()).atZone(ZoneOffset.UTC).toLocalDate(),
-                total, tokensIn, tokensOut);
+                total, tokensIn, tokensOut, now);
     }
 
-    private void addAggregate(Map<ModelRole, Windows> totals, UsageRow row) {
+    private void addAggregate(Map<ModelRole, Windows> totals, UsageRow row, Instant now) {
         var key = new ModelRole(row.model(), row.role());
         var windows = totals.computeIfAbsent(key, ignored -> new Windows());
         var dayStart = row.day().atStartOfDay(ZoneOffset.UTC).toInstant();
         // A floor total is no measured figure: the window reads unavailable rather than an exact lower bound.
         var total = row.totalIsFloor() ? null : row.totalTokens();
-        if (row.day().equals(today())) {
+        if (row.day().equals(today(now))) {
             windows.addCalls(Window.TODAY, dayStart, row.calls());
             windows.addAggregate(Window.TODAY, dayStart, total, row.tokensIn(), row.tokensOut());
         }
-        if (inTheWeek(row.day())) {
-            windows.addCalls(Window.SEVEN_DAYS, weekStart(), row.calls());
-            windows.addAggregate(Window.SEVEN_DAYS, weekStart(), total, row.tokensIn(), row.tokensOut());
+        if (inTheWeek(row.day(), now)) {
+            windows.addCalls(Window.SEVEN_DAYS, weekStart(now), row.calls());
+            windows.addAggregate(Window.SEVEN_DAYS, weekStart(now), total, row.tokensIn(), row.tokensOut());
         }
     }
 
     /** Adds a row to the day and the seven-day window, when its day lies in them. */
     private void addToDays(Windows windows, LocalDate day, @Nullable Long total, @Nullable Long tokensIn,
-            @Nullable Long tokensOut) {
-        if (day.equals(today())) {
+            @Nullable Long tokensOut, Instant now) {
+        if (day.equals(today(now))) {
             windows.addRow(Window.TODAY, day.atStartOfDay(ZoneOffset.UTC).toInstant(), total, tokensIn, tokensOut);
         }
-        if (inTheWeek(day)) {
-            windows.addRow(Window.SEVEN_DAYS, weekStart(), total, tokensIn, tokensOut);
+        if (inTheWeek(day, now)) {
+            windows.addRow(Window.SEVEN_DAYS, weekStart(now), total, tokensIn, tokensOut);
         }
     }
 
-    private boolean inTheWeek(LocalDate day) {
-        return !day.isBefore(today().minusDays(DAYS_IN_WINDOW - 1L)) && !day.isAfter(today());
+    private static boolean inTheWeek(LocalDate day, Instant now) {
+        return !day.isBefore(today(now).minusDays(DAYS_IN_WINDOW - 1L)) && !day.isAfter(today(now));
     }
 
-    private LocalDate today() {
-        return clock.instant().atZone(ZoneOffset.UTC).toLocalDate();
+    private static LocalDate today(Instant now) {
+        return now.atZone(ZoneOffset.UTC).toLocalDate();
     }
 
-    private Instant weekStart() {
-        return today().minusDays(DAYS_IN_WINDOW - 1L).atStartOfDay(ZoneOffset.UTC).toInstant();
+    private static Instant weekStart(Instant now) {
+        return today(now).minusDays(DAYS_IN_WINDOW - 1L).atStartOfDay(ZoneOffset.UTC).toInstant();
     }
 
     private static final long DAYS_IN_WINDOW = 7L;
@@ -203,11 +209,11 @@ public final class ModelWindows {
      * @return the windows, an explicit zero for a window of a known model and role that no row matched — the sources
      *         were read, and nothing matched
      */
-    private List<ModelWindow> flatten(Map<ModelRole, Windows> totals) {
+    private List<ModelWindow> flatten(Map<ModelRole, Windows> totals, Instant now) {
         var windows = new ArrayList<ModelWindow>();
         totals.forEach((key, value) -> {
             for (var window : Window.values()) {
-                var start = startOf(window);
+                var start = startOf(window, now);
                 var buckets = new ArrayList<>(value.buckets(window));
                 if (buckets.stream().noneMatch(bucket -> bucket.start().equals(start))) {
                     buckets.add(new Bucket(start, 0, 0L, 0L, 0L));
@@ -224,12 +230,12 @@ public final class ModelWindows {
         return List.copyOf(windows);
     }
 
-    /** @return the start of the window a fill of this instant reads: the hour, today or the seven days */
-    private Instant startOf(Window window) {
+    /** @return the start of the window a fill of the instant reads: the hour, today or the seven days */
+    private static Instant startOf(Window window, Instant now) {
         return switch (window) {
-            case HOUR -> clock.instant().truncatedTo(ChronoUnit.HOURS);
-            case TODAY -> today().atStartOfDay(ZoneOffset.UTC).toInstant();
-            case SEVEN_DAYS -> weekStart();
+            case HOUR -> now.truncatedTo(ChronoUnit.HOURS);
+            case TODAY -> today(now).atStartOfDay(ZoneOffset.UTC).toInstant();
+            case SEVEN_DAYS -> weekStart(now);
         };
     }
 

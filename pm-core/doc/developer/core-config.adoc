@@ -255,7 +255,8 @@ was built with:
 * a recording that omits a label of `requiredTagNames` is refused, with the label — the one place a wait without its
   reason stops;
 * an operation of another kind than the figure's (`setGauge` on a counter) is refused, with both kinds;
-* a negative timer duration, a non-positive increment and a non-finite gauge value are refused.
+* a negative timer duration, a non-positive increment, an increment or total past the exact integer range of a `double`
+  (2<sup>53</sup>) and a non-finite gauge value are refused.
 
 A `MetricValue` carries the instance's labels and, when the figure was measured, its value and the instant of the clock it
 was set at. A gauge nothing measured carries neither and reads `unavailable` — never `0`, which is a value of its own. A

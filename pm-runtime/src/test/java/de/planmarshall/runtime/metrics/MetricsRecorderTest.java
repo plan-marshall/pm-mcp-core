@@ -275,6 +275,35 @@ class MetricsRecorderTest {
         }
 
         @Test
+        @DisplayName("refuses the held state of a scope, which PLAN-CL-17 owns")
+        void refusesTheHeldState() {
+            var recorder = recorder(start, end, List.of());
+
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> recorder.recordScopes("project", "plan", "held", 1L),
+                    "the held state of a scope should be refused");
+
+            assertTrue(refusal.getMessage().contains("PLAN-CL-17"),
+                    "the refusal should name the owner of the hold");
+        }
+
+        @Test
+        @DisplayName("does not restore a held scope value")
+        void restoreSkipsTheHeldState() {
+            var heldTags = List.of(new MetricTag("project", "project"), new MetricTag(MetricCatalogue.KIND, "plan"),
+                    new MetricTag(MetricCatalogue.STATE, "held"));
+            var before = registry;
+            before.setGauge(MetricCatalogue.WORK_SCOPES, heldTags, 1D);
+            var recovered = MetricsSnapshot.capture(before);
+            var afterRestart = MetricCatalogue.inMemoryRegistry();
+
+            new MetricsRecorder(afterRestart, store, List::of, Clock.systemUTC()).restoreGauges(recovered);
+
+            assertFalse(afterRestart.figure(MetricCatalogue.WORK_SCOPES, heldTags).isMeasured(),
+                    "a held scope value should stay unavailable after a restart");
+        }
+
+        @Test
         @DisplayName("leaves the held and paused states unavailable after every owner recorded")
         void ownerNotLanded() {
             var recorder = recorder(start, end, List.of());

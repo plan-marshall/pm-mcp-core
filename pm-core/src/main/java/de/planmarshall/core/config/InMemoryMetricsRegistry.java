@@ -192,13 +192,25 @@ public final class InMemoryMetricsRegistry implements MetricsRegistry {
         }
     }
 
+    /** The largest integer a {@code double} holds exactly (2^53). */
+    private static final double MAX_EXACT = 9_007_199_254_740_992D;
+
     /** Adds to a counter's or a timer's figure in one atomic step per instance. */
     private void accumulate(MetricDefinition definition, List<MetricTag> tags, long amount) {
+        if (amount > (long) MAX_EXACT) {
+            throw new IllegalArgumentException(
+                    "An increment past 2^53 is no exact figure any more: " + definition.name());
+        }
         var instance = Instance.of(definition.name(), tags);
         figures.compute(instance, (key, current) -> {
             var previous = current == null || !current.isMeasured() ? 0D : current.value();
-            return new MetricValue(definition.name(), definition.kind(), definition.unit(), tags,
-                    previous + amount, clock.instant());
+            var next = previous + amount;
+            if (next > MAX_EXACT) {
+                throw new IllegalArgumentException(
+                        "A figure whose total passes 2^53 is no exact count any more: " + definition.name());
+            }
+            return new MetricValue(definition.name(), definition.kind(), definition.unit(), tags, next,
+                    clock.instant());
         });
     }
 

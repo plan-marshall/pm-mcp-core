@@ -128,6 +128,12 @@ the instances a previous fill recorded unavailable before it sets them.
 * *A wait row always carries a phase*: it is written to a plan's metrics store, never to an epic's or the workspace's.
 * *A wait is deliberate exactly when its reason is*: `WaitReason.deliberate()` is the schema's rule, and `WaitRow` refuses
   a row whose `deliberate` disagrees with its reason.
+* *The held state of a scope is refused*: `recordScopes` refuses `held`, and `restoreGauges` skips such a value, because
+  the hold is PLAN-CL-17's figure and this plan never sets it.
+* *One instant per derivation and fill*: `derive` and `fill` read the clock once, so a fill that crosses a midnight cannot
+  mix the two days' windows.
+* *The count and the rows are not atomic with the caller's commit*: an abandoned transaction leaves a `work.waits` count
+  the store does not hold; the handle is closed and `restore` rebuilds the count from the rows at the next start.
 * *The held and paused states read `unavailable` until their owners land* — PLAN-CL-17's hold record and PLAN-CL-14's
   pause record — and so does `runtime.disk.machine_store` until PLAN-CL-29 implements its port.
 * *No production owner records yet*: every figure reads `unavailable` until the runtime's start sequence, its owners and
