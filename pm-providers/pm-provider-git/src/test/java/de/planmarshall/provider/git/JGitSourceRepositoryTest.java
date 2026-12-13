@@ -9,9 +9,6 @@
  */
 package de.planmarshall.provider.git;
 
-import de.cuioss.git.document.core.RemotePolicy;
-import de.cuioss.git.document.core.RepositoryOperations;
-
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,6 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.JGitRepositoryOperations;
+import de.cuioss.git.document.core.RemotePolicy;
+import de.cuioss.git.document.core.RepositoryOperations;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
@@ -154,7 +154,7 @@ class JGitSourceRepositoryTest {
         created = LocalDate.of(Generators.integers(2000, 2100).next(), Generators.integers(1, 12).next(),
                 Generators.integers(1, 28).next());
         git = new JGitOperations(RemotePolicy.localOnly());
-        cacheOperations = new de.cuioss.git.document.core.JGitRepositoryOperations(RemotePolicy.localOnly());
+        cacheOperations = new JGitRepositoryOperations(RemotePolicy.localOnly());
         // fixture paths of the corpus, the cache and the two source repositories
         corpus = temp.resolve("corpus");
         cache = temp.resolve("cache");

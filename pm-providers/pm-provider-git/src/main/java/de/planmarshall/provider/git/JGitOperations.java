@@ -16,6 +16,8 @@ import de.cuioss.git.document.core.JGitRepositoryOperations;
 import de.cuioss.git.document.core.RefusingFS;
 import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.git.document.core.RepositoryOperations;
+import de.cuioss.git.document.core.worktrees.JGitWorktreeOperations;
+import de.cuioss.git.document.core.worktrees.WorktreeOperations;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -32,7 +34,6 @@ import org.eclipse.jgit.api.errors.EmptyCommitException;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.dircache.DirCache;
-import org.eclipse.jgit.dircache.DirCacheCheckout;
 import org.eclipse.jgit.dircache.DirCacheEntry;
 import org.eclipse.jgit.errors.NoWorkTreeException;
 import org.eclipse.jgit.errors.RepositoryNotFoundException;
@@ -41,8 +42,6 @@ import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.PersonIdent;
-import org.eclipse.jgit.lib.Ref;
-import org.eclipse.jgit.lib.RefUpdate.Result;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
@@ -80,7 +79,7 @@ public final class JGitOperations implements GitOperations {
     private final RefusingFS fs;
     private final RemotePolicy remotePolicy;
     private final RepositoryOperations repositories;
-    private final de.cuioss.git.document.core.worktrees.WorktreeOperations worktrees;
+    private final WorktreeOperations worktrees;
 
     /**
      * @param remotePolicy the remotes the transport may contact
@@ -89,7 +88,7 @@ public final class JGitOperations implements GitOperations {
         this.fs = new RefusingFS();
         this.remotePolicy = Objects.requireNonNull(remotePolicy, "remotePolicy");
         this.repositories = new JGitRepositoryOperations(remotePolicy);
-        this.worktrees = new de.cuioss.git.document.core.worktrees.JGitWorktreeOperations();
+        this.worktrees = new JGitWorktreeOperations();
     }
 
     /**
@@ -100,7 +99,7 @@ public final class JGitOperations implements GitOperations {
      * @return {@code OK} with the repository facts, or {@code FAILED}
      */
     public GitResult<RepositoryInfo> init(Path root, String initialBranch) {
-        GitResult<de.cuioss.git.document.core.RepositoryOperations.RepositoryInfo> created =
+        GitResult<RepositoryOperations.RepositoryInfo> created =
                 repositories.init(root, initialBranch);
         return created.isOk() ? GitResult.ok(info(Objects.requireNonNull(created.value())))
                 : withoutValue(created);
@@ -108,7 +107,7 @@ public final class JGitOperations implements GitOperations {
 
     @Override
     public GitResult<RepositoryInfo> open(Path root) {
-        GitResult<de.cuioss.git.document.core.RepositoryOperations.RepositoryInfo> opened = repositories.open(root);
+        GitResult<RepositoryOperations.RepositoryInfo> opened = repositories.open(root);
         return opened.isOk() ? GitResult.ok(info(Objects.requireNonNull(opened.value())))
                 : withoutValue(opened);
     }
@@ -150,9 +149,9 @@ public final class JGitOperations implements GitOperations {
 
     @Override
     public GitResult<Worktree> worktreeAdd(WorktreeAddInput input) {
-        GitResult<de.cuioss.git.document.core.worktrees.WorktreeOperations.Worktree> added =
+        GitResult<WorktreeOperations.Worktree> added =
                 worktrees.worktreeAdd(
-                        de.cuioss.git.document.core.worktrees.WorktreeOperations.WorktreeAddInput.builder()
+                        WorktreeOperations.WorktreeAddInput.builder()
                                 .root(input.root())
                                 .path(input.path())
                                 .branch(input.branch())
@@ -165,7 +164,7 @@ public final class JGitOperations implements GitOperations {
 
     @Override
     public GitResult<List<Worktree>> worktreeList(Path root) {
-        GitResult<List<de.cuioss.git.document.core.worktrees.WorktreeOperations.Worktree>> listed =
+        GitResult<List<WorktreeOperations.Worktree>> listed =
                 worktrees.worktreeList(root);
         if (!listed.isOk()) {
             return withoutValue(listed);
@@ -578,7 +577,7 @@ public final class JGitOperations implements GitOperations {
 
     @Override
     public GitResult<List<CommitInfo>> log(Path root, String revision, int maxCount) {
-        GitResult<List<de.cuioss.git.document.core.RepositoryOperations.GitCommitInfo>> listed =
+        GitResult<List<RepositoryOperations.GitCommitInfo>> listed =
                 repositories.log(root, revision, maxCount);
         if (!listed.isOk()) {
             return withoutValue(listed);
@@ -676,8 +675,8 @@ public final class JGitOperations implements GitOperations {
 
     @Override
     public GitResult<List<RefUpdate>> fetch(RemoteInput input) {
-        GitResult<List<de.cuioss.git.document.core.RepositoryOperations.RefUpdate>> fetched = repositories.fetch(
-                de.cuioss.git.document.core.RepositoryOperations.FetchInput.builder()
+        GitResult<List<RepositoryOperations.RefUpdate>> fetched = repositories.fetch(
+                RepositoryOperations.FetchInput.builder()
                         .root(input.root())
                         .remote(input.remote())
                         .refSpecs(input.refSpecs())
@@ -691,8 +690,8 @@ public final class JGitOperations implements GitOperations {
 
     @Override
     public GitResult<RefUpdate> push(PushInput input) {
-        GitResult<de.cuioss.git.document.core.RepositoryOperations.RefUpdate> pushed = repositories.push(
-                de.cuioss.git.document.core.RepositoryOperations.PushInput.builder()
+        GitResult<RepositoryOperations.RefUpdate> pushed = repositories.push(
+                RepositoryOperations.PushInput.builder()
                         .root(input.root())
                         .remote(input.remote())
                         .localRef(input.localRef())
@@ -710,7 +709,7 @@ public final class JGitOperations implements GitOperations {
 
     @Override
     public GitResult<String> fetchCommit(FetchCommitInput input) {
-        return repositories.fetchCommit(de.cuioss.git.document.core.RepositoryOperations.GitFetchCommitInput.builder()
+        return repositories.fetchCommit(RepositoryOperations.GitFetchCommitInput.builder()
                 .cache(input.cache())
                 .url(input.url())
                 .commit(input.commit())
@@ -720,7 +719,7 @@ public final class JGitOperations implements GitOperations {
 
     @Override
     public GitResult<byte[]> readFile(ReadFileInput input) {
-        GitResult<byte[]> read = repositories.readFile(new de.cuioss.git.document.core.RepositoryOperations.ReadFileInput(
+        GitResult<byte[]> read = repositories.readFile(new RepositoryOperations.ReadFileInput(
                 input.cache(), input.commit(), input.path()));
         if (read.outcome() != GitOutcome.NOT_A_REPOSITORY) {
             return read;
@@ -768,7 +767,7 @@ public final class JGitOperations implements GitOperations {
         return CommitPathRefusals.open(root, fs);
     }
 
-    private static RepositoryInfo info(de.cuioss.git.document.core.RepositoryOperations.RepositoryInfo info) {
+    private static RepositoryInfo info(RepositoryOperations.RepositoryInfo info) {
         return RepositoryInfo.builder()
                 .worktreeRoot(info.worktreeRoot())
                 .gitDir(info.gitDir())
@@ -779,7 +778,7 @@ public final class JGitOperations implements GitOperations {
                 .build();
     }
 
-    private static CommitInfo toInfo(de.cuioss.git.document.core.RepositoryOperations.GitCommitInfo commit) {
+    private static CommitInfo toInfo(RepositoryOperations.GitCommitInfo commit) {
         return CommitInfo.builder()
                 .id(commit.id())
                 .parents(commit.parents())
@@ -791,7 +790,7 @@ public final class JGitOperations implements GitOperations {
                 .build();
     }
 
-    private static RefUpdate toUpdate(de.cuioss.git.document.core.RepositoryOperations.RefUpdate update) {
+    private static RefUpdate toUpdate(RepositoryOperations.RefUpdate update) {
         return RefUpdate.builder()
                 .ref(update.ref())
                 .oldId(update.oldId())
@@ -801,7 +800,7 @@ public final class JGitOperations implements GitOperations {
     }
 
     private static Worktree toWorktree(
-            de.cuioss.git.document.core.worktrees.WorktreeOperations.Worktree worktree) {
+            WorktreeOperations.Worktree worktree) {
         return Worktree.builder()
                 .path(worktree.path())
                 .name(worktree.name())

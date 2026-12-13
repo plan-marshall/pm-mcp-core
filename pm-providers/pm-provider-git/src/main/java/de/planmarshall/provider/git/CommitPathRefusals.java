@@ -9,6 +9,8 @@
  */
 package de.planmarshall.provider.git;
 
+import de.cuioss.git.document.core.CapabilityRefusedException;
+import de.cuioss.git.document.core.RefusingFS;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -19,8 +21,6 @@ import java.util.Collections;
 import java.util.Objects;
 import java.util.SortedSet;
 import java.util.TreeSet;
-import de.cuioss.git.document.core.CapabilityRefusedException;
-import de.cuioss.git.document.core.RefusingFS;
 import lombok.experimental.UtilityClass;
 import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.errors.RepositoryNotFoundException;

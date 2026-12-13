@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -26,8 +28,6 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.function.Executable;
 
-import de.cuioss.git.document.core.GitOutcome;
-import de.cuioss.git.document.core.GitResult;
 import de.planmarshall.provider.git.GitOperations.WorktreeSha;
 import de.planmarshall.provider.git.ported.PortedFixtures.Directive;
 

@@ -9,13 +9,13 @@
  */
 package de.planmarshall.provider.git;
 
-import de.cuioss.git.document.core.GitOutcome;
-import de.cuioss.git.document.core.GitResult;
-
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.GitIdentity;
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -313,7 +313,7 @@ class JGitOperationsTrialMergeTest extends JGitOperationsFixtures {
     private void cut(String target, String start) throws Exception {
         try (var jgit = Git.open(repo.toFile())) {
             if (jgit.getRepository().exactRef(
-                    de.cuioss.git.document.core.GitIdentity.branchRef(target)) == null) {
+                    GitIdentity.branchRef(target)) == null) {
                 jgit.branchCreate().setName(target).setStartPoint(start).call();
             }
             jgit.checkout().setName(target).call();

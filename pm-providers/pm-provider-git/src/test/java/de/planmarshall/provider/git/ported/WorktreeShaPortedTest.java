@@ -41,8 +41,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import de.cuioss.git.document.core.GitOutcome;
-import de.cuioss.git.document.core.GitResult;
 import de.planmarshall.provider.git.GitOperations.WorktreeSha;
 import de.planmarshall.provider.git.ported.PortedFixtures.Directive;
 import de.planmarshall.provider.git.ported.PortedFixtures.Fixture;

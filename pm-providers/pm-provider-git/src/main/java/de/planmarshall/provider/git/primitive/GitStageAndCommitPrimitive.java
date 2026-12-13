@@ -9,6 +9,8 @@
  */
 package de.planmarshall.provider.git.primitive;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -32,8 +34,6 @@ import de.planmarshall.core.spi.validation.ContentViolation;
 import de.planmarshall.provider.git.GitOperations;
 import de.planmarshall.provider.git.GitOperations.CommitInput;
 import de.planmarshall.provider.git.GitOperations.Identity;
-import de.cuioss.git.document.core.GitOutcome;
-import de.cuioss.git.document.core.GitResult;
 import de.planmarshall.provider.git.primitive.CommitMessages.Appended;
 import de.planmarshall.provider.git.primitive.CommitMessages.Refused;
 import de.planmarshall.provider.git.primitive.FootprintBoundary.Violated;

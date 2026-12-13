@@ -15,9 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.git.document.core.GitOutcome;
-import de.cuioss.git.document.core.GitResult;
+import de.cuioss.git.document.core.RefusingFS;
 import de.cuioss.git.document.core.RemotePolicy;
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.TypedGenerator;
 import de.cuioss.test.generator.domain.EmailGenerator;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -27,8 +26,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.eclipse.jgit.api.Git;
-import org.eclipse.jgit.lib.ObjectId;
-import org.eclipse.jgit.revwalk.RevWalk;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -86,8 +83,8 @@ class GitIdentityTest {
 
     @Test
     @DisplayName("a full commit id resolves to its commit")
-    void resolvesAFullCommitId() throws IOException {
-        try (var repository = CommitPathRefusals.open(repo, new de.cuioss.git.document.core.RefusingFS())) {
+    void resolvesAFullCommitId() throws Exception {
+        try (var repository = CommitPathRefusals.open(repo, new RefusingFS())) {
             var resolved = GitIdentity.resolveCommit(repository, initial.id());
 
             assertAll("the pinned commit",
@@ -98,8 +95,8 @@ class GitIdentityTest {
 
     @Test
     @DisplayName("an unknown name is not found")
-    void unknownName() throws IOException {
-        try (var repository = CommitPathRefusals.open(repo, new de.cuioss.git.document.core.RefusingFS())) {
+    void unknownName() throws Exception {
+        try (var repository = CommitPathRefusals.open(repo, new RefusingFS())) {
             var resolved = GitIdentity.resolveCommit(repository, names.next());
 
             assertEquals(GitOutcome.NOT_FOUND, resolved.outcome(), "an unknown name is not found");
@@ -108,8 +105,8 @@ class GitIdentityTest {
 
     @Test
     @DisplayName("an abbreviated commit id is never widened")
-    void abbreviatedCommitId() throws IOException {
-        try (var repository = CommitPathRefusals.open(repo, new de.cuioss.git.document.core.RefusingFS())) {
+    void abbreviatedCommitId() throws Exception {
+        try (var repository = CommitPathRefusals.open(repo, new RefusingFS())) {
             var resolved = GitIdentity.resolveCommit(repository, initial.id().substring(0, ABBREVIATED));
 
             assertAll("the abbreviated id",
@@ -121,11 +118,11 @@ class GitIdentityTest {
 
     @Test
     @DisplayName("a branch named like the commit is ambiguous")
-    void ambiguousName() throws IOException, org.eclipse.jgit.api.errors.GitAPIException {
+    void ambiguousName() throws Exception {
         try (var jgit = Git.open(repo.toFile())) {
             jgit.branchCreate().setName(initial.id()).setStartPoint(initial.id()).call();
         }
-        try (var repository = CommitPathRefusals.open(repo, new de.cuioss.git.document.core.RefusingFS())) {
+        try (var repository = CommitPathRefusals.open(repo, new RefusingFS())) {
             var resolved = GitIdentity.resolveCommit(repository, initial.id());
 
             assertEquals(GitOutcome.AMBIGUOUS, resolved.outcome(), "a ref and an id is ambiguous");

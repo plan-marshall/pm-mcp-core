@@ -11,12 +11,13 @@ package de.planmarshall.provider.git;
 
 import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.git.document.core.GitResult;
-import de.planmarshall.provider.git.GitOperations.GitCredential;
 import java.util.Optional;
 import lombok.experimental.UtilityClass;
 import org.eclipse.jgit.transport.CredentialsProvider;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.provider.git.GitOperations.GitCredential;
 
 /**
  * The one place that maps this module's vocabulary onto the vocabulary of {@code git-core} (PLAN-PV-10 D2).

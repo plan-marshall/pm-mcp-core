@@ -9,6 +9,9 @@
  */
 package de.planmarshall.provider.git.ported;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
+import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.domain.EmailGenerator;
 import java.io.IOException;
@@ -30,9 +33,6 @@ import de.planmarshall.provider.git.GitOperations.CommitInput;
 import de.planmarshall.provider.git.GitOperations.Identity;
 import de.planmarshall.provider.git.GitOperations.WorktreeSha;
 import de.planmarshall.provider.git.JGitOperations;
-import de.cuioss.git.document.core.GitOutcome;
-import de.cuioss.git.document.core.GitResult;
-import de.cuioss.git.document.core.RemotePolicy;
 import de.planmarshall.provider.git.ported.PortedFixtures.Directive;
 import de.planmarshall.provider.git.ported.PortedFixtures.Fixture;
 import de.planmarshall.provider.git.ported.PortedFixtures.Shape;

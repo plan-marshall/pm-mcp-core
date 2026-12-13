@@ -15,14 +15,15 @@ import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.git.document.core.RepositoryOperations;
 import de.cuioss.git.document.core.RepositoryOperations.GitFetchCommitInput;
 import de.cuioss.git.document.core.RepositoryOperations.ReadFileInput;
-import de.planmarshall.core.role.corpus.SourceFetch;
-import de.planmarshall.core.role.corpus.SourceManifest;
-import de.planmarshall.core.role.corpus.SourceRepository;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Function;
+
+import de.planmarshall.core.role.corpus.SourceFetch;
+import de.planmarshall.core.role.corpus.SourceManifest;
+import de.planmarshall.core.role.corpus.SourceRepository;
 
 /**
  * The git part of the fetch of the corpus sources (PM-WORK-6, PM-EXEC-5) over the cache repository operations of

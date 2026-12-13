@@ -9,9 +9,6 @@
  */
 package de.planmarshall.provider.git;
 
-import de.cuioss.git.document.core.GitOutcome;
-import de.cuioss.git.document.core.GitResult;
-
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,11 +16,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.eclipse.jgit.util.FileUtils;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -253,8 +252,8 @@ class JGitOperationsWorktreeTest extends JGitOperationsFixtures {
     void prunable() throws Exception {
         var name = names.next();
         Worktree gone = add(name, names.next());
-        org.eclipse.jgit.util.FileUtils.delete(gone.path().toFile(),
-                org.eclipse.jgit.util.FileUtils.RECURSIVE);
+        FileUtils.delete(gone.path().toFile(),
+                FileUtils.RECURSIVE);
 
         Worktree listed = git.worktreeList(repo).value().get(1);
         var removed = git.worktreeRemove(repo, gone.path());

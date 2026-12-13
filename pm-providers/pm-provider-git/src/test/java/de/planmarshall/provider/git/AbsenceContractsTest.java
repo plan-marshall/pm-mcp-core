@@ -9,15 +9,13 @@
  */
 package de.planmarshall.provider.git;
 
-import de.cuioss.git.document.core.GitOutcome;
-import de.cuioss.git.document.core.GitResult;
-import de.cuioss.git.document.core.RemotePolicy;
-
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.RemotePolicy;
 import java.nio.file.Files;
 import java.util.List;
 import org.eclipse.jgit.api.Git;

@@ -39,13 +39,13 @@ class SingleOpeningPointTest {
 
     @Test
     @DisplayName("no repository is opened outside the facade's single opening point")
-    void singleOpeningPoint() throws IOException {
+    void singleOpeningPoint() throws Exception {
         Path sources = Path.of("src", "main", "java", "de", "planmarshall", "provider", "git");
         assertTrue(Files.isDirectory(sources), "the production sources are where the scan expects them");
 
         try (Stream<Path> files = Files.walk(sources)) {
             List<String> offenders = files.filter(file -> file.toString().endsWith(".java"))
-                    .filter(file -> !file.getFileName().toString().equals(OPENING_POINT))
+                    .filter(file -> !OPENING_POINT.equals(file.getFileName().toString()))
                     .filter(SingleOpeningPointTest::namesABuilder)
                     .map(file -> file.getFileName().toString())
                     .sorted()
@@ -57,7 +57,7 @@ class SingleOpeningPointTest {
 
     @Test
     @DisplayName("the opening point itself names a builder and the library's file system")
-    void openingPointBuildsOnTheRefusingFileSystem() throws IOException {
+    void openingPointBuildsOnTheRefusingFileSystem() throws Exception {
         String source = Files.readString(Path.of("src", "main", "java", "de", "planmarshall", "provider", "git",
                 OPENING_POINT));
 
