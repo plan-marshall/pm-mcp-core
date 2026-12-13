@@ -223,7 +223,7 @@ public class HiddenCharacters {
         if (marker == '[') {
             return csiEnd(text, index + 1);
         }
-        return index + 1;
+        return index + Character.charCount(text.codePointAt(index));
     }
 
     /** @return the index just past an OSC payload, which ends with {@code BEL} or {@code ESC \} */

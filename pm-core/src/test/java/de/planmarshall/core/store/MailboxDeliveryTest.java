@@ -243,6 +243,20 @@ class MailboxDeliveryTest {
     }
 
     @Test
+    @DisplayName("a malformed queue row is refused as row_unknown")
+    void malformedRow() throws Exception {
+        var queue = base.resolve("ledger").resolve(epicId).resolve("queue");
+        Files.createDirectories(queue);
+        Files.writeString(queue.resolve(planId + ".json"), "{\"plan_id\": \"NOT A PLAN\"}");
+        writeStatus(true);
+
+        var result = delivery.send(auditSink, AT, epicId, planId, MessageEvent.Kind.ADVISORY, "a summary", null);
+
+        assertEquals(MailboxDelivery.ROW_UNKNOWN, ((Refused) result).reason(),
+                "a malformed row is not a pointer mismatch");
+    }
+
+    @Test
     @DisplayName("a plan without an origin epic is refused as target_undeliverable")
     void withoutOrigin() throws Exception {
         createRow(planId);

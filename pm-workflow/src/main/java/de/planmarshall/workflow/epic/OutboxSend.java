@@ -155,7 +155,8 @@ public final class OutboxSend {
         if (summaryRefusal.isPresent()) {
             return summaryRefusal;
         }
-        if (summary.indexOf('\n') >= 0 || summary.indexOf('\r') >= 0) {
+        if (summary.indexOf('\n') >= 0 || summary.indexOf('\r') >= 0 || summary.indexOf('\u2028') >= 0
+                || summary.indexOf('\u2029') >= 0) {
             return Optional.of(new Refused(INVALID_LINK_ARGS, SUMMARY, null, null,
                     "'summary' is one line"));
         }

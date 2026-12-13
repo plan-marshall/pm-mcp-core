@@ -99,7 +99,11 @@ public class LandingRecordCodec {
             }
         }
         requireFields(seen, "landing record", REQUIRED.toArray(String[]::new));
-        return builder.build();
+        try {
+            return builder.build();
+        } catch (IllegalArgumentException e) {
+            throw unreadable(String.valueOf(e.getMessage()), e);
+        }
     }
 
     private static String planId(String value) {

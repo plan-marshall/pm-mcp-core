@@ -260,6 +260,10 @@ class OutboxSendTest {
                                 outbox.send(planId, "blocker_report", "a\nb", "c"),
                                 "a multi-line summary is refused").field(),
                         "a summary holding a line feed is refused"),
+                () -> assertEquals("summary", assertInstanceOf(Refused.class,
+                                outbox.send(planId, "blocker_report", "a\u2028b", "c"),
+                                "a separator summary is refused").field(),
+                        "a summary holding a line separator is refused"),
                 () -> assertInstanceOf(Sent.class,
                         outbox.send(planId, "landing_notification", "x".repeat(200), "y".repeat(16384)),
                         "the bounds' ceilings are accepted"));

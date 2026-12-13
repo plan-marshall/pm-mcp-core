@@ -105,8 +105,14 @@ public final class EpicLinkage {
     }
 
     private Resolution fromArchivedRoot(String epicId, Path archivedRoot) {
+        List<Path> candidates;
+        try {
+            candidates = directories(archivedRoot);
+        } catch (UncheckedIOException e) {
+            return indeterminate(epicId, "the archived root cannot be listed: " + e.getMessage());
+        }
         String unreadable = null;
-        for (var directory : directories(archivedRoot)) {
+        for (var directory : candidates) {
             try {
                 var header = header(directory);
                 if (header.isPresent()) {

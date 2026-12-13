@@ -61,8 +61,8 @@ class KeptLandingEnvelopeTest {
                 Clock.fixed(Instant.parse("2026-12-13T08:00:00Z"), ZoneOffset.UTC));
     }
 
-    private static LandingEnvelope envelope() {
-        return CoreGenerators.landingEnvelopes().next();
+    private LandingEnvelope envelope() {
+        return CoreGenerators.landingEnvelopes(kept.planId()).next();
     }
 
     /** The file's path derived from the plan layout of the specification, never from the class under test. */

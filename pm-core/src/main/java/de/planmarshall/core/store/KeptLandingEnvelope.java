@@ -120,6 +120,11 @@ public final class KeptLandingEnvelope {
      */
     public void write(LandingEnvelope envelope) {
         Objects.requireNonNull(envelope, FIELD_ENVELOPE);
+        LandingEnvelopeCodec.planId(envelope).filter(envelopePlanId -> !envelopePlanId.equals(planId()))
+                .ifPresent(envelopePlanId -> {
+                    throw new IllegalArgumentException(
+                            "The envelope's plan_id is the plan's: %s, not %s".formatted(planId(), envelopePlanId));
+                });
         replace(document(envelope));
     }
 

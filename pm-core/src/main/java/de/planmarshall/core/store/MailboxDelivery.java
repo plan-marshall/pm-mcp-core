@@ -11,9 +11,12 @@ package de.planmarshall.core.store;
 
 import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
+import java.io.Serial;
 import java.io.UncheckedIOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Objects;
@@ -102,7 +105,11 @@ public final class MailboxDelivery {
         if (refusal.isPresent()) {
             return refusal.get();
         }
-        return deliver(auditSink, new Request(at, epicId, planId, kind, summary, body), readStatus(planId));
+        try {
+            return deliver(auditSink, new Request(at, epicId, planId, kind, summary, body), readStatus(planId));
+        } catch (MissingPlanDirectory _) {
+            return new Refused(TARGET_UNDELIVERABLE);
+        }
     }
 
     /** The queue row must exist and be the addressed plan. */
@@ -111,9 +118,10 @@ public final class MailboxDelivery {
         try {
             row = queueRows.read(planId);
         } catch (StoreRefusal refusal) {
-            // The queue row's own codec refuses a document that is not the addressed row: that is a pointer mismatch,
-            // every other unreadable row is a row the ledger does not hold.
-            return Optional.of(new Refused(String.valueOf(refusal.getMessage()).contains("'plan_id' is")
+            // The queue row's own codec refuses a document that is not the addressed row with the file name in its
+            // detail; every other unreadable row (a malformed plan id, a torn document) is a row the ledger does not
+            // hold.
+            return Optional.of(new Refused(String.valueOf(refusal.getMessage()).contains("of the file name")
                     ? EPIC_POINTER_MISMATCH
                     : ROW_UNKNOWN));
         }
@@ -161,12 +169,48 @@ public final class MailboxDelivery {
     }
 
     private SendResult deliver(AuditSink auditSink, Request request, StatusRead status) {
-        var mailbox = new PlanMailbox(store.planScope(request.planId()).pathBase(),
-                epicLock(request.epicId()), mailboxLock(request.planId()), lockManager);
-        var message = mailbox.appendMessage(auditSink, request.at(),
-                new MessageEvent.Sender(Scope.EPIC, request.epicId()), request.kind(), request.summary(),
-                request.body(), null);
-        return new Sent(message, liveness(status));
+        var planDirectory = store.planScope(request.planId()).pathBase();
+        var mailboxDirectory = planDirectory.resolve(PlanMailbox.MCP_DIRECTORY);
+        var mailboxLock = mailboxLock(request.planId());
+        var log = new MessageLog(
+                new JsonlStoreFile(mailboxDirectory.resolve(PlanMailbox.FILE_NAME), mailboxLock),
+                MessageLog.Direction.MAILBOX);
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(epicLock(request.epicId()));
+            transaction.acquire(mailboxLock);
+            createMailboxDirectory(mailboxDirectory);
+            var message = log.appendMessage(transaction, auditSink, request.at(),
+                    new MessageEvent.Sender(Scope.EPIC, request.epicId()), request.kind(), request.summary(),
+                    request.body(), null);
+            return new Sent(message, liveness(status));
+        }
+    }
+
+    /**
+     * Creates only the mailbox directory, never the plan's: a plan archived between the check and the append must not
+     * be recreated, and a non-recursive create fails when its parent is gone.
+     */
+    private static void createMailboxDirectory(Path mailboxDirectory) {
+        try {
+            Files.createDirectory(mailboxDirectory);
+        } catch (FileAlreadyExistsException _) {
+            // the mailbox directory exists
+        } catch (NoSuchFileException e) {
+            throw new MissingPlanDirectory(e);
+        } catch (IOException e) {
+            throw new UncheckedIOException("The mailbox directory cannot be created: " + mailboxDirectory, e);
+        }
+    }
+
+    /** The plan directory was archived between the target check and the append. */
+    private static final class MissingPlanDirectory extends RuntimeException {
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        private MissingPlanDirectory(Throwable cause) {
+            super("the plan directory is gone", cause);
+        }
     }
 
     /** The members a delivery carries from the submit to the mailbox. */

@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.LockManager;
 
@@ -69,7 +70,14 @@ public final class EpicEnumeration {
         var listed = new ArrayList<EpicSummary>();
         var unreadable = new ArrayList<Path>();
         var scanned = 0L;
-        for (var directory : EpicLinkage.directories(root)) {
+        List<Path> directories;
+        try {
+            directories = EpicLinkage.directories(root);
+        } catch (UncheckedIOException e) {
+            return new RootReport(root, Files.isDirectory(root), List.of(), 0, List.of(),
+                    "the root cannot be listed: " + e.getMessage());
+        }
+        for (var directory : directories) {
             scanned++;
             try {
                 Optional<EpicHeader> header = headers.header(directory);
@@ -83,7 +91,7 @@ public final class EpicEnumeration {
                 unreadable.add(directory);
             }
         }
-        return new RootReport(root, Files.isDirectory(root), listed, scanned, unreadable);
+        return new RootReport(root, Files.isDirectory(root), listed, scanned, unreadable, null);
     }
 
     /**
@@ -114,11 +122,12 @@ public final class EpicEnumeration {
      * @param listed         the readable epics, sorted by directory name
      * @param entriesScanned the directory entries the scan looked at
      * @param unreadable     the directories that are not a readable epic
+     * @param reason         why the root could not be listed; {@code null} when it was
      * @since 0.1
      */
     @Builder
     public record RootReport(Path root, boolean exists, List<EpicSummary> listed, long entriesScanned,
-    List<Path> unreadable) {
+    List<Path> unreadable, @Nullable String reason) {
 
         /**
          * @throws NullPointerException if a value is {@code null}
