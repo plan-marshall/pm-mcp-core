@@ -140,6 +140,25 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
                         "The summary tail is the message"));
     }
 
+    @Test
+    @DisplayName("an absolute skip path keeps the parse and its module label")
+    void anAbsoluteSkipPathKeepsTheParse() {
+        String logText = String.join("\n",
+                "SKIPPED [1] /abs/test_x.py:3: needs a fixture",
+                "SKIPPED [1] tests/test_y.py:7: off",
+                "== 1 failed, 2 skipped in 0.42s ==");
+
+        ParsedBuild build = PyprojectOutputParser.parse(logText);
+
+        assertAll("the absolute skip path",
+                () -> assertEquals(List.of(new SkippedTest("abs", "/abs/test_x.py:3", "needs a fixture"),
+                        new SkippedTest("tests", "tests/test_y.py:7", "off")), build.skippedTests(),
+                        "Both skips keep their module labels"),
+                () -> assertEquals(0, build.diagnostics().size(), "The short summary files no diagnostic"),
+                () -> assertEquals(TestCounts.from(0, 1, 2, null), build.testCounts(),
+                        "The short summary still supplies the counts"));
+    }
+
     @Override
     ParsedBuild parse(String logText) {
         return PyprojectOutputParser.parse(logText);
