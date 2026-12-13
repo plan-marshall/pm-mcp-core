@@ -28,6 +28,7 @@ import org.eclipse.jgit.api.errors.EmptyCommitException;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.InvalidRemoteException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
+import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.dircache.DirCacheCheckout;
 import org.eclipse.jgit.dircache.DirCacheEntry;
 import org.eclipse.jgit.errors.NoWorkTreeException;
@@ -500,7 +501,7 @@ public final class JGitOperations implements GitOperations {
         try (var inserter = repository.newObjectInserter()) {
             var blob = inserter.insert(Constants.OBJ_BLOB, target.getBytes(StandardCharsets.UTF_8));
             inserter.flush();
-            var index = repository.readDirCache();
+            var index = repository.lockDirCache();
             var kept = new ArrayList<DirCacheEntry>();
             for (var position = 0; position < index.getEntryCount(); position++) {
                 var entry = index.getEntry(position);
@@ -512,7 +513,7 @@ public final class JGitOperations implements GitOperations {
             link.setFileMode(FileMode.SYMLINK);
             link.setObjectId(blob);
             kept.add(link);
-            rebuildIndex(repository, kept);
+            rebuildIndex(index, kept);
         }
     }
 
@@ -570,11 +571,11 @@ public final class JGitOperations implements GitOperations {
      */
     private static void restore(Repository repository, List<String> paths, List<DirCacheEntry> staged)
             throws IOException {
+        var index = repository.lockDirCache();
         if (paths.isEmpty()) {
-            rebuildIndex(repository, staged);
+            rebuildIndex(index, staged);
             return;
         }
-        var index = repository.readDirCache();
         var restored = new ArrayList<DirCacheEntry>();
         for (var position = 0; position < index.getEntryCount(); position++) {
             var entry = index.getEntry(position);
@@ -583,7 +584,7 @@ public final class JGitOperations implements GitOperations {
             }
         }
         restored.addAll(staged);
-        rebuildIndex(repository, restored);
+        rebuildIndex(index, restored);
     }
 
     /**
@@ -647,10 +648,9 @@ public final class JGitOperations implements GitOperations {
      * @param entries    the entries the index holds afterwards
      * @throws IOException when the index cannot be written
      */
-    private static void rebuildIndex(Repository repository, List<DirCacheEntry> entries) throws IOException {
+    private static void rebuildIndex(DirCache index, List<DirCacheEntry> entries) throws IOException {
         var sorted = new ArrayList<>(entries);
         sorted.sort(Comparator.comparing(DirCacheEntry::getPathString).thenComparingInt(DirCacheEntry::getStage));
-        var index = repository.lockDirCache();
         var builder = index.builder();
         sorted.forEach(builder::add);
         if (!builder.commit()) {

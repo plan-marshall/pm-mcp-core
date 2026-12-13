@@ -354,9 +354,10 @@ var settlement = JobSettlement.of(records, lockManager, Map.of(Name.TIMING_OBSER
 
 A worker must be registered with the facts-function constructor instead, because its durations depend on its form and
 the job record carries no attempts. Decode the worker block's `form` (`WorkerStateCodec`, `WorkerState.Form`): for a fresh
-worker pass `TimingFeedFacts.of(Duration.ofMillis(childWallMs))` when the record carries a `child_wall_ms` of at least 1,
-and `TimingFeedFacts.none()` when it does not; for a warm worker pass
-`TimingFeedFacts.ofWarmAttempts(attemptsOf(job))`. Registered through `TimingObservationStep.of`, a worker is ignored —
+worker pass `TimingFeedFacts.of(Duration.between(spawnedAt, endedAt))` when the record carries both instants, and
+`TimingFeedFacts.of(Duration.ofMillis(childWallMs))` only when one of them is absent — the child wall time measures from
+the process start, not from the spawn. When neither the instants nor a `child_wall_ms` of at least 1 is present, pass
+`TimingFeedFacts.none()`; for a warm worker pass `TimingFeedFacts.ofWarmAttempts(attemptsOf(job))`. Registered through `TimingObservationStep.of`, a worker is ignored —
 never fed the wall time of its whole run, idle time between tasks included.
 
 `TimingFeedRule.decide(JobRecord, TimingFeedFacts)` is the pure decision the step maps to a store call: `Feed` feeds the
