@@ -77,7 +77,6 @@ public final class JGitOperations implements GitOperations {
     private static final String NO_CHANGES = "no changes";
 
     private final RefusingFS fs;
-    private final RemotePolicy remotePolicy;
     private final RepositoryOperations repositories;
     private final WorktreeOperations worktrees;
 
@@ -86,7 +85,6 @@ public final class JGitOperations implements GitOperations {
      */
     public JGitOperations(RemotePolicy remotePolicy) {
         this.fs = new RefusingFS();
-        this.remotePolicy = Objects.requireNonNull(remotePolicy, "remotePolicy");
         this.repositories = new JGitRepositoryOperations(remotePolicy);
         this.worktrees = new JGitWorktreeOperations();
     }
