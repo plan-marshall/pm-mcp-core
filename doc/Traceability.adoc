@@ -319,7 +319,10 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveRecoveryTest
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanLocationTest.java[PlanLocationTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_start_drain_and_recovery[Runtime Start Developer Guide § The Start Sequence, the Drain and the Recovery],
-link:../pm-runtime/doc/adr/runtime-start/016-the-sweep-removes-pending-entry-residue-by-evidence.adoc[ADR runtime-start/016]
+link:../pm-core/doc/developer/core-store.adoc#_plan_archive[Scope Stores Developer Guide § The Plan Archive],
+link:../pm-core/doc/developer/core-store.adoc#_plan_location[Scope Stores Developer Guide § The Plan Location by Id],
+link:../pm-runtime/doc/adr/runtime-start/016-the-sweep-removes-pending-entry-residue-by-evidence.adoc[ADR runtime-start/016],
+link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109]
 
 [#PM-ARCH-11]
 === PM-ARCH-11: The Operator's Two Clients & Their Contract
@@ -750,6 +753,42 @@ Contract Developer Guide § The Merge and the Enqueue],
 link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-closed-refusal-class[§ The Closed Refusal Class],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/016-the-merge-and-the-enqueue-carry-the-expected-head-to-the-forge.adoc[ADR provider-ci/016],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/017-the-refusal-class-is-one-closed-type-with-a-table-per-forge.adoc[ADR provider-ci/017]
+
+Implementation (the finalize operations this plan adds to the CI contract: the check read `ci.checks`, whose
+`CheckRuns.green()` answers `false` for an incomplete read however green the checks it saw, the pull-request creation
+`ci.pr-create` with the body re-render, the pull-request find `ci.pr-find` over a head branch, the pull-request close
+`ci.pr-close` with its reason comment, the run cancel `ci.cancel-run`, and the closed `unsupported` outcome of the
+contract for an operation a provider cannot perform):
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CheckRuns.java[CheckRuns],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequestCreation.java[PullRequestCreation],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequestLookup.java[PullRequestLookup],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequestClosure.java[PullRequestClosure],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/RunCancellation.java[RunCancellation],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/UnsupportedOperation.java[UnsupportedOperation],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CiProvider.java[CiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCiProvider.java[GitHubCiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubClient.java[GitHubClient],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabCiProvider.java[GitLabCiProvider],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabClient.java[GitLabClient]
+
+Verified by: link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CheckRunsTest.java[CheckRunsTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiOperationConformanceTest.java[CiOperationConformanceTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiOperationsTest.java[GitHubCiOperationsTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubOperationConformanceTest.java[GitHubOperationConformanceTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiOperationsTest.java[GitLabCiOperationsTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabOperationConformanceTest.java[GitLabOperationConformanceTest]
+
+Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-check-read[The CI Provider Contract
+Developer Guide § The Check Read],
+link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-pull-request-creation[§ The Pull-Request Creation],
+link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-pull-request-find[§ The Pull-Request Find],
+link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-pull-request-close-and-the-run-cancel[§ The
+Pull-Request Close and the Run Cancel],
+link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-closed-unsupported-answer[§ The Closed Unsupported
+Answer],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/020-an-incomplete-check-read-is-never-green.adoc[ADR provider-ci/020],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/021-the-comment-precedes-the-close-and-a-retry-reads-first.adoc[ADR provider-ci/021],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/022-the-closed-unsupported-answer-is-its-own-outcome.adoc[ADR provider-ci/022]
 
 Implementation (the last bullet, the archived plan records readable by their id and read only in the project's machine
 store: the plan archive writer that moves a plan's directory into `archive/<plan_id>/` as one rename, the recovery of a

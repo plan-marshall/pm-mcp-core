@@ -1,0 +1,53 @@
+= ADR 020: An Incomplete Check Read Is Never Green
+:nofooter:
+
+== Status
+
+Accepted. The fallback shapes rest on the specification's _Check visibility_ rule and on the fixtures of the adapters'
+tests; no recorded forge response shows a fine-grained token refused by the Checks API.
+
+== Date
+
+2026-12-13.
+
+== Context
+
+`ci.checks` reads the checks of a commit, the head of the base branch among them, and the pre-merge barrier decides a
+merge from it. The specification's _Check visibility_ rule
+(`doc/specification/credentials-and-enrolment/01-provider-credentials.adoc` § _Check visibility_) says the read always
+attempts the Checks read first, that a credential which cannot read check runs (a GitHub fine-grained personal access
+token cannot call the Checks API) gets it refused, and that the read then reads what the credential can see (commit
+statuses, check suites) and reports `completeness: incomplete`, "which never counts as a green check".
+
+A consumer that reads a list of checks alone can read an incomplete answer that happens to hold only passing checks as
+a green one: the checks the credential could not read are exactly the ones the answer cannot speak for.
+
+== Decision
+
+`CheckRuns` carries the read's `Completeness` as a closed value (`COMPLETE`, `INCOMPLETE` with its cause) and exposes
+`green()` as the only accessor a consumer reads to decide whether the checks pass. `green()` answers `false` for every
+incomplete read, however green the checks it did see, so the rule lives in the result type and not in each consumer.
+A page cap is `INCOMPLETE` too, never complete. An answer that lacks a required member is `FAILED`, never defaulted.
+GitHub gains the operation class `GitHubOperation.CHECKS_READ` with the specification's permission set `checks: read`
+and `statuses: read`.
+
+== Alternatives Considered
+
+* *A boolean `complete` on `Result` alone.* Rejected: the `Result` completeness says what the local pagination did, not
+  whether the credential could read the check runs, and it carries no cause a caller can show.
+* *Leaving the rule to each consumer.* Rejected: the specification states it as the read's rule, and a second consumer
+  would have to repeat it; the result type carries it once.
+
+== Consequences
+
+A consumer that asks "are the checks green?" reads `green()` and never the list alone. An incomplete read is a value to
+report, not a failure to retry on its own: the credential's ability to read check runs is probed at the act and shown to
+the operator, and is stored nowhere (the specification's credential verification). `PLAN-CL-56` and `PLAN-AR-11` read
+the answer through the barrier; neither may add a consumer-side "all listed checks passed" rule.
+
+== Source
+
+PLAN-PV-04, package `ci-contract-finalize-operations`, deliverable 1. Specification:
+`credentials-and-enrolment/01-provider-credentials.adoc` § _Check visibility_ and § User access token. Code:
+`pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CheckRuns.java`,
+`GitHubClient.checks`, `GitLabClient.checks`.

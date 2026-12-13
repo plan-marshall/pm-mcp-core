@@ -1420,8 +1420,9 @@ that cannot be read is a `StoreRefusal`. It archives only an ended plan: the pha
 read with. A plan whose journal is still present is refused: a roll-forward that could not hand over the records it
 owes keeps the journal as the intent of those records, and it must stay under `plans/` for the next recovery.
 `PlanArchiveRecovery.recover(lockManager, store)`:: Opens a transaction per candidate, acquires the plan lock and calls
-the writer. It answers `Done(archived)` or `Faulted(archived, faults)`. A plan present under both directories, and a
-plan whose status cannot be read, is a fault naming its id; it is never arbitrated. A plan that is not ended stays.
+the writer. It answers `Done(archived)` or `Faulted(archived, faults)`. A plan present under both directories, an ended
+plan whose transaction journal is still open, and a plan whose status cannot be read, is a fault naming its id; it is
+never arbitrated. A plan that is not ended stays.
 
 Candidates come from positive evidence only: a directory of `plans/` whose name is an identifier that is not the
 pending-entry form (`ent-` and hex digits). The status decides whether the plan is ended; a directory without one is
@@ -1448,9 +1449,14 @@ cross-scope reconciliation and the worktree-presence reconciliation
 |a fault naming the id, and neither directory is touched
 
 |the status is written, the directory is still under `plans/`, and its journal is still there
-|nothing is moved: the journal is the intent of the records a roll-forward could not hand over, and the next start
-delivers them before the archive is taken
+|nothing is moved, and the plan is a fault naming its id: the journal is the intent of the records a roll-forward could
+not hand over, and each pass reports the fault until the journal is healed
 |===
+
+A retained journal is therefore a fault of the pass and not a silent wait: the plan is named in `Faulted.faults()` with
+the reason on every pass — and so on every start once the assembly passes `PlanArchiveRecoveryStep`, which is owed to
+`plan-marshall-mcp` — and a journal that is healed is the matched control, archived by the next pass with no fault
+(link:../adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109]).
 
 === Pitfalls
 
@@ -1484,7 +1490,11 @@ A plan present under both directories is `Fault(liveDirectory, archiveDirectory)
 never arbitrates, and the fault is the two directories whether the live one holds its status or not. A status that
 exists and cannot be read — the live one and the archived one alike — is `Unreadable(refusal)`, and so are a live
 directory that holds no status and an archive entry that holds neither its status nor a tombstone — Missing Is Not
-Empty, so an existing but unreadable path is never absent and an empty archive is never archived. The resolver only
+Empty, so an existing but unreadable path is never absent and an empty archive is never archived. An existence the
+resolver cannot determine — a path below a component that is a regular file, a parent that a permission hides, a link
+whose target is missing — is `Unreadable` as well: `absent` is answered only for two determined-missing directories,
+and the probe never lets a false existence check decide absence. A status that the filesystem refuses to deliver is the
+same `Unreadable`, carrying its refusal; no exception escapes `locate`. The resolver only
 reads: it writes nothing and rejects nothing, so the refusal of a mutation on an ended plan stays with the mutating
 call. An id outside the identifier grammar is refused before any path is read; an archived status that exists is read,
 so a corrupt one is `unreadable`, never `archived`.
