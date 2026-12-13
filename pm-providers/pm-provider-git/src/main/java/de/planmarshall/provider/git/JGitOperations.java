@@ -683,7 +683,7 @@ public final class JGitOperations implements GitOperations {
                         .credentials(GitCoreMapping.credentials(input.credential()))
                         .build());
         if (!fetched.isOk()) {
-            return withoutValue(fetched);
+            return transportFailure(fetched);
         }
         return GitResult.ok(Objects.requireNonNull(fetched.value()).stream().map(JGitOperations::toUpdate).toList());
     }
@@ -699,7 +699,8 @@ public final class JGitOperations implements GitOperations {
                         .expectedRemoteHead(input.expectedRemoteHead())
                         .credentials(GitCoreMapping.credentials(input.credential()))
                         .build());
-        return pushed.isOk() ? GitResult.ok(toUpdate(Objects.requireNonNull(pushed.value()))) : withoutValue(pushed);
+        return pushed.isOk() ? GitResult.ok(toUpdate(Objects.requireNonNull(pushed.value())))
+                : transportFailure(pushed);
     }
 
     @Override
@@ -829,9 +830,27 @@ public final class JGitOperations implements GitOperations {
      * @return the same outcome and detail
      */
     private static <V> GitResult<V> withoutValue(GitResult<?> failed) {
-        var outcome = Objects.requireNonNull(failed.outcome());
+        return GitResult.of(Objects.requireNonNull(failed.outcome()), detailOf(failed));
+    }
+
+    /**
+     * Re-types a transport failure for a caller whose value type differs: a `REFUSED_BY_POLICY` of the transport is the
+     * remote the policy does not admit, which the contract used to call `REMOTE_ORIGIN_MISMATCH` and which keeps its
+     * naming prefix; every other outcome is carried unchanged.
+     *
+     * @param failed a non-success of the library
+     * @param <V>    the value type of the caller
+     * @return the same outcome and detail, the refused remote under its naming prefix
+     */
+    private static <V> GitResult<V> transportFailure(GitResult<?> failed) {
+        return Objects.requireNonNull(failed.outcome()) == GitOutcome.REFUSED_BY_POLICY
+                ? GitCoreMapping.remoteRefused(detailOf(failed))
+                : withoutValue(failed);
+    }
+
+    private static String detailOf(GitResult<?> failed) {
         var detail = failed.detail();
-        return GitResult.of(outcome, detail == null || detail.isBlank() ? outcome.name() : detail);
+        return detail == null || detail.isBlank() ? Objects.requireNonNull(failed.outcome()).name() : detail;
     }
 
     private static <V> GitResult<V> failure(Exception e) {

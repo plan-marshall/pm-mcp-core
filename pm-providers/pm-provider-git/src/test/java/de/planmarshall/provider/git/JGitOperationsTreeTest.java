@@ -12,6 +12,7 @@ package de.planmarshall.provider.git;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -202,6 +203,8 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
                         "a blob above the limit is refused"),
                 () -> assertTrue(String.valueOf(blob.detail()).contains("big.bin"),
                         "the refusal names the path"),
+                () -> assertFalse(String.valueOf(blob.detail()).startsWith("capability refused:"),
+                        "the library's own limit stays un-prefixed"),
                 () -> assertTrue(Files.exists(big), "the worktree is untouched"));
     }
 

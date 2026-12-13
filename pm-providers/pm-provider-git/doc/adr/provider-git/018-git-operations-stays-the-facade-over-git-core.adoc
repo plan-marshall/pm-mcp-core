@@ -46,9 +46,14 @@ missing types are proposed to `git-document-repository` as an inbox item rather 
   `CredentialsProvider` for every call the library takes one for, and every outcome the library does not name onto its
   nearest constant with a detail that opens with the lost class — `unknown revision` and a missing path on `NOT_FOUND`,
   the ambiguous name on `AMBIGUOUS`, the pin that reached another commit on `IDENTITY_MISMATCH`, a refused remote and a
-  refused capability on `REFUSED_BY_POLICY`, two unrelated histories on `CONFLICT` (the library's own outcome for a
-  history its in-core merger cannot reconcile), a binary file, a refused line range, an unborn head and an unavailable
-  digest on `FAILED` with `binary file:`, `range refused:`, `unborn head:` and `unavailable:` respectively.
+  refused capability on `REFUSED_BY_POLICY` with `remote refused:` and `capability refused:` respectively, two
+  unrelated histories on `CONFLICT` (the library's own outcome for a history its in-core merger cannot reconcile), a
+  binary file, a refused line range, an unborn head and an unavailable digest on `FAILED` with `binary file:`, `range
+  refused:`, `unborn head:` and `unavailable:` respectively. The three factories whose outcome the library names itself
+  and produces through its own operation — `rejected`, `leaseRefused` and the pass-through of a refused remote before
+  this correction — are gone: `fetch` and `push` answer the library's `REJECTED`, `LEASE_REFUSED` and, through
+  `remoteRefused`, a `REFUSED_BY_POLICY` that names the refused remote; the library's own causes (an invalid branch
+  name on `worktreeAdd`, the 16 MiB read limit) stay un-prefixed.
 * `GitIdentity` keeps the two things that are the contract's and not the foundation's: the runtime reference
   `refs/pm-mcp/<name>`, which the library dropped as a term of PM-MCP, and the shared revision helper
   `resolveCommit(Repository, String)`, whose classification is the library's `GitIdentity.lookup`.
