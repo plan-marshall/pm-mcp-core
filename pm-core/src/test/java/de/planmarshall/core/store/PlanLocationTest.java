@@ -222,7 +222,7 @@ class PlanLocationTest {
     }
 
     @Test
-    @DisplayName("a live directory that is a link with a missing target is unreadable, never absent")
+    @DisplayName("a live directory below a link with a missing target is unreadable, never absent")
     void danglingLiveLinkIsUnreadable() throws Exception {
         var planId = planId();
         var plans = liveDirectory(planId).getParent();
@@ -236,7 +236,7 @@ class PlanLocationTest {
     }
 
     @Test
-    @DisplayName("an archive entry that is a link with a missing target is unreadable, never absent")
+    @DisplayName("an archive entry below a link with a missing target is unreadable, never absent")
     void danglingArchiveLinkIsUnreadable() throws Exception {
         var planId = planId();
         var archive = archiveDirectory(planId).getParent();
