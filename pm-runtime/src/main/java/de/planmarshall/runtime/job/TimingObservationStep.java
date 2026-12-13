@@ -54,6 +54,9 @@ import de.planmarshall.runtime.job.TimingFeedDecision.Ignore;
  */
 public final class TimingObservationStep implements SettlementStep {
 
+    /** The report prefix of a run the rule fed nothing for. */
+    private static final String NO_OBSERVATION = "no timing observation: ";
+
     private final BuildTimingsStore store;
     private final ResidueProbe residueProbe;
     private final ColdStartProbe coldStartProbe;
@@ -159,13 +162,13 @@ public final class TimingObservationStep implements SettlementStep {
      */
     private Outcome ignored(JobRecord job, String reason) {
         if (job.status() != Status.ENDED || TimingFeedRule.hasFixedBudget(job) || job.endedAt() == null) {
-            return new Outcome.Done("no timing observation: " + reason);
+            return new Outcome.Done(NO_OBSERVATION + reason);
         }
         try {
             var cleared = store.clearEscalation(job.budgetKey()).isPresent();
             return new Outcome.Done(cleared
-                    ? "no timing observation: " + reason + "; the escalation is cleared"
-                    : "no timing observation: " + reason);
+                    ? NO_OBSERVATION + reason + "; the escalation is cleared"
+                    : NO_OBSERVATION + reason);
         } catch (UncheckedIOException | StoreRefusal e) {
             return new Outcome.Failed("the escalation of %s was not cleared: %s".formatted(job.budgetKey(),
                     e.getMessage()));
@@ -183,7 +186,7 @@ public final class TimingObservationStep implements SettlementStep {
         var key = job.budgetKey();
         var endedAt = job.endedAt();
         if (endedAt == null) {
-            return new Outcome.Done("no timing observation: the run recorded no end instant");
+            return new Outcome.Done(NO_OBSERVATION + "the run recorded no end instant");
         }
         try {
             var residue = ResidueClassifier.classify(job, residueProbe, coldStartProbe,
