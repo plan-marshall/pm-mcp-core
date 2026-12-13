@@ -16,12 +16,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.provider.ci.testing.generators.CiGenerators;
+import de.planmarshall.provider.http.PagedResult;
+import de.planmarshall.provider.http.Response;
 import de.planmarshall.provider.http.Result;
 
 /**
@@ -160,6 +163,88 @@ class CiOperationValuesTest {
                         "the match carries its path"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new CodeSearchMatch(repository, " ", "excerpt"), "a blank path is refused"));
+    }
+
+    @Test
+    @DisplayName("a repository file decodes the forge's base64 content")
+    void repositoryFileDecodes() {
+        var read = RepositoryFile.read("src/a.txt", "main", "abc", "base64", "aGVsbG8=\n");
+
+        assertAll("the decoded file",
+                () -> assertTrue(read.isOk(), "a base64 answer is a value"),
+                () -> assertEquals("hello", read.value().content(), "the base64 content is decoded"),
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, read.value().completeness(),
+                        "a file the forge returned inline is complete"),
+                () -> assertEquals(Optional.empty(), RepositoryFile.readRefusal("src/a.txt", "main"),
+                        "a plain path and a ref are accepted"));
+    }
+
+    @Test
+    @DisplayName("a repository file without inline content is provider_result_cap")
+    void repositoryFileWithoutInlineContent() {
+        var read = RepositoryFile.read("big.bin", "main", "abc", "none", "");
+
+        assertAll("the file without content",
+                () -> assertTrue(read.isOk(), "a file beyond the inline limit is a value"),
+                () -> assertEquals(CheckRuns.Completeness.PROVIDER_RESULT_CAP, read.value().completeness(),
+                        "a file without inline content is provider_result_cap"),
+                () -> assertTrue(read.value().content().isEmpty(), "no content is claimed for it"));
+    }
+
+    @Test
+    @DisplayName("a repository file refuses an answer without a member or a base64 content")
+    void repositoryFileRefusesABrokenAnswer() {
+        assertAll("the broken answers",
+                () -> assertEquals(Result.Outcome.FAILED,
+                        RepositoryFile.read("a.txt", "main", null, "base64", "aGVsbG8=").outcome(),
+                        "an answer without an identity is a failure"),
+                () -> assertEquals(Result.Outcome.FAILED,
+                        RepositoryFile.read("a.txt", "main", "abc", "base64", "a").outcome(),
+                        "a content that is no base64 is a failure"),
+                () -> assertEquals(Optional.of("the ref is never blank"), RepositoryFile.readRefusal("a.txt", " "),
+                        "a blank ref is refused before sending"));
+    }
+
+    @Test
+    @DisplayName("a label list is read from a paged answer with its completeness")
+    void labelsAreReadFromThePages() {
+        var complete = RepositoryLabels.read(pages(true, "[{\"name\":\"bug\"},{\"name\":\"docs\"}]"));
+        var cut = RepositoryLabels.read(pages(false, "[{\"name\":\"bug\"}]"));
+
+        assertAll("the label reads",
+                () -> assertEquals(List.of("bug", "docs"), complete.value().labels(),
+                        "the label names are read in order"),
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, complete.value().completeness(),
+                        "a whole page of labels is complete"),
+                () -> assertEquals(CheckRuns.Completeness.PAGE_CAP, cut.value().completeness(),
+                        "a cut page of labels is page_cap"));
+    }
+
+    @Test
+    @DisplayName("a label list refuses a broken page and a label without a name")
+    void labelsRefuseABrokenPage() {
+        assertAll("the broken label pages",
+                () -> assertEquals(Result.Outcome.FAILED, RepositoryLabels.read(pages(true, "{}")).outcome(),
+                        "a page that is no array is a failure"),
+                () -> assertEquals(Result.Outcome.FAILED,
+                        RepositoryLabels.read(pages(true, "[{\"color\":\"#fff\"}]")).outcome(),
+                        "a label without a name is a failure"),
+                () -> assertEquals(Result.Outcome.FAILED, RepositoryLabels.read(failedPage()).outcome(),
+                        "a failed page read is its own outcome"));
+    }
+
+    /** @return a paged answer of one page, complete or cut */
+    private static PagedResult pages(boolean complete, String body) {
+        return new PagedResult(List.of(body), complete, okResponse(body));
+    }
+
+    private static PagedResult failedPage() {
+        return new PagedResult(List.of(), false,
+                new Response(Response.Outcome.HTTP_ERROR, 500, "", null, null, null, "HTTP 500"));
+    }
+
+    private static Response okResponse(String body) {
+        return new Response(Response.Outcome.OK, 200, body, null, null, null, "");
     }
 
     @Test
