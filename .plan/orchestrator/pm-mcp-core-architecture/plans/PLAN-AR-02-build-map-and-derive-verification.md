@@ -30,11 +30,12 @@ Build the file-to-build contract the specification calls the build map: the mach
 - PLAN-V2-35 D3 (`derive-verification`, with the widened input of the doc-review fold of 2026-11-25): deliverable 4. Its owning-module step needs the path attribution of PLAN-AR-01.
 - PLAN-V2-35 D5 (documentation): folded into deliverables 1 to 4 (R06); the "delete the implemented bullets" instruction becomes the condense of the specification sections each deliverable implements.
 - Package tasks 1 and 4 of `domain-extensions-and-architecture`; PM-WATCH-EXT-9 (a Maven `module-tests` and sibling test-jars) and PM-WATCH-EXT-35 (precedence never relies on order) are covered here.
+- Leftover of PLAN-AR-12 (landing 2026-12-13, `landings/PLAN-AR-12.md`, L3-1): deliverable 5; it shares the package `core.discovery` and the module-discovery specification with deliverables 2 to 4.
 - Not carried: the "entry of the machine store that records what was derived" of old D3 (no store exists; the result is a returned value).
 
 ## Deliverables
 
-Four deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found.
+Five deliverables, one commit per concern, in this order (the fifth is a leftover of PLAN-AR-12, appended under R22 point 3). Each re-reads its points at the head of `main` first and says in the progress note what it found.
 
 1. **The resolver enablement binding (tests first, R10).** A reader of the `derivation_resolvers` member of a project's `local-config.json`: an absent section or entry means enabled, only an explicit `false` disables, `project-script` has no entry (its enrolment is its enablement), and a malformed entry fails the closed schema, is reported, and is never read as a setting. The reader takes the member's JSON, not the file (the whole document belongs to the onboarding work). The result feeds PLAN-AR-01's `NOT_DISPATCHED`/`DISABLED` fold.
    - Done when: a disabled resolver, an absent entry, an explicit `true` and a malformed entry each give their specified answer, and a `project-script` entry is refused; each assertion fails at `820d9a5c` (no reader) with a failing run id.
@@ -52,6 +53,10 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
    - Done when: a production, a test, a config, a Failsafe and a `none` path each resolve to the expected set; a path under a module root and a claim prefix takes the longer prefix, a tie the module root; a build system whose discovery job could not run widens its paths to the whole tree; an unverifiable `none` path is reported unverified; a call with `target_files` and one with declared paths give one result over the union; an empty list is not an error; an absent map refuses instead of returning an empty set. Each fails at `820d9a5c` with a failing run id.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
+5. **A hostile module path is a diagnostic, not an aborted crawl (tests first, R10; leftover of PLAN-AR-12, L3-1).** `ModuleDiscovery.mavenMembers` takes `declared.getFileName().toString()` at `ModuleDiscovery.java:317`; a `pom.xml` whose modules list names `/` (or `/..`) resolves to the filesystem root, the file name is `null`, and a `NullPointerException` leaves `discover()` because only `DescriptorParseException` is caught, so one hostile descriptor aborts the whole crawl instead of becoming a diagnostic. The entry is refused as a discovery diagnostic and the crawl goes on; the other `getFileName()` sites of the class (`:666`) are checked for the same path first. Re-read the line at the head of `main` first (landing record `landings/PLAN-AR-12.md`, L3-1).
+   - Done when: a pom.xml whose modules list names `/`, `/..` or a path that resolves to the filesystem root (`getFileName()` is null at ModuleDiscovery.java:317) no longer throws out of discover(): the entry is reported as a discovery diagnostic, every other module of the same reactor and of the crawl is still discovered, and the same holds for any other member listing of the class that reads a file name of a declared path (the site at :666 is checked first); a matched control with an ordinary module entry still yields its module. Each fails at the head of main with a failing run id (NullPointerException leaving discover()).
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
 
 ## Standing Constraints
 
@@ -66,11 +71,17 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
 ## Claim Labels
 
 - OBSERVED: no class reads `build-map.json`, or reads or writes the `derivation_resolvers` member; `EffectiveConfigKeys` only registers the keys (`pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKeys.java:178-180`). The schemas exist: `pm-core/src/main/resources/de/planmarshall/core/config/config-build-map.schema.json` (required `format_version`, `routes`) and `local-config.schema.json:170-180` (`derivation_resolvers`, `project-script` excluded).
+  - verdict: corroborated | checked_at: 1a46e55e92af36d32b9ab8e86ddf34dee33805ac | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: no class reads build-map.json or derivation_resolvers; EffectiveConfigKeys.java:178-180 only registers keys; both schemas exist
 - OBSERVED: Axis B exists per build system: `BuildRoutingAxis` (`core/domain/BuildRoutingAxis.java:25`) with `classifyPaths` (one route per claimed path, longest glob within the build system), `BuildMapRoute(glob, role)`, `BuildClass`, `BuildMapRole`, `ClassifiedPathRoute`, `CanonicalBuildVerb` (eight verbs) and `GlobPattern.buildMapRoute`; the override of a build class is keyed by the exact path (`DeclarativeBuildSystemAxisB.java:87-95`). What does not exist is the cross-domain, file-backed map and `derive-verification`.
+  - verdict: corroborated | checked_at: 1a46e55e92af36d32b9ab8e86ddf34dee33805ac | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: BuildRoutingAxis.java:25 classifyPaths; BuildMapRoute.java:26; GlobPattern.buildMapRoute:52; exact-path override lookup DeclarativeBuildSystemAxisB:90-93; no file-backed map
 - OBSERVED: `core.discovery` holds the module discovery of PLAN-V2-14 (#849); `pm-core/doc/developer/core-discovery.adoc` and the ADRs `core-discovery/001` to `004` exist at `5e1cef34`. `GlobPattern` is package-private (`GlobPattern.java:33`), reachable from `core.discovery` through the public `BuildMapRoute.claims` (`BuildMapRoute.java:41`).
+  - verdict: corroborated | checked_at: 1a46e55e92af36d32b9ab8e86ddf34dee33805ac | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: core.discovery holds ModuleDiscovery; core-discovery.adoc and ADRs 001-005 exist; GlobPattern.java:33 package-private; BuildMapRoute.claims at :41
 - OBSERVED: the specification text for the map and the rules is `03-module-discovery.adoc:64-80` and for the binding `01-four-axis-architecture.adoc:86`.
+  - verdict: corroborated | checked_at: 1a46e55e92af36d32b9ab8e86ddf34dee33805ac | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: line drift only: build map text now 03-module-discovery.adoc:66-82 and the enablement binding 01-four-axis-architecture.adoc:58; content as claimed
 - OBSERVED (re-grounding 2026-12-11): the Axis B override is keyed by the exact path (`DeclarativeBuildSystemAxisB.java:90`), so Axis B cannot express a Failsafe pattern; every build-map entry carries its own `build_class`, which can (deliverable 4).
+  - verdict: corroborated | checked_at: 1a46e55e92af36d32b9ab8e86ddf34dee33805ac | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: DeclarativeBuildSystemAxisB.java:90-93 reads buildClassOverrides.get(path), exact-path key, no pattern override
 - Settled (grilling 2026-12-11, operator, Q5): one longest-prefix lookup over module roots and claims, a module root winning a tie (deliverable 4).
+  - verdict: unverifiable | checked_at: 1a46e55e92af36d32b9ab8e86ddf34dee33805ac | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: decision, no source fact; OwningModule does not exist yet
 
 ## Expected Surface
 
@@ -99,6 +110,9 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
 - `doc/Traceability.adoc` [append]
 
 Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/config/` (read only; the binding reader lives in `core.architecture`), `doc/plans/README.adoc`, `pom.xml`.
+
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryTest.java`
 
 ## Dependencies and Sequencing
 
