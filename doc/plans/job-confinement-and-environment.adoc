@@ -82,8 +82,8 @@ residue and the profile's `readable_paths`; the row stays `open`. What is left:
 * *The concept _Job Confinement_* (the task *The concept _Job Confinement_*): owed in `plan-marshall-documentation`
   (link:../../../plan-marshall-documentation/doc/concepts/[`doc/concepts/`]).
 * *The `paths` stage of the profile verification* (the second half of the task *The worker read set*): built, not owed —
-  `PathsStage` in `pm-runtime` with `PathsEvaluation` in `pm-core`, and its test `PathsStageTest`; the package
-  `profile-verification-stages` that owns the stages is closed by PLAN-CL-70.
+  `PathsStage` in `pm-runtime` with `PathsEvaluation` in `pm-core`, and its test `PathsStageTest`. The package
+  `profile-verification-stages` that owns the stages still reads `open` in the index; PLAN-CL-70 closes it.
 * *The CLI half of the git identity* (the task *The git identity check in both variants*; removed from this plan's scope
   on the operator's decision of 2026-12-05): `pm-provider-git` carries only `JGitOperations`, and `GitIdentity` resolves
   a name against a JGit `Repository`, so the CLI variant of the git contract does not exist in this repository. The CLI

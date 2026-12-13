@@ -281,6 +281,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |`profile-verification-stages`
 
+|The activity page and stream routes of a task
+|package `worker-activity`, closed by PLAN-CL-01 deliverable 1
+|The HTTP routes that serve a task's activity page and its live stream are `pm-mcp-server`'s (`ActivityService.page` and `.open` are this repository's, ADR `runtime-web/001`). Until they exist, no client reads a task's activity over HTTP.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
 |The harness renames
 |staged `PLAN-CL-02` (harness-names-in-code)
 |The renames of the harness detection and of the wire names in `pm-mcp-clients` and `plan-marshall-mcp`, which this repository's refusals, Javadoc and tests follow.
@@ -1112,7 +1118,7 @@ Items only the operator can close, on their own host or in their own accounts.
 
 |Two open reliability bugs on `main`
 |`owner-register.md` E25 (Wa58)
-|`Scoring.java:80` and `UnitFrontmatterReader.java:191` (`modificationDate` not initialised) remain `java:S2637` bugs; the gate of `main` stays `ERROR` on `new_reliability_rating` while the eleventh bug is open. Staged as PLAN-V2-112 in the predecessor epic (operator decision 2026-11-04); its carrier is confirmed against `main` by whoever picks it up.
+|The two `java:S2637` findings the predecessor epic recorded are still open on `main`, and the gate of `main` stays `ERROR` on `new_reliability_rating` while the eleventh bug is open. The line pointers that register gave (`Scoring.java:80`, `UnitFrontmatterReader.java:191`) no longer land on the flag — `:80` is the local-variable form ADR `doc/adr/013` prescribes and `:191` is a regex constant — so the project's provisions are re-queried before the work is picked up. Staged as PLAN-V2-112 in the predecessor epic (operator decision 2026-11-04); its carrier is confirmed against `main` by whoever picks it up.
 |the operator, then the plan that carries it
 |none
 
@@ -1130,8 +1136,8 @@ Items only the operator can close, on their own host or in their own accounts.
 
 |The live measurement of the worker activity
 |package `worker-activity`, closed by PLAN-CL-01 deliverable 1
-|A live observation of the worker activity against a real harness — every proof the package holds is a fixture worker and a fixture `git` — and the check of the compiled off-track thresholds against recorded envelope tasks (`PM-WATCH-DISP-68`). The observation's `git` in a worker-writable tree is the same hazard as the git metadata (`PM-WATCH-JOB-48`), and its neutralisation is named in `PM-WATCH-DISP-68`.
-|the operator (a host with the harness), for the observation; `PM-WATCH-DISP-68` is its recorded carrier
+|A live observation of the worker activity against a real harness — every proof the package holds is a fixture worker and a fixture `git` — the check of the compiled off-track thresholds against recorded envelope tasks (`PM-WATCH-DISP-68`), and the real harness-output recordings the stage `events` needs: all fixtures of the profile verification are synthetic, and a real recording replaces a fixture only when an operator takes it on a host with the harness (the runner of PLAN-V2-148), with the document's `synthetic` member flipped to `false`. The observation's `git` in a worker-writable tree is the same hazard as the git metadata (`PM-WATCH-JOB-48`), and its neutralisation is named in `PM-WATCH-DISP-68`.
+|the operator (a host with the harness), for the observation and the recordings; `PM-WATCH-DISP-68` is the observation's recorded carrier, the recordings' the runner of PLAN-V2-148
 |none
 
 |The filing of an upstream lesson
@@ -1151,7 +1157,7 @@ Items whose recipient repository has no package for them. The operator names the
 
 |`supervision-scenarios` D5, D6 and D7
 |package `supervision-scenarios`, closed by PLAN-CL-01 deliverable 1
-|D5, the same faults against real processes (`plan-marshall-mcp` `worker-integration-tests`); D6, the runs and baselines of the behavioural conformance harness, its scenario records and its rule selection; and D7, the comparison footprint the harness reports its runs with. All three are work of `plan-marshall-mcp` on top of this repository's shipped `pm-scenario` harness (ADR `workflow-scenario/007`, `PM-TEST-6`).
+|D5, the same faults against real processes (`plan-marshall-mcp` `worker-integration-tests`); D6, the runs and baselines of the behavioural conformance harness, its scenario records and its rule selection; and D7, the comparison footprint the harness reports its runs with. All three are work of `plan-marshall-mcp` on top of this repository's shipped `pm-scenario` harness (ADR `workflow-scenario/007`, `PM-TEST-6`), and the package's own completion condition carries over: a `violated` or `indeterminate` D6 or D7 verdict is left to a recorded operator decision.
 |`plan-marshall-mcp`: `worker-integration-tests` for D5, and `pm-conformance` for D6 and D7, both `unowned` until the orchestrator names the plan that carries them; the operator names it
 |none — the package is `done`; `worker-integration-tests` is the package that carries D5, not one that waits
 
