@@ -2195,7 +2195,7 @@ Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHead
 `EpicRegisterItemCodecTest`,
 `EpicRegisterItemSchemaParityTest`, `EpicRegisterItemBuilderContractTest`, `EpicRegisterStoreTest`,
 `LandingEnvelopeCodecTest`, `LandingRecordCodecTest`, `LandingRecordSchemaParityTest`, `LandingStoreTest`,
-`KeptLandingEnvelopeTest` and `LandingDeliveryTest`.
+`KeptLandingEnvelopeTest`, `LandingDeliveryTest`, `EpicLinkageTest` and `EpicEnumerationTest`.
 
 === The Landing Record and Its Envelope
 
@@ -2256,6 +2256,29 @@ caller: a verified read-back is kept, an unverified one is retried while the bud
 is spent. A plan whose epic linkage is `not_orchestrated` or `detached` keeps no envelope at all, because its landing
 reaches no inbox; the reconciliation delivers a kept envelope unchanged and skips one whose `plan_id` `landings.jsonl`
 already records.
+
+=== The Epic Linkage and the Enumeration
+
+`EpicLinkage` is the one resolver of epic membership: it derives the four states from the plan's `origin.epic_id` and
+the two roots the caller passes in — the active root `.marshall/epics/` and the archived root
+`.marshall/archived-epics/` — and reads every header through `EpicHeaderStore`
+(link:{docs}/specification/store-schemas/02-workflow-state-store.adoc#epic-linkage[Store Schemas § Origin and Epic
+Linkage]). A null `epic_id` is `not_orchestrated`. A header readable in the active root is `orchestrated`; a header
+readable in the archived root is `detached`, and the epic is identified only by the `epic_id` in its header, never by
+the dated suffix of its directory. Every other answer is `indeterminate`: an absent epic, an active directory holding
+another epic's header, and any unreadable header — `indeterminate` is never read as `not_orchestrated`, because a header
+that cannot be read may be the epic's own. The `Resolution` carries the directory the readable header was found in and,
+for `indeterminate`, the reason.
+
+The two roots are the epic ledger resolution seam's and are passed in as directories; this type never resolves them.
+
+`EpicEnumeration` lists the epics of both roots through the same header reads and reports per root `root`, `exists`,
+`listed`, `entries_scanned` and `unreadable`
+(link:{docs}/specification/filesystem-layout/03-project-store.adoc#archives[Filesystem Layout § Plan &amp; Epic
+Archives]). A directory without a readable header is named in `unreadable` and does not enter the listing; the other
+epics stay readable, so a single broken snapshot never hides the enumeration. `Report.siblings(epicId)` leaves out every
+archived snapshot whose `epic_id` equals the enumerating epic's own, so an epic never lists itself among its siblings
+however often it was archived.
 
 [#_the_store_substrate]
 == The Store Substrate
