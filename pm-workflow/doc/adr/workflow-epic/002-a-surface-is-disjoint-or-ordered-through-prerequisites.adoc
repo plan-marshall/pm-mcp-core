@@ -26,9 +26,9 @@ and left that boundary to the caller's read.
 
 == Decision
 
-`de.planmarshall.workflow.epic.EpicStagingCheck` compares the candidate's resolved surface with the surface of every live
-member of the `EpicPopulation` it is handed that it does not skip as ordered, and answers `Outcome.Admitted` or
-`Outcome.Refused`.
+`de.planmarshall.workflow.epic.EpicStagingCheck` compares the candidate's resolved surface with the surface of every
+other live member of the `EpicPopulation` it is handed that it does not skip as ordered, and answers `Outcome.Admitted`
+or `Outcome.Refused`.
 
 1. The population is checked for a foreign row first: a row the caller attributed to another epic is a caller error and is
    refused `foreign_population_row` naming the row, before anything is compared, because the check covers one epic (ADR
