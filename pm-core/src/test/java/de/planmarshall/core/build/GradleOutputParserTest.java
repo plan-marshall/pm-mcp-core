@@ -71,7 +71,7 @@ class GradleOutputParserTest extends ParsedBuildPortedTest {
         var build = GradleOutputParser.parse(logText);
 
         assertEquals(List.of(new SkippedTest("pm-core", "com.example.SkippedTest > off", null)),
-                build.skippedTests(), "the failed test task carries its module, the jar task clears it");
+                build.skippedTests(), "the test task names its module, the jar task clears it");
     }
 
     @Test
