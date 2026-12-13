@@ -249,6 +249,41 @@ class DiscoveryJobKeyTest {
         }
     }
 
+    @Nested
+    @DisplayName("the descriptor set of a build system without a compiled template")
+    class EnrolledTemplateDescriptorSet {
+
+        @Test
+        @DisplayName("changes the key of an npm job for its own descriptors")
+        void changesTheKeyOfAnNpmJob() {
+            var npm = ProjectEnrolment.BuildSystem.NPM;
+            var template = ProjectEnrolment.Argv.of("run", "discover");
+            var files = new LinkedHashMap<String, byte[]>();
+            files.put("package.json", bytes("{\"name\":\"app\"}"));
+            files.put("README.md", bytes("# app"));
+            var key = DiscoveryJobKey.of(npm, files, template, digest(), digest());
+
+            var changed = DiscoveryJobKey.of(npm, with(files, "package.json", "{\"name\":\"other\"}"), template,
+                    key.environmentDigest(), key.settingsDigest());
+
+            assertNotEquals(key.descriptorDigest(), changed.descriptorDigest(),
+                    "A changed package.json changes an npm job's key");
+        }
+
+        @Test
+        @DisplayName("ignores a listed path that escapes the listing")
+        void ignoresAnEscapingPath() {
+            var files = new LinkedHashMap<>(mavenFiles());
+            files.put("../outside/pom.xml", bytes("<project><artifactId>outside</artifactId></project>"));
+            var key = DiscoveryJobKey.of(MAVEN, files, mavenTemplate(), digest(), digest());
+            var without = DiscoveryJobKey.of(MAVEN, mavenFiles(), mavenTemplate(), key.environmentDigest(),
+                    key.settingsDigest());
+
+            assertEquals(without.descriptorDigest(), key.descriptorDigest(),
+                    "A path outside the listing is no descriptor");
+        }
+    }
+
     @Test
     @DisplayName("refuses a digest that is not 64 lower-case hexadecimal digits")
     void refusesAMalformedDigest() {

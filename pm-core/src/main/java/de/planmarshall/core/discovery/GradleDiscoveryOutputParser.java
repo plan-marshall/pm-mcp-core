@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 
@@ -24,19 +25,21 @@ import de.planmarshall.core.domain.DiscoveryJobOutput;
 import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
 
 /**
- * The parse of the Gradle discovery job's text output into one {@link DiscoveryJobOutput} per project (Domain
- * Extensions § Server-Owned Module Discovery).
+ * The parse of the Gradle discovery job's text output into one {@link DiscoveryJobOutput} per project (Domain Extensions
+ * § Server-Owned Module Discovery).
  * <p>
  * The job runs {@code properties}, {@code dependencies} and {@code tasks} with {@code --console=plain}. Its output
- * separates the projects with a line of dashes around {@code Root project '<name>'} or {@code Project ':<path>'}, and
- * names the running task with {@code > Task :<path>:<task>}. The {@code properties} report states the project's
- * {@code plugins} and {@code sourceSets} properties, the {@code dependencies} report its configurations with their
- * {@code +--- } / {@code \--- } trees, and the {@code tasks} report the runnable tasks of a project.
+ * separates the projects with a line of dashes around {@code Root project '<name>'} or {@code Project ':<path>'}, names
+ * the running task with {@code > Task :<path>:<task>}, and states the dependency trees of the {@code dependencies}
+ * report per configuration. The parse is keyed by the Gradle project path the output names ({@code :} for the root
+ * project, {@code :app} for a subproject).
  * <p>
- * The parse is keyed by the Gradle project path the output names ({@code :} for the root project, {@code :app} for a
- * subproject). A direct dependency stated as {@code project :lib} is a module dependency, every other one is external
- * with the configuration it is resolved in. A dependency body the parser cannot read is a diagnostic of the project
- * and never an empty dependency list posing as a parsed one; an output that ends without the build's closing line is
+ * A direct dependency stated as {@code project ':lib'} is a module dependency, every other one is external with the
+ * configuration it is resolved in. The source sets come from the configurations' own descriptions ({@code for source
+ * set 'main'}, {@code for source set 'test'}), and the applied plugins from a {@code plugins: [<id>]} property the report
+ * states — Gradle 9 prints {@code plugins: Plugin collection} and then names no id, so a compiled-template run leaves
+ * {@link DiscoveryJobOutput#plugins()} empty. A dependency body the parse cannot read is a diagnostic of the project and
+ * never an empty dependency list posing as a parsed one; an output that ends without the build's closing line is
  * truncated and yields that diagnostic too.
  *
  * @since 0.1
@@ -49,24 +52,29 @@ public final class GradleDiscoveryOutputParser {
     private static final String TASK = "> Task ";
     private static final String BUILD = "BUILD ";
     private static final String DASH = "-";
+    private static final String PROJECT_SEPARATOR = ":";
     private static final String CONFIGURATION_SEPARATOR = " - ";
     private static final String PROJECT_DEPENDENCY = "project ";
+    private static final String QUOTE = "'";
     private static final String NO_DEPENDENCY = "No dependencies";
     private static final String PLUS_BRANCH = "+--- ";
     private static final String LAST_BRANCH = "\\--- ";
     private static final String PIPE_INDENT = "|    ";
     private static final String SPACE_INDENT = "     ";
     private static final String PROPERTY_SEPARATOR = ": ";
-    private static final String SOURCE_SET_PREFIX = "source set ";
+    private static final String SOURCE_SETS = "sourceSets";
+    private static final String PLUGINS = "plugins";
+    private static final String LIST_START = "[";
+    private static final String LIST_END = "]";
+    private static final String ELEMENT_SEPARATOR = ",";
+    private static final String SOURCE_SET = "source set ";
     private static final String PLUGIN_SUFFIX = "Plugin";
     private static final String GENERATED = "@";
-    private static final String COMPILE_TASK = "compile";
-    private static final String JAVA_TASK = "Java";
-    private static final String MAIN_SOURCE_SET = "main";
     private static final String ROOT_PATH = ":";
     private static final int DIRECT_DEPTH = 1;
     private static final int MINIMUM_DASHES = 40;
-    private static final Pattern TASK_LINE = Pattern.compile("^compile([A-Z][A-Za-z0-9]*)Java - .*$");
+    private static final Pattern SOURCE_SET_NAME = Pattern.compile("source set '([^']+)'");
+    private static final Pattern FEATURE_NAME = Pattern.compile("the '([^']+)' feature");
     private static final Pattern PROPERTY_LINE = Pattern.compile("^[A-Za-z][A-Za-z0-9_.]*: .*$");
     private static final Pattern CONFIGURATION_LINE = Pattern.compile("^[A-Za-z][A-Za-z0-9_.]*( \\([a-z]\\))?$");
 
@@ -101,6 +109,11 @@ public final class GradleDiscoveryOutputParser {
         if (line.startsWith(TASK)) {
             state.section = section(line);
             state.configuration = null;
+            var project = taskProject(line);
+            project.ifPresent(path -> {
+                state.project = path;
+                reading.project(path);
+            });
             return;
         }
         if (isSeparator(line)) {
@@ -123,7 +136,9 @@ public final class GradleDiscoveryOutputParser {
         switch (state.section) {
             case PROPERTIES -> reading.property(state.project, line);
             case DEPENDENCIES -> readDependency(reading, state, line);
-            case TASKS -> reading.task(state.project, line);
+            case TASKS -> {
+                // The tasks report names the projects of the build and states no fact of the shape.
+            }
             case NONE -> {
                 // A line before the first reporting task belongs to the build's own log.
             }
@@ -145,6 +160,7 @@ public final class GradleDiscoveryOutputParser {
         }
         if (isConfiguration(line)) {
             state.configuration = configurationName(line);
+            reading.sourceSets(state.project, line);
             return;
         }
         if (looksLikeTree(line)) {
@@ -163,13 +179,23 @@ public final class GradleDiscoveryOutputParser {
     }
 
     private static Optional<String> projectPath(String line) {
-        if (line.startsWith(ROOT_PROJECT) && line.endsWith("'")) {
+        if (line.startsWith(ROOT_PROJECT) && line.endsWith(QUOTE)) {
             return Optional.of(ROOT_PATH);
         }
-        if (line.startsWith(PROJECT) && line.endsWith("'")) {
+        if (line.startsWith(PROJECT) && line.endsWith(QUOTE)) {
             return Optional.of(line.substring(PROJECT.length(), line.length() - 1));
         }
         return Optional.empty();
+    }
+
+    /** @return the project path a task line names, {@code :app} for {@code > Task :app:dependencies} */
+    private static Optional<String> taskProject(String line) {
+        var path = line.substring(TASK.length()).trim();
+        var last = path.lastIndexOf(PROJECT_SEPARATOR);
+        if (last <= 0) {
+            return Optional.empty();
+        }
+        return Optional.of(path.substring(0, last));
     }
 
     private static Section section(String line) {
@@ -186,8 +212,7 @@ public final class GradleDiscoveryOutputParser {
     }
 
     private static boolean isConfiguration(String line) {
-        var name = configurationName(line);
-        return CONFIGURATION_LINE.matcher(name).matches();
+        return CONFIGURATION_LINE.matcher(configurationName(line)).matches();
     }
 
     private static String configurationName(String line) {
@@ -209,12 +234,22 @@ public final class GradleDiscoveryOutputParser {
         if (value.startsWith(PROJECT_DEPENDENCY)) {
             var path = value.substring(PROJECT_DEPENDENCY.length()).trim();
             var end = path.indexOf(' ');
-            return Optional.of(new Branch(depth + 1, end < 0 ? path : path.substring(0, end), Kind.PROJECT));
+            return Optional.of(new Branch(depth + 1, projectReference(path.substring(0, end < 0 ? path.length() : end)),
+                    Kind.PROJECT));
         }
         var end = value.indexOf(' ');
         var coordinate = end < 0 ? value : value.substring(0, end);
         return Optional.of(new Branch(depth + 1, coordinate,
-                coordinate.split(":").length >= 2 ? Kind.EXTERNAL : Kind.UNREADABLE));
+                coordinate.split(PROJECT_SEPARATOR).length >= 2 ? Kind.EXTERNAL : Kind.UNREADABLE));
+    }
+
+    /** @return the Gradle project path of a dependency line's project reference, {@code ':lib'} and {@code lib} both */
+    private static String projectReference(String reference) {
+        var path = reference;
+        if (path.length() >= 2 && path.startsWith(QUOTE) && path.endsWith(QUOTE)) {
+            path = path.substring(1, path.length() - 1);
+        }
+        return path.startsWith(PROJECT_SEPARATOR) ? path : PROJECT_SEPARATOR + path;
     }
 
     /** The state of one parse across the lines of the output. */
@@ -231,7 +266,7 @@ public final class GradleDiscoveryOutputParser {
     private static final class Facts {
 
         private final List<String> plugins = new ArrayList<>();
-        private final List<String> sourceSets = new ArrayList<>();
+        private final Set<String> sourceSets = new LinkedHashSet<>();
         private final Set<String> moduleDependencies = new LinkedHashSet<>();
         private final Set<ExternalDependency> externalDependencies = new LinkedHashSet<>();
         private final List<String> diagnostics = new ArrayList<>();
@@ -258,29 +293,48 @@ public final class GradleDiscoveryOutputParser {
             var name = line.substring(0, separator);
             var value = line.substring(separator + PROPERTY_SEPARATOR.length()).trim();
             var entry = factsOf(project);
-            if ("sourceSets".equals(name)) {
+            if (SOURCE_SETS.equals(name)) {
                 entry.sourceSets.addAll(sourceSets(value));
-            } else if ("plugins".equals(name)) {
+            } else if (PLUGINS.equals(name)) {
                 entry.plugins.addAll(plugins(value));
+            }
+        }
+
+        /**
+         * Reads the source sets a configuration's description names: the report describes a configuration of a source set
+         * ("for source set 'main'", "of source set 'test'") and of a feature ("the 'main' feature").
+         */
+        private void sourceSets(String project, String line) {
+            var named = new LinkedHashSet<String>();
+            var sourceSet = SOURCE_SET_NAME.matcher(line);
+            while (sourceSet.find()) {
+                named.add(sourceSet.group(1));
+            }
+            var feature = FEATURE_NAME.matcher(line);
+            while (feature.find()) {
+                named.add(feature.group(1));
+            }
+            if (!named.isEmpty()) {
+                factsOf(project).sourceSets.addAll(named);
             }
         }
 
         private static List<String> sourceSets(String value) {
             return values(value).stream()
-                    .filter(sourceSet -> sourceSet.startsWith(SOURCE_SET_PREFIX))
-                    .map(sourceSet -> sourceSet.substring(SOURCE_SET_PREFIX.length()).trim())
+                    .filter(sourceSet -> sourceSet.startsWith(SOURCE_SET))
+                    .map(sourceSet -> sourceSet.substring(SOURCE_SET.length()).trim())
                     .filter(sourceSet -> !sourceSet.isEmpty())
                     .toList();
         }
 
         private static List<String> plugins(String value) {
             return values(value).stream()
-                    .map(plugin -> pluginType(plugin))
+                    .map(Reading::pluginId)
                     .filter(plugin -> !plugin.isEmpty())
                     .toList();
         }
 
-        private static String pluginType(String plugin) {
+        private static String pluginId(String plugin) {
             var name = plugin;
             var generated = name.indexOf(GENERATED);
             if (generated >= 0) {
@@ -308,35 +362,24 @@ public final class GradleDiscoveryOutputParser {
             return builder.toString();
         }
 
+        /**
+         * @param value a property value as the report renders it
+         * @return its elements; empty for a value that is no list, so a rendering such as {@code Plugin collection} names
+         *         no element
+         */
         private static List<String> values(String value) {
             var text = value.trim();
-            if (text.startsWith("[") && text.endsWith("]")) {
-                text = text.substring(1, text.length() - 1);
+            if (!text.startsWith(LIST_START) || !text.endsWith(LIST_END)) {
+                return List.of();
             }
             var values = new ArrayList<String>();
-            for (var element : text.split(",")) {
+            for (var element : text.substring(1, text.length() - 1).split(ELEMENT_SEPARATOR)) {
                 var trimmed = element.trim();
                 if (!trimmed.isEmpty()) {
                     values.add(trimmed);
                 }
             }
             return values;
-        }
-
-        private void task(String project, String line) {
-            var matcher = TASK_LINE.matcher(line);
-            if (!matcher.matches()) {
-                return;
-            }
-            var name = matcher.group(1);
-            var entry = factsOf(project);
-            if (entry.sourceSets.isEmpty()) {
-                entry.sourceSets.add(MAIN_SOURCE_SET);
-            }
-            var sourceSet = Character.toLowerCase(name.charAt(0)) + name.substring(1);
-            if (!entry.sourceSets.contains(sourceSet)) {
-                entry.sourceSets.add(sourceSet);
-            }
         }
 
         private void dependency(String project, String configuration, Branch branch) {
@@ -371,7 +414,7 @@ public final class GradleDiscoveryOutputParser {
             facts.forEach((project, entry) -> outputs.put(project, DiscoveryJobOutput.builder()
                     .outcome(DiscoveryJobOutput.Outcome.RAN)
                     .plugins(entry.plugins)
-                    .sourceSets(entry.sourceSets)
+                    .sourceSets(List.copyOf(entry.sourceSets))
                     .moduleDependencies(List.copyOf(entry.moduleDependencies))
                     .externalDependencies(List.copyOf(entry.externalDependencies))
                     .diagnostics(entry.diagnostics)

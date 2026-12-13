@@ -118,17 +118,19 @@ hash of any one descriptor file). A diagnostic names the descriptor path and the
 the 2000 characters the schema admits.
 
 `ModuleDiscoveryFact` maps the snapshot into the fact's value, provides the value schema of the kind
-`module_discovery` (`kindSpec()`), returns the registry with the kind registered (`kinds()`) and is the one write path
-(`write(DerivedFactStore, ModuleDiscoverySnapshot, Instant)`). The write goes through `DerivedFactStore.refresh` under
-the store's derived-facts lock with the snapshot's descriptor tree hash as `input_digest`, so a second write of an
+`module_discovery` (`kindSpec()`), returns the registry with the kind registered (`kinds()`) and is the crawl's write
+path (`write(DerivedFactStore, ModuleDiscoverySnapshot, Instant)`). The write goes through `DerivedFactStore.refresh`
+under the store's derived-facts lock with the snapshot's descriptor tree hash as `input_digest`, so a second write of an
 unchanged tree is the store's no-op. A composition that owns the store builds its registry from
 `ModuleDiscoveryFact.kinds()`; a store whose registry has no `module_discovery` kind refuses the write as indeterminate
 (ADR core-discovery/005, ADR core-store/053).
 
-The entry's `input_digest` is the crawl's descriptor tree hash: the cache key of the snapshot, not the discovery-job cache
-key the In-Process Crawl bullet of the specification defines, which covers the files of a build system's job. The job
-templates are not implemented here; this plan's digest covers the descriptors of the module set, which is why a skip
-check needs no crawl.
+The entry's `input_digest` is the crawl's descriptor tree hash: the cache key of the snapshot, which is why a skip check
+needs no crawl. It is not the discovery-job cache key of `DiscoveryJobKey`, which covers the build system's own descriptor
+set, the template, the build environment and the user settings file; a write that carries a job's result keys the entry by
+the tree hash, the template and that job key together (§ The Discovery Jobs), so a changed job key refreshes the stored
+value although no descriptor byte moved. The value of an entry the store held before travels into the crawl's write, so
+the two write paths never drop each other's job facts.
 
 The per-module `descriptor_hash` is the SHA-256 over the module's descriptor paths and content hashes; a module without
 a descriptor (a Gradle `include`, the documentation, a plugin bundle without a manifest) carries the hash of no bytes.
@@ -149,7 +151,8 @@ carry this package's share of that contract, and the start of the job is owed ou
   `help:all-profiles dependency:tree -DoutputType=text`, Gradle `properties dependencies tasks --console=plain` — keyed by
   build system under the template name `modules`. `resolve(ProjectEnrolment.Build, BuildSystem)` answers the enrolled
   argument vector of `build.discovery_templates.<build_system>.modules` when the enrolment carries one and the compiled
-  default otherwise, never an empty vector; npm and `pyproject` own no discovery job and resolve to no template.
+  default otherwise, never an empty vector; npm and `pyproject` own no compiled template, so they resolve to one only when
+  the enrolment names it.
 * `DiscoveryJobKey` is the cache key of a job: the digest of the build system's own descriptor set, the digest of the
   resolved template, the digest of the captured build environment and the digest of the build tool's user settings file.
   `of(BuildSystem, Map, Argv, String, String)` computes the four digests from the crawl's confined file listing — the
@@ -161,13 +164,16 @@ carry this package's share of that contract, and the start of the job is owed ou
   `core.domain.DiscoveryJobOutput` per module, keyed by the identifier the build system uses (the Maven artifact id, the
   Gradle project path with `:` for the root project). Both record a module's direct dependencies only, classify a direct
   dependency whose coordinate names another module as a module dependency, and report a section they cannot read — a
-  truncated tree included — as a diagnostic of that module.
+  truncated tree included — as a diagnostic of that module. The Gradle source sets come from the configurations' own
+  descriptions (`for source set 'main'`), and its applied plugins from a `plugins: [<id>]` property: Gradle 9 renders
+  `plugins: Plugin collection` and names no id, so a compiled-template run states no plugin for either build system.
 * `DiscoveryJobFacts` merges one job result into the `module_discovery` fact as `job_facts[<template>] = {job_id, value}`
-  of every module and is the one write path (`write(DerivedFactStore, ModuleDiscoverySnapshot, JobOutcome, Instant)`).
-  The value carries `cache_key` and `outcome` and, for a job that ran, the parsed facts; a job that could not run carries
-  its outcome and the statement why and no dependency key, so a resolver reports `NOT_RUN` instead of an empty edge set.
-  A job that never started has no allocated id and is recorded under `RESERVED_JOB_ID`. The merge is pure and keeps the
-  other templates' entries, so a second template does not drop the first one's.
+  of every module and is the job's write path (`write(DerivedFactStore, ModuleDiscoverySnapshot, JobOutcome, Instant)`).
+  The value carries `cache_key` and `outcome` and, for a job that ran, `reported` and the parsed facts; a module the
+  output does not report carries `reported: false` and no dependency key, so a resolver reads its edges as unknown instead
+  of as an empty set, exactly as a job that could not run carries its outcome and the statement why. A job that never
+  started has no allocated id and is recorded under `RESERVED_JOB_ID`. The merge is pure, keeps the other templates'
+  entries and reads the value the store held before, so a second template does not drop the first one's facts.
 
 The start, the confinement and egress of the job, the capture of the build environment digest and of the user settings
 digest, and the call of `DiscoveryJobFacts.write` with the job's recorded output are owed to

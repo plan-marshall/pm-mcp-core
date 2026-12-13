@@ -28,8 +28,8 @@ import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
 
 /**
  * The parse of the Gradle discovery job output (Domain Extensions § Server-Owned Module Discovery). The fixture is the
- * two-project output named in {@code discovery-jobs/PROVENANCE.txt}; its project paths and source sets are the
- * contract.
+ * recorded output of the two-project fixture named in {@code discovery-jobs/PROVENANCE.txt}; its project paths, source
+ * sets and coordinates are the contract.
  */
 @DisplayName("Gradle discovery output parser")
 class GradleDiscoveryOutputParserTest {
@@ -75,34 +75,37 @@ class GradleDiscoveryOutputParserTest {
 
             assertAll(
                     () -> assertEquals(List.of(":lib"), project(outputs, ":app").moduleDependencies(),
-                            ":app depends on :lib in two configurations"),
+                            ":app depends on :lib in five configurations"),
+                    () -> assertFalse(project(outputs, ":app").moduleDependencies().contains("lib"),
+                            "The bare project reference is normalized once"),
                     () -> assertTrue(project(outputs, ":lib").moduleDependencies().isEmpty(),
                             ":lib depends on no project of the build"));
         }
 
         @Test
-        @DisplayName("reads the source sets the properties report states")
+        @DisplayName("reads the source sets the configuration descriptions name")
         void readsTheSourceSets() {
             var outputs = GradleDiscoveryOutputParser.parse(fixture());
 
             assertAll(
-                    () -> assertEquals(List.of("main", "test", "integrationTest"),
-                            project(outputs, ":app").sourceSets(),
-                            "The app project names three source sets"),
-                    () -> assertEquals(List.of("main", "test"), project(outputs, ":lib").sourceSets(),
-                            "The lib project names two source sets"));
+                    () -> assertEquals(List.of("main", "test"), project(outputs, ":app").sourceSets(),
+                            "The app project names two source sets"),
+                    () -> assertEquals(List.of("main"), project(outputs, ":lib").sourceSets(),
+                            "The lib project names one source set"),
+                    () -> assertTrue(project(outputs, ":").sourceSets().isEmpty(),
+                            "The root project names no source set"));
         }
 
         @Test
-        @DisplayName("reads the applied plugins from the property class names")
-        void readsTheAppliedPlugins() {
+        @DisplayName("names no plugin id for the rendering the report states")
+        void namesNoPluginIdForACollectionRendering() {
             var outputs = GradleDiscoveryOutputParser.parse(fixture());
 
             assertAll(
-                    () -> assertEquals(List.of("help-tasks", "java", "application"),
-                            project(outputs, ":").plugins(), "The root project applies three plugins"),
-                    () -> assertEquals(List.of("help-tasks", "java-library"),
-                            project(outputs, ":lib").plugins(), "The lib project applies the java-library plugin"));
+                    () -> assertTrue(project(outputs, ":app").plugins().isEmpty(),
+                            "A plugin collection rendering names no id"),
+                    () -> assertTrue(project(outputs, ":").plugins().isEmpty(),
+                            "The root project names no plugin id"));
         }
     }
 
@@ -116,8 +119,12 @@ class GradleDiscoveryOutputParserTest {
             var output = project(GradleDiscoveryOutputParser.parse(fixture()), ":lib");
 
             assertAll(
-                    () -> assertEquals(List.of(new ExternalDependency("org.example:core:1.0.0", "compileClasspath")),
-                            output.externalDependencies(), "The compile classpath names one external dependency"),
+                    () -> assertTrue(output.externalDependencies().contains(
+                                    new ExternalDependency("com.google.guava:guava:33.4.8-jre", "compileClasspath")),
+                            "The compile classpath names the guava dependency"),
+                    () -> assertTrue(output.externalDependencies().contains(
+                                    new ExternalDependency("com.google.guava:guava:33.4.8-jre", "api")),
+                            "The api configuration names it too"),
                     () -> assertTrue(output.diagnostics().isEmpty(), "The fixture has no unreadable section"));
         }
 
@@ -128,11 +135,14 @@ class GradleDiscoveryOutputParserTest {
 
             assertAll(
                     () -> assertTrue(output.externalDependencies().contains(
-                                    new ExternalDependency("org.example:shared:1.2.3", "compileClasspath")),
-                            "The direct shared dependency is read"),
+                                    new ExternalDependency("org.slf4j:slf4j-api:2.0.18", "compileClasspath")),
+                            "The direct slf4j dependency is read"),
+                    () -> assertTrue(output.externalDependencies().contains(
+                                    new ExternalDependency("org.junit.jupiter:junit-jupiter:5.11.4", "testCompileClasspath")),
+                            "The direct test dependency is read"),
                     () -> assertFalse(output.externalDependencies().stream()
-                                    .anyMatch(dependency -> dependency.coordinate().startsWith("org.example:core")),
-                            "The transitive core dependency is no direct edge"));
+                                    .anyMatch(dependency -> dependency.coordinate().startsWith("com.google.guava")),
+                            "The transitive guava dependency is no direct edge"));
         }
     }
 
@@ -144,10 +154,9 @@ class GradleDiscoveryOutputParserTest {
         @DisplayName("reports a truncated report as a diagnostic, not as an empty list")
         void reportsATruncatedReport() {
             var lines = fixture().lines().toList();
-            var header = lines.indexOf("compileClasspath - Compile classpath for source set 'main'.");
-            var lastProject = lines.lastIndexOf("api - API dependencies for the 'main' feature. (n)");
-            assertTrue(header > 0 && lastProject > header, "The fixture carries both configuration headers");
-            var truncated = String.join("\n", lines.subList(0, lastProject + 1));
+            var api = lines.lastIndexOf("api - API dependencies for the 'main' feature. (n)");
+            assertTrue(api > 0, "The fixture carries the api configuration of :lib");
+            var truncated = String.join("\n", lines.subList(0, api + 1));
 
             var output = project(GradleDiscoveryOutputParser.parse(truncated), ":lib");
 
@@ -177,7 +186,7 @@ class GradleDiscoveryOutputParserTest {
 
             assertAll(
                     () -> assertTrue(output.externalDependencies().isEmpty(), "The line is no dependency without a "
-                            + "configuration"),
+                                    + "configuration"),
                     () -> assertTrue(output.diagnostics().contains(
                                     "a dependency line names no configuration: +--- org.example:shared:1.2.3"),
                             "The missing configuration is the diagnostic"));

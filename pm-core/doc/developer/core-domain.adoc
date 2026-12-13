@@ -81,12 +81,12 @@ of `Store Schemas § Derived Fact Kinds: module_discovery` carries a `build_syst
 `DiscoveryJobOutput` is the parsed result of one build system's discovery job for one module, and it lives here because
 the `maven` and `gradle` resolvers of Axis C read it: a resolver derives its edges from this value and never parses the
 job's text. Its closed `Outcome` states whether the job ran (`ran`, `failed_to_start`, `timeout`, `refused`); a job that
-ran carries the module's active and optional profiles, its applied plugins, its source sets, its inter-module
+ran (`ran()`) carries the module's active and optional profiles, its applied plugins, its source sets, its inter-module
 dependencies as coordinates and its external dependencies as `ExternalDependency(coordinate, scope)` with the scope or
 configuration they are resolved in. `diagnostics` names the sections of the output the parse could not read, so a
-consumer that sees dependencies and diagnostics together knows the list is incomplete. The facts of a job that did not run
-are empty by construction (`notRan(outcome, diagnostic)`), so a module whose job could not run is never mistaken for a
-module without dependencies. The shape, its record in the fact and the job's cache key are decided in ADR
+consumer that sees dependencies and diagnostics together knows the list is incomplete. A job that did not run carries no
+facts at all, and the fact records that state instead of an empty edge set: a module the job's output does not report is
+recorded as `reported: false`. The shape, its record in the fact and the job's cache key are decided in ADR
 core-discovery/006.
 
 == Axis A: Skill Loading and Applicability

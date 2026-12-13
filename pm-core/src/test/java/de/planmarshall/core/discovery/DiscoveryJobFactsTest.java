@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -191,7 +192,7 @@ class DiscoveryJobFactsTest {
 
         @Test
         @DisplayName("writes a ran result that reads back and validates against the schema")
-        void writesARanResultThatValidates(@TempDir Path root) throws Exception {
+        void writesARanResultThatValidates() throws Exception {
             var snap = snapshot(digest(), module("app", "de.example:app"), module("child", "de.example:child"));
             var modules = new LinkedHashMap<String, DiscoveryJobOutput>();
             modules.put("app", output("de.example:child"));
@@ -220,7 +221,7 @@ class DiscoveryJobFactsTest {
 
         @Test
         @DisplayName("records a timeout with its outcome and no dependency")
-        void recordsATimeoutWithoutDependency(@TempDir Path root) throws Exception {
+        void recordsATimeoutWithoutDependency() throws Exception {
             var snap = snapshot(digest(), module("app", "de.example:app"));
             var timedOut = DiscoveryJobFacts.JobOutcome.builder()
                     .template(TEMPLATE)
@@ -246,7 +247,7 @@ class DiscoveryJobFactsTest {
 
         @Test
         @DisplayName("records a job that never started under the reserved job id")
-        void recordsANeverStartedJobUnderTheReservedId(@TempDir Path root) throws Exception {
+        void recordsANeverStartedJobUnderTheReservedId() throws Exception {
             var snap = snapshot(digest(), module("app", "de.example:app"));
             var neverStarted = DiscoveryJobFacts.JobOutcome.builder()
                     .template(TEMPLATE)
@@ -268,7 +269,7 @@ class DiscoveryJobFactsTest {
 
         @Test
         @DisplayName("is a no-op for a second write of the same key")
-        void isANoOpForTheSameKey(@TempDir Path root) throws Exception {
+        void isANoOpForTheSameKey() throws Exception {
             var snap = snapshot(digest(), module("app", "de.example:app"));
             var job = ran(TEMPLATE, Map.of("app", output()));
             var derivedFacts = store(base);
@@ -290,7 +291,7 @@ class DiscoveryJobFactsTest {
 
         @Test
         @DisplayName("keeps the job facts of another template")
-        void keepsTheJobFactsOfAnotherTemplate(@TempDir Path root) throws Exception {
+        void keepsTheJobFactsOfAnotherTemplate() throws Exception {
             var snap = snapshot(digest(), module("app", "de.example:app"));
             var derivedFacts = store(base);
             DiscoveryJobFacts.write(derivedFacts, snap, ran(TEMPLATE, Map.of("app", output())), NOW);
@@ -307,7 +308,7 @@ class DiscoveryJobFactsTest {
 
         @Test
         @DisplayName("drops the job facts of a module the crawl no longer finds")
-        void dropsTheJobFactsOfAVanishedModule(@TempDir Path root) throws Exception {
+        void dropsTheJobFactsOfAVanishedModule() throws Exception {
             var before = snapshot(digest(), module("app", "de.example:app"), module("gone", "de.example:gone"));
             var derivedFacts = store(base);
             DiscoveryJobFacts.write(derivedFacts, before, ran(TEMPLATE, Map.of()), NOW);
@@ -320,12 +321,52 @@ class DiscoveryJobFactsTest {
             assertAll(
                     () -> assertEquals(1, modules.size(), "The crawl states one module after the drop"),
                     () -> assertEquals("app", text((JsonObject) modules.getFirst(), "module_id"),
-                            "The remaining module is the crawled one"));
+                            "The remaining module is the crawled one"),
+                    () -> assertTrue(jobFacts(value, "app").get(TEMPLATE).isPresent(),
+                            "The remaining module keeps its job facts"));
         }
 
         @Test
-        @DisplayName("records the outcome of a module the job stated nothing about")
-        void recordsTheOutcomeOfAnUnstatedModule(@TempDir Path root) throws Exception {
+        @DisplayName("keeps the job facts when the crawl writes the fact again")
+        void keepsTheJobFactsOnACrawlWrite() throws Exception {
+            var snap = snapshot(digest(), module("app", "de.example:app"));
+            var derivedFacts = store(base);
+            DiscoveryJobFacts.write(derivedFacts, snap, ran(TEMPLATE, Map.of("app", output())), NOW);
+
+            ModuleDiscoveryFact.write(derivedFacts, snapshot(digest(), module("app", "de.example:app")), NOW);
+
+            var value = readBack(file).fact(KEY).orElseThrow().value();
+            assertAll(
+                    () -> assertTrue(jobFacts(value, "app").get(TEMPLATE).isPresent(),
+                            "The crawl's write carries the job's facts"),
+                    () -> assertEquals(List.of("main", "test"),
+                            strings(jobValue(value, "app", TEMPLATE), "source_sets"),
+                            "The carried job facts keep their value"));
+        }
+
+        @Test
+        @DisplayName("derives again when the job's key changes")
+        void derivesAgainWhenTheKeyChanges() throws Exception {
+            var snap = snapshot(digest(), module("app", "de.example:app"));
+            var derivedFacts = store(base);
+            DiscoveryJobFacts.write(derivedFacts, snap, ran(TEMPLATE, Map.of("app", output())), NOW);
+            var firstKey = text(jobValue(derivedFacts.fact(KEY).orElseThrow().value(), "app", TEMPLATE), "cache_key");
+
+            DiscoveryJobFacts.write(derivedFacts, snap, ran(TEMPLATE, Map.of("app", output())), NOW.plusSeconds(60));
+
+            var secondKey = text(jobValue(derivedFacts.fact(KEY).orElseThrow().value(), "app", TEMPLATE), "cache_key");
+            assertAll(
+                    () -> assertNotEquals(firstKey, secondKey, "A new job key replaces the recorded value"),
+                    () -> assertEquals(DiscoveryJobOutput.Outcome.RAN,
+                            DiscoveryJobOutput.Outcome.fromWireName(
+                                    text(jobValue(derivedFacts.fact(KEY).orElseThrow().value(), "app", TEMPLATE),
+                                            "outcome")).orElseThrow(),
+                            "The value keeps its outcome"));
+        }
+
+        @Test
+        @DisplayName("marks a module the job's output does not report as unreported")
+        void marksAnUnreportedModule() throws Exception {
             var snap = snapshot(digest(), module("app", "de.example:app"));
 
             DiscoveryJobFacts.write(store(base), snap, ran(TEMPLATE, Map.of()), NOW);
@@ -333,14 +374,18 @@ class DiscoveryJobFactsTest {
             var facts = jobValue(readBack(file).fact(KEY).orElseThrow().value(), "app", TEMPLATE);
             assertAll(
                     () -> assertEquals("ran", text(facts, "outcome"), "The module carries the job's outcome"),
-                    () -> assertTrue(strings(facts, "module_dependencies").isEmpty(),
-                            "A module the output does not name has no edge"),
+                    () -> assertFalse(facts.get("reported")
+                                    .map(value -> value instanceof JsonValue.JsonBoolean flag && flag.value())
+                                    .orElse(true),
+                            "A module the output does not name is unreported"),
+                    () -> assertFalse(facts.get("module_dependencies").isPresent(),
+                            "An unreported module states no edge at all"),
                     () -> assertTrue(facts.get("cache_key").isPresent(), "The module carries the cache key"));
         }
 
         @Test
         @DisplayName("resolves a Gradle project path against the module path")
-        void resolvesAGradleProjectPath(@TempDir Path root) throws Exception {
+        void resolvesAGradleProjectPath() throws Exception {
             var gradle = DiscoveredModuleFacts.builder()
                     .moduleId("app")
                     .path("app")

@@ -23,8 +23,10 @@ import de.planmarshall.core.store.ProjectEnrolment;
  * {@code dependency:tree -DoutputType=text}, Gradle {@code properties}, {@code dependencies} and {@code tasks} with
  * {@code --console=plain}. A project's enrolment overrides a template under
  * {@code build.discovery_templates.<build_system>.<name>}; the resolution answers the enrolled argument vector or the
- * compiled one, never an empty vector. npm and {@code pyproject} have no discovery job, so they resolve to no
- * template at all.
+ * compiled one, never an empty vector. The name is {@link #TEMPLATE} — one template per build system is what the
+ * specification's table declares, and an entry of the enrolment under another name belongs to no job of this
+ * specification. npm and {@code pyproject} own no compiled template, so they resolve to one only when the enrolment
+ * names it.
  *
  * @since 0.1
  */

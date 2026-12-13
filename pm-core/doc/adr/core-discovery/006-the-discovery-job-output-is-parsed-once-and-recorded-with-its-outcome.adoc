@@ -61,17 +61,29 @@ absent user settings file is the digest of no bytes.
 
 **The record is the schema's, with the outcome inside the value.** `DiscoveryJobFacts` merges one job result into the
 fact under `job_facts[<template>] = {job_id, value}` of every module of the crawl. The value carries `cache_key` and
-`outcome` and, for a job that ran, the parsed facts and the diagnostics; for a job that could not run it carries the
-outcome and the statement why, and no dependency key at all, so `NOT_RUN` is never read as an empty edge set. A job
-that never started has no allocated id, so it is recorded under the reserved id `b-0000000000000000`: it matches the
-schema's pattern, no allocation of `JobRecordStore.allocate` produces it, and no schema change is needed. The merge is
-pure and carries the other templates' entries over from the value the store held before, so a second template keeps the
-first one's facts and a module the crawl no longer finds drops its job facts on the next write.
+`outcome` and, for a job that ran, `reported` and the parsed facts and diagnostics. `reported` is `false` for a module the
+job's output does not name at all — the reporting tasks of Gradle report the project they are invoked on, so an output can
+run cleanly and still say nothing about a crawled module — and such a module carries no dependency key, so `unknown` is
+never read as an empty edge set; for a job that could not run the value carries the outcome and the statement why, and no
+dependency key at all, so `NOT_RUN` is never read as an empty edge set either. A job that never started has no allocated
+id, so it is recorded under the reserved id `b-0000000000000000`: it matches the schema's pattern, no allocation of
+`JobRecordStore.allocate` produces it, and no schema change is needed. The merge is pure: the module records come from the
+crawl and the other templates' entries from the value the store held before, so a second template keeps the first one's
+facts and a module the crawl no longer finds drops its job facts on the next write. The crawl's own write path carries the
+previous value's job facts the same way, so the two writers never drop each other's entries.
 
-**One write path through the store's lock.** `DiscoveryJobFacts.write` stores the merged value through
+**One write path through the store's lock, keyed by the job.** `DiscoveryJobFacts.write` stores the merged value through
 `DerivedFactStore.refresh` with an `input_digest` over the crawl's descriptor tree hash, the template and the job's cache
 key. A second write of the same key is the store's no-op — that is what a reused key means — and a changed key or crawl
-derives the value again.
+derives the value again; the entry therefore refreshes on a changed job key although no descriptor byte moved, which is
+what the fact's `inputs` state.
+
+**What the compiled templates state, and what they do not.** The Maven template prints no list of the project's build
+plugins; the Gradle `properties` report of Gradle 9 renders `plugins: Plugin collection` and `sourceSets: SourceSet
+container`, so it names neither a plugin id nor a source-set name. The parser reads the source-set names from the
+`dependencies` report's own configuration descriptions (`for source set 'main'`), and a `plugins:` value that is a list
+of plugin class names is read as the plugin ids; with the compiled templates `plugins` is therefore empty for both build
+systems, and the field is the one a template that prints a plugin list fills.
 
 == Alternatives Considered
 
@@ -81,6 +93,9 @@ derives the value again.
   the format version stays 1 (R13); the outcome belongs to the job, not to the crawl's module facts.
 * Record the outcome of a job that never started without a `job_id`, or with `null`: rejected — the schema requires the
   pattern, and a value outside it would make the fact unreadable for every consumer.
+* Record a module the job's output does not name as a `ran` value with empty dependency lists: rejected — the reporting
+  tasks of Gradle report only the project they are invoked on, so an empty list there is not a measurement, and the
+  `reported` flag is what keeps `unknown` distinguishable from an empty edge set.
 * Key the job by the build tool's version and the template alone: rejected — the specification names four inputs, and a
   key that omits the descriptor set reuses an output the build tool would compute differently.
 * Record transitively resolved dependencies as facts: rejected — the module graph is a graph of declared dependencies, and

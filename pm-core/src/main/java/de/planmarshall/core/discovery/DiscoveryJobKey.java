@@ -40,8 +40,11 @@ import de.planmarshall.core.store.ProjectEnrolment;
  * descriptor set is selected from that listing by the build system's own rule (Maven: every {@code pom.xml},
  * {@code .mvn/maven.config} and {@code .mvn/jvm.config}; Gradle: {@code settings.gradle(.kts)}, every
  * {@code build.gradle(.kts)} — the build files under {@code buildSrc/} carry those names and are part of the set —,
- * {@code gradle.properties}, {@code gradle/libs.versions.toml} and every version catalog a settings file names). A
- * file outside the set, such as a {@code README.md} or a {@code package.json}, leaves the key unchanged.
+ * {@code gradle.properties}, {@code gradle/libs.versions.toml} and every version catalog a settings file names; npm:
+ * {@code package.json}, {@code tsconfig.json} and the lock files; {@code pyproject}: {@code pyproject.toml} and
+ * {@code uv.lock}, so an enrolled job of a build system without a compiled template still runs when its own descriptors
+ * change). A file outside the set, such as a {@code README.md}, leaves the key unchanged, and a listed path that escapes
+ * the listing with {@code ..} or is absolute is no descriptor at all.
  *
  * @param descriptorDigest  the hash of the build system's descriptor set, 64 lower-case hexadecimal digits
  * @param templateDigest    the digest of the resolved job template, 64 lower-case hexadecimal digits
@@ -73,6 +76,13 @@ String settingsDigest) {
     private static final Set<String> GRADLE_DESCRIPTORS = Set.of("settings.gradle", "settings.gradle.kts", "build.gradle",
             "build.gradle.kts", GRADLE_PROPERTIES);
     private static final Set<String> GRADLE_SETTINGS = Set.of("settings.gradle", "settings.gradle.kts");
+
+    /** The descriptor files of an npm project's job: the manifest, its TypeScript configuration and its lock files. */
+    private static final Set<String> NPM_DESCRIPTORS = Set.of("package.json", "tsconfig.json", "package-lock.json",
+            "npm-shrinkwrap.json");
+
+    /** The descriptor files of a Python project's job. */
+    private static final Set<String> PYPROJECT_DESCRIPTORS = Set.of("pyproject.toml", "uv.lock");
 
     /**
      * @throws NullPointerException     if a digest is {@code null}
@@ -126,6 +136,9 @@ String settingsDigest) {
         var selected = new TreeMap<String, byte[]>();
         files.forEach((path, content) -> {
             var candidate = normalize(path);
+            if (escapes(candidate)) {
+                return;
+            }
             if (inDescriptorSet(buildSystem, candidate, files)) {
                 selected.put(candidate, content);
             }
@@ -143,7 +156,8 @@ String settingsDigest) {
         return switch (buildSystem) {
             case MAVEN -> isMavenDescriptor(path);
             case GRADLE -> isGradleDescriptor(path) || isNamedCatalog(path, files);
-            case NPM, PYPROJECT -> false;
+            case NPM -> NPM_DESCRIPTORS.contains(fileName(path));
+            case PYPROJECT -> PYPROJECT_DESCRIPTORS.contains(fileName(path));
         };
     }
 
@@ -182,8 +196,11 @@ String settingsDigest) {
         var matcher = NAMED_CATALOG.matcher(new String(content, StandardCharsets.UTF_8));
         while (matcher.find()) {
             var named = matcher.group(1);
-            var resolved = named.startsWith("/") ? normalize(named) : normalize(directory + named);
-            if (resolved.equals(path)) {
+            if (named.startsWith("/")) {
+                // A catalog of another tree is no file of this checkout's listing.
+                continue;
+            }
+            if (normalize(directory + named).equals(path)) {
                 return true;
             }
         }
@@ -218,12 +235,21 @@ String settingsDigest) {
                 continue;
             }
             if ("..".equals(segment)) {
-                resolved.pollLast();
+                if (resolved.isEmpty() || "..".equals(resolved.peekLast())) {
+                    resolved.addLast("..");
+                } else {
+                    resolved.pollLast();
+                }
             } else {
                 resolved.addLast(segment);
             }
         }
         return String.join("/", resolved);
+    }
+
+    /** @return whether a normalized path names no file of the listing: an escaping {@code ..} or an absolute name */
+    private static boolean escapes(String path) {
+        return path.isEmpty() || path.startsWith("../") || path.startsWith("/");
     }
 
     private static String fileName(String path) {

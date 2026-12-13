@@ -15,19 +15,35 @@ The fixture is that log, with three differences and no other change:
 
   1. the `from <absolute path>` lines name the module directory instead of the recording machine's
      absolute path;
-  2. the three dependency trees are trimmed to the modules' direct dependencies and a few
-     transitives (every kept line is verbatim);
+  2. the dependency trees keep the direct dependencies of each module and some of their transitives;
+     every kept line is verbatim, and dependencies the recording also listed (for example
+     `com.fasterxml.jackson.core:jackson-core` and `org.junit.jupiter:junit-jupiter`) are trimmed
+     away;
   3. the "Downloading from ..." lines between the sections are dropped.
 
 gradle-build-output.txt
 -----------------------
-Transcribed, not recorded: this repository has no Gradle build and the recording machine carries no
-Gradle installation, so the file is the plain-console format of Gradle 9.9.4 as its user manual
-documents it (§ Viewing Dependencies, § Listing project properties, § Listing tasks), transcribed onto
-a two-project skeleton (`discovery-fixture` with `:app` and `:lib`).
-Command the recording names: ./gradlew properties dependencies tasks --console=plain
-Version: Gradle 9.9.4.
-Every format line (the dashed project headers, the `<configuration> - <description>.` headers, the
-`+--- ` / `\--- ` tree markers with five-character nesting, the `No dependencies` marker, the
-`key: value` property lines and the `<Group> tasks` headings) is the documented one; the dependency
-coordinates, the profile and property values, and the two project names are the fixture's own.
+Recorded, not generated in a test.
+
+Tool: Gradle 9.9.4 (the release the recording states in its welcome line), run without a daemon.
+Commands, one per project of the two-project fixture (`discovery-fixture` with `:app` and `:lib`):
+  gradle --no-daemon --console=plain -p <project directory> properties dependencies tasks
+Recorded: 2026-12-13 on the recording machine, in `.plan/temp/` of the plan's worktree, with the
+Gradle user home inside that directory. The recordings are
+`.plan/temp/gradle-fixture-recorded.txt` (root), `-app-` and `-lib-` (the subprojects); the fixture is
+the three of them concatenated in the order root, app, lib, with these differences and no other
+change:
+
+  1. each recording is trimmed to its three reporting tasks, and its welcome and daemon notices are
+     dropped;
+  2. the `properties` reports keep a few representative property lines (the long object dumps of the
+     real reports are trimmed away); every kept line is verbatim;
+  3. the dependency trees of `compileClasspath` and `runtimeClasspath` keep the direct dependencies
+     and an excerpt of their transitives;
+  4. the absolute build directories of the recording machine are replaced by `/work/discovery-fixture`.
+
+What the recording states, and what it does not: the three reporting tasks report the project they are
+invoked on, so the fixture is their concatenation over the build's three projects; the `properties`
+report states `plugins: Plugin collection` and `sourceSets: SourceSet container` and therefore names no
+plugin id and no source-set name, and the source-set names in the parser's value come from the
+configuration descriptions of the `dependencies` report ("for source set 'main'", "source set 'test'").

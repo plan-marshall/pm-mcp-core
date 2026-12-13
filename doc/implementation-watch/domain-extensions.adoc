@@ -119,10 +119,11 @@ and that a discovery job that cannot run leaves that build system's edges `unkno
 the whole tree for its paths, never an empty edge set); the freshness check is never weakened on an unmeasured cost
 claim. The no-child-process leg is covered by `DiscoveryProcessGuardTest`. The cache key of a job and its `reuse`/`run`
 decision are built and tested (`DiscoveryJobKeyTest`), and the record of a job that cannot run is written with its
-outcome and no dependency (`DiscoveryJobFactsTest`), so a resolver reports `NOT_RUN`; the widening itself is PLAN-AR-02's
-input. The remainder is owed to `plan-marshall/plan-marshall-mcp`: the registration of the two discovery jobs, their
-lazy start under the job runtime with a `build` job's confinement, and the call of the write path with the job's
-recorded output.
+outcome, of a module the output does not report with `reported: false`, and in both cases with no dependency
+(`DiscoveryJobFactsTest`), so that a resolver can report `NOT_RUN`; the widening itself is PLAN-AR-02's input. **Owed to
+`plan-marshall/plan-marshall-mcp`, and covered by no test of this repository**: the registration of the two discovery
+jobs, their lazy start under the job runtime with a `build` job's confinement, the test that a discovery job never starts
+outside the job runtime, and the call of the write path with the job's recorded output.
 Source:: plan-marshall code-intelligence-substrate PLAN-CIS-054 D1 item 5 (300/G2).
 
 [#PM-WATCH-EXT-7]

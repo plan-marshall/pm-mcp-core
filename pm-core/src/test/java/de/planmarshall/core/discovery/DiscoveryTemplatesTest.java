@@ -109,19 +109,14 @@ class DiscoveryTemplatesTest {
         }
 
         @Test
-        @DisplayName("a resolution never answers an empty vector")
-        void aResolutionNeverAnswersAnEmptyVector() {
-            var resolved = DiscoveryTemplates.resolve(ProjectEnrolment.Build.defaults(), GRADLE).orElseThrow();
-
-            assertFalse(resolved.elements().isEmpty(), "The resolved template carries at least one element");
-        }
-
-        @Test
         @DisplayName("an enrolment may name a template for a build system without a compiled one")
         void anEnrolmentMayNameATemplateWithoutACompiledOne() {
             var resolved = DiscoveryTemplates.resolve(enrolled(NPM, ProjectEnrolment.Argv.of("run", "discover")), NPM);
 
-            assertTrue(resolved.isPresent(), "An enrolled npm template is resolved");
+            assertAll(
+                    () -> assertTrue(resolved.isPresent(), "An enrolled npm template is resolved"),
+                    () -> assertEquals(List.of("run", "discover"), arguments(resolved.orElseThrow()),
+                            "The enrolled npm vector replaces no compiled default"));
         }
     }
 }

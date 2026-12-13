@@ -25,7 +25,6 @@ import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.domain.DiscoveryJobOutput;
 import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
 import de.planmarshall.core.role.corpus.JsonValue;
@@ -45,11 +44,12 @@ import de.planmarshall.core.store.DerivedFactStore;
  * <p>
  * A job's facts are stored per module as {@code job_facts[<template name>] = {job_id, value}} of the module; the value
  * carries the cache key of {@link DiscoveryJobKey}, the {@link DiscoveryJobOutput.Outcome} and, for a job that ran, the
- * parsed profiles, plugins, source sets and dependencies of {@link DiscoveryJobOutput}. A job that could not run (no
- * enrolled wrapper, refused, failed to start, timed out) is recorded with its outcome and no dependency, so that the
- * resolvers of PLAN-AR-06 report {@code NOT_RUN} for the module and PLAN-AR-02's widening flag is derived from it,
- * never from an empty edge set. A job that never started has no allocated job id, so it is recorded under the reserved
- * {@link #RESERVED_JOB_ID}.
+ * parsed profiles, plugins, source sets and dependencies of {@link DiscoveryJobOutput} beside the {@code reported} flag:
+ * a module the job's output does not report is recorded as {@code ran} with {@code reported: false} and no dependency, so
+ * that a resolver reads the module's edges as unknown and never as an empty set. A job that could not run (no enrolled
+ * wrapper, refused, failed to start, timed out) is recorded with its outcome and no dependency, so that the resolvers of
+ * PLAN-AR-06 report {@code NOT_RUN} for the module and PLAN-AR-02's widening flag is derived from it. A job that never
+ * started has no allocated job id, so it is recorded under the reserved {@link #RESERVED_JOB_ID}.
  * <p>
  * The merge is pure: the module records come from the crawl's {@link ModuleDiscoverySnapshot}, and the job facts of the
  * other templates come from the value the store held before, so a module the crawl no longer finds drops its job facts
@@ -135,14 +135,13 @@ public final class DiscoveryJobFacts {
     public static JsonValue merge(ModuleDiscoverySnapshot snapshot, @Nullable JsonValue previous, JobOutcome job) {
         Objects.requireNonNull(snapshot, "snapshot");
         Objects.requireNonNull(job, "job");
-        var previousModules = modules(previous);
-        var members = new LinkedHashMap<String, JsonValue>();
-        members.put("descriptor_tree_hash", new JsonString(snapshot.descriptorTreeHash()));
-        members.put("modules", new JsonList(snapshot.modules().stream()
-                .map(module -> moduleValue(module, previousModules.get(module.moduleId()), job))
-                .toList()));
-        members.put("diagnostics", new JsonList(snapshot.diagnostics().stream()
-                .map(ModuleDiscoveryFact::diagnosticValue)
+        var carried = (JsonObject) ModuleDiscoveryFact.value(snapshot, previous);
+        var members = new LinkedHashMap<>(carried.members());
+        members.put("modules", new JsonList(carried.get("modules")
+                .map(JsonValue.JsonList.class::cast)
+                .orElseThrow(() -> new IllegalStateException("A module discovery value carries its modules"))
+                .elements().stream()
+                .map(module -> withJobFact((JsonObject) module, job))
                 .toList()));
         return new JsonObject(members);
     }
@@ -171,35 +170,33 @@ public final class DiscoveryJobFacts {
                 () -> new Derived(value, ModuleDiscoveryFact.DERIVATION, DerivationClass.LOCAL), now);
     }
 
-    private static JsonValue moduleValue(DiscoveredModuleFacts module, @Nullable JsonValue previousValue,
-            JobOutcome job) {
-        var members = new LinkedHashMap<>(((JsonObject) ModuleDiscoveryFact.moduleValue(module)).members());
-        var jobFacts = new LinkedHashMap<>(carriedJobFacts(previousValue, job.template()));
+    private static JsonValue withJobFact(JsonObject module, JobOutcome job) {
+        var members = new LinkedHashMap<>(module.members());
+        var jobFacts = new LinkedHashMap<String, JsonValue>();
+        if (members.get("job_facts") instanceof JsonObject carried) {
+            jobFacts.putAll(carried.members());
+        }
         jobFacts.put(job.template(), jobFactsEntry(module, (JsonValue) members.get("facts"), job));
         members.put("job_facts", new JsonObject(jobFacts));
         return new JsonObject(members);
     }
 
-    private static Map<String, JsonValue> carriedJobFacts(@Nullable JsonValue previousValue, String template) {
-        var carried = new LinkedHashMap<String, JsonValue>();
-        if (member(previousValue, "job_facts") instanceof JsonObject object) {
-            object.members().forEach((name, value) -> {
-                if (!name.equals(template)) {
-                    carried.put(name, value);
-                }
-            });
-        }
-        return carried;
-    }
-
-    private static JsonValue jobFactsEntry(DiscoveredModuleFacts module, JsonValue facts, JobOutcome job) {
+    private static JsonValue jobFactsEntry(JsonObject module, JsonValue facts, JobOutcome job) {
         var entries = new LinkedHashMap<String, JsonValue>();
         entries.put("job_id", new JsonString(job.recordedJobId()));
         entries.put("value", jobValue(module, facts, job));
         return new JsonObject(entries);
     }
 
-    private static JsonValue jobValue(DiscoveredModuleFacts module, JsonValue facts, JobOutcome job) {
+    /**
+     * @param module the module record of the value
+     * @param facts  the module's extracted facts
+     * @param job    the job result
+     * @return the job's value: its cache key, its outcome and, for a job that ran, whether the output reported the
+     *         module with the parsed facts — a module the output does not report carries {@code reported: false} and no
+     *         dependency, so that a resolver reads `unknown` and never an empty edge set
+     */
+    private static JsonValue jobValue(JsonObject module, JsonValue facts, JobOutcome job) {
         var members = new LinkedHashMap<String, JsonValue>();
         members.put("cache_key", new JsonString(job.key().key()));
         members.put("outcome", new JsonString(job.outcome().wireName()));
@@ -210,17 +207,21 @@ public final class DiscoveryJobFacts {
             return new JsonObject(members);
         }
         var output = outputOf(module, facts, job.modules()).orElse(null);
-        members.put("active_profiles", strings(output == null ? List.of() : output.activeProfiles()));
-        members.put("optional_profiles", strings(output == null ? List.of() : output.optionalProfiles()));
-        members.put("plugins", strings(output == null ? List.of() : output.plugins()));
-        members.put("source_sets", strings(output == null ? List.of() : output.sourceSets()));
-        members.put("module_dependencies", strings(output == null ? List.of() : output.moduleDependencies()));
-        members.put("external_dependencies", external(output == null ? List.of() : output.externalDependencies()));
-        members.put("diagnostics", strings(output == null ? List.of() : output.diagnostics()));
+        members.put("reported", new JsonValue.JsonBoolean(output != null));
+        if (output == null) {
+            return new JsonObject(members);
+        }
+        members.put("active_profiles", strings(output.activeProfiles()));
+        members.put("optional_profiles", strings(output.optionalProfiles()));
+        members.put("plugins", strings(output.plugins()));
+        members.put("source_sets", strings(output.sourceSets()));
+        members.put("module_dependencies", strings(output.moduleDependencies()));
+        members.put("external_dependencies", external(output.externalDependencies()));
+        members.put("diagnostics", strings(output.diagnostics()));
         return new JsonObject(members);
     }
 
-    private static Optional<DiscoveryJobOutput> outputOf(DiscoveredModuleFacts module, JsonValue facts,
+    private static Optional<DiscoveryJobOutput> outputOf(JsonObject module, JsonValue facts,
             Map<String, DiscoveryJobOutput> outputs) {
         for (var candidate : candidates(module, facts)) {
             var output = outputs.get(candidate);
@@ -232,13 +233,14 @@ public final class DiscoveryJobFacts {
     }
 
     /**
-     * @param module the module of the crawl
+     * @param module the module record of the value
      * @param facts  the module's extracted facts of the fact's value
      * @return the keys the build system's own parser uses for the module, most specific first
      */
-    private static List<String> candidates(DiscoveredModuleFacts module, JsonValue facts) {
+    private static List<String> candidates(JsonObject module, JsonValue facts) {
         var candidates = new ArrayList<String>();
-        candidates.add(module.moduleId());
+        module.get("module_id").filter(JsonString.class::isInstance).map(JsonString.class::cast)
+                .map(JsonString::value).ifPresent(candidates::add);
         if (member(facts, "coordinates") instanceof JsonObject coordinates) {
             coordinates.get(MAVEN).filter(JsonString.class::isInstance).map(JsonString.class::cast)
                     .map(JsonString::value)
@@ -262,20 +264,6 @@ public final class DiscoveryJobFacts {
 
     private static JsonValue member(@Nullable JsonValue value, String name) {
         return value instanceof JsonObject object ? object.get(name).orElse(null) : null;
-    }
-
-    private static Map<String, JsonValue> modules(@Nullable JsonValue value) {
-        var modules = new LinkedHashMap<String, JsonValue>();
-        if (member(value, "modules") instanceof JsonList list) {
-            for (var entry : list.elements()) {
-                if (entry instanceof JsonObject object) {
-                    object.get("module_id").filter(JsonString.class::isInstance).map(JsonString.class::cast)
-                            .map(JsonString::value)
-                            .ifPresent(moduleId -> modules.put(moduleId, object));
-                }
-            }
-        }
-        return modules;
     }
 
     private static JsonList strings(List<String> values) {

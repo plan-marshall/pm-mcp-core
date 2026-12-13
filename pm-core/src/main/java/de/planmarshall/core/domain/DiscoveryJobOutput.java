@@ -113,15 +113,6 @@ List<ExternalDependency> externalDependencies, List<String> diagnostics) {
         diagnostics = copy(diagnostics);
     }
 
-    /**
-     * @param outcome    the reason the job did not run
-     * @param diagnostic the diagnostic of the module, for example the missing wrapper the job needed
-     * @return the output of a job that did not run: the outcome and the diagnostic, and no dependency
-     */
-    public static DiscoveryJobOutput notRan(Outcome outcome, String diagnostic) {
-        return builder().outcome(outcome).diagnostics(List.of(diagnostic)).build();
-    }
-
     /** @return whether the job ran, so that the facts of this value are the parsed output */
     public boolean ran() {
         return outcome == Outcome.RAN;
