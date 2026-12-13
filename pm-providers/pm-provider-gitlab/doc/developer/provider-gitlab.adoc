@@ -240,6 +240,36 @@ answer rather than name a refusal. The disabled merge train is
 `queue_required` where the merge is refused and `blocked` where the merge-train add is refused (module ADR
 `provider-ci/019`): on the enqueue call the queue the dispatch chose is not available, which no retry repairs.
 
+=== The Check Read
+
+`checks` reads `GET /projects/{id}/repository/commits/{sha}/statuses?per_page=100` (the commit statuses, which carry the
+external statuses) and the jobs of the commit's pipelines: `GET /projects/{id}/pipelines?sha={sha}` and each pipeline's
+`GET .../pipelines/{id}/jobs?per_page=100`. Each status and job becomes a `CheckRuns.Check` (its name, the state and
+conclusion of GitLab's status vocabulary); a page cap is `incomplete`, never complete, and the rule that an incomplete
+read is never green is module ADR `provider-ci/020`'s.
+
+=== The Creation and the Body Edit
+
+`createPullRequest` posts `source_branch`, `target_branch`, `title` and `description` to
+`POST /projects/{id}/merge_requests`; GitLab's create call carries no draft member, so a draft is its `Draft:` title
+prefix. `editPullRequestBody` sends `description` through `PUT .../merge_requests/{iid}`. A duplicate open merge request
+is GitLab's `409`, mapped to `REJECTED`. The `glab` vector (`createMergeRequest`) stays as it is.
+
+=== The Find
+
+`findPullRequests` reads `GET /projects/{id}/merge_requests?source_branch={branch}&state=all&per_page=100`, paged to
+`MAX_PAGES`. Each entry's `iid` and `state` (`opened`, `closed`, `merged`; `locked` reads `closed`) become a
+`PullRequestLookup.Entry`; none found is an empty complete list and a page cap is `complete` `false`.
+
+=== The Close and the Run Cancel
+
+`closePullRequest` reads the merge request's state first (`GET .../merge_requests/{iid}`): a merged one is `REJECTED`, an
+already-closed one is `ALREADY_CLOSED`, and an open one gets the reason note (`POST .../merge_requests/{iid}/notes`) and
+is then closed (`PUT .../merge_requests/{iid}` with `state_event: close`). The retry reads the state first, so it posts
+no second note (module ADR `provider-ci/021`). `cancelRun` reads `GET .../pipelines?sha={sha}`, filters the pipelines of
+the named head and cancels each still running or pending (`POST .../pipelines/{id}/cancel`); a finished pipeline
+(`success`, `failed`, `canceled`, `skipped`) is reported as finished and a pipeline of another head is filtered out.
+
 == The `glab` Variant
 
 `GlabCommands` composes the argument vector and the payload of one invocation, and the caller runs it. Three rules shape

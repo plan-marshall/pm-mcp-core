@@ -123,6 +123,8 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-13[PM-WF-1
 Hazard:: "True when written, false when read": persisted artifacts snapshotted a moving fact (PR body claims,
 landings, retrospectives) and went stale.
 Guard:: Every persisted derived fact carries the `head_sha` it describes; readers re-derive when `HEAD` differs.
+Disposition:: Kept as it is: its guard is the whole store's, and PLAN-PV-04 persists no derived fact.
+
 Source:: plan-marshall review-apparatus epic § Archetype ("true when written, false when read").
 
 [#PM-WATCH-STORE-48]
@@ -137,6 +139,8 @@ remediation writes the field in its own transaction; `execute.route-build-cause`
 by it and set it to `null` in the routing transaction; a crash after the entry and before the router leaves the field
 set and the router routes exactly once after recovery. Matched control: with no remediation in flight the field is
 `null`.
+Disposition:: Kept for `remediation-units`: `remediation_cause` is no member of the CI-wait record that PLAN-PV-04's operations feed.
+
 Source:: design review.
 
 [#PM-WATCH-STORE-50]
@@ -161,6 +165,8 @@ Guard:: Per counted kind: allocate three identifiers, remove or purge the record
 new identifier is the fourth, and `counters` in `mcp/status.json` reads `4`; the allocation and the counter update
 are one transaction (a crash between them leaves neither); a counter is never derived from the records present.
 Matched control: a scope without a record of a kind allocates `1`.
+Disposition:: Kept for the store's package: the identifier counters are no part of the CI-wait record.
+
 Source:: design review.
 
 [#PM-WATCH-STORE-60]

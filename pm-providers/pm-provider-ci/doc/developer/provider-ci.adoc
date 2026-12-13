@@ -95,6 +95,31 @@ table per forge (`rows()`) the adapters walk.
 |link:{src}/QueueMembership.java[`QueueMembership`]
 |The answer of `ci.queue-membership`: whether the pull request holds an entry of the base branch's queue, and whether the
 read reached the end of the queue.
+
+|link:{src}/CheckRuns.java[`CheckRuns`]
+|The answer of `ci.checks`: the checks of one commit (`Check`: name, `State`, `Conclusion`) and the read's `Completeness`
+(`COMPLETE`, `INCOMPLETE` with its cause). `green()` is the only accessor a consumer reads, and it answers `false` for
+every incomplete read.
+
+|link:{src}/PullRequestCreation.java[`PullRequestCreation`]
+|The input of `ci.pr-create` (repository, head and base branch, title, body, draft) and its answer `Created` (the new
+pull request's `PullRequestRef` and web URL).
+
+|link:{src}/PullRequestLookup.java[`PullRequestLookup`]
+|The answer of `ci.pr-find`: the pull requests of one head branch, each as a reference and the existing
+`PullRequest.State`, and whether the list is complete.
+
+|link:{src}/PullRequestClosure.java[`PullRequestClosure`]
+|The answer of `ci.pr-close`: `CLOSED`, `ALREADY_CLOSED` or `COMMENT_POSTED_CLOSE_FAILED`, with the posted reason
+comment's id.
+
+|link:{src}/RunCancellation.java[`RunCancellation`]
+|The answer of `ci.cancel-run`: the runs it cancelled, the runs of the head that had already finished, and the runs it
+could not cancel with their cause.
+
+|link:{src}/UnsupportedOperation.java[`UnsupportedOperation`]
+|The contract's closed `unsupported` answer: a provider that cannot perform an operation of the list answers
+`Result.Outcome.UNSUPPORTED`, never a silent default.
 |===
 
 `RepositoryRef` and `ForgeUrl` are the origin-pinning seam: a provider is bound to one web origin, and an `IssueRef`
@@ -164,47 +189,47 @@ list-only name, and the guard test reads the citation rather than a spelling.
 
 |`ci.pr-observe`
 |built
-|PLAN-PV-02, this package
+|PLAN-PV-02, this package — `CiProvider#prObserve(PullRequestRef)`
 |link:{spec}/store-schemas/02-workflow-state-store.adoc#merge-outcome-mapping[Store Schemas § Merge Outcome Mapping]; link:{spec}/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § The Merge Path]
 
 |`ci.merge`
 |built
-|PLAN-PV-03, this package
+|PLAN-PV-03, this package — `CiProvider#merge(PullRequestRef, String, MergeMethod)`
 |link:{spec}/phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows § Cross-Plan Merge Mutex & FIFO Admission Queue]
 
 |`ci.enqueue`
 |built
-|PLAN-PV-03, this package
+|PLAN-PV-03, this package — `CiProvider#enqueue(PullRequestRef, String)`
 |link:{spec}/phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows § Cross-Plan Merge Mutex & FIFO Admission Queue]
 
 |`ci.queue-membership`
 |built
-|PLAN-PV-03, this package
+|PLAN-PV-03, this package — `CiProvider#queueMembership(PullRequestRef)`
 |link:{spec}/phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows § Cross-Plan Merge Mutex & FIFO Admission Queue]
 
 |`ci.checks`
 |built
-|PLAN-PV-04, this package
+|PLAN-PV-04, this package — `CiProvider#checks(RepositoryRef, String)`
 |link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#agent-credentials[Credentials & Enrolment § Agent Credentials, *Check visibility*]
 
 |`ci.pr-create`
 |built
-|PLAN-PV-04, this package
+|PLAN-PV-04, this package — `CiProvider#createPullRequest(PullRequestCreation)`, `CiProvider#editPullRequestBody(PullRequestRef, String)`
 |link:{spec}/state-catalogue/04-plan-finalize-terminal.adoc#state-finalize.open-pr[State Catalogue § `finalize.open-pr`]; the body re-render of `finalize.open-pr` is the re-fire's edit and belongs to the same operation
 
 |`ci.pr-find`
 |built
-|PLAN-PV-04, this package
+|PLAN-PV-04, this package — `CiProvider#findPullRequests(RepositoryRef, String, String)`
 |link:{spec}/state-catalogue/05-git-commit-and-push.adoc#state-git.check-branch-parity[State Catalogue § `git.check-branch-parity`], whose `git.push-barrier-decision` reads it for `remote_absent_unverified`; link:{spec}/workflow-dsl/06-reusable-sub-workflows.adoc#_six_stage_execution_contract_of_git_commit_and_push[Workflow DSL § Stage 6]
 
 |`ci.pr-close`
 |built
-|PLAN-PV-04, this package
+|PLAN-PV-04, this package — `CiProvider#closePullRequest(PullRequestRef, String)`
 |the plan end's confirmation, a prose act: link:{spec}/state-catalogue/04-plan-finalize-terminal.adoc#plan-end[State Catalogue § Cancelling and Abandoning Archive], the prose act at `04-plan-finalize-terminal.adoc:339`
 
 |`ci.cancel-run`
 |built
-|PLAN-PV-04, this package
+|PLAN-PV-04, this package — `CiProvider#cancelRun(RepositoryRef, String)`
 |the hold `overdue`'s act `cancel_run`, a prose act: link:{spec}/state-catalogue/01-conventions-generic-conditions.adoc#holds[State Catalogue § Holds and Their Acts], the prose act at `01-conventions-generic-conditions.adoc:277`
 
 |`ci.org-repos`
@@ -249,6 +274,85 @@ The remediation unit's act `remediation.rerun-checks` is *not* a `ci.` operation
 action of the state `remediation-ci.rerun`, which re-runs the failed checks without a code change and exits
 `rerun_started` into `remediation-ci.await-ci`, the composite wait above. It belongs to the remediation units
 (`remediation-units`), which calls `ci.watch-checks` and reads no forge itself.
+
+=== The Conformance Rule
+
+Three tests hold the contract and each adapter to the table above, and their recognition rules live here because they
+are the table's contract (PLAN-PV-04 deliverable 5):
+
+* `CiOperationConformanceTest` of `pm-provider-ci` checks both directions: every method of `CiProvider` (except `id()`)
+  is named by a row's Owner cell as `CiProvider#method(...)`, and every row classed *shipped* or *built* names a method
+  that exists.
+* Each adapter's `...OperationConformanceTest` (`pm-provider-github`, `pm-provider-gitlab`) checks that every row classed
+  *built* has its Owner-cell methods on the adapter's provider class and a mapping test of its own.
+* *A mapping test* is a test method of the adapter's provider test classes (`GitHubCiProviderTest` and
+  `GitHubCiOperationsTest`, `GitLabCiProviderTest` and `GitLabCiOperationsTest`) whose method name or `@DisplayName`, case-insensitively and with every non-alphanumeric
+  character removed, contains one of the row's Owner-cell method names in the same normalisation
+  (`ci.queue-membership` → `queueMembership` → `queuemembership`). No annotation is added to production code.
+* *The closed `unsupported` answer* is recorded in the Owner cell of a row as `unsupported: github` or
+  `unsupported: gitlab` where an adapter answers `Result.Outcome.UNSUPPORTED` for that operation; the adapter's
+  conformance test refuses an operation it declares unsupported for a row that does not say so, so the answer is
+  always the table's and never a silent default. `PLAN-PV-05` (Forgejo) and `PLAN-PV-08` use it.
+
+[#the-check-read]
+== The Check Read (`ci.checks`)
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13]_
+
+`checks(RepositoryRef, String commitSha)` reads the checks of one commit, the head of the base branch among them, and
+answers `CheckRuns`: each check's name, `State` and `Conclusion`, and the read's `Completeness`.
+
+GitHub always attempts the check-run read first. A credential the forge refuses for the Checks API (a fine-grained
+personal access token cannot call it) gets the commit statuses and the check suites the credential can see, and the
+answer is `INCOMPLETE` with its cause. A page cap is `INCOMPLETE` too, never `COMPLETE`. An incomplete read is never
+green, however green the checks it did see: `CheckRuns.green()` answers `false` for it, so the result type itself
+carries the rule (module ADR `provider-ci/020`). A response that lacks a required member is `FAILED`, never a
+defaulted value. GitLab maps the commit's statuses and the jobs of the commit's pipelines.
+
+[#the-pull-request-creation]
+== The Pull-Request Creation (`ci.pr-create`)
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13]_
+
+`createPullRequest(PullRequestCreation)` opens a pull request (repository, head branch, base branch, title, body,
+draft) and answers `PullRequestCreation.Created` (the new reference and web URL). `editPullRequestBody(PullRequestRef,
+String)` is the same operation's write act, the body re-render of `finalize.open-pr` on a re-fire. Both write with the
+credential the specification names for writes (a GitHub App's user access token) and are `REJECTED` on another origin
+before anything is sent. A branch that already has an open pull request is the forge's refusal, mapped to `REJECTED`
+with its detail and never to a second pull request. GitLab's create is the native merge-request endpoint, and a draft
+is its `Draft:` title prefix; the `glab` CLI vector stays as it is.
+
+[#the-pull-request-find]
+== The Pull-Request Find (`ci.pr-find`)
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13]_
+
+`findPullRequests(RepositoryRef, String headBranch, String headOwner)` lists the pull requests of one head branch in
+every state, each as a `PullRequestLookup.Entry` (the existing `PullRequest.State` and a reference), and states whether
+the list is complete. None found is an empty list, never `NOT_FOUND`: the push barrier's decision reads it for a
+`remote_absent_unverified` branch. GitHub reads `pulls?head=<owner>:<branch>&state=all`, GitLab the merge requests of
+the source branch. A fork's head is addressed by its owner. A list the page cap cut is `complete` `false`.
+
+[#the-pull-request-close-and-the-run-cancel]
+== The Pull-Request Close and the Run Cancel (`ci.pr-close`, `ci.cancel-run`)
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13]_
+
+`closePullRequest(PullRequestRef, String reason)` closes one pull request with a comment that names the reason, never
+merges it and leaves its head branch alone. The comment is posted first and the pull request is closed afterwards; an
+already-closed pull request is `ALREADY_CLOSED`, a merged one is `REJECTED` and is not touched, and a retry reads the
+state first, so it posts no second comment. A comment that was posted and a close that failed is
+`COMMENT_POSTED_CLOSE_FAILED`. `cancelRun(RepositoryRef, String commitSha)` cancels the runs of one head commit that are
+still in progress or queued and answers the runs it cancelled, the runs that had already finished and the runs it could
+not cancel with their cause; a run of another head is not listed at all (module ADR `provider-ci/021`). GitHub closes
+with `PATCH /repos/{o}/{r}/pulls/{n}` after the comment and cancels with `POST .../actions/runs/{id}/cancel`; GitLab
+closes with `PUT .../merge_requests/{iid}` and `state_event: close` after the note and cancels with
+`POST .../pipelines/{id}/cancel`. Both are write operations.
+
+[#the-closed-unsupported-answer]
+== The Closed Unsupported Answer (`Result.Outcome.UNSUPPORTED`)
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13]_
+
+A provider that cannot perform an operation of the list answers the one closed value `Result.Outcome.UNSUPPORTED`
+through `UnsupportedOperation.of(operation)`, never a silent default, a `FAILED` or an empty success. The table's Owner
+cell records per row which adapters answer it, and the adapter conformance test lets an adapter answer it only for a
+row that says so (module ADR `provider-ci/022`).
 
 == Mapping a Result to the State Catalogue
 _Requirements: link:{spec}/state-catalogue/09-bootstrap-and-lessons.adoc#issues[State Catalogue § Issues by Number or URL]_
@@ -555,7 +659,8 @@ with the login `ghost`, and that value is read as it is.
 . Add the value type and the method to `CiProvider`, with its Javadoc naming the outcome of each failure, and add its
    row to <<ci-operations>> with its class and owner.
 . Implement it in every adapter that supports the operation; an adapter that does not support one answers
-   `Result.of(Result.Outcome.REJECTED, reason)` rather than throwing.
+   `UnsupportedOperation.of(operation)` (the closed `unsupported` value), never a silent default, and its Owner cell
+   says so as `unsupported: <adapter>`.
 . Add the operation to the adapter's client with a recorded-shape test on the mock web server.
 . Add the grammar to `ForgeUrl` where the operation brings a new URL shape, and its cases to `ForgeUrlTest`.
 . For a new forge, add its host to `ForgeUrl.BUILT_IN_HOSTS` only if the host is a well-known public forge; every other
@@ -590,6 +695,13 @@ member, the case-insensitive match and the cases with no row.
 link:{test}/CiOperationListTest.java[`CiOperationListTest`]:: the guard of <<ci-operations>>: the `ci.` operation
 names of the specification and the table of this guide read against each other, with the negative controls of a name in
 no class, a list-only name without its citation and the suffix of a state name.
+link:{test}/CheckRunsTest.java[`CheckRunsTest`]:: the completeness rule: a complete passing read is green, an all-green
+but incomplete read is never green, a failed or unfinished check makes the read no green one, and an incomplete read
+without its cause is refused.
+link:{test}/CiOperationConformanceTest.java[`CiOperationConformanceTest`]:: the contract's half of the split conformance
+guard: every `CiProvider` method is named by a row and every shipped or built row names an existing method, with the
+negative controls of a row naming a missing method, a method no row names and a built row without a method. Each
+adapter's `...OperationConformanceTest` holds its provider to every built row and to the `unsupported` marker.
 
 The module has no shared abstract contract test and publishes the generator-only test JAR `pm-provider-ci:tests`
 (`CiGenerators`: the valid `RepositoryRef`, the `PullRequestFixture` both adapters read and the forge name, and

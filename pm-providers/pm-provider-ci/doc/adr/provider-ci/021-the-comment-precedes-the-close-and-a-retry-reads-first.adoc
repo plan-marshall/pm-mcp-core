@@ -1,0 +1,57 @@
+= ADR 021: The Comment Precedes the Close and a Retry Reads First
+:nofooter:
+
+== Status
+
+Accepted. The close and cancel calls rest on the published API documentation of the two forges and on the fixtures of
+the adapters' tests.
+
+== Date
+
+2026-12-13.
+
+== Context
+
+The plan end's confirmation lets the operator choose whether an open pull request of the plan is closed with a comment
+that names the reason, the branch staying
+(`doc/specification/state-catalogue/04-plan-finalize-terminal.adoc` § Cancelling and Abandoning Archive, the prose act at
+`:339`). The hold `overdue`'s act `cancel_run` cancels the runs of a head
+(`doc/specification/state-catalogue/01-conventions-generic-conditions.adoc` § Holds and Their Acts, the prose act at
+`:277`). Neither operation is in the specification's operation list as a string; both are list-only names of the closed
+list, each with a file-and-line citation.
+
+Two failures need a rule. A close that follows a comment can fail after the comment reached the forge, so a retry must
+not post the reason twice. A cancel over a head must not touch a run of another head, nor a run that already finished.
+
+== Decision
+
+`ci.pr-close` reads the pull request's state first. A merged pull request is `REJECTED` and is not touched; an
+already-closed one is `ALREADY_CLOSED` and changes nothing; an open one gets the reason comment and is closed
+afterwards, with the comment posted first. A comment that was posted and a close that failed is
+`COMMENT_POSTED_CLOSE_FAILED`. Because the state is read first, a retry after a close that took effect posts no second
+comment. `ci.cancel-run` lists the runs of the named head and cancels only those still in progress or queued; a finished
+run is reported as finished and is never touched, a run of another head is not listed at all, and a run the forge refuses
+to cancel is reported with its cause. Both are write operations.
+
+== Alternatives Considered
+
+* *Close first, then comment.* Rejected: a closed pull request still accepts a comment, but a failed comment then leaves
+  a closed pull request without the reason the operator chose, and a retry would close nothing while the reason is
+  missing.
+* *A cancel that answers only the runs it cancelled.* Rejected: the caller cannot see what still runs after a partial
+  cancel; the three lists state the whole outcome.
+
+== Consequences
+
+A retry is safe for the close in the failure the rule names (a close that took effect while the client saw a failure),
+and it costs one state read on every call. A forge that words a cancel refusal differently reports it as a cause rather
+than a failure of the operation. GitHub needs `actions: write` for the cancel, the one member the specification's App
+permission list lacks (it names `actions: read`); the operator's decision on that gap is recorded in the plan's
+landing.
+
+== Source
+
+PLAN-PV-04, package `ci-contract-finalize-operations`, deliverable 4. Specification:
+`state-catalogue/04-plan-finalize-terminal.adoc:337-342`, `state-catalogue/01-conventions-generic-conditions.adoc:277`.
+Code: `pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequestClosure.java`,
+`RunCancellation.java`, `GitHubCiProvider.closePullRequest`, `GitLabCiProvider.closePullRequest`.
