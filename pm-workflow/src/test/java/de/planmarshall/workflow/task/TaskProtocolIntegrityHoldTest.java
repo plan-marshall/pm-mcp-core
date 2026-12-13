@@ -158,8 +158,8 @@ class TaskProtocolIntegrityHoldTest {
         var harness = harness(base);
         harness.queue().create(executing(HELD_TASK, TaskFixtures.planScope()));
         var call = new TaskCall(HELD_TASK, TaskFixtures.GENERATION);
-        var record = harness.queue().recordPath(HELD_TASK);
-        var before = bytesOf(record);
+        var recordPath = harness.queue().recordPath(HELD_TASK);
+        var before = bytesOf(recordPath);
 
         var refused = assertInstanceOf(CallResult.Refused.class, link.call(harness.protocol(), call),
                 "a call of a held scope is refused");
@@ -169,15 +169,15 @@ class TaskProtocolIntegrityHoldTest {
                         "the refusal names the scope's integrity hold"),
                 () -> assertEquals(HELD_TASK, refused.task().queueTaskId(),
                         "the refusal carries the entity's representation"),
-                () -> assertArrayEquals(before, bytesOf(record),
+                () -> assertArrayEquals(before, bytesOf(recordPath),
                         "the refused call writes nothing to the record"),
                 () -> assertEquals(Status.EXECUTING, harness.queue().read(HELD_TASK).orElseThrow().status(),
                         "the refused call leaves the task executing"));
     }
 
-    private static byte[] bytesOf(Path record) {
+    private static byte[] bytesOf(Path path) {
         try {
-            return Files.readAllBytes(record);
+            return Files.readAllBytes(path);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

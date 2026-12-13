@@ -248,6 +248,7 @@ class StoredScopeIntegrityHoldTest {
     @Test
     @DisplayName("a read without a scope is refused")
     void nullScopeIsRefused() {
-        assertThrows(NullPointerException.class, () -> hold().isHeld(null), "a null scope is refused");
+        var hold = hold();
+        assertThrows(NullPointerException.class, () -> hold.isHeld(null), "a null scope is refused");
     }
 }

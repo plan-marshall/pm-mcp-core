@@ -81,7 +81,7 @@ public final class StoredScopeIntegrityHold implements ScopeIntegrityHold {
         var store = new WorkflowStatusStore(journalOf(scope));
         try {
             return store.read().flatMap(WorkflowStatus::condition);
-        } catch (StoreRefusal | UncheckedIOException unreadable) {
+        } catch (StoreRefusal | UncheckedIOException _) {
             return Optional.empty();
         }
     }

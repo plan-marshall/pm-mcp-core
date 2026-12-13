@@ -312,9 +312,10 @@ class PlanActivityActsTest {
     void schemaIsCheckedBeforeTheActivity(String caseName, String point, String channel,
             @Nullable String deviceId) {
         writeStatus(status(RUNNING_PHASE, pause(null)));
+        var acts = acts(idlePort());
 
         assertThrows(IllegalArgumentException.class,
-                () -> acts(idlePort()).pause(PLAN, point, channel, deviceId, AT),
+                () -> acts.pause(PLAN, point, channel, deviceId, AT),
                 "the malformed pause is refused by its schema");
 
         assertAll(
@@ -335,9 +336,11 @@ class PlanActivityActsTest {
     @DisplayName("a start with a malformed channel is refused by its schema on a paused plan")
     void startChecksTheSchemaBeforeTheActivity() {
         writeStatus(status(RUNNING_PHASE, pause(AT)));
+        var acts = acts(idlePort());
+        var at = AT.plusSeconds(1);
 
         assertThrows(IllegalArgumentException.class,
-                () -> acts(idlePort()).start(PLAN, "serial", null, AT.plusSeconds(1)),
+                () -> acts.start(PLAN, "serial", null, at),
                 "the malformed start is refused by its schema");
 
         assertAll(
@@ -383,10 +386,10 @@ class PlanActivityActsTest {
         hook.after(ScopeTransaction.Step.JOURNAL, 0);
         expectLastCall().andThrow(stop);
         replay(hook);
+        var at = AT.plusSeconds(1);
 
         var thrown = assertThrows(StopWrite.class,
-                () -> acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT.plusSeconds(1),
-                        hook),
+                () -> acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, at, hook),
                 "the stop halts the commit");
 
         var stored = readStatus();

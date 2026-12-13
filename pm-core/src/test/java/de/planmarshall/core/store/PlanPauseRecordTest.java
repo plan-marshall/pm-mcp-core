@@ -52,9 +52,9 @@ class PlanPauseRecordTest {
         @ValueSource(strings = {"now", "after_task", "after_phase"})
         @DisplayName("each point of the schema is accepted (the closed set is the contract)")
         void pointsAccepted(String point) {
-            var record = new PlanPauseRecord(point, REQUESTED_AT, null, PlanPauseRecord.CLI, null);
+            var pause = new PlanPauseRecord(point, REQUESTED_AT, null, PlanPauseRecord.CLI, null);
 
-            assertEquals(point, record.point(), "the point should be kept as given");
+            assertEquals(point, pause.point(), "the point should be kept as given");
         }
 
         @ParameterizedTest(name = "{0}")
@@ -106,8 +106,9 @@ class PlanPauseRecordTest {
         @Test
         @DisplayName("a reached instant before the request is refused, naming its member")
         void reachedBeforeRequestRefused() {
+            var reachedBefore = REQUESTED_AT.minusSeconds(1);
             var refusal = assertThrows(IllegalArgumentException.class,
-                    () -> new PlanPauseRecord(PlanPauseRecord.NOW, REQUESTED_AT, REQUESTED_AT.minusSeconds(1),
+                    () -> new PlanPauseRecord(PlanPauseRecord.NOW, REQUESTED_AT, reachedBefore,
                             PlanPauseRecord.CLI, null),
                     "a reached instant before the request should be refused");
 
@@ -165,8 +166,8 @@ class PlanPauseRecordTest {
         @Test
         @DisplayName("a pause on a scope that is not a plan is refused, naming its member")
         void pauseIsPlanOnly() {
-            var record = new PlanPauseRecord(PlanPauseRecord.NOW, REQUESTED_AT, null, PlanPauseRecord.CLI, null);
-            var workspace = read(WorkflowStatusCodecTest.WORKSPACE).toBuilder().pause(record);
+            var pause = new PlanPauseRecord(PlanPauseRecord.NOW, REQUESTED_AT, null, PlanPauseRecord.CLI, null);
+            var workspace = read(WorkflowStatusCodecTest.WORKSPACE).toBuilder().pause(pause);
 
             var refusal = assertThrows(IllegalArgumentException.class, workspace::build,
                     "a pause on a workspace should be refused");

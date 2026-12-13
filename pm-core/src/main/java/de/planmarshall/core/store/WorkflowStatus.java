@@ -122,9 +122,12 @@ Map<String, String> retained) {
     /** The null-check message shared by the value components of this store. */
     private static final String VALUE_NAME = "value";
 
+    /** The terminal phase and reason of a plan that completed, the one name three closed sets share. */
+    private static final String COMPLETED = "completed";
+
     /** The phases of the schema. */
     public static final Set<String> PHASES = Set.of("phase-1-init", "phase-2-refine", "phase-3-outline",
-            "phase-4-plan", "phase-5-execute", "phase-sanity-check", "phase-6-finalize", "completed", "aborted",
+            "phase-4-plan", "phase-5-execute", "phase-sanity-check", "phase-6-finalize", COMPLETED, "aborted",
             "epic", "workspace", "machine");
 
     /** The remediation policy classes that key {@code policy_counters}. */
@@ -132,10 +135,10 @@ Map<String, String> retained) {
             "merge-conflict", "qgate-findings", "analysis");
 
     /** The reasons an epic's end records in {@code terminal_reason}. */
-    public static final Set<String> TERMINAL_REASONS = Set.of("completed", "cancelled", "released");
+    public static final Set<String> TERMINAL_REASONS = Set.of(COMPLETED, "cancelled", "released");
 
     /** The phase values of a plan that ended; a plan in one of them has no activity. */
-    public static final Set<String> TERMINAL_PHASES = Set.of("completed", "aborted");
+    public static final Set<String> TERMINAL_PHASES = Set.of(COMPLETED, "aborted");
 
     /**
      * The activity of a plan (Runtime Lifecycle § Pausing and Starting a Plan): running, pausing (running until its

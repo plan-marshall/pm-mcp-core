@@ -72,7 +72,7 @@ public final class StoredPlanPause implements PlanPause {
                     .flatMap(WorkflowStatus::activity)
                     .filter(activity -> activity == WorkflowStatus.Activity.PAUSED)
                     .isPresent();
-        } catch (StoreRefusal | UncheckedIOException unreadable) {
+        } catch (StoreRefusal | UncheckedIOException _) {
             return false;
         }
     }
