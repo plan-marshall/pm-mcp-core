@@ -135,10 +135,10 @@ class MetricCatalogueTest {
         @DisplayName("is refused with the value named when the kind is no wait reason")
         void undeclaredWaitReason() {
             MetricsRegistry registry = MetricCatalogue.inMemoryRegistry();
+            var tags = List.of(new MetricTag(MetricCatalogue.KIND, "waiting"));
 
             var refusal = assertThrows(IllegalArgumentException.class,
-                    () -> registry.increment(MetricCatalogue.WORK_WAITS,
-                            List.of(new MetricTag(MetricCatalogue.KIND, "waiting"))),
+                    () -> registry.increment(MetricCatalogue.WORK_WAITS, tags),
                     "a wait reason outside the thirteen should be refused");
 
             assertTrue(refusal.getMessage().contains("waiting"),
@@ -149,11 +149,11 @@ class MetricCatalogueTest {
         @DisplayName("is refused with the value named when the state is no job state")
         void undeclaredJobState() {
             MetricsRegistry registry = MetricCatalogue.inMemoryRegistry();
+            var tags = List.of(new MetricTag(MetricCatalogue.KIND, "build"),
+                    new MetricTag(MetricCatalogue.STATE, "paused"));
 
             var refusal = assertThrows(IllegalArgumentException.class,
-                    () -> registry.setGauge(MetricCatalogue.WORK_JOBS, List.of(
-                            new MetricTag(MetricCatalogue.KIND, "build"),
-                            new MetricTag(MetricCatalogue.STATE, "paused")), 1D),
+                    () -> registry.setGauge(MetricCatalogue.WORK_JOBS, tags, 1D),
                     "a job state outside the closed set should be refused");
 
             assertTrue(refusal.getMessage().contains("paused"),
@@ -164,11 +164,11 @@ class MetricCatalogueTest {
         @DisplayName("is refused with the label named when the label is outside the figure's set")
         void labelOutsideTheSet() {
             MetricsRegistry registry = MetricCatalogue.inMemoryRegistry();
+            var tags = List.of(new MetricTag(MetricCatalogue.KIND, WaitReason.BUILD.wireName()),
+                    new MetricTag("model", "any"));
 
             var refusal = assertThrows(IllegalArgumentException.class,
-                    () -> registry.increment(MetricCatalogue.WORK_WAITS,
-                            List.of(new MetricTag(MetricCatalogue.KIND, WaitReason.BUILD.wireName()),
-                                    new MetricTag("model", "any"))),
+                    () -> registry.increment(MetricCatalogue.WORK_WAITS, tags),
                     "a label outside the closed set should be refused");
 
             assertTrue(refusal.getMessage().contains("model"),

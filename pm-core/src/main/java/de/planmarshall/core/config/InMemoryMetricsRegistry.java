@@ -115,7 +115,7 @@ public final class InMemoryMetricsRegistry implements MetricsRegistry {
     }
 
     @Override
-    public void record(String name, List<MetricTag> tags, long durationMs) {
+    public void recordTimer(String name, List<MetricTag> tags, long durationMs) {
         var definition = require(name, tags, MetricKind.TIMER);
         if (durationMs < 0) {
             throw new IllegalArgumentException("A timer records a duration that is not negative: " + durationMs);

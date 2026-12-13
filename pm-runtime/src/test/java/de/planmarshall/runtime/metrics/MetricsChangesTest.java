@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.config.MetricDefinition;
 import de.planmarshall.core.config.MetricTag;
+import de.planmarshall.core.config.MetricValue;
 import de.planmarshall.core.config.MetricsRegistry;
 import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -67,14 +68,13 @@ class MetricsChangesTest {
 
             var snapshot = MetricsSnapshot.capture(registry);
 
-            var names = MetricCatalogue.definitions().stream()
-                    .map(MetricDefinition::name).toList();
+            var names = MetricCatalogue.definitions().stream().map(MetricDefinition::name).toList();
             assertAll(
                     () -> assertEquals(names.size(), snapshot.figures().size(),
                             "the snapshot should list every figure of the catalogue"),
-                    () -> assertEquals(names, snapshot.figures().stream().map(value -> value.name()).sorted().toList(),
+                    () -> assertEquals(names, snapshot.figures().stream().map(MetricValue::name).sorted().toList(),
                             "the snapshot should name every catalogue figure"),
-                    () -> assertTrue(snapshot.figures().stream().noneMatch(value -> value.isMeasured()),
+                    () -> assertTrue(snapshot.figures().stream().noneMatch(MetricValue::isMeasured),
                             "a figure nothing recorded should read unavailable"));
         }
 

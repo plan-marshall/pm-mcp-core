@@ -47,6 +47,8 @@ public final class MetricsStore {
     public static final String FILE_NAME = "metrics.json";
 
     private static final String WORKSPACE_DIRECTORY = "workspace";
+    private static final String PARAMETER_TRANSACTION = "transaction";
+    private static final String STORE_NAME = "metrics store";
 
     private final JournalScope scope;
     private final String storePath;
@@ -79,9 +81,9 @@ public final class MetricsStore {
      * @throws UncheckedIOException     if the store cannot be read
      */
     public void append(ScopeTransaction transaction, MetricsRow row) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, PARAMETER_TRANSACTION);
         Objects.requireNonNull(row, "row");
-        WaiverLog.requireOwnScope(transaction, scope, "metrics store");
+        WaiverLog.requireOwnScope(transaction, scope, STORE_NAME);
         requireTaskRowOfThisScope(row);
         update(transaction, document -> {
             for (var existing : document.taskRows()) {
@@ -113,9 +115,9 @@ public final class MetricsStore {
      * @throws UncheckedIOException     if the store cannot be read
      */
     public void append(ScopeTransaction transaction, WorkerIdleRow row) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, PARAMETER_TRANSACTION);
         Objects.requireNonNull(row, "row");
-        WaiverLog.requireOwnScope(transaction, scope, "metrics store");
+        WaiverLog.requireOwnScope(transaction, scope, STORE_NAME);
         requireIdleRowOfThisScope();
         update(transaction, document -> {
             for (var existing : document.idleRows()) {
@@ -160,9 +162,9 @@ public final class MetricsStore {
      * @throws UncheckedIOException     if the store cannot be read
      */
     public void append(ScopeTransaction transaction, List<WaitRow> rows) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, PARAMETER_TRANSACTION);
         var waitRows = List.copyOf(Objects.requireNonNull(rows, "rows"));
-        WaiverLog.requireOwnScope(transaction, scope, "metrics store");
+        WaiverLog.requireOwnScope(transaction, scope, STORE_NAME);
         requireWaitRowsOfThisScope();
         if (waitRows.isEmpty()) {
             return;

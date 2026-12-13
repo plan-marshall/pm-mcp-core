@@ -613,15 +613,24 @@ public class MetricsCodec {
         }
         requireFields(seen, "wait row", FIELD_KIND, FIELD_PHASE, FIELD_WAIT_REASON, FIELD_DELIBERATE,
                 FIELD_DURATION_MS, FIELD_STARTED_AT);
-        if (!WaitRow.KIND.equals(kind) || phase == null || waitReason == null || deliberate == null
-                || durationMs == null || startedAt == null) {
-            throw unreadable("a wait row declares its kind, phase, reason, deliberation, duration and start");
+        if (!WaitRow.KIND.equals(kind)) {
+            throw unreadable("a wait row declares the kind 'wait'");
         }
         try {
-            return new WaitRow(phase, waitReason, deliberate, durationMs, startedAt);
+            return new WaitRow(requirePresent(phase, FIELD_PHASE), requirePresent(waitReason, FIELD_WAIT_REASON),
+                    requirePresent(deliberate, FIELD_DELIBERATE), requirePresent(durationMs, FIELD_DURATION_MS),
+                    requirePresent(startedAt, FIELD_STARTED_AT));
         } catch (IllegalArgumentException e) {
             throw unreadable(e.getMessage(), e);
         }
+    }
+
+    /** @return the value, or the refusal that names the member a row omits */
+    private static <T> T requirePresent(@Nullable T value, String field) {
+        if (value == null) {
+            throw unreadable("'%s' is missing".formatted(field));
+        }
+        return value;
     }
 
     /** The usage fields read so far; the row is accepted only when every one of them was read. */

@@ -65,8 +65,6 @@ import de.planmarshall.runtime.metrics.ModelWindows.Window;
 @DisplayName("Model windows")
 class ModelWindowsTest {
 
-    private static final String KIND = "kind";
-
     @TempDir
     Path base;
 

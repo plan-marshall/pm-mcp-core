@@ -101,6 +101,27 @@ public class MetricCatalogue {
     private static final String TASK_ROW = "the transaction that writes a task row";
     private static final String ATTEMPT_END = "the transaction that ends an attempt";
 
+    /** The label names and units the catalogue repeats. */
+    private static final String MODEL = "model";
+    private static final String ROLE = "role";
+    private static final String HARNESS = "harness";
+    private static final String PROJECT = "project";
+    private static final String COUNT = "count";
+    private static final String TOKENS = "tokens";
+    private static final String BYTES = "bytes";
+    private static final String PERCENT = "percent";
+    private static final String SECONDS = "seconds";
+    private static final String PLAN = "plan";
+    private static final String EPIC = "epic";
+    private static final String RUNNING = "running";
+    private static final String QUEUED = "queued";
+    private static final String BUSY = "busy";
+    private static final String IDLE = "idle";
+    private static final String BUILD = "build";
+    private static final String MODEL_SLOT = "model";
+    private static final String IN_USE = "in_use";
+    private static final String CAP = "cap";
+
     /** The closed value set of the {@code kind} label of `work.waits`: the thirteen wait reasons. */
     private static final Set<String> WAIT_REASONS = Arrays.stream(WaitReason.values())
             .map(WaitReason::wireName).collect(Collectors.toCollection(TreeSet::new));
@@ -109,43 +130,41 @@ public class MetricCatalogue {
     private static final Set<String> WINDOWS = Arrays.stream(ModelWindows.Window.values())
             .map(ModelWindows.Window::wireName).collect(Collectors.toCollection(TreeSet::new));
 
+    /** The label set of the models' figures: `model`, `role` and the window in `kind`. */
+    private static final Set<String> MODEL_LABELS = Set.of(MODEL, ROLE, KIND);
+
     /**
      * @return the catalogue, one definition per figure, in name order
      */
     public static List<MetricDefinition> definitions() {
         return List.of(
-                gauge("models.calls", "count", Set.of("model", "role", KIND), Set.of("model", "role", KIND),
-                        Map.of(KIND, WINDOWS), TASK_ROW),
-                gauge("models.errors", "count", Set.of("model", "role", KIND, STATE),
-                        Set.of("model", "role", KIND), Map.of(KIND, WINDOWS), ATTEMPT_END),
-                gauge("models.retries", "count", Set.of("model", "role", KIND, STATE),
-                        Set.of("model", "role", KIND), Map.of(KIND, WINDOWS), ATTEMPT_END),
-                gauge("models.tokens_in", "tokens", Set.of("model", "role", KIND), Set.of("model", "role", KIND),
-                        Map.of(KIND, WINDOWS), TASK_ROW),
-                gauge("models.tokens_out", "tokens", Set.of("model", "role", KIND), Set.of("model", "role", KIND),
-                        Map.of(KIND, WINDOWS), TASK_ROW),
-                gauge("models.total_tokens", "tokens", Set.of("model", "role", KIND), Set.of("model", "role", KIND),
-                        Map.of(KIND, WINDOWS), TASK_ROW),
-                gauge("runtime.cpu", "percent", Set.of(), Set.of(), Map.of(), START_SEQUENCE),
-                gauge(RUNTIME_DISK_MACHINE_STORE, "bytes", Set.of(), Set.of(), Map.of(), PERIODIC_SWEEP),
-                gauge("runtime.listeners", "count", Set.of(STATE), Set.of(STATE), Map.of(), TRANSPORT),
-                gauge("runtime.memory.heap", "bytes", Set.of(), Set.of(), Map.of(), START_SEQUENCE),
-                gauge("runtime.memory.resident", "bytes", Set.of(), Set.of(), Map.of(), START_SEQUENCE),
-                gauge("runtime.uptime", "seconds", Set.of(), Set.of(), Map.of(), START_SEQUENCE),
-                gauge(WORK_JOBS, "count", Set.of(KIND, STATE), Set.of(KIND, STATE),
-                        Map.of(STATE, Set.of("running", "queued")), JOB_RUNNER),
-                gauge(WORK_LEASES, "count", Set.of(), Set.of(), Map.of(), LOCKS_AND_LEASES),
-                gauge(WORK_LOCKS, "count", Set.of(), Set.of(), Map.of(), LOCKS_AND_LEASES),
-                gauge(WORK_SCOPES, "count", Set.of(KIND, STATE, "project"), Set.of(KIND, STATE, "project"),
-                        Map.of(KIND, Set.of("plan", "epic")), TRANSITIONS),
-                gauge(WORK_SLOTS, "count", Set.of(KIND, STATE), Set.of(KIND, STATE),
-                        Map.of(KIND, Set.of("build", "model"), STATE, Set.of("in_use", "cap")), SLOT_SCHEDULER),
-                gauge(WORK_TASKS, "count", Set.of(STATE, "role"), Set.of(STATE, "role"),
-                        Map.of(STATE, Set.of("queued", "running")), TASK_QUEUE),
+                gauge(MODELS_CALLS, COUNT, MODEL_LABELS, MODEL_LABELS, Map.of(KIND, WINDOWS), TASK_ROW),
+                gauge("models.errors", COUNT, Set.of(MODEL, ROLE, KIND, STATE), MODEL_LABELS,
+                        Map.of(KIND, WINDOWS), ATTEMPT_END),
+                gauge("models.retries", COUNT, Set.of(MODEL, ROLE, KIND, STATE), MODEL_LABELS,
+                        Map.of(KIND, WINDOWS), ATTEMPT_END),
+                gauge(MODELS_TOKENS_IN, TOKENS, MODEL_LABELS, MODEL_LABELS, Map.of(KIND, WINDOWS), TASK_ROW),
+                gauge(MODELS_TOKENS_OUT, TOKENS, MODEL_LABELS, MODEL_LABELS, Map.of(KIND, WINDOWS), TASK_ROW),
+                gauge(MODELS_TOTAL_TOKENS, TOKENS, MODEL_LABELS, MODEL_LABELS, Map.of(KIND, WINDOWS), TASK_ROW),
+                gauge("runtime.cpu", PERCENT, Set.of(), Set.of(), Map.of(), START_SEQUENCE),
+                gauge(RUNTIME_DISK_MACHINE_STORE, BYTES, Set.of(), Set.of(), Map.of(), PERIODIC_SWEEP),
+                gauge("runtime.listeners", COUNT, Set.of(STATE), Set.of(STATE), Map.of(), TRANSPORT),
+                gauge("runtime.memory.heap", BYTES, Set.of(), Set.of(), Map.of(), START_SEQUENCE),
+                gauge("runtime.memory.resident", BYTES, Set.of(), Set.of(), Map.of(), START_SEQUENCE),
+                gauge("runtime.uptime", SECONDS, Set.of(), Set.of(), Map.of(), START_SEQUENCE),
+                gauge(WORK_JOBS, COUNT, Set.of(KIND, STATE), Set.of(KIND, STATE),
+                        Map.of(STATE, Set.of(RUNNING, QUEUED)), JOB_RUNNER),
+                gauge(WORK_LEASES, COUNT, Set.of(), Set.of(), Map.of(), LOCKS_AND_LEASES),
+                gauge(WORK_LOCKS, COUNT, Set.of(), Set.of(), Map.of(), LOCKS_AND_LEASES),
+                gauge(WORK_SCOPES, COUNT, Set.of(KIND, STATE, PROJECT), Set.of(KIND, STATE, PROJECT),
+                        Map.of(KIND, Set.of(PLAN, EPIC)), TRANSITIONS),
+                gauge(WORK_SLOTS, COUNT, Set.of(KIND, STATE), Set.of(KIND, STATE),
+                        Map.of(KIND, Set.of(BUILD, MODEL_SLOT), STATE, Set.of(IN_USE, CAP)), SLOT_SCHEDULER),
+                gauge(WORK_TASKS, COUNT, Set.of(STATE, ROLE), Set.of(STATE, ROLE),
+                        Map.of(STATE, Set.of(QUEUED, RUNNING)), TASK_QUEUE),
                 counter(WORK_WAITS, Set.of(KIND), Set.of(KIND), Map.of(KIND, WAIT_REASONS), WAIT_REGISTRATIONS),
-                gauge(WORK_WORKERS, "count", Set.of("role", "harness", "model", STATE),
-                        Set.of("role", "harness", "model", STATE), Map.of(STATE, Set.of("busy", "idle")),
-                        SUPERVISOR));
+                gauge(WORK_WORKERS, COUNT, Set.of(ROLE, HARNESS, MODEL, STATE), Set.of(ROLE, HARNESS, MODEL, STATE),
+                        Map.of(STATE, Set.of(BUSY, IDLE)), SUPERVISOR));
     }
 
     /**
@@ -174,7 +193,7 @@ public class MetricCatalogue {
 
     private static MetricDefinition counter(String name, Set<String> labels, Set<String> required,
             Map<String, Set<String>> closedValues, String owner) {
-        return MetricDefinition.builder().name(name).kind(MetricKind.COUNTER).unit("count").tagNames(labels)
+        return MetricDefinition.builder().name(name).kind(MetricKind.COUNTER).unit(COUNT).tagNames(labels)
                 .requiredTagNames(required).closedValues(closedValues).owner(owner).build();
     }
 }

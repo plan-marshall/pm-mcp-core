@@ -87,7 +87,7 @@ public final class ModelWindows {
             for (var row : usageRows.rows()) {
                 addAggregate(totals, row);
             }
-        } catch (StoreRefusal | UncheckedIOException e) {
+        } catch (StoreRefusal | UncheckedIOException _) {
             return ModelWindowSet.unavailable();
         }
         return ModelWindowSet.of(flatten(totals));

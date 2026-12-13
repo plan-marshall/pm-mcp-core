@@ -94,7 +94,7 @@ public interface MetricsRegistry {
      * @param durationMs the measured duration, not negative
      * @throws IllegalArgumentException if the figure is no timer or a label is refused
      */
-    void record(String name, List<MetricTag> tags, long durationMs);
+    void recordTimer(String name, List<MetricTag> tags, long durationMs);
 
     /**
      * @param name the figure's name

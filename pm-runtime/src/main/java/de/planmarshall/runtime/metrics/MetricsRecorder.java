@@ -145,7 +145,7 @@ public final class MetricsRecorder {
     public void recordJobs(String kind, String state, long count) {
         registry.setGauge(MetricCatalogue.WORK_JOBS,
                 List.of(new MetricTag(MetricCatalogue.KIND, kind), new MetricTag(MetricCatalogue.STATE, state)),
-                count);
+                (double) count);
     }
 
     /**
@@ -160,7 +160,7 @@ public final class MetricsRecorder {
     public void recordWorkers(String role, String harness, String model, String state, long count) {
         registry.setGauge(MetricCatalogue.WORK_WORKERS, List.of(new MetricTag("role", role),
                 new MetricTag("harness", harness), new MetricTag("model", model),
-                new MetricTag(MetricCatalogue.STATE, state)), count);
+                new MetricTag(MetricCatalogue.STATE, state)), (double) count);
     }
 
     /**
@@ -173,7 +173,7 @@ public final class MetricsRecorder {
      */
     public void recordTasks(String state, String role, long count) {
         registry.setGauge(MetricCatalogue.WORK_TASKS,
-                List.of(new MetricTag(MetricCatalogue.STATE, state), new MetricTag("role", role)), count);
+                List.of(new MetricTag(MetricCatalogue.STATE, state), new MetricTag("role", role)), (double) count);
     }
 
     /**
@@ -186,7 +186,8 @@ public final class MetricsRecorder {
      */
     public void recordScopes(String project, String kind, String state, long count) {
         registry.setGauge(MetricCatalogue.WORK_SCOPES, List.of(new MetricTag("project", project),
-                new MetricTag(MetricCatalogue.KIND, kind), new MetricTag(MetricCatalogue.STATE, state)), count);
+                        new MetricTag(MetricCatalogue.KIND, kind), new MetricTag(MetricCatalogue.STATE, state)),
+                (double) count);
     }
 
     /**
@@ -199,7 +200,7 @@ public final class MetricsRecorder {
     public void recordSlots(String kind, String state, long count) {
         registry.setGauge(MetricCatalogue.WORK_SLOTS,
                 List.of(new MetricTag(MetricCatalogue.KIND, kind), new MetricTag(MetricCatalogue.STATE, state)),
-                count);
+                (double) count);
     }
 
     /**
@@ -209,8 +210,8 @@ public final class MetricsRecorder {
      * @param leases the leases held
      */
     public void recordLocksAndLeases(long locks, long leases) {
-        registry.setGauge(MetricCatalogue.WORK_LOCKS, List.of(), locks);
-        registry.setGauge(MetricCatalogue.WORK_LEASES, List.of(), leases);
+        registry.setGauge(MetricCatalogue.WORK_LOCKS, List.of(), (double) locks);
+        registry.setGauge(MetricCatalogue.WORK_LEASES, List.of(), (double) leases);
     }
 
     /**
@@ -227,7 +228,7 @@ public final class MetricsRecorder {
             return;
         }
         var measured = size.get();
-        registry.setGauge(MetricCatalogue.RUNTIME_DISK_MACHINE_STORE, List.of(), measured.bytes(),
+        registry.setGauge(MetricCatalogue.RUNTIME_DISK_MACHINE_STORE, List.of(), (double) measured.bytes(),
                 measured.measuredAt());
     }
 

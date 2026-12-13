@@ -140,7 +140,7 @@ class MetricsRegistryTest {
                         for (var increment = 0; increment < perThread; increment++) {
                             registry.increment(WAITS, List.of(new MetricTag(KIND, WAITS_REASON)));
                         }
-                    } catch (InterruptedException e) {
+                    } catch (InterruptedException _) {
                         Thread.currentThread().interrupt();
                     } finally {
                         done.countDown();
@@ -174,9 +174,10 @@ class MetricsRegistryTest {
         @Test
         @DisplayName("is refused with the label named when the label is outside the figure's closed set")
         void unknownLabel() {
+            var tags = List.of(new MetricTag(KIND, WAITS_REASON), new MetricTag("model", "any"));
+
             var refusal = assertThrows(IllegalArgumentException.class,
-                    () -> registry.increment(WAITS, List.of(new MetricTag(KIND, WAITS_REASON),
-                            new MetricTag("model", "any")), 1),
+                    () -> registry.increment(WAITS, tags, 1),
                     "a label outside the closed set should be refused");
 
             assertTrue(refusal.getMessage().contains("model"),
@@ -186,8 +187,10 @@ class MetricsRegistryTest {
         @Test
         @DisplayName("is refused with the label named when the figure requires a label the recording omits")
         void missingRequiredLabel() {
+            List<MetricTag> noLabels = List.of();
+
             var refusal = assertThrows(IllegalArgumentException.class,
-                    () -> registry.increment(WAITS, List.of(), 1),
+                    () -> registry.increment(WAITS, noLabels, 1),
                     "a wait without its reason should be refused");
 
             assertTrue(refusal.getMessage().contains(KIND),
@@ -197,8 +200,10 @@ class MetricsRegistryTest {
         @Test
         @DisplayName("is refused when the operation's kind is not the figure's kind")
         void wrongKind() {
+            var tags = List.of(new MetricTag(KIND, WAITS_REASON));
+
             var refusal = assertThrows(IllegalArgumentException.class,
-                    () -> registry.setGauge(WAITS, List.of(new MetricTag(KIND, WAITS_REASON)), 1D),
+                    () -> registry.setGauge(WAITS, tags, 1D),
                     "a gauge operation on a counter should be refused");
 
             assertTrue(refusal.getMessage().contains("counter"),
@@ -210,9 +215,10 @@ class MetricsRegistryTest {
         void undeclaredLabelValue() {
             var closed = InMemoryMetricsRegistry.of(List.of(closedWaitCounter()),
                     Clock.fixed(measuredAt, ZoneOffset.UTC));
+            var tags = List.of(new MetricTag(KIND, "waiting"));
 
             var refusal = assertThrows(IllegalArgumentException.class,
-                    () -> closed.increment(WAITS, List.of(new MetricTag(KIND, "waiting"))),
+                    () -> closed.increment(WAITS, tags),
                     "a value outside the label's closed set should be refused");
 
             assertTrue(refusal.getMessage().contains("waiting"),
@@ -237,7 +243,7 @@ class MetricsRegistryTest {
                     .tagNames(Set.of()).requiredTagNames(Set.of()).closedValues(Map.of()).owner("the drain").build();
             var withTimer = InMemoryMetricsRegistry.of(List.of(timer), Clock.fixed(measuredAt, ZoneOffset.UTC));
 
-            assertThrows(IllegalArgumentException.class, () -> withTimer.record("work.drain", List.of(), -1L),
+            assertThrows(IllegalArgumentException.class, () -> withTimer.recordTimer("work.drain", List.of(), -1L),
                     "a negative duration should be refused");
         }
     }
