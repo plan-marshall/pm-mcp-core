@@ -39,9 +39,11 @@ live member of the {@code EpicPopulation} it is handed, and answers `Outcome.Adm
    `surface_undeclared` when only members were unevaluable; the member rows are the rows to repair.
 4. Two surfaces overlap in the tracked files both match plus the untracked entries they share. An unordered overlap is
    refused naming the overlapping plans and paths and the recovery "re-cut the plans or declare the ordering".
-5. The population is the rows the caller read, filtered to the live partition of the closed vocabulary: a terminal
-   row, a transferred row and the epic's own archive are never members. The check carries no epic identity; the caller
-   reads one epic's queue, so a row of another epic's ledger is never handed in, and that read is the boundary.
+5. The population is the `de.planmarshall.workflow.epic.EpicPopulation` the caller hands in: it names the epic the
+   candidate is staged into and attributes every row to the epic of the queue file it came from, and it is filtered to
+   the live partition of the closed vocabulary, so a terminal row, a transferred row and the epic's own archive are never
+   members. A row attributed to another epic is a caller error and is refused `foreign_population_row` naming the row,
+   because the check covers one epic (ADR workflow-epic/004).
 6. An undeclarable surface is never read as empty or disjoint. `sharedFileCount` exposes the overlap size the admission
    compares with `overlap_max_files`.
 
@@ -59,14 +61,15 @@ for the same reason an ordered overlap is admitted: the ordering already settles
 == Consequences
 
 The check carries no lock and writes nothing; the caller holds the epic lock and writes the row only on `Admitted`. The
-population is the caller's read of one epic's queue, filtered to the live partition; a terminal row, a transferred row
-and the epic's own archive are never members. A future non-terminal state joins the live partition on the closed
-vocabulary, never in this class. One refusal now carries every overlap and every unevaluable member, so an operator
-repairs the population in one pass rather than one member per attempt.
+population is the caller's `EpicPopulation` value, naming the epic and the rows read from its queue; a row attributed to
+another epic is refused instead of compared (ADR workflow-epic/004). A terminal row, a transferred row and the epic's own
+archive are never members. A future non-terminal state joins the live partition on the closed vocabulary, never in this
+class. One refusal now carries every overlap and every unevaluable member, so an operator repairs the population in one
+pass rather than one member per attempt.
 
 == Source
 
 Work package `epic-surface-and-ended-acts`; corrected by work package `epic-staging-check-members-and-population`
-(PLAN-CL-89, operator decision of 2026-12-13: an unordered unevaluable member refuses the candidate). Model Work §
-Staging-Time Surface Disjointness, items 2 and 4; PM-WATCH-DISP-16 (still open, its remainder recorded there) and
-PM-WATCH-DISP-21 (its engine half).
+(PLAN-CL-89, operator decisions of 2026-12-13: an unordered unevaluable member refuses the candidate; the population
+names its epic). Model Work § Staging-Time Surface Disjointness, items 2 and 4; PM-WATCH-DISP-16 (still open, its
+remainder recorded there) and PM-WATCH-DISP-21 (its engine half).

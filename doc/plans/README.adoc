@@ -341,6 +341,12 @@ The register of everything this repository owes to, or waits for from, another r
 |`epic-resource-and-release` (the epic's acts)
 |Milestone 12
 
+|`epic-staging-check-members-and-population`
+|The staging check's member rule and its population: an ordered member is never compared, one refusal names every unordered member it cannot evaluate beside every overlap it found, and the population names the epic so a row of another epic is refused
+|`done`
+|`epic-surface-and-ended-acts` (its staging check)
+|Milestone 12
+
 |link:profile-verification-stages.adoc[`profile-verification-stages`]
 |The stage runner and every stage of the profile verification — `identity`, `launch`, `detection`, `events`, `usage`, `settings`, `egress`, `isolation`, `classes`, `limits`, `paths`, `resumability` and `faults`; outside the window: starts when its milestone is planned
 |`open`
