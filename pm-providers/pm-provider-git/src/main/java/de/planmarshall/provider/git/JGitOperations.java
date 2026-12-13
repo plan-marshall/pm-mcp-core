@@ -11,14 +11,13 @@ package de.planmarshall.provider.git;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
@@ -29,8 +28,8 @@ import org.eclipse.jgit.api.errors.EmptyCommitException;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.InvalidRemoteException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
+import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.dircache.DirCacheCheckout;
-import org.eclipse.jgit.dircache.DirCacheEditor;
 import org.eclipse.jgit.dircache.DirCacheEntry;
 import org.eclipse.jgit.errors.NoWorkTreeException;
 import org.eclipse.jgit.errors.RepositoryNotFoundException;
@@ -59,6 +58,7 @@ import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.util.FS;
+import org.eclipse.jgit.util.FileUtils;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -390,7 +390,7 @@ public final class JGitOperations implements GitOperations {
                 return GitResult.of(GitOutcome.NOTHING_TO_COMMIT, NO_CHANGES);
             }
             var staged = paths.isEmpty() ? wholeIndex(repository) : indexEntries(repository, paths);
-            stage(git, command, paths);
+            stage(repository, git, command, paths);
             if (isEmptyAfterStaging(repository, paths)) {
                 // the status saw a staged change the worktree reverted: staging would overwrite the index and the
                 // commit would be empty, so the index is restored and the call commits nothing
@@ -443,17 +443,78 @@ public final class JGitOperations implements GitOperations {
     /**
      * Stages the listed paths — every change of the worktree for an empty list — and narrows the command to them, so an
      * entry some other process staged earlier is not carried into the commit.
+     * <p>
+     * A listed path that is a symbolic link in the worktree while the index still holds a directory tree at it is staged
+     * through the index, not through JGit's {@code add}: the command's working-tree walk descends into such a link as if
+     * it were the directory the index names, and its content filter fails on a working-tree entry that has no index
+     * entry. The link is recorded as the link it is, and the directory's entries are dropped from the index.
      */
-    private static void stage(Git git, CommitCommand command, List<String> paths) throws GitAPIException {
+    private static void stage(Repository repository, Git git, CommitCommand command, List<String> paths)
+            throws GitAPIException, IOException {
         if (paths.isEmpty()) {
             git.add().addFilepattern(".").call();
             git.add().addFilepattern(".").setUpdate(true).call();
             return;
         }
         for (var path : paths) {
-            git.add().addFilepattern(path).call();
-            git.add().addFilepattern(path).setUpdate(true).call();
+            if (replacingLink(repository, path)) {
+                stageReplacingLink(repository, path);
+            } else {
+                git.add().addFilepattern(path).call();
+                git.add().addFilepattern(path).setUpdate(true).call();
+            }
             command.setOnly(path);
+        }
+    }
+
+    /**
+     * Whether the listed path is a symbolic link in the worktree while the index holds entries below it, so the link
+     * replaces a tracked directory.
+     *
+     * @param repository the repository
+     * @param path       the listed repository-relative path
+     * @return whether the path is a replacing link
+     * @throws IOException when the index cannot be read
+     */
+    private static boolean replacingLink(Repository repository, String path) throws IOException {
+        if (!Files.isSymbolicLink(repository.getWorkTree().toPath().resolve(path))) {
+            return false;
+        }
+        var index = repository.readDirCache();
+        for (var position = 0; position < index.getEntryCount(); position++) {
+            if (index.getEntry(position).getPathString().startsWith(path + "/")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Records a symbolic link that replaces a tracked directory as the link it is: its target is the blob of the entry,
+     * and the directory's entries leave the index. JGit's {@code add} cannot stage this shape (see {@link #stage}).
+     *
+     * @param repository the repository
+     * @param path       the listed repository-relative path of the link
+     * @throws IOException when the link cannot be read or the index cannot be written
+     */
+    private static void stageReplacingLink(Repository repository, String path) throws IOException {
+        var target = FileUtils.readSymLink(repository.getWorkTree().toPath().resolve(path).toFile());
+        try (var inserter = repository.newObjectInserter()) {
+            var blob = inserter.insert(Constants.OBJ_BLOB, target.getBytes(StandardCharsets.UTF_8));
+            inserter.flush();
+            var index = repository.lockDirCache();
+            var kept = new ArrayList<DirCacheEntry>();
+            for (var position = 0; position < index.getEntryCount(); position++) {
+                var entry = index.getEntry(position);
+                if (!listedOrBelow(entry.getPathString(), List.of(path))) {
+                    kept.add(new DirCacheEntry(entry));
+                }
+            }
+            var link = new DirCacheEntry(path);
+            link.setFileMode(FileMode.SYMLINK);
+            link.setObjectId(blob);
+            kept.add(link);
+            rebuildIndex(index, kept);
         }
     }
 
@@ -504,14 +565,27 @@ public final class JGitOperations implements GitOperations {
         }
     }
 
-    /** Puts the index back as the snapshot took it: the listed entries, or the whole index for an empty path list. */
-    private static void restore(Repository repository, List<String> paths, Map<String, DirCacheEntry> staged)
+    /**
+     * Puts the index back as the snapshot took it: the entries at and below the listed paths, or the whole index for an
+     * empty path list. Every entry the staging step added, changed or removed is covered, so a call that commits nothing
+     * neither overwrites a staged entry the worktree reverted nor drops one below a replaced directory.
+     */
+    private static void restore(Repository repository, List<String> paths, List<DirCacheEntry> staged)
             throws IOException {
+        var index = repository.lockDirCache();
         if (paths.isEmpty()) {
-            restoreWholeIndex(repository, staged);
-        } else {
-            restoreIndex(repository, paths, staged);
+            rebuildIndex(index, staged);
+            return;
         }
+        var restored = new ArrayList<DirCacheEntry>();
+        for (var position = 0; position < index.getEntryCount(); position++) {
+            var entry = index.getEntry(position);
+            if (!listedOrBelow(entry.getPathString(), paths)) {
+                restored.add(new DirCacheEntry(entry));
+            }
+        }
+        restored.addAll(staged);
+        rebuildIndex(index, restored);
     }
 
     /**
@@ -533,57 +607,55 @@ public final class JGitOperations implements GitOperations {
     }
 
     /**
-     * The index entries of the listed paths before staging, copied, keyed by path; a path without an entry is absent
-     * from the map.
+     * The index entries at and below the listed paths before staging, copied, every stage kept; a path without an entry
+     * is absent from the snapshot.
      *
      * @param repository the repository
      * @param paths      the listed paths
      * @return the snapshot of their index entries
      * @throws IOException when the index cannot be read
      */
-    private static Map<String, DirCacheEntry> indexEntries(Repository repository, List<String> paths)
-            throws IOException {
+    private static List<DirCacheEntry> indexEntries(Repository repository, List<String> paths) throws IOException {
         var index = repository.readDirCache();
-        var entries = new HashMap<String, DirCacheEntry>();
-        for (var path : paths) {
-            var entry = index.getEntry(path);
-            if (entry != null) {
-                entries.put(path, new DirCacheEntry(entry));
+        var entries = new ArrayList<DirCacheEntry>();
+        for (var position = 0; position < index.getEntryCount(); position++) {
+            var entry = index.getEntry(position);
+            if (listedOrBelow(entry.getPathString(), paths)) {
+                entries.add(new DirCacheEntry(entry));
             }
         }
         return entries;
     }
 
     /**
-     * Puts the snapshotted entries of the listed paths back and removes the ones that had none, so a call that commits
-     * nothing does not overwrite a staged entry the worktree reverted.
-     *
-     * @param repository the repository
-     * @param paths      the listed paths
-     * @param entries    the snapshot taken before staging
-     * @throws IOException when the index cannot be written
+     * @param name  an index path
+     * @param paths the listed paths
+     * @return whether the path is one of them or lies below one
      */
-    private static void restoreIndex(Repository repository, List<String> paths,
-            Map<String, DirCacheEntry> entries) throws IOException {
-        var editor = repository.lockDirCache().editor();
+    private static boolean listedOrBelow(String name, List<String> paths) {
         for (var path : paths) {
-            var previous = entries.get(path);
-            if (previous == null) {
-                editor.add(new DirCacheEditor.DeletePath(path));
-            } else {
-                editor.add(new DirCacheEditor.PathEdit(path) {
-
-                    @Override
-                    public void apply(DirCacheEntry entry) {
-                        entry.setObjectId(previous.getObjectId());
-                        entry.setFileMode(previous.getFileMode());
-                        entry.copyMetaData(previous);
-                    }
-                });
+            if (name.equals(path) || name.startsWith(path + "/")) {
+                return true;
             }
         }
-        if (!editor.commit()) {
-            throw new IOException("the index of " + paths.size() + " paths could not be restored");
+        return false;
+    }
+
+    /**
+     * Writes the given entries as the index, in the order the index requires, so a restore keeps every stage of every
+     * entry it carries.
+     *
+     * @param repository the repository
+     * @param entries    the entries the index holds afterwards
+     * @throws IOException when the index cannot be written
+     */
+    private static void rebuildIndex(DirCache index, List<DirCacheEntry> entries) throws IOException {
+        var sorted = new ArrayList<>(entries);
+        sorted.sort(Comparator.comparing(DirCacheEntry::getPathString).thenComparingInt(DirCacheEntry::getStage));
+        var builder = index.builder();
+        sorted.forEach(builder::add);
+        if (!builder.commit()) {
+            throw new IOException("the index of " + sorted.size() + " entries could not be written");
         }
     }
 
@@ -684,39 +756,19 @@ public final class JGitOperations implements GitOperations {
     }
 
     /**
-     * The whole index before staging, copied, keyed by path.
+     * The whole index before staging, copied, every stage kept.
      *
      * @param repository the repository
      * @return the snapshot of every index entry
      * @throws IOException when the index cannot be read
      */
-    private static Map<String, DirCacheEntry> wholeIndex(Repository repository) throws IOException {
+    private static List<DirCacheEntry> wholeIndex(Repository repository) throws IOException {
         var index = repository.readDirCache();
-        var entries = new HashMap<String, DirCacheEntry>();
+        var entries = new ArrayList<DirCacheEntry>();
         for (var position = 0; position < index.getEntryCount(); position++) {
-            var entry = index.getEntry(position);
-            entries.put(entry.getPathString(), new DirCacheEntry(entry));
+            entries.add(new DirCacheEntry(index.getEntry(position)));
         }
         return entries;
-    }
-
-    /**
-     * Puts the whole index back as it was before staging, so a call of every change that commits nothing does not
-     * overwrite the staged entries the worktree reverted. Every entry the staging step added and every entry it changed
-     * is covered: the snapshot's paths and the current index's paths are restored together.
-     *
-     * @param repository the repository
-     * @param entries    the snapshot taken before staging
-     * @throws IOException when the index cannot be written
-     */
-    private static void restoreWholeIndex(Repository repository, Map<String, DirCacheEntry> entries)
-            throws IOException {
-        var index = repository.readDirCache();
-        var paths = new TreeSet<>(entries.keySet());
-        for (var position = 0; position < index.getEntryCount(); position++) {
-            paths.add(index.getEntry(position).getPathString());
-        }
-        restoreIndex(repository, List.copyOf(paths), entries);
     }
 
     @Override
@@ -782,6 +834,61 @@ public final class JGitOperations implements GitOperations {
         } catch (RepositoryNotFoundException _) {
             return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
+        }
+    }
+
+    @Override
+    public GitResult<MergePreview> mergePreview(MergePreviewInput input) {
+        try (Repository repository = openRepository(input.root())) {
+            return ProjectReads.mergePreview(repository, input);
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (IOException | RevWalkException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
+        }
+    }
+
+    @Override
+    public GitResult<List<ChangedFile>> diff(DiffInput input) {
+        try (Repository repository = openRepository(input.root())) {
+            return ProjectReads.diff(repository, input);
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (IOException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
+        }
+    }
+
+    @Override
+    public GitResult<List<LoggedCommit>> logRange(LogRangeInput input) {
+        try (Repository repository = openRepository(input.root())) {
+            return ProjectReads.logRange(repository, input);
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (IOException | RevWalkException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
+        }
+    }
+
+    @Override
+    public GitResult<String> captureSnapshot(Path root) {
+        try (Repository repository = openRepository(root)) {
+            return CaptureSnapshots.snapshot(repository);
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, root.toString());
+        } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
+            return failure(e);
+        }
+    }
+
+    @Override
+    public GitResult<String> captureRefWrite(CaptureRefWriteInput input) {
+        try (Repository repository = openRepository(input.root())) {
+            return CaptureSnapshots.writeRef(repository, input);
+        } catch (RepositoryNotFoundException _) {
+            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+        } catch (IOException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
     }
@@ -1043,18 +1150,7 @@ public final class JGitOperations implements GitOperations {
     }
 
     private static CommitInfo toInfo(RevCommit commit) {
-        var parents = Arrays.stream(commit.getParents()).map(RevCommit::name).toList();
-        PersonIdent author = commit.getAuthorIdent();
-        PersonIdent committer = commit.getCommitterIdent();
-        return CommitInfo.builder()
-                .id(commit.name())
-                .parents(parents)
-                .author(new Identity(author.getName(), author.getEmailAddress()))
-                .authoredAt(author.getWhenAsInstant())
-                .committer(new Identity(committer.getName(), committer.getEmailAddress()))
-                .committedAt(committer.getWhenAsInstant())
-                .message(commit.getFullMessage())
-                .build();
+        return ProjectReads.commitInfo(commit);
     }
 
     private static Optional<String> id(@Nullable ObjectId id) {

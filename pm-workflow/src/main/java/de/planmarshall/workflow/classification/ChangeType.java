@@ -9,6 +9,9 @@
  */
 package de.planmarshall.workflow.classification;
 
+import java.util.Arrays;
+import java.util.Optional;
+
 /**
  * The intent of a plan and of its deliverables, a closed set of six values that is orthogonal to domain and
  * profile (PM-WF-11). Whether a change breaks compatibility is no change type.
@@ -49,5 +52,13 @@ public enum ChangeType {
      */
     public int priorityOrder() {
         return priorityOrder;
+    }
+
+    /**
+     * @param wireName the value of {@code change_type} on the wire
+     * @return the type of that wire name; empty if no type has it
+     */
+    public static Optional<ChangeType> fromWireName(String wireName) {
+        return Arrays.stream(values()).filter(type -> type.wireName.equals(wireName)).findFirst();
     }
 }

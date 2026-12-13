@@ -58,8 +58,15 @@ class AgentStartedDetectorTest {
     /** An executable every Linux and macOS installation carries, so the enrolled match reads a real file. */
     private static final Path SLEEP = Path.of("/bin/sleep").toAbsolutePath();
 
+    /**
+     * The temporary directory, resolved into its real path before the fixture is built: the detector compares real
+     * paths, so a host whose temporary directory is reached through a symbolic link (macOS' {@code /var}) would
+     * otherwise build the operator binary under a path no reported executable matches.
+     */
     @TempDir
-    Path base;
+    Path temp;
+
+    private Path base;
 
     private SupervisorTestFixture fixture;
 
@@ -75,6 +82,7 @@ class AgentStartedDetectorTest {
 
     @BeforeEach
     void setUp() throws IOException {
+        base = temp.toRealPath();
         fixture = new SupervisorTestFixture(base);
         queueTask = RuntimeGenerators.queueTaskIds().next();
         attempt = Generators.integers(1, 5).next();

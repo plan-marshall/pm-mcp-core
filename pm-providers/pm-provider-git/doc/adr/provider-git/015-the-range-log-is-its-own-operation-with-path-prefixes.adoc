@@ -1,0 +1,65 @@
+= ADR provider-git 015: The Range Log Is Its Own Operation with Path Prefixes
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-12
+
+== Context
+
+The stranded-change guard of the shared epic worktree refuses while `.marshall/epics/**` holds uncommitted or unpushed
+changes, and names the paths
+(link:../../../../../doc/specification/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem
+Layout § Shared Epic Worktree]). The specification names no reference to measure "unpushed" against, so the caller names
+the base. The existing `git.log` takes one revision and a maximum count and is used by callers that must not change; its
+signature cannot grow a base and a path set.
+
+A `RevWalk` with the head marked as start, the base marked uninteresting and a `PathFilterGroup` tree filter under
+`TreeFilter.ANY_DIFF` — JGit's own `LogCommand` recipe for `git log -- <paths>` — was the plan's hypothesis for the
+selection. The fixture refuted it as the rule the plan's own acceptance asks for: a merge whose tree equals the merged
+side's tree is TREESAME to that parent, so git's default simplification prunes it, and the merge that *brings* a change
+under the prefix is missing from the list.
+
+== Decision
+
+`git.log-range` is a new operation beside `git.log`, whose signature stays for its callers. The input is the repository
+root, the head revision, the base revision — a full ref name such as `refs/remotes/origin/main` or a full commit id, both
+through `GitIdentity.resolveCommit` — one or more repository-relative path prefixes and a maximum count.
+
+The prefixes are literal paths or segment-bounded directory prefixes by `GitPathRule`, never globs, refused with
+`PATH_REFUSED`; the directory spelling with one trailing separator names the same prefix, which is why the guard's
+`.marshall/epics/**` is passed as `.marshall/epics/`. No specification asks for a glob. An empty prefix list is
+`PATH_REFUSED`: a path-limited log without a prefix would list every commit.
+
+The walk marks the head as start and the base as uninteresting, and each commit is selected by its own diff against its
+first parent (against the empty tree for a root commit), narrowed to the prefixes. A commit is listed exactly when that
+diff touches a prefix. The answer carries each commit's `CommitInfo` and the changed paths under the prefixes, newest
+first. A base that does not exist is `UNKNOWN_REVISION`, never an empty list, because the caller decides what an absent
+upstream means.
+
+== Alternatives Considered
+
+* *Grow `git.log`'s signature.* Refused: its callers pass a revision and a count, and a fourth variant of one operation
+  hides which inputs a caller set.
+* *The `PathFilterGroup` tree filter of the hypothesis.* Refused: it prunes a merge that is TREESAME to one parent, so
+  the merge that brings the change is not listed (the fixture `mergeCommit` fails against it), which contradicts the
+  acceptance case "a merge commit that brings a change under the prefix".
+* *Glob prefixes, as the guard's `.marshall/epics/**` spellings suggest.* Refused: the shared path rule is literal, and a
+  glob would be a second rule beside it; the specification's `**` is a prose gloss, not an input.
+
+== Consequences
+
+The guard compares against the base the caller names, and a merge that brings a stranded change is named by the same
+list. The report's changed paths are read against the first parent, so a merge reports the paths it brought, not the
+union over all parents. A caller that wants git's simplification instead builds it from `git.log` and `git.diff`.
+
+== Source
+
+* link:../../../../../doc/specification/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem
+  Layout Specification § Shared Epic Worktree], the stranded-change guard
+* link:../../../../../doc/implementation-watch/filesystem-layout.adoc#PM-WATCH-FS-4[PM-WATCH-FS-4]
+* `PLAN-PV-09` Deliverable 3

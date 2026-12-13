@@ -46,4 +46,20 @@ final class DiscoveryFixtures {
     static Path directory(Path root, String relative) throws IOException {
         return Files.createDirectories(root.resolve(relative));
     }
+
+    /**
+     * Creates a symbolic link inside the fixture root. The link target is the fixture's own, so a test can point it
+     * outside the root and prove that the confined read refuses it.
+     *
+     * @param root     the fixture root
+     * @param relative the link's repository-relative path
+     * @param target   the link target
+     * @return the created link
+     * @throws IOException if the link cannot be created
+     */
+    static Path symlink(Path root, String relative, Path target) throws IOException {
+        var link = root.resolve(relative);
+        Files.createDirectories(link.getParent());
+        return Files.createSymbolicLink(link, target);
+    }
 }

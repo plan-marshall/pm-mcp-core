@@ -13,6 +13,7 @@ import static java.util.stream.Collectors.toCollection;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
@@ -32,6 +33,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.SchemaValidation;
 
 /**
  * The schema files of this module that no codec and no parity test reads (ADR 018 places a codec-less block beside the
@@ -53,6 +55,7 @@ class UnreadSchemaFilesTest {
     /** The schema files a codec-backed parity test reads; they are not well-formedness cases. */
     private static final Set<String> CODEC_BACKED = Set.of(
             "de/planmarshall/core/findings/finding-record.schema.json",
+            QUALIFICATION + "/decision-calibration-record.schema.json",
             QUALIFICATION + "/judge-check-record.schema.json",
             QUALIFICATION + "/qualification-record.schema.json",
             "de/planmarshall/core/store/build-timings.schema.json",
@@ -66,7 +69,6 @@ class UnreadSchemaFilesTest {
     private static final List<String> CODECLESS = List.of(
             FINDINGS + "/review-bot-registry.schema.json",
             FINDINGS + "/review-participation.schema.json",
-            QUALIFICATION + "/decision-calibration-record.schema.json",
             "de/planmarshall/core/store/fact-cost-calibration.schema.json",
             "de/planmarshall/core/store/fact-module-discovery.schema.json",
             "de/planmarshall/core/store/failure-envelope.schema.json",
@@ -188,6 +190,29 @@ class UnreadSchemaFilesTest {
                 () -> assertEquals(List.of("string", "null"),
                         SchemaResource.array(head.get("type")).stream().map(String::valueOf).toList(),
                         "the head is absent until the capture measured it"));
+    }
+
+    @Test
+    @DisplayName("the unplanned change's phase enum admits the sanity-check phase and refuses an unknown value")
+    void unplannedChangePhaseEnum() {
+        var validator = SchemaValidation.compile(SchemaResource.text(
+                "de/planmarshall/core/store/references.schema.json"));
+
+        assertAll(
+                () -> assertEquals(List.of(),
+                        SchemaValidation.validate(validator, unplannedChange("phase-sanity-check")),
+                        "the sanity-check phase is admitted"),
+                () -> assertFalse(SchemaValidation.validate(validator, unplannedChange("phase-7-unknown")).isEmpty(),
+                        "an undeclared phase is refused"));
+    }
+
+    private static String unplannedChange(String phase) {
+        return """
+                {"format_version":1,"declared_files":[],"derived_files":{"expected_modifications":[],
+                 "read_only_references":[]},"realized_files":[],
+                 "realized_state":{"state":"not_captured"},
+                 "unplanned_changes":[{"path":"a.txt","provenance":"task","phase":"%s",
+                 "recorded_at":"2026-01-01T00:00:00Z"}]}""".formatted(phase);
     }
 
     @Test

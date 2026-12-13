@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-PV-03",
+  "slug": "ci-merge-enqueue-and-refusals",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "pv-03-ci-merge-enqueue-and-refusals",
+  "pr": "871",
+  "landing": "landings/PLAN-PV-03.md",
+  "seq": 3
+}

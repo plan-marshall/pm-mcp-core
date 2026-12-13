@@ -537,22 +537,31 @@ previous section. They return the accepted value or a refusal that names the ite
   a question that names a constraint or more than one criterion is the operator's, never the builder's own call. Its
   `facts` carry the intent record only, and a `minor` question becomes a choice of decider `role`, marked as the
   builder check's.
-* `SelfReviewSubmission` — one result per criterion, constraint, non-goal and decision. A missing item is refused
-  naming it; a respected constraint and a followed decision name their evidence; a violated constraint, a crossed
-  non-goal, a departed decision and a not-met criterion are findings, and a not-verified item is a non-blocking
-  finding, so the round is `clean_unverified`, never clean.
+* `SelfReviewSubmission` — the `review-requirement` task's submission: one item per criterion with its `id` and
+  `result` (`met` with its evidence, `unmet`, or `not_verified` with a reason), the behaviours no criterion claims
+  (`unclaimed`, each with its file, its effect and a severity), and the records the change works against (`conflicts`,
+  each with its record, its `against` and a severity). The specification's table fixes the criterion's `id` and
+  `result`, the unclaimed item's `file` and effect, and the conflict's `item`, `against` and `severity`; the
+  settlement of `PLAN-CL-39` (E-7) makes the unclaimed item's severity a required member as well, like a conflict. A
+  submission that omits a criterion, carries an unclaimed item without its required members, or names a conflict
+  record no item holds is refused, its `invalid_link_args` detail naming the item. The round outcome (`clean`,
+  `clean_unverified`, `findings`) is derived from the submission; the two review halves combine by the weaker outcome,
+  so a `clean_unverified` half never yields `clean`.
 
 == Specification Tracing
 
 * Specification: link:{docs}/specification/module-structure.adoc[Module Structure Specification] (the primitive SPI and
   the engine ports), link:{spec}/workflow-dsl/04-ast-node-model.adoc#static-verification-rules[Workflow DSL § Static
   Verification Rules] (the content validators of a submitted text), link:{spec}/phase-workflows/01-planning-phases-1-2.adoc#intent-record[Phase Workflows § The Intent Record],
-  link:{spec}/phase-workflows/02-planning-lanes-phases-3-4.adoc#outline-satisfies[§ 6 `satisfies` Coverage] and
-  link:{spec}/phase-workflows/01-planning-phases-1-2.adoc#builder-check[§ Builder Check] (the submission validators)
+  link:{spec}/phase-workflows/02-planning-lanes-phases-3-4.adoc#outline-satisfies[§ 6 `satisfies` Coverage],
+  link:{spec}/phase-workflows/01-planning-phases-1-2.adoc#builder-check[§ Builder Check] and
+  link:{spec}/phase-workflows/05-finalize-review-metrics-descriptor.adoc#self-review-submission[§ Self-Review Submission]
+  (the submission validators)
 * Decisions: link:../adr/core-spi/001-typed-primitive-spi-refused-at-registration.adoc[ADR 001] the typed primitive SPI
   refused at registration, link:../adr/core-spi/002-content-validators-report-violations-as-values.adoc[ADR 002]
   content validators report violations as values, link:../adr/core-spi/004-the-self-review-judges-constraints-beside-criteria.adoc[ADR 004]
-  the self-review judges constraints, non-goals and decisions beside the criteria, link:../adr/core-spi/005-a-name-is-an-outcome-only-where-the-graph-continues-differently.adoc[ADR 005]
+  the self-review judges constraints, non-goals and decisions beside the criteria (superseded by ADR 022),
+  link:../adr/core-spi/005-a-name-is-an-outcome-only-where-the-graph-continues-differently.adoc[ADR 005]
   a name is an outcome only where the graph continues differently, link:../adr/core-spi/006-the-reason-is-a-closed-enum-behind-a-small-interface.adoc[ADR 006]
   the reason is a closed enum behind a small interface, link:../adr/core-spi/007-the-reason-type-belongs-to-the-outcome.adoc[ADR 007]
   the reason type belongs to the outcome, link:../adr/core-spi/008-the-result-carries-an-optional-reason-as-its-fourth-component.adoc[ADR 008]
@@ -568,7 +577,8 @@ previous section. They return the accepted value or a refusal that names the ite
   the settlement's reason takes the reason grammar, link:../adr/core-spi/018-a-value-that-carries-an-input-does-not-print-it.adoc[ADR 018]
   a value that carries an input does not print it, link:../adr/core-spi/019-the-bound-of-an-awaiting-primitive-is-a-row-of-one-table.adoc[ADR 019]
   the bound of an awaiting primitive is a row of one table, link:../adr/core-spi/020-the-wire-name-grammars-live-with-their-types.adoc[ADR 020]
-  the wire-name grammars live with their types
+  the wire-name grammars live with their types, link:../adr/core-spi/022-the-self-review-submission-states-conflicts-beside-criteria.adoc[ADR 022]
+  the self-review's submission states the conflicts beside the criteria
 * The null contract of the ports: `PrimitiveResult.spawnedJobId` and `PrimitiveResult.reason`, the `scopeId` of
   `JobStarter.StartRequest`, `QueueTaskCreator.CreateRequest` and `QuestionRecordReader.ReadRequest`,
   `Provenance.triggerRef`, and `CommandSettlement.reason`, `spawnedJobId` and `raisedCondition` are `@Nullable`; a

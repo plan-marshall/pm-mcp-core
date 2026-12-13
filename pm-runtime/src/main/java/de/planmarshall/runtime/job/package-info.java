@@ -62,8 +62,8 @@
  * it observes the end of the process, and a cancel after that is answered {@code false}. Once the process has ended,
  * {@link de.planmarshall.runtime.job.OutcomeDerivation} derives the fate from what the runtime observed
  * ({@link de.planmarshall.runtime.job.JobEvidence}), never from what the job reports about itself, and
- * {@link de.planmarshall.runtime.job.JobSettlement} writes it in the fixed write order: the fate first, the slot release
- * after it, the steps whose stores do not exist yet as named seams.
+ * {@link de.planmarshall.runtime.job.JobSettlement} writes it in the fixed write order: the fate first, the timing
+ * observation and the slot release after it, and the steps whose stores do not exist yet as named seams.
  * <h2>Confinement</h2>
  * {@link de.planmarshall.runtime.job.JobConfinementComposer} composes the filesystem confinement of a job from the
  * project's enrolment (PM-SEC-5). A worker's write set follows its role class, which

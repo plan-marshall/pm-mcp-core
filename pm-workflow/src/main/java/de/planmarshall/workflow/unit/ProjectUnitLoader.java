@@ -76,7 +76,7 @@ import de.planmarshall.workflow.verify.DeclarationBounds;
  * placed unit never passes as a delivered one; a file that declares the identifier
  * of an earlier file, or {@value Phase#PLAN_UNIT}, is a {@value UnitFinding#DUPLICATE_UNIT_ID} finding and
  * never replaces the earlier unit.</li>
- * <li>Read the plan unit and its six phase sub-workflows (PM-WF-16) as units of their own — no part is merged into
+ * <li>Read the plan unit and its seven phase sub-workflows (PM-WF-16) as units of their own — no part is merged into
  * another — and verify every unit with Rules 1-12, Rule 5 excluded: a project unit has no released baseline.</li>
  * <li>Check the declarations against their compiled bounds ({@link DeclarationBounds}).</li>
  * <li>Build the project roster, the default descriptors of the steps the plan unit completes plus the declared
@@ -211,7 +211,7 @@ public final class ProjectUnitLoader {
     }
 
     /**
-     * Stages 1 to 3: reads, parses and format-checks every file. The plan unit is its own file; its six phase
+     * Stages 1 to 3: reads, parses and format-checks every file. The plan unit is its own file; its seven phase
      * sub-workflows are ordinary sub-workflow units beside it (PM-WF-16), each read on its own.
      *
      * @return the units that passed, the plan unit first

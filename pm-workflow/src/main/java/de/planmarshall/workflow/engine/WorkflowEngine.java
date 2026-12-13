@@ -13,14 +13,12 @@ import java.io.Serial;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -1050,7 +1048,8 @@ public final class WorkflowEngine {
      * @param stack       the call stack at the state
      * @param previous    the phase the scope carried before, the last fallback of a plan scope
      */
-    private static String phaseOf(WorkflowDefinition currentUnit, String stateId, CallStack stack, String previous) {
+    private static String phaseOf(WorkflowDefinition currentUnit, String stateId, CallStack stack, String previous,
+            JournalScopeType scopeType) {
         for (var frame : stack.unwound()) {
             var phase = Phase.ofUnit(frame.subWorkflowId());
             if (phase.isPresent()) {
@@ -1065,16 +1064,20 @@ public final class WorkflowEngine {
         if (callStatePhase.isPresent()) {
             return callStatePhase.get().wireName();
         }
-        var prefixed = phaseOfStatePrefix(stateId);
-        if (prefixed.isPresent()) {
-            return prefixed.get().wireName();
+        if (scopeType == JournalScopeType.PLAN) {
+            var prefixed = phaseOfStatePrefix(stateId);
+            if (prefixed.isPresent()) {
+                return prefixed.get().wireName();
+            }
         }
         return previous;
     }
 
     /**
-     * The phase a flat plan unit's state names by the first segment of its identifier ({@code execute.commit}), which
-     * the engine's fixtures and a pre-split unit carry where a composed unit has the call state {@code phases.execute}.
+     * The phase a flat <em>plan</em> unit's state names by the first segment of its identifier ({@code execute.commit}),
+     * which the engine's fixtures and a pre-split unit carry where a composed unit has the call state
+     * {@code phases.execute}. The caller consults it for a plan scope only: a unit of another scope never takes a plan
+     * phase from its state ids.
      * A composed unit derives its phase from the call stack, so this is the last fallback before the previous phase. A
      * state of the plan unit itself that names no phase ({@code plan.return}, {@code plan.aborted}) keeps the phase the
      * plan called last, so those two are not read as the phase {@code plan}.
@@ -1088,8 +1091,7 @@ public final class WorkflowEngine {
         if (PLAN_UNIT_OWN_STATES.contains(stateId)) {
             return Optional.empty();
         }
-        return Arrays.stream(Phase.values())
-                .filter(phase -> phase.name().toLowerCase(Locale.ROOT).equals(segment)).findFirst();
+        return Phase.ofStatePrefix(segment);
     }
 
     private static String phaseOf(WorkflowDefinition currentUnit, String stateId, CallStack stack,
@@ -1101,7 +1103,7 @@ public final class WorkflowEngine {
             case PLAN -> status.phase();
             case LESSONS -> throw new IllegalArgumentException("the lesson store has no status document");
         };
-        return phaseOf(currentUnit, stateId, stack, scopePhase);
+        return phaseOf(currentUnit, stateId, stack, scopePhase, status.scopeType());
     }
 
     private static InternalFaultException fault(Reason reason, String message, Object... names) {

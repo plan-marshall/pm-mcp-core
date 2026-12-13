@@ -170,6 +170,92 @@ public interface GitOperations {
     GitResult<List<BlameLine>> blame(BlameInput input);
 
     /**
+     * {@code git.merge-preview}: the trial merge of two revisions, computed in memory, writing nothing.
+     * <p>
+     * The merge runs on JGit's recursive merger in core, always, so a criss-cross history is handled; its merge bases are
+     * the ones {@code git.merge-base} answers (ADR provider-git/007). An explicit merge-base probe runs first: two
+     * unrelated histories are {@code NO_COMMON_ANCESTOR}, never a clean merge. Both revisions follow the identity rules of
+     * {@code log} ({@link GitIdentity#resolveCommit}).
+     * <p>
+     * The answer is whether the merge is clean and the distinct conflicted paths, sorted, each named once whatever the
+     * number of conflict messages; the conflict count is the size of that list. A content conflict, a conflicting binary
+     * file and a delete against a modify count their path. A delete/modify conflict whose deleting side renamed the file is
+     * post-processed: the other side's edit is three-way merged into the rename target, and the path leaves the list only
+     * when that merge is clean (JGit's {@code RenameDetector} at git's defaults). Nothing is written to the worktree, the
+     * index or the object database: the merger's own inserter keeps every object the merge computes in memory, so the
+     * virtual base of a criss-cross history reaches the database no more than the merge result does.
+     *
+     * @param input the input
+     * @return {@code OK} with the preview, {@code NO_COMMON_ANCESTOR}, {@code UNKNOWN_REVISION},
+     *         {@code GIT_IDENTITY_AMBIGUOUS}, {@code GIT_IDENTITY_MISMATCH}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<MergePreview> mergePreview(MergePreviewInput input);
+
+    /**
+     * {@code git.diff}: the changed files and their hunks between two revisions, read from the git objects.
+     * <p>
+     * Both trees are read from the objects and nothing is checked out. Rename detection is off, so a rename is a deletion
+     * and an addition, and the hunks carry no context line. Each changed file carries its path, its change kind (added,
+     * deleted, modified), its entry kind ({@link TreeEntryKind}), whether it is binary, the number of lines added and
+     * removed, and its hunks as (old start, old count, new start, new count). A mode-only change is {@code MODIFIED} with
+     * no hunk. A binary file has no hunks and counts no lines; a symbolic link or a submodule is listed with its entry kind
+     * and no hunks. The listed paths follow the shared path rule of {@link GitPathRule}; an empty list lists the whole
+     * tree, and a path absent at both revisions is not listed. Both revisions go through
+     * {@link GitIdentity#resolveCommit}.
+     *
+     * @param input the input
+     * @return {@code OK} with the changed files, {@code UNKNOWN_REVISION}, {@code GIT_IDENTITY_AMBIGUOUS},
+     *         {@code GIT_IDENTITY_MISMATCH}, {@code PATH_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<List<ChangedFile>> diff(DiffInput input);
+
+    /**
+     * {@code git.capture-snapshot}: a snapshot commit of the worktree, writing neither the index nor a ref.
+     * <p>
+     * The commit's parent is {@code HEAD} and its tree is the worktree's staged, unstaged and untracked (not ignored)
+     * state, built without the repository's index: the index is read, never locked. The index, {@code HEAD} and every ref
+     * are left untouched; the commit and its objects are written, because they are what the capture pins. A clean tree
+     * still answers a commit (the caller decides {@code no_local_changes}). An unborn {@code HEAD} is
+     * {@code UNBORN_HEAD}, never an exception.
+     *
+     * @param root the worktree root
+     * @return {@code OK} with the commit id, {@code UNBORN_HEAD}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<String> captureSnapshot(Path root);
+
+    /**
+     * {@code git.capture-ref-write}: sets {@code refs/pm-mcp/captures/<plan_id>} to a commit, conditionally.
+     * <p>
+     * The ref is created only while absent, and a call with the id it already carries changes nothing, so the recovery
+     * re-creates a missing ref from the snapshot's commit id and a repeated call is idempotent. A ref that holds another
+     * commit is {@code ALREADY_EXISTS}, never overwritten.
+     *
+     * @param input the input
+     * @return {@code OK} with the ref name, {@code ALREADY_EXISTS} when the ref holds another commit,
+     *         {@code UNKNOWN_REVISION} when the commit is not a full id of the repository, {@code PATH_REFUSED} when the
+     *         plan id derives no capture ref name, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<String> captureRefWrite(CaptureRefWriteInput input);
+
+    /**
+     * {@code git.log-range}: the commits reachable from a head and not from a base that change a path under one of the
+     * prefixes, newest first.
+     * <p>
+     * The operation sits beside {@code git.log}, whose signature it leaves for its callers. The base is a full ref name
+     * such as {@code refs/remotes/origin/main} or a full commit id, both through {@link GitIdentity#resolveCommit}; a base
+     * that does not exist is {@code UNKNOWN_REVISION}, never an empty list, because the caller decides what an absent
+     * upstream means. The prefixes follow the shared path rule of {@link GitPathRule}: a literal path or a
+     * segment-bounded directory prefix, never a glob; the directory spelling with a trailing separator names the same
+     * prefix. Each commit carries its {@link CommitInfo} and the changed paths under the prefixes, read against its first
+     * parent.
+     *
+     * @param input the input
+     * @return {@code OK} with the commits, {@code UNKNOWN_REVISION}, {@code GIT_IDENTITY_AMBIGUOUS},
+     *         {@code GIT_IDENTITY_MISMATCH}, {@code PATH_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<List<LoggedCommit>> logRange(LogRangeInput input);
+
+    /**
      * {@code git.fetch} from a configured remote.
      *
      * @param input the input
@@ -511,6 +597,172 @@ public interface GitOperations {
      */
     @Builder
     record BlameLine(int number, String originalPath, String commit, Identity author, Instant committedAt) {
+    }
+
+    /**
+     * Input of {@code git.merge-preview}.
+     *
+     * @param root     the worktree root
+     * @param revision the revision of our side, the plan's {@code HEAD}
+     * @param other    the revision of the other side, the base commit
+     */
+    record MergePreviewInput(Path root, String revision, String other) {
+
+        /**
+         * Requires every value.
+         */
+        public MergePreviewInput {
+            Objects.requireNonNull(root, "MergePreviewInput.root");
+            Objects.requireNonNull(revision, "MergePreviewInput.revision");
+            Objects.requireNonNull(other, "MergePreviewInput.other");
+        }
+    }
+
+    /**
+     * The preview of a trial merge: whether it is clean and the distinct conflicted paths, sorted, each named once.
+     *
+     * @param clean           whether the merge is clean, that is whether the list is empty
+     * @param conflictedPaths the sorted distinct conflicted paths; the conflict count is the size of the list
+     */
+    record MergePreview(boolean clean, List<String> conflictedPaths) {
+
+        /**
+         * Copies the paths into an immutable list.
+         */
+        public MergePreview {
+            conflictedPaths = List.copyOf(conflictedPaths);
+        }
+    }
+
+    /**
+     * Input of {@code git.diff}.
+     *
+     * @param root        the worktree root
+     * @param oldRevision the revision on the old side
+     * @param newRevision the revision on the new side
+     * @param paths       the repository-relative paths or segment-bounded prefixes to narrow the diff to; empty for the
+     *                    whole tree
+     */
+    @Builder
+    record DiffInput(Path root, String oldRevision, String newRevision, List<String> paths) {
+
+        /**
+         * Requires the root and both revisions, and copies the paths into an immutable list; a builder without paths
+         * reads the whole tree.
+         */
+        public DiffInput {
+            Objects.requireNonNull(root, "DiffInput.root");
+            Objects.requireNonNull(oldRevision, "DiffInput.oldRevision");
+            Objects.requireNonNull(newRevision, "DiffInput.newRevision");
+            paths = paths == null ? List.of() : List.copyOf(paths);
+        }
+    }
+
+    /**
+     * One changed file of {@code git.diff}.
+     *
+     * @param path         the repository-relative path
+     * @param changeKind   whether the file was added, deleted or modified
+     * @param entryKind    the kind of the entry; a binary file, a symbolic link and a submodule carry no hunk
+     * @param binary       whether the file is binary
+     * @param linesAdded   the number of lines added
+     * @param linesRemoved the number of lines removed
+     * @param hunks        the hunks without context lines, empty for a binary file, a link and a submodule
+     */
+    @Builder
+    record ChangedFile(String path, ChangeKind changeKind, TreeEntryKind entryKind, boolean binary, int linesAdded,
+    int linesRemoved, List<DiffHunk> hunks) {
+
+        /**
+         * Copies the hunks into an immutable list.
+         */
+        public ChangedFile {
+            hunks = hunks == null ? List.of() : List.copyOf(hunks);
+        }
+    }
+
+    /**
+     * One hunk of {@code git.diff}, in the coordinates of a unified diff header without context lines.
+     *
+     * @param oldStart the first line of the hunk on the old side, counted from 1, and 0 for an empty range
+     * @param oldCount the number of lines of the hunk on the old side
+     * @param newStart the first line of the hunk on the new side, counted from 1, and 0 for an empty range
+     * @param newCount the number of lines of the hunk on the new side
+     */
+    @Builder
+    record DiffHunk(int oldStart, int oldCount, int newStart, int newCount) {
+    }
+
+    /**
+     * The kind of change of one file of {@code git.diff}.
+     *
+     * @since 0.1
+     */
+    enum ChangeKind {
+        /** The file is only on the new side. */
+        ADDED,
+        /** The file is only on the old side. */
+        DELETED,
+        /** The file exists on both sides and changed. */
+        MODIFIED
+    }
+
+    /**
+     * Input of {@code git.log-range}.
+     *
+     * @param root     the worktree root
+     * @param head     the revision the walk starts at
+     * @param base     the revision the walk stops at: a full ref name or a full commit id
+     * @param prefixes the repository-relative path prefixes; one or more, each by the shared path rule
+     * @param maxCount the maximum number of commits, at least 1
+     */
+    @Builder
+    record LogRangeInput(Path root, String head, String base, List<String> prefixes, int maxCount) {
+
+        /**
+         * Requires the root, the head and the base, and copies the prefixes into an immutable list.
+         */
+        public LogRangeInput {
+            Objects.requireNonNull(root, "LogRangeInput.root");
+            Objects.requireNonNull(head, "LogRangeInput.head");
+            Objects.requireNonNull(base, "LogRangeInput.base");
+            prefixes = prefixes == null ? List.of() : List.copyOf(prefixes);
+        }
+    }
+
+    /**
+     * One commit of {@code git.log-range}: its facts and the changed paths under the prefixes.
+     *
+     * @param commit       the commit
+     * @param changedPaths the changed paths under the prefixes, read against its first parent, sorted
+     */
+    record LoggedCommit(CommitInfo commit, List<String> changedPaths) {
+
+        /**
+         * Copies the paths into an immutable list.
+         */
+        public LoggedCommit {
+            changedPaths = List.copyOf(changedPaths);
+        }
+    }
+
+    /**
+     * Input of {@code git.capture-ref-write}.
+     *
+     * @param root   the worktree root
+     * @param planId the plan id the capture ref is named for, {@code refs/pm-mcp/captures/<plan_id>}
+     * @param commit the full commit id the ref is set to
+     */
+    record CaptureRefWriteInput(Path root, String planId, String commit) {
+
+        /**
+         * Requires every value.
+         */
+        public CaptureRefWriteInput {
+            Objects.requireNonNull(root, "CaptureRefWriteInput.root");
+            Objects.requireNonNull(planId, "CaptureRefWriteInput.planId");
+            Objects.requireNonNull(commit, "CaptureRefWriteInput.commit");
+        }
     }
 
     /**
