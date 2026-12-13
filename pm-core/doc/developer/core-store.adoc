@@ -22,6 +22,8 @@ This guide covers the stores of a scope that `pm-core` adds on top of the store 
   `transaction_id` of its own (<<_audit_log>>). The keyed head, the rotation and the verification live in
   `runtime.audit` of `pm-runtime`
   (link:../../../pm-runtime/doc/developer/runtime-audit.adoc[Audit Trail (`runtime.audit`)]);
+* the report journal `state/reports.jsonl` of the machine scope, with its leaf lock, its fold, its identity and the
+  durable intent that carries a report a committed transition still owes (<<_the_report_journal>>);
 * the job record `jobs/<job_id>.json` of a project, of the machine scope and of an onboarding entry, its identifier and
   its store, and the two lock keys of the machine queue and of an onboarding entry (<<_job_records>>). The runner that
   writes the record and the recovery that reads it live in `runtime.job` and `runtime.start` of `pm-runtime`;
@@ -760,7 +762,8 @@ epic, a cleanup job, a task activity, or none) and the plan of the epic that own
 The journal allocates `rep-NNNN` as the number above the highest id it has ever seen: the highest id of a `report` event
 and the `last_report_id` of a `deleted` event, which keeps the id of a report whose line the cleanup removed. A line the
 codec cannot read contributes no id, so an id is never reused from a line the journal cannot read. `ReportId` is the one
-value type of the id, {@code rep-} and at least four digits, at most 64 characters.
+value type of the id, `rep-` and at least four digits, at most 64 characters, counted as a number the journal can
+carry.
 
 === The Owed Report
 
@@ -815,11 +818,14 @@ refused while the journal is unreadable.
 |The intent stays, and the next append or `recoverOwed` writes the owed reports once.
 
 |A torn tail
-|`fold()` reports it apart from the reports; the next append cuts it and writes the record of the repair.
+|`fold()` reports the line with its number and state `UNREADABLE`; the other reports stay readable, and a read act is
+refused while the journal is unreadable.
 
-|A read act naming a report that is not in the journal
-|`IllegalArgumentException` naming the report; nothing is appended.
-|===
+|A stop between the intent and the append
+|The intent stays, and the next append or `recoverOwed` writes the owed reports once, with the later `sent_at`.
+
+|A torn tail
+|A read taken meanwhile sees the complete lines only; the next append cuts the tail and writes the record of the repair.
 
 Tested by `ReportEventCodecTest` and `ReportEventSchemaParityTest` (the three events, the refusals, the members and the
 required lists against the schema file), `ReportKindTest` (the catalogue against the schema's `kind` enumeration, the

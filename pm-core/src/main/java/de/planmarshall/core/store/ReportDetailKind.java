@@ -9,10 +9,6 @@
  */
 package de.planmarshall.core.store;
 
-import java.util.Arrays;
-import java.util.Objects;
-import java.util.Optional;
-
 /**
  * What the detail of a report to the operator is (PM-WF-21): a completion report, a plan's store, an epic's store, a
  * cleanup job's record, a task's activity journal, or nothing. The set is closed, and every
@@ -44,14 +40,5 @@ public enum ReportDetailKind {
     /** @return the name of the detail kind in a representation */
     public String wireName() {
         return wireName;
-    }
-
-    /**
-     * @param wireName a name of a detail kind
-     * @return the kind; empty for an undeclared name
-     */
-    public static Optional<ReportDetailKind> of(String wireName) {
-        Objects.requireNonNull(wireName, "wireName");
-        return Arrays.stream(values()).filter(kind -> kind.wireName.equals(wireName)).findFirst();
     }
 }

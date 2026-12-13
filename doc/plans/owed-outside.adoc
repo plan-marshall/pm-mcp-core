@@ -505,7 +505,9 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The report texts and their routes
 |staged `PLAN-CL-20` (operator-report-store)
-|The 15 `report.subject.*` message keys and their arguments (`reports.en.properties`, `reports.de.properties` of `pm-api`), whose parity with `ReportKind` the assembly checks because it sees both; the routes `GET` and `POST /api/v1/reports*` and the stream `reports/events`.
+|The 15 `report.subject.*` and the 15 `report.body.*` message keys and their arguments (`reports.en.properties`,
+`reports.de.properties` of `pm-api`), whose parity with `ReportKind` the assembly checks because it sees both; the routes
+`GET` and `POST /api/v1/reports*` and the stream `reports/events`.
 |`pm-mcp-clients` (`pm-api`) and `plan-marshall-mcp` (`pm-mcp-server`)
 |`operator-reports`
 

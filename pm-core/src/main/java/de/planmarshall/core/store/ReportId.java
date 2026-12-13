@@ -10,15 +10,16 @@
 package de.planmarshall.core.store;
 
 import java.util.Objects;
-import java.util.Optional;
 import java.util.regex.Pattern;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The store-assigned identity of a report to the operator (PM-WF-21): {@code rep-} and at least four digits, at most
  * {@value #MAX_LENGTH} characters. The journal allocates the next id from the highest id it has seen, so an id is never
  * reused, and the {@code deleted} event carries that highest id as {@code last_report_id} for the journal that no
  * longer holds the report's line.
+ * <p>
+ * The schema's pattern bounds the digits not at all; this type bounds them at what the journal can count, so a line
+ * whose id lies beyond the sequence is refused as unreadable instead of making the journal's identity arithmetic fail.
  *
  * @param value the id as it stands in a document, for example {@code rep-0007}
  * @since 0.1
@@ -34,9 +35,13 @@ public record ReportId(String value) implements Comparable<ReportId> {
     private static final String PREFIX = "rep-";
     private static final int PREFIX_LENGTH = PREFIX.length();
 
+    /** The most digits the journal counts; its next id is a {@code long}, so a longer numeric part is not countable. */
+    private static final int MAX_DIGITS = 18;
+
     /**
      * @throws NullPointerException     if the value is {@code null}
-     * @throws IllegalArgumentException if the value is not a report id or exceeds {@link #MAX_LENGTH}
+     * @throws IllegalArgumentException if the value is not a report id, exceeds {@link #MAX_LENGTH}, or carries more
+     *                                  than 18 digits and so no id the journal can count
      */
     public ReportId {
         Objects.requireNonNull(value, "value");
@@ -46,6 +51,10 @@ public record ReportId(String value) implements Comparable<ReportId> {
         if (value.length() > MAX_LENGTH) {
             throw new IllegalArgumentException("A report id is at most %d characters, not %d"
                     .formatted(MAX_LENGTH, value.length()));
+        }
+        if (value.length() - PREFIX_LENGTH > MAX_DIGITS) {
+            throw new IllegalArgumentException("A report id counts at most %d digits, not %d"
+                    .formatted(MAX_DIGITS, value.length() - PREFIX_LENGTH));
         }
     }
 
@@ -59,16 +68,6 @@ public record ReportId(String value) implements Comparable<ReportId> {
             throw new IllegalArgumentException("A report id counts from 1: " + number);
         }
         return new ReportId(PREFIX + "%04d".formatted(number));
-    }
-
-    /**
-     * @param value a candidate; may be {@code null}
-     * @return the id; empty if the value is not one
-     */
-    public static Optional<ReportId> parse(@Nullable String value) {
-        return value != null && FORM.matcher(value).matches() && value.length() <= MAX_LENGTH
-                ? Optional.of(new ReportId(value))
-                : Optional.empty();
     }
 
     /** @return the number of the report, from 1 */

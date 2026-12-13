@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -147,7 +148,7 @@ class HoldReleasedReportTest {
         var hold = hold(AuditRecord.Scope.PLAN);
         Capture<StalledHold> opened = newCapture(CaptureType.ALL);
         OperatorPort port = createNiceMock(OperatorPort.class);
-        port.holdOpened(org.easymock.EasyMock.capture(opened));
+        port.holdOpened(EasyMock.capture(opened));
         expectLastCall().once();
         replay(port);
         var withOpening = new HoldReleasedReport(project, (kind, from, subject, body, detail) -> {
@@ -180,25 +181,27 @@ class HoldReleasedReportTest {
         adapter.holdReleased(hold(AuditRecord.Scope.PLAN), StalledScopeDetector.HOLD_RELEASED);
 
         var fold = journal.fold();
+        var recovered = fold.reports().getFirst();
 
         assertAll("the owed report",
                 () -> assertEquals(2, fold.reports().size(), "the owed report and the new one are written"),
-                () -> assertEquals(owed.reportId(), fold.reports().getFirst().reportId(),
+                () -> assertEquals(owed.reportId(), recovered.reportId(),
                         "the owed report keeps the identity its intent carries"),
-                () -> assertEquals(owed.createdAt(), fold.reports().getFirst().createdAt(),
+                () -> assertEquals(owed.createdAt(), recovered.createdAt(),
                         "the owed report keeps the instant it happened"),
-                () -> assertTrue(fold.reports().get(1).createdAt().isAfter(owed.createdAt()),
+                () -> assertTrue(recovered.sentAt().isAfter(recovered.createdAt()),
                         "the report written at the next start carries a later sent_at"),
                 () -> assertTrue(Files.notExists(intent), "the intent is removed once the report is written"));
     }
 
-    private static ReportEvent owedReport() {
+    private ReportEvent owedReport() {
         var createdAt = Instant.parse("2026-12-12T07:00:00Z");
+        var plan = "plan-" + CoreGenerators.lowerCaseWords(4, 8).next();
         return ReportEvent.builder().formatVersion(ReportEvent.FORMAT_VERSION)
                 .event(ReportEvent.Event.REPORT).at(createdAt).reportId(ReportId.of(9))
                 .kind(ReportKind.PLAN_HOLD_RELEASED)
-                .from(ReportFrom.plan("project-one", "plan-one"))
-                .subject(new ReportText(ReportKind.PLAN_HOLD_RELEASED.subjectKey(), Map.of()))
+                .from(ReportFrom.plan(project, plan))
+                .subject(new ReportText(ReportKind.PLAN_HOLD_RELEASED.subjectKey(), Map.of("plan_id", plan)))
                 .body(new ReportText(ReportKind.PLAN_HOLD_RELEASED.bodyKey(), Map.of()))
                 .createdAt(createdAt).sentAt(createdAt).detail(null).build();
     }

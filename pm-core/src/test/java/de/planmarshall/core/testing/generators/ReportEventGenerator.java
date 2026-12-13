@@ -33,19 +33,21 @@ public final class ReportEventGenerator implements TypedGenerator<ReportEvent> {
     public ReportEvent next() {
         var plan = "plan-" + Generators.integers(1_000, 999_999).next();
         var project = "project-" + Generators.integers(1_000, 999_999).next();
+        var kind = Generators.enumValues(ReportKind.class).next();
         var createdAt = instant();
+        var arguments = Map.of("plan_id", plan, "project_id", project);
         return ReportEvent.builder()
                 .formatVersion(ReportEvent.FORMAT_VERSION)
                 .event(ReportEvent.Event.REPORT)
                 .at(createdAt.plusSeconds(1))
                 .reportId(ReportId.of(Generators.longs(1, 9_999).next()))
-                .kind(Generators.enumValues(ReportKind.class).next())
+                .kind(kind)
                 .from(ReportFrom.plan(project, plan))
-                .subject(new ReportText("report.subject.plan_started", Map.of("plan_id", plan)))
-                .body(new ReportText("report.body.plan_started", Map.of("plan_id", plan, "project_id", project)))
+                .subject(new ReportText(kind.subjectKey(), arguments))
+                .body(new ReportText(kind.bodyKey(), arguments))
                 .createdAt(createdAt)
                 .sentAt(createdAt.plusSeconds(1))
-                .detail("projects/" + project + "/plans/" + plan + "/status.json")
+                .detail(kind.detailPath("projects/" + project + "/plans/" + plan + "/status.json"))
                 .build();
     }
 

@@ -74,11 +74,6 @@ public record ReportFrom(@Nullable String projectId, @Nullable String epicId, @N
         return new ReportFrom(projectId, epicId, null);
     }
 
-    /** @return whether the report is the machine's own */
-    public boolean machineOrigin() {
-        return projectId == null;
-    }
-
     private static void requireIdentifier(@Nullable String value, String name) {
         if (value != null && !IDENTIFIER.matcher(value).matches()) {
             throw new IllegalArgumentException("Not a %s: %s".formatted(name, value));

@@ -126,16 +126,6 @@ public record ReportEvent(int formatVersion, Event event, Instant at, @Nullable 
         }
     }
 
-    /** @return whether this event ends reports for good, which only the cleanup's delete does */
-    public boolean deletes() {
-        return event == Event.DELETED;
-    }
-
-    /** @return whether this event marks reports read */
-    public boolean marksRead() {
-        return event == Event.READ;
-    }
-
     /**
      * The event of a report journal.
      *

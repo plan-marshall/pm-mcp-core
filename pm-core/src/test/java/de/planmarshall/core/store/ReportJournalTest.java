@@ -262,7 +262,13 @@ class ReportJournalTest {
             }
 
             assertAll("the owed report",
-                    () -> assertEquals(List.of(owed), recovered, "the next start writes the owed report"),
+                    () -> assertEquals(1, recovered.size(), "the next start writes the owed report"),
+                    () -> assertEquals(owed.reportId(), recovered.getFirst().reportId(),
+                            "the recovered report keeps its identity"),
+                    () -> assertEquals(AT, recovered.getFirst().createdAt(),
+                            "the recovered report keeps the instant it happened"),
+                    () -> assertTrue(recovered.getFirst().sentAt().isAfter(AT),
+                            "the recovery stamps the later sent_at"),
                     () -> assertTrue(again.isEmpty(), "a second recovery writes nothing"),
                     () -> assertEquals(1, restarted.fold().reports().size(), "the journal holds the report once"),
                     () -> assertFalse(Files.exists(intent), "the intent is removed once the report is written"));

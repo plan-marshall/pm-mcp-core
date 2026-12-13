@@ -139,9 +139,11 @@ public final class ReportJournal {
         if (owed.isEmpty()) {
             return List.of();
         }
-        appendAll(transaction, auditSink, owed);
-        intent.clear(transaction);
-        return owed;
+        var writtenAt = clock.instant();
+        var written = owed.stream().map(event -> event.toBuilder().sentAt(writtenAt).build()).toList();
+        appendAll(transaction, auditSink, written);
+        clearIntent(transaction);
+        return written;
     }
 
     /**
@@ -180,8 +182,21 @@ public final class ReportJournal {
                 .build();
         intent.write(transaction, List.of(report));
         appendAll(transaction, auditSink, List.of(report));
-        intent.clear(transaction);
+        clearIntent(transaction);
         return report;
+    }
+
+    /**
+     * Removes the intent once the journal holds the reports it owed. A failure to remove it leaves it in place, and the
+     * next append writes the same events again — the fold keeps one report per id — so a report is never written twice
+     * and never lost; the report the caller asked for is already in the journal and is not reported as failed.
+     */
+    private void clearIntent(LockTransaction transaction) {
+        try {
+            intent.clear(transaction);
+        } catch (UncheckedIOException ignored) {
+            // the intent stays owed; the next append rewrites the same events, and the fold keeps one report per id
+        }
     }
 
     /**

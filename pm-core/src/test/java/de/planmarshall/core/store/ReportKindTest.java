@@ -137,17 +137,21 @@ class ReportKindTest {
     @DisplayName("a held report names the kind's own detail kind and its owner")
     void reportCarriesTheCataloguesDetail() {
         var kind = ReportKind.PLAN_HOLD_RELEASED;
+        var project = "project-" + CoreGenerators.lowerCaseWords(4, 10).next();
+        var plan = "plan-" + CoreGenerators.lowerCaseWords(4, 10).next();
         var report = ReportEvent.builder().formatVersion(ReportEvent.FORMAT_VERSION).event(Event.REPORT)
                 .at(Instant.parse("2026-12-12T09:00:00Z")).reportId(ReportId.of(1)).kind(kind)
-                .from(ReportFrom.plan("project-one", "plan-one"))
-                .subject(new ReportText(kind.subjectKey(), Map.of("plan_id", "plan-one")))
-                .body(ReportText.bare("report.body.plan_hold_released"))
+                .from(ReportFrom.plan(project, plan))
+                .subject(new ReportText(kind.subjectKey(), Map.of("plan_id", plan)))
+                .body(ReportText.bare(kind.bodyKey()))
                 .createdAt(Instant.parse("2026-12-12T09:00:00Z")).sentAt(Instant.parse("2026-12-12T09:00:01Z"))
-                .detail(kind.detailPath("projects/project-one/plans/plan-one/status.json"))
+                .detail(kind.detailPath("projects/" + project + "/plans/" + plan + "/status.json"))
                 .build();
 
         assertAll("the report of a kind",
                 () -> assertEquals(ReportDetailKind.NONE, kind.detailKind(), "the hold release carries no detail"),
-                () -> assertNull(report.detail(), "a kind of no detail writes a null detail"));
+                () -> assertNull(report.detail(), "a kind of no detail writes a null detail"),
+                () -> assertEquals("report.body.plan_hold_released", report.body().key(),
+                        "the body carries the kind's own key"));
     }
 }

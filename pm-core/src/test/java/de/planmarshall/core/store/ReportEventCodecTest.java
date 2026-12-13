@@ -118,13 +118,15 @@ class ReportEventCodecTest {
         @Test
         @DisplayName("a report event without a detail reads back with a null detail")
         void nullDetailRoundTrips() {
+            var project = "project-" + CoreGenerators.lowerCaseWords(4, 10).next();
+            var plan = "plan-" + CoreGenerators.lowerCaseWords(4, 10).next();
             var event = ReportEvent.builder().formatVersion(ReportEvent.FORMAT_VERSION).event(Event.REPORT)
                     .at(Instant.parse("2026-12-12T09:00:00Z"))
                     .reportId(ReportId.of(3))
                     .kind(ReportKind.PLAN_STARTED)
-                    .from(ReportFrom.plan("project-one", "plan-one"))
-                    .subject(new ReportText("report.subject.plan_started", Map.of("plan_id", "plan-one")))
-                    .body(new ReportText("report.body.plan_started", Map.of()))
+                    .from(ReportFrom.plan(project, plan))
+                    .subject(new ReportText(ReportKind.PLAN_STARTED.subjectKey(), Map.of("plan_id", plan)))
+                    .body(new ReportText(ReportKind.PLAN_STARTED.bodyKey(), Map.of()))
                     .createdAt(Instant.parse("2026-12-12T08:59:00Z"))
                     .sentAt(Instant.parse("2026-12-12T09:00:00Z"))
                     .detail(null)
@@ -228,9 +230,13 @@ class ReportEventCodecTest {
         @DisplayName("an id above the schema's length is refused")
         void reportIdLength() {
             var tooLong = "rep-" + "1".repeat(ReportId.MAX_LENGTH - 3);
+            var uncountable = "rep-" + "1".repeat(19);
 
-            assertThrows(IllegalArgumentException.class, () -> new ReportId(tooLong),
-                    "an id above the schema's length is refused");
+            assertAll("the report id bounds",
+                    () -> assertThrows(IllegalArgumentException.class, () -> new ReportId(tooLong),
+                            "an id above the schema's length is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> new ReportId(uncountable),
+                            "an id of more digits than a long is refused"));
         }
     }
 
