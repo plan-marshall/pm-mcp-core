@@ -1,0 +1,12 @@
+# The records of four or more components that carry a component whose placeholder is null and whose
+# canonical constructor accepts that null. A dropped setter would pass for such a component, so the
+# record is a named exception with the reason the placeholder cannot be filled.
+de.planmarshall.core.config.RoleAssignmentProposal$Proposal=assignment has no placeholder and null is accepted
+de.planmarshall.core.domain.DomainDescriptor=archGate has no placeholder and null is accepted
+de.planmarshall.core.profile.LoadedProfile=document has no placeholder and null is accepted
+de.planmarshall.core.role.qualification.GradingPlan=previous has no placeholder and null is accepted
+de.planmarshall.core.role.RoleArtifact=recycling has no placeholder and null is accepted
+de.planmarshall.core.store.DecisionStructure$PartStructure=recommendation has no placeholder and null is accepted
+de.planmarshall.core.store.IntentAcceptance$Context=epic has no placeholder and null is accepted
+de.planmarshall.core.store.LessonFrontMatter$Retired=into has no placeholder and null is accepted
+de.planmarshall.core.store.WorkflowStatus$PolicyCounter=renewedFrom has no placeholder and null is accepted
