@@ -36,9 +36,10 @@ import lombok.experimental.UtilityClass;
  * offending entry, so one repair pass covers the population. An undeclarable surface is never read as empty or disjoint,
  * and a refusal names the row to repair — the candidate's own {@code surface_undeclared} keeps its code, a member's row
  * is named among the refused plans. The population is the {@link EpicPopulation} the caller hands in: it names the epic
- * being staged into and is filtered to the live states of the closed vocabulary, so a terminal row, a transferred row and
- * the epic's own archive are never members (PM-WATCH-DISP-16). A row the population attributes to another epic is
- * refused {@code foreign_population_row} before anything is compared, because the check covers one epic.
+ * being staged into and carries the rows the caller read, terminal rows included, because the prerequisite graph is built
+ * from all of them. Only the comparison is filtered to the live states of the closed vocabulary, so a terminal row, a
+ * transferred row and the epic's own archive are never compared (PM-WATCH-DISP-16). A row the population attributes to
+ * another epic is refused {@code foreign_population_row} before anything is compared, because the check covers one epic.
  * <p>
  * The check carries no lock and writes nothing: the caller holds the epic lock and writes the row only when the check
  * admits it. {@link #sharedFileCount(DeclaredSurface, DeclaredSurface)} is the value the admission compares with the

@@ -47,8 +47,11 @@ or `Outcome.Refused`.
 5. Two surfaces overlap in the tracked files both match plus the untracked entries they share. An unordered overlap is
    refused naming the overlapping plans and paths and the recovery "re-cut the plans or declare the ordering".
 6. The population is the `EpicPopulation` the caller hands in: it names the epic the candidate is staged into and
-   attributes every row to the epic of the queue file it came from, and it is filtered to the live partition of the
-   closed vocabulary, so a terminal row, a transferred row and the epic's own archive are never members.
+   attributes every row to the epic of the queue file it came from. It carries the rows the caller read, terminal rows
+   included, because the prerequisite graph is built from all of them: a candidate ordered with a live row through a
+   terminal one is ordered, and dropping the terminal row would make the pair look unordered. Only the comparison is
+   filtered to the live partition of the closed vocabulary, so a terminal row, a transferred row and the epic's own
+   archive are never compared.
 7. An undeclarable surface is never read as empty or disjoint. `sharedFileCount` exposes the overlap size the admission
    compares with `overlap_max_files`.
 

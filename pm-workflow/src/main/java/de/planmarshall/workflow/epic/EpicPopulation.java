@@ -24,8 +24,9 @@ import de.planmarshall.core.store.EpicQueueRow;
  * The check enforces disjointness within one epic, so the population names that epic and {@link #of} attributes every
  * row the caller read to it. {@link EpicQueueRow} carries no epic id of its own, so the attribution is the population's:
  * a {@link Member} can name another epic, and the check refuses such a row {@code foreign_population_row} instead of
- * comparing it. {@link #rows()} answers the rows of the population's own epic — the members a check compares — and
- * {@link #foreignMembers()} the ones it refuses.
+ * comparing it. {@link #rows()} answers the rows of the population's own epic — terminal rows included, because a check
+ * builds its prerequisite graph from all of them — and {@link #foreignMembers()} the ones it refuses. The live filter is
+ * the check's, not the population's: a terminal row orders a chain without being compared.
  *
  * @param epicId  the epic the candidate is staged into, in the epic-id grammar of the epic header
  * @param members the rows the caller read, each with the epic of the queue file it came from

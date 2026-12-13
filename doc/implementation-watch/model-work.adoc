@@ -777,8 +777,9 @@ live epics.
 Guard:: Remaining: a real-corpus fixture over dated snapshots — every dated snapshot maps to its live `epic_id`, and
 staging a row of a live epic compares it only against that epic's own non-terminal rows. The engine half is covered by
 `EpicStagingCheckTest`, `EpicPopulationTest` and `DeclaredSurfaceTest`: the population is an `EpicPopulation` naming its
-epic, its own rows filtered to the live partition, a row attributed to another epic refuses `foreign_population_row`, and
-one refusal names every row whose surface cannot be declared, never read as a population-wide indeterminate count. The
+epic, its own rows carrying the terminal ones the prerequisite graph is built from and filtered to the live partition for
+the comparison, a row attributed to another epic refuses `foreign_population_row`, and one refusal names every row whose
+surface cannot be declared, never read as a population-wide indeterminate count. The
 enumeration of dated snapshots is not built here; it belongs to the assembly's epic reads.
 Fixture:: `code-intelligence-substrate-26-09-21`, `review-apparatus-26-09-21`, `test-quality-26-09-21`,
 `truthful-signals-26-09-21` (4 of 9 live epics); review-apparatus measured `candidates_indeterminate: 96`, of which

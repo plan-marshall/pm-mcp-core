@@ -42,10 +42,10 @@ import de.planmarshall.workflow.epic.EpicStagingCheck.Outcome;
  * candidate. The scan evaluates every unordered member: one refusal names every member whose surface cannot be
  * evaluated beside every overlap it found, with every offending entry, so one repair pass covers the population.
  * <p>
- * The population is the {@link EpicPopulation} the caller hands in: it names the epic being staged into, attributes
- * every row to the epic of the queue file it was read from, and is filtered to the live partition of the closed
- * vocabulary. A row of another epic is refused {@code foreign_population_row} instead of compared, and a terminal row of
- * this epic is not a member.
+ * The population is the {@link EpicPopulation} the caller hands in: it names the epic being staged into and attributes
+ * every row to the epic of the queue file it was read from. It carries terminal rows too, because the prerequisite graph
+ * is built from all of them; only the comparison is filtered to the live partition, so a terminal row of this epic is not
+ * compared.
  */
 @EnableGeneratorController
 @DisplayName("Epic staging check")
@@ -202,6 +202,20 @@ class EpicStagingCheckTest {
                     row(other, Status.STAGED, List.of(), EPIC_TOKENS));
 
             assertInstanceOf(Outcome.Admitted.class, outcome, "a transitive ordering admits the overlap");
+        }
+
+        @Test
+        @DisplayName("a chain through a terminal row keeps the ordering")
+        void orderedThroughTerminalRow() {
+            var candidate = id("plan-a");
+            var terminal = id("plan-b");
+            var other = id("plan-c");
+
+            var outcome = check(row(candidate, Status.STAGED, List.of(terminal), EPIC_TOKENS),
+                    row(terminal, Status.MERGED, List.of(other), POM),
+                    row(other, Status.STAGED, List.of(), EPIC_TOKENS));
+
+            assertInstanceOf(Outcome.Admitted.class, outcome, "a terminal row still orders the chain");
         }
 
         @Test
