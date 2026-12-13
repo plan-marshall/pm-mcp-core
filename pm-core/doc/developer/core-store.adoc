@@ -2193,7 +2193,69 @@ Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHead
 `EpicQueueRowSchemaParityTest`, `MessageEventTest`, `MessageEventCodecTest`, `MessageEventSchemaParityTest`,
 `MessageEventBuilderContractTest`, `MessageLogTest`, `EpicInboxTest`, `PlanMailboxTest`, `EpicLedgerIdsTest`,
 `EpicRegisterItemCodecTest`,
-`EpicRegisterItemSchemaParityTest`, `EpicRegisterItemBuilderContractTest` and `EpicRegisterStoreTest`.
+`EpicRegisterItemSchemaParityTest`, `EpicRegisterItemBuilderContractTest`, `EpicRegisterStoreTest`,
+`LandingEnvelopeCodecTest`, `LandingRecordCodecTest`, `LandingRecordSchemaParityTest`, `LandingStoreTest`,
+`KeptLandingEnvelopeTest` and `LandingDeliveryTest`.
+
+=== The Landing Record and Its Envelope
+
+A landing is one record of `landings.jsonl`, `{format_version, plan_id, envelope}`
+(link:{docs}/specification/store-schemas/04-epic-and-change-ledger.adoc#landing-record[Store Schemas § Landing Record]).
+`LandingRecord` holds the record, `LandingRecordCodec` its strict reading and writing; the envelope of
+link:{docs}/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#_landing_envelope_emit_landing[Phase
+Workflows § Landing Envelope] is `LandingEnvelope`, read and written by `LandingEnvelopeCodec`.
+
+The envelope is not a typed tree. Its closed top level carries the fourteen members the specification's bullets name,
+each as the raw JSON text it was read with, so an envelope that is read and written again is unchanged. The four members
+whose shape the specification only names — `steps`, `waivers_and_gaps`, `review` and `fix_balance` — stay open objects
+bounded only by the closed top level; a later writer fills a shape by changing the codec, the schema file and the parity
+test together. `fix_balance` is the one of them this plan leaves open for `PLAN-CL-85`.
+
+The codec enforces four rules the companion schema file states as well:
+
+* the closed top level: an unknown member, a missing member and a member of another JSON kind are refused;
+* the fact rule: a fact is an object of a `value` (a typed value, `"n/a"` or `"unknown"`) and a `provenance`, which is
+  `derived` or `recovered_by_hand`, and a hand-recovered fact names its `verified_by`;
+* the completeness rule: `complete: false` is accepted only with a non-empty `missing_facts`;
+* the merge rule: the merge facts `merge_commit_sha` and `merged_pr_numbers` are required when the plan merged and must
+  be absent when it did not — never present as `"n/a"`.
+
+No production class validates a landing document against a JSON schema: the codec is the strict reader, and
+`landing-record.schema.json` and `landing-envelope.schema.json` are pinned to it by `LandingRecordSchemaParityTest`,
+which validates every document the codec writes and checks that every refusal of the codec is a document the schema
+refuses. A change to one of the three alone fails that test.
+
+=== The Landing Store
+
+`LandingStore` is the append of `landings.jsonl` in an epic's ledger directory
+(link:{docs}/specification/store-schemas/04-epic-and-change-ledger.adoc#landing-record[Store Schemas § Landing Record]).
+It takes the ledger directory and the epic lock, as the other epic-ledger stores do, and appends through
+`JsonlStoreFile`, so a torn tail is repaired before an append and an unreadable complete line stays in place.
+
+An append refuses a plan the store already records: a landing is one per `plan_id`, and a correction is an `annotation`
+event in the epic inbox, never a rewrite. It also refuses a record the strict codec refuses, so nothing an
+`emit-landing` writer built from the wrong members reaches the store. `contains(planId)` and `list()` take no lock; a
+torn tail is ignored, and an unreadable line is named with its number while the other records stay readable.
+
+=== The Kept Landing Envelope and the Delivery Rules
+
+When a landing cannot be delivered, the plan keeps the undelivered envelope as
+`plans/<plan_id>/landing-envelope.json`, `{format_version, envelope}`
+(link:{docs}/specification/store-schemas/04-epic-and-change-ledger.adoc#kept-landing-envelope[Store Schemas § Kept
+Landing Envelope]). `KeptLandingEnvelope` writes and replaces it only under the plan lock, through the plan scope's
+transaction, so the plan's digest sidecar covers the file. A late finding carried out while the envelope is kept appends
+one entry to its `late_findings` by a replace — no writer deletes the file, and it travels with the plan directory into
+the archive.
+
+`LandingDelivery` holds the delivery rules of
+link:{docs}/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#_landing_envelope_emit_landing[Phase
+Workflows § Delivery Verification]. A read-back is `verified` only for a record the strict codec accepts: a store that
+ends in a torn tail is `incomplete`, a line the codec refuses is `failed`, and a store without the plan's record is
+`failed` too, so an unvalidated record is never `verified`. The keep-or-retry decision takes the retry budget from its
+caller: a verified read-back is kept, an unverified one is retried while the budget allows, and `pending` answers once it
+is spent. A plan whose epic linkage is `not_orchestrated` or `detached` keeps no envelope at all, because its landing
+reaches no inbox; the reconciliation delivers a kept envelope unchanged and skips one whose `plan_id` `landings.jsonl`
+already records.
 
 [#_the_store_substrate]
 == The Store Substrate
