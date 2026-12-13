@@ -1118,7 +1118,7 @@ Items only the operator can close, on their own host or in their own accounts.
 
 |Two open reliability bugs on `main`
 |`owner-register.md` E25 (Wa58)
-|The two `java:S2637` findings the predecessor epic recorded are still open on `main`, and the gate of `main` stays `ERROR` on `new_reliability_rating` while the eleventh bug is open. The line pointers that register gave (`Scoring.java:80`, `UnitFrontmatterReader.java:191`) no longer land on the flag — `:80` is the local-variable form ADR `doc/adr/013` prescribes and `:191` is a regex constant — so the project's provisions are re-queried before the work is picked up. Staged as PLAN-V2-112 in the predecessor epic (operator decision 2026-11-04); its carrier is confirmed against `main` by whoever picks it up.
+|The two `java:S2637` findings the predecessor epic recorded are re-queried before the work is picked up. The line pointers that register gave (`Scoring.java:80`, `UnitFrontmatterReader.java:191`) no longer land on the flag — `:80` is the local-variable form ADR `doc/adr/013` prescribes and `:191` is a regex constant — and the gate of `main` reads `OK` at 2026-12-13 (`new_reliability_rating` 1), so the predecessor register's statement that it stays `ERROR` is historical. A current analysis reports neither finding; if they are gone, the item is retired. Staged as PLAN-V2-112 in the predecessor epic (operator decision 2026-11-04), to be confirmed against `main` by whoever picks it up.
 |the operator, then the plan that carries it
 |none
 
