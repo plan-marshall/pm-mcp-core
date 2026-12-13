@@ -17,6 +17,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +28,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.CiProvider;
 import de.planmarshall.provider.ci.Identity;
 import de.planmarshall.provider.ci.Issue;
@@ -36,10 +38,14 @@ import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.MergeOutcome;
 import de.planmarshall.provider.ci.MergeRefusal;
 import de.planmarshall.provider.ci.PullRequest;
+import de.planmarshall.provider.ci.PullRequestClosure;
+import de.planmarshall.provider.ci.PullRequestCreation;
+import de.planmarshall.provider.ci.PullRequestLookup;
 import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.QueueMembership;
 import de.planmarshall.provider.ci.RepositoryRef;
+import de.planmarshall.provider.ci.RunCancellation;
 import de.planmarshall.provider.ci.TokenKind;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
@@ -368,6 +374,161 @@ public final class GitHubCiProvider implements CiProvider {
         }
         return client.mergeQueueEntries(owner, name, Objects.requireNonNull(read.value()).baseBranch(),
                 pullRequest.number());
+    }
+
+    @Override
+    public Result<CheckRuns> checks(RepositoryRef repository, String commitSha) {
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (commitSha.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the commit is never blank");
+        }
+        // the check read is a read of the installation token, narrowed to the check read's permission set
+        return client.checks(repository.ownerOrPath(), repository.name(), commitSha);
+    }
+
+    @Override
+    public Result<PullRequestCreation.Created> createPullRequest(PullRequestCreation creation) {
+        Optional<String> refusal = refusalFor(creation.repository());
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        RepositoryRef repository = creation.repository();
+        // every write runs with the user access token
+        Result<GitHubClient.CreatedPayload> answer = userClient().createPullRequest(repository.ownerOrPath(),
+                repository.name(), creation.headBranch(), creation.baseBranch(), creation.title(), creation.body(),
+                creation.draft());
+        if (!answer.isOk()) {
+            return answer.asFailure();
+        }
+        return Result.ok(created(repository, Objects.requireNonNull(answer.value())));
+    }
+
+    @Override
+    public Result<PullRequestCreation.Created> editPullRequestBody(PullRequestRef pullRequest, String body) {
+        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), REPOSITORY);
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        Result<GitHubClient.CreatedPayload> answer = userClient().editPullRequestBody(repository.ownerOrPath(),
+                repository.name(), pullRequest.number(), body);
+        if (!answer.isOk()) {
+            return answer.asFailure();
+        }
+        return Result.ok(created(repository, Objects.requireNonNull(answer.value())));
+    }
+
+    @Override
+    public Result<PullRequestLookup> findPullRequests(RepositoryRef repository, String headBranch,
+            @Nullable String headOwner) {
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (headBranch.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the head branch is never blank");
+        }
+        String owner = headOwner == null || headOwner.isBlank() ? repository.ownerOrPath() : headOwner;
+        Result<List<GitHubClient.PullRequestRow>> rows = client.pullRequests(repository.ownerOrPath(),
+                repository.name(), owner, headBranch);
+        if (!rows.isOk()) {
+            return rows.asFailure();
+        }
+        var entries = Objects.requireNonNull(rows.value()).stream()
+                .map(row -> new PullRequestLookup.Entry(new PullRequestRef(repository, row.number()), row.state()))
+                .toList();
+        return Result.ok(new PullRequestLookup(entries, rows.complete()));
+    }
+
+    @Override
+    public Result<PullRequestClosure> closePullRequest(PullRequestRef pullRequest, String reason) {
+        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), REPOSITORY);
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (reason.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the reason is never blank");
+        }
+        String owner = repository.ownerOrPath();
+        String name = repository.name();
+        GitHubClient writer = userClient();
+        // a retry reads the state first, so it posts no second comment
+        Result<PullRequest.State> state = writer.pullRequestState(owner, name, pullRequest.number());
+        if (!state.isOk()) {
+            return state.asFailure();
+        }
+        return switch (Objects.requireNonNull(state.value())) {
+            case MERGED -> Result.of(Result.Outcome.REJECTED, "is merged");
+            case CLOSED -> Result.ok(PullRequestClosure.alreadyClosed());
+            case OPEN -> commentThenClose(writer, owner, name, pullRequest.number(), reason);
+        };
+    }
+
+    private static Result<PullRequestClosure> commentThenClose(GitHubClient writer, String owner, String name,
+            int number, String reason) {
+        Result<String> comment = writer.postComment(owner, name, number, reason);
+        if (!comment.isOk()) {
+            return comment.asFailure();
+        }
+        String commentId = Objects.requireNonNull(comment.value());
+        Result<Boolean> close = writer.closePullRequest(owner, name, number);
+        return close.isOk() ? Result.ok(PullRequestClosure.closed(commentId))
+                : Result.ok(PullRequestClosure.commentPostedCloseFailed(commentId));
+    }
+
+    @Override
+    public Result<RunCancellation> cancelRun(RepositoryRef repository, String commitSha) {
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (commitSha.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the commit is never blank");
+        }
+        String owner = repository.ownerOrPath();
+        String name = repository.name();
+        GitHubClient writer = userClient();
+        Result<List<GitHubClient.RunEntry>> runs = writer.workflowRuns(owner, name, commitSha);
+        if (!runs.isOk()) {
+            return runs.asFailure();
+        }
+        if (!runs.complete()) {
+            // a cut list would miss runs of the head: fail closed rather than cancel a part of them
+            return Result.of(Result.Outcome.FAILED, "the workflow-run read reached its page cap");
+        }
+        var cancelled = new ArrayList<RunCancellation.Run>();
+        var finished = new ArrayList<RunCancellation.Run>();
+        var uncancelled = new ArrayList<RunCancellation.Uncancelled>();
+        for (GitHubClient.RunEntry entry : Objects.requireNonNull(runs.value())) {
+            if (commitSha.equals(entry.headSha())) {
+                cancelOne(writer, owner, name, entry, cancelled, finished, uncancelled);
+            }
+        }
+        return Result.ok(new RunCancellation(cancelled, finished, uncancelled));
+    }
+
+    private static void cancelOne(GitHubClient writer, String owner, String name, GitHubClient.RunEntry entry,
+            List<RunCancellation.Run> cancelled, List<RunCancellation.Run> finished,
+            List<RunCancellation.Uncancelled> uncancelled) {
+        var run = new RunCancellation.Run(entry.id(), entry.name());
+        if ("completed".equals(entry.status())) {
+            finished.add(run);
+            return;
+        }
+        Result<Boolean> cancel = writer.cancelRun(owner, name, entry.id());
+        if (cancel.isOk()) {
+            cancelled.add(run);
+        } else {
+            uncancelled.add(new RunCancellation.Uncancelled(entry.id(), entry.name(), cancel.detail()));
+        }
+    }
+
+    private static PullRequestCreation.Created created(RepositoryRef repository, GitHubClient.CreatedPayload payload) {
+        return new PullRequestCreation.Created(new PullRequestRef(repository, payload.number()), payload.url());
     }
 
     private MergeOutcome outcomeOf(GitHubClient.WriteAnswer answer, String owner, String name, int number) {
