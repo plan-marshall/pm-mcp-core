@@ -220,6 +220,17 @@ class MetricsRegistryTest {
         }
 
         @Test
+        @DisplayName("is refused when the gauge's value is not a finite number")
+        void nonFiniteGauge() {
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> registry.setGauge(UPTIME, List.of(), Double.NaN),
+                    "a gauge that is not a finite number should be refused");
+
+            assertTrue(refusal.getMessage().contains(UPTIME),
+                    "the refusal should name the figure it could not set");
+        }
+
+        @Test
         @DisplayName("is refused when the timer records a negative duration")
         void negativeDuration() {
             var timer = MetricDefinition.builder().name("work.drain").kind(MetricKind.TIMER).unit("milliseconds")

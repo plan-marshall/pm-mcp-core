@@ -5,7 +5,7 @@ link:README.adoc[Work packages of `pm-mcp-core`] » `runtime-metrics`
 
 [horizontal]
 Roadmap item:: the runtime metrics and `pm-operator system` (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap])
-Where:: pm-core (the registry seam and the closed catalogue); pm-workflow (the counts of plans and epics by state); pm-runtime (the recording into the `MeterRegistry`, the endpoints and the stream); the registry bean is wired in `pm-mcp-server` of `plan-marshall-mcp`
+Where:: pm-core (the registry seam and the closed catalogue); pm-workflow (the counts of plans and epics by state); pm-runtime (the recording into the registry port, the snapshot and the change feed); the Micrometer registry behind the port, the endpoints and the stream are wired in `pm-mcp-server` of `plan-marshall-mcp`
 Status, milestone and dependencies:: in the link:README.adoc#packages[index], the only place that states them
 
 == Tasks

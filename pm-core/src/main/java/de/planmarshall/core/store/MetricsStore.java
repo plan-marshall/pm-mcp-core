@@ -167,11 +167,11 @@ public final class MetricsStore {
         if (waitRows.isEmpty()) {
             return;
         }
-        var before = snapshot();
-        var waits = new ArrayList<>(before.waitRows());
-        waits.addAll(waitRows);
-        update(transaction, document -> new MetricsCodec.Document(document.taskRows(), document.idleRows(),
-                waits, document.foreignRows()));
+        update(transaction, document -> {
+            var waits = new ArrayList<>(document.waitRows());
+            waits.addAll(waitRows);
+            return new MetricsCodec.Document(document.taskRows(), document.idleRows(), waits, document.foreignRows());
+        });
     }
 
     /**

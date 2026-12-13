@@ -132,16 +132,20 @@ public class MetricCatalogue {
                 gauge("runtime.memory.heap", "bytes", Set.of(), Set.of(), Map.of(), START_SEQUENCE),
                 gauge("runtime.memory.resident", "bytes", Set.of(), Set.of(), Map.of(), START_SEQUENCE),
                 gauge("runtime.uptime", "seconds", Set.of(), Set.of(), Map.of(), START_SEQUENCE),
-                gauge(WORK_JOBS, "count", Set.of(KIND, STATE), Set.of(KIND, STATE), Map.of(), JOB_RUNNER),
+                gauge(WORK_JOBS, "count", Set.of(KIND, STATE), Set.of(KIND, STATE),
+                        Map.of(STATE, Set.of("running", "queued")), JOB_RUNNER),
                 gauge(WORK_LEASES, "count", Set.of(), Set.of(), Map.of(), LOCKS_AND_LEASES),
                 gauge(WORK_LOCKS, "count", Set.of(), Set.of(), Map.of(), LOCKS_AND_LEASES),
-                gauge(WORK_SCOPES, "count", Set.of(KIND, STATE, "project"), Set.of(KIND, STATE, "project"), Map.of(),
-                        TRANSITIONS),
-                gauge(WORK_SLOTS, "count", Set.of(KIND, STATE), Set.of(KIND, STATE), Map.of(), SLOT_SCHEDULER),
-                gauge(WORK_TASKS, "count", Set.of(STATE, "role"), Set.of(STATE, "role"), Map.of(), TASK_QUEUE),
+                gauge(WORK_SCOPES, "count", Set.of(KIND, STATE, "project"), Set.of(KIND, STATE, "project"),
+                        Map.of(KIND, Set.of("plan", "epic")), TRANSITIONS),
+                gauge(WORK_SLOTS, "count", Set.of(KIND, STATE), Set.of(KIND, STATE),
+                        Map.of(KIND, Set.of("build", "model"), STATE, Set.of("in_use", "cap")), SLOT_SCHEDULER),
+                gauge(WORK_TASKS, "count", Set.of(STATE, "role"), Set.of(STATE, "role"),
+                        Map.of(STATE, Set.of("queued", "running")), TASK_QUEUE),
                 counter(WORK_WAITS, Set.of(KIND), Set.of(KIND), Map.of(KIND, WAIT_REASONS), WAIT_REGISTRATIONS),
                 gauge(WORK_WORKERS, "count", Set.of("role", "harness", "model", STATE),
-                        Set.of("role", "harness", "model", STATE), Map.of(), SUPERVISOR));
+                        Set.of("role", "harness", "model", STATE), Map.of(STATE, Set.of("busy", "idle")),
+                        SUPERVISOR));
     }
 
     /**

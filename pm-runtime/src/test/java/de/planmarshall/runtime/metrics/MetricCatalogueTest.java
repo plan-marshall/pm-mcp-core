@@ -146,6 +146,21 @@ class MetricCatalogueTest {
         }
 
         @Test
+        @DisplayName("is refused with the value named when the state is no job state")
+        void undeclaredJobState() {
+            MetricsRegistry registry = MetricCatalogue.inMemoryRegistry();
+
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> registry.setGauge(MetricCatalogue.WORK_JOBS, List.of(
+                            new MetricTag(MetricCatalogue.KIND, "build"),
+                            new MetricTag(MetricCatalogue.STATE, "paused")), 1D),
+                    "a job state outside the closed set should be refused");
+
+            assertTrue(refusal.getMessage().contains("paused"),
+                    "the refusal should name the undeclared state");
+        }
+
+        @Test
         @DisplayName("is refused with the label named when the label is outside the figure's set")
         void labelOutsideTheSet() {
             MetricsRegistry registry = MetricCatalogue.inMemoryRegistry();

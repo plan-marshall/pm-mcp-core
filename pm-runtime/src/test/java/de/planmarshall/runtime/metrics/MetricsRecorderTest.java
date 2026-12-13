@@ -36,6 +36,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.config.MetricKind;
 import de.planmarshall.core.config.MetricTag;
@@ -120,23 +122,36 @@ class MetricsRecorderTest {
     @DisplayName("a wait of this plan")
     class Waits {
 
-        @Test
-        @DisplayName("appends exactly one row with its reason, start and duration when it ends")
-        void oneRowPerInterval() {
+        @ParameterizedTest(name = "appends exactly one row for the {0} wait")
+        @EnumSource(value = WaitReason.class, names = {"BUILD", "MODEL_JOB", "GIT"})
+        void oneRowPerInterval(WaitReason reason) {
             var recorder = recorder(start, end, List.of());
 
-            var rows = endWait(recorder.beginWait(WaitReason.BUILD, MetricsRow.Phase.PHASE_5_EXECUTE));
+            var rows = endWait(recorder.beginWait(reason, MetricsRow.Phase.PHASE_5_EXECUTE));
 
             var stored = store.snapshot().waitRows();
             assertAll(
                     () -> assertEquals(1, rows.size(), "one ended interval should append one wait row"),
-                    () -> assertEquals(WaitReason.BUILD, rows.getFirst().waitReason(),
+                    () -> assertEquals(reason, rows.getFirst().waitReason(),
                             "the row should carry the wait's reason"),
                     () -> assertEquals(start, rows.getFirst().startedAt(), "the row should carry its start"),
                     () -> assertEquals(Duration.between(start, end).toMillis(), rows.getFirst().durationMs(),
                             "the row should carry its measured duration"),
                     () -> assertEquals(rows, stored, "the store should hold the appended row"),
-                    () -> assertEquals(1, waits(WaitReason.BUILD), "the wait should be counted once"));
+                    () -> assertEquals(1, waits(reason), "the wait should be counted once"));
+        }
+
+        @Test
+        @DisplayName("refuses a reason another owner records")
+        void refusesAnotherOwnersReason() {
+            var recorder = recorder(start, end, List.of());
+
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> recorder.beginWait(WaitReason.OPERATOR_WAIT, MetricsRow.Phase.PHASE_5_EXECUTE),
+                    "a reason of another owner should be refused");
+
+            assertTrue(refusal.getMessage().contains("operator_wait"),
+                    "the refusal should name the reason it does not own");
         }
 
         @Test
@@ -260,15 +275,22 @@ class MetricsRecorderTest {
         }
 
         @Test
-        @DisplayName("leaves the held and paused states unavailable until their owners land")
+        @DisplayName("leaves the held and paused states unavailable after every owner recorded")
         void ownerNotLanded() {
+            var recorder = recorder(start, end, List.of());
+            var project = CoreGenerators.lowerCaseWords(2, 20).next();
+            var role = CoreGenerators.lowerCaseWords(2, 20).next();
+            recorder.recordScopes(project, "plan", "waiting", 1L);
+            recorder.recordTasks("queued", role, 1L);
+            recorder.recordJobs("build", "queued", 1L);
+
             assertAll(
                     () -> assertFalse(registry.figure(MetricCatalogue.WORK_SCOPES, List.of(
-                                    new MetricTag("project", "pm-mcp-core"), new MetricTag(MetricCatalogue.KIND, "plan"),
+                                    new MetricTag("project", project), new MetricTag(MetricCatalogue.KIND, "plan"),
                                     new MetricTag(MetricCatalogue.STATE, "held"))).isMeasured(),
                             "the held figure should read unavailable"),
                     () -> assertFalse(registry.figure(MetricCatalogue.WORK_SCOPES, List.of(
-                                    new MetricTag("project", "pm-mcp-core"), new MetricTag(MetricCatalogue.KIND, "plan"),
+                                    new MetricTag("project", project), new MetricTag(MetricCatalogue.KIND, "plan"),
                                     new MetricTag(MetricCatalogue.STATE, "paused"))).isMeasured(),
                             "the paused figure should read unavailable"));
         }

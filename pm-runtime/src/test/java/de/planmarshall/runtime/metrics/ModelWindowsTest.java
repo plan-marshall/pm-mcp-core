@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.metrics;
 
 import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -63,13 +64,15 @@ import de.planmarshall.runtime.metrics.ModelWindows.Window;
 @DisplayName("Model windows")
 class ModelWindowsTest {
 
-    private static final String MODEL = "model";
-    private static final String ROLE = "role";
+    private static final String KIND = "kind";
+
     @TempDir
     Path base;
 
     private final AtomicInteger tasks = new AtomicInteger();
     private String project;
+    private String model;
+    private String role;
     private Instant now;
     private AuditSink audit;
     private FileLockManager locks;
@@ -77,6 +80,8 @@ class ModelWindowsTest {
     @BeforeEach
     void createWindows() {
         project = CoreGenerators.lowerCaseWords(2, 20).next();
+        model = CoreGenerators.lowerCaseWords(2, 20).next();
+        role = CoreGenerators.lowerCaseWords(2, 20).next();
         now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next())
                 .truncatedTo(ChronoUnit.DAYS).plusSeconds(12 * 3600L + 60);
         audit = createNiceMock(AuditSink.class);
@@ -109,9 +114,9 @@ class ModelWindowsTest {
         var usage = new HarnessUsage(Measurement.measured(tokens), Measurement.measured(0),
                 Measurement.measured(0), Measurement.measured(0), Measurement.measured(0),
                 Measurement.measured(0), null, null);
-        return MetricsRow.builder().queueTaskId("qt-%016x".formatted(tasks.incrementAndGet())).attempt(1).role(ROLE)
+        return MetricsRow.builder().queueTaskId("qt-%016x".formatted(tasks.incrementAndGet())).attempt(1).role(role)
                 .jobId("l-0000000000000001").generationId("l-0000000000000001").harness("opencode")
-                .harnessVersion("1.0").model(MODEL).effort(null).servedModels(ServedModels.unmeasured())
+                .harnessVersion("1.0").model(model).effort(null).servedModels(ServedModels.unmeasured())
                 .form(MetricsRow.Form.FRESH).phase(MetricsRow.Phase.PHASE_5_EXECUTE).stepId(null).envelopeId(null)
                 .predictedCost(null).yieldReason(null).outcome(MetricsRow.Outcome.SUBMITTED).continuation(null)
                 .causeClass(MetricsRow.CauseClass.BENIGN).spendClass(MetricsRow.SpendClass.SUBMITTED)
@@ -121,7 +126,10 @@ class ModelWindowsTest {
     }
 
     private static UsageRows aggregate(List<UsageRow> rows) {
-        return () -> rows;
+        UsageRows port = createNiceMock(UsageRows.class);
+        expect(port.rows()).andReturn(rows).anyTimes();
+        replay(port);
+        return port;
     }
 
     private Clock clock() {
@@ -142,13 +150,13 @@ class ModelWindowsTest {
 
             var derived = new ModelWindows(List.of(plan.store()), aggregate(List.of()), clock()).derive();
 
-            var hourly = derived.matching(MODEL, ROLE, Window.HOUR);
+            var hourly = derived.matching(model, role, Window.HOUR);
             assertAll(
                     () -> assertTrue(derived.readable(), "a readable store should yield its windows"),
                     () -> assertEquals(3, hourly.size(), "three hours should fill three hourly windows"),
-                    () -> assertEquals(3, derived.matching(MODEL, ROLE, Window.TODAY).getFirst().calls(),
+                    () -> assertEquals(3, derived.matching(model, role, Window.TODAY).getFirst().calls(),
                             "the day's window should count every task row"),
-                    () -> assertEquals(3, derived.matching(MODEL, ROLE, Window.SEVEN_DAYS).getFirst().calls(),
+                    () -> assertEquals(3, derived.matching(model, role, Window.SEVEN_DAYS).getFirst().calls(),
                             "the seven days should count every task row"));
         }
     }
@@ -167,17 +175,17 @@ class ModelWindowsTest {
 
             var day = LocalDate.ofInstant(now, ZoneOffset.UTC);
             var after = new ModelWindows(List.of(), aggregate(List.of(UsageRow.builder().day(day).projectId(project)
-                    .model(MODEL).role(ROLE).calls(2).tokensIn(1_000L).tokensOut(0L).totalTokens(1_000L).tasks(2)
+                    .model(model).role(role).calls(2).tokensIn(1_000L).tokensOut(0L).totalTokens(1_000L).tasks(2)
                     .tasksUnmeasured(0).totalIsFloor(false).build())), clock()).derive();
 
             assertAll(
-                    () -> assertEquals(before.matching(MODEL, ROLE, Window.TODAY).getFirst().tokens(),
-                            after.matching(MODEL, ROLE, Window.TODAY).getFirst().tokens(),
+                    () -> assertEquals(before.matching(model, role, Window.TODAY).getFirst().tokens(),
+                            after.matching(model, role, Window.TODAY).getFirst().tokens(),
                             "the day's figure should survive the deletion"),
-                    () -> assertEquals(before.matching(MODEL, ROLE, Window.SEVEN_DAYS).getFirst().tokens(),
-                            after.matching(MODEL, ROLE, Window.SEVEN_DAYS).getFirst().tokens(),
+                    () -> assertEquals(before.matching(model, role, Window.SEVEN_DAYS).getFirst().tokens(),
+                            after.matching(model, role, Window.SEVEN_DAYS).getFirst().tokens(),
                             "the seven days' figure should survive the deletion"),
-                    () -> assertTrue(after.matching(MODEL, ROLE, Window.HOUR).isEmpty(),
+                    () -> assertTrue(after.matching(model, role, Window.HOUR).isEmpty(),
                             "the aggregate should keep no hourly split"));
         }
     }
@@ -214,7 +222,7 @@ class ModelWindowsTest {
 
             new ModelWindows(List.of(plan.store()), aggregate(List.of()), clock()).fill(registry);
 
-            var tags = List.of(new MetricTag("model", MODEL), new MetricTag("role", ROLE),
+            var tags = List.of(new MetricTag("model", model), new MetricTag("role", role),
                     new MetricTag(MetricCatalogue.KIND, Window.HOUR.wireName()));
             assertAll(
                     () -> assertEquals(2D, registry.figure(MetricCatalogue.MODELS_CALLS, tags)
@@ -235,7 +243,7 @@ class ModelWindowsTest {
 
             windows.fill(registry);
 
-            var tags = List.of(new MetricTag("model", MODEL), new MetricTag("role", ROLE),
+            var tags = List.of(new MetricTag("model", model), new MetricTag("role", role),
                     new MetricTag(MetricCatalogue.KIND, Window.HOUR.wireName()));
             assertFalse(registry.figure(MetricCatalogue.MODELS_CALLS, tags).isMeasured(),
                     "a stale window should read unavailable, not its old value");

@@ -86,12 +86,4 @@ public final class MetricsSnapshot {
         return figures.stream().filter(value -> value.name().equals(name) && value.tags().equals(wanted))
                 .findFirst();
     }
-
-    /**
-     * @param value the figure
-     * @return whether the snapshot carries exactly that figure
-     */
-    public boolean contains(MetricValue value) {
-        return figures.contains(value);
-    }
 }

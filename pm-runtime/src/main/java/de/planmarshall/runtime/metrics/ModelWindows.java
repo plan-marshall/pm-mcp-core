@@ -107,6 +107,8 @@ public final class ModelWindows {
             markUnavailable(registry);
             return;
         }
+        // The previous hour's instances are no figure of this fill: mark them unavailable before the current ones are set.
+        markUnavailable(registry);
         var hour = Instant.now(clock).truncatedTo(ChronoUnit.HOURS);
         for (var window : derived.windows()) {
             if (window.window() == Window.HOUR && !hour.equals(window.windowStart())) {
@@ -162,14 +164,15 @@ public final class ModelWindows {
         var key = new ModelRole(row.model(), row.role());
         var windows = totals.computeIfAbsent(key, ignored -> new Windows());
         var dayStart = row.day().atStartOfDay(ZoneOffset.UTC).toInstant();
+        // A floor total is no measured figure: the window reads unavailable rather than an exact lower bound.
+        var total = row.totalIsFloor() ? null : row.totalTokens();
         if (row.day().equals(today())) {
             windows.addCalls(Window.TODAY, dayStart, row.calls());
-            windows.addAggregate(Window.TODAY, dayStart, row.totalTokens(), row.tokensIn(), row.tokensOut());
+            windows.addAggregate(Window.TODAY, dayStart, total, row.tokensIn(), row.tokensOut());
         }
         if (inTheWeek(row.day())) {
             windows.addCalls(Window.SEVEN_DAYS, weekStart(), row.calls());
-            windows.addAggregate(Window.SEVEN_DAYS, weekStart(), row.totalTokens(), row.tokensIn(),
-                    row.tokensOut());
+            windows.addAggregate(Window.SEVEN_DAYS, weekStart(), total, row.tokensIn(), row.tokensOut());
         }
     }
 

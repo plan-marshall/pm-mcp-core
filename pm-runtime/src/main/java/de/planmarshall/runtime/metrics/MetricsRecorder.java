@@ -85,8 +85,13 @@ public final class MetricsRecorder {
      * @return the open wait
      */
     public WaitHandle beginWait(WaitReason reason, MetricsRow.Phase phase) {
-        return new WaitHandle(Objects.requireNonNull(reason, "reason"), Objects.requireNonNull(phase, "phase"),
-                clock.instant());
+        Objects.requireNonNull(reason, "reason");
+        if (reason != WaitReason.BUILD && reason != WaitReason.MODEL_JOB && reason != WaitReason.GIT) {
+            throw new IllegalArgumentException(
+                    "The reason '%s' is another owner's: this plan records build, model_job and git"
+                            .formatted(reason.wireName()));
+        }
+        return new WaitHandle(reason, Objects.requireNonNull(phase, "phase"), clock.instant());
     }
 
     /**
