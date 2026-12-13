@@ -112,7 +112,8 @@ class ModelWindowsTest {
                 .form(MetricsRow.Form.FRESH).phase(MetricsRow.Phase.PHASE_5_EXECUTE).stepId(null).envelopeId(null)
                 .predictedCost(null).yieldReason(null).outcome(MetricsRow.Outcome.SUBMITTED).continuation(null)
                 .causeClass(MetricsRow.CauseClass.BENIGN).spendClass(MetricsRow.SpendClass.SUBMITTED)
-                .population(MetricsRow.Population.MODEL_JOB).usage(usage).durationMs(null).durationBasis(null)
+                .population(MetricsRow.Population.MODEL_JOB).usage(usage).durationMs(null)
+                .durationBasis(MetricsRow.DurationBasis.PROCESS)
                 .queuedMs(null).consultationOf(null).recordedAt(recordedAt).build();
     }
 

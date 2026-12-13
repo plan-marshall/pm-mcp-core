@@ -1,0 +1,53 @@
+= ADR core-spi/023: The Usage-Rows Port Is the Foundation's
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-13.
+
+== Context
+
+The runtime's model windows read a deleted plan's usage from the machine's usage aggregate — the rows the cleanup keeps
+when it deletes a plan's metrics rows (Store Schemas § Machine Stores, Usage aggregate). The implementing store, one row
+per UTC day, project, model and role, is `PLAN-CL-31` deliverable 2's, and it lives in `pm-core`'s store layer because
+the cleanup runs in the foundation's store transaction.
+
+The reader is `pm-runtime`'s. A port declared in `runtime.metrics` would have both implementers and readers on the wrong
+side of the dependency rule: the implementing store of `pm-core` would have to name a type of `pm-runtime`, which
+`pm-core` may not depend on.
+
+== Decision
+
+`UsageRows` and its row `UsageRow` are declared in `de.planmarshall.core.spi` of `pm-core`, beside the other engine
+ports and value types the runtime consumes. `UsageRow` carries the aggregate's members — day, project, model, role,
+calls, the three token figures and the two task counts with the floor marker — with a token figure that was not measured
+as {@code null}, never {@code 0}. The port answers every row; the reader filters by day and by model and role.
+
+`PLAN-CL-31` deliverable 2 implements the port in its `pm-core` row store and follows this plan; until it lands, the
+runtime's windows read the task rows of the plans' metrics stores alone.
+
+== Alternatives Considered
+
+* *Declare the port in `runtime.metrics`*: refused. `pm-core` cannot implement a `pm-runtime` type, and `pm-core` may not
+  depend on the runtime.
+* *Let the runtime read the aggregate file directly*: refused. The store owns its codec, its lock and its format; a second
+  reader would re-implement them and could disagree about a torn tail.
+* *Reuse `UsageAggregate` of `core.store` as the row*: refused. That type is the never-persisted aggregate of a scope's
+  metrics rows (ADR 030); the persisted row is its own document with its own members.
+
+== Consequences
+
+* `ModelWindows` depends on the port, and a project whose cleanup deleted nothing passes an empty row list.
+* The aggregate's day granularity keeps a deleted plan's {@code today} and {@code 7d} figures and no hourly split; the
+  reader states that in its own Javadoc.
+
+== Source
+
+The pull request of PLAN-CL-26 (`feature/cl-26-runtime-metrics`); work package
+link:../../../../doc/plans/runtime-metrics.adoc[`runtime-metrics`], task 3;
+link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#usage-aggregate[Store Schemas § Machine Stores,
+Usage aggregate]; orchestrator decision 2026-12-11 (grilling pass 2, and grilling pass 4, D-13).

@@ -1,0 +1,344 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.metrics;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.config.MetricTag;
+import de.planmarshall.core.config.MetricsRegistry;
+import de.planmarshall.core.spi.UsageRow;
+import de.planmarshall.core.spi.UsageRows;
+import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.MetricsStore;
+import de.planmarshall.core.store.StoreRefusal;
+
+/**
+ * The models' figures of the runtime (Runtime Lifecycle Specification § The Runtime's Metrics): the windows of tokens and
+ * calls — the hour, today and the seven days — per model and role, filled from the task rows of the plans' metrics stores
+ * and, for the plans the cleanup deleted, from the machine's usage aggregate.
+ * <p>
+ * A usage-aggregate row is one per UTC day, project, model and role, so it keeps the {@code today} and {@code 7d}
+ * figures of a deleted plan and not its hourly split (Store Schemas § Machine Stores, Usage aggregate; orchestrator
+ * decision 2026-12-11, grilling pass 4, D-13). A window is measured only when every row it rests on was read and every
+ * row's total was measured: an unreadable store, and a window whose rows carry an unmeasured total, answer
+ * {@code unavailable} — never {@code 0}; a measured {@code 0} is a figure of its own.
+ * <p>
+ * {@link #fill(MetricsRegistry)} sets the {@code models.*} figures for the current hour, today and the seven days; it is
+ * the recording call of the start, so a restart shows the state the stores hold.
+ *
+ * @since 0.1
+ */
+public final class ModelWindows {
+
+    private final List<MetricsStore> stores;
+    private final UsageRows usageRows;
+    private final Clock clock;
+
+    /**
+     * @param stores    the metrics stores of the plans the runtime holds
+     * @param usageRows the port onto the machine's usage aggregate
+     * @param clock     the clock that places the windows
+     */
+    public ModelWindows(List<MetricsStore> stores, UsageRows usageRows, Clock clock) {
+        this.stores = List.copyOf(Objects.requireNonNull(stores, "stores"));
+        this.usageRows = Objects.requireNonNull(usageRows, "usageRows");
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /**
+     * @return the windows of every model and role, or the answered absence when a source could not be read
+     */
+    public ModelWindowSet derive() {
+        var totals = new TreeMap<ModelRole, Windows>();
+        try {
+            for (var store : stores) {
+                for (var row : store.snapshot().taskRows()) {
+                    addRow(totals, row);
+                }
+            }
+        } catch (StoreRefusal e) {
+            return ModelWindowSet.unavailable();
+        }
+        for (var row : usageRows.rows()) {
+            addAggregate(totals, row);
+        }
+        return ModelWindowSet.of(flatten(totals));
+    }
+
+    /**
+     * Sets the {@code models.*} figures for the current hour, today and the seven days of the derived windows.
+     *
+     * @param registry the registry the figures are recorded into
+     */
+    public void fill(MetricsRegistry registry) {
+        Objects.requireNonNull(registry, "registry");
+        var derived = derive();
+        if (!derived.readable()) {
+            return;
+        }
+        var hour = Instant.now(clock).truncatedTo(ChronoUnit.HOURS);
+        for (var window : derived.windows()) {
+            if (window.window() == Window.HOUR && !hour.equals(window.windowStart())) {
+                continue;
+            }
+            if (window.calls() == null) {
+                continue;
+            }
+            var tags = List.of(new MetricTag("model", window.model()), new MetricTag("role", window.role()),
+                    new MetricTag(MetricCatalogue.KIND, window.window().wireName()));
+            registry.setGauge(MetricCatalogue.MODELS_CALLS, tags, window.calls());
+            setOrUnavailable(registry, MetricCatalogue.MODELS_TOTAL_TOKENS, tags, window.tokens());
+            setOrUnavailable(registry, MetricCatalogue.MODELS_TOKENS_IN, tags, window.tokensIn());
+            setOrUnavailable(registry, MetricCatalogue.MODELS_TOKENS_OUT, tags, window.tokensOut());
+        }
+    }
+
+    private static void setOrUnavailable(MetricsRegistry registry, String figure, List<MetricTag> tags,
+            @Nullable Long value) {
+        if (value == null) {
+            registry.setGaugeUnavailable(figure, tags);
+        } else {
+            registry.setGauge(figure, tags, value);
+        }
+    }
+
+    private void addRow(Map<ModelRole, Windows> totals, MetricsRow row) {
+        if (row.model() == null || row.role() == null) {
+            return;
+        }
+        var instant = row.recordedAt();
+        var key = new ModelRole(row.model(), row.role());
+        var windows = totals.computeIfAbsent(key, ignored -> new Windows());
+        var usage = row.usage();
+        var total = usage.totalTokens().isPresent() ? usage.totalTokens().getAsLong() : null;
+        var tokensIn = usage.tokensIn().isPresent() ? usage.tokensIn().getAsLong() : null;
+        var tokensOut = usage.tokensOut().isPresent() ? usage.tokensOut().getAsLong() : null;
+        windows.addRow(Window.HOUR, instant.truncatedTo(ChronoUnit.HOURS), total, tokensIn, tokensOut);
+        windows.addRow(Window.TODAY, dayStart(instant), total, tokensIn, tokensOut);
+        windows.addRow(Window.SEVEN_DAYS, dayStart(instant), total, tokensIn, tokensOut);
+    }
+
+    private void addAggregate(Map<ModelRole, Windows> totals, UsageRow row) {
+        var key = new ModelRole(row.model(), row.role());
+        var windows = totals.computeIfAbsent(key, ignored -> new Windows());
+        var dayStart = row.day().atStartOfDay(ZoneOffset.UTC).toInstant();
+        windows.addCalls(Window.TODAY, dayStart, row.calls());
+        windows.addCalls(Window.SEVEN_DAYS, dayStart, row.calls());
+        windows.addAggregate(Window.TODAY, dayStart, row.totalTokens(), row.tokensIn(), row.tokensOut());
+        windows.addAggregate(Window.SEVEN_DAYS, dayStart, row.totalTokens(), row.tokensIn(), row.tokensOut());
+    }
+
+    private static Instant dayStart(Instant instant) {
+        return instant.atZone(ZoneOffset.UTC).toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant();
+    }
+
+    private static List<ModelWindow> flatten(Map<ModelRole, Windows> totals) {
+        var windows = new ArrayList<ModelWindow>();
+        totals.forEach((key, value) -> {
+            for (var window : Window.values()) {
+                for (var bucket : value.buckets(window)) {
+                    windows.add(ModelWindow.builder().model(key.model()).role(key.role()).window(window)
+                            .windowStart(bucket.start()).calls(bucket.calls()).tokens(bucket.tokens())
+                            .tokensIn(bucket.tokensIn()).tokensOut(bucket.tokensOut()).build());
+                }
+            }
+        });
+        windows.sort(Comparator.comparing(ModelWindow::model).thenComparing(ModelWindow::role)
+                .thenComparing(ModelWindow::window).thenComparing(ModelWindow::windowStart));
+        return List.copyOf(windows);
+    }
+
+    /** A model and the role it served: the labels of the model figures (the aggregate has no harness). */
+    private record ModelRole(String model, String role) implements Comparable<ModelRole> {
+
+        @Override
+        public int compareTo(ModelRole other) {
+            var byModel = model.compareTo(other.model);
+            return byModel == 0 ? role.compareTo(other.role) : byModel;
+        }
+    }
+
+    /** The running sums of one model and role, one bucket per window start. */
+    private static final class Windows {
+
+        private final Map<Window, Map<Instant, Sums>> buckets = new LinkedHashMap<>();
+
+        private void addRow(Window window, Instant start, @Nullable Long total, @Nullable Long tokensIn,
+                @Nullable Long tokensOut) {
+            var sums = bucket(window, start);
+            sums.calls++;
+            sums.add(total, tokensIn, tokensOut);
+        }
+
+        private void addCalls(Window window, Instant start, long calls) {
+            bucket(window, start).calls += calls;
+        }
+
+        private void addAggregate(Window window, Instant start, @Nullable Long total, @Nullable Long tokensIn,
+                @Nullable Long tokensOut) {
+            bucket(window, start).add(total, tokensIn, tokensOut);
+        }
+
+        private Sums bucket(Window window, Instant start) {
+            return buckets.computeIfAbsent(window, ignored -> new TreeMap<>())
+                    .computeIfAbsent(start, ignored -> new Sums());
+        }
+
+        private List<Bucket> buckets(Window window) {
+            var result = new ArrayList<Bucket>();
+            buckets.getOrDefault(window, Map.of()).forEach((start, sums) -> result.add(sums.toBucket(start)));
+            return result;
+        }
+    }
+
+    /** One running bucket: its calls and the three token figures, each measured only while every row measured it. */
+    private static final class Sums {
+
+        private long calls;
+        private long total;
+        private long tokensIn;
+        private long tokensOut;
+        private boolean totalMeasured = true;
+        private boolean inMeasured = true;
+        private boolean outMeasured = true;
+
+        private void add(@Nullable Long total, @Nullable Long tokensIn, @Nullable Long tokensOut) {
+            if (total == null) {
+                totalMeasured = false;
+            } else {
+                this.total += total;
+            }
+            if (tokensIn == null) {
+                inMeasured = false;
+            } else {
+                this.tokensIn += tokensIn;
+            }
+            if (tokensOut == null) {
+                outMeasured = false;
+            } else {
+                this.tokensOut += tokensOut;
+            }
+        }
+
+        private Bucket toBucket(Instant start) {
+            return new Bucket(start, calls, totalMeasured ? total : null, inMeasured ? tokensIn : null,
+                    outMeasured ? tokensOut : null);
+        }
+    }
+
+    /** One running bucket of a window: its calls and the token figures that were measured. */
+    private record Bucket(Instant start, long calls, @Nullable Long tokens, @Nullable Long tokensIn,
+            @Nullable Long tokensOut) {
+    }
+
+    /** The window of a model figure. The set is closed. */
+    public enum Window {
+
+        /** The current hour, and every hour a task row falls into. */
+        HOUR("hour"),
+        /** The UTC day the runtime is in. */
+        TODAY("today"),
+        /** The seven UTC days that end with the day the runtime is in. */
+        SEVEN_DAYS("7d");
+
+        private final String wireName;
+
+        Window(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the window in a figure's label */
+        public String wireName() {
+            return wireName;
+        }
+    }
+
+    /**
+     * One window of one model and role.
+     *
+     * @param model       the model
+     * @param role        the role the model served
+     * @param window      the window
+     * @param windowStart the instant the window starts at: the hour, or the UTC day
+     * @param calls       the calls of the window; {@code null} when nothing measured them
+     * @param tokens      the total tokens of the window; {@code null} when the rows carry an unmeasured total
+     * @since 0.1
+     */
+    @Builder
+    public record ModelWindow(String model, String role, Window window, Instant windowStart, @Nullable Long calls,
+            @Nullable Long tokens, @Nullable Long tokensIn, @Nullable Long tokensOut) {
+
+        /**
+         * @throws NullPointerException if a name, the window or its start is {@code null}
+         */
+        public ModelWindow {
+            Objects.requireNonNull(model, "model");
+            Objects.requireNonNull(role, "role");
+            Objects.requireNonNull(window, "window");
+            Objects.requireNonNull(windowStart, "windowStart");
+        }
+
+        /** @return whether the window carries a figure */
+        public boolean isMeasured() {
+            return calls != null;
+        }
+    }
+
+    /**
+     * The derived windows, or the answered absence of a source that could not be read.
+     *
+     * @param readable whether every source was read
+     * @param windows  the windows; empty when a source could not be read
+     * @since 0.1
+     */
+    public record ModelWindowSet(boolean readable, List<ModelWindow> windows) {
+
+        /** @throws NullPointerException if the window list is {@code null} */
+        public ModelWindowSet {
+            windows = List.copyOf(Objects.requireNonNull(windows, "windows"));
+        }
+
+        /**
+         * @param windows the derived windows
+         * @return the set
+         */
+        public static ModelWindowSet of(List<ModelWindow> windows) {
+            return new ModelWindowSet(true, windows);
+        }
+
+        /** @return the answered absence of an unreadable source */
+        public static ModelWindowSet unavailable() {
+            return new ModelWindowSet(false, List.of());
+        }
+
+        /**
+         * @param model  the model
+         * @param role   the role
+         * @param window the window kind
+         * @return the windows of that model, role and window kind, in start order
+         */
+        public List<ModelWindow> matching(String model, String role, Window window) {
+            return windows.stream().filter(entry -> entry.model().equals(model) && entry.role().equals(role)
+                    && entry.window() == window).toList();
+        }
+    }
+}

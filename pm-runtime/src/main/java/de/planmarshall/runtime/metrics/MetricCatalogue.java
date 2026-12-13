@@ -65,6 +65,18 @@ public class MetricCatalogue {
     /** The machine's store size, measured by the periodic sweep. */
     public static final String RUNTIME_DISK_MACHINE_STORE = "runtime.disk.machine_store";
 
+    /** The model calls per window. */
+    public static final String MODELS_CALLS = "models.calls";
+
+    /** The input tokens per window. */
+    public static final String MODELS_TOKENS_IN = "models.tokens_in";
+
+    /** The output tokens per window. */
+    public static final String MODELS_TOKENS_OUT = "models.tokens_out";
+
+    /** The total tokens per window. */
+    public static final String MODELS_TOTAL_TOKENS = "models.total_tokens";
+
     /** The label that carries a figure's closed partition. */
     public static final String KIND = "kind";
 
