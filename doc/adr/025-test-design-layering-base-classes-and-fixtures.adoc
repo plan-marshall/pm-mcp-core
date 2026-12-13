@@ -3,7 +3,13 @@
 
 == Status
 
-Accepted
+Accepted, amended by ADR link:034-the-test-design-rework-follows-the-retention-table.adoc[034], which takes up
+findings F1, F5 and F7 and structure rule S7: its retention table records the removals, merges and moves this ADR left
+to the later plan, closes the leads "a follow-up for the elements kept here" (the generator-based builder check, the
+`@Nested` form and the fixture sized per stage) and "`toBuilder` on `ProjectEnrolment`", and replaces the counts
+re-read at its head for the F1, F5 and F7 populations (81 `*BuilderContractTest` in `pm-core`, 43 `*RecordsTest` plus
+`ProviderDefaultBuilderContractTest` in `pm-runtime`, 57 `*RecordsTest` in `pm-workflow`) for the figures this ADR took
+at `e07bf737`. The lead "fixtures in `pm-core:tests`" is answered there as not taken.
 
 == Date
 
@@ -454,9 +460,11 @@ engine's input real, at the price that a parser defect also fails engine tests.
 [#retention]
 === The Retention Table
 
-No test is removed, merged or moved, so the retention table has no row and no mapping row is owed; a later removal,
-merge or move adds its row here with the removed test, the retained test, the assertions that carry the behaviour and
-the break-the-code evidence.
+No test is removed, merged or moved by this ADR, so the retention table has no row and no mapping row is owed; a later
+removal, merge or move adds its row here with the removed test, the retained test, the assertions that carry the
+behaviour and the break-the-code evidence. ADR link:034-the-test-design-rework-follows-the-retention-table.adoc[034]
+is that later plan and carries the rows for the classes it removes, merges or moves; the counts it re-read at its head
+supersede the figures this ADR states for F1, F5 and F7.
 
 [cols="2,2,3,3",options="header"]
 |===
@@ -487,9 +495,11 @@ No module ADR is owed: no base class of a package changes.
   fifteen-component constructor (<<f7>>); it is a production change of `pm-core`.
 * *The fakes in ADR 012.* The statement that PLAN-V2-106 replaces the fakes by EasyMock doubles cannot hold for
   `FakeBus`, the wire evidence; and `FakeSecretService` exposes no behaviour switch to the assembly (<<f11>>).
-* *A follow-up for the elements kept here.* The generator-based builder check (<<f1>>), the `@Nested` form of the
-  question-log and project-resolution tests (<<f5>>) and the fixture sized per stage (<<f7>>) are the remaining steps
-  towards S2 and S4; each needs the reading or the generators named in its row.
+* *A follow-up for the elements kept here (closed by ADR 034).* The generator-based builder check (<<f1>>), the
+  `@Nested` form of the question-log and project-resolution tests (<<f5>>) and the fixture sized per stage (<<f7>>)
+  are the remaining steps towards S2 and S4; ADR
+  link:034-the-test-design-rework-follows-the-retention-table.adoc[034] carries them, and the lead "`toBuilder` on
+  `ProjectEnrolment`" above is its one production change.
 
 == Alternatives Considered
 
