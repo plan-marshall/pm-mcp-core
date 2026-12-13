@@ -359,6 +359,13 @@ Hazard:: Two ways round. The listing reads the footprint's `git status` without 
 created under an ignored path is never seen and a plan that lands without CI reports a green its branch does not
 carry. Or the listing omits the artifact pattern table, so `target/`, `node_modules/` and tool caches fill it and
 nobody reads it; or it expands ignored directories file by file and a dependency cache makes the job slow.
+Kept: the artifact pattern table, the side-state filter and the 100-path bound are delivered and covered by
+`ArtifactPatternTableTest` (every entry pinned from the table itself, a lookalike and a worker file matching no entry)
+and `SideStateFilterTest` (a worker-created ignored fixture is recorded while `target/` and `node_modules/` are dropped,
+a path under `.marshall/` is dropped, 150 ignored paths give 100 with a total of 150, and the record changes no
+`gate_coverage`). The listing through `git.status` with JGit and porcelain is `provider-git`'s (PLAN-PV-01), and the
+completion report of a `landing.main` run listing the side state is the closure epic's, so the end-to-end guard below
+stays.
 Guard:: Fixture plan whose worker writes `src/test/resources/local.properties` matched by `.gitignore` and whose test
 reads it: the whole-tree gate passes, `side_state.paths` holds that path, and the completion report of a `landing.main`
 run lists it. Matched control: the same plan after a Maven and an npm build records `side_state.total == 0`

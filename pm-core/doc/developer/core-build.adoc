@@ -138,6 +138,23 @@ percentages.
 
 |link:{src}/IstanbulSummaryParser.java[`IstanbulSummaryParser`]
 |The Istanbul JSON summary reader: the `total` metrics and one item per file, read with the Jackson streaming API.
+
+|link:{src}/ExaminedPopulation.java[`ExaminedPopulation`]
+|The modules a build log says it compiled and tested: `Measured` with a canonical module list, or `Unknown` when the log
+named none.
+
+|link:{src}/PopulationCheck.java[`PopulationCheck`]
+|The examined-population check: `PASS`, `MISSING_MODULES` (naming the footprint modules the log never examined) or
+`UNKNOWN`, decided from the parsed population and the caller-supplied module mapping.
+
+|link:{src}/ArtifactPatternTable.java[`ArtifactPatternTable`]
+|The compiled table of build output, dependency caches and tool caches that a gate's side state drops.
+
+|link:{src}/SideStateFilter.java[`SideStateFilter`]
+|The pure filter from a worktree's ignored listing to the gate's `side_state`, bounded at 100 paths with the total count.
+
+|link:{src}/IgnoredPathSource.java[`IgnoredPathSource`]
+|The seam the ignored listing arrives through, implemented by the git contract's `git.status` operation.
 |===
 
 `Severity`, `Category`, `BuildStatus`, `TestsPopulation`, `RewriteVerdict` and `RewriteClassification` are the closed
@@ -605,6 +622,28 @@ _Requirements:_ link:{docs}/Requirements.adoc#PM-EXEC-6[PM-EXEC-6]
 Three pure groups of types prepare the facts a gate result carries before it may be marked `fresh`; the settlement step
 that applies them and stamps the ledger is PLAN-AR-11, and the examined population and the side state are PLAN-AR-10.
 
+=== The examined population
+
+_Requirements:_ link:{docs}/Requirements.adoc#PM-EXEC-6[PM-EXEC-6]
+
+`ExaminedPopulation` is the modules a build log says it compiled and tested, and `PopulationCheck` decides whether they
+cover the modules the plan's realized footprint maps to (Job Runtime § Gate Honesty Verification, item 1; ADR
+`core-build/019`). The value is a measurement or an answered unknown: `Measured` carries a canonical (trimmed,
+de-duplicated, sorted) module list and refuses an empty one, and `Unknown` is the state of a log that named no module,
+so an absent population is never read as an empty, harmless one. `ParsedBuild` carries it beside the skipped tests; the
+five- and six-member constructors and a builder that omits it record `Unknown`.
+
+Each parser reads the labels its own log prints: Maven's lifecycle lines and reactor summary rows (its project names; the
+`Building jar:` packaging lines are no module), Gradle's task project paths (the last path segment, the root project as
+`root`), Jest's suite headers and pyproject's mypy, ruff and pytest paths (the first non-empty segment, the derivation the
+skipped tests use, ADR `core-build/018`). The population is module-level only: the logs carry no compiled-source
+inventory, so none is recorded and none is faked.
+
+`PopulationCheck.evaluate(population, footprintModules)` is pure; the footprint-to-module mapping arrives as an input
+value (the caller computes it through the module roots and the build map). `PASS` means every footprint module is in the
+population, `MISSING_MODULES` names every one it is not, and `UNKNOWN` says the log named nothing — never a pass, whatever
+the footprint.
+
 === The gate scope
 
 `GateScope` is the scope a gate invocation ran at, computed from its `module` argument, never from its verb: an absent
@@ -700,6 +739,30 @@ coverage failure — and every one when the base could not be used — is `planC
 failure is dropped: the caller hands a coverage failure as a `CoverageFailure` and not also as a diagnostic (the
 `BaselineInput` contract), so one shortfall is either plan-caused or debt, never both and never neither.
 
+=== The untracked side state
+
+_Requirements:_ link:{docs}/Requirements.adoc#PM-EXEC-6[PM-EXEC-6]
+
+A whole-tree gate that passes in the plan's worktree may rest on a file the branch does not carry: a fixture, a link or a
+configuration file a worker created below an ignored path. `SideStateFilter` records those paths in the gate's
+`side_state` (Job Runtime § Gate Honesty Verification, item 5; § Untracked Side State; ADR `core-build/019`). The listing
+arrives through `IgnoredPathSource`, a seam the git contract's `git.status` operation implements with its ignored set
+(the CLI variant runs `git status --porcelain --ignored`, the native variant reads JGit; PLAN-PV-01), and this package
+composes no `git` command and starts no process.
+
+The filter drops every path that matches an entry of the compiled `ArtifactPatternTable` — `target`, `build`, `dist`,
+`.gradle`, `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache` and `.ruff_cache` — and every path under
+`.marshall/`, the runtime's own store. It normalises a leading `./` and a trailing separator, de-duplicates the remainder
+and records it in the listing's order, at most `GateFacts.SideState.MAX_PATHS` (100, the schema's bound and the fixed
+constant of Timeouts & Budgets) with the total count, so the count still names the paths beyond the bound. A collapsed
+ignored directory costs one entry, and a cache with ten thousand files never fills the record. The record blocks nothing,
+changes no `gate_coverage` and is never rendered to the model; the settlement attaches it through
+`GateFacts.withSideState`, and the completion report that lists it for a plan landing without CI is the closure epic's.
+
+The table is deliberately narrow: an entry that would hide a worker-created file defeats the check, so `tmp`, `out`,
+`bin`, `logs` and `coverage` are no entries until a family owns them, and every entry is pinned by a case
+`ArtifactPatternTableTest` derives from the table itself.
+
 == Invariants and Failure Modes
 
 * *A parser never guesses a count.* No summary block, an unaggregatable block or a quiet log never yields a zero.
@@ -720,6 +783,10 @@ failure is dropped: the caller hands a coverage failure as a `CoverageFailure` a
 * *A counter that measured nothing is absent.* A `0/0` counter is never a measured `0.0`.
 * *An empty boundary certifies nothing.* An empty `GateFacts` is `UNKNOWN`, never `COMPLETE`; `degraded` is non-empty
   exactly for `PARTIAL`, and the parity population is never empty.
+* *A population the log never named is unknown, never a pass.* An `Unknown` examined population covers no footprint
+  module, and a `Measured` one always names at least one module; only an explicit `PASS` covers the footprint.
+* *A side state names what a gate rested on, never a cache.* Build output, dependency and tool caches and the runtime's
+  own store are dropped by name, the listing is bounded with its total, and the record changes no `gate_coverage`.
 * *A limit is a property of the analysis, not of its scope.* An unregistered analysis kind is `UNKNOWN` in the limit
   block, never omitted.
 * *A skip is recorded, never a divergence.* A run-time skip blocks nothing and changes no `gate_coverage`; only an
@@ -736,4 +803,4 @@ failure is dropped: the caller hands a coverage failure as a `CoverageFailure` a
 * Specification: link:{spec}/job-runtime/03-parsers-and-gates.adoc#_native_build_output_parsers[Job Runtime Specification § Native Build Output Parsers]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_native_coverage_report_parsers[Job Runtime Specification § Native Coverage Report Parsers]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_unparseable_output_fallback_failed_unparsed[Job Runtime Specification § Unparseable Output Fallback]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime Specification § Gate Honesty Verification]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#evidence-gathering[Job Runtime Specification § Evidence Gathering]; link:{spec}/store-schemas/13-leases-integrity-testing.adoc#ported-tests[Store Schemas Specification § Ported-Primitive Tests]
 * Watch: link:../../../doc/implementation-watch/job-runtime.adoc[Job Runtime]; the watch items this package covers are closed, their
   guards carried by the parser tests of the package
-* Decisions: link:../adr/core-build/001-the-parsed-build-keeps-five-facts-apart.adoc[ADR 001 the parsed build keeps its five components apart], link:../adr/core-build/002-deliberate-changes-against-the-ported-parsers.adoc[ADR 002 the JVM deliberate changes], link:../adr/core-build/003-the-six-remaining-parsers-and-their-deliberate-changes.adoc[ADR 003 the six remaining parsers and their deliberate changes], link:../adr/core-build/004-the-unparsed-excerpt-is-bounded-redacted-and-diagnostic-free.adoc[ADR 004 the unparsed excerpt is bounded, redacted and diagnostic-free], link:../adr/core-build/005-the-coverage-model-and-the-xml-hardening.adoc[ADR 005 the coverage model and the XML hardening], link:../adr/core-build/006-the-redactor-shapes-and-the-npm-diagnostic-redaction.adoc[ADR 006 the redactor shapes and the npm diagnostic redaction], link:../adr/core-build/007-the-read-and-the-patterns-are-bounded.adoc[ADR 007 the read and the patterns are bounded], link:../adr/core-build/008-the-coverage-parsers-read-with-dtd-off-and-bounded.adoc[ADR 008 the coverage parsers read with DTD off and bounded], link:../adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR 009 the redactor shapes, the diagnostic redaction and the input bounds], link:../adr/core-build/010-the-key-block-runs-first-and-the-record-redacts-its-read-outs.adoc[ADR 010 the key block runs first and a record redacts its read-outs], link:../adr/core-build/011-a-cut-build-log-reports-unmeasured.adoc[ADR 011 a cut build log reports unmeasured], link:../adr/core-build/012-the-cut-tails-failing-count-is-taken-per-execution.adoc[ADR 012 the cut tail's failing count is taken per execution], link:../adr/core-build/013-the-cut-tails-failing-count-reduces-per-execution.adoc[ADR 013 the cut tail's failing count reduces per execution], link:../adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc[ADR 014 the gate facts are typed and written as the schema states], link:../adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc[ADR 015 the parsed build carries the skipped tests], link:../adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR 016 the failure fingerprint normalises the message once], link:../adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR 017 the baseline match counts occurrences and the fingerprint kind is the envelope's], link:../adr/core-build/018-the-skipped-test-record-drops-an-unlabelled-line-and-the-parsers-derive-one-module.adoc[ADR 018 the skipped-test record drops an unlabelled line and the parsers derive one module]
+* Decisions: link:../adr/core-build/001-the-parsed-build-keeps-five-facts-apart.adoc[ADR 001 the parsed build keeps its five components apart], link:../adr/core-build/002-deliberate-changes-against-the-ported-parsers.adoc[ADR 002 the JVM deliberate changes], link:../adr/core-build/003-the-six-remaining-parsers-and-their-deliberate-changes.adoc[ADR 003 the six remaining parsers and their deliberate changes], link:../adr/core-build/004-the-unparsed-excerpt-is-bounded-redacted-and-diagnostic-free.adoc[ADR 004 the unparsed excerpt is bounded, redacted and diagnostic-free], link:../adr/core-build/005-the-coverage-model-and-the-xml-hardening.adoc[ADR 005 the coverage model and the XML hardening], link:../adr/core-build/006-the-redactor-shapes-and-the-npm-diagnostic-redaction.adoc[ADR 006 the redactor shapes and the npm diagnostic redaction], link:../adr/core-build/007-the-read-and-the-patterns-are-bounded.adoc[ADR 007 the read and the patterns are bounded], link:../adr/core-build/008-the-coverage-parsers-read-with-dtd-off-and-bounded.adoc[ADR 008 the coverage parsers read with DTD off and bounded], link:../adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR 009 the redactor shapes, the diagnostic redaction and the input bounds], link:../adr/core-build/010-the-key-block-runs-first-and-the-record-redacts-its-read-outs.adoc[ADR 010 the key block runs first and a record redacts its read-outs], link:../adr/core-build/011-a-cut-build-log-reports-unmeasured.adoc[ADR 011 a cut build log reports unmeasured], link:../adr/core-build/012-the-cut-tails-failing-count-is-taken-per-execution.adoc[ADR 012 the cut tail's failing count is taken per execution], link:../adr/core-build/013-the-cut-tails-failing-count-reduces-per-execution.adoc[ADR 013 the cut tail's failing count reduces per execution], link:../adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc[ADR 014 the gate facts are typed and written as the schema states], link:../adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc[ADR 015 the parsed build carries the skipped tests], link:../adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR 016 the failure fingerprint normalises the message once], link:../adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR 017 the baseline match counts occurrences and the fingerprint kind is the envelope's], link:../adr/core-build/018-the-skipped-test-record-drops-an-unlabelled-line-and-the-parsers-derive-one-module.adoc[ADR 018 the skipped-test record drops an unlabelled line and the parsers derive one module], link:../adr/core-build/019-the-examined-population-and-the-artifact-pattern-table.adoc[ADR 019 the examined population and the artifact pattern table]
