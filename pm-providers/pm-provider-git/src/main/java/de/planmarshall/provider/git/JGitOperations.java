@@ -13,7 +13,6 @@ import de.cuioss.git.document.core.CapabilityRefusedException;
 import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.git.document.core.GitResult;
 import de.cuioss.git.document.core.JGitRepositoryOperations;
-import de.cuioss.git.document.core.RefusingFS;
 import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.git.document.core.RepositoryOperations;
 import de.cuioss.git.document.core.worktrees.JGitWorktreeOperations;
@@ -76,7 +75,6 @@ public final class JGitOperations implements GitOperations {
     /** The detail of {@link GitOutcome#NOTHING_TO_COMMIT}. */
     private static final String NO_CHANGES = "no changes";
 
-    private final RefusingFS fs;
     private final RepositoryOperations repositories;
     private final WorktreeOperations worktrees;
 
@@ -84,7 +82,6 @@ public final class JGitOperations implements GitOperations {
      * @param remotePolicy the remotes the transport may contact
      */
     public JGitOperations(RemotePolicy remotePolicy) {
-        this.fs = new RefusingFS();
         this.repositories = new JGitRepositoryOperations(remotePolicy);
         this.worktrees = new JGitWorktreeOperations();
     }
@@ -137,7 +134,7 @@ public final class JGitOperations implements GitOperations {
         try (Repository repository = openRepository(input.root())) {
             return GitResult.ok(WorktreeStatusReader.read(repository, input.listIgnored()));
         } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+            return CommitPathRefusals.refusedRepository(input.root());
         } catch (NoWorkTreeException _) {
             return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root() + " is no worktree");
         } catch (CapabilityRefusedException e) {
@@ -182,7 +179,7 @@ public final class JGitOperations implements GitOperations {
         List<String> paths = input.paths();
         var refused = refusedCommitPath(input.root(), paths);
         if (refused.isPresent()) {
-            return GitResult.of(GitOutcome.PATH_REFUSED, refused.get());
+            return CommitPathRefusals.refusedPath(refused.get());
         }
         try (Repository repository = openRepository(input.root()); Git git = Git.wrap(repository)) {
             var held = refusedState(repository, paths);
@@ -205,7 +202,7 @@ public final class JGitOperations implements GitOperations {
         } catch (EmptyCommitException _) {
             return GitResult.of(GitOutcome.NOTHING_TO_COMMIT, NO_CHANGES);
         } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+            return CommitPathRefusals.refusedRepository(input.root());
         } catch (CapabilityRefusedException e) {
             return GitCoreMapping.capabilityRefused(e.getReason());
         } catch (JGitInternalException e) {
@@ -228,7 +225,7 @@ public final class JGitOperations implements GitOperations {
             throws IOException {
         var trackedTree = CommitPathRefusals.refusedTrackedTrees(repository, paths);
         if (!trackedTree.isEmpty()) {
-            return Optional.of(GitResult.of(GitOutcome.PATH_REFUSED, trackedTree.first()));
+            return Optional.of(CommitPathRefusals.refusedPath(trackedTree.first()));
         }
         return refusedConflict(repository, paths)
                 .map(path -> GitResult.<CommitInfo>of(GitOutcome.FAILED,
@@ -590,7 +587,7 @@ public final class JGitOperations implements GitOperations {
         try (Repository repository = openRepository(input.root())) {
             return ProjectReads.mergeBase(repository, input);
         } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+            return CommitPathRefusals.refusedRepository(input.root());
         } catch (IOException | RevWalkException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
@@ -601,7 +598,7 @@ public final class JGitOperations implements GitOperations {
         try (Repository repository = openRepository(input.root())) {
             return ProjectReads.readTreeAt(repository, input);
         } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+            return CommitPathRefusals.refusedRepository(input.root());
         } catch (IOException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
@@ -612,7 +609,7 @@ public final class JGitOperations implements GitOperations {
         try (Repository repository = openRepository(input.root())) {
             return ProjectReads.blame(repository, input);
         } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+            return CommitPathRefusals.refusedRepository(input.root());
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
@@ -623,7 +620,7 @@ public final class JGitOperations implements GitOperations {
         try (Repository repository = openRepository(input.root())) {
             return ProjectReads.mergePreview(repository, input);
         } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+            return CommitPathRefusals.refusedRepository(input.root());
         } catch (IOException | RevWalkException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
@@ -634,7 +631,7 @@ public final class JGitOperations implements GitOperations {
         try (Repository repository = openRepository(input.root())) {
             return ProjectReads.diff(repository, input);
         } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+            return CommitPathRefusals.refusedRepository(input.root());
         } catch (IOException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
@@ -645,7 +642,7 @@ public final class JGitOperations implements GitOperations {
         try (Repository repository = openRepository(input.root())) {
             return ProjectReads.logRange(repository, input);
         } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+            return CommitPathRefusals.refusedRepository(input.root());
         } catch (IOException | RevWalkException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
@@ -656,7 +653,7 @@ public final class JGitOperations implements GitOperations {
         try (Repository repository = openRepository(root)) {
             return CaptureSnapshots.snapshot(repository);
         } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, root.toString());
+            return CommitPathRefusals.refusedRepository(root);
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
@@ -667,7 +664,7 @@ public final class JGitOperations implements GitOperations {
         try (Repository repository = openRepository(input.root())) {
             return CaptureSnapshots.writeRef(repository, input);
         } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
+            return CommitPathRefusals.refusedRepository(input.root());
         } catch (IOException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
@@ -683,7 +680,7 @@ public final class JGitOperations implements GitOperations {
                         .credentials(GitCoreMapping.credentials(input.credential()))
                         .build());
         if (!fetched.isOk()) {
-            return withoutValue(fetched);
+            return transportFailure(fetched);
         }
         return GitResult.ok(Objects.requireNonNull(fetched.value()).stream().map(JGitOperations::toUpdate).toList());
     }
@@ -699,7 +696,8 @@ public final class JGitOperations implements GitOperations {
                         .expectedRemoteHead(input.expectedRemoteHead())
                         .credentials(GitCoreMapping.credentials(input.credential()))
                         .build());
-        return pushed.isOk() ? GitResult.ok(toUpdate(Objects.requireNonNull(pushed.value()))) : withoutValue(pushed);
+        return pushed.isOk() ? GitResult.ok(toUpdate(Objects.requireNonNull(pushed.value())))
+                : transportFailure(pushed);
     }
 
     @Override
@@ -741,7 +739,8 @@ public final class JGitOperations implements GitOperations {
             return GitCoreMapping.unknownRevision("not a full commit id: " + input.commit());
         }
         var commitId = ObjectId.fromString(input.commit());
-        try (Repository repository = openRepository(input.cache()); RevWalk walk = new RevWalk(repository)) {
+        try (Repository repository = CommitPathRefusals.openGitDirectory(input.cache());
+             RevWalk walk = new RevWalk(repository)) {
             if (!repository.getObjectDatabase().has(commitId)
                     || repository.open(commitId).getType() != Constants.OBJ_COMMIT) {
                 return GitCoreMapping.unknownRevision(commitId.name());
@@ -763,7 +762,7 @@ public final class JGitOperations implements GitOperations {
                 }
             }
         } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.cache().toString());
+            return CommitPathRefusals.refusedRepository(input.cache());
         } catch (IllegalArgumentException e) {
             return GitCoreMapping.pathNotFound(input.path() + ": " + e.getMessage());
         } catch (IOException | JGitInternalException e) {
@@ -772,7 +771,7 @@ public final class JGitOperations implements GitOperations {
     }
 
     private Repository openRepository(Path root) throws IOException {
-        return CommitPathRefusals.open(root, fs);
+        return CommitPathRefusals.open(root);
     }
 
     private static RepositoryInfo info(RepositoryOperations.RepositoryInfo info) {
@@ -828,9 +827,27 @@ public final class JGitOperations implements GitOperations {
      * @return the same outcome and detail
      */
     private static <V> GitResult<V> withoutValue(GitResult<?> failed) {
-        var outcome = Objects.requireNonNull(failed.outcome());
+        return GitResult.of(Objects.requireNonNull(failed.outcome()), detailOf(failed));
+    }
+
+    /**
+     * Re-types a transport failure for a caller whose value type differs: a `REFUSED_BY_POLICY` of the transport is the
+     * remote the policy does not admit, which the contract used to call `REMOTE_ORIGIN_MISMATCH` and which keeps its
+     * naming prefix; every other outcome is carried unchanged.
+     *
+     * @param failed a non-success of the library
+     * @param <V>    the value type of the caller
+     * @return the same outcome and detail, the refused remote under its naming prefix
+     */
+    private static <V> GitResult<V> transportFailure(GitResult<?> failed) {
+        return Objects.requireNonNull(failed.outcome()) == GitOutcome.REFUSED_BY_POLICY
+                ? GitCoreMapping.remoteRefused(detailOf(failed))
+                : withoutValue(failed);
+    }
+
+    private static String detailOf(GitResult<?> failed) {
         var detail = failed.detail();
-        return GitResult.of(outcome, detail == null || detail.isBlank() ? outcome.name() : detail);
+        return detail == null || detail.isBlank() ? Objects.requireNonNull(failed.outcome()).name() : detail;
     }
 
     private static <V> GitResult<V> failure(Exception e) {

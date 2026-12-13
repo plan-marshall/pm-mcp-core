@@ -12,6 +12,7 @@ package de.planmarshall.provider.git;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -119,6 +120,19 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("an empty path is refused with the fixed non-blank detail")
+    void emptyPathIsRefused() throws Exception {
+        treeFixture();
+
+        var listing = git.readTreeAt(new ReadTreeAtInput(repo, HEAD, ""));
+        // "empty path" is the contract: the fixed wording a blank path answers with
+
+        assertAll(
+                () -> assertEquals(GitOutcome.PATH_REFUSED, listing.outcome(), "the empty path is refused"),
+                () -> assertEquals("empty path", listing.detail(), "the refusal names the empty path"));
+    }
+
+    @Test
     @DisplayName("a bracket in a path is a literal path, not a glob")
     void bracketIsLiteral() throws Exception {
         treeFixture();
@@ -139,6 +153,56 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
         var listing = git.readTreeAt(new ReadTreeAtInput(repo, names.next(), null));
 
         assertEquals(GitOutcome.NOT_FOUND, listing.outcome(), "an unknown revision is unknown");
+    }
+
+    @Test
+    @DisplayName("a cache path that is no git directory below a working tree is not the enclosing repository")
+    void cachePathBelowAWorkingTreeIsNoRepository() throws Exception {
+        treeFixture();
+        var head = git.open(repo).value().head();
+        var absent = repo.resolve("cache").resolve(names.next());
+        var empty = Files.createDirectories(repo.resolve("empty-cache"));
+
+        var absentRead = git.readFile(new ReadFileInput(absent, head, "old.txt"));
+        var emptyRead = git.readFile(new ReadFileInput(empty, head, "old.txt"));
+
+        assertAll("a cache path below a working tree",
+                () -> assertEquals(GitOutcome.NOT_A_REPOSITORY, absentRead.outcome(),
+                        "an absent cache path is no repository"),
+                () -> assertEquals(GitOutcome.NOT_A_REPOSITORY, emptyRead.outcome(),
+                        "an empty directory is no repository either"));
+    }
+
+    @Test
+    @DisplayName("a blank cache path is no repository and names the empty path")
+    void blankCachePathIsNamed() throws Exception {
+        treeFixture();
+        var head = git.open(repo).value().head();
+
+        var read = git.readFile(new ReadFileInput(Path.of(""), head, "old.txt"));
+        // "empty path" is the contract: the fixed wording a blank path answers with
+
+        assertAll(
+                () -> assertEquals(GitOutcome.NOT_A_REPOSITORY, read.outcome(), "a blank cache is no repository"),
+                () -> assertEquals("empty path", read.detail(), "the refusal names the empty path"));
+    }
+
+    @Test
+    @DisplayName("the library's own limit carries no mapping prefix")
+    void libraryLimitCarriesNoMappingPrefix() throws Exception {
+        Files.write(repo.resolve("big.bin"),
+                new byte[(int) JGitRepositoryOperations.READ_FILE_LIMIT_BYTES + 1]);
+        commit(text());
+        var info = git.open(repo).value();
+
+        var blob = git.readFile(new ReadFileInput(info.commonDir(), info.head(), "big.bin"));
+
+        assertAll(
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, blob.outcome(), "the limit is a policy refusal"),
+                () -> assertFalse(String.valueOf(blob.detail()).startsWith("remote refused: "),
+                        "the limit is not a refused remote"),
+                () -> assertFalse(String.valueOf(blob.detail()).startsWith("capability refused: "),
+                        "the limit is not a missing capability"));
     }
 
     @Test

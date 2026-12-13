@@ -1,0 +1,54 @@
+= ADR provider-git 022: The Start Point of an Existing Branch Is Checked
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-13
+
+== Context
+
+PLAN-PV-10 moved `worktreeAdd` onto `git-core.worktrees`. The contract's `WorktreeAddInput` documents its `startPoint` as
+"ignored for an existing branch" (`GitOperations.java`, the record Javadoc), and the worktree test of this module passed
+that description by passing an unknown start point when it checked out an existing branch
+(`JGitOperationsWorktreeTest.existingBranch` at the base of PLAN-PV-10). The library behaves otherwise: it resolves the
+start point before it attempts the addition, whatever the branch is, so an unknown start point answers `NOT_FOUND` for an
+existing branch too. The test was changed to pass `HEAD`, which removed the failing call and left no record of the
+behaviour: the Javadoc still claimed the start point was ignored, and nothing pinned the refusal.
+
+== Decision
+
+The library's stricter behaviour is kept. No shim restores the documented "ignored" reading: this module is pre-1.0, and
+a compatibility layer for a behaviour no caller depended on would be code the next reader has to delete (`CLAUDE.md`,
+"Pre-1.0: no deprecation cycles, no backward-compatibility shims").
+
+The Javadoc of `WorktreeAddInput.startPoint` and of `worktreeAdd` states what happens: the start point is resolved even
+when the branch already exists, so an unknown start point answers `NOT_FOUND` for an existing branch; a known one that
+names the branch's commit checks the branch out. `JGitOperationsWorktreeTest.existingBranch` pins both answers — the
+refusal of the unknown start point and the acceptance of `HEAD`.
+
+== Alternatives Considered
+
+* *Restore the documented behaviour: ignore the start point for an existing branch.* Refused: it would need a local
+  resolution of the branch before the library call and a shim around the library's own check, for a case no consumer in
+  this repository uses, and the operator's decision of 2026-12-13 kept the library's behaviour.
+* *Leave the Javadoc as it was and change nothing else.* Refused: the document would claim a behaviour the code
+  contradicts, and the next reader would pass an unknown start point and be surprised by `NOT_FOUND`.
+* *Document the behaviour without a test.* Refused: the analysis of PLAN-PV-10 found the behaviour only because a test
+  had been silently edited; without a pin, the next edit repeats it.
+
+== Consequences
+
+An existing branch is checked out only with a start point that resolves and names its commit; an unknown one is
+`NOT_FOUND` before the attempt, and the worktree is not created. A caller that passed a placeholder start point for an
+existing branch now reads the refusal instead of an accepted call — which is what the library always did.
+
+== Source
+
+* `landings/PLAN-PV-10.md`, L2-1 (`GitOperations.java:436`)
+* `PLAN-PV-12` Deliverable 4; the operator's decision of 2026-12-13 to keep the library's behaviour
+* ADR provider-git/019 (the linked worktrees are the library's)
+* `git-core/doc/design.adoc` GDR-CORE-12 to GDR-CORE-15

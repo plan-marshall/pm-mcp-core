@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.git.document.core.GitResult;
@@ -122,6 +123,25 @@ class JGitOperationsTransportTest extends JGitOperationsFixtures {
                         "a push of an unknown ref is refused"),
                 () -> assertFalse(credential.toString().contains(secret),
                         "the credential's text hides the secret"));
+    }
+
+    @Test
+    @DisplayName("a remote the policy refuses carries the lost class's naming prefix")
+    void refusedRemoteIsNamed() {
+        // the https origin of the credential entry is the contract of the remote policy
+        var httpsOnly = new JGitOperations(RemotePolicy.httpsOrigin(URI.create("https://github.com")));
+        var fetch = httpsOnly.fetch(new RemoteInput(repo, ORIGIN, List.of(), null));
+        var push = httpsOnly.push(new PushInput(repo, ORIGIN, HEAD, remoteHead, null, null));
+
+        assertAll(
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, fetch.outcome(),
+                        "the fetch outside the policy is refused"),
+                () -> assertTrue(String.valueOf(fetch.detail()).startsWith("remote refused: "),
+                        "the fetch detail names the refused remote"),
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, push.outcome(),
+                        "the push outside the policy is refused"),
+                () -> assertTrue(String.valueOf(push.detail()).startsWith("remote refused: "),
+                        "the push detail names the refused remote"));
     }
 
     @Test
