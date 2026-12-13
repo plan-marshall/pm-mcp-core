@@ -805,21 +805,31 @@ public final class GitHubClient {
         }
         var checks = new ArrayList<CheckRuns.Check>();
         for (String page : pages.pages()) {
-            Object json = Json.parseOrNull(page).orElse(null);
-            if (json == null || !(Json.at(json, "check_runs").orElse(null) instanceof List<?>)) {
-                return Result.of(Result.Outcome.FAILED, "a check-run page carries no check_runs array");
+            Result<List<CheckRuns.Check>> pageChecks = checkRunPage(page);
+            if (!pageChecks.isOk()) {
+                return pageChecks.asFailure();
             }
-            for (Object run : Json.list(json, "check_runs")) {
-                Optional<String> runName = text(run, "name");
-                Optional<String> status = text(run, STATUS);
-                if (runName.isEmpty() || status.isEmpty()) {
-                    return Result.of(Result.Outcome.FAILED, "a check run carries no name or status");
-                }
-                checks.add(new CheckRuns.Check(runName.get(), checkState(status.get()), conclusionOf(run)));
-            }
+            checks.addAll(Objects.requireNonNull(pageChecks.value()));
         }
         return Result.ok(pages.complete() ? CheckRuns.complete(checks)
                 : CheckRuns.incomplete(checks, "the check-run read reached its page cap"));
+    }
+
+    private static Result<List<CheckRuns.Check>> checkRunPage(String page) {
+        Object json = Json.parseOrNull(page).orElse(null);
+        if (json == null || !(Json.at(json, "check_runs").orElse(null) instanceof List<?>)) {
+            return Result.of(Result.Outcome.FAILED, "a check-run page carries no check_runs array");
+        }
+        var checks = new ArrayList<CheckRuns.Check>();
+        for (Object run : Json.list(json, "check_runs")) {
+            Optional<String> runName = text(run, "name");
+            Optional<String> status = text(run, STATUS);
+            if (runName.isEmpty() || status.isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a check run carries no name or status");
+            }
+            checks.add(new CheckRuns.Check(runName.get(), checkState(status.get()), conclusionOf(run)));
+        }
+        return Result.ok(List.copyOf(checks));
     }
 
     /**
