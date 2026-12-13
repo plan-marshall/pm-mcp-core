@@ -505,20 +505,26 @@ public final class GitHubCiProvider implements CiProvider {
         var uncancelled = new ArrayList<RunCancellation.Uncancelled>();
         for (GitHubClient.RunEntry entry : Objects.requireNonNull(runs.value())) {
             if (commitSha.equals(entry.headSha())) {
-                var run = new RunCancellation.Run(entry.id(), entry.name());
-                if ("completed".equals(entry.status())) {
-                    finished.add(run);
-                } else {
-                    Result<Boolean> cancel = writer.cancelRun(owner, name, entry.id());
-                    if (cancel.isOk()) {
-                        cancelled.add(run);
-                    } else {
-                        uncancelled.add(new RunCancellation.Uncancelled(entry.id(), entry.name(), cancel.detail()));
-                    }
-                }
+                cancelOne(writer, owner, name, entry, cancelled, finished, uncancelled);
             }
         }
         return Result.ok(new RunCancellation(cancelled, finished, uncancelled));
+    }
+
+    private static void cancelOne(GitHubClient writer, String owner, String name, GitHubClient.RunEntry entry,
+            List<RunCancellation.Run> cancelled, List<RunCancellation.Run> finished,
+            List<RunCancellation.Uncancelled> uncancelled) {
+        var run = new RunCancellation.Run(entry.id(), entry.name());
+        if ("completed".equals(entry.status())) {
+            finished.add(run);
+            return;
+        }
+        Result<Boolean> cancel = writer.cancelRun(owner, name, entry.id());
+        if (cancel.isOk()) {
+            cancelled.add(run);
+        } else {
+            uncancelled.add(new RunCancellation.Uncancelled(entry.id(), entry.name(), cancel.detail()));
+        }
     }
 
     private static PullRequestCreation.Created created(RepositoryRef repository, GitHubClient.CreatedPayload payload) {

@@ -459,21 +459,26 @@ public final class GitLabCiProvider implements CiProvider {
         var uncancelled = new ArrayList<RunCancellation.Uncancelled>();
         for (GitLabClient.PipelineEntry pipeline : Objects.requireNonNull(pipelines.value())) {
             if (commitSha.equals(pipeline.sha())) {
-                var run = new RunCancellation.Run(pipeline.id(), pipeline.name());
-                if (FINISHED_PIPELINE_STATUSES.contains(pipeline.status())) {
-                    finished.add(run);
-                } else {
-                    Result<Boolean> cancel = client.cancelPipeline(pipeline.id());
-                    if (cancel.isOk()) {
-                        cancelled.add(run);
-                    } else {
-                        uncancelled.add(new RunCancellation.Uncancelled(pipeline.id(), pipeline.name(),
-                                cancel.detail()));
-                    }
-                }
+                cancelOne(client, pipeline, cancelled, finished, uncancelled);
             }
         }
         return Result.ok(new RunCancellation(cancelled, finished, uncancelled));
+    }
+
+    private static void cancelOne(GitLabClient client, GitLabClient.PipelineEntry pipeline,
+            List<RunCancellation.Run> cancelled, List<RunCancellation.Run> finished,
+            List<RunCancellation.Uncancelled> uncancelled) {
+        var run = new RunCancellation.Run(pipeline.id(), pipeline.name());
+        if (FINISHED_PIPELINE_STATUSES.contains(pipeline.status())) {
+            finished.add(run);
+            return;
+        }
+        Result<Boolean> cancel = client.cancelPipeline(pipeline.id());
+        if (cancel.isOk()) {
+            cancelled.add(run);
+        } else {
+            uncancelled.add(new RunCancellation.Uncancelled(pipeline.id(), pipeline.name(), cancel.detail()));
+        }
     }
 
     private static PullRequestCreation.Created created(RepositoryRef repository, GitLabClient.CreatedPayload payload) {

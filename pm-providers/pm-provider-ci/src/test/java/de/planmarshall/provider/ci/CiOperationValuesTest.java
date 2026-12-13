@@ -52,6 +52,7 @@ class CiOperationValuesTest {
         String base = word();
         String title = word();
         var creation = new PullRequestCreation(repository, head, base, title, "", true);
+        int createdNumber = number();
 
         assertAll("the creation",
                 () -> assertEquals(repository, creation.repository(), "the repository is carried"),
@@ -60,7 +61,7 @@ class CiOperationValuesTest {
                         () -> new PullRequestCreation(repository, " ", base, title, "", false),
                         "a blank head branch is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new PullRequestCreation.Created(new PullRequestRef(repository, number()), " "),
+                        () -> new PullRequestCreation.Created(new PullRequestRef(repository, createdNumber), " "),
                         "a created answer needs its URL"));
     }
 
