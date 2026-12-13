@@ -68,13 +68,27 @@ document, a terminal plan and an unreadable status answer `false`: failing open 
 rather than wedging it behind a store the reader cannot see. The assembly `plan-marshall-mcp` replaces
 `PlanPause.NEVER` with it.
 
+`ScopeIntegrityHold` and `StoredScopeIntegrityHold`::
+Whether the scope of a task is under an integrity hold (State Catalogue § Conditions, `integrity_breach`). While the
+scope's stored `pending_condition` is an `integrity_breach`, the protocol offers no task of the scope and refuses every
+call of its tasks `integrity_held`; the check runs after the fence and before the lease and every link check. The port
+is read without a lock for the same reason as the pause, because the protocol asks it inside the queue transaction. The
+stored implementation resolves the status store of the task's scope — the plan, the epic, the workspace or the machine
+scope — and answers `true` only for the condition kind `integrity_breach`, so an epic's and the workspace's holds count
+too. Another condition, no condition, a missing status document and an unreadable one answer `false`: another
+condition's self-remedy runs while the scope works, and failing open keeps a scope that can run runnable. The condition
+is not raised, cleared or changed here; its raisers are the digest and git-metadata checks and the enrolment check, and
+the acts that clear it are the hold's, both `PLAN-CL-17`'s (link:../adr/workflow-task/006-the-held-scope-offers-nothing-and-refuses-every-call.adoc[ADR
+006]). The assembly `plan-marshall-mcp` replaces `ScopeIntegrityHold.NEVER` with it.
+
 == The transitions
 
 * `wait`: a generation that holds an unacknowledged offer receives the same offer; one that holds an acknowledged task
   it did not submit ends that attempt `waited_again` and receives the task again as a new attempt; a generation with
   another lease is offered no second task. Otherwise the first queued task of the role is offered: consultation tasks
-  first, then work tasks in creation order; a task of a paused plan, a second writer task of a plan whose writer is
-  leased, a task whose consultation is not yet delivered, and every task of an outdated generation are skipped.
+  first, then work tasks in creation order; a task of a paused plan, a task of a scope under an integrity hold, a second
+  writer task of a plan whose writer is leased, a task whose consultation is not yet delivered, and every task of an
+  outdated generation are skipped.
 * `acknowledge`: `offered` → `executing`, with the instant on the lease and the attempt.
 * `submit`: callers pass the complete required-skill list through `submit(TaskCall, List<RoleSkill>, Instant)`; the
   form without the list is for a task that requires no skill. The protocol checks that every supplied skill was
@@ -124,11 +138,13 @@ the `activity.changed` event and the operator endpoints belong to the assembly.
 == How to use and extend it
 
 Build the protocol over the queue with `TaskProtocol.builder(queue, locks)` and the ports the caller has. The pause
-state is wired with `pause(new StoredPlanPause(base, projectId))`; the builder's default `PlanPause.NEVER` keeps a test
-free of a status store. A new transition is a new method that decides inside one `QueueStore.updateAll` call and returns
-a `CallResult`; a new collaborator is a small port with a default so the existing callers keep compiling. A new
-resolution the protocol needs (the role's current digest, the pause state, the re-offer budget) belongs to the caller and
-is passed in, never read from a store the protocol does not own.
+state is wired with `pause(new StoredPlanPause(base, projectId))` and the integrity hold with
+`integrityHold(new StoredScopeIntegrityHold(base, projectId))`; the builder's defaults `PlanPause.NEVER` and
+`ScopeIntegrityHold.NEVER` keep a test free of a status store. A new transition is a new method that decides inside one
+`QueueStore.updateAll` call and returns a `CallResult`; a new collaborator is a small port with a default so the
+existing callers keep compiling. A new resolution the protocol needs (the role's current digest, the pause state, the
+integrity hold, the re-offer budget) belongs to the caller and is passed in, never read from a store the protocol does
+not own.
 
 == Invariants and failure modes
 
@@ -144,6 +160,9 @@ is passed in, never read from a store the protocol does not own.
 * A pause spends no re-offer and is queued at once; the offer waits only for the plan to be started. A paused plan
   (`StoredPlanPause` reads `paused`) takes no offer; a pausing plan still runs to its point and its tasks stay
   offerable.
+* A scope under an integrity hold (`StoredScopeIntegrityHold` reads `integrity_breach`) takes no offer and serves no
+  call: every call of its tasks is refused `integrity_held` after the fence and before the lease and every link check,
+  and a refused call writes nothing. The hold outlasts a restart, because the condition is the status document's.
 * An `agent_started` signal never takes an action other than `restart`.
 
 == A task that continues after its question
