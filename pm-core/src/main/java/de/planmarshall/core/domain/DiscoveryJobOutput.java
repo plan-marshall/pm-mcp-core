@@ -96,6 +96,13 @@ List<ExternalDependency> externalDependencies, List<String> diagnostics) {
             requireText(coordinate, "coordinate");
             requireText(scope, "scope");
         }
+
+        private static void requireText(String value, String name) {
+            Objects.requireNonNull(value, name);
+            if (value.isBlank()) {
+                throw new IllegalArgumentException("A value of a discovery job output is not blank: " + name);
+            }
+        }
     }
 
     /**
@@ -116,13 +123,6 @@ List<ExternalDependency> externalDependencies, List<String> diagnostics) {
     /** @return whether the job ran, so that the facts of this value are the parsed output */
     public boolean ran() {
         return outcome == Outcome.RAN;
-    }
-
-    private static void requireText(String value, String name) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank()) {
-            throw new IllegalArgumentException("A value of a discovery job output is not blank: " + name);
-        }
     }
 
     private static <T> List<T> copy(@Nullable List<T> values) {

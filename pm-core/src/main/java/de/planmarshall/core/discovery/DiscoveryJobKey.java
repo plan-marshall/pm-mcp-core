@@ -185,14 +185,9 @@ String settingsDigest) {
             return false;
         }
         for (var entry : files.entrySet()) {
-            if (isAbsolute(entry.getKey())) {
-                continue;
-            }
             var settings = normalize(entry.getKey());
-            if (escapes(settings)) {
-                continue;
-            }
-            if (GRADLE_SETTINGS.contains(fileName(settings)) && namesCatalog(settings, entry.getValue(), path)) {
+            if (!isAbsolute(entry.getKey()) && !escapes(settings) && GRADLE_SETTINGS.contains(fileName(settings))
+                    && namesCatalog(settings, entry.getValue(), path)) {
                 return true;
             }
         }

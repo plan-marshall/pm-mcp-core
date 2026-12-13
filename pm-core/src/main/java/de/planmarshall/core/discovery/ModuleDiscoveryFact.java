@@ -165,16 +165,14 @@ public final class ModuleDiscoveryFact {
     /** @return the {@code job_facts} object of every module of a value, keyed by module id */
     private static Map<String, JsonValue> jobFactsByModule(@Nullable JsonValue value) {
         var jobFacts = new LinkedHashMap<String, JsonValue>();
-        if (!(value instanceof JsonObject object) || !(object.get("modules").orElse(null) instanceof JsonList list)) {
+        if (!(value instanceof JsonObject(var members)) || !(members.get("modules") instanceof JsonList(var modules))) {
             return jobFacts;
         }
-        for (var entry : list.elements()) {
-            if (entry instanceof JsonObject module) {
-                var moduleId = module.get("module_id").orElse(null);
-                var moduleJobFacts = module.get("job_facts").orElse(null);
-                if (moduleId instanceof JsonString id && moduleJobFacts instanceof JsonObject facts) {
-                    jobFacts.put(id.value(), facts);
-                }
+        for (var entry : modules) {
+            if (entry instanceof JsonObject(var module)
+                    && module.get("module_id") instanceof JsonString(var moduleId)
+                    && module.get("job_facts") instanceof JsonObject jobFactsOfModule) {
+                jobFacts.put(moduleId, jobFactsOfModule);
             }
         }
         return jobFacts;

@@ -31,6 +31,7 @@ import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.corpus.JsonValue.JsonList;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
 import de.planmarshall.core.role.corpus.JsonValue.JsonString;
+import de.planmarshall.core.store.DerivedFact;
 import de.planmarshall.core.store.DerivedFact.DerivationClass;
 import de.planmarshall.core.store.DerivedFactDerivation.DerivationOutcome.Derived;
 import de.planmarshall.core.store.DerivedFactKey;
@@ -164,7 +165,7 @@ public final class DiscoveryJobFacts {
         Objects.requireNonNull(job, "job");
         Objects.requireNonNull(now, "now");
         var factKey = new DerivedFactKey(DerivedFactKind.MODULE_DISCOVERY, null);
-        var previous = store.fact(factKey).map(value -> value.value()).orElse(null);
+        var previous = store.fact(factKey).map(DerivedFact::value).orElse(null);
         var value = merge(snapshot, previous, job);
         return store.refresh(factKey, inputDigest(snapshot, job),
                 () -> new Derived(value, ModuleDiscoveryFact.DERIVATION, DerivationClass.LOCAL), now);
@@ -173,10 +174,10 @@ public final class DiscoveryJobFacts {
     private static JsonValue withJobFact(JsonObject module, JobOutcome job) {
         var members = new LinkedHashMap<>(module.members());
         var jobFacts = new LinkedHashMap<String, JsonValue>();
-        if (members.get("job_facts") instanceof JsonObject carried) {
-            jobFacts.putAll(carried.members());
+        if (members.get("job_facts") instanceof JsonObject(var carried)) {
+            jobFacts.putAll(carried);
         }
-        jobFacts.put(job.template(), jobFactsEntry(module, (JsonValue) members.get("facts"), job));
+        jobFacts.put(job.template(), jobFactsEntry(module, members.get("facts"), job));
         members.put("job_facts", new JsonObject(jobFacts));
         return new JsonObject(members);
     }
@@ -241,7 +242,7 @@ public final class DiscoveryJobFacts {
         var candidates = new ArrayList<String>();
         module.get("module_id").filter(JsonString.class::isInstance).map(JsonString.class::cast)
                 .map(JsonString::value).ifPresent(candidates::add);
-        if (member(facts, "coordinates") instanceof JsonObject coordinates) {
+        if (facts instanceof JsonObject(var members) && members.get("coordinates") instanceof JsonObject coordinates) {
             coordinates.get(MAVEN).filter(JsonString.class::isInstance).map(JsonString.class::cast)
                     .map(JsonString::value)
                     .map(coordinate -> coordinate.substring(coordinate.indexOf(':') + 1))
@@ -260,10 +261,6 @@ public final class DiscoveryJobFacts {
      */
     private static String projectPath(String path) {
         return ROOT_PATH.equals(path) ? ":" : ":" + path.replace('/', ':');
-    }
-
-    private static JsonValue member(@Nullable JsonValue value, String name) {
-        return value instanceof JsonObject object ? object.get(name).orElse(null) : null;
     }
 
     private static JsonList strings(List<String> values) {

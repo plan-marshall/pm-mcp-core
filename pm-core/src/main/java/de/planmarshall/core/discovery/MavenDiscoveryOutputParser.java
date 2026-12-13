@@ -129,27 +129,6 @@ public final class MavenDiscoveryOutputParser {
         return module.isBlank() || module.contains(" ") ? "" : module;
     }
 
-    private static String groupAndArtifact(String coordinate) {
-        var fields = coordinate.split(":");
-        return fields.length < 2 ? "" : fields[0] + ":" + fields[1];
-    }
-
-    /** @return the branch of a Maven tree line: its depth and the coordinate token, or empty for no tree line */
-    private static Optional<Branch> branch(String line) {
-        var depth = 0;
-        var text = line;
-        while (text.startsWith(PIPE_INDENT) || text.startsWith(SPACE_INDENT)) {
-            depth++;
-            text = text.substring(PIPE_INDENT.length());
-        }
-        if (!text.startsWith(PLUS_BRANCH) && !text.startsWith(LAST_BRANCH)) {
-            return Optional.empty();
-        }
-        var value = text.substring(PLUS_BRANCH.length()).trim();
-        var end = value.indexOf(' ');
-        return Optional.of(new Branch(depth + 1, end < 0 ? value : value.substring(0, end)));
-    }
-
     /** The state of one parse across the lines of the output. */
     private static final class State {
 
@@ -220,6 +199,27 @@ public final class MavenDiscoveryOutputParser {
             var id = rest.substring(0, rest.indexOf(' '));
             var flag = rest.substring(active + ACTIVE.length(), source);
             return id.isEmpty() ? Optional.empty() : Optional.of(new Profile(id, "true".equals(flag)));
+        }
+
+        private static String groupAndArtifact(String coordinate) {
+            var fields = coordinate.split(":");
+            return fields.length < 2 ? "" : fields[0] + ":" + fields[1];
+        }
+
+        /** @return the branch of a Maven tree line: its depth and the coordinate token, or empty for no tree line */
+        private static Optional<Branch> branch(String line) {
+            var depth = 0;
+            var text = line;
+            while (text.startsWith(PIPE_INDENT) || text.startsWith(SPACE_INDENT)) {
+                depth++;
+                text = text.substring(PIPE_INDENT.length());
+            }
+            if (!text.startsWith(PLUS_BRANCH) && !text.startsWith(LAST_BRANCH)) {
+                return Optional.empty();
+            }
+            var value = text.substring(PLUS_BRANCH.length()).trim();
+            var end = value.indexOf(' ');
+            return Optional.of(new Branch(depth + 1, end < 0 ? value : value.substring(0, end)));
         }
 
         private void root(String module, String line, List<String> pending) {

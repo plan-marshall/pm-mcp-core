@@ -94,9 +94,11 @@ class DiscoveryJobKeyTest {
 
     private static Map<String, byte[]> gradleFiles() {
         var files = new LinkedHashMap<String, byte[]>();
-        files.put("settings.gradle", bytes("rootProject.name = 'demo'\n"
-                + "versionCatalogs { from(files(\"catalog/deps.toml\")) }\n"
-                + "include 'app'\n"));
+        files.put("settings.gradle", bytes("""
+                rootProject.name = 'demo'
+                versionCatalogs { from(files("catalog/deps.toml")) }
+                include 'app'
+                """));
         files.put("app/build.gradle", bytes("plugins { id 'java' }\n"));
         files.put("gradle.properties", bytes("org.gradle.parallel=true\n"));
         files.put("gradle/libs.versions.toml", bytes("[versions]\n"));
@@ -289,8 +291,9 @@ class DiscoveryJobKeyTest {
     @Test
     @DisplayName("refuses a digest that is not 64 lower-case hexadecimal digits")
     void refusesAMalformedDigest() {
+        var valid = digest();
         var exception = assertThrows(IllegalArgumentException.class,
-                () -> new DiscoveryJobKey("not-a-digest", digest(), digest(), digest()),
+                () -> new DiscoveryJobKey("not-a-digest", valid, valid, valid),
                 "A malformed digest is refused");
 
         assertTrue(exception.getMessage().contains("descriptorDigest"), "The refusal names the digest");
