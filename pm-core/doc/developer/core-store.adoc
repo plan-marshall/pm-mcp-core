@@ -1516,6 +1516,12 @@ reaping of dead runtimes — is `ModelSlotScheduler` of `runtime.launch`
 `not_applicable`; a profile's `headless.usage` pointers are read onto one parsed turn, and `total_tokens` is derived
 from the five token components, never parsed
 (link:../adr/core-store/042-metrics-row-three-valued-figures-and-verbatim-foreign-rows.adoc[ADR 042]).
+`WaitReason`:: The closed enum of the thirteen wait reasons of a plan (Job Runtime Specification § Wait Attribution): a
+build, a `git` or `ci` job, a model job, a review-bot window, an operator wait, the pause (and an observed sleep span),
+the merge queue, the merge mutex, a server retry, a provider rate limit, a prerequisite and an integrity hold. It is the
+one enum of them — the registry's `work.waits` label, the typed `wait` row and the writer seam of the workflow engine all
+use it — and `WaitReasonSchemaParityTest` derives the set from `metrics.schema.json` at run time, so the enum can neither
+miss a reason the schema declares nor invent one (ADR 104).
 `MetricsRow`, `WorkerIdleRow`, `MetricsCodec`, `MetricsStore`:: The task row and the worker-idle row of a
 `metrics.json`, their codec and the store. The codec keeps a row of another kind (`wait`, `phase_close`, `served_read`)
 as the raw JSON text it was read with and re-emits it token by token in the same shape (the task rows first, then the

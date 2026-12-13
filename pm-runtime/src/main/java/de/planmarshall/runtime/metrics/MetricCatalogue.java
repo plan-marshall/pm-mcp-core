@@ -1,0 +1,126 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.metrics;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import lombok.experimental.UtilityClass;
+import de.planmarshall.core.config.InMemoryMetricsRegistry;
+import de.planmarshall.core.config.MetricDefinition;
+import de.planmarshall.core.config.MetricKind;
+import de.planmarshall.core.config.MetricTag;
+import de.planmarshall.core.config.MetricsRegistry;
+import de.planmarshall.core.store.WaitReason;
+
+/**
+ * The closed catalogue of the runtime's figures (Runtime Lifecycle Specification § The Runtime's Metrics): every figure
+ * with its name, kind, unit, the closed set of its label names and the owner that records it.
+ * <p>
+ * The registry of {@code pm-core} enforces this catalogue: a figure outside it, a label outside a figure's set and a
+ * recording without a required label are refused (ADR {@code runtime-metrics/001}). The figures without a number —
+ * {@code runtime.version} with its build and {@code runtime.started_at} — are text, not figures of a registry of
+ * counters, gauges and timers; the system view reads them from the runtime's own stamp.
+ * <p>
+ * The label {@code kind} carries the figure's closed partition: the thirteen {@link WaitReason reasons} of
+ * {@code work.waits} and the {@code hour}, {@code today} and {@code 7d} windows of the models' figures. The label
+ * {@code state} carries the state of a figure whose specification row names one.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class MetricCatalogue {
+
+    /** The counted waits; its label {@code kind} is one {@link WaitReason}. */
+    public static final String WORK_WAITS = "work.waits";
+
+    /** The label that carries a figure's closed partition. */
+    public static final String KIND = "kind";
+
+    /** The label that carries the state of a figure whose specification row names one. */
+    public static final String STATE = "state";
+
+    private static final String WAIT_REGISTRATIONS = "the wait registrations";
+    private static final String START_SEQUENCE = "the start sequence";
+    private static final String PERIODIC_SWEEP = "the periodic sweep";
+    private static final String TRANSPORT = "the transport";
+    private static final String TRANSITIONS = "the transitions";
+    private static final String TASK_QUEUE = "the task queue";
+    private static final String SUPERVISOR = "the supervisor";
+    private static final String JOB_RUNNER = "the job runner";
+    private static final String SLOT_SCHEDULER = "the slot scheduler";
+    private static final String LOCKS_AND_LEASES = "the lock manager and the lease stores";
+    private static final String TASK_ROW = "the transaction that writes a task row";
+    private static final String ATTEMPT_END = "the transaction that ends an attempt";
+
+    /**
+     * @return the catalogue, one definition per figure, in name order
+     */
+    public static List<MetricDefinition> definitions() {
+        return List.of(
+                gauge("models.calls", "count", Set.of("model", "role", KIND), Set.of("model", "role", KIND),
+                        TASK_ROW),
+                gauge("models.errors", "count", Set.of("model", "role", KIND, STATE),
+                        Set.of("model", "role", KIND), ATTEMPT_END),
+                gauge("models.retries", "count", Set.of("model", "role", KIND, STATE),
+                        Set.of("model", "role", KIND), ATTEMPT_END),
+                gauge("models.tokens_in", "tokens", Set.of("model", "role", KIND), Set.of("model", "role", KIND),
+                        TASK_ROW),
+                gauge("models.tokens_out", "tokens", Set.of("model", "role", KIND), Set.of("model", "role", KIND),
+                        TASK_ROW),
+                gauge("models.total_tokens", "tokens", Set.of("model", "role", KIND), Set.of("model", "role", KIND),
+                        TASK_ROW),
+                gauge("runtime.cpu", "percent", Set.of(), Set.of(), START_SEQUENCE),
+                gauge("runtime.disk.machine_store", "bytes", Set.of(), Set.of(), PERIODIC_SWEEP),
+                gauge("runtime.listeners", "count", Set.of(STATE), Set.of(STATE), TRANSPORT),
+                gauge("runtime.memory.heap", "bytes", Set.of(), Set.of(), START_SEQUENCE),
+                gauge("runtime.memory.resident", "bytes", Set.of(), Set.of(), START_SEQUENCE),
+                gauge("runtime.uptime", "seconds", Set.of(), Set.of(), START_SEQUENCE),
+                gauge("work.jobs", "count", Set.of(KIND, STATE), Set.of(KIND, STATE), JOB_RUNNER),
+                gauge("work.leases", "count", Set.of(), Set.of(), LOCKS_AND_LEASES),
+                gauge("work.locks", "count", Set.of(), Set.of(), LOCKS_AND_LEASES),
+                gauge("work.scopes", "count", Set.of(KIND, STATE, "project"), Set.of(KIND, STATE, "project"),
+                        TRANSITIONS),
+                gauge("work.slots", "count", Set.of(KIND, STATE), Set.of(KIND, STATE), SLOT_SCHEDULER),
+                gauge("work.tasks", "count", Set.of(STATE, "role"), Set.of(STATE, "role"), TASK_QUEUE),
+                counter(WORK_WAITS, Set.of(KIND), Set.of(KIND), WAIT_REGISTRATIONS),
+                gauge("work.workers", "count", Set.of("role", "harness", "model", STATE),
+                        Set.of("role", "harness", "model", STATE), SUPERVISOR));
+    }
+
+    /**
+     * @return a registry that enforces this catalogue, for the runtime until the assembly's adapter lands and for the
+     *         tests of every module
+     */
+    public static MetricsRegistry inMemoryRegistry() {
+        return InMemoryMetricsRegistry.of(definitions());
+    }
+
+    /**
+     * @param reason the reason of the wait that was recorded
+     * @return the one label of a {@code work.waits} recording, its {@code kind}
+     * @throws NullPointerException if the reason is {@code null}: a wait without a reason is not recorded
+     */
+    public static List<MetricTag> waitKind(WaitReason reason) {
+        Objects.requireNonNull(reason, "reason");
+        return List.of(new MetricTag(KIND, reason.wireName()));
+    }
+
+    private static MetricDefinition gauge(String name, String unit, Set<String> labels, Set<String> required,
+            String owner) {
+        return MetricDefinition.builder().name(name).kind(MetricKind.GAUGE).unit(unit).tagNames(labels)
+                .requiredTagNames(required).owner(owner).build();
+    }
+
+    private static MetricDefinition counter(String name, Set<String> labels, Set<String> required, String owner) {
+        return MetricDefinition.builder().name(name).kind(MetricKind.COUNTER).unit("count").tagNames(labels)
+                .requiredTagNames(required).owner(owner).build();
+    }
+}

@@ -1,0 +1,74 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import java.util.Arrays;
+import java.util.Optional;
+
+/**
+ * The closed set of the wait reasons of a plan (Job Runtime Specification § Wait Attribution, and the {@code wait_reason}
+ * enum of {@code metrics.schema.json}): every interval a plan spends waiting carries exactly one of them, and every value
+ * is the reason of at least one wait.
+ * <p>
+ * This is the one enum of the reasons. The typed {@code wait} row of the metrics store, the {@code kind} label of the
+ * registry's {@code work.waits} figure and the writer seam of the workflow engine all use it, so a reason can neither be
+ * misspelt nor invented at a call site (ADR {@code core-store/104}). The {@code paused} reason covers the operator's
+ * pause and a sleep span the runtime observed, as the operator settled it on 2026-11-28 (later improvement L2).
+ *
+ * @since 0.1
+ */
+public enum WaitReason {
+
+    /** A build or {@code project_script} job, its wait for a build slot included. */
+    BUILD("build"),
+    /** A {@code git} job or operation. */
+    GIT("git"),
+    /** A {@code ci} job or operation and a CI wait. */
+    CI("ci"),
+    /** The tasks of a {@code job llm} state and the wait of its workers for a model slot. */
+    MODEL_JOB("model_job"),
+    /** A review-bot rate window or re-review wait. */
+    REVIEW_BOT_WINDOW("review_bot_window"),
+    /** Every operator wait of the plan: a decision, a waiver request, a consent, a choice. */
+    OPERATOR_WAIT("operator_wait"),
+    /** The operator's pause, and a sleep span the runtime observed. */
+    PAUSED("paused"),
+    /** The merge-queue landing wait. */
+    MERGE_QUEUE("merge_queue"),
+    /** The admission wait of the cross-plan merge mutex. */
+    MERGE_MUTEX("merge_mutex"),
+    /** The backoff before a server retry. */
+    SERVER_RETRY("server_retry"),
+    /** The time a provider's API rate limit deferred the next observation; never a timeout. */
+    PROVIDER_RATE_LIMIT("provider_rate_limit"),
+    /** The time a plan holds for a named prerequisite to land. */
+    PREREQUISITE("prerequisite"),
+    /** The scope held by an integrity breach, recorded deliberate. */
+    INTEGRITY_HOLD("integrity_hold");
+
+    private final String wireName;
+
+    WaitReason(String wireName) {
+        this.wireName = wireName;
+    }
+
+    /** @return the name of the reason in a store or a figure's label */
+    public String wireName() {
+        return wireName;
+    }
+
+    /**
+     * @param wireName the name of a reason in a store or a label
+     * @return the reason of that name; empty if no reason has it
+     */
+    public static Optional<WaitReason> fromWireName(String wireName) {
+        return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
+    }
+}
