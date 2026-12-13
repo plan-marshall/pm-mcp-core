@@ -127,6 +127,21 @@ class BaselineVerdictMatchTest {
     }
 
     @Test
+    @DisplayName("the most severe plan diagnostic consumes the base's occurrence")
+    void mostSeverePlanDiagnosticConsumesTheBase() {
+        var warning = diagnostic(MESSAGE, 40, Severity.WARNING);
+        var error = diagnostic(MESSAGE, 77, Severity.ERROR);
+        var base = diagnostic(MESSAGE, 12, Severity.ERROR);
+
+        var verdict = BaselineVerdictEngine.evaluate(
+                new BaselineInput(List.of(warning, error), List.of(base), List.of()));
+
+        assertAll("the severity-first match",
+                () -> assertEquals(List.of(error), verdict.baseline(), "the ERROR is the base's occurrence"),
+                () -> assertEquals(List.of(warning), verdict.planCaused(), "the WARNING is plan-caused"));
+    }
+
+    @Test
     @DisplayName("an unobtainable base reports no debt and attributes every failure to the plan")
     void unobtainableBaseAttributesEverything() {
         var plan = diagnostic(MESSAGE, 12, Severity.ERROR);

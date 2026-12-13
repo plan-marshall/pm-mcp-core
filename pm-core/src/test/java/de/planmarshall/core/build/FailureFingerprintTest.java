@@ -11,6 +11,7 @@ package de.planmarshall.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -106,6 +107,30 @@ class FailureFingerprintTest {
 
         assertEquals(FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "compile", FILE, cutOnly),
                 FailureFingerprint.of(diagnostic), "The cut message normalises without a tail");
+    }
+
+    @Test
+    @DisplayName("a supplementary character at the bound never splits the surrogate pair")
+    void supplementaryCharacterAtTheBound() {
+        var prefix = "x".repeat(ENVELOPE_MESSAGE_BOUND - 1);
+        var supplementary = Character.toChars(0x1F600);
+        var atBound = prefix + new String(supplementary);
+        var above = atBound + "tail";
+        var split = prefix + supplementary[0];
+
+        assertAll("the code-point bound",
+                () -> assertEquals(ENVELOPE_MESSAGE_BOUND, atBound.codePointCount(0, atBound.length()),
+                        "the fixture's front is 400 code points"),
+                () -> assertEquals(ENVELOPE_MESSAGE_BOUND + "tail".length(), above.codePointCount(0, above.length()),
+                        "the supplementary character is the 400th code point"),
+                () -> assertEquals(fingerprint(atBound), fingerprint(above),
+                        "the cut at the bound keeps the whole surrogate pair"),
+                () -> assertNotEquals(fingerprint(split), fingerprint(above),
+                        "a split pair would be a different fingerprint input"));
+    }
+
+    private static String fingerprint(String message) {
+        return FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "compile", FILE, message);
     }
 
     @Test

@@ -700,9 +700,12 @@ cleared by a non-test task; Jest's `○ skipped` line under the module its suite
 timing suffix; and pytest's `SKIPPED [1] <path>[:<line>]: <reason>` short-summary line under the module its path names.
 Jest and pytest share that derivation, `SkippedTest.moduleOf`, so their labels cannot diverge: it takes the first
 non-empty segment, so an absolute path names the segment after its leading separator rather than the empty string, and a
-path without a separator is `root` (ADR `core-build/018`). `SkippedTest.recorded` never throws: a line whose module or
-test name is blank records nothing and returns empty, because a throwing parse would lose every diagnostic of the run. A
-skip whose label is blank therefore never enters the facts, and a log the schema accepts is always parsed to the end.
+path without a separator, or one whose only non-empty segment is a file name (`/x.js`), is `root` (ADR `core-build/018`,
+amended by PLAN-AR-10). `SkippedTest.recorded` never throws: a line whose module or test name is blank records nothing
+and returns empty, because a throwing parse would lose every diagnostic of the run. A skip whose label is blank therefore
+never enters the facts. The guarantee is the one throw path the change removed — this factory's; it is not a promise that
+every log the schema accepts is parsed to the end, because the record's canonical constructor still refuses a blank
+module or test name a caller hands it directly, and the other records of a parse refuse their own invalid states.
 Surefire and Failsafe print a skipped count and no name, so the Maven parser records none and says so.
 
 `resolve` recognises the marketplace layout the ported original derives from (`marketplace/bundles/<bundle>/…` and a
