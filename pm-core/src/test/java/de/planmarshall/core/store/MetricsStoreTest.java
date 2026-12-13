@@ -440,6 +440,88 @@ class MetricsStoreTest {
     }
 
     @Nested
+    @DisplayName("the typed wait row")
+    class TypedWaitRow {
+
+        private WaitRow waitRow() {
+            return WaitRow.builder().phase(Phase.PHASE_5_EXECUTE).waitReason(WaitReason.BUILD)
+                    .deliberate(false).durationMs(Generators.longs(0, 100_000L).next()).startedAt(recordedAt)
+                    .build();
+        }
+
+        @Test
+        @DisplayName("round-trips through the typed codec and is counted as a wait row")
+        void roundTrip() {
+            var row = waitRow();
+
+            commit(transaction -> store.append(transaction, row));
+
+            var read = store.snapshot().waitRows().getFirst();
+            assertAll(
+                    () -> assertEquals(row, read, "the wait row should round-trip unchanged"),
+                    () -> assertEquals(WaitReason.BUILD, read.waitReason(), "the reason should round-trip"),
+                    () -> assertTrue(store.snapshot().foreignRows().isEmpty(),
+                            "a wait row should not be kept as a foreign row"));
+        }
+
+        @Test
+        @DisplayName("appends the paused slice beside the wait's own row in one step (wire document)")
+        void slicesInOneStep() {
+            var own = waitRow();
+            var paused = WaitRow.builder().phase(Phase.PHASE_5_EXECUTE).waitReason(WaitReason.PAUSED)
+                    .deliberate(true).durationMs(own.durationMs()).startedAt(recordedAt).build();
+
+            commit(transaction -> store.append(transaction, List.of(own, paused)));
+
+            assertEquals(List.of(own, paused), store.snapshot().waitRows(),
+                    "both rows of the interval should be written together");
+        }
+
+        @Test
+        @DisplayName("refuses a reason outside the thirteen with the member named (wire document)")
+        void refusesAnUndeclaredReason() throws Exception {
+            var undeclared = "{\"kind\":\"wait\",\"phase\":\"phase-5-execute\",\"wait_reason\":\"catch_all\","
+                    + "\"deliberate\":false,\"duration_ms\":1200,\"started_at\":\"2026-10-22T09:00:00Z\"}";
+            Files.writeString(file, "{\"format_version\":1,\"rows\":[" + undeclared + "]}", UTF_8);
+
+            var refusal = assertThrows(StoreRefusal.class, () -> store.snapshot(),
+                    "a reason outside the enum should be refused");
+
+            assertTrue(refusal.getMessage().contains("wait_reason"),
+                    "the refusal should name the wait_reason member");
+        }
+
+        @Test
+        @DisplayName("refuses a row that omits a member, with the member named (wire document)")
+        void refusesAMissingMember() throws Exception {
+            var incomplete = "{\"kind\":\"wait\",\"phase\":\"phase-5-execute\",\"wait_reason\":\"build\","
+                    + "\"duration_ms\":1200,\"started_at\":\"2026-10-22T09:00:00Z\"}";
+            Files.writeString(file, "{\"format_version\":1,\"rows\":[" + incomplete + "]}", UTF_8);
+
+            var refusal = assertThrows(StoreRefusal.class, () -> store.snapshot(),
+                    "a row without its deliberation should be refused");
+
+            assertTrue(refusal.getMessage().contains("deliberate"),
+                    "the refusal should name the missing member");
+        }
+
+        @Test
+        @DisplayName("refuses a wait row in a store that is not a plan's")
+        void refusedOutsideAPlan() throws Exception {
+            var workspace = JournalScope.workspace(base, PROJECT);
+            Files.createDirectories(workspace.journalFile().getParent());
+            var workspaceStore = new MetricsStore(workspace);
+
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> commit(workspace, transaction -> workspaceStore.append(transaction, waitRow())),
+                    "a wait row outside a plan's store should be refused");
+
+            assertTrue(refusal.getMessage().contains("plan"),
+                    "the refusal should name the plan scope the row belongs to");
+        }
+    }
+
+    @Nested
     @DisplayName("the store document")
     class Document {
 
@@ -458,21 +540,23 @@ class MetricsStoreTest {
         }
 
         @Test
-        @DisplayName("keeps a row of another kind verbatim instead of dropping it; the wait row is a wire document")
+        @DisplayName("keeps a row of another kind verbatim instead of dropping it; the phase-close row is a wire document")
         void foreignRow() throws Exception {
-            var waitRow = "{\"kind\":\"wait\",\"phase\":\"phase-5-execute\",\"wait_reason\":\"build\","
-                    + "\"deliberate\":false,\"duration_ms\":1200,\"started_at\":\"2026-10-22T09:00:00Z\"}";
-            Files.writeString(file, "{\"format_version\":1,\"rows\":[" + waitRow + "]}", UTF_8);
+            var phaseClose = "{\"kind\":\"phase_close\",\"phase\":\"phase-5-execute\","
+                    + "\"start_time\":\"2026-10-22T09:00:00Z\",\"end_time\":\"2026-10-22T09:10:00Z\","
+                    + "\"duration_ms\":600000,\"duration_clamped\":false,\"boundary\":\"closed\","
+                    + "\"step_firings\":{}}";
+            Files.writeString(file, "{\"format_version\":1,\"rows\":[" + phaseClose + "]}", UTF_8);
 
             append(row(taskId, usage()));
 
             var document = store.snapshot();
             assertAll(
                     () -> assertEquals(1, document.taskRows().size(), "the store should hold one task row"),
-                    () -> assertEquals(List.of(waitRow), document.foreignRows(),
+                    () -> assertEquals(List.of(phaseClose), document.foreignRows(),
                             "the foreign row should be kept verbatim"),
-                    () -> assertTrue(Files.readString(file, UTF_8).contains("\"kind\":\"wait\""),
-                            "the written store should keep the wait row"));
+                    () -> assertTrue(Files.readString(file, UTF_8).contains("\"kind\":\"phase_close\""),
+                            "the written store should keep the phase-close row"));
         }
 
         @Test

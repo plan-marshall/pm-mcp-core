@@ -81,4 +81,14 @@ class WaitReasonSchemaParityTest {
                 () -> assertEquals(WaitReason.PAUSED, WaitReason.fromWireName("paused").orElseThrow(),
                         "the paused reason should read back from the schema's value"));
     }
+
+    @Test
+    @DisplayName("marks exactly the operator wait, pause, prerequisite and review window deliberate")
+    void deliberateReasons() {
+        var deliberate = Arrays.stream(WaitReason.values()).filter(WaitReason::deliberate).toList();
+
+        assertEquals(List.of(WaitReason.OPERATOR_WAIT, WaitReason.PAUSED, WaitReason.PREREQUISITE,
+                        WaitReason.REVIEW_BOT_WINDOW), deliberate,
+                "exactly the four deliberate reasons should be deliberate");
+    }
 }

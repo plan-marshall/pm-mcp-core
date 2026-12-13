@@ -7,7 +7,7 @@
  * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
  * the root of this repository.
  */
-package de.planmarshall.runtime.start;
+package de.planmarshall.core.store;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -28,8 +28,6 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.planmarshall.runtime.start.PauseSlices.WaitSlice;
-
 /**
  * The attribution of a wait interval to its slices (Runtime Lifecycle Specification, Clock Gap; Job Runtime
  * Specification, Wait Attribution): every kept sleep span becomes a {@code paused} slice with {@code deliberate: true},
@@ -45,7 +43,7 @@ class PauseSlicesTest {
     private static final String SCHEMA = "/de/planmarshall/core/store/metrics.schema.json";
     private static final Instant START = Instant.parse("2026-11-30T10:00:00Z");
     /** Fixture: the wait's own reason, a value of the closed enum. */
-    private static final String CI = "ci";
+    private static final WaitReason CI = WaitReason.CI;
 
     private static SleepSpan span(long fromSeconds, long toSeconds) {
         var start = START.plusSeconds(fromSeconds);
@@ -66,7 +64,7 @@ class PauseSlicesTest {
                 () -> assertEquals(3, slices.size(), "the span must split the interval in three"),
                 () -> assertEquals(new WaitSlice(CI, false, 20_000, START), slices.get(0),
                         "the leading rest must keep the wait's reason"),
-                () -> assertEquals(new WaitSlice(PauseSlices.PAUSED, true, 30_000, START.plusSeconds(20)),
+                () -> assertEquals(new WaitSlice(WaitReason.PAUSED, true, 30_000, START.plusSeconds(20)),
                         slices.get(1), "the span must be a deliberate paused slice"),
                 () -> assertEquals(new WaitSlice(CI, false, 50_000, START.plusSeconds(50)), slices.get(2),
                         "the trailing rest must keep the wait's reason"),
@@ -91,7 +89,7 @@ class PauseSlicesTest {
 
         assertAll(
                 () -> assertEquals(2, slices.size(), "a clipped span splits the interval in two"),
-                () -> assertEquals(new WaitSlice(PauseSlices.PAUSED, true, 20_000, START), slices.get(0),
+                () -> assertEquals(new WaitSlice(WaitReason.PAUSED, true, 20_000, START), slices.get(0),
                         "the clipped span must be the first slice"),
                 () -> assertEquals(new WaitSlice(CI, true, 80_000, START.plusSeconds(20)), slices.get(1),
                         "the rest must keep the wait's own deliberate flag"),
@@ -106,7 +104,7 @@ class PauseSlicesTest {
 
         assertAll(
                 () -> assertEquals(3, slices.size(), "the merged span splits the interval in three"),
-                () -> assertEquals(new WaitSlice(PauseSlices.PAUSED, true, 30_000, START.plusSeconds(10)),
+                () -> assertEquals(new WaitSlice(WaitReason.PAUSED, true, 30_000, START.plusSeconds(10)),
                         slices.get(1), "the merged span must be one slice"),
                 () -> assertEquals(100_000, sum(slices), "the slices must sum to the interval"));
     }
@@ -117,7 +115,7 @@ class PauseSlicesTest {
         var slices = PauseSlices.derive(START, START.plusSeconds(100), CI, false, List.of(span(0, 100)));
 
         assertAll(
-                () -> assertEquals(List.of(new WaitSlice(PauseSlices.PAUSED, true, 100_000, START)), slices,
+                () -> assertEquals(List.of(new WaitSlice(WaitReason.PAUSED, true, 100_000, START)), slices,
                         "the whole interval must be one paused slice"),
                 () -> assertEquals(100_000, sum(slices), "the slices must sum to the interval"));
     }
@@ -138,7 +136,7 @@ class PauseSlicesTest {
         var reasons = waitReasons();
 
         assertAll(
-                () -> assertTrue(reasons.contains(PauseSlices.PAUSED),
+                () -> assertTrue(reasons.contains(WaitReason.PAUSED.wireName()),
                         "paused must be a wait_reason value"),
                 () -> assertEquals(13, reasons.size(), "the enum must keep its thirteen values"));
     }
@@ -192,7 +190,7 @@ class PauseSlicesTest {
 
         assertAll(
                 () -> assertEquals(3, slices.size(), "touching spans must split the interval in three"),
-                () -> assertEquals(new WaitSlice(PauseSlices.PAUSED, true, 20_000, START.plusSeconds(10)),
+                () -> assertEquals(new WaitSlice(WaitReason.PAUSED, true, 20_000, START.plusSeconds(10)),
                         slices.get(1), "touching spans must be one paused slice"),
                 () -> assertEquals(100_000, sum(slices), "the slices must sum to the interval"));
     }
@@ -213,7 +211,7 @@ class PauseSlicesTest {
         var slices = PauseSlices.derive(START, START.plusSeconds(100), CI, false, List.of(span));
 
         assertAll(
-                () -> assertEquals(new WaitSlice(PauseSlices.PAUSED, true, 30_000, START.plusSeconds(20)),
+                () -> assertEquals(new WaitSlice(WaitReason.PAUSED, true, 30_000, START.plusSeconds(20)),
                         slices.get(1), "the start must truncate to the millisecond"),
                 () -> assertEquals(100_000, sum(slices), "the slices must sum to the interval"));
     }

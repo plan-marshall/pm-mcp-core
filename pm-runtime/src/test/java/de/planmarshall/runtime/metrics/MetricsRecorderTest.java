@@ -1,0 +1,295 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.metrics;
+
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.config.MetricTag;
+import de.planmarshall.core.config.MetricsRegistry;
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.MetricsStore;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.SleepSpan;
+import de.planmarshall.core.store.WaitReason;
+import de.planmarshall.core.store.WaitRow;
+import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.metrics.MetricsRecorder.WaitHandle;
+
+/**
+ * The recording of the runtime's figures (Runtime Lifecycle Specification § The Runtime's Metrics): a wait of this plan
+ * appends its {@code wait} row when it ends — its own, and the {@code paused} slice of a sleep span it crossed — and
+ * none while it is open; every owner's figure is set once per event; a start rebuilds the waits from the store; and the
+ * machine-store figure carries the sweep's size and instant, or reads {@code unavailable}.
+ * <p>
+ * The clock and the machine-store port are EasyMock doubles, so every duration and instant is exact; the figure and
+ * label names, the three reasons and the phases are the catalogue's and the schema's vocabulary.
+ */
+@EnableGeneratorController
+@DisplayName("Metrics recorder")
+class MetricsRecorderTest {
+
+    @TempDir
+    Path base;
+
+    private Instant start;
+    private Instant end;
+    private JournalScope scope;
+    private MetricsStore store;
+    private MetricsRegistry registry;
+    private FileLockManager locks;
+    private AuditSink audit;
+
+    @BeforeEach
+    void createRecorder() throws IOException {
+        start = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
+        end = start.plusSeconds(Generators.integers(1, 600).next());
+        scope = JournalScope.plan(base, "pm-mcp-core", "plan-" + Generators.letterStrings(6, 12).next());
+        Files.createDirectories(scope.journalFile().getParent());
+        store = new MetricsStore(scope);
+        registry = MetricCatalogue.inMemoryRegistry();
+        audit = createNiceMock(AuditSink.class);
+        replay(audit);
+        locks = new FileLockManager(audit);
+    }
+
+    private MetricsRecorder recorder(Instant from, Instant to, List<SleepSpan> spans) {
+        var clock = createMock(Clock.class);
+        expect(clock.instant()).andReturn(from).andReturn(to);
+        expect(clock.getZone()).andReturn(ZoneOffset.UTC).anyTimes();
+        replay(clock);
+        return new MetricsRecorder(registry, store, () -> spans, clock);
+    }
+
+    private <T> T inTransaction(Function<ScopeTransaction, T> write) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var scopeTransaction = ScopeTransaction.open(transaction, scope, audit, Clock.systemUTC());
+            var result = write.apply(scopeTransaction);
+            scopeTransaction.commit();
+            return result;
+        }
+    }
+
+    private List<WaitRow> endWait(WaitHandle handle) {
+        return inTransaction(handle::end);
+    }
+
+    private long waits(WaitReason reason) {
+        return registry.figure(MetricCatalogue.WORK_WAITS, MetricCatalogue.waitKind(reason)).measuredValue()
+                .stream().mapToLong(value -> (long) value).sum();
+    }
+
+    @Nested
+    @DisplayName("a wait of this plan")
+    class Waits {
+
+        @Test
+        @DisplayName("appends exactly one row with its reason, start and duration when it ends")
+        void oneRowPerInterval() {
+            var recorder = recorder(start, end, List.of());
+
+            var rows = endWait(recorder.beginWait(WaitReason.BUILD, MetricsRow.Phase.PHASE_5_EXECUTE));
+
+            var stored = store.snapshot().waitRows();
+            assertAll(
+                    () -> assertEquals(1, rows.size(), "one ended interval should append one wait row"),
+                    () -> assertEquals(WaitReason.BUILD, rows.getFirst().waitReason(),
+                            "the row should carry the wait's reason"),
+                    () -> assertEquals(start, rows.getFirst().startedAt(), "the row should carry its start"),
+                    () -> assertEquals(Duration.between(start, end).toMillis(), rows.getFirst().durationMs(),
+                            "the row should carry its measured duration"),
+                    () -> assertEquals(rows, stored, "the store should hold the appended row"),
+                    () -> assertEquals(1, waits(WaitReason.BUILD), "the wait should be counted once"));
+        }
+
+        @Test
+        @DisplayName("appends its own row per slice of the interval and the paused slice of a crossed span")
+        void pausedSliceBesideItsOwn() {
+            var spanStart = start.plusSeconds(20);
+            var span = new SleepSpan(spanStart, Duration.ofSeconds(30), spanStart.plusSeconds(30));
+            var recorder = recorder(start, start.plusSeconds(100), List.of(span));
+
+            var rows = endWait(recorder.beginWait(WaitReason.GIT, MetricsRow.Phase.PHASE_6_FINALIZE));
+
+            assertAll(
+                    () -> assertEquals(3, rows.size(), "a crossed span should split the interval in three rows"),
+                    () -> assertEquals(List.of(WaitReason.GIT, WaitReason.PAUSED, WaitReason.GIT),
+                            rows.stream().map(WaitRow::waitReason).toList(),
+                            "the paused slice should ride beside the wait's own rows"),
+                    () -> assertTrue(rows.get(1).deliberate(), "the paused slice should be deliberate"),
+                    () -> assertEquals(100_000, rows.stream().mapToLong(WaitRow::durationMs).sum(),
+                            "the rows should sum to the interval"),
+                    () -> assertEquals(2, waits(WaitReason.GIT), "the own slices should be counted"),
+                    () -> assertEquals(1, waits(WaitReason.PAUSED), "the paused slice should be counted"));
+        }
+
+        @Test
+        @DisplayName("appends none while it is still open and ends at most once")
+        void openWaitAppendsNone() {
+            var recorder = recorder(start, end, List.of());
+            var handle = recorder.beginWait(WaitReason.MODEL_JOB, MetricsRow.Phase.PHASE_5_EXECUTE);
+
+            assertAll(
+                    () -> assertTrue(handle.isOpen(), "a begun wait should be open"),
+                    () -> assertTrue(store.snapshot().waitRows().isEmpty(),
+                            "an open wait should append no row"),
+                    () -> {
+                        endWait(handle);
+                        assertThrows(IllegalStateException.class, () -> endWait(handle),
+                                "a wait should end at most once");
+                    });
+        }
+
+        @Test
+        @DisplayName("rebuilds the counted waits from the store after a restart")
+        void restartEqualsBefore() {
+            var first = recorder(start, end, List.of());
+            endWait(first.beginWait(WaitReason.BUILD, MetricsRow.Phase.PHASE_5_EXECUTE));
+            endWait(first.beginWait(WaitReason.BUILD, MetricsRow.Phase.PHASE_5_EXECUTE));
+            endWait(first.beginWait(WaitReason.GIT, MetricsRow.Phase.PHASE_5_EXECUTE));
+
+            var afterRestart = MetricCatalogue.inMemoryRegistry();
+            new MetricsRecorder(afterRestart, store, List::of, Clock.systemUTC()).restore();
+
+            assertAll(
+                    () -> assertEquals(2D, afterRestart.figure(MetricCatalogue.WORK_WAITS,
+                                    MetricCatalogue.waitKind(WaitReason.BUILD)).measuredValue().orElseThrow(),
+                            "a restart should rebuild the build waits"),
+                    () -> assertEquals(1D, afterRestart.figure(MetricCatalogue.WORK_WAITS,
+                                    MetricCatalogue.waitKind(WaitReason.GIT)).measuredValue().orElseThrow(),
+                            "a restart should rebuild the git waits"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the figures of the owners")
+    class Figures {
+
+        @Test
+        @DisplayName("sets each owner's figure once per event")
+        void oneFigurePerOwner() {
+            var recorder = recorder(start, end, List.of());
+            var inUse = Generators.longs(1, 5).next();
+
+            recorder.recordJobs("build", "running", inUse);
+            recorder.recordWorkers("writer", "opencode", "m", "busy", inUse);
+            recorder.recordTasks("queued", "writer", inUse);
+            recorder.recordScopes("pm-mcp-core", "plan", "running", inUse);
+            recorder.recordSlots("build", "in_use", inUse);
+            recorder.recordLocksAndLeases(inUse, inUse);
+
+            assertAll(
+                    () -> assertEquals(inUse, registry.figure(MetricCatalogue.WORK_JOBS, List.of(
+                            new MetricTag(MetricCatalogue.KIND, "build"),
+                            new MetricTag(MetricCatalogue.STATE, "running"))).measuredValue().orElseThrow(),
+                            "the job figure should be the owner's count"),
+                    () -> assertEquals(inUse, registry.figure(MetricCatalogue.WORK_WORKERS, List.of(
+                            new MetricTag("role", "writer"), new MetricTag("harness", "opencode"),
+                            new MetricTag("model", "m"), new MetricTag(MetricCatalogue.STATE, "busy")))
+                            .measuredValue().orElseThrow(), "the worker figure should be the owner's count"),
+                    () -> assertEquals(inUse, registry.figure(MetricCatalogue.WORK_TASKS, List.of(
+                            new MetricTag(MetricCatalogue.STATE, "queued"), new MetricTag("role", "writer")))
+                            .measuredValue().orElseThrow(), "the queue's depth should be the queued count"),
+                    () -> assertEquals(inUse, registry.figure(MetricCatalogue.WORK_SCOPES, List.of(
+                            new MetricTag("project", "pm-mcp-core"), new MetricTag(MetricCatalogue.KIND, "plan"),
+                            new MetricTag(MetricCatalogue.STATE, "running"))).measuredValue().orElseThrow(),
+                            "the scope figure should be the transition's count"),
+                    () -> assertEquals(inUse, registry.figure(MetricCatalogue.WORK_SLOTS, List.of(
+                            new MetricTag(MetricCatalogue.KIND, "build"),
+                            new MetricTag(MetricCatalogue.STATE, "in_use"))).measuredValue().orElseThrow(),
+                            "the slot figure should be the scheduler's count"),
+                    () -> assertEquals(inUse, registry.figure(MetricCatalogue.WORK_LOCKS, List.of())
+                            .measuredValue().orElseThrow(), "the lock figure should be the held locks"),
+                    () -> assertEquals(inUse, registry.figure(MetricCatalogue.WORK_LEASES, List.of())
+                            .measuredValue().orElseThrow(), "the lease figure should be the held leases"));
+        }
+
+        @Test
+        @DisplayName("leaves the held and paused states unavailable until their owners land")
+        void ownerNotLanded() {
+            assertAll(
+                    () -> assertFalse(registry.figure(MetricCatalogue.WORK_SCOPES, List.of(
+                            new MetricTag("project", "pm-mcp-core"), new MetricTag(MetricCatalogue.KIND, "plan"),
+                            new MetricTag(MetricCatalogue.STATE, "held"))).isMeasured(),
+                            "the held figure should read unavailable"),
+                    () -> assertFalse(registry.figure(MetricCatalogue.WORK_SCOPES, List.of(
+                            new MetricTag("project", "pm-mcp-core"), new MetricTag(MetricCatalogue.KIND, "plan"),
+                            new MetricTag(MetricCatalogue.STATE, "paused"))).isMeasured(),
+                            "the paused figure should read unavailable"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the machine store's figure")
+    class MachineStore {
+
+        @Test
+        @DisplayName("carries the size and the instant the port measured")
+        void measured() {
+            var recorder = recorder(start, end, List.of());
+            var bytes = Generators.longs(0, 1_000_000_000L).next();
+            var measuredAt = start.minusSeconds(Generators.integers(1, 600).next());
+            var source = createMock(MachineStoreSize.class);
+            expect(source.measure()).andReturn(Optional.of(new MachineStoreSize.Size(bytes, measuredAt)));
+            replay(source);
+
+            recorder.recordMachineStoreSize(source);
+
+            var figure = registry.figure(MetricCatalogue.RUNTIME_DISK_MACHINE_STORE, List.of());
+            assertAll(
+                    () -> assertEquals(bytes, (long) figure.measuredValue().orElseThrow(),
+                            "the figure should carry the port's size"),
+                    () -> assertEquals(measuredAt, figure.measuredAt(),
+                            "the figure should carry the port's instant"));
+        }
+
+        @Test
+        @DisplayName("reads unavailable while the port answers none")
+        void unavailable() {
+            var recorder = recorder(start, end, List.of());
+            var source = createMock(MachineStoreSize.class);
+            expect(source.measure()).andReturn(Optional.empty());
+            replay(source);
+
+            recorder.recordMachineStoreSize(source);
+
+            assertFalse(registry.figure(MetricCatalogue.RUNTIME_DISK_MACHINE_STORE, List.of()).isMeasured(),
+                    "an unmeasured store should read unavailable");
+        }
+    }
+}
