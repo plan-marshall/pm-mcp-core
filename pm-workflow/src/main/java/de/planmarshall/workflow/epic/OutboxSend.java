@@ -14,8 +14,6 @@ import java.time.Clock;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
@@ -25,9 +23,12 @@ import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.MailboxDelivery;
 import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.text.HiddenCharacters;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The plan-scope outbox link {@code outbox:send} (Model Work Specification, Plan-Scope Outbox Link): one
@@ -130,7 +131,7 @@ public final class OutboxSend {
         try {
             return new WorkflowStatusStore(store.planScope(planId)).read()
                     .flatMap((WorkflowStatus status) -> MailboxDelivery.originEpicId(status));
-        } catch (de.planmarshall.core.store.StoreRefusal _) {
+        } catch (StoreRefusal _) {
             return Optional.empty();
         }
     }

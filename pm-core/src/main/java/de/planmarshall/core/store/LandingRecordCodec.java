@@ -17,7 +17,7 @@ import static de.planmarshall.core.store.StrictJson.undeclared;
 import static de.planmarshall.core.store.StrictJson.unreadable;
 
 import com.fasterxml.jackson.core.JsonEncoding;
-import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -85,7 +85,7 @@ public class LandingRecordCodec {
                 parser -> readDocument(file, parser));
     }
 
-    private static LandingRecord readDocument(Path file, com.fasterxml.jackson.core.JsonParser parser)
+    private static LandingRecord readDocument(Path file, JsonParser parser)
             throws IOException {
         var record = LandingRecord.builder();
         var seen = new HashSet<String>();

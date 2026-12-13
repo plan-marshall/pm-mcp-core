@@ -101,7 +101,7 @@ class EpicLinkageTest {
 
     @Test
     @DisplayName("an epic readable in the active root is orchestrated")
-    void orchestrated() throws IOException {
+    void orchestrated() throws Exception {
         writeHeader(activeRoot.resolve("epic-live"), "epic-live", Lifecycle.ACTIVE);
 
         var resolution = resolve("epic-live");
@@ -115,7 +115,7 @@ class EpicLinkageTest {
 
     @Test
     @DisplayName("an archived epic is detached and identified by its header, not its dated directory")
-    void detachedByIdentity() throws IOException {
+    void detachedByIdentity() throws Exception {
         writeHeader(archivedRoot.resolve("epic-gone-26-12-11"), "epic-gone", Lifecycle.TERMINAL);
 
         var resolution = resolve("epic-gone");
@@ -141,7 +141,7 @@ class EpicLinkageTest {
 
     @Test
     @DisplayName("an unreadable header is indeterminate, never not orchestrated")
-    void indeterminateWhenUnreadable() throws IOException {
+    void indeterminateWhenUnreadable() throws Exception {
         var directory = activeRoot.resolve("epic-broken");
         Files.createDirectories(directory);
         Files.writeString(directory.resolve("epic.json"), "not a header", UTF_8);
@@ -155,7 +155,7 @@ class EpicLinkageTest {
 
     @Test
     @DisplayName("an active directory holding another epic's header is indeterminate")
-    void indeterminateOnIdentityMismatch() throws IOException {
+    void indeterminateOnIdentityMismatch() throws Exception {
         writeHeader(activeRoot.resolve("epic-claimed"), "epic-other", Lifecycle.ACTIVE);
 
         var resolution = resolve("epic-claimed");
@@ -165,7 +165,7 @@ class EpicLinkageTest {
 
     @Test
     @DisplayName("the resolver reads the header through the epic header store")
-    void readsThroughTheStore() throws IOException {
+    void readsThroughTheStore() throws Exception {
         writeHeader(activeRoot.resolve("epic-store"), "epic-store", Lifecycle.DECOMPOSING);
 
         var resolution = resolve("epic-store");

@@ -109,7 +109,7 @@ class ResumeAnchorTest {
 
     @Test
     @DisplayName("the anchor renders every partition and status of the rows")
-    void rendersEveryPartition() throws IOException {
+    void rendersEveryPartition() throws Exception {
         stage("plan-live", Status.RUNNING);
         stage("plan-parked", Status.PARKED);
         stage("plan-merged", Status.MERGED);
@@ -165,7 +165,7 @@ class ResumeAnchorTest {
 
     @Test
     @DisplayName("a second regeneration of an unchanged ledger writes the same bytes")
-    void regenerationIsByteStable() throws IOException {
+    void regenerationIsByteStable() throws Exception {
         stage("plan-live", Status.RUNNING);
         stage("plan-merged", Status.MERGED);
 
@@ -179,7 +179,7 @@ class ResumeAnchorTest {
 
     @Test
     @DisplayName("an unreadable queue row refuses the anchor with the row file named")
-    void unreadableRowRefuses() throws IOException {
+    void unreadableRowRefuses() throws Exception {
         stage("plan-ok", Status.RUNNING);
         anchor.regenerate();
         var before = Files.readAllBytes(anchor.file());

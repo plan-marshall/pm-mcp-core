@@ -21,13 +21,13 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Map;
 import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
@@ -134,21 +134,21 @@ class LandingStoreTest {
     @Test
     @DisplayName("a record the strict codec refuses is not written")
     void refusedRecordIsNotWritten() {
-        var broken = new LandingEnvelope(java.util.Map.ofEntries(
-                java.util.Map.entry(LandingEnvelopeCodec.FIELD_IDENTITY, validIdentity()),
-                java.util.Map.entry(LandingEnvelopeCodec.FIELD_FIGURES, validFigures()),
-                java.util.Map.entry(LandingEnvelopeCodec.FIELD_STEPS, "[]"),
-                java.util.Map.entry(LandingEnvelopeCodec.FIELD_WAIVERS_AND_GAPS, "{}"),
-                java.util.Map.entry(LandingEnvelopeCodec.FIELD_REVIEW, "{}"),
-                java.util.Map.entry(LandingEnvelopeCodec.FIELD_FIX_BALANCE, "{}"),
-                java.util.Map.entry(LandingEnvelopeCodec.FIELD_LATE_FINDINGS, "[]"),
-                java.util.Map.entry(LandingEnvelopeCodec.FIELD_QUALITY_REPORT, "\"not_run\""),
-                java.util.Map.entry(LandingEnvelopeCodec.FIELD_FINDINGS, "[]"),
-                java.util.Map.entry(LandingEnvelopeCodec.FIELD_NARRATIVE, "\"n/a\""),
-                java.util.Map.entry(LandingEnvelopeCodec.FIELD_AMENDMENTS, "[]"),
-                java.util.Map.entry(LandingEnvelopeCodec.FIELD_QUESTIONS, "[]"),
-                java.util.Map.entry(LandingEnvelopeCodec.FIELD_COMPLETE, "false"),
-                java.util.Map.entry(LandingEnvelopeCodec.FIELD_MISSING_FACTS, "[]")));
+        var broken = new LandingEnvelope(Map.ofEntries(
+                Map.entry(LandingEnvelopeCodec.FIELD_IDENTITY, validIdentity()),
+                Map.entry(LandingEnvelopeCodec.FIELD_FIGURES, validFigures()),
+                Map.entry(LandingEnvelopeCodec.FIELD_STEPS, "[]"),
+                Map.entry(LandingEnvelopeCodec.FIELD_WAIVERS_AND_GAPS, "{}"),
+                Map.entry(LandingEnvelopeCodec.FIELD_REVIEW, "{}"),
+                Map.entry(LandingEnvelopeCodec.FIELD_FIX_BALANCE, "{}"),
+                Map.entry(LandingEnvelopeCodec.FIELD_LATE_FINDINGS, "[]"),
+                Map.entry(LandingEnvelopeCodec.FIELD_QUALITY_REPORT, "\"not_run\""),
+                Map.entry(LandingEnvelopeCodec.FIELD_FINDINGS, "[]"),
+                Map.entry(LandingEnvelopeCodec.FIELD_NARRATIVE, "\"n/a\""),
+                Map.entry(LandingEnvelopeCodec.FIELD_AMENDMENTS, "[]"),
+                Map.entry(LandingEnvelopeCodec.FIELD_QUESTIONS, "[]"),
+                Map.entry(LandingEnvelopeCodec.FIELD_COMPLETE, "false"),
+                Map.entry(LandingEnvelopeCodec.FIELD_MISSING_FACTS, "[]")));
 
         var refusal = assertThrows(StoreRefusal.class,
                 () -> store.append(auditSink, new LandingRecord(LandingRecord.FORMAT_VERSION, "plan-refused",

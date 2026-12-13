@@ -19,11 +19,10 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
-import de.planmarshall.core.store.MessageLog.Fold;
-import de.planmarshall.core.store.MessageLog.LogState;
-import de.planmarshall.core.store.MessageLog.MessageState;
 import de.planmarshall.core.store.MessageEvent.Event;
 import de.planmarshall.core.store.MessageEvent.Scope;
+import de.planmarshall.core.store.MessageLog.Fold;
+import de.planmarshall.core.store.MessageLog.MessageState;
 
 /**
  * The delivery rules of the epic → plan mailbox (Model Work Specification, Plan Mailbox): the write of a

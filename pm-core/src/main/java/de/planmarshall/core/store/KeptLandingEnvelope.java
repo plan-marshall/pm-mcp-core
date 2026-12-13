@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.InternalFaultException;
@@ -143,7 +144,7 @@ public final class KeptLandingEnvelope {
     /**
      * Appends the JSON text of one finding to the array's text; an empty array becomes the array of the one finding.
      */
-    private static String appendTo(@org.jspecify.annotations.Nullable String array, String element) {
+    private static String appendTo(@Nullable String array, String element) {
         if (array == null || "[]".equals(array.strip())) {
             return "[" + element + "]";
         }

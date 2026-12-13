@@ -15,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,11 +28,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.easymock.CaptureType;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.EpicQueueRow.Status;
@@ -139,13 +141,13 @@ class MailboxDeliveryTest {
 
     private Sent sent(String summary, @Nullable String body) {
         var result = delivery.send(auditSink, AT, epicId, planId, MessageEvent.Kind.ADVISORY, summary, body);
-        assertTrue(result instanceof Sent, "the message is delivered: " + result);
+        assertInstanceOf(Sent.class, result, "the message is delivered: " + result);
         return (Sent) result;
     }
 
     @Test
     @DisplayName("a message is delivered to a running plan's mailbox and reports its liveness")
-    void deliversAndReportsLiveness() throws IOException {
+    void deliversAndReportsLiveness() throws Exception {
         createRow(planId);
         writeStatus(true);
 
@@ -165,7 +167,7 @@ class MailboxDeliveryTest {
 
     @Test
     @DisplayName("a queue row whose ordinal differs from the plan id delivers by the plan id")
-    void ordinalDiffersFromThePlanId() throws IOException {
+    void ordinalDiffersFromThePlanId() throws Exception {
         createRow(planId);
         writeStatus(true);
 
@@ -181,7 +183,7 @@ class MailboxDeliveryTest {
 
     @Test
     @DisplayName("an unknown queue row is refused as row_unknown and nothing is written")
-    void rowUnknown() throws IOException {
+    void rowUnknown() throws Exception {
         writeStatus(true);
 
         var result = delivery.send(auditSink, AT, epicId, planId, MessageEvent.Kind.ADVISORY, "a summary", null);
@@ -194,7 +196,7 @@ class MailboxDeliveryTest {
 
     @Test
     @DisplayName("an archived plan is refused as target_undeliverable")
-    void archivedPlan() throws IOException {
+    void archivedPlan() throws Exception {
         createRow(planId);
         var archived = store.directory(ProjectStore.Directory.ARCHIVE).resolve(planId).resolve("mcp");
         Files.createDirectories(archived);
@@ -210,7 +212,7 @@ class MailboxDeliveryTest {
 
     @Test
     @DisplayName("another epic's write is refused as epic_pointer_mismatch")
-    void anotherEpic() throws IOException {
+    void anotherEpic() throws Exception {
         createRow(planId);
         writeStatus(true);
 
@@ -225,7 +227,7 @@ class MailboxDeliveryTest {
 
     @Test
     @DisplayName("a plan without an origin epic is refused as target_undeliverable")
-    void withoutOrigin() throws IOException {
+    void withoutOrigin() throws Exception {
         createRow(planId);
         var file = new WorkflowStatusStore(store.planScope(planId)).store();
         Files.createDirectories(file.getParent());
@@ -239,7 +241,7 @@ class MailboxDeliveryTest {
 
     @Test
     @DisplayName("an unreadable status reports indeterminate liveness and withholds no delivery")
-    void unreadableStatus() throws IOException {
+    void unreadableStatus() throws Exception {
         createRow(planId);
         writeStatus(false);
 
@@ -266,7 +268,7 @@ class MailboxDeliveryTest {
 
     @Test
     @DisplayName("an acknowledgement turns the mailbox consumed")
-    void acknowledgement() throws IOException {
+    void acknowledgement() throws Exception {
         createRow(planId);
         writeStatus(true);
         var sent = sent("a summary", null);
@@ -282,7 +284,7 @@ class MailboxDeliveryTest {
 
     @Test
     @DisplayName("an unreadable mailbox reads fail-open as unreadable and unmeasured")
-    void unreadableMailbox() throws IOException {
+    void unreadableMailbox() throws Exception {
         Files.createDirectories(mailboxFile().getParent());
         Files.writeString(mailboxFile(), "not a message\n", UTF_8);
 
@@ -302,7 +304,7 @@ class MailboxDeliveryTest {
 
     @Test
     @DisplayName("a spec amendment changes no state, scope or task of a running plan")
-    void specAmendmentChangesNothing() throws IOException {
+    void specAmendmentChangesNothing() throws Exception {
         createRow(planId);
         writeStatus(true);
         var statusFile = new WorkflowStatusStore(store.planScope(planId)).store();
@@ -312,14 +314,14 @@ class MailboxDeliveryTest {
                 "the amended text");
 
         assertAll("the amendment",
-                () -> assertTrue(result instanceof Sent, "the amendment is delivered"),
+                () -> assertInstanceOf(Sent.class, result, "the amendment is delivered"),
                 () -> assertArrayEquals(before, Files.readAllBytes(statusFile),
                         "the plan's status document is unchanged"));
     }
 
     @Test
     @DisplayName("the envelope names the sending epic explicitly")
-    void envelopeNamesTheSender() throws IOException {
+    void envelopeNamesTheSender() throws Exception {
         createRow(planId);
         writeStatus(true);
 
@@ -328,6 +330,6 @@ class MailboxDeliveryTest {
         assertAll("the explicit sender",
                 () -> assertEquals(epicId, message.sender().id(), "the sender names the epic"),
                 () -> assertEquals(MessageEvent.Scope.EPIC, message.sender().scope(), "the sender's scope is epic"),
-                () -> assertEquals(null, message.payload(), "no payload invites a plan-id scan"));
+                () -> assertNull(message.payload(), "no payload invites a plan-id scan"));
     }
 }

@@ -25,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.store.EpicEnumeration.Report;
-import de.planmarshall.core.store.EpicEnumeration.RootReport;
 import de.planmarshall.core.store.EpicHeader.Lifecycle;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
@@ -63,7 +62,7 @@ class EpicEnumerationTest {
 
     @Test
     @DisplayName("both roots are listed with their scanned entries")
-    void listsBothRoots() throws IOException {
+    void listsBothRoots() throws Exception {
         EpicLinkageTest.writeHeader(activeRoot.resolve("epic-one"), "epic-one", Lifecycle.ACTIVE);
         EpicLinkageTest.writeHeader(activeRoot.resolve("epic-two"), "epic-two", Lifecycle.DECOMPOSING);
         EpicLinkageTest.writeHeader(archivedRoot.resolve("epic-done-26-12-11"), "epic-done", Lifecycle.TERMINAL);
@@ -95,7 +94,7 @@ class EpicEnumerationTest {
 
     @Test
     @DisplayName("a directory without a readable header is named and the others stay listed")
-    void unreadableDirectory() throws IOException {
+    void unreadableDirectory() throws Exception {
         EpicLinkageTest.writeHeader(activeRoot.resolve("epic-ok"), "epic-ok", Lifecycle.ACTIVE);
         Files.createDirectories(activeRoot.resolve("epic-empty"));
 
@@ -109,7 +108,7 @@ class EpicEnumerationTest {
 
     @Test
     @DisplayName("the sibling listing leaves out every archived snapshot of the enumerating epic")
-    void siblingsLeaveOutOwnSnapshots() throws IOException {
+    void siblingsLeaveOutOwnSnapshots() throws Exception {
         EpicLinkageTest.writeHeader(activeRoot.resolve("epic-self"), "epic-self", Lifecycle.ACTIVE);
         EpicLinkageTest.writeHeader(archivedRoot.resolve("epic-self-26-12-01"), "epic-self", Lifecycle.TERMINAL);
         EpicLinkageTest.writeHeader(archivedRoot.resolve("epic-self-26-12-11"), "epic-self", Lifecycle.TERMINAL);
@@ -129,7 +128,7 @@ class EpicEnumerationTest {
 
     @Test
     @DisplayName("every listed epic names its directory and lifecycle")
-    void listedEpicCarriesItsDirectory() throws IOException {
+    void listedEpicCarriesItsDirectory() throws Exception {
         EpicLinkageTest.writeHeader(activeRoot.resolve("epic-full"), "epic-full", Lifecycle.ACTIVE);
 
         var listed = list().active().listed().getFirst();
@@ -141,7 +140,7 @@ class EpicEnumerationTest {
 
     @Test
     @DisplayName("the sibling listing of an epic no snapshot names is the whole enumeration")
-    void siblingsWithoutOwnSnapshots() throws IOException {
+    void siblingsWithoutOwnSnapshots() throws Exception {
         EpicLinkageTest.writeHeader(activeRoot.resolve("epic-a"), "epic-a", Lifecycle.ACTIVE);
 
         List<EpicEnumeration.EpicSummary> siblings = list().siblings("epic-a");

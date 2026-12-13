@@ -195,7 +195,7 @@ public class HiddenCharacters {
     private static boolean isVariationSelector(int codePoint) {
         return codePoint >= VARIATION_SELECTOR_START && codePoint <= VARIATION_SELECTOR_END
                 || codePoint >= SUPPLEMENTARY_VARIATION_SELECTOR_START
-                        && codePoint <= SUPPLEMENTARY_VARIATION_SELECTOR_END;
+                && codePoint <= SUPPLEMENTARY_VARIATION_SELECTOR_END;
     }
 
     /**

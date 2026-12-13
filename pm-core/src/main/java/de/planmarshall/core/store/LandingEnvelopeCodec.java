@@ -287,7 +287,7 @@ public class LandingEnvelopeCodec {
                 case FIELD_IDENTITY -> readIdentity(parser);
                 case FIELD_FIGURES -> readFigures(parser);
                 case FIELD_STEPS, FIELD_FINDINGS, FIELD_AMENDMENTS, FIELD_QUESTIONS ->
-                        readObjectArray(parser, member);
+                    readObjectArray(parser, member);
                 case FIELD_WAIVERS_AND_GAPS, FIELD_REVIEW, FIELD_FIX_BALANCE -> readOpenObject(parser, member);
                 case FIELD_LATE_FINDINGS -> readLateFindings(parser);
                 case FIELD_QUALITY_REPORT -> readQualityReport(parser);

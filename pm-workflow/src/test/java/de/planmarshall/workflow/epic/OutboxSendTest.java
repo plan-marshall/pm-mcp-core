@@ -20,7 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,12 +28,14 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.jspecify.annotations.Nullable;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
@@ -53,6 +54,7 @@ import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.OutboxSend.Refused;
 import de.planmarshall.workflow.epic.OutboxSend.Sent;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The plan-scope outbox link: a message into the inbox of the epic the plan's {@code origin.epic_id} names, offered only
@@ -159,7 +161,7 @@ class OutboxSendTest {
 
     @Test
     @DisplayName("a message is appended to the epic's inbox with the plan as its sender")
-    void sendsIntoTheInbox() throws IOException {
+    void sendsIntoTheInbox() throws Exception {
         writeEpicHeader(activeRoot, epicId, epicId, EpicHeader.Lifecycle.ACTIVE);
         writePlanStatus(epicId);
 
@@ -182,7 +184,7 @@ class OutboxSendTest {
 
     @Test
     @DisplayName("two sends of one plan yield two distinct message ids, also over a new instance")
-    void distinctIds() throws IOException {
+    void distinctIds() throws Exception {
         writeEpicHeader(activeRoot, epicId, epicId, EpicHeader.Lifecycle.ACTIVE);
         writePlanStatus(epicId);
 
@@ -202,7 +204,7 @@ class OutboxSendTest {
 
     @Test
     @DisplayName("a hidden character in the summary or the body is refused and nothing is written")
-    void hiddenCharactersRefused() throws IOException {
+    void hiddenCharactersRefused() throws Exception {
         writeEpicHeader(activeRoot, epicId, epicId, EpicHeader.Lifecycle.ACTIVE);
         writePlanStatus(epicId);
 
@@ -225,24 +227,24 @@ class OutboxSendTest {
 
     @Test
     @DisplayName("the kind, the summary and the body are validated against their bounds")
-    void bounds() throws IOException {
+    void bounds() throws Exception {
         writeEpicHeader(activeRoot, epicId, epicId, EpicHeader.Lifecycle.ACTIVE);
         writePlanStatus(epicId);
 
         assertAll("the bounds",
                 () -> assertEquals("kind", assertInstanceOf(Refused.class,
-                        outbox.send(planId, "unknown_kind", "a", "b"), "an unknown kind is refused").field(),
+                                outbox.send(planId, "unknown_kind", "a", "b"), "an unknown kind is refused").field(),
                         "an unknown kind is refused"),
                 () -> assertEquals("summary", assertInstanceOf(Refused.class,
-                        outbox.send(planId, "blocker_report", "x".repeat(201), "b"),
-                        "a long summary is refused").field(),
+                                outbox.send(planId, "blocker_report", "x".repeat(201), "b"),
+                                "a long summary is refused").field(),
                         "a summary above 200 characters is refused"),
                 () -> assertEquals("body", assertInstanceOf(Refused.class,
-                        outbox.send(planId, "blocker_report", "a", ""), "an empty body is refused").field(),
+                                outbox.send(planId, "blocker_report", "a", ""), "an empty body is refused").field(),
                         "an empty body is refused"),
                 () -> assertEquals("body", assertInstanceOf(Refused.class,
-                        outbox.send(planId, "blocker_report", "a", "x".repeat(16385)),
-                        "a long body is refused").field(),
+                                outbox.send(planId, "blocker_report", "a", "x".repeat(16385)),
+                                "a long body is refused").field(),
                         "a body above 16384 characters is refused"),
                 () -> assertInstanceOf(Sent.class,
                         outbox.send(planId, "landing_notification", "x".repeat(200), "y".repeat(16384)),
@@ -251,7 +253,7 @@ class OutboxSendTest {
 
     @Test
     @DisplayName("the link is not offered to a plan that names no epic")
-    void notOfferedWithoutOrigin() throws IOException {
+    void notOfferedWithoutOrigin() throws Exception {
         writeEpicHeader(activeRoot, epicId, epicId, EpicHeader.Lifecycle.ACTIVE);
         writePlanStatus(null);
 
@@ -265,7 +267,7 @@ class OutboxSendTest {
 
     @Test
     @DisplayName("the link is not offered under a detached or an indeterminate linkage")
-    void notOfferedUnderOtherLinkages() throws IOException {
+    void notOfferedUnderOtherLinkages() throws Exception {
         writeEpicHeader(archivedRoot, epicId + "-26-12-11", epicId, EpicHeader.Lifecycle.TERMINAL);
         writePlanStatus(epicId);
 
@@ -288,7 +290,7 @@ class OutboxSendTest {
 
     @Test
     @DisplayName("an unreadable plan status leaves the link unoffered")
-    void unreadableStatus() throws IOException {
+    void unreadableStatus() throws Exception {
         writeEpicHeader(activeRoot, epicId, epicId, EpicHeader.Lifecycle.ACTIVE);
         var file = new WorkflowStatusStore(store.planScope(planId)).store();
         Files.createDirectories(file.getParent());
