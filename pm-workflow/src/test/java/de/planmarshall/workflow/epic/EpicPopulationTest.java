@@ -49,7 +49,7 @@ class EpicPopulationTest {
                 .position(0)
                 .status(EpicQueueRow.Status.STAGED)
                 .prerequisites(List.of())
-                .declaredSurface(new EpicQueueRow.DeclaredSurface(List.of("pom.xml"), List.of()))
+                .declaredSurface(new EpicQueueRow.DeclaredSurface(List.of(), List.of()))
                 .specSection("surface-check")
                 .doneWhen("the row's declared surface is disjoint")
                 .stagedAt(Instant.EPOCH)
@@ -121,7 +121,18 @@ class EpicPopulationTest {
                     "an epic id outside the grammar is refused");
 
             assertTrue(exception.getMessage().contains("epic_id"),
-                    "the refusal names the offending member");
+                    "the refusal names the epic_id field");
+        }
+
+        @Test
+        @DisplayName("the population itself refuses an epic id outside the grammar")
+        void invalidPopulationEpicId() {
+            var exception = assertThrows(IllegalArgumentException.class,
+                    () -> new EpicPopulation("Epic Id", List.of()),
+                    "an epic id outside the grammar is refused here too");
+
+            assertTrue(exception.getMessage().contains("epic_id"),
+                    "the refusal names the epic_id field");
         }
 
         @Test

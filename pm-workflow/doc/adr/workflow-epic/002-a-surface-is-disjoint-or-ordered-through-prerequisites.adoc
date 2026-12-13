@@ -15,36 +15,40 @@ first text left open, and retracts its false claim that PM-WATCH-DISP-16 had bee
 Model Work § Staging-Time Surface Disjointness, item 2, makes disjointness an invariant the epic establishes when it
 cuts its work into plans, not a property the server re-evaluates at runtime. The engine has to compare a candidate row's
 declared surface with the other rows of the epic and decide whether the write may proceed. The comparison must be
-fail-closed without letting one unrelated member block every candidate (PM-WATCH-DISP-16), and it must not read an
-undeclarable surface as empty or disjoint.
+fail-closed: it must not read an undeclarable surface as empty or disjoint, and it must not let a row that cannot race
+the candidate — a terminal one, a row of another epic, or one ordered with the candidate — block the staging. Where a
+live unordered member cannot be evaluated, the staging is refused, and the hazard PM-WATCH-DISP-16 records is answered
+by naming every such member at once rather than one per attempt.
 
-The first text of this record left those two demands in tension: it refused an undeclarable member the same way it
-refuses an undeclarable candidate, so any one broken member blocked every staging, which is the hazard
-PM-WATCH-DISP-16 records. It also stated that the population carries no epic identity and left the boundary to the
-caller's read.
+The first text of this record left two things open: it refused an undeclarable member the same way it refuses an
+undeclarable candidate, so any one broken member blocked every staging and the operator learned of them one at a time,
+and it stated that the population carries no epic identity and left that boundary to the caller's read.
 
 == Decision
 
 `de.planmarshall.workflow.epic.EpicStagingCheck` compares the candidate's resolved surface with the surface of every
-live member of the {@code EpicPopulation} it is handed, and answers `Outcome.Admitted` or `Outcome.Refused`.
+live member of the `EpicPopulation` it is handed, and answers `Outcome.Admitted` or `Outcome.Refused`.
 
-1. The candidate's own surface is resolved first. A surface that cannot be declared refuses the write
+1. The population is checked for a foreign row first: a row the caller attributed to another epic is a caller error and is
+   refused `foreign_population_row` naming the row, before anything is compared, because the check covers one epic (ADR
+   workflow-epic/004). The check is unconditional — a terminal row of another epic is as much a caller error as a live
+   one.
+2. The candidate's own surface is resolved next. A surface that cannot be declared refuses the write
    `surface_undeclared` naming its offending entries; that refusal, and its code, is unchanged.
-2. A member ordered with the candidate through `prerequisites`, transitively over either direction, is never compared:
+3. A member ordered with the candidate through `prerequisites`, transitively over either direction, is never compared:
    it can only start after the other reached `terminal.shipped`, so its surface cannot race the candidate's and an
    undeclarable surface of an ordered member refuses no candidate.
-3. Every unordered live member is evaluated. The scan does not return at the first member it cannot evaluate: one
-   refusal names every member whose surface cannot be evaluated together with every overlap it found, so a single
-   refusal carries the whole recovery. The code is `surface_overlap` when an overlap was found and
-   `surface_undeclared` when only members were unevaluable; the member rows are the rows to repair.
-4. Two surfaces overlap in the tracked files both match plus the untracked entries they share. An unordered overlap is
+4. Every unordered live member is evaluated. The scan does not return at the first member it cannot evaluate: one
+   refusal names every member whose surface cannot be evaluated together with every overlap it found, so one refusal
+   lists the whole offending population and a single repair pass covers it. The code is `surface_overlap` when an overlap
+   was found and `surface_undeclared` when only members were unevaluable; the member rows named in it are the rows to
+   repair, and `Outcome.Refused.recovery()` names the remedy of that code.
+5. Two surfaces overlap in the tracked files both match plus the untracked entries they share. An unordered overlap is
    refused naming the overlapping plans and paths and the recovery "re-cut the plans or declare the ordering".
-5. The population is the `de.planmarshall.workflow.epic.EpicPopulation` the caller hands in: it names the epic the
-   candidate is staged into and attributes every row to the epic of the queue file it came from, and it is filtered to
-   the live partition of the closed vocabulary, so a terminal row, a transferred row and the epic's own archive are never
-   members. A row attributed to another epic is a caller error and is refused `foreign_population_row` naming the row,
-   because the check covers one epic (ADR workflow-epic/004).
-6. An undeclarable surface is never read as empty or disjoint. `sharedFileCount` exposes the overlap size the admission
+6. The population is the `EpicPopulation` the caller hands in: it names the epic the candidate is staged into and
+   attributes every row to the epic of the queue file it came from, and it is filtered to the live partition of the
+   closed vocabulary, so a terminal row, a transferred row and the epic's own archive are never members.
+7. An undeclarable surface is never read as empty or disjoint. `sharedFileCount` exposes the overlap size the admission
    compares with `overlap_max_files`.
 
 == Alternatives Considered
@@ -57,6 +61,7 @@ Admitting the candidate with the unevaluable members reported on the admitted ou
 (PLAN-CL-89, 2026-12-13) and was rejected: the specification's fail-closed rule and the undeclarable-surface rule of
 item 1 do not let a member that cannot be compared pass as disjoint. Comparing an ordered member's surface was rejected
 for the same reason an ordered overlap is admitted: the ordering already settles the race the comparison exists for.
+Refusing at the first unevaluable member was rejected because it makes one repair per attempt and hides the rest.
 
 == Consequences
 
@@ -64,8 +69,8 @@ The check carries no lock and writes nothing; the caller holds the epic lock and
 population is the caller's `EpicPopulation` value, naming the epic and the rows read from its queue; a row attributed to
 another epic is refused instead of compared (ADR workflow-epic/004). A terminal row, a transferred row and the epic's own
 archive are never members. A future non-terminal state joins the live partition on the closed vocabulary, never in this
-class. One refusal now carries every overlap and every unevaluable member, so an operator repairs the population in one
-pass rather than one member per attempt.
+class. One refusal lists every overlap and every unevaluable member with its offending entries, so an operator repairs
+the population in one pass rather than one member per attempt.
 
 == Source
 

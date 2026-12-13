@@ -257,13 +257,15 @@ class EpicStagingCheckTest {
             var other = id("plan-b");
             var population = new EpicPopulation(epicId, List.of(
                     new EpicPopulation.Member(epicId, candidate),
-                    new EpicPopulation.Member(foreignEpic, row(other, Status.STAGED, List.of(), POM))));
+                    new EpicPopulation.Member(foreignEpic, row(other, Status.STAGED, List.of(), QUEUE_ROW))));
 
             var refused = refused(EpicStagingCheck.check(candidate, population, view()));
 
             assertAll(
                     () -> assertEquals(EpicStagingCheck.FOREIGN_POPULATION_ROW, refused.refusal(),
                             "the foreign row refuses the population"),
+                    () -> assertEquals("foreign_population_row", EpicStagingCheck.FOREIGN_POPULATION_ROW,
+                            "the refusal code is the closed vocabulary"),
                     () -> assertEquals(List.of(other), refused.plans(), "the refusal names the foreign row"),
                     () -> assertTrue(refused.recovery().contains("epic's queue"),
                             "the recovery names the population"));
@@ -280,7 +282,7 @@ class EpicStagingCheckTest {
 
             var outcome = EpicStagingCheck.check(candidate, population, view());
 
-            assertInstanceOf(Outcome.Admitted.class, outcome, "a one-epic population is admitted");
+            assertInstanceOf(Outcome.Admitted.class, outcome, "the same rows of one epic are admitted");
         }
     }
 

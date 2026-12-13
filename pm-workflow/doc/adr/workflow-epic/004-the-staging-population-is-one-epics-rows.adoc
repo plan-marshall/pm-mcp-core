@@ -47,11 +47,15 @@ per-row value, not a lookup key.
 
 == Consequences
 
-The population is one value the caller builds from one epic's queue, and a foreign row is a caller error the check
-reports instead of comparing — no row of a sibling epic can enter the comparison silently. A caller that reads one epic's
-queue and attributes every row through `EpicPopulation.of` needs no further change. The epic id is validated against the
-epic-id grammar of the epic header schema, so a malformed identity fails at construction rather than in the refusal.
-`EpicQueueRow` stays free of epic identity, and the row's file location stays the one place a row's epic is stored.
+The population is one value the caller builds from one epic's queue, and a row the caller attributes to another epic is
+a caller error the check reports instead of comparing. The guard rests on the attribution: `of` attributes every row it
+is given to the population's epic, so a caller that reads across epics must attribute each row through a `Member` of its
+own — the population trusts the attribution it is handed, and a sibling row attributed to the own epic is outside the
+guard. A caller that reads one epic's queue and attributes every row through `EpicPopulation.of` needs no further change.
+The epic id is validated against the epic-id grammar of the epic header schema; `EpicHeader`'s pattern is package-private
+in `pm-core`, so `EpicPopulation` carries its own copy of the schema's pattern, the way `EpicQueueRow` carries its member
+patterns, and a change to the schema must reach both. `EpicQueueRow` stays free of epic identity, and the row's file
+location stays the one place a row's epic is stored.
 
 == Source
 
