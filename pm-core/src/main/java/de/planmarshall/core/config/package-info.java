@@ -15,7 +15,9 @@
  * effective configuration keys of the three configuration files, each with its value domain and whether a compiled
  * default exists. It also owns the limits reader {@code LimitProperties}, which fails the class's initialization on an
  * absent, malformed, negative or out-of-range limit instead of defaulting, naming the resource and, where it applies,
- * the key. The machine's provider
+ * the key. It owns the registry seam {@code MetricsRegistry} of the runtime's metrics: a plain-Java port for counters,
+ * gauges and timers over a closed catalogue ({@code MetricDefinition}), which names no metrics library and whose adapter
+ * is the assembly's (ADR {@code core-config/011}). The machine's provider
  * defaults live in {@code de.planmarshall.runtime.config} of {@code pm-runtime}, because this package names no provider.
  * <p>
  * Specification:

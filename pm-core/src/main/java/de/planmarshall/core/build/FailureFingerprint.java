@@ -25,11 +25,12 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The fingerprint is the SHA-256 of the failure's class, its kind, its file and its normalised message — the definition
  * the failure envelope's {@code fingerprint} uses — so a repeated failure is recognised however the tool worded it
- * around a volatile detail. A build diagnostic's kind is its category name in the parser's vocabulary; a producer that
- * emits a failure envelope of the closed build kind set passes that kind to {@link #of(String, String, String, String)},
- * so the envelope's value and this one are computed by one function. The framing is one line each, {@code class}, {@code kind}, {@code file} and
- * {@code normalised message}, joined by line feeds, so no component can run into another; the digest is the lower-case
- * hex of the 32 bytes. An absent file is the empty line.
+ * around a volatile detail. A build diagnostic's kind is the failure envelope's closed build kind, mapped from its
+ * category in {@link #of(Diagnostic)}, so the value a producer of an envelope computes for the same failure and this one
+ * are computed by one function. The message is the envelope's, bounded at its {@code maxLength} before it is normalised.
+ * The framing is one line each, {@code class}, {@code kind}, {@code file} and {@code normalised message}, joined by line
+ * feeds, so no component can run into another; the digest is the lower-case hex of the 32 bytes. An absent file is the
+ * empty line.
  * <p>
  * The normalisation is stated here once and in the ADR and the specification, because no source defined it before: the
  * message is put in Unicode NFC, every run of Unicode whitespace becomes one space, and the ends are stripped. Nothing
@@ -43,6 +44,9 @@ public class FailureFingerprint {
     /** The failure class of a build diagnostic. */
     public static final String BUILD_CLASS = "build";
 
+    /** The failure envelope's bound on its message, counted in code points: {@code failure-envelope.schema.json}. */
+    private static final int MESSAGE_BOUND = 400;
+
     private static final String ALGORITHM = "SHA-256";
 
     private static final String SEPARATOR = "\n";
@@ -53,14 +57,41 @@ public class FailureFingerprint {
      * Fingerprints a parsed build diagnostic.
      *
      * @param diagnostic the diagnostic
-     * @return the fingerprint
+     * @return the fingerprint, under the failure envelope's build kind of the diagnostic's category
      */
     public static String of(Diagnostic diagnostic) {
-        return of(BUILD_CLASS, diagnostic.categoryName(), diagnostic.file(), diagnostic.message());
+        return of(BUILD_CLASS, kindOf(diagnostic.category()), diagnostic.file(), diagnostic.message());
+    }
+
+    /**
+     * The failure envelope's build kind of a parsed category.
+     * <p>
+     * The mapping is total and closed: the envelope's build kinds are {@code compile}, {@code test},
+     * {@code quality_gate}, {@code arch_gate} and {@code unparsed}, of which no category produces {@code arch_gate} — that
+     * kind is an architecture gate's, and the parsers file no diagnostic of it. The compilation, dependency, import and
+     * npm failures are {@code compile}; a failing test is {@code test}; the quality checks of the build — Javadoc,
+     * deprecation and unchecked warnings, the rewriting tool's lines, and the lint, type-checking and test-collection
+     * findings — are {@code quality_gate}; and a line the parser could not place is {@code unparsed}. The switch carries no
+     * {@code default}, so a category added without a kind does not compile.
+     *
+     * @param category the parsed category
+     * @return the envelope's build kind
+     */
+    static String kindOf(Category category) {
+        return switch (category) {
+            case COMPILATION_ERROR, DEPENDENCY_ERROR, NPM_DEPENDENCY, NPM_ERROR, IMPORT_ERROR -> "compile";
+            case TEST_FAILURE -> "test";
+            case JAVADOC_WARNING, DEPRECATION_WARNING, UNCHECKED_WARNING, OPENREWRITE_INFO, LINT_ERROR, TYPE_ERROR,
+                TEST_COLLECTION_ERROR -> "quality_gate";
+            case UNRECOGNIZED, OTHER -> "unparsed";
+        };
     }
 
     /**
      * Fingerprints one failure.
+     * <p>
+     * The message is bounded at the envelope's {@code maxLength} before it is normalised, so a message the envelope
+     * stores shortened and the diagnostic that carries it in full are one value.
      *
      * @param failureClass the failure's class
      * @param kind         the failure's kind
@@ -73,8 +104,19 @@ public class FailureFingerprint {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(message, "message");
         String framed = failureClass + SEPARATOR + kind + SEPARATOR + (file == null ? "" : file) + SEPARATOR
-                + normalize(message);
+                + normalize(bounded(message));
         return HexFormat.of().formatHex(sha256(framed));
+    }
+
+    /**
+     * Cuts a message to the envelope's bound, in code points, so no cut splits a surrogate pair.
+     *
+     * @param message the message
+     * @return the message, or its first {@value #MESSAGE_BOUND} code points
+     */
+    private static String bounded(String message) {
+        return message.codePointCount(0, message.length()) <= MESSAGE_BOUND ? message
+                : message.substring(0, message.offsetByCodePoints(0, MESSAGE_BOUND));
     }
 
     /**

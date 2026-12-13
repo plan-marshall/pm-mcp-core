@@ -1,0 +1,57 @@
+= ADR runtime-metrics/001: The Catalogue Lives Where the Figures Are Recorded
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-13.
+
+== Context
+
+The registry seam is `pm-core`'s (`MetricsRegistry`, ADR `core-config/011`), and the figures are the runtime's: the start
+sequence, the periodic sweep, the transport, the transitions, the queue, the supervisor, the job runner, the slot
+scheduler, the lock manager, the wait registrations and the transaction that writes a task row. The catalogue of figures
+— each name, kind, unit, closed label set and owner — therefore has its one natural home in `pm-runtime`, beside the code
+that records it, while the registry only enforces the definitions it is handed.
+
+The specification's table also names two figures without a number, `runtime.version` with its build and
+`runtime.started_at`. A registry of counters, gauges and timers cannot hold text, and a client that rendered them as a
+number would misstate them.
+
+== Decision
+
+`MetricCatalogue` (`de.planmarshall.runtime.metrics`) holds the closed catalogue as data: twenty `MetricDefinition`s, one
+per numeric figure of the specification's table, and `inMemoryRegistry()` builds the registry over exactly them. The
+label `kind` carries the figure's closed partition — the thirteen `WaitReason`s of `work.waits` and the `hour`, `today`
+and `7d` windows of the models' figures — and `state` carries the state a row names. `work.waits` is a counter whose
+required label is `kind`; the registry refuses a wait recording without it, so a wait without a reason cannot be counted.
+
+`runtime.version` and `runtime.started_at` are not figures of the registry: they are text, they belong to the runtime's
+stamp that the system view reads, and they are named as owed to the status resource of the assembly.
+
+== Alternatives Considered
+
+* *The catalogue in `pm-core` beside the registry*: refused. `pm-core` names no figure of the runtime's work, and the
+  catalogue would grow with every figure the runtime adds, in a module that cannot see the recording code.
+* *A catalogue in the specification, parsed at run time*: refused. The specification's table is prose with units and
+  labels, not a document the runtime can enforce; the parity that matters is the enum of the waits, which has its own
+  test.
+* *Modelling the text figures as gauges over a hash*: refused. A hash is no version, and the client's rendering would
+  read a number where the specification promises text.
+
+== Consequences
+
+* A new figure is one entry in `MetricCatalogue`; the registry, the snapshot and the change feed need no edit.
+* The two text facts are recorded as owed outside (`pm-mcp-server`'s system view), never as registry figures.
+* The `models.*` figures are gauges per window; the recording call that fills them is `ModelWindows.fill`, and a start
+  that wires it calls it from the state the stores hold — no caller exists yet.
+
+== Source
+
+The pull request of PLAN-CL-26 (`feature/cl-26-runtime-metrics`); work package
+link:../../../../doc/plans/runtime-metrics.adoc[`runtime-metrics`], tasks 1 and 2;
+link:../../../../doc/specification/runtime-lifecycle/03-runtime-metrics.adoc#runtime-metrics[Runtime Lifecycle § The
+Runtime's Metrics]; orchestrator decision 2026-12-11 (grilling pass 4, D-12) for the one enum.
