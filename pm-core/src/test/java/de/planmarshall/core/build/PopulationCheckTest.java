@@ -113,8 +113,10 @@ class PopulationCheckTest {
         @Test
         @DisplayName("a malformed footprint mapping is refused, never read as covered")
         void blankFootprintIsRefused() {
+            var population = ExaminedPopulation.of(List.of("pm-core"));
+            var blank = List.of(" ");
             var thrown = assertThrows(IllegalArgumentException.class,
-                    () -> PopulationCheck.evaluate(ExaminedPopulation.of(List.of("pm-core")), List.of(" ")),
+                    () -> PopulationCheck.evaluate(population, blank),
                     "a blank footprint label is a malformed mapping");
 
             assertTrue(thrown.getMessage().contains("footprint"), "the refusal names the footprint label");
@@ -123,23 +125,27 @@ class PopulationCheckTest {
         @Test
         @DisplayName("an unknown verdict pairs only with an unknown population")
         void verdictPairsWithItsPopulation() {
+            var empty = List.<String>of();
+            var measured = ExaminedPopulation.of(List.of("pm-core"));
+            var unknown = ExaminedPopulation.unknown();
+
             assertAll("the verdict pairing",
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new PopulationCheck.Result(PopulationCheck.Verdict.UNKNOWN, List.of(),
-                                    ExaminedPopulation.of(List.of("pm-core"))),
+                            () -> new PopulationCheck.Result(PopulationCheck.Verdict.UNKNOWN, empty, measured),
                             "an unknown verdict needs an unknown population"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new PopulationCheck.Result(PopulationCheck.Verdict.PASS, List.of(),
-                                    ExaminedPopulation.unknown()),
+                            () -> new PopulationCheck.Result(PopulationCheck.Verdict.PASS, empty, unknown),
                             "a pass needs a measured population"));
         }
 
         @Test
         @DisplayName("a pass and an unknown verdict name no missing module")
         void nonMissingVerdictsCarryNoModule() {
+            var missing = List.of("pm-core");
+            var unknown = ExaminedPopulation.unknown();
+
             assertThrows(IllegalArgumentException.class,
-                    () -> new PopulationCheck.Result(PopulationCheck.Verdict.PASS, List.of("pm-core"),
-                            ExaminedPopulation.unknown()),
+                    () -> new PopulationCheck.Result(PopulationCheck.Verdict.PASS, missing, unknown),
                     "only a missing-modules verdict names modules");
         }
     }

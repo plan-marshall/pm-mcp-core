@@ -49,14 +49,13 @@ public class SideStateFilter {
         Objects.requireNonNull(ignoredPaths, "ignoredPaths");
         var kept = new LinkedHashSet<String>();
         for (String path : ignoredPaths) {
-            if (path == null) {
-                continue;
+            if (path != null) {
+                String normalized = cut(normalize(path));
+                if (!normalized.isEmpty() && !underMarshall(normalized)
+                        && !ArtifactPatternTable.matches(normalized)) {
+                    kept.add(normalized);
+                }
             }
-            String normalized = cut(normalize(path));
-            if (normalized.isEmpty() || underMarshall(normalized) || ArtifactPatternTable.matches(normalized)) {
-                continue;
-            }
-            kept.add(normalized);
         }
         List<String> paths = kept.stream().limit(GateFacts.SideState.MAX_PATHS).toList();
         return new GateFacts.SideState(paths, kept.size());

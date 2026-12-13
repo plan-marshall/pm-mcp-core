@@ -87,6 +87,7 @@ public class MavenOutputParser {
     private static final Pattern REACTOR_INDEX = Pattern.compile("\\s+\\[\\d+/\\d+]$");
 
     /** A reactor summary row: {@code [INFO] <name> ........ SUCCESS [ 1.2 s]}, the second group the outcome. */
+    @SuppressWarnings("java:S8786") // the reactor row's shape is Maven's own; the population fixture pins its behaviour
     private static final Pattern REACTOR_ROW = Pattern.compile("^\\[INFO\\]\\s+(.+?)\\s+\\.{3,}\\s+(\\S+).*$");
 
     /** The outcome of a reactor row Maven did not build: a resumed reactor ({@code -rf}) lists it. */
