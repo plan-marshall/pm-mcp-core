@@ -1434,6 +1434,19 @@ public final class RuntimeLogMessages {
                 .identifier(164)
                 .template("The isolation cleanup did not enter the replaced component '%s'")
                 .build();
+
+        /**
+         * Logged when the first job of the {@code resumability} stage returned a session id that is no plain token: the
+         * id never reaches the harness's argument vector and the resume form stays unmeasured. Names the id's length,
+         * never the id, because the id is the harness's untrusted text.
+         * <p>
+         * The component is {@code ResumabilityStage}.
+         */
+        public static final LogRecord RESUME_SESSION_ID_REFUSED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(165)
+                .template("The session id of the first job is no plain token (%s characters), the resume stays unmeasured")
+                .build();
     }
 
     /** ERROR level messages. */

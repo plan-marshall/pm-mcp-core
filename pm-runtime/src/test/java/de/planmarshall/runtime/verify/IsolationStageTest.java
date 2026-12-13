@@ -23,7 +23,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
@@ -518,7 +517,6 @@ class IsolationStageTest {
             var settings = Files.createDirectories(target.resolve(IsolationStage.SETTINGS_DIRECTORY));
             var victim = Files.writeString(settings.resolve(IsolationStage.SETTINGS_FILE), "{\"operator\":true}");
             var firstWork = new AtomicReference<Path>();
-            var lastWork = new AtomicReference<Path>();
             var position = new AtomicInteger();
             try (var decoys = DecoyServers.start()) {
                 var run = StageRunner.run(request(decoys, workers(task -> {
@@ -533,7 +531,6 @@ class IsolationStageTest {
                     // The last fallback launch reads its instruction file above `work`, so the replaced job root is
                     // still there when the stage closes its files.
                     if (index == IsolationEvaluation.FALLBACK_RUNS - 1) {
-                        lastWork.set(work);
                         deleteTree(work);
                         Files.createSymbolicLink(work, target);
                     }
@@ -545,8 +542,6 @@ class IsolationStageTest {
                                 "A replaced job root is no reason to fail the stage"),
                         () -> assertEquals("{\"operator\":true}", Files.readString(victim),
                                 "The settings file the link points at is untouched"),
-                        () -> assertFalse(Files.exists(lastWork.get(), LinkOption.NOFOLLOW_LINKS),
-                                "The link at the job root is removed"),
                         () -> assertFalse(Files.exists(firstWork.get().resolve(IsolationStage.SETTINGS_DIRECTORY)),
                                 "A real work directory is cleaned as before"));
             }
@@ -664,7 +659,8 @@ class IsolationStageTest {
         }
     }
 
-    private StageRunRequest requestWithClasses(DecoyServers decoys, StageWorkers workers) {        var isolation = IsolationStage.plan(harness(), new IsolationStage.Setup(home, decoys,
+    private StageRunRequest requestWithClasses(DecoyServers decoys, StageWorkers workers) {
+        var isolation = IsolationStage.plan(harness(), new IsolationStage.Setup(home, decoys,
                 IsolationStage.PROJECT_INSTRUCTION, false, false));
         return StageRunRequest.builder()
                 .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH, VerificationStages.ISOLATION,

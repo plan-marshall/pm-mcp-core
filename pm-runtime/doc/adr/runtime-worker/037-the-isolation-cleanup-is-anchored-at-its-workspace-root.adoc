@@ -60,13 +60,16 @@ non-empty directory is no exception.
 
 * A worker that replaces any component of its job root can no longer make the stage delete through it; the stage loses
   nothing it measured and the replacement is in the log.
-* The anchoring adds one `isDirectory(NOFOLLOW_LINKS)` per component per job root — three components and three job roots
+* The anchoring adds one `isDirectory(NOFOLLOW_LINKS)` per component per job root — two components and three job roots
   for the fallback harness, an unmeasurable cost.
 * The check-then-delete window of a component swapped between the check and the delete stays open; the
-  `SecureDirectoryStream` walk that closes it is owed in `doc/plans/owed-outside.adoc`.
-* `IsolationStageTest` pins the three shapes: a linked fallback `work` leaves its target's `settings.json` and loses the
-  link while a real `work` is cleaned as before, a worker-made directory in the canary directory is removed without an
-  exception, and `IsolationCleanupReportTest` pins the WARN.
+  `SecureDirectoryStream` walk that closes it is recorded as an owed follow-up of the watch item PM-WATCH-CLIENT-23
+  (`doc/implementation-watch/harness-profiles.adoc`).
+* `IsolationStageTest` pins the node shapes of the delete — a linked fallback `work` leaves its target's
+  `settings.json` while a real `work` is cleaned as before, and a worker-made directory in the canary directory is
+  removed without an exception — and `IsolationCleanupReportTest` pins the WARN that names the component the stage
+  removed as the link; the workspace the runner removes after the stage proves nothing about the stage's own act, so no
+  assertion rests on it.
 
 == Source
 

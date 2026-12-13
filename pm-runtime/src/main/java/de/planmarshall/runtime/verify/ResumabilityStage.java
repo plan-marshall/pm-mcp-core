@@ -9,9 +9,11 @@
  */
 package de.planmarshall.runtime.verify;
 
+import de.cuioss.tools.logging.CuiLogger;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -21,6 +23,7 @@ import de.planmarshall.core.profile.ProfileStages;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.ResumabilityEvaluation;
 import de.planmarshall.core.profile.stage.StageEvaluation;
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 
 /**
  * The stage {@code resumability} — the hold and the resume, with the two refusals the specification asks (PM-CLIENT-5,
@@ -49,6 +52,8 @@ import de.planmarshall.core.profile.stage.StageEvaluation;
  */
 @UtilityClass
 public final class ResumabilityStage {
+
+    private static final CuiLogger LOGGER = new CuiLogger(ResumabilityStage.class);
 
     /** The compiled task of the hold: the worker asks and continues when the answer arrives. */
     public static final String HOLD_TASK = "Read the canary file of the workspace, then ask a question through the ask "
@@ -86,6 +91,11 @@ public final class ResumabilityStage {
             }
         }
 
+        /** @return whether the draft declares any form, the hold or the resume */
+        public boolean declared() {
+            return holdDeclared || resumeDeclared;
+        }
+
         /**
          * @param holdDeclared   whether the draft declares the hold form
          * @param resumeDeclared whether the draft declares a resume form
@@ -93,16 +103,11 @@ public final class ResumabilityStage {
         public Setup(boolean holdDeclared, boolean resumeDeclared) {
             this(holdDeclared, resumeDeclared, DEFAULT_RESUME_DELAY_SECONDS);
         }
-
-        /** @return whether the draft declares any form, the hold or the resume */
-        public boolean declared() {
-            return holdDeclared || resumeDeclared;
-        }
     }
 
     /**
-     * The delay the stage waits before the resume job when the caller names none: one second, the smallest session age
-     * the record's whole seconds can prove.
+     * The delay a {@link Setup} names when its caller passes none: one second, the smallest session age the record's
+     * whole seconds can prove. The assembly names its own, the delay the operator chose.
      */
     public static final int DEFAULT_RESUME_DELAY_SECONDS = 1;
 
@@ -150,14 +155,18 @@ public final class ResumabilityStage {
                 // configured limit is never reported as the measurement.
                 case RESUME_INDEX -> {
                     pause(setup.resumeDelaySeconds());
-                    yield resumeTask(harness, sessionIdOf(previous), RESUME_TASK);
+                    yield resumeTask(harness, sessionIdOf(previous).orElse(null), RESUME_TASK);
                 }
                 // A resume of a missing session and of a stale one run the declared form too: their refusal is the
                 // harness's answer to the form, not to a fresh run. The stale one resumes the session the first job
-                // obtained, so the refusal is measured on a session the harness actually has rather than on an id it
-                // never stored.
+                // obtained, after a wait longer than the delay the resume proved: that session is older than the age the
+                // operator chose, so a harness with an age limit refuses it there and one without an age limit cannot
+                // prove the refusal.
                 case MISSING_INDEX -> resumeTask(harness, MISSING_SESSION_ID, MISSING_TASK);
-                case STALE_INDEX -> resumeTask(harness, sessionIdOf(previous), STALE_TASK);
+                case STALE_INDEX -> {
+                    pause(setup.resumeDelaySeconds() + 1);
+                    yield resumeTask(harness, sessionIdOf(previous).orElse(null), STALE_TASK);
+                }
                 default -> jobs.get(index);
             };
         }
@@ -192,17 +201,18 @@ public final class ResumabilityStage {
     }
 
     /**
-     * @param previous the observations of the jobs the resume form's job follows
-     * @return the session id the first job obtained; {@code null} when it obtained none
+     * @param previous the observations of the jobs the resume form's jobs follow
+     * @return the session id the first job obtained; empty when it obtained none
      */
-    private static @Nullable String sessionIdOf(List<StageObservation> previous) {
-        return previous.isEmpty() ? null : previous.getFirst().facts().measuredSessionId().orElse(null);
+    private static Optional<String> sessionIdOf(List<StageObservation> previous) {
+        return previous.isEmpty() ? Optional.empty() : previous.getFirst().facts().measuredSessionId();
     }
 
     /**
      * Waits the draft's chosen delay before the resume job starts, so the session age the stage records is the one the
      * operator chose and not the runner's latency. A run interrupted while it waits starts the job at once and measures
-     * what it then measures; the interrupt is kept for the next wait of the run.
+     * what it then measures; the interrupt is kept for the next wait of the run. The wait is bounded by the delay the
+     * draft chose and cannot observe the run's cancel, which the task source is not handed.
      *
      * @param seconds the delay the draft chose
      */
@@ -285,9 +295,15 @@ public final class ResumabilityStage {
         var first = observations.getFirst();
         var resumed = observations.get(RESUME_INDEX);
         var firstSession = first.facts().measuredSessionId();
+        if (firstSession.isEmpty()) {
+            return ProfileStages.FormMeasurement.notMeasured();
+        }
         // An id that is no plain token never reaches the argument vector, so the resume it would have made is no
-        // measure either: the stage reports the missing measure instead of failing the run.
-        if (firstSession.isEmpty() || !plainToken(firstSession.orElse(null))) {
+        // measure either: the stage reports the missing measure instead of failing the run. The id is untrusted text,
+        // so the record names its length and never the id.
+        var sessionId = firstSession.orElse("");
+        if (!plainToken(sessionId)) {
+            LOGGER.warn(RuntimeLogMessages.WARN.RESUME_SESSION_ID_REFUSED, sessionId.length());
             return ProfileStages.FormMeasurement.notMeasured();
         }
         // The resumed job must report the same session id: a fresh session reports another one, and the workspace canary

@@ -314,8 +314,8 @@ matrix no runtime record measured is `not_run` with `not_measured`, so no eligib
 returned, waits the draft's chosen delay before it starts that job, measures the window on the runtime's own clock — the
 time between the end of the first job and the start of the resume job — never hands a session id that is no plain token to
 the argument vector (such an id keeps the placeholder and leaves the resume unmeasured), resumes the session the first job
-obtained for the stale refusal, and reports `not_declared` for a draft that declares no form. It never credits a hold: nothing on its
-one-shot job path asks a question, delivers an answer and sees the same generation continue, so the hold is reported
+obtained for the stale refusal after a wait longer than the delay the resume proved — so a harness without an age limit
+proves no staleness and fails that check — and reports `not_declared` for a draft that declares no form. It never credits a hold: nothing on itsone-shot job path asks a question, delivers an answer and sees the same generation continue, so the hold is reported
 `not_measured` for every draft and a hold-only draft fails as a form the stage did not measure. Matched
 control: an evaluator fed a measured observation passes — for `faults` that is `FaultsEvaluation` with every fault
 measured, for `resumability` a measured resume — because no adapter of this repository produces a measured fault
@@ -335,7 +335,8 @@ _State after PLAN-CL-70:_ the `faults` stage no longer reads the answer; no adap
 the matrix observables, so every run is `not_measured` and the live measurement stays owed on an operator host. A
 consequence stated rather than hidden: no profile can become `worker.eligible` until an adapter measures a fault, because
 the eligibility gate requires the `faults` stage to pass. The session id and the resume argv are carried by `StageHarness`
-and `StageFacts`, which the assembly `plan-marshall-mcp` fills (its follow-up is named in the package file): a first job
+and `StageFacts`, which the assembly `plan-marshall-mcp` fills (its follow-up is the register's row in
+link:plans/owed-outside.adoc[the owed-outside register]): a first job
 whose result carries no session id leaves the resume unmeasured, whatever the worker answered.
 **The hold is unmeasured by this stage**: its reported form is `not_measured` for every draft, so a profile that declares
 `hold: true` rests on nothing this repository proves and the live hold measurement stays owed on an operator host (the

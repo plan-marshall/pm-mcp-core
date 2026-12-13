@@ -17,6 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -55,6 +58,7 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
  * The matrix, the trial count and the canary are the contract; the harness's path is generated. No real harness is run.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("The fault and resumability stages")
 class FaultsAndResumabilityStageTest {
 
@@ -162,7 +166,8 @@ class FaultsAndResumabilityStageTest {
             var resume = observation(start.plusSeconds(20), start.plusSeconds(23));
             var missing = observation(start.plusSeconds(30), start.plusSeconds(31));
             var stale = observation(start.plusSeconds(40), start.plusSeconds(41));
-            var drafts = List.of(new ResumabilityStage.Setup(true, true), new ResumabilityStage.Setup(true, false),
+            var drafts = List.of(new ResumabilityStage.Setup(true, true),
+                    new ResumabilityStage.Setup(true, false),
                     new ResumabilityStage.Setup(false, true), new ResumabilityStage.Setup(false, false));
             var checks = new ArrayList<Executable>();
             for (var setup : drafts) {
@@ -431,6 +436,9 @@ class FaultsAndResumabilityStageTest {
                     () -> assertEquals("form_not_measured",
                             run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
                             "The code names the unmeasured form"));
+            // The record's own text is the contract here; the identifier would not compile at the base sha, which the
+            // failing run of this test is taken at.
+            LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, "is no plain token");
         }
 
         @Test

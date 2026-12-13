@@ -901,7 +901,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The resume form's wiring in the assembly
 |package `profile-verification-stages`, closed by PLAN-CL-70 deliverable 3
-|The assembly reads the draft's `headless.resumability.resume.argv` into `StageHarness.resumeArguments` (exactly one `{{session_id}}` token), its `hold` and `resume` declarations and the chosen resume delay into `ResumabilityStage.Setup(holdDeclared, resumeDeclared, resumeDelaySeconds)`, and fills `StageFacts.sessionId` from the job's structured result at `session_id`; without the session id the resume stays unmeasured. The stage's stale refusal resumes the session the first job obtained, so a harness that continues a session of the chosen age measures no staleness — the age the operator chooses must lie below the harness's own limit, which the live measurement names.
+|The assembly reads the draft's `headless.resumability.resume.argv` into `StageHarness.resumeArguments` (exactly one `{{session_id}}` token), its `hold` and `resume` declarations and the chosen resume delay into `ResumabilityStage.Setup(holdDeclared, resumeDeclared, resumeDelaySeconds)`, and fills `StageFacts.sessionId` from the job's structured result at `session_id`; without the session id the resume stays unmeasured. The stale refusal resumes the session the first job obtained, after a wait longer than the chosen delay, so a harness that keeps no age limit continues it and the stage fails that check; the live measurement names the harness whose limit the chosen delay lies below.
 |`plan-marshall-mcp` (the assembly, the profile verification's composition)
 |none
 |===
@@ -1153,7 +1153,7 @@ Items only the operator can close, on their own host or in their own accounts.
 |`lesson-lifecycle`
 |The live hold, resume and fault-matrix measurements of the profile verification
 |package `profile-verification-stages`, closed by PLAN-CL-70 deliverable 3
-|Every proof of the stages `resumability` and `faults` is the scripted fixture harness: the live hold — which this repository's stage reports `not_measured` for every draft and never `hold=true` —, the live resume after the chosen delay, and the fault matrix at ten trials on a real harness are owed on a host with the harness (`PM-WATCH-CLIENT-22`), and the model-token cost of those runs is part of the item. Whether the stage's chosen resume delay lies below the harness's own session limit is settled by the same run.
+|Every proof of the stages `resumability` and `faults` is the scripted fixture harness: the live hold — which this repository's stage reports `not_measured` for every draft and never `hold=true` —, the live resume after the chosen delay, and the fault matrix at ten trials on a real harness are owed on a host with the harness (`PM-WATCH-CLIENT-22`), and the model-token cost of those runs is part of the item. The same run settles whether the harness refuses a session older than the stage's chosen delay, which is what the stale check asserts.
 |the operator (a host with the harness)
 |none
 |===

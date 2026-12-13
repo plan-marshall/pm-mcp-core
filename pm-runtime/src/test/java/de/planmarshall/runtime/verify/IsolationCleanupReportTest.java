@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,6 @@ import de.planmarshall.core.profile.stage.IsolationEvaluation;
 import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.core.profile.stage.StageStatus;
 import de.planmarshall.runtime.job.ProbeCandidate;
-import de.planmarshall.runtime.log.RuntimeLogMessages;
 import de.planmarshall.runtime.worker.DecoyServers;
 
 /**
@@ -57,6 +57,7 @@ class IsolationCleanupReportTest {
     @DisplayName("names a replaced job root component as a warning")
     void aReplacedJobRootComponentIsReported() throws Exception {
         var target = Files.createDirectories(workspaceParent.resolve(words().next()));
+        var replaced = new AtomicReference<Path>();
         var position = new AtomicInteger();
         try (var decoys = DecoyServers.start()) {
             var workers = workers(task -> {
@@ -69,6 +70,7 @@ class IsolationCleanupReportTest {
                 if (position.getAndIncrement() == IsolationEvaluation.FALLBACK_RUNS - 1) {
                     deleteTree(work);
                     Files.createSymbolicLink(work, target);
+                    replaced.set(work);
                 }
                 return job(instructionReport(work));
             });
@@ -78,8 +80,9 @@ class IsolationCleanupReportTest {
             assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
                     "The reported replacement keeps the stage result");
         }
-        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
-                RuntimeLogMessages.WARN.ISOLATION_CLEANUP_NOT_ANCHORED.resolveIdentifierString());
+        // The warning names the component the stage removed as the link, so the stage's own act is what this pins and
+        // not the workspace the runner removes afterwards.
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, replaced.get().toString());
     }
 
     private StageRunRequest request(DecoyServers decoys, StageWorkers workers) {
