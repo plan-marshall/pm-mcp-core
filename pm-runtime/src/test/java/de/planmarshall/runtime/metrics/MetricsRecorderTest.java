@@ -40,13 +40,13 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.config.MetricTag;
 import de.planmarshall.core.config.MetricsRegistry;
 import de.planmarshall.core.service.AuditSink;
-import de.planmarshall.core.store.JournalScope;
-import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.JournalScope;import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SleepSpan;
 import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaitRow;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.metrics.MetricsRecorder.WaitHandle;
 
@@ -78,7 +78,7 @@ class MetricsRecorderTest {
     void createRecorder() throws IOException {
         start = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
         end = start.plusSeconds(Generators.integers(1, 600).next());
-        scope = JournalScope.plan(base, "pm-mcp-core", "plan-" + Generators.letterStrings(6, 12).next());
+        scope = JournalScope.plan(base, "pm-mcp-core", "plan-" + CoreGenerators.lowerCaseWords(2, 20).next());
         Files.createDirectories(scope.journalFile().getParent());
         store = new MetricsStore(scope);
         registry = MetricCatalogue.inMemoryRegistry();
@@ -88,7 +88,7 @@ class MetricsRecorderTest {
     }
 
     private MetricsRecorder recorder(Instant from, Instant to, List<SleepSpan> spans) {
-        var clock = createMock(Clock.class);
+        Clock clock = createMock(Clock.class);
         expect(clock.instant()).andReturn(from).andReturn(to);
         expect(clock.getZone()).andReturn(ZoneOffset.UTC).anyTimes();
         replay(clock);
@@ -178,10 +178,12 @@ class MetricsRecorderTest {
         @Test
         @DisplayName("rebuilds the counted waits from the store after a restart")
         void restartEqualsBefore() {
-            var first = recorder(start, end, List.of());
-            endWait(first.beginWait(WaitReason.BUILD, MetricsRow.Phase.PHASE_5_EXECUTE));
-            endWait(first.beginWait(WaitReason.BUILD, MetricsRow.Phase.PHASE_5_EXECUTE));
-            endWait(first.beginWait(WaitReason.GIT, MetricsRow.Phase.PHASE_5_EXECUTE));
+            for (var index = 0; index < 2; index++) {
+                endWait(recorder(start, end.plusSeconds(index), List.of())
+                        .beginWait(WaitReason.BUILD, MetricsRow.Phase.PHASE_5_EXECUTE));
+            }
+            endWait(recorder(start, end, List.of())
+                    .beginWait(WaitReason.GIT, MetricsRow.Phase.PHASE_5_EXECUTE));
 
             var afterRestart = MetricCatalogue.inMemoryRegistry();
             new MetricsRecorder(afterRestart, store, List::of, Clock.systemUTC()).restore();
@@ -214,28 +216,28 @@ class MetricsRecorderTest {
             recorder.recordLocksAndLeases(inUse, inUse);
 
             assertAll(
-                    () -> assertEquals(inUse, registry.figure(MetricCatalogue.WORK_JOBS, List.of(
+                    () -> assertEquals((double) inUse, registry.figure(MetricCatalogue.WORK_JOBS, List.of(
                             new MetricTag(MetricCatalogue.KIND, "build"),
                             new MetricTag(MetricCatalogue.STATE, "running"))).measuredValue().orElseThrow(),
                             "the job figure should be the owner's count"),
-                    () -> assertEquals(inUse, registry.figure(MetricCatalogue.WORK_WORKERS, List.of(
+                    () -> assertEquals((double) inUse, registry.figure(MetricCatalogue.WORK_WORKERS, List.of(
                             new MetricTag("role", "writer"), new MetricTag("harness", "opencode"),
                             new MetricTag("model", "m"), new MetricTag(MetricCatalogue.STATE, "busy")))
                             .measuredValue().orElseThrow(), "the worker figure should be the owner's count"),
-                    () -> assertEquals(inUse, registry.figure(MetricCatalogue.WORK_TASKS, List.of(
+                    () -> assertEquals((double) inUse, registry.figure(MetricCatalogue.WORK_TASKS, List.of(
                             new MetricTag(MetricCatalogue.STATE, "queued"), new MetricTag("role", "writer")))
                             .measuredValue().orElseThrow(), "the queue's depth should be the queued count"),
-                    () -> assertEquals(inUse, registry.figure(MetricCatalogue.WORK_SCOPES, List.of(
+                    () -> assertEquals((double) inUse, registry.figure(MetricCatalogue.WORK_SCOPES, List.of(
                             new MetricTag("project", "pm-mcp-core"), new MetricTag(MetricCatalogue.KIND, "plan"),
                             new MetricTag(MetricCatalogue.STATE, "running"))).measuredValue().orElseThrow(),
                             "the scope figure should be the transition's count"),
-                    () -> assertEquals(inUse, registry.figure(MetricCatalogue.WORK_SLOTS, List.of(
+                    () -> assertEquals((double) inUse, registry.figure(MetricCatalogue.WORK_SLOTS, List.of(
                             new MetricTag(MetricCatalogue.KIND, "build"),
                             new MetricTag(MetricCatalogue.STATE, "in_use"))).measuredValue().orElseThrow(),
                             "the slot figure should be the scheduler's count"),
-                    () -> assertEquals(inUse, registry.figure(MetricCatalogue.WORK_LOCKS, List.of())
+                    () -> assertEquals((double) inUse, registry.figure(MetricCatalogue.WORK_LOCKS, List.of())
                             .measuredValue().orElseThrow(), "the lock figure should be the held locks"),
-                    () -> assertEquals(inUse, registry.figure(MetricCatalogue.WORK_LEASES, List.of())
+                    () -> assertEquals((double) inUse, registry.figure(MetricCatalogue.WORK_LEASES, List.of())
                             .measuredValue().orElseThrow(), "the lease figure should be the held leases"));
         }
 
@@ -264,7 +266,7 @@ class MetricsRecorderTest {
             var recorder = recorder(start, end, List.of());
             var bytes = Generators.longs(0, 1_000_000_000L).next();
             var measuredAt = start.minusSeconds(Generators.integers(1, 600).next());
-            var source = createMock(MachineStoreSize.class);
+            MachineStoreSize source = createMock(MachineStoreSize.class);
             expect(source.measure()).andReturn(Optional.of(new MachineStoreSize.Size(bytes, measuredAt)));
             replay(source);
 
@@ -282,7 +284,7 @@ class MetricsRecorderTest {
         @DisplayName("reads unavailable while the port answers none")
         void unavailable() {
             var recorder = recorder(start, end, List.of());
-            var source = createMock(MachineStoreSize.class);
+            MachineStoreSize source = createMock(MachineStoreSize.class);
             expect(source.measure()).andReturn(Optional.empty());
             replay(source);
 

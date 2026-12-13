@@ -87,8 +87,8 @@ class WaitReasonSchemaParityTest {
     void deliberateReasons() {
         var deliberate = Arrays.stream(WaitReason.values()).filter(WaitReason::deliberate).toList();
 
-        assertEquals(List.of(WaitReason.OPERATOR_WAIT, WaitReason.PAUSED, WaitReason.PREREQUISITE,
-                        WaitReason.REVIEW_BOT_WINDOW), deliberate,
+        assertEquals(List.of(WaitReason.REVIEW_BOT_WINDOW, WaitReason.OPERATOR_WAIT, WaitReason.PAUSED,
+                        WaitReason.PREREQUISITE), deliberate,
                 "exactly the four deliberate reasons should be deliberate");
     }
 }

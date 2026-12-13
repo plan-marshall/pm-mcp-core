@@ -65,6 +65,19 @@ public enum WaitReason {
     }
 
     /**
+     * @return whether an interval of this reason is deliberate — true for the operator wait, the pause, the prerequisite
+     *         wait and the review-bot rate window, and false for every poll miss (Job Runtime Specification § Wait
+     *         Attribution; the {@code deliberate} member of the {@code wait} row of {@code metrics.schema.json})
+     */
+    public boolean deliberate() {
+        return switch (this) {
+            case OPERATOR_WAIT, PAUSED, PREREQUISITE, REVIEW_BOT_WINDOW -> true;
+            case BUILD, GIT, CI, MODEL_JOB, MERGE_QUEUE, MERGE_MUTEX, SERVER_RETRY, PROVIDER_RATE_LIMIT,
+                 INTEGRITY_HOLD -> false;
+        };
+    }
+
+    /**
      * @param wireName the name of a reason in a store or a label
      * @return the reason of that name; empty if no reason has it
      */

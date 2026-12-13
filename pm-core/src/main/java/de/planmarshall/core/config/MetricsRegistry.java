@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.config;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -63,6 +64,18 @@ public interface MetricsRegistry {
      * @throws IllegalArgumentException if the figure is no gauge or a label is refused
      */
     void setGauge(String name, List<MetricTag> tags, double value);
+
+    /**
+     * Sets a gauge to a value that carries the instant it was measured at — the machine's store size is set from the
+     * sweep's own measurement, not from the moment the recorder runs.
+     *
+     * @param name       the figure's name, one of {@link #definitions()}
+     * @param tags       the labels of the instance
+     * @param value      the measured value
+     * @param measuredAt the instant the value belongs to
+     * @throws IllegalArgumentException if the figure is no gauge or a label is refused
+     */
+    void setGauge(String name, List<MetricTag> tags, double value, Instant measuredAt);
 
     /**
      * Marks a gauge as {@code unavailable}: nothing measured it, and the answer is never a {@code 0}.

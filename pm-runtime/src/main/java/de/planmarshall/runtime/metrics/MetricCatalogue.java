@@ -41,6 +41,30 @@ public class MetricCatalogue {
     /** The counted waits; its label {@code kind} is one {@link WaitReason}. */
     public static final String WORK_WAITS = "work.waits";
 
+    /** The scopes by kind, state and project. */
+    public static final String WORK_SCOPES = "work.scopes";
+
+    /** The tasks by state and role; the queue's depth is the figure's {@code queued} state. */
+    public static final String WORK_TASKS = "work.tasks";
+
+    /** The workers by role, harness, model and state. */
+    public static final String WORK_WORKERS = "work.workers";
+
+    /** The jobs by kind and state. */
+    public static final String WORK_JOBS = "work.jobs";
+
+    /** The slots by kind and the measured state, {@code in_use} or {@code cap}. */
+    public static final String WORK_SLOTS = "work.slots";
+
+    /** The locks held. */
+    public static final String WORK_LOCKS = "work.locks";
+
+    /** The leases held. */
+    public static final String WORK_LEASES = "work.leases";
+
+    /** The machine's store size, measured by the periodic sweep. */
+    public static final String RUNTIME_DISK_MACHINE_STORE = "runtime.disk.machine_store";
+
     /** The label that carries a figure's closed partition. */
     public static final String KIND = "kind";
 
@@ -78,20 +102,20 @@ public class MetricCatalogue {
                 gauge("models.total_tokens", "tokens", Set.of("model", "role", KIND), Set.of("model", "role", KIND),
                         TASK_ROW),
                 gauge("runtime.cpu", "percent", Set.of(), Set.of(), START_SEQUENCE),
-                gauge("runtime.disk.machine_store", "bytes", Set.of(), Set.of(), PERIODIC_SWEEP),
+                gauge(RUNTIME_DISK_MACHINE_STORE, "bytes", Set.of(), Set.of(), PERIODIC_SWEEP),
                 gauge("runtime.listeners", "count", Set.of(STATE), Set.of(STATE), TRANSPORT),
                 gauge("runtime.memory.heap", "bytes", Set.of(), Set.of(), START_SEQUENCE),
                 gauge("runtime.memory.resident", "bytes", Set.of(), Set.of(), START_SEQUENCE),
                 gauge("runtime.uptime", "seconds", Set.of(), Set.of(), START_SEQUENCE),
-                gauge("work.jobs", "count", Set.of(KIND, STATE), Set.of(KIND, STATE), JOB_RUNNER),
-                gauge("work.leases", "count", Set.of(), Set.of(), LOCKS_AND_LEASES),
-                gauge("work.locks", "count", Set.of(), Set.of(), LOCKS_AND_LEASES),
-                gauge("work.scopes", "count", Set.of(KIND, STATE, "project"), Set.of(KIND, STATE, "project"),
+                gauge(WORK_JOBS, "count", Set.of(KIND, STATE), Set.of(KIND, STATE), JOB_RUNNER),
+                gauge(WORK_LEASES, "count", Set.of(), Set.of(), LOCKS_AND_LEASES),
+                gauge(WORK_LOCKS, "count", Set.of(), Set.of(), LOCKS_AND_LEASES),
+                gauge(WORK_SCOPES, "count", Set.of(KIND, STATE, "project"), Set.of(KIND, STATE, "project"),
                         TRANSITIONS),
-                gauge("work.slots", "count", Set.of(KIND, STATE), Set.of(KIND, STATE), SLOT_SCHEDULER),
-                gauge("work.tasks", "count", Set.of(STATE, "role"), Set.of(STATE, "role"), TASK_QUEUE),
+                gauge(WORK_SLOTS, "count", Set.of(KIND, STATE), Set.of(KIND, STATE), SLOT_SCHEDULER),
+                gauge(WORK_TASKS, "count", Set.of(STATE, "role"), Set.of(STATE, "role"), TASK_QUEUE),
                 counter(WORK_WAITS, Set.of(KIND), Set.of(KIND), WAIT_REGISTRATIONS),
-                gauge("work.workers", "count", Set.of("role", "harness", "model", STATE),
+                gauge(WORK_WORKERS, "count", Set.of("role", "harness", "model", STATE),
                         Set.of("role", "harness", "model", STATE), SUPERVISOR));
     }
 

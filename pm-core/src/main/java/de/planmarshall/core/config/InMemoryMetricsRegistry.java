@@ -10,6 +10,7 @@
 package de.planmarshall.core.config;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -95,9 +96,15 @@ public final class InMemoryMetricsRegistry implements MetricsRegistry {
 
     @Override
     public void setGauge(String name, List<MetricTag> tags, double value) {
+        setGauge(name, tags, value, clock.instant());
+    }
+
+    @Override
+    public void setGauge(String name, List<MetricTag> tags, double value, Instant measuredAt) {
         var definition = require(name, tags, MetricKind.GAUGE);
+        Objects.requireNonNull(measuredAt, "measuredAt");
         figures.put(Instance.of(name, tags),
-                new MetricValue(definition.name(), definition.kind(), definition.unit(), tags, value, clock.instant()));
+                new MetricValue(definition.name(), definition.kind(), definition.unit(), tags, value, measuredAt));
     }
 
     @Override

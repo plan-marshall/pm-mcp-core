@@ -28,6 +28,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.store.PauseSlices.WaitSlice;
 /**
  * The attribution of a wait interval to its slices (Runtime Lifecycle Specification, Clock Gap; Job Runtime
  * Specification, Wait Attribution): every kept sleep span becomes a {@code paused} slice with {@code deliberate: true},
