@@ -7,7 +7,7 @@
  * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
  * the root of this repository.
  */
-package de.planmarshall.runtime.start;
+package de.planmarshall.core.store;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -18,13 +18,17 @@ import java.util.Objects;
  * the start of the observation interval that found the divergence
  * (doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc, Clock Gap).
  * <p>
- * The specification gives the divergence, not the instant, so the placement is a decision of this package and is
- * recorded in ADR 019: the previous observation is an awake instant, so the span is placed at
+ * The specification gives the divergence, not the instant, so the placement is a decision of the observer and is
+ * recorded in ADR {@code runtime-start/019}: the previous observation is an awake instant, so the span is placed at
  * {@code [previous observation, previous observation + divergence]}, even though the divergence is known only once the
  * machine is awake again. {@link #observedAt()} is the wall instant of the observation that found it, so the whole
  * observation interval is {@code [start, observedAt]}; a consumer that subtracts the span needs that interval, because
  * the divergence alone ends before the observation does. A wall step that would place the observation before the span
  * start is clamped to the start by the observer.
+ * <p>
+ * The span lives in the store layer beside the wait attribution that consumes it ({@link PauseSlices}), not in the
+ * module that observes it, so the workflow engine can slice a wait by the spans its port reads (ADR
+ * {@code core-store/108}).
  *
  * @param start      the instant the span is placed at, {@code end - duration}
  * @param duration   the divergence of the two clocks, always positive

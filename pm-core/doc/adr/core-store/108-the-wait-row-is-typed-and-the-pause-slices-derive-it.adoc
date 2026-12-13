@@ -1,0 +1,61 @@
+= ADR core-store/108: The Wait Row Is Typed and the Pause Slices Derive It
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-13.
+
+== Context
+
+`MetricsCodec` kept a row of another kind as the raw JSON text it was read with (`MetricsCodec.java:50-51`), so a
+`wait` row was a string the store could carry but nothing could read, refuse or attribute. The wait attribution existed
+only as `PauseSlices` in `runtime.start` of `pm-runtime`, derivable from a sleep span but called by nothing: no wait row
+was written, and the workflow engine — which records the waits of a plan through its own writer seam — could not slice
+a wait by it either.
+
+== Decision
+
+`WaitRow` (`de.planmarshall.core.store`) is the typed row: `phase`, `wait_reason` as the closed `WaitReason`,
+`deliberate`, `duration_ms` and `started_at` — the schema's five members beside the `kind` the codec writes — and no
+others. `MetricsCodec`
+reads and writes it strictly — an undeclared reason and a missing member are refused with the member named — and
+`MetricsStore.append` takes one row or the several rows of one ended interval and writes them in one scope transaction.
+`metrics.schema.json` is read, not changed. A wait row always carries a phase, so it belongs to a plan's store; the epic
+and workspace stores refuse it.
+
+`PauseSlices` and its input value `SleepSpan` move from `runtime.start` of `pm-runtime` to `core.store`, and `WaitSlice`
+carries `WaitReason` instead of a string. The runtime observes the spans (`SleepSpanObserver` stays where it is) and the
+workflow engine reads them through its `core.spi` port; both derive the slices with the one class. `PauseSlicesTest`
+moves with it and its cases are unchanged in substance.
+
+`WaitReason.deliberate()` states the schema's rule: an interval is deliberate exactly for the operator wait, the pause,
+the prerequisite wait and the review-bot rate window.
+
+== Alternatives Considered
+
+* *Keep the wait row as raw text and write it by string concatenation in the recorder*: refused. The schema would be
+  unchecked at the write, and a reason outside the enum would be discovered only by the next reader.
+* *Keep `PauseSlices` in `runtime.start` and duplicate the derivation for the engine*: refused. Two derivations of the
+  same slices would drift, and `pm-workflow` may not depend on `pm-runtime`.
+* *Put `PauseSlices` in `core.spi`*: refused. It is a derivation over the store's row vocabulary, not an engine port; the
+  port the engine reads sleep spans through is declared separately.
+
+== Consequences
+
+* The recorder (`runtime.metrics.MetricsRecorder`) appends the slices of an ended wait and counts each into
+  `work.waits`; a wait still open appends nothing.
+* The codec's document gains a `waitRows` component; a caller that only writes task, idle and foreign rows keeps its
+  three-argument constructor.
+* `SleepSpanObserverTest` imports `SleepSpan` from `core.store`; the observer's behaviour is unchanged.
+
+== Source
+
+The pull request of PLAN-CL-26 (`feature/cl-26-runtime-metrics`); work package
+link:../../../../doc/plans/runtime-metrics.adoc[`runtime-metrics`], task 3;
+link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#_bounded_long_poll_progress_reset_waiting_primitives_pm_wf_8_pm_impl_4[Job
+Runtime § Wait Attribution]; operator decision 2026-12-11 (grilling pass 5, M7); orchestrator decisions
+2026-12-11 (grilling pass 3, I7; grilling pass 4, D-7).

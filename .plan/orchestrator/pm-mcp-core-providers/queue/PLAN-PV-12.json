@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-CL-26",
-  "slug": "runtime-metrics",
-  "workstream": "WS-05",
+  "id": "PLAN-PV-12",
+  "slug": "git-facade-corrections",
+  "workstream": "WS-01",
   "status": "running",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 26
+  "seq": 12
 }
