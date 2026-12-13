@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-PV-09",
+  "slug": "git-trial-merge-diff-hunks-and-path-log",
+  "workstream": "WS-01",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "pv-09-git-trial-merge-diff-hunks-and-path-log",
+  "pr": "872",
+  "landing": "landings/PLAN-PV-09.md",
+  "seq": 9
+}
