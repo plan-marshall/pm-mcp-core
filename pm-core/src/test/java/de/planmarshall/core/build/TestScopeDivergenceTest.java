@@ -245,6 +245,8 @@ class TestScopeDivergenceTest {
                             "a blank module records nothing"),
                     () -> assertTrue(SkippedTest.recorded("pm-core", " ", null).isEmpty(),
                             "a blank test name records nothing"),
+                    () -> assertTrue(SkippedTest.recorded("pm-core", "\u2000".repeat(SkippedTest.MAX_TEST) + "x",
+                            null).isEmpty(), "a cut name of only spaces records nothing"),
                     () -> assertEquals("pm-core", SkippedTest.recorded("pm-core", "test", null)
                             .orElseThrow().module(), "a labelled test is recorded"));
         }

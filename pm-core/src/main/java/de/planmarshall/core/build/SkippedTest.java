@@ -69,8 +69,9 @@ public record SkippedTest(String module, String test, @Nullable String reason) {
      * The parsers read untrusted log text whose per-line cap admits a name or reason longer than the schema's bounds, so
      * a value is cut here rather than thrown: a throwing parse would lose every diagnostic of the run for one hostile
      * line. For the same reason a line that leaves no label to record the test under — a blank module or a blank test
-     * name, which the schema refuses — records nothing and returns empty, and never throws. A caller that already holds a
-     * bounded value uses the constructor, which refuses an over-long one.
+     * name, which the schema refuses — records nothing and returns empty, and never throws. The test name is cut before it
+     * is judged, so a name whose first {@value #MAX_TEST} code points hold nothing visible is blank after the cut and is
+     * dropped as well. A caller that already holds a bounded value uses the constructor, which refuses an over-long one.
      *
      * @param module the module label the parser read the test under
      * @param test   the test name as the log printed it
@@ -78,11 +79,11 @@ public record SkippedTest(String module, String test, @Nullable String reason) {
      * @return the record, or empty when the log named no label the schema accepts
      */
     public static Optional<SkippedTest> recorded(String module, String test, @Nullable String reason) {
-        if (module.isBlank() || test.isBlank()) {
+        String cutTest = cut(test, MAX_TEST);
+        if (module.isBlank() || cutTest.isBlank()) {
             return Optional.empty();
         }
-        return Optional
-                .of(new SkippedTest(module, cut(test, MAX_TEST), reason == null ? null : cut(reason, MAX_REASON)));
+        return Optional.of(new SkippedTest(module, cutTest, reason == null ? null : cut(reason, MAX_REASON)));
     }
 
     /**
