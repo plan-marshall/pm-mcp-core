@@ -30,12 +30,12 @@ second write of the same report a no-op? And how does a report read on one devic
 as the audit log's is, so an append of the journal does not release the lock. The leaf lock is the last lock of any
 transaction (`LockOrder`), so a transition's transaction never holds it and the journal's transaction holds nothing else.
 
-**The owed report.** The writer writes the complete `report` event — its store-assigned id and its `sent_at` included —
-into the intent file beside the journal (`state/reports.jsonl.report-intent`) by one atomic rename under the leaf lock,
-appends the journal, and removes the intent only after the append returned. A stop leaves the intent, and
-`ReportJournal.recoverOwed` — every append runs it first — writes the owed reports and removes the intent. Because the
-intent holds the finished event, a second write of the same intent writes the same bytes, and the fold keeps one report
-per id: delivery is at least once and the report id is its deduplication key.
+**The owed report.** The writer writes the `report` event — its store-assigned id included — into the intent file beside
+the journal (`state/reports.jsonl.report-intent`) by one atomic rename under the leaf lock, appends the journal, and
+removes the intent only after the append returned. A stop leaves the intent, and `ReportJournal.recoverOwed` — every
+append runs it first — writes the owed reports and removes the intent. Because the intent holds the id the writer
+allocated, the recovery writes the report under that identity, and a report the journal already holds is not written
+again: delivery is at least once and the report id is its deduplication key.
 
 **The instants.** `created_at` is the instant the thing happened, stamped when the transition calls the port; `sent_at` is
 the instant the journal appended the report. A report written at the next start after a stop therefore carries the later

@@ -800,8 +800,8 @@ its own refusal. Unread reports are never removed by this code.
   two ids.
 * The fold is the state of the journal: it never guesses. A line the codec refuses is named with its number while the
   other lines stay readable, and a torn tail is repaired by the next append.
-* A report written from the intent keeps the id and `created_at` its intent carries; only `sent_at` is the one the
-  append stamp.
+* A report written from the intent keeps the id and `created_at` its intent carries; the append stamps `at` and
+  `sent_at` with its own instant, and a report the journal already holds is not written again.
 
 === Failure Modes
 

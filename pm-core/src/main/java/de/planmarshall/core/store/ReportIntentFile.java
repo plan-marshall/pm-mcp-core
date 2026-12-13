@@ -25,15 +25,15 @@ import de.planmarshall.core.store.JsonlStoreFile.Refused;
 
 /**
  * The intent file beside the report journal that owes the reports of a transition which committed while the journal
- * could not be appended ({@code <journal>.report-intent}): one {@code report} event per line, complete with its
- * store-assigned id and its {@code sent_at}, so writing the same intent again writes the same lines and the fold keeps
- * one report per id.
+ * could not be appended ({@code <journal>.report-intent}): one {@code report} event per line, complete with the
+ * store-assigned id the writer allocated, so the recovery writes the report the writer had decided under the identity it
+ * keeps.
  * <p>
  * The file exists only while a report is owed. The writer writes it durably, by one atomic rename under the leaf lock
  * of the journal, before it appends the journal, and removes it only after the journal holds every line it owes. A stop
  * between the two leaves the intent, and the next append of the journal — or the recovery of the runtime's start —
- * writes the owed reports once and removes the intent. This is the at-least-once delivery of the journal, made
- * idempotent by the report id.
+ * writes the owed reports once and removes the intent. A report the journal already holds is not written again, so a
+ * removal that failed rewrites nothing: delivery is at least once and the report id is its deduplication key.
  *
  * @param file    the intent file; kept absolute and normalized
  * @param lockKey the key of the lock that guards the journal and its intent
