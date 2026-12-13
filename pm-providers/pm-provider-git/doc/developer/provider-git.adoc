@@ -393,8 +393,9 @@ through — are asserted at the facade (`JGitOperationsTransportTest`, `JGitOper
 `LEASE_REFUSED` at the push that produces them.
 link:{test}/SingleOpeningPointTest.java[`SingleOpeningPointTest`]:: every construct that opens a repository — the two
 builders, a built repository, `Git.open`, `Git.init`, `Git.cloneRepository`, `new Git`, `RepositoryCache`, `FileKey` and
-`SubmoduleWalk` — is refused outside `CommitPathRefusals`, with a matched control per construct; the opened repository's
-refusing file system is proved in `CommitPathRefusalsTest`.
+`SubmoduleWalk` — is refused outside `CommitPathRefusals`, with a matched control per construct, a whitespace-spelled
+call and a static import of the opening API among them; the opened repository's refusing file system is proved in
+`CommitPathRefusalsTest`.
 link:{test}/JGitSourceRepositoryTest.java[`JGitSourceRepositoryTest`]:: `CorpusImport` of `pm-core` end to end with this adapter over two fixture repositories and an in-test `LfsObjectSource`: the pinned sources are fetched, verified and generated into items that `CorpusValidator` accepts; a changed file fails its hash and the run; a removed fixture repository is missed by name while the other source's items remain; a pinned commit the repository does not serve and a path that is no file at the pin are `pin_missing`; the default constructor fetches through `Remote.of`, whose policy admits the manifest's https origin with its port and nothing else.
 link:{test}/GitIdentityTest.java[`GitIdentityTest`]:: the runtime reference and its recognition, the resolution of a full
 commit id, an unknown name as `NOT_FOUND`, an abbreviated id as `NOT_FOUND` with its naming detail, and a branch named

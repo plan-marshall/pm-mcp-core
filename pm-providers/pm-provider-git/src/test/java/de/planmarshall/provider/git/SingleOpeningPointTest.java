@@ -9,6 +9,7 @@
  */
 package de.planmarshall.provider.git;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,12 +41,17 @@ class SingleOpeningPointTest {
 
     /**
      * Every construct by which JGit opens a repository: the two builders, a built repository, a {@code Git} instance
-     * and its factory methods, the process-wide cache, the file key of a repository and the submodule walk.
+     * and its factory methods, the process-wide cache, the file key of a repository and the submodule walk. The scan
+     * compares a whitespace-free copy of the source, so a legal spelling such as {@code Git .init(...)} is seen too.
      */
     private static final List<String> OPENING_CONSTRUCTS = List.of(
-            "FileRepositoryBuilder", "RepositoryBuilder", "new FileRepository(",
-            "Git.open(", "Git.init(", "Git.cloneRepository(", "new Git(",
+            "FileRepositoryBuilder", "RepositoryBuilder", "newFileRepository(",
+            "Git.open(", "Git.init(", "Git.cloneRepository(", "newGit(",
             "RepositoryCache", "FileKey", "SubmoduleWalk");
+
+    /** The static imports that would make a call of the opening API name no class. */
+    private static final List<String> STATIC_IMPORT_PREFIXES = List.of(
+            "importstaticorg.eclipse.jgit.api.", "importstaticorg.eclipse.jgit.storage.");
 
     @Test
     @DisplayName("no repository is opened outside the facade's single opening point")
@@ -75,6 +81,24 @@ class SingleOpeningPointTest {
     }
 
     @Test
+    @DisplayName("the scan refuses a whitespace-spelled opening call")
+    void scanRefusesAWhitespacedCall() {
+        assertTrue(namesAnOpeningConstruct("var repository = Git .init().setDirectory(dir).call();"),
+                "a space before the method name hides nothing");
+    }
+
+    @Test
+    @DisplayName("the scan refuses a static import of the opening API")
+    void scanRefusesAStaticImport() {
+        assertAll(
+                () -> assertTrue(namesAnOpeningConstruct("import static org.eclipse.jgit.api.Git.init;"),
+                        "a static import of the api is refused"),
+                () -> assertTrue(namesAnOpeningConstruct("import static org.eclipse.jgit.storage.file"
+                                + ".FileRepositoryBuilder.setup;"),
+                        "a static import of the storage builder is refused"));
+    }
+
+    @Test
     @DisplayName("a source that names no opening construct passes the scan")
     void scanAdmitsAPlainSource() {
         assertFalse(namesAnOpeningConstruct("var repository = openThroughTheOpeningPoint(root);"),
@@ -94,6 +118,8 @@ class SingleOpeningPointTest {
     }
 
     private static boolean namesAnOpeningConstruct(String source) {
-        return OPENING_CONSTRUCTS.stream().anyMatch(source::contains);
+        var compact = source.replaceAll("\\s+", "");
+        return OPENING_CONSTRUCTS.stream().anyMatch(compact::contains)
+                || STATIC_IMPORT_PREFIXES.stream().anyMatch(compact::contains);
     }
 }
