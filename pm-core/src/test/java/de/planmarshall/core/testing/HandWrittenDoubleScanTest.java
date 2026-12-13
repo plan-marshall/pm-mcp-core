@@ -180,8 +180,8 @@ class HandWrittenDoubleScanTest {
         Set<String> baseline = baseline();
 
         if (!baseline.equals(found)) {
-            Files.write(FOUND, found);
-            fail("the hand-written double scan differs from its baseline; compare " + FOUND + " with " + BASELINE);
+            var dumped = Files.write(FOUND, found);
+            fail("the hand-written double scan differs from its baseline; compare " + dumped + " with " + BASELINE);
         }
     }
 
