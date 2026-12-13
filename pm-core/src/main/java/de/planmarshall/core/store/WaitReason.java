@@ -50,7 +50,7 @@ public enum WaitReason {
     PROVIDER_RATE_LIMIT("provider_rate_limit"),
     /** The time a plan holds for a named prerequisite to land. */
     PREREQUISITE("prerequisite"),
-    /** The scope held by an integrity breach, recorded deliberate. */
+    /** The scope held by an integrity breach, recorded not deliberate (the schema's description of the reason). */
     INTEGRITY_HOLD("integrity_hold");
 
     private final String wireName;

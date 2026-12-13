@@ -116,9 +116,8 @@
  * {@code clock-gap.properties}, and the detector excludes them, so a sleep opens no hold and a hold already open stays
  * open. The idle span is the awake time since the progress stamp
  * {@link de.planmarshall.runtime.start.ProgressAwakeStamps} carries, which the workflow engine writes; without a stamp
- * it falls back to the wall-clock idle at the first sighting. {@link de.planmarshall.core.store.PauseSlices}
- * attributes a kept
- * {@link de.planmarshall.core.store.SleepSpan} as a {@code paused} slice of a wait interval. The hold carries the
+ * it falls back to the wall-clock idle at the first sighting. {@link de.planmarshall.core.store.PauseSlices} attributes
+ * a kept {@link de.planmarshall.core.store.SleepSpan} as a {@code paused} slice of a wait interval. The hold carries the
  * scope's position — the call path of the scope's call stack from the root frame
  * outward and the plan instance version in force — and declares the shared shapes {@link
  * de.planmarshall.runtime.start.Awaited} and {@link de.planmarshall.runtime.start.CorrelationIds} that the hold

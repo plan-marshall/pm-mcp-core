@@ -48,7 +48,7 @@ import de.planmarshall.core.store.StoreRefusal;
  * own.
  * <p>
  * {@link #fill(MetricsRegistry)} sets the {@code models.*} figures for the current hour, today and the seven days; it is
- * the recording call of the start, so a restart shows the state the stores hold.
+ * meant as the recording call of a start, so a restart shows the state the stores hold, and no caller exists yet.
  *
  * @since 0.1
  */
@@ -112,9 +112,6 @@ public final class ModelWindows {
         var hour = Instant.now(clock).truncatedTo(ChronoUnit.HOURS);
         for (var window : derived.windows()) {
             if (window.window() == Window.HOUR && !hour.equals(window.windowStart())) {
-                continue;
-            }
-            if (window.calls() == null) {
                 continue;
             }
             var tags = List.of(new MetricTag("model", window.model()), new MetricTag("role", window.role()),
@@ -201,11 +198,21 @@ public final class ModelWindows {
 
     private static final long DAYS_IN_WINDOW = 7L;
 
-    private static List<ModelWindow> flatten(Map<ModelRole, Windows> totals) {
+    /**
+     * @param totals the running sums of every model and role the sources name
+     * @return the windows, an explicit zero for a window of a known model and role that no row matched — the sources
+     *         were read, and nothing matched
+     */
+    private List<ModelWindow> flatten(Map<ModelRole, Windows> totals) {
         var windows = new ArrayList<ModelWindow>();
         totals.forEach((key, value) -> {
             for (var window : Window.values()) {
-                for (var bucket : value.buckets(window)) {
+                var start = startOf(window);
+                var buckets = new ArrayList<>(value.buckets(window));
+                if (buckets.stream().noneMatch(bucket -> bucket.start().equals(start))) {
+                    buckets.add(new Bucket(start, 0, 0L, 0L, 0L));
+                }
+                for (var bucket : buckets) {
                     windows.add(ModelWindow.builder().model(key.model()).role(key.role()).window(window)
                             .windowStart(bucket.start()).calls(bucket.calls()).tokens(bucket.tokens())
                             .tokensIn(bucket.tokensIn()).tokensOut(bucket.tokensOut()).build());
@@ -215,6 +222,15 @@ public final class ModelWindows {
         windows.sort(Comparator.comparing(ModelWindow::model).thenComparing(ModelWindow::role)
                 .thenComparing(ModelWindow::window).thenComparing(ModelWindow::windowStart));
         return List.copyOf(windows);
+    }
+
+    /** @return the start of the window a fill of this instant reads: the hour, today or the seven days */
+    private Instant startOf(Window window) {
+        return switch (window) {
+            case HOUR -> clock.instant().truncatedTo(ChronoUnit.HOURS);
+            case TODAY -> today().atStartOfDay(ZoneOffset.UTC).toInstant();
+            case SEVEN_DAYS -> weekStart();
+        };
     }
 
     /** A model and the role it served: the labels of the model figures (the aggregate has no harness). */

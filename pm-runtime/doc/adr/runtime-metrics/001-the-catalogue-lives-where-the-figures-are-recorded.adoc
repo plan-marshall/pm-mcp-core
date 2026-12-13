@@ -46,8 +46,8 @@ stamp that the system view reads, and they are named as owed to the status resou
 
 * A new figure is one entry in `MetricCatalogue`; the registry, the snapshot and the change feed need no edit.
 * The two text facts are recorded as owed outside (`pm-mcp-server`'s system view), never as registry figures.
-* The `models.*` figures are gauges per window; the recording call that fills them is the metrics recorder's, and the
-  first call after a start fills them from the recovered state.
+* The `models.*` figures are gauges per window; the recording call that fills them is `ModelWindows.fill`, and a start
+  that wires it calls it from the state the stores hold — no caller exists yet.
 
 == Source
 

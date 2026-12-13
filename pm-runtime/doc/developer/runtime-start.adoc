@@ -253,8 +253,8 @@ clock, so the observer then keeps no span.
 `PauseSlices`:: The attribution of a wait interval to its slices, which lives in
 link:../../../pm-core/doc/developer/core-store.adoc[`core.store`] since PLAN-CL-26: a kept span becomes a slice with the
 wait reason `paused` and `deliberate: true`, the rest keeps the wait's own reason, and the slices are contiguous and sum
-to the interval. The runtime's observer feeds it
-(link:runtime-metrics.adoc[`runtime.metrics`, the recorder]).
+to the interval. The runtime's recorder derives the slices of a wait with it
+(link:runtime-metrics.adoc[`runtime.metrics`]); the observer itself names no `PauseSlices`.
 
 The detector calls the observer at each read. Its idle span is the awake time since the progress stamp the workflow
 engine writes through `ProgressAwakeClock` (the runtime's `ProgressAwakeStamps`), so a sleep is excluded and a wall-clock

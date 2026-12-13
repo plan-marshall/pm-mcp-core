@@ -12,7 +12,7 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 The specification sections named are the single statement of what each task builds.
 
-. *The registry seam* over Micrometer: link:../specification/runtime-lifecycle/03-runtime-metrics.adoc#runtime-metrics[Runtime
+. *The registry seam*: link:../specification/runtime-lifecycle/03-runtime-metrics.adoc#runtime-metrics[Runtime
 Lifecycle § The Runtime's Metrics], the opening paragraph. *Built by PLAN-CL-26*: the plain-Java port `MetricsRegistry` of
 `core.config` and its in-memory implementation; the Micrometer adapter and the registry bean are the assembly's.
 . *The closed catalogue*, each metric recorded by the code its table row names: § The Runtime's Metrics, the table; the

@@ -20,7 +20,8 @@ a wait by it either.
 == Decision
 
 `WaitRow` (`de.planmarshall.core.store`) is the typed row: `phase`, `wait_reason` as the closed `WaitReason`,
-`deliberate`, `duration_ms` and `started_at`, the six members of the schema's `waitRow` and no others. `MetricsCodec`
+`deliberate`, `duration_ms` and `started_at` — the schema's five members beside the `kind` the codec writes — and no
+others. `MetricsCodec`
 reads and writes it strictly — an undeclared reason and a missing member are refused with the member named — and
 `MetricsStore.append` takes one row or the several rows of one ended interval and writes them in one scope transaction.
 `metrics.schema.json` is read, not changed. A wait row always carries a phase, so it belongs to a plan's store; the epic

@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -179,14 +180,51 @@ class ModelWindowsTest {
                     .tasksUnmeasured(0).totalIsFloor(false).build())), clock()).derive();
 
             assertAll(
+                    () -> assertEquals(before.matching(model, role, Window.TODAY).getFirst().calls(),
+                            after.matching(model, role, Window.TODAY).getFirst().calls(),
+                            "the day's calls should survive the deletion"),
+                    () -> assertEquals(before.matching(model, role, Window.SEVEN_DAYS).getFirst().calls(),
+                            after.matching(model, role, Window.SEVEN_DAYS).getFirst().calls(),
+                            "the seven days' calls should survive the deletion"),
                     () -> assertEquals(before.matching(model, role, Window.TODAY).getFirst().tokens(),
                             after.matching(model, role, Window.TODAY).getFirst().tokens(),
                             "the day's figure should survive the deletion"),
                     () -> assertEquals(before.matching(model, role, Window.SEVEN_DAYS).getFirst().tokens(),
                             after.matching(model, role, Window.SEVEN_DAYS).getFirst().tokens(),
                             "the seven days' figure should survive the deletion"),
-                    () -> assertTrue(after.matching(model, role, Window.HOUR).isEmpty(),
+                    () -> assertEquals(0L, after.matching(model, role, Window.HOUR).getFirst().calls(),
+                            "the aggregate should keep no hourly calls"),
+                    () -> assertEquals(0L, after.matching(model, role, Window.HOUR).getFirst().tokens(),
                             "the aggregate should keep no hourly split"));
+        }
+
+        @Test
+        @DisplayName("reads a window whose rows matched nothing as an explicit zero")
+        void explicitZero() throws Exception {
+            var plan = plan();
+            append(plan, now.minusSeconds(3600L * 3), 700L);
+
+            var derived = new ModelWindows(List.of(plan.store()), aggregate(List.of()), clock()).derive();
+
+            var currentHour = derived.matching(model, role, Window.HOUR).stream()
+                    .filter(window -> window.windowStart().equals(now.truncatedTo(ChronoUnit.HOURS))).findFirst()
+                    .orElseThrow();
+            assertAll(
+                    () -> assertTrue(derived.readable(), "a readable store should yield its windows"),
+                    () -> assertEquals(0L, currentHour.calls(), "a read window with no row should be zero calls"),
+                    () -> assertEquals(0L, currentHour.tokens(), "a read window with no row should be zero tokens"));
+        }
+
+        @Test
+        @DisplayName("reads a floor total as unavailable, never as an exact figure")
+        void floorTotalIsUnavailable() {
+            var day = LocalDate.ofInstant(now, ZoneOffset.UTC);
+            var derived = new ModelWindows(List.of(), aggregate(List.of(UsageRow.builder().day(day).projectId(project)
+                    .model(model).role(role).calls(2).tokensIn(1_000L).tokensOut(0L).totalTokens(1_000L).tasks(2)
+                    .tasksUnmeasured(1).totalIsFloor(true).build())), clock()).derive();
+
+            assertNull(derived.matching(model, role, Window.TODAY).getFirst().tokens(),
+                    "a floor total should read unavailable");
         }
     }
 
