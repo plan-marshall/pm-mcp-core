@@ -740,7 +740,7 @@ public final class JGitOperations implements GitOperations {
         }
         var commitId = ObjectId.fromString(input.commit());
         try (Repository repository = CommitPathRefusals.openGitDirectory(input.cache());
-                RevWalk walk = new RevWalk(repository)) {
+             RevWalk walk = new RevWalk(repository)) {
             if (!repository.getObjectDatabase().has(commitId)
                     || repository.open(commitId).getType() != Constants.OBJ_COMMIT) {
                 return GitCoreMapping.unknownRevision(commitId.name());
