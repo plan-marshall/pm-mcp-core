@@ -669,10 +669,9 @@ generated checks add 321 dynamic cases and three guard tests, so this plan's own
 (29 skipped), `pm-workflow` 3394, `pm-runtime` 3899 (7 skipped) and the six provider modules 1309 — 15111 executed. The
 measured split of the 15100 run at `4b37927e`: `pm-core` and `pm-runtime` together 10402, `pm-workflow` 3389, the six
 provider modules 1309. The F1 population is measured at `8e294265^1` and `8e294265` (later plans have since added
-more): `pm-core` 81 → 76 test files (`*BuilderContractTest.java`, five removed; 84 → 80 class declarations, three of
-them inside other files) and 77 files including the generated check, `pm-runtime` 44 → 37 builder and records classes
-(seven removed) and 38 including the check, `pm-workflow` 57 → 44 `*RecordsTest` (thirteen removed) and 45 including the
-check (`git ls-tree` over `src/test/java` at both commits).
+more): `pm-core` 81 → 76 test files (`*BuilderContractTest.java`, five removed) and 77 files including the generated
+check, `pm-runtime` 44 → 37 builder and records classes (seven removed) and 38 including the check, `pm-workflow` 57 →
+44 `*RecordsTest` (thirteen removed) and 45 including the check (`git ls-tree` over `src/test/java` at both commits).
 
 == Source
 
