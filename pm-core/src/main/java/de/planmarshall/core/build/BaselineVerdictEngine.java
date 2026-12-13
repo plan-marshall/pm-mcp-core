@@ -168,23 +168,29 @@ public class BaselineVerdictEngine {
         var matched = new boolean[planDiagnostics.size()];
         for (int index : order) {
             Diagnostic diagnostic = planDiagnostics.get(index);
-            var unused = remaining.get(FailureFingerprint.of(diagnostic));
-            if (unused == null) {
-                continue;
-            }
-            for (Severity severity : Severity.values()) {
-                if (severity.compareTo(diagnostic.severity()) > 0) {
-                    break;
-                }
-                int available = unused.getOrDefault(severity, 0);
-                if (available > 0) {
-                    unused.put(severity, available - 1);
-                    matched[index] = true;
-                    break;
-                }
-            }
+            matched[index] = consume(remaining.get(FailureFingerprint.of(diagnostic)), diagnostic.severity());
         }
         return matched;
+    }
+
+    /**
+     * Takes one unused occurrence of the plan diagnostic's severity or a more severe one, the most severe first.
+     *
+     * @param unused the fingerprint's unused occurrences by severity, or {@code null} where the base holds none
+     * @param floor  the plan diagnostic's severity, the least severe occurrence that can carry it
+     * @return whether an occurrence carried it
+     */
+    private static boolean consume(@Nullable EnumMap<Severity, Integer> unused, Severity floor) {
+        if (unused == null) {
+            return false;
+        }
+        for (Severity severity : Severity.values()) {
+            if (severity.compareTo(floor) <= 0 && unused.getOrDefault(severity, 0) > 0) {
+                unused.put(severity, unused.getOrDefault(severity, 0) - 1);
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
