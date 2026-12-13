@@ -55,6 +55,12 @@ public final class GitCoreMapping {
     /** The detail prefix of a digest that could not be produced. */
     static final String UNAVAILABLE = "unavailable: ";
 
+    /** The detail prefix of a remote the policy refuses. */
+    static final String REMOTE_REFUSED = "remote refused: ";
+
+    /** The detail prefix of a capability the native variant does not serve. */
+    static final String CAPABILITY_REFUSED = "capability refused: ";
+
     /**
      * Maps the contract's credential onto the provider the library takes for one call.
      *
@@ -126,26 +132,28 @@ public final class GitCoreMapping {
 
     /**
      * The outcome of a remote the policy does not admit, or of a remote without URLs, which the contract used to
-     * call {@code REMOTE_ORIGIN_MISMATCH}.
+     * call {@code REMOTE_ORIGIN_MISMATCH}; the detail opens with the lost class, as {@link #unknownRevision(String)}
+     * does.
      *
      * @param detail the refused remote
      * @param <V>    the value type
-     * @return {@link GitOutcome#REFUSED_BY_POLICY}
+     * @return {@link GitOutcome#REFUSED_BY_POLICY} with the naming detail
      */
     public static <V> GitResult<V> remoteRefused(String detail) {
-        return GitResult.of(GitOutcome.REFUSED_BY_POLICY, detail);
+        return GitResult.of(GitOutcome.REFUSED_BY_POLICY, REMOTE_REFUSED + detail);
     }
 
     /**
      * The outcome of a capability the native variant does not serve, which the contract used to call
-     * {@code CAPABILITY_MISSING}.
+     * {@code CAPABILITY_MISSING}; the detail opens with the lost class, so a refused remote, a missing capability and
+     * a limit of the library are three distinguishable details.
      *
      * @param detail the refused capability
      * @param <V>    the value type
-     * @return {@link GitOutcome#REFUSED_BY_POLICY}
+     * @return {@link GitOutcome#REFUSED_BY_POLICY} with the naming detail
      */
     public static <V> GitResult<V> capabilityRefused(String detail) {
-        return GitResult.of(GitOutcome.REFUSED_BY_POLICY, detail);
+        return GitResult.of(GitOutcome.REFUSED_BY_POLICY, CAPABILITY_REFUSED + detail);
     }
 
     /**
@@ -205,28 +213,5 @@ public final class GitCoreMapping {
      */
     public static <V> GitResult<V> unavailable(String detail) {
         return GitResult.of(GitOutcome.FAILED, UNAVAILABLE + detail);
-    }
-
-    /**
-     * The outcome of a push the remote refused, which the contract used to call
-     * {@code REJECTED_NON_FAST_FORWARD}.
-     *
-     * @param detail the refused reference
-     * @param <V>    the value type
-     * @return {@link GitOutcome#REJECTED}
-     */
-    public static <V> GitResult<V> rejected(String detail) {
-        return GitResult.of(GitOutcome.REJECTED, detail);
-    }
-
-    /**
-     * The outcome of a leased push that lost a race, which the contract used to call {@code REJECTED_LEASE}.
-     *
-     * @param detail the refused reference
-     * @param <V>    the value type
-     * @return {@link GitOutcome#LEASE_REFUSED}
-     */
-    public static <V> GitResult<V> leaseRefused(String detail) {
-        return GitResult.of(GitOutcome.LEASE_REFUSED, detail);
     }
 }
