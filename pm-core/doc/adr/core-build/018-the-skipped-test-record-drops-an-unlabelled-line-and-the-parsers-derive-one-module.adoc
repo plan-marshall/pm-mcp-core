@@ -1,0 +1,68 @@
+= ADR 018: The Skipped-Test Record Drops an Unlabelled Line and the Parsers Derive One Module
+:nofooter:
+
+== Status
+
+Accepted. Supersedes ADR `core-build/015` in the part that states the module derivation and the record's throw-on-blank
+behaviour.
+
+== Date
+
+2026-12-13
+
+== Context
+
+ADR `core-build/015` gave the parsers one factory for a skipped test read from an untrusted log, `SkippedTest.recorded`,
+which cuts an over-long value rather than throwing, because a throwing parse would lose every diagnostic of the run for
+one hostile line. Two gaps in that boundary came out of the landing analysis of PLAN-AR-04 (defect L3-4), both found in
+the code:
+
+* Jest's and pytest's module derivation took the first segment of `path.split("/")`, which is the empty string for an
+  absolute path (`/abs/x.test.js`, `/abs/test_x.py`). `SkippedTest`'s compact constructor refuses a blank module, so
+  `recorded` threw where it was meant never to, and the whole parse was lost. Two separate copies of the derivation meant
+  the two parsers could diverge again.
+* A Gradle task path whose project segment is a Unicode space the ASCII `\s` does not match (`> Task :\u2000:test`) yields
+  a blank module, and a blank test name is refused the same way. The log can contain both; the factory therefore still
+  had a throwing input.
+
+The landing's leaf reading also named a Gradle test name of a single non-breaking space. Re-read here, it is refuted: the
+Gradle parser records `class + " > " + name`, so the class prefix keeps the name non-blank whatever the name holds.
+
+== Decision
+
+* **Jest and pytest share one derivation,** `SkippedTest.moduleOf(path)`, a package-private function of the record: the
+  first non-empty segment of the path, so an absolute path names the segment after its leading separator (`/abs/x.py` is
+  `abs`), and `root` where the path names no separator or no other segment. A path that ends in a separator names its last
+  non-empty segment (`a/` is `a`), where the old code answered `root`.
+* **`SkippedTest.recorded` returns `Optional<SkippedTest>` and never throws.** A line whose module or test name is blank
+  records nothing and returns empty; the schema refuses a blank label (`minLength` 1), and dropping the record is the
+  honest answer where inventing a label would store a fact the log does not carry. The constructor keeps its throw for a
+  caller that already holds a value.
+* The Gradle parser passes its task-derived module to the same factory and records the skip only when the task is a test
+  task and the module is not blank, so a Unicode-space project segment drops that one skip instead of losing the parse.
+
+== Alternatives Considered
+
+* *Substitute `root` for a blank module.* Not taken: a blank module is not the root module, and substituting it would
+  attach the skip to a module the log never named.
+* *Invent a name for a blank test name.* Not taken: the same reason, and the Jest parser's diagnostic marker
+  (`test failure (no visible name)`) labels a diagnostic the log does carry, not a skip it does not.
+* *Validate in each parser and keep the factory throwing.* Not taken: the guard would be written three times and the
+  factory would still throw for the next caller, which is exactly the defect.
+* *Give Jest and pytest one parser-side helper each.* Not taken: the two copied derivations are how the divergence arose.
+
+== Consequences
+
+* A skip whose label is blank is not recorded; the rest of the parse — diagnostics, counts, the other skips — is intact,
+  and no log line can cost the parse.
+* The Jest and pytest labels cannot diverge again, and an absolute path names a real module segment.
+* The trailing-separator answer changes from `root` to the last non-empty segment; no fixture pins the old answer.
+* PLAN-AR-11's label-to-module mapping inherits the corrected derivation.
+
+== Source
+
+* Landing analysis: `landings/PLAN-AR-04.md` of the epic `pm-mcp-core-architecture`, defect L3-4
+* Specification: link:../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 3]
+* Schema: link:../../../src/main/resources/de/planmarshall/core/store/job-record.schema.json[`job-record.schema.json` § `gate_facts.skipped_tests`]
+* Developer guide: link:../../developer/core-build.adoc#_the_test_scope_divergence_and_the_recorded_skips[`core.build` § The test-scope divergence and the recorded skips]
+* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1

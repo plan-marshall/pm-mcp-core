@@ -3,8 +3,8 @@
 
 == Status
 
-Accepted. Supersedes ADR `core-build/016` in the part that names the diagnostic's kind and the message treatment; its
-framing and normalisation stand.
+Accepted. Supersedes ADR `core-build/016` in the part that names the diagnostic's kind and the message treatment, and in
+the part that states the engine's set-membership match; its framing and normalisation stand.
 
 == Date
 
@@ -46,10 +46,10 @@ too permissive.
   plan-caused or debt and never both and never neither.
 * **The diagnostic's kind is the envelope's build kind.** `FailureFingerprint` states the total mapping from `Category`
   to the envelope's closed set once, as a `switch` over the enum with no `default`, so a category added without a kind
-  does not compile: the compilation, dependency and import failures are `compile`, a failing test is `test`, the Javadoc,
-  deprecation and unchecked warnings, the rewriting tool's lines and the lint, type-checking and test-collection findings
-  are `quality_gate`, and `UNRECOGNIZED` and `OTHER` are `unparsed`. No category produces `arch_gate`; that kind belongs
-  to the architecture gate, whose findings the parsers do not file.
+  does not compile: the compilation, dependency, import and npm failures are `compile`, a failing test is `test`, the
+  Javadoc, deprecation and unchecked warnings, the rewriting tool's lines and the lint, type-checking and test-collection
+  findings are `quality_gate`, and `UNRECOGNIZED` and `OTHER` are `unparsed`. No category produces `arch_gate`; that kind
+  belongs to the architecture gate, whose findings the parsers do not file.
 * **The fingerprint applies the envelope's message bound.** `FailureFingerprint.of(class, kind, file, message)` cuts the
   message at the envelope's `maxLength` of 400 code points and then normalises it, so a message the envelope stores
   shortened and a diagnostic that carries it in full have one value.
@@ -73,12 +73,20 @@ too permissive.
 
 == Consequences
 
+* Two diagnostics that differ only beyond the envelope's 400 code points share one fingerprint, because the envelope
+  could not tell them apart either; the diagnostic storage holds 500 code points, so a plan diagnostic whose message
+  differs from the base's only in that window reads as the base's. This is the envelope's own resolution, not a defect of
+  the match.
+* A producer of a failure envelope bounds its own message before it normalises it, never after: a cut that lands inside a
+  whitespace run would leave a trailing space that the normalisation has already collapsed, so the two sides would differ
+  by one invisible character. The producer passes its closed kind and its bounded message to the same function.
 * The pinned digests of `baseline-verdict-cases.json` keep their values: their messages lie below the bound and the
   four-argument function keeps its framing and normalisation.
-* A producer of a failure envelope passes its closed kind to `FailureFingerprint.of(class, kind, file, message)` and a
-  message the envelope stores within its own bound; a partly stored message is cut by the fingerprint to the same value.
-* ADR `core-build/016` no longer states the kind or the message treatment; it is read for the framing and the
-  normalisation only.
+* A failing test and a good one are told apart by the kind alone: a machine's `Category` no longer reaches the fingerprint
+  in the parser's vocabulary, so a consumer that read a fingerprint's kind as a category name must read the envelope's
+  closed kind instead.
+* ADR `core-build/016` no longer states the kind, the message treatment or the set-membership match; it is read for the
+  framing and the normalisation only.
 * PLAN-AR-09, -10 and -11 build on the corrected engine and inherit the counted match.
 
 == Source

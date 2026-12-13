@@ -1984,7 +1984,8 @@ Documentation: link:../pm-core/doc/developer/core-build.adoc#_the_gate_facts_the
 link:../pm-core/doc/adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc[ADR core-build/014],
 link:../pm-core/doc/adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc[ADR core-build/015],
 link:../pm-core/doc/adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR core-build/016],
-link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR core-build/017]
+link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR core-build/017],
+link:../pm-core/doc/adr/core-build/018-the-skipped-test-record-drops-an-unlabelled-line-and-the-parsers-derive-one-module.adoc[ADR core-build/018]
 
 == link:../../plan-marshall-documentation/doc/requirements/07-credentials.adoc[Credentials]
 

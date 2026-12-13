@@ -5,8 +5,9 @@
 
 Accepted. Superseded in part by
 link:017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR `core-build/017`]:
-the diagnostic's kind is the failure envelope's build kind, not the category name, and the message is bounded at the
-envelope's 400 code points before it is normalised. The framing, the normalisation and the "one function" rule stand.
+the diagnostic's kind is the failure envelope's build kind, not the category name, the message is bounded at the
+envelope's 400 code points before it is normalised, and the baseline match counts the base's occurrences under a severity
+floor instead of asking set membership. The framing, the normalisation and the "one function" rule stand.
 
 == Date
 
@@ -38,6 +39,8 @@ parser names a category.
   the message at the envelope's `maxLength` before normalising, so the two values agree for one failure._
 * The engine compares by the fingerprint: a plan diagnostic whose fingerprint is in the base's set is `baseline`, every
   other is plan-caused.
+  _Superseded by ADR `core-build/017`: the match counts the base's occurrences and holds a severity floor, so a repeat
+  beyond the base's occurrences and a severity the base does not show are plan-caused._
 
 == Alternatives Considered
 
