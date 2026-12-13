@@ -75,6 +75,30 @@ class SideStateFilterTest {
     }
 
     @Test
+    @DisplayName("a null element is dropped like a blank path")
+    void nullElementIsDropped() {
+        var ignored = new ArrayList<String>();
+        ignored.add(null);
+        ignored.add("conf/application.yaml");
+
+        var state = SideStateFilter.filter(ignored);
+
+        assertEquals(List.of("conf/application.yaml"), state.paths(), "the null element names no path");
+    }
+
+    @Test
+    @DisplayName("a path beyond the schema's bound is cut, never thrown")
+    void longPathIsCut() {
+        var state = SideStateFilter.filter(List.of("deep/" + "a".repeat(GateFacts.SideState.MAX_PATH)));
+
+        assertAll("the long path",
+                () -> assertEquals(1, state.paths().size(), "the long path is recorded, not thrown"),
+                () -> assertEquals(GateFacts.SideState.MAX_PATH,
+                        state.paths().getFirst().codePointCount(0, state.paths().getFirst().length()),
+                        "the recorded path is cut at the schema's bound"));
+    }
+
+    @Test
     @DisplayName("a collapsed directory and a prefixed path are normalised, blank paths dropped")
     void pathsAreNormalised() {
         var state = SideStateFilter.filter(List.of("./conf/", "data/local.bin", " ", "data/local.bin"));

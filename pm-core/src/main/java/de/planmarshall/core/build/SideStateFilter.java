@@ -35,6 +35,10 @@ public class SideStateFilter {
 
     /**
      * Builds the side state of a worktree's ignored listing.
+     * <p>
+     * A null element is no path and is dropped like a blank one, and a path longer than the schema's
+     * {@link GateFacts.SideState#MAX_PATH} is cut to that bound in code points, never splitting a surrogate pair: a deep
+     * tree is a legal ignored path, and this filter must record it rather than fail the gate on it.
      *
      * @param ignoredPaths the repository-relative ignored paths the {@link IgnoredPathSource} returned
      * @return the recorded side state, at most {@value GateFacts.SideState#MAX_PATHS} paths with the total count
@@ -44,7 +48,10 @@ public class SideStateFilter {
         Objects.requireNonNull(ignoredPaths, "ignoredPaths");
         var kept = new LinkedHashSet<String>();
         for (String path : ignoredPaths) {
-            String normalized = normalize(path);
+            if (path == null) {
+                continue;
+            }
+            String normalized = cut(normalize(path));
             if (normalized.isEmpty() || underMarshall(normalized) || ArtifactPatternTable.matches(normalized)) {
                 continue;
             }
@@ -52,6 +59,13 @@ public class SideStateFilter {
         }
         List<String> paths = kept.stream().limit(GateFacts.SideState.MAX_PATHS).toList();
         return new GateFacts.SideState(paths, kept.size());
+    }
+
+    private static String cut(String path) {
+        if (path.codePointCount(0, path.length()) <= GateFacts.SideState.MAX_PATH) {
+            return path;
+        }
+        return path.substring(0, path.offsetByCodePoints(0, GateFacts.SideState.MAX_PATH));
     }
 
     private static String normalize(String path) {

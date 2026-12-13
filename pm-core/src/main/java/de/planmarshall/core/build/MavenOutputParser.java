@@ -86,8 +86,11 @@ public class MavenOutputParser {
     /** The reactor index Maven 3 and 4 append to a lifecycle line, {@code [2/4]}. */
     private static final Pattern REACTOR_INDEX = Pattern.compile("\\s+\\[\\d+/\\d+]$");
 
-    /** A reactor summary row: {@code [INFO] <name> ........ SUCCESS [ 1.2 s]}. */
-    private static final Pattern REACTOR_ROW = Pattern.compile("^\\[INFO\\]\\s+(.+?)\\s+\\.{3,}\\s+\\S.*$");
+    /** A reactor summary row: {@code [INFO] <name> ........ SUCCESS [ 1.2 s]}, the second group the outcome. */
+    private static final Pattern REACTOR_ROW = Pattern.compile("^\\[INFO\\]\\s+(.+?)\\s+\\.{3,}\\s+(\\S+).*$");
+
+    /** The outcome of a reactor row Maven did not build: a resumed reactor ({@code -rf}) lists it. */
+    private static final String SKIPPED_OUTCOME = "SKIPPED";
 
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern TESTS_RUN = Pattern.compile(
@@ -263,9 +266,11 @@ public class MavenOutputParser {
 
     /**
      * Reads the modules the log says it built: the lifecycle lines Maven prints per project and the reactor summary's
-     * rows. Both name a project by its Maven name, so the settlement maps that label to the module of the footprint.
-     * Maven's packaging lines ({@code Building jar: …}) are no module and are skipped; a log of a run whose projects
-     * printed neither kind of line names none, so the population is {@link ExaminedPopulation.Unknown}.
+     * rows. Both name a project by its Maven name, so the settlement maps that label to the module of the footprint. A
+     * row whose outcome is {@code SKIPPED} is no examined module — a resumed reactor ({@code -rf}) lists the modules it
+     * did not build that way — while a {@code FAILURE} row was built and examined. Maven's packaging lines
+     * ({@code Building jar: …}) are no module and are skipped; a log of a run whose projects printed neither kind of line
+     * names none, so the population is {@link ExaminedPopulation.Unknown}.
      *
      * @param lines the bounded log lines
      * @return the module labels the log named, in log order
@@ -280,7 +285,7 @@ public class MavenOutputParser {
                 continue;
             }
             Matcher row = REACTOR_ROW.matcher(stripped);
-            if (row.matches() && isModuleLabel(row.group(1))) {
+            if (row.matches() && !SKIPPED_OUTCOME.equals(row.group(2)) && isModuleLabel(row.group(1))) {
                 modules.add(row.group(1).strip());
             }
         }

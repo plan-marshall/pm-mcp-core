@@ -49,8 +49,10 @@ outline had to reuse it for the examined population or record here why the popul
   the population does not cover, sorted) or `UNKNOWN`; an unknown population never passes, whatever the footprint.
 * *Each parser reads the module labels its own log prints, and nothing more.*
 ** Maven: the lifecycle lines (`[INFO] Building <name> <version>`, with Maven's `[i/n]` reactor index) and the reactor
-   summary rows; Maven's packaging lines (`Building jar: /…`) are no module because their remainder carries a path. The
-   label is Maven's project name, the name the reactor itself reports.
+   summary rows; a row whose outcome is `SKIPPED` is no examined module, because a resumed reactor (`-rf`) lists the
+   modules it did not build that way, while a `FAILURE` row was built. Maven's packaging lines (`Building jar: /…`) are
+   no module because their remainder carries a path. The label is Maven's project name, the name the reactor itself
+   reports.
 ** Gradle: every `> Task :<project>:<task>` line, module = the last segment of the project path; the root project's
    tasks (`:test`) are `root`. The task's outcome suffix (`FAILED`, `UP-TO-DATE`) is irrelevant to the label.
 ** Jest: every `PASS`/`FAIL` suite header, module = the first non-empty segment of the suite path.
@@ -59,13 +61,22 @@ outline had to reuse it for the examined population or record here why the popul
   The Jest and pyproject labels are the derivation `SkippedTest.moduleOf` already states (ADR `core-build/018`), so a
   suite and a test skipped in it cannot land on two labels.
 * *The population is module-level, never file-level.* The logs name projects and the paths of tests they ran; a
-  source-file inventory of what was compiled is not derivable from them, so none is recorded and none is faked.
+  source-file inventory of what was compiled is not derivable from them, so none is recorded and none is faked. The four
+  remaining build parsers — npm errors, TypeScript, ESLint and TAP — carry no module at all and record `Unknown` by
+  design, so a gate whose log one of them parses can never read its population as a pass; that is the fail-closed answer,
+  not an omission.
+* *The label-to-footprint mapping is the caller's, and its labels must agree with the parser's.* The settlement maps a
+  parser label to the module of the realized footprint; the Jest and pyproject first-segment labels can only meet a
+  footprint module whose module root is that same top-level segment. Where the mapping yields a different spelling, the
+  check names the footprint modules missing — fail-closed, never a false pass — and the remedy is the mapping, not a
+  looser parser.
 * *The artifact pattern table is a compiled list of directory names*, one entry per known build output, dependency cache
   and tool cache: `target` (Maven), `build`, `.gradle` (Gradle), `dist` (bundled output), `node_modules` (npm),
   `__pycache__` (Python bytecode), `.pytest_cache`, `.mypy_cache` and `.ruff_cache` (the Python tools). A path matches a
   table entry when one of its segments equals the entry, also with a trailing separator (the collapsed directory form the
-  git status reports). The table is fixed: extending it is a decision this ADR must record, and an entry that would hide a
-  worker-created file is rejected, not added.
+  git status reports), at any depth: the check grades the path by what it is, not by where a worker put it. The table is
+  fixed: extending it is a decision this ADR must record, and an entry that would hide a worker-created file is rejected,
+  not added.
 * *`SideStateFilter.filter(ignoredPaths)` is the pure record builder.* A path that matches the table, lies under
   `.marshall/` (the runtime's own store) or is blank is dropped; the rest are de-duplicated, recorded in the listing's
   order up to `GateFacts.SideState.MAX_PATHS` (100, the schema's bound and the fixed constant of Timeouts & Budgets) and
@@ -101,7 +112,9 @@ outline had to reuse it for the examined population or record here why the popul
 * The nine table entries are a decision of this ADR; a new build system or cache directory needs the ADR amended, and the
   test that pins every entry fails until it is.
 * The settlement persists `side_state` through `GateFacts.withSideState`; the completion report that lists it for a plan
-  landing without CI is the closure epic's (PM-WATCH-JOB-39 keeps that remainder).
+  landing without CI is the closure epic's (PM-WATCH-JOB-39 keeps that remainder). The CLI variant of `git.status` and
+  its differential test against the native variant are owed to `plan-marshall/plan-marshall-mcp` (PLAN-PV-01), so only
+  the native reader is in this repository.
 * The SERVICE end-to-end calls — the git operation in the assembly and the settlement step — stay owed outside this
   repository; the seam is tested with values.
 

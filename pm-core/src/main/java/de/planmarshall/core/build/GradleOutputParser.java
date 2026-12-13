@@ -65,12 +65,10 @@ public class GradleOutputParser {
 
     private static final String TASK_PREFIX = ">";
 
-    /** A task line, {@code > Task :<project>:<task>}, whose project path names the module of the output below it. */
-    private static final Pattern TASK = Pattern.compile("^>\\s+Task\\s+(:\\S+)\\s*$");
-
     /**
      * A task line with its optional outcome, {@code > Task :<project>:<task> [FAILED|UP-TO-DATE|…]}: the project path
-     * names the module the task belongs to.
+     * names the module the task belongs to. One pattern serves the skipped-test context and the examined population, so
+     * the outcome suffix can never make the two derivations disagree (ADR {@code core-build/019}).
      */
     private static final Pattern TASK_WITH_OUTCOME = Pattern.compile("^>\\s+Task\\s+(:\\S+)(?:\\s+\\S.*)?$");
 
@@ -157,7 +155,7 @@ public class GradleOutputParser {
         boolean testTask = false;
         for (String line : lines) {
             String stripped = line.strip();
-            Matcher task = TASK.matcher(stripped);
+            Matcher task = TASK_WITH_OUTCOME.matcher(stripped);
             if (task.matches()) {
                 String path = task.group(1);
                 int lastSeparator = path.lastIndexOf(':');

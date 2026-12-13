@@ -111,6 +111,30 @@ class PopulationCheckTest {
         }
 
         @Test
+        @DisplayName("a malformed footprint mapping is refused, never read as covered")
+        void blankFootprintIsRefused() {
+            var thrown = assertThrows(IllegalArgumentException.class,
+                    () -> PopulationCheck.evaluate(ExaminedPopulation.of(List.of("pm-core")), List.of(" ")),
+                    "a blank footprint label is a malformed mapping");
+
+            assertTrue(thrown.getMessage().contains("footprint"), "the refusal names the footprint label");
+        }
+
+        @Test
+        @DisplayName("an unknown verdict pairs only with an unknown population")
+        void verdictPairsWithItsPopulation() {
+            assertAll("the verdict pairing",
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new PopulationCheck.Result(PopulationCheck.Verdict.UNKNOWN, List.of(),
+                                    ExaminedPopulation.of(List.of("pm-core"))),
+                            "an unknown verdict needs an unknown population"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new PopulationCheck.Result(PopulationCheck.Verdict.PASS, List.of(),
+                                    ExaminedPopulation.unknown()),
+                            "a pass needs a measured population"));
+        }
+
+        @Test
         @DisplayName("a pass and an unknown verdict name no missing module")
         void nonMissingVerdictsCarryNoModule() {
             assertThrows(IllegalArgumentException.class,
@@ -148,6 +172,29 @@ class PopulationCheckTest {
                     () -> assertEquals(PopulationCheck.Verdict.PASS,
                             PopulationCheck.evaluate(build.examinedPopulation(), FOOTPRINT).verdict(),
                             "the footprint is covered"));
+        }
+
+        @Test
+        @DisplayName("a skipped reactor row names no examined module")
+        void mavenSkippedRowIsNoModule() {
+            var log = """
+                    [INFO] Reactor Summary for pm-parent 1.0-SNAPSHOT:
+                    [INFO]
+                    [INFO] pm-parent ......................................... SUCCESS [  0.2 s]
+                    [INFO] pm-core ........................................... SKIPPED
+                    [INFO] pm-provider-git ................................... SUCCESS [  1.0 s]
+                    [INFO] BUILD SUCCESS
+                    """;
+
+            var build = MavenOutputParser.parse(log);
+
+            assertAll("the resumed reactor",
+                    () -> assertEquals(List.of("pm-parent", "pm-provider-git"), modules(build),
+                            "the skipped row is no examined module"),
+                    () -> assertEquals(List.of("pm-core"),
+                            PopulationCheck.evaluate(build.examinedPopulation(), List.of("pm-core"))
+                                    .missingModules(),
+                            "the unbuilt module is named missing"));
         }
 
         @Test

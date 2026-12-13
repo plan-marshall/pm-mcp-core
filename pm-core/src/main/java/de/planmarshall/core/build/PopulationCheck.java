@@ -63,7 +63,8 @@ public class PopulationCheck {
         /**
          * Validates the result and freezes the missing modules.
          *
-         * @throws IllegalArgumentException if the missing modules do not fit the verdict, or one of them is blank
+         * @throws IllegalArgumentException if the missing modules do not fit the verdict, one of them is blank, or the
+         *                                  verdict contradicts the population it names as examined
          * @throws NullPointerException     if the verdict, the population or the missing modules are null
          */
         public Result {
@@ -73,6 +74,11 @@ public class PopulationCheck {
             if ((verdict == Verdict.MISSING_MODULES) != !missingModules.isEmpty()) {
                 throw new IllegalArgumentException(
                         "only a missing-modules verdict names the modules: " + verdict + " " + missingModules);
+            }
+            boolean unknown = examined instanceof ExaminedPopulation.Unknown;
+            if ((verdict == Verdict.UNKNOWN) != unknown) {
+                throw new IllegalArgumentException(
+                        "only an unknown population carries the unknown verdict: " + verdict + " " + examined);
             }
             for (String module : missingModules) {
                 if (module == null || module.isBlank()) {
@@ -95,6 +101,8 @@ public class PopulationCheck {
      * @param examined         the population the parser read from the log
      * @param footprintModules the modules the plan's realized footprint maps to, computed by the caller
      * @return the verdict; {@link Verdict#MISSING_MODULES} names every footprint module the population does not cover
+     * @throws IllegalArgumentException if a footprint module label is blank: a malformed mapping is refused, never read
+     *                                  as a covered module
      */
     public static Result evaluate(ExaminedPopulation examined, Collection<String> footprintModules) {
         Objects.requireNonNull(examined, "examined");
@@ -104,7 +112,10 @@ public class PopulationCheck {
         }
         SortedSet<String> missing = new TreeSet<>();
         for (String module : footprintModules) {
-            if (module != null && !module.isBlank() && !measured.covers(module)) {
+            if (module == null || module.isBlank()) {
+                throw new IllegalArgumentException("a footprint module label must not be blank");
+            }
+            if (!measured.covers(module)) {
                 missing.add(module);
             }
         }

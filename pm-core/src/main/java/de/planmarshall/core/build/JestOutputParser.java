@@ -44,10 +44,10 @@ import org.jspecify.annotations.Nullable;
  * Every line is cut at {@link BuildLogText#MAX_LINE_LENGTH} characters by {@link BuildLogText#boundLines(String)} before
  * any pattern sees it, at the one entry both {@code parse} overloads share (ADR {@code core-build/007}).
  * <p>
- * The parse also records the modules the log says it examined: the module label of every path its detected tools name
- * (a mypy or ruff finding, a pytest failure, error or skip), the same derivation the skipped tests use (ADR {@code
- * core-build/018}). A log whose tools name no path — a run of passing tests alone — records no module, so the
- * population is {@link ExaminedPopulation.Unknown} (ADR {@code core-build/019}).
+ * The parse also records the modules the log says it examined: the module label of every {@code PASS} or {@code FAIL}
+ * suite header, the same derivation the skipped tests use (ADR {@code core-build/018}). A log with no suite header — a
+ * summary alone — records no module, so the population is {@link ExaminedPopulation.Unknown} (ADR {@code
+ * core-build/019}).
  *
  * @since 0.1
  */
