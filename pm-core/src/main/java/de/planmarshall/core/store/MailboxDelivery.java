@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
@@ -62,6 +63,7 @@ public final class MailboxDelivery {
     private static final String ORIGIN = "origin";
     private static final String EPIC_ID = "epic_id";
     private static final String PLAN_ID = "planId";
+    private static final String EPIC = "epicId";
 
     private final ProjectStore store;
     private final EpicQueueStore queueRows;
@@ -92,24 +94,38 @@ public final class MailboxDelivery {
      */
     public SendResult send(AuditSink auditSink, Instant at, String epicId, String planId, MessageEvent.Kind kind,
             String summary, @Nullable String body) {
-        Objects.requireNonNull(epicId, "epicId");
+        Objects.requireNonNull(epicId, EPIC);
         Objects.requireNonNull(planId, PLAN_ID);
+        var refusal = rowRefusal(planId)
+                .or(() -> locationRefusal(planId))
+                .or(() -> originRefusal(epicId, planId));
+        if (refusal.isPresent()) {
+            return refusal.get();
+        }
+        return deliver(auditSink, new Request(at, epicId, planId, kind, summary, body), readStatus(planId));
+    }
+
+    /** The queue row must exist and be the addressed plan. */
+    private Optional<Refused> rowRefusal(String planId) {
         Optional<EpicQueueRow> row;
         try {
             row = queueRows.read(planId);
         } catch (StoreRefusal refusal) {
             // The queue row's own codec refuses a document that is not the addressed row: that is a pointer mismatch,
             // every other unreadable row is a row the ledger does not hold.
-            return new Refused(String.valueOf(refusal.getMessage()).contains("'plan_id' is")
+            return Optional.of(new Refused(String.valueOf(refusal.getMessage()).contains("'plan_id' is")
                     ? EPIC_POINTER_MISMATCH
-                    : ROW_UNKNOWN);
+                    : ROW_UNKNOWN));
         }
         if (row.isEmpty()) {
-            return new Refused(ROW_UNKNOWN);
+            return Optional.of(new Refused(ROW_UNKNOWN));
         }
-        if (!row.get().planId().equals(planId)) {
-            return new Refused(EPIC_POINTER_MISMATCH);
-        }
+        return row.get().planId().equals(planId) ? Optional.empty()
+                : Optional.of(new Refused(EPIC_POINTER_MISMATCH));
+    }
+
+    /** The target must be a live plan; an archived entry with a malformed status is no live plan. */
+    private Optional<Refused> locationRefusal(String planId) {
         var liveDirectory = store.planScope(planId).pathBase();
         PlanLocation.Answer location;
         try {
@@ -118,34 +134,53 @@ public final class MailboxDelivery {
             // The status could not be read from the filesystem: an existing live directory is an indeterminate target,
             // and no other one is deliverable.
             return Files.exists(liveDirectory, LinkOption.NOFOLLOW_LINKS)
-                    ? deliver(auditSink, at, epicId, planId, kind, summary, body, new StatusRead(Optional.empty(), true))
-                    : new Refused(TARGET_UNDELIVERABLE);
+                    ? Optional.empty()
+                    : Optional.of(new Refused(TARGET_UNDELIVERABLE));
         }
         if (location instanceof PlanLocation.Unreadable
                 && !Files.exists(liveDirectory, LinkOption.NOFOLLOW_LINKS)) {
             // An archived entry with a malformed status is not a live plan: nothing may be written into a live directory.
-            return new Refused(TARGET_UNDELIVERABLE);
+            return Optional.of(new Refused(TARGET_UNDELIVERABLE));
         }
-        if (!(location instanceof PlanLocation.Live || location instanceof PlanLocation.Unreadable)) {
-            return new Refused(TARGET_UNDELIVERABLE);
-        }
-        var status = readStatus(planId);
-        if (status.status().isPresent()) {
-            var origin = originEpicId(status.status().get());
-            if (origin.isEmpty() || !origin.get().equals(epicId)) {
-                return new Refused(origin.isEmpty() ? TARGET_UNDELIVERABLE : EPIC_POINTER_MISMATCH);
-            }
-        }
-        return deliver(auditSink, at, epicId, planId, kind, summary, body, status);
+        return location instanceof PlanLocation.Live || location instanceof PlanLocation.Unreadable
+                ? Optional.empty()
+                : Optional.of(new Refused(TARGET_UNDELIVERABLE));
     }
 
-    private SendResult deliver(AuditSink auditSink, Instant at, String epicId, String planId,
-            MessageEvent.Kind kind, String summary, @Nullable String body, StatusRead status) {
-        var mailbox = new PlanMailbox(store.planScope(planId).pathBase(),
-                epicLock(epicId), mailboxLock(planId), lockManager);
-        var message = mailbox.appendMessage(auditSink, at, new MessageEvent.Sender(Scope.EPIC, epicId), kind,
-                summary, body, null);
+    /** A readable origin that is not the writing epic is refused; an unreadable status is fail-open. */
+    private Optional<Refused> originRefusal(String epicId, String planId) {
+        var status = readStatus(planId);
+        if (status.status().isEmpty()) {
+            return Optional.empty();
+        }
+        var origin = originEpicId(status.status().get());
+        if (origin.isEmpty()) {
+            return Optional.of(new Refused(TARGET_UNDELIVERABLE));
+        }
+        return origin.get().equals(epicId) ? Optional.empty() : Optional.of(new Refused(EPIC_POINTER_MISMATCH));
+    }
+
+    private SendResult deliver(AuditSink auditSink, Request request, StatusRead status) {
+        var mailbox = new PlanMailbox(store.planScope(request.planId()).pathBase(),
+                epicLock(request.epicId()), mailboxLock(request.planId()), lockManager);
+        var message = mailbox.appendMessage(auditSink, request.at(),
+                new MessageEvent.Sender(Scope.EPIC, request.epicId()), request.kind(), request.summary(),
+                request.body(), null);
         return new Sent(message, liveness(status));
+    }
+
+    /** The members a delivery carries from the submit to the mailbox. */
+    @Builder
+    private record Request(Instant at, String epicId, String planId, MessageEvent.Kind kind, String summary,
+    @Nullable String body) {
+
+        private Request {
+            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(epicId, EPIC);
+            Objects.requireNonNull(planId, PLAN_ID);
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(summary, "summary");
+        }
     }
 
     /**

@@ -216,23 +216,34 @@ public class HiddenCharacters {
         if (index >= text.length()) {
             return index;
         }
-        if (text.charAt(index) == ']') {
-            index++;
-            while (index < text.length()) {
-                var character = text.charAt(index++);
-                if (character == BELL) {
-                    return index;
-                }
-                if (character == ESCAPE && index < text.length() && text.charAt(index) == STRING_TERMINATOR) {
-                    return index + 1;
-                }
+        var marker = text.charAt(index);
+        if (marker == ']') {
+            return oscEnd(text, index + 1);
+        }
+        if (marker == '[') {
+            return csiEnd(text, index + 1);
+        }
+        return index + 1;
+    }
+
+    /** @return the index just past an OSC payload, which ends with {@code BEL} or {@code ESC \} */
+    private static int oscEnd(String text, int start) {
+        var index = start;
+        while (index < text.length()) {
+            var character = text.charAt(index++);
+            if (character == BELL) {
+                return index;
             }
-            return index;
+            if (character == ESCAPE && index < text.length() && text.charAt(index) == STRING_TERMINATOR) {
+                return index + 1;
+            }
         }
-        if (text.charAt(index) != '[') {
-            return index + 1;
-        }
-        index++;
+        return index;
+    }
+
+    /** @return the index just past a CSI sequence's final byte */
+    private static int csiEnd(String text, int start) {
+        var index = start;
         while (index < text.length()) {
             var character = text.charAt(index++);
             if (character >= 0x40 && character <= 0x7E) {

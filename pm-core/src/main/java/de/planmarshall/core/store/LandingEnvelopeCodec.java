@@ -160,7 +160,7 @@ public class LandingEnvelopeCodec {
      * @return the envelope as one JSON document, UTF-8 encoded
      */
     public static byte[] write(LandingEnvelope envelope) {
-        Objects.requireNonNull(envelope, "envelope");
+        Objects.requireNonNull(envelope, "landingEnvelope");
         var out = new ByteArrayOutputStream();
         try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
             write(generator, envelope);
@@ -244,7 +244,7 @@ public class LandingEnvelopeCodec {
                 parser.skipChildren();
             }
             return Optional.empty();
-        } catch (IOException e) {
+        } catch (IOException _) {
             return Optional.empty();
         }
     }

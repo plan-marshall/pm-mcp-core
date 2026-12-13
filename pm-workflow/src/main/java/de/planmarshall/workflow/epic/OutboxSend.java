@@ -64,6 +64,9 @@ public final class OutboxSend {
     /** The greatest length of a body. */
     public static final int BODY_MAX_LENGTH = 16384;
 
+    private static final String SUMMARY = "summary";
+    private static final String BODY = "body";
+
     private final ProjectStore store;
     private final Path activeEpicRoot;
     private final Path archivedEpicRoot;
@@ -147,15 +150,15 @@ public final class OutboxSend {
             return Optional.of(new Refused(INVALID_LINK_ARGS, "kind", null, null,
                     "'kind' is one of blocker_report, process_finding and landing_notification"));
         }
-        var summaryRefusal = requireText("summary", summary, SUMMARY_MAX_LENGTH);
+        var summaryRefusal = requireText(SUMMARY, summary, SUMMARY_MAX_LENGTH);
         if (summaryRefusal.isPresent()) {
             return summaryRefusal;
         }
-        if (summary != null && (summary.indexOf('\n') >= 0 || summary.indexOf('\r') >= 0)) {
-            return Optional.of(new Refused(INVALID_LINK_ARGS, "summary", null, null,
+        if (summary.indexOf('\n') >= 0 || summary.indexOf('\r') >= 0) {
+            return Optional.of(new Refused(INVALID_LINK_ARGS, SUMMARY, null, null,
                     "'summary' is one line"));
         }
-        var bodyRefusal = requireText("body", body, BODY_MAX_LENGTH);
+        var bodyRefusal = requireText(BODY, body, BODY_MAX_LENGTH);
         if (bodyRefusal.isPresent()) {
             return bodyRefusal;
         }
