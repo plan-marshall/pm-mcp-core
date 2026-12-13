@@ -1,0 +1,59 @@
+= ADR 010: The declaration digest input is RFC 8785 canonical JSON
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-12
+
+== Context
+
+A decision calibration record is named by its declaration digest and is valid only while the declaration it calibrated
+stays unchanged (`store-schemas/16-task-queue.adoc#decision-calibration-record`). The digest covers the decision kind,
+the listed roles in their declared order with their qualification digests and forms, and the score. The specification
+states no canonical byte form for that input, so two implementations could hash different bytes of the same declaration
+and disagree about a record's validity.
+
+The repository already computes its role digests over the canonical JSON that `core.profile.CanonicalJson` writes (RFC
+8785, JCS; `core.role.RoleDigests`), and the schema requires `declaration_digest` and every `qualification_digest` to
+match `^[0-9a-f]{64}$`.
+
+== Decision
+
+The declaration digest is the SHA-256 of the canonical JSON that `CanonicalJson.write` produces over one object of
+`decision_kind`, `roles[{role, qualification_digest, form}]` in the roles' declared order and `score`. It is written as
+64 bare lower-case hexadecimal digits, exactly as `RoleDigests` writes a qualification digest. `CanonicalJson.digest` is
+not used, because it prefixes `sha256:`; no second canonicaliser is added. `DeclarationDigest.of` carries the rule and
+takes the qualification digests as values, resolving no role.
+
+The operator decided the input on 2026-12-10; the bare-hex spelling was confirmed by the orchestrator's grilling pass 3
+(C-1) on 2026-12-11.
+
+== Alternatives Considered
+
+* *A private concatenation of the members.* Refused: it would be a second encoding beside the canonical writer the
+  repository's other digests use, and every consumer would have to reproduce it byte for byte.
+* *`CanonicalJson.digest` and its `sha256:` prefix.* Refused: the schema requires 64 bare hexadecimal digits, and every
+  stored digest of the package is bare.
+* *The declaration document as the record writes it.* Refused: the digest must not depend on the record's measurements,
+  and the record's own `declaration_digest` member is the value the digest produces.
+
+== Consequences
+
+* A consumer that recomputes a declaration digest reproduces `CanonicalJson.write`'s bytes and the bare-hex spelling; the
+  digest input is a contract of the package.
+* A change of the decision kind, of a role, of the declared order, of a qualification digest, of a form or of the score
+  changes the digest; the corpus revision, the item count, the shares, the graded instant and the items never do, so
+  identical declarations of the project's adjudication unit and the binary's default unit share one digest.
+* `DeclarationDigestTest` is the table: each sensitivity, the matched control of a measurement change, and the digest's
+  shape.
+
+== Source
+
+Pull request of `PLAN-CL-36` (`doc/plans/decision-quorum-and-calibration.adoc`, Task 8),
+`store-schemas/16-task-queue.adoc#decision-calibration-record`,
+`model-work/10-decision-quorum.adoc#quorum-calibration`, and the schema
+`pm-core/src/main/resources/de/planmarshall/core/role/qualification/decision-calibration-record.schema.json`.
