@@ -26,6 +26,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -76,7 +77,7 @@ class ModelWindowsTest {
     @BeforeEach
     void createWindows() {
         now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next())
-                .truncatedTo(java.time.temporal.ChronoUnit.HOURS).plusSeconds(60);
+                .truncatedTo(ChronoUnit.HOURS).plusSeconds(60);
         audit = createNiceMock(AuditSink.class);
         replay(audit);
         locks = new FileLockManager(audit);
@@ -131,7 +132,7 @@ class ModelWindowsTest {
 
         @Test
         @DisplayName("fill three hourly windows per model and role")
-        void threeHourlyWindows() throws IOException {
+        void threeHourlyWindows() throws Exception {
             var plan = plan();
             for (var hour = 0; hour < 3; hour++) {
                 append(plan, now.minusSeconds(3600L * hour), Generators.longs(1, 1_000L).next());
@@ -156,7 +157,7 @@ class ModelWindowsTest {
 
         @Test
         @DisplayName("keeps today and the seven days from the aggregate, not the hourly split")
-        void keepsTodayAndSevenDays() throws IOException {
+        void keepsTodayAndSevenDays() throws Exception {
             var plan = plan();
             append(plan, now.minusSeconds(30), 400L);
             append(plan, now.minusSeconds(60), 600L);
@@ -185,7 +186,7 @@ class ModelWindowsTest {
 
         @Test
         @DisplayName("answers unavailable instead of a zero")
-        void unavailable() throws IOException {
+        void unavailable() throws Exception {
             var plan = plan();
             Files.writeString(plan.store().store(), "{\"format_version\":2,\"rows\":[]}", StandardCharsets.UTF_8);
 
@@ -203,7 +204,7 @@ class ModelWindowsTest {
 
         @Test
         @DisplayName("set the current hour's calls and tokens once per model and role")
-        void fillsTheCurrentHour() throws IOException {
+        void fillsTheCurrentHour() throws Exception {
             var plan = plan();
             append(plan, now.minusSeconds(30), 500L);
             append(plan, now.minusSeconds(60), 500L);

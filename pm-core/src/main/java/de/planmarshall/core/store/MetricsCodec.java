@@ -129,7 +129,7 @@ public class MetricsCodec {
      */
     @Builder
     public record Document(List<MetricsRow> taskRows, List<WorkerIdleRow> idleRows, List<WaitRow> waitRows,
-            List<String> foreignRows) {
+    List<String> foreignRows) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Document {

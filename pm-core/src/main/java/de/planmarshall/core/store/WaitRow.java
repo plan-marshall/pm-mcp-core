@@ -34,7 +34,7 @@ import lombok.Builder;
  */
 @Builder
 public record WaitRow(MetricsRow.Phase phase, WaitReason waitReason, boolean deliberate, long durationMs,
-        Instant startedAt) {
+Instant startedAt) {
 
     /** The kind of every row this record writes. */
     public static final String KIND = "wait";

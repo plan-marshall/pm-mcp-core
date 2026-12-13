@@ -40,7 +40,8 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.config.MetricTag;
 import de.planmarshall.core.config.MetricsRegistry;
 import de.planmarshall.core.service.AuditSink;
-import de.planmarshall.core.store.JournalScope;import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SleepSpan;
@@ -217,8 +218,8 @@ class MetricsRecorderTest {
 
             assertAll(
                     () -> assertEquals((double) inUse, registry.figure(MetricCatalogue.WORK_JOBS, List.of(
-                            new MetricTag(MetricCatalogue.KIND, "build"),
-                            new MetricTag(MetricCatalogue.STATE, "running"))).measuredValue().orElseThrow(),
+                                    new MetricTag(MetricCatalogue.KIND, "build"),
+                                    new MetricTag(MetricCatalogue.STATE, "running"))).measuredValue().orElseThrow(),
                             "the job figure should be the owner's count"),
                     () -> assertEquals((double) inUse, registry.figure(MetricCatalogue.WORK_WORKERS, List.of(
                             new MetricTag("role", "writer"), new MetricTag("harness", "opencode"),
@@ -228,12 +229,12 @@ class MetricsRecorderTest {
                             new MetricTag(MetricCatalogue.STATE, "queued"), new MetricTag("role", "writer")))
                             .measuredValue().orElseThrow(), "the queue's depth should be the queued count"),
                     () -> assertEquals((double) inUse, registry.figure(MetricCatalogue.WORK_SCOPES, List.of(
-                            new MetricTag("project", "pm-mcp-core"), new MetricTag(MetricCatalogue.KIND, "plan"),
-                            new MetricTag(MetricCatalogue.STATE, "running"))).measuredValue().orElseThrow(),
+                                    new MetricTag("project", "pm-mcp-core"), new MetricTag(MetricCatalogue.KIND, "plan"),
+                                    new MetricTag(MetricCatalogue.STATE, "running"))).measuredValue().orElseThrow(),
                             "the scope figure should be the transition's count"),
                     () -> assertEquals((double) inUse, registry.figure(MetricCatalogue.WORK_SLOTS, List.of(
-                            new MetricTag(MetricCatalogue.KIND, "build"),
-                            new MetricTag(MetricCatalogue.STATE, "in_use"))).measuredValue().orElseThrow(),
+                                    new MetricTag(MetricCatalogue.KIND, "build"),
+                                    new MetricTag(MetricCatalogue.STATE, "in_use"))).measuredValue().orElseThrow(),
                             "the slot figure should be the scheduler's count"),
                     () -> assertEquals((double) inUse, registry.figure(MetricCatalogue.WORK_LOCKS, List.of())
                             .measuredValue().orElseThrow(), "the lock figure should be the held locks"),
@@ -246,12 +247,12 @@ class MetricsRecorderTest {
         void ownerNotLanded() {
             assertAll(
                     () -> assertFalse(registry.figure(MetricCatalogue.WORK_SCOPES, List.of(
-                            new MetricTag("project", "pm-mcp-core"), new MetricTag(MetricCatalogue.KIND, "plan"),
-                            new MetricTag(MetricCatalogue.STATE, "held"))).isMeasured(),
+                                    new MetricTag("project", "pm-mcp-core"), new MetricTag(MetricCatalogue.KIND, "plan"),
+                                    new MetricTag(MetricCatalogue.STATE, "held"))).isMeasured(),
                             "the held figure should read unavailable"),
                     () -> assertFalse(registry.figure(MetricCatalogue.WORK_SCOPES, List.of(
-                            new MetricTag("project", "pm-mcp-core"), new MetricTag(MetricCatalogue.KIND, "plan"),
-                            new MetricTag(MetricCatalogue.STATE, "paused"))).isMeasured(),
+                                    new MetricTag("project", "pm-mcp-core"), new MetricTag(MetricCatalogue.KIND, "plan"),
+                                    new MetricTag(MetricCatalogue.STATE, "paused"))).isMeasured(),
                             "the paused figure should read unavailable"));
         }
     }

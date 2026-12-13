@@ -73,7 +73,7 @@ public enum WaitReason {
         return switch (this) {
             case OPERATOR_WAIT, PAUSED, PREREQUISITE, REVIEW_BOT_WINDOW -> true;
             case BUILD, GIT, CI, MODEL_JOB, MERGE_QUEUE, MERGE_MUTEX, SERVER_RETRY, PROVIDER_RATE_LIMIT,
-                 INTEGRITY_HOLD -> false;
+                INTEGRITY_HOLD -> false;
         };
     }
 

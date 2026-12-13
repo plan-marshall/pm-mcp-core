@@ -35,7 +35,7 @@ import lombok.Builder;
  */
 @Builder
 public record MetricDefinition(String name, MetricKind kind, String unit, Set<String> tagNames,
-        Set<String> requiredTagNames, String owner) {
+Set<String> requiredTagNames, String owner) {
 
     /**
      * @throws NullPointerException     if a component is {@code null}

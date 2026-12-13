@@ -246,8 +246,9 @@ public final class ModelWindows {
     }
 
     /** One running bucket of a window: its calls and the token figures that were measured. */
+    @Builder
     private record Bucket(Instant start, long calls, @Nullable Long tokens, @Nullable Long tokensIn,
-            @Nullable Long tokensOut) {
+    @Nullable Long tokensOut) {
     }
 
     /** The window of a model figure. The set is closed. */
@@ -285,7 +286,7 @@ public final class ModelWindows {
      */
     @Builder
     public record ModelWindow(String model, String role, Window window, Instant windowStart, @Nullable Long calls,
-            @Nullable Long tokens, @Nullable Long tokensIn, @Nullable Long tokensOut) {
+    @Nullable Long tokens, @Nullable Long tokensIn, @Nullable Long tokensOut) {
 
         /**
          * @throws NullPointerException if a name, the window or its start is {@code null}

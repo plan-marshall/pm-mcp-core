@@ -25,8 +25,8 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.config.MetricDefinition;
 import de.planmarshall.core.config.MetricKind;
-import de.planmarshall.core.config.MetricsRegistry;
 import de.planmarshall.core.config.MetricTag;
+import de.planmarshall.core.config.MetricsRegistry;
 import de.planmarshall.core.store.WaitReason;
 
 /**
@@ -66,7 +66,7 @@ class MetricCatalogueTest {
         @DisplayName("names work.waits as the counter whose kind is the wait reason")
         void waitsIsTheWaitCounter() {
             var waits = MetricCatalogue.definitions().stream()
-                    .filter(definition -> definition.name().equals(MetricCatalogue.WORK_WAITS)).findFirst()
+                    .filter(definition -> MetricCatalogue.WORK_WAITS.equals(definition.name())).findFirst()
                     .orElseThrow();
 
             assertAll(

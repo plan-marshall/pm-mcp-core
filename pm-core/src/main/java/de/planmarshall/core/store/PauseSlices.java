@@ -7,7 +7,7 @@
  * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
  * the root of this repository.
  */
-package de.planmarshall.runtime.start;
+package de.planmarshall.core.store;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -22,24 +22,20 @@ import lombok.experimental.UtilityClass;
  * (doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc, Clock Gap; Job Runtime Specification, Wait
  * Attribution).
  * <p>
- * Every kept span that overlaps the interval becomes a slice with the wait reason {@link #PAUSED} and
+ * Every kept span that overlaps the interval becomes a slice with the wait reason {@link WaitReason#PAUSED} and
  * {@code deliberate: true}, because a sleep span takes the reason's value; the rest of the interval keeps the wait's own
  * reason and its own {@code deliberate}. Overlapping spans are merged, a span that lies outside the interval changes
  * nothing, and the slices are contiguous and sum to the interval. Each slice carries the members of the {@code wait} row
  * of {@code metrics.schema.json} — {@code wait_reason}, {@code deliberate}, {@code duration_ms} and {@code started_at};
  * the {@code phase} is the caller's.
  * <p>
- * This is the derivation and its contract only: no wait registry exists yet to call it, so this class writes no
- * {@code wait} row and adds no codec member and no enum of reasons. The wiring into the wait recorder is the metrics
- * registry's.
+ * The derivation lives here, beside the typed {@code wait} row, so the workflow engine slices the waits of a plan by the
+ * sleep spans its {@code core.spi} port reads as well as the runtime does (ADR {@code core-store/105}).
  *
  * @since 0.1
  */
 @UtilityClass
 public class PauseSlices {
-
-    /** The wait reason of a sleep span; the closed enum of {@code metrics.schema.json} names it. */
-    public static final String PAUSED = "paused";
 
     /**
      * One slice of a wait interval, shaped as the members of the {@code wait} row.
@@ -51,7 +47,7 @@ public class PauseSlices {
      * @since 0.1
      */
     @Builder
-    public record WaitSlice(String waitReason, boolean deliberate, long durationMs, Instant startedAt) {
+    public record WaitSlice(WaitReason waitReason, boolean deliberate, long durationMs, Instant startedAt) {
 
         /** @throws NullPointerException if a component is {@code null}; a negative duration is refused */
         public WaitSlice {
@@ -73,7 +69,7 @@ public class PauseSlices {
      * @param spans      the kept sleep spans
      * @return the slices, contiguous and summing to the interval; empty when the interval is empty
      */
-    public static List<WaitSlice> derive(Instant waitStart, Instant waitEnd, String waitReason, boolean deliberate,
+    public static List<WaitSlice> derive(Instant waitStart, Instant waitEnd, WaitReason waitReason, boolean deliberate,
             List<SleepSpan> spans) {
         Objects.requireNonNull(waitStart, "waitStart");
         Objects.requireNonNull(waitEnd, "waitEnd");
@@ -88,7 +84,7 @@ public class PauseSlices {
             if (span[0] > cursor) {
                 slices.add(new WaitSlice(waitReason, deliberate, span[0] - cursor, Instant.ofEpochMilli(cursor)));
             }
-            slices.add(new WaitSlice(PAUSED, true, span[1] - span[0], Instant.ofEpochMilli(span[0])));
+            slices.add(new WaitSlice(WaitReason.PAUSED, true, span[1] - span[0], Instant.ofEpochMilli(span[0])));
             cursor = span[1];
         }
         if (cursor < end) {

@@ -36,8 +36,8 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record UsageRow(LocalDate day, String projectId, String model, String role, long calls,
-        @Nullable Long tokensIn, @Nullable Long tokensOut, @Nullable Long totalTokens, long tasks,
-        long tasksUnmeasured, boolean totalIsFloor) {
+@Nullable Long tokensIn, @Nullable Long tokensOut, @Nullable Long totalTokens, long tasks,
+long tasksUnmeasured, boolean totalIsFloor) {
 
     /**
      * @throws NullPointerException     if a component is {@code null}

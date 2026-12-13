@@ -119,7 +119,7 @@ class MetricsRegistryTest {
 
         @Test
         @DisplayName("loses no increment of the threads that record at the same time")
-        void concurrentIncrements() throws InterruptedException {
+        void concurrentIncrements() throws Exception {
             var threads = 8;
             var perThread = Generators.integers(100, 1_000).next();
             var start = new CountDownLatch(1);

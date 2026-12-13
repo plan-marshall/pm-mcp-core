@@ -37,7 +37,7 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record MetricValue(String name, MetricKind kind, String unit, List<MetricTag> tags, @Nullable Double value,
-        @Nullable Instant measuredAt) {
+@Nullable Instant measuredAt) {
 
     /**
      * @throws NullPointerException     if a name, kind, unit or tag list is {@code null}

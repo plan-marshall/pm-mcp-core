@@ -21,12 +21,12 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.config.MetricDefinition;
 import de.planmarshall.core.config.MetricTag;
 import de.planmarshall.core.config.MetricsRegistry;
 import de.planmarshall.core.store.WaitReason;
@@ -67,7 +67,7 @@ class MetricsChangesTest {
             var snapshot = MetricsSnapshot.capture(registry);
 
             var names = MetricCatalogue.definitions().stream()
-                    .map(de.planmarshall.core.config.MetricDefinition::name).toList();
+                    .map(MetricDefinition::name).toList();
             assertAll(
                     () -> assertEquals(names.size(), snapshot.figures().size(),
                             "the snapshot should list every figure of the catalogue"),
@@ -135,8 +135,8 @@ class MetricsChangesTest {
                     () -> assertEquals(1, afterInterval.orElseThrow().figures().size(),
                             "one changed figure should be one entry"),
                     () -> assertEquals(2D, afterInterval.orElseThrow()
-                            .figure(MetricCatalogue.WORK_WAITS, waitTags(WaitReason.BUILD)).orElseThrow()
-                            .measuredValue().orElseThrow(),
+                                    .figure(MetricCatalogue.WORK_WAITS, waitTags(WaitReason.BUILD)).orElseThrow()
+                                    .measuredValue().orElseThrow(),
                             "the change set should carry the latest value"));
         }
 

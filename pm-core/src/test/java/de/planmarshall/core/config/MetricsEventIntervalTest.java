@@ -43,23 +43,23 @@ class MetricsEventIntervalTest {
 
     @Test
     @DisplayName("is one second, the value the specification states")
-    void oneSecond() throws IOException {
+    void oneSecond() throws Exception {
         var row = intervalRow().toLowerCase(Locale.ROOT);
 
         assertAll(
                 () -> assertEquals(1, MetricsEventInterval.INTERVAL.toSeconds(),
                         "the metrics event interval should be one second"),
                 () -> assertTrue(row.contains("per second"),
-                        "the specification's row should state one event per second"),
+                        "the specification should state one event per second"),
                 () -> assertTrue(row.contains("system.metrics"),
                         "the specification's row should name the system.metrics event"));
     }
 
     @Test
     @DisplayName("is the compiled constant the specification calls fixed")
-    void fixedConstant() throws IOException {
+    void fixedConstant() throws Exception {
         assertTrue(intervalRow().contains("fixed (compiled constant)"),
-                "the specification should make the interval a compiled constant");
+                "the specification should make the interval fixed");
     }
 
     @Test
