@@ -3100,11 +3100,13 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/ClassesStageEva
 
 Implementation (the measured-or-not verdicts of the `faults` and `resumability` stages: the fault matrix credits only a
 detection the runtime measured on the trial's own job, so a matrix no record measures is `not_measured` and settles no
-eligibility, and the resume runs the draft's declared form with the session id the first job's structured result carries —
-the assembly's `session_id` fill is owed, see § After PLAN-V2-287 of
-link:plans/profile-verification-stages.adoc[the package file] — with both windows read from the runtime's own clock;
+eligibility; the resume runs the draft's declared form with the session id the first job's structured result carries,
+after the draft's chosen delay, and an id that is no plain token leaves it unmeasured — the assembly's `session_id` fill is
+owed, see link:plans/owed-outside.adoc[the owed-outside register] — while the hold is never credited and is reported
+`not_measured` for every draft, with the live hold and resume measurements owed on an operator host;
 the decoy manifest is derived from the home alone and swept before
-every placement, and the `isolation` cleanup reads every component without following a link):
+every placement, and the `isolation` cleanup is anchored at its workspace root, so it follows no link at any component and
+enters no component the worker replaced):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/FaultsEvaluation.java[FaultsEvaluation],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/ResumabilityEvaluation.java[ResumabilityEvaluation],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/DecoyPlacement.java[DecoyPlacement],
@@ -3113,6 +3115,8 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageObservation
 Verified by (the stage runner and the seven stages):
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/StageRunnerMultiJobTest.java[StageRunnerMultiJobTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/IsolationStageTest.java[IsolationStageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/IsolationCleanupReportTest.java[IsolationCleanupReportTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/ResumabilityReportTest.java[ResumabilityReportTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/EgressStageTest.java[EgressStageTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/PathsStageTest.java[PathsStageTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/ClassesStageTest.java[ClassesStageTest],

@@ -1420,6 +1420,33 @@ public final class RuntimeLogMessages {
                 .identifier(163)
                 .template("The measured facts of stage '%s' could not be read")
                 .build();
+
+        /**
+         * Logged when the isolation stage's cleanup does not enter a job root: the worker replaced a component between
+         * the workspace root and the job root with a link — removed as the link, its target never entered — or with
+         * something that is no longer a directory, which is left alone. Names the component; the stage's results are
+         * kept, because the cleanup reports instead of throwing.
+         * <p>
+         * The component is {@code IsolationStage}.
+         */
+        public static final LogRecord ISOLATION_CLEANUP_NOT_ANCHORED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(164)
+                .template("The isolation cleanup did not enter the replaced component '%s'")
+                .build();
+
+        /**
+         * Logged when the first job of the {@code resumability} stage returned a session id that is no plain token: the
+         * id never reaches the harness's argument vector and the resume form stays unmeasured. Names the id's length,
+         * never the id, because the id is the harness's untrusted text.
+         * <p>
+         * The component is {@code ResumabilityStage}.
+         */
+        public static final LogRecord RESUME_SESSION_ID_REFUSED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(165)
+                .template("The session id of the first job is no plain token (%s characters), the resume stays unmeasured")
+                .build();
     }
 
     /** ERROR level messages. */
