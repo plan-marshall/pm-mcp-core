@@ -126,9 +126,9 @@ A read-only landing analysis of PLAN-V2-136 of 2026-11-14 found the residue this
 * *Scan enforced by a test:* one `HandWrittenDoubleScanTest` per module (`pm-core`, `pm-workflow`, `pm-runtime`) scans
   the test sources for a class, record or enum that implements or extends a production interface, for an anonymous
   class over one, and for a lambda or method reference assigned to one, and compares the result with
-  `src/test/resources/hand-written-doubles.txt`. The baseline is this closed list plus the population outside the old
-  name scan, which PLAN-V2-125 (`pm-core`, `pm-workflow`) and PLAN-V2-126 (`pm-runtime`) convert; a new double adds a
-  line and fails the build. A lambda passed straight to a constructor or a method has no declared type at the call site;
+  `src/test/resources/hand-written-doubles.txt`. The baseline is this closed list, the stateless `*Outcome` and
+  `*Reason` data types, and the frozen debt outside the old name scan, accepted as it stands and pinned as the set at
+  the plan's commit in each module's scan test (the debt may only fall); a new double adds a line and fails the build. A lambda passed straight to a constructor or a method has no declared type at the call site;
   it stays a reviewer's check, as the scan test says.
 * *Statements corrected (only the sentences that had become false; the documents otherwise record history):*
   `workflow-engine/006` (the tests read the port through `EngineFixtures.answerEntry`), `runtime-start/003` (the
