@@ -101,21 +101,25 @@ class ModelWindowsTest {
     }
 
     private void append(Plan plan, Instant recordedAt, long tokens) {
+        append(plan, recordedAt, tokens, model, role);
+    }
+
+    private void append(Plan plan, Instant recordedAt, long tokens, String rowModel, String rowRole) {
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(plan.scope().lockKey());
             var scopeTransaction = ScopeTransaction.open(transaction, plan.scope(), audit, Clock.systemUTC());
-            plan.store().append(scopeTransaction, taskRow(recordedAt, tokens));
+            plan.store().append(scopeTransaction, taskRow(recordedAt, tokens, rowModel, rowRole));
             scopeTransaction.commit();
         }
     }
 
-    private MetricsRow taskRow(Instant recordedAt, long tokens) {
+    private MetricsRow taskRow(Instant recordedAt, long tokens, String rowModel, String rowRole) {
         var usage = new HarnessUsage(Measurement.measured(tokens), Measurement.measured(0),
                 Measurement.measured(0), Measurement.measured(0), Measurement.measured(0),
                 Measurement.measured(0), null, null);
-        return MetricsRow.builder().queueTaskId("qt-%016x".formatted(tasks.incrementAndGet())).attempt(1).role(role)
+        return MetricsRow.builder().queueTaskId("qt-%016x".formatted(tasks.incrementAndGet())).attempt(1).role(rowRole)
                 .jobId("l-0000000000000001").generationId("l-0000000000000001").harness("opencode")
-                .harnessVersion("1.0").model(model).effort(null).servedModels(ServedModels.unmeasured())
+                .harnessVersion("1.0").model(rowModel).effort(null).servedModels(ServedModels.unmeasured())
                 .form(MetricsRow.Form.FRESH).phase(MetricsRow.Phase.PHASE_5_EXECUTE).stepId(null).envelopeId(null)
                 .predictedCost(null).yieldReason(null).outcome(MetricsRow.Outcome.SUBMITTED).continuation(null)
                 .causeClass(MetricsRow.CauseClass.BENIGN).spendClass(MetricsRow.SpendClass.SUBMITTED)
@@ -190,9 +194,7 @@ class ModelWindowsTest {
                     () -> assertEquals(before.matching(model, role, Window.SEVEN_DAYS).getFirst().tokens(),
                             after.matching(model, role, Window.SEVEN_DAYS).getFirst().tokens(),
                             "the seven days' figure should survive the deletion"),
-                    () -> assertEquals(0L, after.matching(model, role, Window.HOUR).getFirst().calls(),
-                            "the aggregate should keep no hourly calls"),
-                    () -> assertEquals(0L, after.matching(model, role, Window.HOUR).getFirst().tokens(),
+                    () -> assertTrue(after.matching(model, role, Window.HOUR).isEmpty(),
                             "the aggregate should keep no hourly split"));
         }
 
@@ -211,6 +213,30 @@ class ModelWindowsTest {
                     () -> assertTrue(derived.readable(), "a readable store should yield its windows"),
                     () -> assertEquals(0L, currentHour.calls(), "a read window with no row should be zero calls"),
                     () -> assertEquals(0L, currentHour.tokens(), "a read window with no row should be zero tokens"));
+        }
+
+        @Test
+        @DisplayName("keeps the hourly figure unavailable when the cleanup deleted its rows")
+        void deletedHourlyDetailIsUnavailable() {
+            var day = LocalDate.ofInstant(now, ZoneOffset.UTC);
+            var derived = new ModelWindows(List.of(), aggregate(List.of(UsageRow.builder().day(day).projectId(project)
+                    .model(model).role(role).calls(2).tokensIn(1_000L).tokensOut(0L).totalTokens(1_000L).tasks(2)
+                    .tasksUnmeasured(0).totalIsFloor(false).build())), clock()).derive();
+
+            assertTrue(derived.matching(model, role, Window.HOUR).isEmpty(),
+                    "a deleted plan's hourly figure should stay unavailable");
+        }
+
+        @Test
+        @DisplayName("skips a row whose model or role is blank instead of publishing a blank label")
+        void skipsABlankModel() throws Exception {
+            var plan = plan();
+            append(plan, now.minusSeconds(30), 500L, " ", role);
+
+            var derived = new ModelWindows(List.of(plan.store()), aggregate(List.of()), clock()).derive();
+
+            assertTrue(derived.windows().stream().noneMatch(window -> window.model().isBlank()),
+                    "a blank model should reach no window");
         }
 
         @Test

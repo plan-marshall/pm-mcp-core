@@ -240,6 +240,22 @@ class MetricsRegistryTest {
         }
 
         @Test
+        @DisplayName("is refused when two exact increments would pass the range together")
+        void exactCounterRangeAcrossIncrements() {
+            var tags = List.of(new MetricTag(KIND, WAITS_REASON));
+            registry.increment(WAITS, tags, 9_007_199_254_740_991L);
+            registry.increment(WAITS, tags, 1L);
+
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> registry.increment(WAITS, tags, 1L),
+                    "an increment that would round the total should be refused");
+
+            assertEquals(9_007_199_254_740_992D,
+                    registry.figure(WAITS, tags).measuredValue().orElseThrow(),
+                    "the refused increment should leave the total exact");
+        }
+
+        @Test
         @DisplayName("is refused when the gauge's value is not a finite number")
         void nonFiniteGauge() {
             var refusal = assertThrows(IllegalArgumentException.class,

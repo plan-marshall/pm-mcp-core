@@ -148,7 +148,8 @@ public final class ModelWindows {
     }
 
     private void addRow(Map<ModelRole, Windows> totals, MetricsRow row, Instant now) {
-        if (row.model() == null || row.role() == null) {
+        if (row.model() == null || row.role() == null || row.model().isBlank() || row.role().isBlank()) {
+            // A blank model or role is no label a figure can carry: the row is outside the windows, never a blank tag.
             return;
         }
         var instant = row.recordedAt();
@@ -166,6 +167,7 @@ public final class ModelWindows {
     private void addAggregate(Map<ModelRole, Windows> totals, UsageRow row, Instant now) {
         var key = new ModelRole(row.model(), row.role());
         var windows = totals.computeIfAbsent(key, ignored -> new Windows());
+        windows.markAggregate();
         var dayStart = row.day().atStartOfDay(ZoneOffset.UTC).toInstant();
         // A floor total is no measured figure: the window reads unavailable rather than an exact lower bound.
         var total = row.totalIsFloor() ? null : row.totalTokens();
@@ -215,7 +217,8 @@ public final class ModelWindows {
             for (var window : Window.values()) {
                 var start = startOf(window, now);
                 var buckets = new ArrayList<>(value.buckets(window));
-                if (buckets.stream().noneMatch(bucket -> bucket.start().equals(start))) {
+                var hourlyOfADeletedPlan = window == Window.HOUR && value.hasAggregate();
+                if (!hourlyOfADeletedPlan && buckets.stream().noneMatch(bucket -> bucket.start().equals(start))) {
                     buckets.add(new Bucket(start, 0, 0L, 0L, 0L));
                 }
                 for (var bucket : buckets) {
@@ -253,6 +256,16 @@ public final class ModelWindows {
     private static final class Windows {
 
         private final Map<Window, Map<Instant, Sums>> buckets = new LinkedHashMap<>();
+        private boolean aggregate;
+
+        private void markAggregate() {
+            aggregate = true;
+        }
+
+        /** @return whether a usage-aggregate row contributes to this model and role, so its hourly split is unknown */
+        private boolean hasAggregate() {
+            return aggregate;
+        }
 
         private void addRow(Window window, Instant start, @Nullable Long total, @Nullable Long tokensIn,
                 @Nullable Long tokensOut) {

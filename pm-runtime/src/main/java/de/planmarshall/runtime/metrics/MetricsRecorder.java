@@ -56,6 +56,7 @@ import de.planmarshall.core.store.WaitRow;
 public final class MetricsRecorder {
 
     private static final String HELD = "held";
+    private static final String PAUSED = "paused";
 
     private final MetricsRegistry registry;
     private final MetricsStore store;
@@ -140,13 +141,13 @@ public final class MetricsRecorder {
         var satisfied = registry.definition(value.name())
                 .map(definition -> carried.containsAll(definition.requiredTagNames()))
                 .orElse(false);
-        return satisfied && !(MetricCatalogue.WORK_SCOPES.equals(value.name()) && heldScope(value));
+        return satisfied && !(MetricCatalogue.WORK_SCOPES.equals(value.name()) && reservedScope(value));
     }
 
-    /** @return whether the value is a held scope, the figure PLAN-CL-17 owns and this plan never sets */
-    private static boolean heldScope(MetricValue value) {
-        return value.tags().stream()
-                .anyMatch(tag -> MetricCatalogue.STATE.equals(tag.name()) && HELD.equals(tag.value()));
+    /** @return whether the value is a held or paused scope, the figures PLAN-CL-17 and PLAN-CL-14 own and this plan never sets */
+    private static boolean reservedScope(MetricValue value) {
+        return value.tags().stream().anyMatch(tag -> MetricCatalogue.STATE.equals(tag.name())
+                && (HELD.equals(tag.value()) || PAUSED.equals(tag.value())));
     }
 
     /**
@@ -199,9 +200,9 @@ public final class MetricsRecorder {
      * @param count   the scopes of that state
      */
     public void recordScopes(String project, String kind, String state, long count) {
-        if (HELD.equals(state)) {
+        if (HELD.equals(state) || PAUSED.equals(state)) {
             throw new IllegalArgumentException(
-                    "The held state of a scope is PLAN-CL-17's to record, not this plan's");
+                    "The held and paused states of a scope are PLAN-CL-17's and PLAN-CL-14's to record");
         }
         registry.setGauge(MetricCatalogue.WORK_SCOPES, List.of(new MetricTag("project", project),
                         new MetricTag(MetricCatalogue.KIND, kind), new MetricTag(MetricCatalogue.STATE, state)),
@@ -296,7 +297,12 @@ public final class MetricsRecorder {
             if (!open) {
                 throw new IllegalStateException("The wait of the reason '" + reason.wireName() + "' ended already");
             }
-            var slices = PauseSlices.derive(startedAt, clock.instant(), reason, reason.deliberate(), sleepSpans.get());
+            var endedAt = clock.instant();
+            if (!endedAt.isAfter(startedAt)) {
+                throw new IllegalStateException("The wait of the reason '%s' ends before it starts: no interval"
+                        .formatted(reason.wireName()));
+            }
+            var slices = PauseSlices.derive(startedAt, endedAt, reason, reason.deliberate(), sleepSpans.get());
             var rows = new ArrayList<WaitRow>();
             for (var slice : slices) {
                 rows.add(WaitRow.builder().phase(phase).waitReason(slice.waitReason())

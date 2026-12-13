@@ -104,9 +104,11 @@ caller may end it again.
 A task row contributes one call and its measured token figures; a usage-aggregate row contributes its calls and its three
 token figures to `today` and `7d` only. The aggregate writes one row per deletion, per UTC day, project, model and role,
 and `ModelWindows` is the reader that folds the rows of one key by summation — a deleted plan keeps `today` and `7d` and
-no hourly split. A window is measured only when every row it rests on was read and every token figure was measured: an
-unreadable store, and a window whose rows carry an unmeasured total (or a floor), answer `unavailable`, never `0`; a
-window the sources were read for and no row matched is an explicit zero. `fill(registry)` sets `models.calls`,
+no hourly split: its current-hour figure stays `unavailable`, never a fabricated zero. A window is measured only when
+every row it rests on was read and every token figure was measured: an unreadable store, and a window whose rows carry an
+unmeasured total (or a floor), answer `unavailable`, never `0`; a window the sources were read for and no row matched is
+an explicit zero, which is what a live model that made no call in an hour shows. A task row whose model or role is blank is
+no label a figure can carry, and it contributes to no window. `fill(registry)` sets `models.calls`,
 `models.total_tokens`, `models.tokens_in` and `models.tokens_out` for the current hour, today and the seven days, and marks
 the instances a previous fill recorded unavailable before it sets them.
 
@@ -128,8 +130,10 @@ the instances a previous fill recorded unavailable before it sets them.
 * *A wait row always carries a phase*: it is written to a plan's metrics store, never to an epic's or the workspace's.
 * *A wait is deliberate exactly when its reason is*: `WaitReason.deliberate()` is the schema's rule, and `WaitRow` refuses
   a row whose `deliberate` disagrees with its reason.
-* *The held state of a scope is refused*: `recordScopes` refuses `held`, and `restoreGauges` skips such a value, because
-  the hold is PLAN-CL-17's figure and this plan never sets it.
+* *The held and paused states of a scope are refused*: `recordScopes` refuses `held` and `paused`, and `restoreGauges`
+  skips such values, because the hold is PLAN-CL-17's figure and the pause PLAN-CL-14's, and this plan never sets either.
+* *A wait that ends before it starts is refused, and stays open*: a backward wall-clock step is no interval, so the end
+  throws with the reason named and the handle can be ended again.
 * *One instant per derivation and fill*: `derive` and `fill` read the clock once, so a fill that crosses a midnight cannot
   mix the two days' windows.
 * *The count and the rows are not atomic with the caller's commit*: an abandoned transaction leaves a `work.waits` count

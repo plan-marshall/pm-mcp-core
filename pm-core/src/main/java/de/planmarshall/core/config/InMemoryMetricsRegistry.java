@@ -204,11 +204,11 @@ public final class InMemoryMetricsRegistry implements MetricsRegistry {
         var instance = Instance.of(definition.name(), tags);
         figures.compute(instance, (key, current) -> {
             var previous = current == null || !current.isMeasured() ? 0D : current.value();
-            var next = previous + amount;
-            if (next > MAX_EXACT) {
+            if (previous > MAX_EXACT - amount) {
                 throw new IllegalArgumentException(
                         "A figure whose total passes 2^53 is no exact count any more: " + definition.name());
             }
+            var next = previous + amount;
             return new MetricValue(definition.name(), definition.kind(), definition.unit(), tags, next,
                     clock.instant());
         });

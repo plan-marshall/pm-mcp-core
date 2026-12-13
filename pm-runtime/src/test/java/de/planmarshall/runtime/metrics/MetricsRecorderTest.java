@@ -275,32 +275,57 @@ class MetricsRecorderTest {
         }
 
         @Test
-        @DisplayName("refuses the held state of a scope, which PLAN-CL-17 owns")
-        void refusesTheHeldState() {
+        @DisplayName("refuses the held and paused states of a scope, which other plans own")
+        void refusesTheReservedStates() {
             var recorder = recorder(start, end, List.of());
 
-            var refusal = assertThrows(IllegalArgumentException.class,
+            var held = assertThrows(IllegalArgumentException.class,
                     () -> recorder.recordScopes("project", "plan", "held", 1L),
                     "the held state of a scope should be refused");
+            var paused = assertThrows(IllegalArgumentException.class,
+                    () -> recorder.recordScopes("project", "plan", "paused", 1L),
+                    "the paused state of a scope should be refused");
 
-            assertTrue(refusal.getMessage().contains("PLAN-CL-17"),
-                    "the refusal should name the owner of the hold");
+            assertAll(
+                    () -> assertTrue(held.getMessage().contains("PLAN-CL-17"),
+                            "the refusal should name the owner of the hold"),
+                    () -> assertTrue(paused.getMessage().contains("PLAN-CL-14"),
+                            "the refusal should name the owner of the pause"));
         }
 
         @Test
-        @DisplayName("does not restore a held scope value")
-        void restoreSkipsTheHeldState() {
-            var heldTags = List.of(new MetricTag("project", "project"), new MetricTag(MetricCatalogue.KIND, "plan"),
-                    new MetricTag(MetricCatalogue.STATE, "held"));
+        @DisplayName("does not restore a held or a paused scope value")
+        void restoreSkipsTheReservedStates() {
             var before = registry;
-            before.setGauge(MetricCatalogue.WORK_SCOPES, heldTags, 1D);
-            var recovered = MetricsSnapshot.capture(before);
             var afterRestart = MetricCatalogue.inMemoryRegistry();
+            var restored = new MetricsRecorder(afterRestart, store, List::of, Clock.systemUTC());
+            var states = List.of("held", "paused");
+            for (var state : states) {
+                var tags = List.of(new MetricTag("project", "project"), new MetricTag(MetricCatalogue.KIND, "plan"),
+                        new MetricTag(MetricCatalogue.STATE, state));
+                before.setGauge(MetricCatalogue.WORK_SCOPES, tags, 1D);
 
-            new MetricsRecorder(afterRestart, store, List::of, Clock.systemUTC()).restoreGauges(recovered);
+                restored.restoreGauges(MetricsSnapshot.capture(before));
 
-            assertFalse(afterRestart.figure(MetricCatalogue.WORK_SCOPES, heldTags).isMeasured(),
-                    "a held scope value should stay unavailable after a restart");
+                assertFalse(afterRestart.figure(MetricCatalogue.WORK_SCOPES, tags).isMeasured(),
+                        "a reserved scope value should stay unavailable");
+            }
+        }
+
+        @Test
+        @DisplayName("refuses an interval that ends before it starts and leaves the wait open")
+        void refusesAReversedInterval() {
+            var reversed = recorder(end, start, List.of());
+            var handle = reversed.beginWait(WaitReason.BUILD, MetricsRow.Phase.PHASE_5_EXECUTE);
+
+            var refusal = assertThrows(IllegalStateException.class,
+                    () -> endWait(handle),
+                    "an interval that ends before it starts should be refused");
+
+            assertAll(
+                    () -> assertTrue(refusal.getMessage().contains("build"),
+                            "the refusal should name the reason of the wait"),
+                    () -> assertTrue(handle.isOpen(), "the refused wait should stay open"));
         }
 
         @Test
