@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-12",
+  "slug": "module-discovery-hardening-and-fact",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "ar-12-module-discovery-hardening-and-fact",
+  "pr": "876",
+  "landing": "landings/PLAN-AR-12.md",
+  "seq": 12
+}

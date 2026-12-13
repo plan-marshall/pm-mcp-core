@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-05",
+  "slug": "adaptive-timeout",
+  "workstream": "WS-03",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "ar-05-adaptive-timeout",
+  "pr": "883",
+  "landing": "landings/PLAN-AR-05.md",
+  "seq": 5
+}
