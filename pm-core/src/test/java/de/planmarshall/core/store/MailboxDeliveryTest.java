@@ -275,7 +275,7 @@ class MailboxDeliveryTest {
 
     @Test
     @DisplayName("a plan whose live directory is a dangling link is refused before the mailbox lock is taken")
-    void danglingLiveLinkIsRefused() throws Exception {
+    void danglingLiveLinkIsRefused() {
         createRow(planId);
         SymbolicLinks.createOrSkip(store.planScope(planId).pathBase(), base.resolve("missing-plan"));
         LockManager unreachable = EasyMock.createMock(LockManager.class);
