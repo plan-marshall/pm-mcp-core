@@ -30,10 +30,15 @@ import lombok.experimental.UtilityClass;
  * Two surfaces overlap in the tracked files both match plus the untracked entries they share. An overlap is admitted
  * only when one row depends, transitively over {@code prerequisites}, on the other, so it can only start after the other
  * reached {@code terminal.shipped}; an unordered overlap is refused naming the overlapping plans and paths and its
- * recovery. The population is exactly the rows handed in, filtered to the live states of the closed vocabulary: a
- * terminal row, a transferred row and the epic's own archive are never members, and an undeclarable surface is never
- * read as empty or disjoint. The check carries no epic identity; the caller reads one epic's queue, so a row of another
- * epic's ledger is never handed in, and that read is the boundary (PM-WATCH-DISP-16).
+ * recovery. A member ordered with the candidate in either direction is never compared, so an undeclarable surface of an
+ * ordered member refuses no candidate. The scan evaluates every unordered member instead of returning at the first one:
+ * one refusal names every member whose surface cannot be evaluated together with every overlap it found, so a single
+ * refusal carries the whole recovery. An undeclarable surface is never read as empty or disjoint, and a refusal names
+ * the row to repair — the candidate's own {@code surface_undeclared} keeps its code, a member's row is named among the
+ * refused plans. The population is exactly the rows handed in, filtered to the live states of the closed vocabulary: a
+ * terminal row, a transferred row and the epic's own archive are never members (PM-WATCH-DISP-16). The check carries no
+ * epic identity; the caller reads one epic's queue, so a row of another epic's ledger is never handed in, and that read
+ * is the boundary.
  * <p>
  * The check carries no lock and writes nothing: the caller holds the epic lock and writes the row only when the check
  * admits it. {@link #sharedFileCount(DeclaredSurface, DeclaredSurface)} is the value the admission compares with the
@@ -76,18 +81,23 @@ public class EpicStagingCheck {
         var graph = prerequisites(epicRows, candidate);
         var overlappingPlans = new TreeSet<String>();
         var overlappingPaths = new TreeSet<String>();
+        var undeclarablePlans = new TreeSet<String>();
+        var undeclarablePaths = new TreeSet<String>();
         for (var row : epicRows) {
             if (row.planId().equals(candidate.planId()) || row.status().partition() != EpicQueueRow.Partition.LIVE) {
                 continue;
             }
+            if (ordered(graph, candidate.planId(), row.planId()) || ordered(graph, row.planId(), candidate.planId())) {
+                continue;
+            }
             switch (DeclaredSurface.resolve(view, row.declaredSurface())) {
-                case DeclaredSurface.Undeclared(String refusal, Set<String> entries) -> {
-                    return new Outcome.Refused(refusal, List.of(row.planId()), entries);
+                case DeclaredSurface.Undeclared(String _, Set<String> entries) -> {
+                    undeclarablePlans.add(row.planId());
+                    undeclarablePaths.addAll(entries);
                 }
                 case DeclaredSurface.Resolved(DeclaredSurface other) -> {
                     var shared = candidateSurface.overlap(other);
-                    if (!shared.isEmpty() && !ordered(graph, candidate.planId(), row.planId())
-                            && !ordered(graph, row.planId(), candidate.planId())) {
+                    if (!shared.isEmpty()) {
                         overlappingPlans.add(row.planId());
                         overlappingPaths.addAll(shared);
                     }
@@ -95,9 +105,26 @@ public class EpicStagingCheck {
             }
         }
         if (!overlappingPlans.isEmpty()) {
-            return new Outcome.Refused(SURFACE_OVERLAP, List.copyOf(overlappingPlans), overlappingPaths);
+            return new Outcome.Refused(SURFACE_OVERLAP, refusedPlans(overlappingPlans, undeclarablePlans),
+                    refusedPaths(overlappingPaths, undeclarablePaths));
+        }
+        if (!undeclarablePlans.isEmpty()) {
+            return new Outcome.Refused(DeclaredSurface.SURFACE_UNDECLARED, List.copyOf(undeclarablePlans),
+                    undeclarablePaths);
         }
         return new Outcome.Admitted();
+    }
+
+    private static List<String> refusedPlans(Set<String> overlappingPlans, Set<String> undeclarablePlans) {
+        var plans = new TreeSet<>(overlappingPlans);
+        plans.addAll(undeclarablePlans);
+        return List.copyOf(plans);
+    }
+
+    private static Set<String> refusedPaths(Set<String> overlappingPaths, Set<String> undeclarablePaths) {
+        var paths = new TreeSet<>(overlappingPaths);
+        paths.addAll(undeclarablePaths);
+        return paths;
     }
 
     /**
@@ -146,7 +173,8 @@ public class EpicStagingCheck {
          * The write is refused.
          *
          * @param refusal the refusal code, {@code surface_overlap} or {@code surface_undeclared}
-         * @param plans   the overlapping plans, sorted; for an undeclarable surface the offending plan
+         * @param plans   every plan the refusal names, sorted: the overlapping plans and the member rows whose surface
+         *                cannot be evaluated, or the candidate for its own undeclarable surface
          * @param paths   the overlapping or offending paths, sorted
          */
         record Refused(String refusal, List<String> plans, Set<String> paths) implements Outcome {
