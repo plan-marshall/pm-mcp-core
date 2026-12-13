@@ -1,0 +1,216 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.start;
+
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.newCapture;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.easymock.Capture;
+import org.easymock.CaptureType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.store.AuditRecord;
+import de.planmarshall.core.store.JournalReportSink;
+import de.planmarshall.core.store.ReportEvent;
+import de.planmarshall.core.store.ReportEventCodec;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportId;
+import de.planmarshall.core.store.ReportJournal;
+import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.core.store.ReportText;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.runtime.start.StalledScopeDetector.Cause;
+import de.planmarshall.runtime.start.StalledScopeDetector.OperatorPort;
+import de.planmarshall.runtime.start.StalledScopeDetector.StalledHold;
+
+/**
+ * The one source of the reports to the operator that exists at this head (PM-WF-21): a hold that ended by itself writes
+ * exactly one {@code plan.hold_released} report, of the plan or of the epic the hold belongs to, with the project it
+ * came from, the subject key of its kind, the instant it happened and the detail its kind carries; a hold that never
+ * ends writes none; and a report a stopped writer left owed in the journal's intent is written once at the next start.
+ * <p>
+ * The report is read back from the journal, so the test proves the whole seam — the adapter, the port and the journal —
+ * rather than a recorded call.
+ */
+@EnableGeneratorController
+@DisplayName("Hold released report")
+class HoldReleasedReportTest {
+
+    @TempDir
+    Path base;
+
+    private String project;
+    private HoldReleasedReport adapter;
+    private ReportJournal journal;
+    private OperatorPort opening;
+
+    @BeforeEach
+    void createAdapter() {
+        project = "project-" + CoreGenerators.lowerCaseWords(4, 10).next();
+        LockTransaction transaction = createNiceMock(LockTransaction.class);
+        expect(transaction.holds(anyObject())).andReturn(true).anyTimes();
+        replay(transaction);
+        LockManager locks = createNiceMock(LockManager.class);
+        expect(locks.openTransaction()).andReturn(transaction).anyTimes();
+        replay(locks);
+        AuditSink auditSink = createNiceMock(AuditSink.class);
+        replay(auditSink);
+        journal = new ReportJournal(base);
+        opening = createNiceMock(OperatorPort.class);
+        replay(opening);
+        adapter = new HoldReleasedReport(project, new JournalReportSink(journal, locks, auditSink), opening);
+    }
+
+    private StalledHold hold(AuditRecord.Scope scopeType) {
+        return StalledHold.builder()
+                .scopeType(scopeType)
+                .scopeId(scopeType == AuditRecord.Scope.EPIC
+                        ? "epic-" + CoreGenerators.lowerCaseWords(4, 8).next()
+                        : "plan-" + CoreGenerators.lowerCaseWords(4, 8).next())
+                .state("execute.review")
+                .cause(Cause.NO_PROGRESS)
+                .idleSince(Instant.parse("2026-12-12T08:00:00Z"))
+                .idleSeconds(Generators.longs(600, 3_600).next())
+                .callPath(List.of())
+                .build();
+    }
+
+    @Test
+    @DisplayName("a released plan hold writes one report of its kind, from the project and the plan")
+    void releasedPlanHoldWritesOneReport() {
+        var hold = hold(AuditRecord.Scope.PLAN);
+
+        adapter.holdReleased(hold, StalledScopeDetector.HOLD_RELEASED);
+
+        var fold = journal.fold();
+        var report = fold.reports().getFirst();
+
+        assertAll("the released plan hold",
+                () -> assertEquals(1, fold.reports().size(), "a released hold writes one report"),
+                () -> assertEquals(ReportKind.PLAN_HOLD_RELEASED, report.kind(), "the report is of the kind"),
+                () -> assertEquals(ReportFrom.plan(project, hold.scopeId()), report.from(),
+                        "the report comes from the project and the plan"),
+                () -> assertEquals(ReportKind.PLAN_HOLD_RELEASED.subjectKey(), report.subject().key(),
+                        "the subject carries the kind's key"),
+                () -> assertNotNull(report.createdAt(), "the report carries the instant it happened"),
+                () -> assertNull(report.detail(), "the kind carries no detail"),
+                () -> assertTrue(report.unread(), "a written report is unread"));
+    }
+
+    @Test
+    @DisplayName("an epic's released hold writes the report from the project and the epic")
+    void releasedEpicHoldWritesTheEpicsOrigin() {
+        var hold = hold(AuditRecord.Scope.EPIC);
+
+        adapter.holdReleased(hold, StalledScopeDetector.HOLD_RELEASED);
+
+        assertEquals(ReportFrom.epic(project, hold.scopeId()), journal.fold().reports().getFirst().from(),
+                "the report comes from the project and the epic");
+    }
+
+    @Test
+    @DisplayName("a hold that never ends writes no report")
+    void neverEndingHoldWritesNone() {
+        var hold = hold(AuditRecord.Scope.PLAN);
+        Capture<StalledHold> opened = newCapture(CaptureType.ALL);
+        OperatorPort port = createNiceMock(OperatorPort.class);
+        port.holdOpened(org.easymock.EasyMock.capture(opened));
+        expectLastCall().once();
+        replay(port);
+        var withOpening = new HoldReleasedReport(project, (kind, from, subject, body, detail) -> {
+            throw new IllegalStateException("a hold that opens owes no report");
+        }, port);
+
+        withOpening.holdOpened(hold);
+
+        assertAll("the opening of a hold",
+                () -> assertEquals(hold, opened.getValue(), "the opening reaches the wired port"),
+                () -> assertTrue(journal.fold().reports().isEmpty(), "an open hold writes no report"));
+        verify(port);
+    }
+
+    @Test
+    @DisplayName("a release that announces another report writes none")
+    void anotherReportWritesNone() {
+        adapter.holdReleased(hold(AuditRecord.Scope.PLAN), "plan.started");
+
+        assertTrue(journal.fold().reports().isEmpty(), "another report writes no hold report");
+    }
+
+    @Test
+    @DisplayName("a report a stopped writer left owed is written once at the next start")
+    void owedReportIsWrittenOnceAtTheNextStart() {
+        var owed = owedReport();
+        var intent = journal.file().resolveSibling(journal.file().getFileName() + ".report-intent");
+        writeIntent(intent, owed);
+
+        adapter.holdReleased(hold(AuditRecord.Scope.PLAN), StalledScopeDetector.HOLD_RELEASED);
+
+        var fold = journal.fold();
+
+        assertAll("the owed report",
+                () -> assertEquals(2, fold.reports().size(), "the owed report and the new one are written"),
+                () -> assertEquals(owed.reportId(), fold.reports().getFirst().reportId(),
+                        "the owed report keeps the identity its intent carries"),
+                () -> assertEquals(owed.createdAt(), fold.reports().getFirst().createdAt(),
+                        "the owed report keeps the instant it happened"),
+                () -> assertTrue(fold.reports().get(1).createdAt().isAfter(owed.createdAt()),
+                        "the report written at the next start carries a later sent_at"),
+                () -> assertTrue(Files.notExists(intent), "the intent is removed once the report is written"));
+    }
+
+    private static ReportEvent owedReport() {
+        var createdAt = Instant.parse("2026-12-12T07:00:00Z");
+        return ReportEvent.builder().formatVersion(ReportEvent.FORMAT_VERSION)
+                .event(ReportEvent.Event.REPORT).at(createdAt).reportId(ReportId.of(9))
+                .kind(ReportKind.PLAN_HOLD_RELEASED)
+                .from(ReportFrom.plan("project-one", "plan-one"))
+                .subject(new ReportText(ReportKind.PLAN_HOLD_RELEASED.subjectKey(), Map.of()))
+                .body(new ReportText(ReportKind.PLAN_HOLD_RELEASED.bodyKey(), Map.of()))
+                .createdAt(createdAt).sentAt(createdAt).detail(null).build();
+    }
+
+    private static void writeIntent(Path intent, ReportEvent owed) {
+        var out = new ByteArrayOutputStream();
+        out.writeBytes(ReportEventCodec.write(owed));
+        out.write('\n');
+        try {
+            Files.write(intent, out.toByteArray());
+        } catch (IOException e) {
+            throw new UncheckedIOException("the intent cannot be written", e);
+        }
+    }
+}
