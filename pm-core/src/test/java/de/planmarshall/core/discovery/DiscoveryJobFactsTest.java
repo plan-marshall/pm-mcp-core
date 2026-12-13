@@ -279,7 +279,7 @@ class DiscoveryJobFactsTest {
 
         @Test
         @DisplayName("is a no-op for a second write of the same key")
-        void isANoOpForTheSameKey() throws Exception {
+        void isANoOpForTheSameKey() {
             var snap = snapshot(digest(), module("app", "de.example:app"));
             var job = ran(TEMPLATE, Map.of("app", output()));
             var derivedFacts = store(base);
@@ -356,7 +356,7 @@ class DiscoveryJobFactsTest {
 
         @Test
         @DisplayName("derives again when the job's key changes")
-        void derivesAgainWhenTheKeyChanges() throws Exception {
+        void derivesAgainWhenTheKeyChanges() {
             var snap = snapshot(digest(), module("app", "de.example:app"));
             var derivedFacts = store(base);
             DiscoveryJobFacts.write(derivedFacts, snap, ran(TEMPLATE, Map.of("app", output())), NOW);
