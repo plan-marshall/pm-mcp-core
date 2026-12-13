@@ -1026,20 +1026,26 @@ link:../pm-core/doc/adr/core-store/103-the-register-item-is-its-last-readable-li
 Implementation (of the staging-time surface disjointness of an epic's staged plans: the declared surface of a row
 resolved against a workspace view of the files git tracks at the epic's `HEAD`, the module directories of module
 discovery and the ignored paths, with the `surface_undeclared` refusal naming its offending entries; and the staging
-check comparing a candidate with the epic's live rows, refusing `surface_overlap` when an overlap is not ordered through
-`prerequisites` and exposing the shared-file count the admission compares with `overlap_max_files`; the assembly's
-construction of the workspace view and the admission at start are not implemented here):
+check comparing a candidate with the population of one epic, named by `EpicPopulation` with every row attributed to the
+epic of its queue file and a row of another epic refused `foreign_population_row`, refusing `surface_overlap` when an
+overlap is not ordered through `prerequisites`, never comparing a member ordered with the candidate, evaluating every
+unordered member so one refusal names every member it cannot evaluate beside every overlap, and exposing the shared-file
+count the admission compares with `overlap_max_files`; the assembly's construction of the workspace view and of the
+population, and the admission at start, are not implemented here):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/WorkspaceView.java[WorkspaceView],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DeclaredSurface.java[DeclaredSurface],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicPopulation.java[EpicPopulation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicStagingCheck.java[EpicStagingCheck]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/DeclaredSurfaceTest.java[DeclaredSurfaceTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicPopulationTest.java[EpicPopulationTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicStagingCheckTest.java[EpicStagingCheckTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_declared_surface_of_a_queue_row[Epic Package Developer Guide § The Declared Surface of a Queue Row],
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_staging_check[Epic Package Developer Guide § The Staging Check],
 link:../pm-workflow/doc/adr/workflow-epic/001-the-surface-check-takes-the-workspace-as-a-value.adoc[ADR workflow-epic/001],
-link:../pm-workflow/doc/adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR workflow-epic/002]
+link:../pm-workflow/doc/adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR workflow-epic/002],
+link:../pm-workflow/doc/adr/workflow-epic/004-the-staging-population-is-one-epics-rows.adoc[ADR workflow-epic/004]
 
 [#PM-WF-16]
 === PM-WF-16: Reusable Compound Sub-Workflows & Config-Driven Git Commit/Push
@@ -3136,11 +3142,13 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/ClassesStageEva
 
 Implementation (the measured-or-not verdicts of the `faults` and `resumability` stages: the fault matrix credits only a
 detection the runtime measured on the trial's own job, so a matrix no record measures is `not_measured` and settles no
-eligibility, and the resume runs the draft's declared form with the session id the first job's structured result carries —
-the assembly's `session_id` fill is owed, see § After PLAN-V2-287 of
-link:plans/profile-verification-stages.adoc[the package file] — with both windows read from the runtime's own clock;
+eligibility; the resume runs the draft's declared form with the session id the first job's structured result carries,
+after the draft's chosen delay, and an id that is no plain token leaves it unmeasured — the assembly's `session_id` fill is
+owed, see link:plans/owed-outside.adoc[the owed-outside register] — while the hold is never credited and is reported
+`not_measured` for every draft, with the live hold and resume measurements owed on an operator host;
 the decoy manifest is derived from the home alone and swept before
-every placement, and the `isolation` cleanup reads every component without following a link):
+every placement, and the `isolation` cleanup is anchored at its workspace root, so it follows no link at any component and
+enters no component the worker replaced):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/FaultsEvaluation.java[FaultsEvaluation],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/ResumabilityEvaluation.java[ResumabilityEvaluation],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/DecoyPlacement.java[DecoyPlacement],
@@ -3149,6 +3157,8 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageObservation
 Verified by (the stage runner and the seven stages):
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/StageRunnerMultiJobTest.java[StageRunnerMultiJobTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/IsolationStageTest.java[IsolationStageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/IsolationCleanupReportTest.java[IsolationCleanupReportTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/ResumabilityReportTest.java[ResumabilityReportTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/EgressStageTest.java[EgressStageTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/PathsStageTest.java[PathsStageTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/ClassesStageTest.java[ClassesStageTest],

@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-26",
+  "slug": "runtime-metrics",
+  "workstream": "WS-05",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-26-runtime-metrics",
+  "pr": "892",
+  "landing": "landings/PLAN-CL-26.md",
+  "seq": 26
+}
