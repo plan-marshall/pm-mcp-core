@@ -1,0 +1,43 @@
+# The records of four or more components whose canonical constructor refuses the generated placeholders.
+# One entry per record: record=reason, where the reason is `null` (a component has no placeholder, so its
+# null is what the constructor refuses) or `validated` (the constructor validates its components and the
+# placeholders are no valid value). Only refusal parity is proved for these records.
+de.planmarshall.runtime.config.CleanupDurations=null
+de.planmarshall.runtime.config.MachineSettingsStates$Facts=null
+de.planmarshall.runtime.config.PlanDefaults=validated
+de.planmarshall.runtime.config.ProviderDefault=validated
+de.planmarshall.runtime.credentials.CredentialStoreMoveRecord=null
+de.planmarshall.runtime.endpoint.EndpointEnrolment$Refreshed=null
+de.planmarshall.runtime.endpoint.EndpointOutcome=null
+de.planmarshall.runtime.enrolment.Enrolments$Rebaseline=null
+de.planmarshall.runtime.icon.IconIndexEntry=validated
+de.planmarshall.runtime.job.GitMetadataChangeSink$Change=null
+de.planmarshall.runtime.job.JobConfinementComposer=validated
+de.planmarshall.runtime.job.JobConfinement=validated
+de.planmarshall.runtime.job.JobEvidence$ProcessEnded=validated
+de.planmarshall.runtime.job.PmExecLauncher$Launch=validated
+de.planmarshall.runtime.job.ProbeCandidate=null
+de.planmarshall.runtime.job.VerifiedJob=null
+de.planmarshall.runtime.job.WorkerStart$Refusal=null
+de.planmarshall.runtime.job.WorkerStart=null
+de.planmarshall.runtime.launch.ContractEnvelope=null
+de.planmarshall.runtime.launch.HarnessEnrolment=validated
+de.planmarshall.runtime.launch.HeadlessBlock=null
+de.planmarshall.runtime.launch.LaunchRequest=null
+de.planmarshall.runtime.launch.ModelSlotScheduler$Request=null
+de.planmarshall.runtime.launch.WorkerLaunch=null
+de.planmarshall.runtime.question.AnswerRequest=validated
+de.planmarshall.runtime.question.PartAnswer=validated
+de.planmarshall.runtime.start.ServiceUnitFile=validated
+de.planmarshall.runtime.start.StalledScopeDetector$View=null
+de.planmarshall.runtime.verify.EgressStage$Setup=null
+de.planmarshall.runtime.verify.HarnessTarget=validated
+de.planmarshall.runtime.verify.IsolationStage$Setup=null
+de.planmarshall.runtime.verify.StageHarness=validated
+de.planmarshall.runtime.verify.StageJobGroup=validated
+de.planmarshall.runtime.verify.StageTask=validated
+de.planmarshall.runtime.worker.ItemTaskOffers$Task=null
+de.planmarshall.runtime.worker.StartFailureState=validated
+de.planmarshall.runtime.worker.SupervisorEnvironment=null
+de.planmarshall.runtime.worker.WorkerGeneration=null
+de.planmarshall.runtime.worker.WorkerStartRequest=validated

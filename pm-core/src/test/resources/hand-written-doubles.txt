@@ -1,5 +1,6 @@
 # Hand-written doubles of the pm-core test tree - the baseline of HandWrittenDoubleScanTest.
-# The entries are ADR 026's closed list plus the population accepted until PLAN-V2-125 converts it.
+# The entries are ADR 026's closed list, the stateless *Outcome and *Reason data types, and the frozen debt pinned in
+# HandWrittenDoubleScanTest.
 # One entry per line; a new line fails the scan test, and the failure names the file to compare.
 de/planmarshall/core/analysis/CodeAnalysisProviderRegistryTest.java#NamedProvider#1
 de/planmarshall/core/analysis/CodeAnalysisProviderTest.java#FixtureProvider#1

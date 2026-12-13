@@ -1,0 +1,13 @@
+# The records of four or more components that carry a component whose placeholder is null and whose
+# canonical constructor accepts that null. A dropped setter would pass for such a component, so the
+# record is a named exception with the reason the placeholder cannot be filled.
+de.planmarshall.runtime.config.MachineConfigurationCodec$Document=cleanup has no placeholder and null is accepted
+de.planmarshall.runtime.config.MachineConfigurationCodec$Replacement=cleanup has no placeholder and null is accepted
+de.planmarshall.runtime.config.MachineConfigurationStore$Snapshot=cleanup has no placeholder and null is accepted
+de.planmarshall.runtime.credentials.CredentialStoreAspect$Transition=toRecord has no placeholder and null is accepted
+de.planmarshall.runtime.credentials.ProviderVerification$Verification=toRecord has no placeholder and null is accepted
+de.planmarshall.runtime.endpoint.EndpointRequest=resultSchema has no placeholder and null is accepted
+de.planmarshall.runtime.job.JobEvidence$ParseResult=testCounts has no placeholder and null is accepted
+de.planmarshall.runtime.job.SubprocessJobRunner$GitBaseline=store has no placeholder and null is accepted
+de.planmarshall.runtime.launch.PromptComposer$PromptRequest=envelope has no placeholder and null is accepted
+de.planmarshall.runtime.verify.StageRun=retainedWorkspace has no placeholder and null is accepted
