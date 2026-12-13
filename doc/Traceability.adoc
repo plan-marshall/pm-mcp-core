@@ -1318,7 +1318,8 @@ link:../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[Primitive SPI § T
 link:../pm-workflow/doc/developer/workflow-task.adoc#_the_operators_acts_on_a_plans_activity[Task Protocol § The Operator's Acts on a Plan's Activity],
 link:../pm-workflow/doc/developer/workflow-engine.adoc#_the_pause_points[Workflow Engine § The Pause Points],
 link:../pm-core/doc/adr/core-store/104-the-pause-is-a-typed-member-and-the-stored-reader-derives-it-without-a-lock.adoc[ADR core-store/104],
-link:../pm-workflow/doc/adr/workflow-engine/029-the-pause-points-hold-in-the-engine.adoc[ADR workflow-engine/029]
+link:../pm-workflow/doc/adr/workflow-engine/029-the-pause-points-hold-in-the-engine.adoc[ADR workflow-engine/029],
+link:../pm-workflow/doc/adr/workflow-task/007-the-acts-live-in-the-engine-and-the-runtime-operations-are-a-port.adoc[ADR workflow-task/007]
 
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides

@@ -36,8 +36,9 @@ memory would lose it.
 
 * the value is `PlanPauseRecord` — the point (`now`, `after_task` or `after_phase`), the request instant, the instant
   the transition at the point was reached (`null` while pausing), the act's channel and the paired device of a web act.
-  The record's constructor owns the schema's closed values and the device grammar, and it refuses the member on every
-  scope that is not a plan. `WorkflowStatusCodec` reads and writes the object in its schema position (`null` for a
+  The record's constructor owns the schema's closed values and the device grammar; `WorkflowStatus` refuses the member
+  on every scope that is not a plan, because the scope, not the record, is what knows its type.
+  `WorkflowStatusCodec` reads and writes the object in its schema position (`null` for a
   running plan) as format version 1 in place, as the schema declared the member all along.
 * `WorkflowStatus.activity()` derives the activity on read: `running` without a record, `pausing` while `reached_at`
   is open, `paused` once it is set, and an empty `Optional` for a terminal plan and for every scope that is not a plan.

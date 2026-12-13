@@ -36,6 +36,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 
 import org.easymock.Capture;
@@ -44,7 +45,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueStore;
@@ -301,6 +304,46 @@ class PlanActivityActsTest {
     @DisplayName("pause on an ended plan is refused plan_ended naming ended")
     void pauseOnEndedPlanRefused() {
         assertEndedRefused(true);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("malformedPauses")
+    @DisplayName("a malformed act is answered by its schema, whatever the plan's activity")
+    void schemaIsCheckedBeforeTheActivity(String caseName, String point, String channel,
+            @Nullable String deviceId) {
+        writeStatus(status(RUNNING_PHASE, pause(null)));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> acts(idlePort()).pause(PLAN, point, channel, deviceId, AT),
+                "the malformed pause is refused by its schema");
+
+        assertAll(
+                () -> assertEquals(WorkflowStatus.Activity.PAUSING, readStatus().activity().orElseThrow(),
+                        "the refused pause left the pausing status in place"),
+                () -> assertTrue(events.isEmpty(), "the refused pause is not audited"));
+    }
+
+    static Stream<Arguments> malformedPauses() {
+        return Stream.of(
+                Arguments.of("an unknown point", "later", PlanPauseRecord.CLI, null),
+                Arguments.of("an undeclared channel", PlanPauseRecord.AFTER_TASK, "serial", null),
+                Arguments.of("a device on the cli channel", PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI,
+                        DEVICE));
+    }
+
+    @Test
+    @DisplayName("a start with a malformed channel is refused by its schema on a paused plan")
+    void startChecksTheSchemaBeforeTheActivity() {
+        writeStatus(status(RUNNING_PHASE, pause(AT)));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> acts(idlePort()).start(PLAN, "serial", null, AT.plusSeconds(1)),
+                "the malformed start is refused by its schema");
+
+        assertAll(
+                () -> assertEquals(WorkflowStatus.Activity.PAUSED, readStatus().activity().orElseThrow(),
+                        "the refused start left the pause in place"),
+                () -> assertTrue(events.isEmpty(), "the refused start is not audited"));
     }
 
     @Test

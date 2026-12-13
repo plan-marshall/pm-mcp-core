@@ -217,8 +217,8 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-23[PM-WF-23]_
 the point the operator named (`now`, `after_task` or `after_phase`), the request instant (`requested_at`), the instant
 the transition at that point was reached (`reached_at`, `null` while the plan is pausing), the act's channel (`cli` or
 `web`) and the paired device of a web act (`^dev-[0-9a-f]{12}$`). The record's constructor owns the schema's closed
-values and device grammar, so a pause outside the schema cannot be written; the member is a plan's, and the record
-refuses it on every other scope.
+values and device grammar, so a pause outside the schema cannot be written; the member is a plan's alone, and
+`WorkflowStatus` refuses it on every other scope, the status being the value that knows its type.
 
 The *activity* is derived on read and never stored: `WorkflowStatus.activity()` answers `running` without a record,
 `pausing` while `reached_at` is open and `paused` once it is set, and an empty `Optional` for a terminal plan and for
