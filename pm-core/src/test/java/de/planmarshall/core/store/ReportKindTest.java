@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -28,7 +29,6 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.store.ReportEvent.Event;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
@@ -148,6 +148,6 @@ class ReportKindTest {
 
         assertAll("the report of a kind",
                 () -> assertEquals(ReportDetailKind.NONE, kind.detailKind(), "the hold release carries no detail"),
-                () -> assertEquals(null, report.detail(), "a kind of no detail writes a null detail"));
+                () -> assertNull(report.detail(), "a kind of no detail writes a null detail"));
     }
 }

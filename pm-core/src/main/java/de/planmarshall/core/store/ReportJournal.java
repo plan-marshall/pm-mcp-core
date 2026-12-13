@@ -13,6 +13,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -108,7 +109,7 @@ public final class ReportJournal {
      * @return the fold of the readable lines, the refused lines and the journal's state
      */
     public Fold fold() {
-        if (!java.nio.file.Files.exists(store.store(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        if (!Files.exists(store.store(), LinkOption.NOFOLLOW_LINKS)) {
             return new Fold(State.NO_FILE, List.of(), List.of(), null);
         }
         return fold(store.snapshot());

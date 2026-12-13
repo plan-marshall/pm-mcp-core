@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -32,9 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
-import org.easymock.Capture;
 import org.easymock.CaptureType;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +40,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.ReportEvent.Event;
 import de.planmarshall.core.store.ReportJournal.State;
@@ -186,8 +182,8 @@ class ReportJournalTest {
             var second = append();
 
             assertAll("the allocated ids",
-                    () -> assertEquals(ReportId.of(1), first.reportId(), "the first id is one"),
-                    () -> assertEquals(ReportId.of(2), second.reportId(), "the second id is two"));
+                    () -> assertEquals(ReportId.of(1), first.reportId(), "the first report id is one"),
+                    () -> assertEquals(ReportId.of(2), second.reportId(), "the second report id is two"));
         }
 
         @Test
@@ -203,7 +199,7 @@ class ReportJournalTest {
 
         @Test
         @DisplayName("two concurrent appends allocate two ids")
-        void concurrentAppendsAllocateTwoIds() throws InterruptedException, ExecutionException {
+        void concurrentAppendsAllocateTwoIds() throws Exception {
             try (var executor = Executors.newFixedThreadPool(2)) {
                 List<Callable<ReportEvent>> appends =
                         List.of(ReportJournalTest.this::append, ReportJournalTest.this::append);
@@ -357,7 +353,8 @@ class ReportJournalTest {
         }
     }
 
-    private void createEmptyJournal() {        try {
+    private void createEmptyJournal() {
+        try {
             Files.createDirectories(journal.file().getParent());
             Files.createFile(journal.file());
         } catch (IOException e) {

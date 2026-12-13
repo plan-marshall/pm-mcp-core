@@ -106,11 +106,13 @@ class ReportEventSchemaParityTest {
         var schema = schema();
 
         assertAll("the closed schema",
-                () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"), "the event is closed"),
+                () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"),
+                        "the event object is closed"),
                 () -> assertEquals(Boolean.FALSE,
-                        SchemaParity.member(schema, "from").get("additionalProperties"), "the origin is closed"),
+                        SchemaParity.member(schema, "from").get("additionalProperties"),
+                        "the origin object is closed"),
                 () -> assertEquals(Boolean.FALSE, definition("text").get("additionalProperties"),
-                        "the text is closed"));
+                        "the text object is closed"));
     }
 
     @Test
