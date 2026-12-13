@@ -198,9 +198,14 @@ class GitLabCiOperationsTest {
     @Test
     @DisplayName("findPullRequests lists the merge requests of a branch with their state")
     void findListsEveryState() {
+        String url = "\"" + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/";
         on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
-                json("[{\"iid\":1,\"state\":\"opened\"},{\"iid\":2,\"state\":\"closed\"},"
-                        + "{\"iid\":3,\"state\":\"merged\"}]"));
+                json("[{\"iid\":1,\"state\":\"opened\",\"web_url\":\"" + WEB_ORIGIN + "/" + GROUP + "/" + NAME
+                        + "/-/merge_requests/1\"},"
+                        + "{\"iid\":2,\"state\":\"closed\",\"web_url\":\"" + WEB_ORIGIN + "/" + GROUP + "/"
+                        + NAME + "/-/merge_requests/2\"},"
+                        + "{\"iid\":3,\"state\":\"merged\",\"web_url\":\"" + WEB_ORIGIN + "/" + GROUP + "/"
+                        + NAME + "/-/merge_requests/3\"}]"));
 
         Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", null);
 
@@ -210,15 +215,19 @@ class GitLabCiOperationsTest {
     }
 
     @Test
-    @DisplayName("findPullRequests ignores a head owner in the branch filter")
-    void findIgnoresHeadOwner() {
+    @DisplayName("findPullRequests narrows the entries by the requested head owner")
+    void findFiltersByHeadOwner() {
         on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
-                json("[{\"iid\":1,\"state\":\"opened\"}]"));
+                json("[{\"iid\":1,\"state\":\"opened\",\"web_url\":\"" + WEB_ORIGIN + "/alice/" + NAME
+                        + "/-/merge_requests/1\"},"
+                        + "{\"iid\":2,\"state\":\"opened\",\"web_url\":\"" + WEB_ORIGIN + "/bob/" + NAME
+                        + "/-/merge_requests/2\"}]"));
 
-        Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", "someone");
+        Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", "alice");
 
-        assertEquals(1, result.value().pullRequests().size(),
-                "the fork's merge request is found by its branch");
+        assertEquals(List.of(1), result.value().pullRequests().stream()
+                .map(entry -> entry.reference().number()).toList(),
+                "only the requested owner's merge request is listed");
     }
 
     @Test
@@ -368,6 +377,17 @@ class GitLabCiOperationsTest {
 
         assertEquals(Result.Outcome.FAILED, provider.checks(REPOSITORY, SHA).outcome(),
                 "a pipeline page that is no array is refused");
+    }
+
+    @Test
+    @DisplayName("createPullRequest answers an out-of-range iid as failed")
+    void createWithOutOfRangeIidFails() {
+        on("POST", PROJECT + "/merge_requests",
+                json("{\"iid\":4294967297,\"web_url\":\"" + WEB_ORIGIN + "/x\"}"));
+
+        assertEquals(Result.Outcome.FAILED,
+                provider.createPullRequest(new PullRequestCreation(REPOSITORY, "f", "main", "t", "b", false)).outcome(),
+                "an iid outside the int range is refused, never truncated");
     }
 
     @Test

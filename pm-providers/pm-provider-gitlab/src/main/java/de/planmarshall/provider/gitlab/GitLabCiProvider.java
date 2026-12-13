@@ -391,13 +391,15 @@ public final class GitLabCiProvider implements CiProvider {
         if (headBranch.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the head branch is never blank");
         }
-        // GitLab's source_branch filter matches the branch name only; a fork's owner cannot narrow it, so the plain
-        // branch is sent and the caller reads the entries it needs (the API offers no owner-qualified filter)
+        // GitLab's source_branch filter matches the branch name only, so the entries are narrowed by the source owner
+        // the web URL names: the requested head owner, or the repository's own owner when none is named
+        String owner = headOwner == null || headOwner.isBlank() ? repository.ownerOrPath() : headOwner;
         Result<List<GitLabClient.MergeRequestRow>> rows = client(repository).mergeRequests(headBranch);
         if (!rows.isOk()) {
             return rows.asFailure();
         }
         var entries = Objects.requireNonNull(rows.value()).stream()
+                .filter(row -> row.sourceOwner() == null || owner.equals(row.sourceOwner()))
                 .map(row -> new PullRequestLookup.Entry(new PullRequestRef(repository, row.iid()), row.state()))
                 .toList();
         return Result.ok(new PullRequestLookup(entries, rows.complete()));

@@ -258,8 +258,10 @@ is GitLab's `409`, mapped to `REJECTED`. The `glab` vector (`createMergeRequest`
 === The Find
 
 `findPullRequests` reads `GET /projects/{id}/merge_requests?source_branch={branch}&state=all&per_page=100`, paged to
-`MAX_PAGES`. Each entry's `iid` and `state` (`opened`, `closed`, `merged`; `locked` reads `closed`) become a
-`PullRequestLookup.Entry`; none found is an empty complete list and a page cap is `complete` `false`.
+`MAX_PAGES`. GitLab's filter matches the branch name only, so each entry is narrowed by the source-project owner its
+`web_url` names: the requested head owner, or the repository's own owner when none is named. Each entry's `iid` and
+`state` (`opened`, `closed`, `merged`; `locked` reads `closed`) become a `PullRequestLookup.Entry`; none found is an
+empty complete list and a page cap is `complete` `false`.
 
 === The Close and the Run Cancel
 

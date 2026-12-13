@@ -867,7 +867,10 @@ public final class GitHubClient {
 
     private static Result<List<CheckRuns.Check>> commitStatusChecks(Object json) {
         var checks = new ArrayList<CheckRuns.Check>();
-        for (Object entry : Json.list(json, "statuses")) {
+        if (!(Json.at(json, "statuses").orElse(null) instanceof List<?> statuses)) {
+            return Result.of(Result.Outcome.FAILED, "the commit-status response carries no statuses array");
+        }
+        for (Object entry : statuses) {
             Optional<String> context = text(entry, "context");
             Optional<String> state = text(entry, STATE);
             if (context.isEmpty() || state.isEmpty()) {
@@ -881,7 +884,10 @@ public final class GitHubClient {
 
     private static Result<List<CheckRuns.Check>> suiteChecks(Object suiteJson) {
         var checks = new ArrayList<CheckRuns.Check>();
-        for (Object suite : Json.list(suiteJson, "check_suites")) {
+        if (!(Json.at(suiteJson, "check_suites").orElse(null) instanceof List<?> suites)) {
+            return Result.of(Result.Outcome.FAILED, "the check-suite response carries no check_suites array");
+        }
+        for (Object suite : suites) {
             Optional<String> suiteName = text(suite, "app", "name");
             Optional<String> suiteStatus = text(suite, STATUS);
             if (suiteName.isEmpty() || suiteStatus.isEmpty()) {
@@ -937,7 +943,7 @@ public final class GitHubClient {
         Object json = Json.parseOrNull(response.body()).orElse(null);
         Optional<Integer> number = Json.string(json, MEMBER_NUMBER).flatMap(GitHubClient::count);
         Optional<String> url = text(json, "html_url");
-        if (number.isEmpty() || url.isEmpty()) {
+        if (number.isEmpty() || number.get() < 1 || url.isEmpty()) {
             return Result.of(Result.Outcome.FAILED, "the pull-request answer carries no number or URL");
         }
         return Result.ok(new CreatedPayload(number.get(), url.get()));
@@ -969,7 +975,7 @@ public final class GitHubClient {
                 Optional<Integer> number = Json.string(pullRequest, MEMBER_NUMBER).flatMap(GitHubClient::count);
                 Optional<PullRequest.State> state = Json.string(pullRequest, STATE)
                         .flatMap(value -> stateOf(value, Json.at(pullRequest, "merged_at").isPresent()));
-                if (number.isEmpty() || state.isEmpty()) {
+                if (number.isEmpty() || number.get() < 1 || state.isEmpty()) {
                     return Result.of(Result.Outcome.FAILED,
                             "a pull-request list entry carries no number or no known state");
                 }

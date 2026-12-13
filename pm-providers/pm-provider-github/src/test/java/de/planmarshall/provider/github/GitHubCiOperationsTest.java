@@ -571,6 +571,39 @@ class GitHubCiOperationsTest {
     }
 
     @Test
+    @DisplayName("checks answers a status response without a statuses array as failed")
+    void checksStatusWithoutArrayFails() {
+        on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100", httpError(403, "{}"));
+        on("GET", COMMIT_PATH + "/status", json("{}"));
+
+        assertEquals(Result.Outcome.FAILED, provider.checks(REPOSITORY, SHA).outcome(),
+                "a response without its statuses array is refused");
+    }
+
+    @Test
+    @DisplayName("checks answers a suite response without a check_suites array as failed")
+    void checksSuiteWithoutArrayFails() {
+        on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100", httpError(403, "{}"));
+        on("GET", COMMIT_PATH + "/status", json("{\"statuses\":[]}"));
+        on("GET", COMMIT_PATH + "/check-suites", json("{}"));
+
+        assertEquals(Result.Outcome.FAILED, provider.checks(REPOSITORY, SHA).outcome(),
+                "a response without its check_suites array is refused");
+    }
+
+    @Test
+    @DisplayName("createPullRequest answers a zero number as failed")
+    void createWithZeroNumberFails() {
+        on("POST", REPOSITORY_PATH + "/pulls",
+                json("{\"number\":0,\"html_url\":\"" + WEB_ORIGIN + "/pull/0\"}"));
+
+        assertEquals(Result.Outcome.FAILED,
+                provider.createPullRequest(new PullRequestCreation(REPOSITORY, "f", "main", "t", "b", false))
+                        .outcome(),
+                "a zero number is no pull-request reference");
+    }
+
+    @Test
     @DisplayName("checks answers a suite without an app name as failed")
     void checksSuiteWithoutNameFails() {
         on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100", httpError(403, "{}"));

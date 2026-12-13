@@ -183,12 +183,14 @@ public final class GitLabClient {
     }
 
     /**
-     * One merge request of a source branch: its iid and its state.
+     * One merge request of a source branch: its iid, its state and the owner of its source project.
      *
-     * @param iid   the merge request's iid
-     * @param state its state
+     * @param iid          the merge request's iid
+     * @param state        its state
+     * @param sourceOwner  the owner of the source project, read from the web URL; {@code null} when the answer carries
+     *                     none
      */
-    public record MergeRequestRow(int iid, PullRequest.State state) {
+    public record MergeRequestRow(int iid, PullRequest.State state, @Nullable String sourceOwner) {
     }
 
     /**
@@ -809,8 +811,8 @@ public final class GitLabClient {
         Object json = Json.parseOrNull(response.body()).orElse(null);
         Optional<Long> iid = text(json, "iid").flatMap(GitLabClient::longValue);
         Optional<String> url = text(json, "web_url");
-        if (iid.isEmpty() || url.isEmpty()) {
-            return Result.of(Result.Outcome.FAILED, "the merge-request answer carries no iid or URL");
+        if (iid.isEmpty() || !validIid(iid.get()) || url.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the merge-request answer carries no valid iid or URL");
         }
         return Result.ok(new CreatedPayload(iid.get(), url.get()));
     }
@@ -836,11 +838,11 @@ public final class GitLabClient {
             for (Object mergeRequest : mergeRequests) {
                 Optional<Integer> iid = text(mergeRequest, "iid").flatMap(GitLabClient::level);
                 Optional<PullRequest.State> state = text(mergeRequest, STATE).flatMap(GitLabClient::stateOf);
-                if (iid.isEmpty() || state.isEmpty()) {
+                if (iid.isEmpty() || !validIid(iid.get()) || state.isEmpty()) {
                     return Result.of(Result.Outcome.FAILED,
                             "a merge-request list entry carries no iid or no known state");
                 }
-                rows.add(new MergeRequestRow(iid.get(), state.get()));
+                rows.add(new MergeRequestRow(iid.get(), state.get(), sourceOwner(mergeRequest)));
             }
         }
         return Result.ok(List.copyOf(rows), pages.complete());
@@ -902,6 +904,28 @@ public final class GitLabClient {
     public Result<Boolean> cancelPipeline(String pipelineId) {
         Response response = http.send("POST", project + "/pipelines/" + pipelineId + "/cancel", null, null);
         return response.isOk() ? Result.ok(Boolean.TRUE) : Result.failed(response);
+    }
+
+    private static boolean validIid(long iid) {
+        return iid >= 1 && iid <= Integer.MAX_VALUE;
+    }
+
+    /**
+     * The owner of the source project, read from the merge request's web URL
+     * ({@code https://host/{owner}/{project}/-/merge_requests/{iid}}): the web URL names the source project, also for a
+     * fork. {@code null} when the answer carries no URL.
+     */
+    private static @Nullable String sourceOwner(Object mergeRequest) {
+        Optional<String> url = text(mergeRequest, "web_url");
+        if (url.isEmpty()) {
+            return null;
+        }
+        int marker = url.get().indexOf("/-/merge_requests/");
+        String path = marker < 0 ? url.get() : url.get().substring(0, marker);
+        int scheme = path.indexOf("://");
+        String afterHost = scheme < 0 ? path : path.substring(path.indexOf('/', scheme + 3) + 1);
+        int slash = afterHost.lastIndexOf('/');
+        return slash < 1 ? null : afterHost.substring(0, slash);
     }
 
     private static Optional<Long> longValue(String value) {
