@@ -873,6 +873,46 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowSchemaParit
 Documentation (the queue row): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
 link:../pm-core/doc/adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]
 
+Implementation (of the epic linkage and the enumeration of the first bullet: the one resolver of epic membership
+deriving `not_orchestrated`, `detached`, `indeterminate` and `orchestrated` from `origin.epic_id` and the active and
+archived epic roots, identifying an epic by the `epic_id` of its header and never by the dated directory suffix, and
+reading an unreadable header as `indeterminate`; and the enumeration over both roots with its per-root `exists`,
+`listed`, `entries_scanned` and `unreadable`, and the sibling listing that leaves out the epic's own archived snapshots;
+the assembly's routes and resources over it are not implemented here):
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicLinkage.java[EpicLinkage],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicEnumeration.java[EpicEnumeration]
+
+Verified by (the linkage and the enumeration): link:../pm-core/src/test/java/de/planmarshall/core/store/EpicLinkageTest.java[EpicLinkageTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicEnumerationTest.java[EpicEnumerationTest]
+
+Documentation (the linkage and the enumeration): link:../pm-core/doc/developer/core-store.adoc#_the_epic_linkage_and_the_enumeration[Scope Stores Developer Guide § The Epic Linkage and the Enumeration],
+link:../pm-core/doc/adr/core-store/105-an-epic-is-identified-by-its-header.adoc[ADR core-store/105]
+
+Implementation (of the plan mailbox's delivery and the plan-scope outbox link of the first bullet: the write that goes
+only into an existing queue row's child plan that exists and is not archived, only from the epic the plan's
+`origin.epic_id` names, reporting the target's liveness without withholding delivery; the plan's own read as
+`facts.mailbox`, fail-open when the mailbox is unreadable; the `consumed` acknowledgement under the mailbox's leaf lock;
+and the outbox link that derives its target inbox from the origin epic, validates kind, summary and body, refuses a text
+holding a hidden character as `invalid_link_args` with the detail code `hidden_characters`, and appends one `message`
+event returning its `message_id`; the link's registration on the task entities, the routes and the resources are not
+implemented here): link:../pm-core/src/main/java/de/planmarshall/core/store/MailboxDelivery.java[MailboxDelivery],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/OutboxSend.java[OutboxSend]
+
+Verified by (the mailbox delivery and the outbox link): link:../pm-core/src/test/java/de/planmarshall/core/store/MailboxDeliveryTest.java[MailboxDeliveryTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/OutboxSendTest.java[OutboxSendTest]
+
+Documentation (the mailbox delivery and the outbox link): link:../pm-core/doc/developer/core-store.adoc#_the_mailbox_delivery[Scope Stores Developer Guide § The Mailbox's Delivery and the Outbox Link's Store Half],
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_plan_scope_outbox_link[Epic Package Developer Guide § The Plan-Scope Outbox Link]
+
+Implementation (of the resume anchor of the first bullet: the rendering of `resume_anchor.md` from the queue rows and the
+header — the rows by partition and status, the held rows with their reason, the prerequisites and the last landing — and
+its atomic replace under the epic lock, which refuses with the unreadable row file named):
+link:../pm-core/src/main/java/de/planmarshall/core/store/ResumeAnchor.java[ResumeAnchor]
+
+Verified by (the resume anchor): link:../pm-core/src/test/java/de/planmarshall/core/store/ResumeAnchorTest.java[ResumeAnchorTest]
+
+Documentation (the resume anchor): link:../pm-core/doc/developer/core-store.adoc#_the_resume_anchor[Scope Stores Developer Guide § The Resume Anchor]
+
 Implementation (of the inbox, the mailbox and the registers of the first bullet: the message-event record with every
 member of its schema file and its strict codec, the append-and-fold log with the store-assigned identity, the writers
 under the epic lock and the mailbox leaf lock, the register item record with its codec, and the register store whose
@@ -1451,6 +1491,39 @@ link:../pm-runtime/doc/adr/runtime-config/004-the-settings-are-written-beside-th
 link:../pm-runtime/doc/adr/runtime-config/005-plan-defaults-are-a-written-member-of-the-machine-configuration.adoc[ADR runtime-config/005],
 link:../pm-runtime/doc/adr/runtime-config/006-the-settings-states-run-in-the-runtime-and-drop-derived-tokens-through-a-seam.adoc[ADR runtime-config/006],
 link:../pm-workflow/doc/adr/workflow-onboarding/001-the-auto-run-vocabulary-and-the-router.adoc[ADR workflow-onboarding/001]
+
+[#PM-WF-30]
+=== PM-WF-30: PR Body & Landing Record
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-30[PM-WF-30]
+
+Implementation (as far as the library module `pm-core` carries it and not yet wired into the runtime `pm-mcpd`: the
+landing record of `landings.jsonl` with the closed landing envelope of `landing-envelope.schema.json`, its strict codec
+and the hand-written strict envelope codec that enforces the closed top level, the fact and provenance rules, the
+completeness rule and the absent merge facts of a plan that did not merge; the store that appends one record per
+`plan_id` under the epic lock and refuses a second one; the kept envelope in the plan directory, covered by the plan's
+digest sidecar and appended to by a replace; and the delivery rules — the read-back classification, the keep-or-retry
+decision against the caller's budget, the linkage keep rule and the reconciliation; the `emit-landing` step, the unit
+text, the routes and the assembly's wiring are not implemented here):
+link:../pm-core/src/main/java/de/planmarshall/core/store/LandingRecord.java[LandingRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LandingRecordCodec.java[LandingRecordCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LandingEnvelope.java[LandingEnvelope],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LandingEnvelopeCodec.java[LandingEnvelopeCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LandingStore.java[LandingStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/KeptLandingEnvelope.java[KeptLandingEnvelope],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LandingDelivery.java[LandingDelivery]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/LandingEnvelopeCodecTest.java[LandingEnvelopeCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LandingRecordCodecTest.java[LandingRecordCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LandingRecordSchemaParityTest.java[LandingRecordSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LandingStoreTest.java[LandingStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/KeptLandingEnvelopeTest.java[KeptLandingEnvelopeTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LandingDeliveryTest.java[LandingDeliveryTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_landing_record_and_its_envelope[Scope Stores Developer Guide § The Landing Record and Its Envelope],
+link:../pm-core/doc/developer/core-store.adoc#_the_landing_store[§ The Landing Store],
+link:../pm-core/doc/developer/core-store.adoc#_the_kept_landing_envelope_and_the_delivery_rules[§ The Kept Landing Envelope and the Delivery Rules],
+link:../pm-core/doc/adr/core-store/104-the-landing-store-is-a-plan-keyed-append-only-log.adoc[ADR core-store/104]
 
 [#PM-WF-31]
 === PM-WF-31: Lessons
@@ -2222,8 +2295,19 @@ link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/g
 and link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest]
 (the generated title and body are read unchanged)
 
+Implementation (the hidden-character table's share: the one code of the classes stage 1 removes — the tag block,
+variation selectors, `Cf`, `Co`, `Cn`, controls but line feed and tab, lone surrogates and whole ANSI sequences — with
+detect-with-positions for a refusing surface and remove for the cleaning stage; the validation stages that consume it are
+not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/text/HiddenCharacters.java[HiddenCharacters]
+
+Verified by (the hidden-character table's share): link:../pm-core/src/test/java/de/planmarshall/core/text/HiddenCharactersTest.java[HiddenCharactersTest]
+(every class with its position, the line feed and tab exception, the whole ANSI sequence and the stability of a second
+removal)
+
 Documentation: link:../pm-core/doc/developer/core-queue.adoc[Task Queue Developer Guide] (§ Invariants and failure modes),
+link:../pm-core/doc/developer/core-text.adoc[Hidden-Character Table Developer Guide],
 link:../pm-core/doc/adr/core-queue/008-the-journal-masks-at-its-write-boundary.adoc[ADR core-queue/008],
+link:../pm-core/doc/adr/core-store/106-the-hidden-character-table-has-one-implementation-in-core-text.adoc[ADR core-store/106],
 link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[CI Provider Contract Developer Guide] (§ Invariants and Failure Modes),
 link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#pull-request-view[CI Provider Contract Developer Guide § The Pull-Request View] (§ Text, Comments and the Issue Read)
 

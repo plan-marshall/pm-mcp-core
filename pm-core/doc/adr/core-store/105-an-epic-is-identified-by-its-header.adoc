@@ -1,0 +1,76 @@
+= ADR 105: An Epic Is Identified by Its Header, and an Unreadable Header Is Indeterminate
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-13
+
+== Context
+
+Epic membership has one carrier, `origin.epic_id`, and every consumer derives `epic_linkage` from it through one
+resolver (link:../../../../doc/specification/store-schemas/02-workflow-state-store.adoc#epic-linkage[Store Schemas §
+Origin and Epic Linkage]). The specification says a `detached` epic is one "archived or aborted, its directory in the
+archived root", and a `indeterminate` one is "set but the epic's header `epic.json` is found readable in neither root".
+The archived root stores an epic as `.marshall/archived-epics/<epic_id>-<YY-MM-DD>/`, and the specification says the
+dated suffix is never parsed for identity
+(link:../../../../doc/specification/filesystem-layout/03-project-store.adoc#archives[Filesystem Layout § Plan & Epic
+Archives]).
+
+Two questions are open. How does the resolver find the epic's header in the archived root, whose directory names carry a
+dated suffix? And what does an unreadable header — a document that exists but does not parse — make the linkage?
+
+== Decision
+
+`EpicLinkage` reads every header through `EpicHeaderStore` and compares the `epic_id` **in the header** with the plan's
+`origin.epic_id`. The active root's directory is addressed by the epic id (`<activeRoot>/<epic_id>/`), but a readable
+header there counts only when its `epic_id` is the plan's; otherwise the answer is `indeterminate`, because a directory
+named for the epic that holds another epic's header is a fault, not an orchestration. The archived root is scanned
+directory by directory and the first readable header whose `epic_id` matches answers `detached`; the dated suffix is
+never parsed.
+
+An unreadable header is `indeterminate`, never `not_orchestrated`. That holds for the epic's own header and for any
+header the scan cannot read while the epic has not been found readable: the resolver cannot rule out that the unreadable
+header is the epic's own, so it fails closed. A directory without a header in the archived root is treated the same way
+during a resolution.
+
+`EpicEnumeration` reads the same headers and names every directory it cannot read, so a broken snapshot never hides the
+others; it identifies a listed epic by its header alone.
+
+== Alternatives Considered
+
+1. *Identifying an archived epic by its directory name without the dated suffix.*
+_Rejected_: the specification forbids parsing the suffix for identity, and a rename of the directory would change the
+answer.
+2. *Reading the header document directly with a JSON parser instead of `EpicHeaderStore`.*
+_Rejected_: the store is the one reader of the header, with the strict codec and the same refusal; a second reader would
+drift from it.
+3. *Treating an unreadable header as `not_orchestrated`.*
+_Rejected_: `not_orchestrated` means "the plan names no epic", and a consumer acts on it (no landing emission, late
+findings seeded as lessons); reading a corrupt header that way would silently drop the plan's landing.
+4. *Stopping the whole enumeration at the first unreadable directory.*
+_Rejected_: the specification says "zero epics" must be distinguishable from "root not scanned", and one broken snapshot
+must not hide the readable epics; the unreadable directory is named instead.
+
+== Consequences
+
+* `origin.epic_id` survives archive and abort; a plan whose epic was archived or aborted while it was in flight resolves
+  `detached` and keeps its identity (`PM-WATCH-STORE-30`).
+* A corrupt header makes the plan `indeterminate` and keeps its envelope (`LandingDelivery.Linkage.INDETERMINATE`),
+  rather than dropping the landing.
+* `EpicLinkageTest` pins the four states, the header identity, the unreadable header and the mapping onto the landing
+  stores' vocabulary; `EpicEnumerationTest` pins the per-root report, the absent root, the unreadable directory and the
+  sibling listing that leaves out the epic's own archived snapshots.
+* A later consumer (the assembly's routes and resources) reads the linkage from this resolver and never re-derives it.
+
+== Source
+
+* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], "Left out" paragraph
+* link:../../../../doc/specification/store-schemas/02-workflow-state-store.adoc#epic-linkage[Store Schemas § Origin and Epic Linkage]
+* link:../../../../doc/specification/filesystem-layout/03-project-store.adoc#archives[Filesystem Layout § Plan & Epic Archives]
+* link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-30[PM-WATCH-STORE-30]
+* link:095-the-epic-ledger-store-takes-a-directory-and-the-epic-lock.adoc[ADR core-store/095]
+* `pm-core/src/main/java/de/planmarshall/core/store/EpicLinkage.java`, `EpicEnumeration.java`

@@ -81,3 +81,33 @@ builds the guard and calls it nowhere; each engine caller adds the call with its
 and the settings in `PLAN-CL-08` deliverable 1, next plan in `PLAN-CL-08` deliverable 3, archive in `PLAN-CL-09`
 deliverable 1, cancel in `PLAN-CL-09` deliverable 3, decompose again in `PLAN-CL-10` deliverable 4, and review in
 `PLAN-CL-11` deliverable 3.
+
+[[_the_plan_scope_outbox_link]]
+== The plan-scope outbox link
+
+`OutboxSend` is the framework-free half of the plan-scope outbox link `outbox:send` (Model Work Specification,
+Plan-Scope Outbox Link): one `message` event into the inbox of the epic the plan's `origin.epic_id` names, and nothing
+else. The submit's registration on the task entities and the routes are the assembly's; this package builds the logic
+they call.
+
+The link is offered only where `origin.epic_id` is set and the linkage is `orchestrated`. It resolves the linkage through
+`EpicLinkage` over the two roots its caller passes in — the active and the archived epic root, which the epic ledger
+resolution seam resolves — and answers `not_offered` for a plan that names no epic, for a `detached` epic and for an
+`indeterminate` one, because an unreadable header can take no append. The target inbox is derived from the origin epic
+and the sending plan: the caller supplies no path and no epic id.
+
+The three fields are validated before anything is written. `kind` is one of `blocker_report`, `process_finding` and
+`landing_notification`; a summary is 1 to 200 characters and a body 1 to 16384; a summary or body holding a hidden
+character of link:../../../pm-core/doc/developer/core-text.adoc[`core.text`] is refused as `invalid_link_args` with the
+detail code `hidden_characters` naming the field, the position and the code point, and nothing is written. A refused
+message is written nowhere else.
+
+A write appends one `message` event under the epic's lock and returns its store-assigned `message_id`; the sender is the
+plan scope with the sending plan's id, so the envelope names its sender explicitly and no payload invites a plan-id scan.
+Two sends of one plan yield two distinct ids, also after a restart, because the id is allocated from the log's highest
+written line (ADR link:../../../pm-core/doc/adr/core-store/101-the-epic-ledgers-append-only-logs-grow-through-the-shared-jsonl-path.adoc[core-store/101]).
+The link never changes the plan's state, scope or tasks: a `spec_amendment` to a running plan changes nothing
+(`PM-WATCH-DISP-15`).
+
+Tests: `OutboxSendTest` pins the delivery, the two distinct ids over a restarted instance, the hidden-character refusal
+with an unchanged inbox, the bounds, and the three linkages the link is not offered under.

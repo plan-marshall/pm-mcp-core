@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/landing-envelope.json",
+  "title": "LandingEnvelope",
+  "description": "The landing envelope of one plan (Phase Workflows Specification, Landing Envelope). The closed top level holds the members the specification's bullets name. The members whose shape the specification states are typed here and enforced by LandingEnvelopeCodec; the members it only names (steps, waivers_and_gaps, review, fix_balance) stay open objects bounded only by this closed top level. The file is pinned to the codec by LandingRecordSchemaParityTest and is never consulted at run time.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "identity",
+    "figures",
+    "steps",
+    "waivers_and_gaps",
+    "review",
+    "fix_balance",
+    "late_findings",
+    "quality_report",
+    "findings",
+    "narrative",
+    "amendments",
+    "questions",
+    "complete",
+    "missing_facts"
+  ],
+  "properties": {
+    "identity": { "$ref": "#/$defs/identity" },
+    "figures": { "$ref": "#/$defs/figures" },
+    "steps": { "type": "array", "items": { "type": "object" } },
+    "waivers_and_gaps": { "type": "object" },
+    "review": { "type": "object" },
+    "fix_balance": { "type": "array", "items": { "type": "object" } },
+    "late_findings": { "type": "array", "items": { "$ref": "#/$defs/lateFinding" } },
+    "quality_report": {
+      "oneOf": [
+        { "type": "object" },
+        { "type": "string", "const": "not_run" }
+      ]
+    },
+    "findings": { "type": "array", "items": { "type": "object" } },
+    "narrative": { "type": "string", "minLength": 1 },
+    "amendments": { "type": "array", "items": { "type": "object" } },
+    "questions": { "type": "array", "items": { "type": "object" } },
+    "complete": { "type": "boolean" },
+    "missing_facts": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["complete"], "properties": { "complete": { "const": false } } },
+      "then": { "required": ["missing_facts"], "properties": { "missing_facts": { "minItems": 1 } } }
+    }
+  ],
+  "$defs": {
+    "fact": {
+      "description": "One fact of the envelope: a typed value, \"n/a\" or \"unknown\", with its provenance. A fact recovered by hand names who verified it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "provenance"],
+      "properties": {
+        "value": {},
+        "provenance": { "type": "string", "enum": ["derived", "recovered_by_hand"] },
+        "verified_by": { "type": "string", "minLength": 1 }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["provenance"], "properties": { "provenance": { "const": "recovered_by_hand" } } },
+          "then": { "required": ["verified_by"] }
+        }
+      ]
+    },
+    "mergeFact": {
+      "description": "A merge fact of a landing that merged: a fact whose value is never \"n/a\" (Phase Workflows Specification, Landing Envelope, rules).",
+      "allOf": [ { "$ref": "#/$defs/fact" } ],
+      "properties": {
+        "value": { "not": { "const": "n/a" } }
+      }
+    },
+    "identity": {
+      "description": "Identity and merge facts (Phase Workflows Specification, Landing Envelope). The merge facts merge_commit_sha and merged_pr_numbers are required when the plan merged and absent when it did not, never \"n/a\".",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["plan_id", "outcome", "landing", "plan_sources", "recipe", "prs", "merge_state", "owed"],
+      "properties": {
+        "plan_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" },
+        "outcome": { "type": "string", "enum": ["merged", "handed_back", "returned", "no_change"] },
+        "landing": { "type": "string", "minLength": 1 },
+        "plan_sources": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["description", "documents", "issue", "lesson", "local_changes", "pr", "epic_row"]
+          }
+        },
+        "recipe": { "type": ["string", "null"] },
+        "prs": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 }
+        },
+        "merged_pr_numbers": { "$ref": "#/$defs/fact" },
+        "merge_commit_sha": { "$ref": "#/$defs/fact" },
+        "merge_state": { "$ref": "#/$defs/fact" },
+        "owed": { "type": "array", "items": { "type": "object" } }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["outcome"], "properties": { "outcome": { "const": "merged" } } },
+          "then": {
+            "required": ["merge_commit_sha", "merged_pr_numbers"],
+            "properties": {
+              "merge_commit_sha": { "$ref": "#/$defs/mergeFact" },
+              "merged_pr_numbers": { "$ref": "#/$defs/mergeFact" }
+            }
+          },
+          "else": {
+            "properties": {
+              "merge_commit_sha": false,
+              "merged_pr_numbers": false
+            }
+          }
+        }
+      ]
+    },
+    "figures": {
+      "description": "The figures of the landing (Phase Workflows Specification, Landing Envelope). The Phase 6 figures carry boundary: provisional, measured_until and excluded_steps.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total_tokens", "total_wall_seconds", "wait_lapses", "realized_footprint"],
+      "properties": {
+        "total_tokens": { "$ref": "#/$defs/fact" },
+        "total_wall_seconds": { "$ref": "#/$defs/fact" },
+        "wait_lapses": { "type": "array", "items": { "$ref": "#/$defs/fact" } },
+        "realized_footprint": { "$ref": "#/$defs/fact" },
+        "boundary": { "type": "string", "const": "provisional" },
+        "measured_until": { "type": "string", "minLength": 1 },
+        "excluded_steps": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "lateFinding": {
+      "description": "One blocking finding carried out after the merge (Phase Workflows Specification, Landing Envelope).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["finding_id", "source", "severity", "carried_to"],
+      "properties": {
+        "finding_id": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1 },
+        "severity": { "type": "string", "minLength": 1 },
+        "carried_to": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

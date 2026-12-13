@@ -1,0 +1,73 @@
+= ADR 106: The Hidden-Character Table Has One Implementation in `core.text`, With Detect and Remove as Its Two Policies
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-13
+
+== Context
+
+The ingestion validator's stage 1 removes every hidden character of one table before the Markdown stage runs, and the
+specification says that table "is the one definition of the hidden characters; every other check of hidden characters
+names this table and states only its own policy (detect or remove) and its exceptions"
+(link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#hidden-character-classes[Job Runtime § Hidden
+Characters]). Three surfaces need it: the validator's stage 1 (remove), the sanity check's `added-lines` step (detect,
+with its own exceptions), and the epic ledger's free text — a plan's `outbox:send` and the `hidden_characters` refusal of a
+submit (detect, refusing the write; Model Work § No Hidden Character in the Ledger). The specification names three
+consumers and no owner; the workstream split left the table in no package.
+
+Two questions are open. Where does the one implementation live, and what does it expose so that a refusing surface and a
+cleaning surface share one table without sharing a policy?
+
+== Decision
+
+`de.planmarshall.core.text.HiddenCharacters` is the one implementation of the table, in `pm-core` because `pm-core` is
+the module every consumer can depend on and the table is pure text logic with no store, lock or I/O.
+
+The type exposes the table as classification plus two policies:
+
+* `detect(text)` answers every occurrence as `(position, codePoint, kind)` with the position in code points, and
+  `first(text)` answers the first one — enough for a refusing surface to name the field and the position, as
+  `invalid_link_args` with the detail code `hidden_characters` requires;
+* `remove(text)` removes every hidden character, an ANSI escape sequence with its whole sequence, and keeps every other
+  code point — the cleaning policy of stage 1, whose stability property the package documents and its test pins.
+
+The escape sequence is removed with its whole sequence rather than as a lone `ESC`, because the table says so: a bare
+`ESC` removal would leave the sequence's parameters as visible text (`[31m`), which is exactly the leak the table exists
+to prevent.
+
+== Alternatives Considered
+
+1. *Keeping the table in the validator's package and letting the other consumers call it there.*
+_Rejected_: the validator is stage 2 of a pipeline; the epic ledger's refusal runs with no pipeline and no ingestion, so
+the dependency would run the wrong way and invite a second copy.
+2. *Exposing one method with a mode flag.*
+_Rejected_: the two policies return different values (occurrences against a cleaned text), and a mode flag would make a
+refusing caller's position available only by accident; `detect`/`first` and `remove` are two small, testable answers.
+3. *Removing a lone `ESC` only.*
+_Rejected_: the specification says an escape sequence is removed with the sequence; leaving its parameters would hand
+the reader visible garbage and hide what the sequence tried to do.
+4. *Deferring the table to a later plan and letting each consumer build its own.*
+_Rejected_: the specification forbids a second copy, and three consumers building three copies is exactly the drift the
+one-table rule exists to prevent.
+
+== Consequences
+
+* `PLAN-CL-57` (the `hidden_characters` refusal of a submit) and `PLAN-CL-82` (stage 1 of the validator) consume this
+  table and build none of their own.
+* The plan-scope outbox link (`OutboxSend`) refuses a summary or body holding a hidden character as `invalid_link_args`
+  with the detail code `hidden_characters`, naming the field, the position and the code point, and writes nothing.
+* `HiddenCharactersTest` pins every class of the table, the line feed and tab exception, the whole-sequence removal and
+  the stability of a second removal.
+* A range, a category or an escape-sequence rule added to the table is added here, in this package, and nowhere else.
+
+== Source
+
+* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], "Left out" paragraph
+* link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#hidden-character-classes[Job Runtime § Hidden Characters]
+* link:../../../../doc/specification/model-work/08-epic-coordination.adoc#ledger-hidden-characters[Model Work § No Hidden Character in the Ledger]
+* `pm-core/src/main/java/de/planmarshall/core/text/HiddenCharacters.java`

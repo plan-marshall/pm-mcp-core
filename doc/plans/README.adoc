@@ -150,7 +150,7 @@ The register of everything this repository owes to, or waits for from, another r
 |Milestone 11; the client work of `pm-mcp-clients`
 
 |link:epic-ledger-records.adoc[`epic-ledger-records`]
-|The epic ledger's records: its header with its intent, its queue rows, its inbox and its registers, built once for every consumer
+|The epic ledger's records: its header with its intent, its queue rows, its inbox and its registers, and the landing record with its envelope and store, the kept envelope, the epic linkage and the enumeration, the mailbox delivery and the resume anchor, built once for every consumer
 |`open`
 |nothing
 |Milestone 12
