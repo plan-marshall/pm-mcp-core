@@ -326,8 +326,14 @@ public final class IsolationStage {
             report(workspaceRoot);
             return false;
         }
+        var relative = workspaceRoot.relativize(root.toAbsolutePath());
+        if (relative.startsWith("..")) {
+            // A job root the stage did not derive below its own workspace is no directory this cleanup may enter.
+            report(root);
+            return false;
+        }
         var current = workspaceRoot;
-        for (var component : workspaceRoot.relativize(root.toAbsolutePath())) {
+        for (var component : relative) {
             var next = current.resolve(component.toString());
             if (Files.isSymbolicLink(next)) {
                 Files.deleteIfExists(next);
