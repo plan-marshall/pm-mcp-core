@@ -768,11 +768,6 @@ public final class JGitOperations implements GitOperations {
         return CommitPathRefusals.open(root, fs);
     }
 
-    private Repository mainRepository(Path commonDir) throws IOException {
-        return new org.eclipse.jgit.storage.file.FileRepositoryBuilder().setFS(fs).setMustExist(true)
-                .setGitDir(commonDir.toFile()).build();
-    }
-
     private static RepositoryInfo info(de.cuioss.git.document.core.RepositoryOperations.RepositoryInfo info) {
         return RepositoryInfo.builder()
                 .worktreeRoot(info.worktreeRoot())
@@ -816,28 +811,6 @@ public final class JGitOperations implements GitOperations {
                 .locked(worktree.locked())
                 .prunable(worktree.prunable())
                 .build();
-    }
-
-    /**
-     * Resolves a path that may not exist yet: the nearest existing ancestor is resolved with
-     * {@link Path#toRealPath}, the missing segments are appended.
-     */
-    private static Path canonical(Path path) throws IOException {
-        Path absolute = path.toAbsolutePath().normalize();
-        Path existing = absolute;
-        while (!Files.exists(existing)) {
-            existing = existing.getParent();
-        }
-        return existing.toRealPath().resolve(existing.relativize(absolute));
-    }
-
-    private static boolean isEmptyDirectory(Path path) throws IOException {
-        if (!Files.isDirectory(path)) {
-            return false;
-        }
-        try (var entries = Files.list(path)) {
-            return entries.findAny().isEmpty();
-        }
     }
 
     /**
