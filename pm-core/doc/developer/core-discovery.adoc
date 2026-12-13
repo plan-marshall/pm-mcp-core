@@ -158,8 +158,11 @@ carry this package's share of that contract, and the start of the job is owed ou
   `of(BuildSystem, Map, Argv, String, String)` computes the four digests from the crawl's confined file listing — the
   descriptor set is selected by the build system's rule (Maven every `pom.xml`, `.mvn/maven.config`, `.mvn/jvm.config`;
   Gradle `settings.gradle(.kts)`, every `build.gradle(.kts)`, `gradle.properties`, `gradle/libs.versions.toml` and every
-  version catalog a settings file names) — and `decision(recordedKey)` answers `REUSE` when the recorded entry carries
-  the same key and `RUN` otherwise. A file outside the set leaves the key unchanged.
+  version catalog a settings file names; npm `package.json`, `tsconfig.json` and its lock files; `pyproject`
+  `pyproject.toml` and `uv.lock`, so an enrolled job of a build system without a compiled template still runs when its
+  own descriptors change) — and `decision(recordedKey)` answers `REUSE` when the recorded entry carries the same key and
+  `RUN` otherwise. A file outside the set leaves the key unchanged, and a listed path that escapes the listing or is
+  absolute is no descriptor.
 * `MavenDiscoveryOutputParser` and `GradleDiscoveryOutputParser` parse the job's text into one
   `core.domain.DiscoveryJobOutput` per module, keyed by the identifier the build system uses (the Maven artifact id, the
   Gradle project path with `:` for the root project). Both record a module's direct dependencies only, classify a direct

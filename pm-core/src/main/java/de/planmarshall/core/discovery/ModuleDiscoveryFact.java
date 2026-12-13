@@ -38,15 +38,16 @@ import de.planmarshall.core.store.DerivedFactStore;
 /**
  * The {@code module_discovery} derived fact (Store Schemas § Derived Fact Kinds; Domain Extensions § Live Crawl,
  * Snapshot as Cache): the mapping from the crawl's {@link ModuleDiscoverySnapshot} to the fact's value, the value schema
- * the kind registers in {@code DerivedFactKinds}, and the one write path that stores the snapshot through
- * {@link DerivedFactStore#refresh}.
+ * the kind registers in {@code DerivedFactKinds}, and the crawl's write path through {@link DerivedFactStore#refresh}.
  * <p>
  * The value carries the snapshot's three members and, per module, the coordinate of its build system, the module id of
  * its Maven reactor parent, its outbound {@code component_refs} and the hash of the module's descriptor content (the
- * SHA-256 over its descriptor paths and descriptor hashes, not the hash of any one descriptor file). The
- * {@code input_digest} of the entry is the snapshot's descriptor tree hash, which stays cheap: the skip check of the
- * store needs no crawl. The facts beyond the descriptor bytes — the test directory, the file sets, the plugin lists —
- * are not covered by that digest and are never certified unchanged (ADR core-discovery/005).
+ * SHA-256 over its descriptor paths and descriptor hashes, not the hash of any one descriptor file). This class is the
+ * crawl's write path: its entry's {@code input_digest} is the snapshot's descriptor tree hash, which stays cheap, so the
+ * skip check of the store needs no crawl. {@link DiscoveryJobFacts} is the job's write path and keys its entry by the
+ * tree hash, the template and the job's cache key together; both paths carry the other's per-module {@code job_facts}
+ * into the value they write (ADR core-discovery/006). The facts beyond the descriptor bytes — the test directory, the
+ * file sets, the plugin lists — are not covered by that digest and are never certified unchanged (ADR core-discovery/005).
  *
  * @since 0.1
  */

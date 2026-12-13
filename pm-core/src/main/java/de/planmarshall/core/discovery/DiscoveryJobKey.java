@@ -135,6 +135,9 @@ String settingsDigest) {
     private static String descriptorDigest(ProjectEnrolment.BuildSystem buildSystem, Map<String, byte[]> files) {
         var selected = new TreeMap<String, byte[]>();
         files.forEach((path, content) -> {
+            if (isAbsolute(path)) {
+                return;
+            }
             var candidate = normalize(path);
             if (escapes(candidate)) {
                 return;
@@ -247,9 +250,14 @@ String settingsDigest) {
         return String.join("/", resolved);
     }
 
-    /** @return whether a normalized path names no file of the listing: an escaping {@code ..} or an absolute name */
+    /** @return whether a normalized path names no file of the listing: an escaping {@code ..} or an empty name */
     private static boolean escapes(String path) {
-        return path.isEmpty() || path.startsWith("../") || path.startsWith("/");
+        return path.isEmpty() || "..".equals(path) || path.startsWith("../");
+    }
+
+    /** @return whether a listing path is absolute, so that it names no file of this checkout */
+    private static boolean isAbsolute(String path) {
+        return path.startsWith("/") || path.startsWith("\\") || path.matches("^[A-Za-z]:.*");
     }
 
     private static String fileName(String path) {

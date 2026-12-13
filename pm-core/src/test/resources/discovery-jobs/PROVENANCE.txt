@@ -5,8 +5,8 @@ maven-reactor-output.txt
 ------------------------
 Recorded, not generated in a test.
 
-Tool: Apache Maven 3.9.x through the repository's own wrapper (the plugin versions the output names
-are help:3.5.2 and dependency:3.11.0).
+Tool: Apache Maven 3.9.16 through the repository's own wrapper (`.mvn/wrapper/maven-wrapper.properties`
+pins that distribution; the plugin versions the output names are help:3.5.2 and dependency:3.11.0).
 Command: mvn help:all-profiles dependency:tree -DoutputType=text -pl pm-core,pm-workflow,pm-runtime
 Recorded: 2026-12-13 in the worktree of PLAN-AR-13 of this repository, run through the build seam
 (`plan-marshall:build-maven:maven`), log file
@@ -28,10 +28,10 @@ Recorded, not generated in a test.
 Tool: Gradle 9.9.4 (the release the recording states in its welcome line), run without a daemon.
 Commands, one per project of the two-project fixture (`discovery-fixture` with `:app` and `:lib`):
   gradle --no-daemon --console=plain -p <project directory> properties dependencies tasks
-Recorded: 2026-12-13 on the recording machine, in `.plan/temp/` of the plan's worktree, with the
-Gradle user home inside that directory. The recordings are
-`.plan/temp/gradle-fixture-recorded.txt` (root), `-app-` and `-lib-` (the subprojects); the fixture is
-the three of them concatenated in the order root, app, lib, with these differences and no other
+Recorded: 2026-12-13 on the recording machine, from `.plan/temp/` of the main checkout of this repository,
+with the Gradle user home inside that directory. The recordings are
+`.plan/temp/gradle-fixture-recorded.txt` (root), `-app-` and `-lib-` (the subprojects) there; the fixture
+is the three of them concatenated in the order root, app, lib, with these differences and no other
 change:
 
   1. each recording is trimmed to its three reporting tasks, and its welcome and daemon notices are
@@ -40,7 +40,13 @@ change:
      real reports are trimmed away); every kept line is verbatim;
   3. the dependency trees of `compileClasspath` and `runtimeClasspath` keep the direct dependencies
      and an excerpt of their transitives;
-  4. the absolute build directories of the recording machine are replaced by `/work/discovery-fixture`.
+  4. the absolute build directories of the recording machine are replaced by `/work/discovery-fixture`;
+  5. the closing `BUILD SUCCESSFUL`/actionable-task lines of the root's and of the lib's recording are
+     dropped, the app's "Consider enabling configuration cache" notice is dropped, and one closing pair
+     stands at the end of the concatenation.
+
+The recordings are evidence of this plan, not fixtures of the build: the repository keeps the
+concatenated excerpt above, which is what every claim of `PROVENANCE.txt` is about.
 
 What the recording states, and what it does not: the three reporting tasks report the project they are
 invoked on, so the fixture is their concatenation over the build's three projects; the `properties`

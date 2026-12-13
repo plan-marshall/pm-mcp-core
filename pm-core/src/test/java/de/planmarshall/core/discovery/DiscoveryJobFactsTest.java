@@ -216,7 +216,11 @@ class DiscoveryJobFactsTest {
                             "The job facts carry the inter-module dependency"),
                     () -> assertEquals(List.of("plan-marshall"),
                             strings(jobValue(stored.value(), "app", TEMPLATE), "active_profiles"),
-                            "The job facts carry the profiles"));
+                            "The job facts carry the profiles"),
+                    () -> assertTrue(jobValue(stored.value(), "app", TEMPLATE).get("reported")
+                                    .map(value -> value instanceof JsonValue.JsonBoolean flag && flag.value())
+                                    .orElse(false),
+                            "The reported module is marked as reported"));
         }
 
         @Test

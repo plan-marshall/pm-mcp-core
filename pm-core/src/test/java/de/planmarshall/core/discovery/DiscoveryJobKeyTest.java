@@ -275,6 +275,8 @@ class DiscoveryJobKeyTest {
         void ignoresAnEscapingPath() {
             var files = new LinkedHashMap<>(mavenFiles());
             files.put("../outside/pom.xml", bytes("<project><artifactId>outside</artifactId></project>"));
+            files.put("/etc/pom.xml", bytes("<project><artifactId>absolute</artifactId></project>"));
+            files.put("..", bytes("no directory"));
             var key = DiscoveryJobKey.of(MAVEN, files, mavenTemplate(), digest(), digest());
             var without = DiscoveryJobKey.of(MAVEN, mavenFiles(), mavenTemplate(), key.environmentDigest(),
                     key.settingsDigest());

@@ -107,6 +107,30 @@ class GradleDiscoveryOutputParserTest {
                     () -> assertTrue(project(outputs, ":").plugins().isEmpty(),
                             "The root project names no plugin id"));
         }
+
+        @Test
+        @DisplayName("reads a plugin and a source-set list of another rendering")
+        void readsAPluginAndSourceSetList() {
+            var lines = List.of(
+                    "> Task :app:properties",
+                    "",
+                    "------------------------------------------------------------",
+                    "Project ':app'",
+                    "------------------------------------------------------------",
+                    "",
+                    "plugins: [org.gradle.api.plugins.JavaPlugin@1a2b, org.gradle.api.plugins.java.JavaLibraryPlugin@3c4d]",
+                    "sourceSets: [source set main, source set test, source set integrationTest]",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+
+            assertAll(
+                    () -> assertEquals(List.of("java", "java-library"), output.plugins(),
+                            "A bracketed plugin list names the plugin ids"),
+                    () -> assertEquals(List.of("main", "test", "integrationTest"), output.sourceSets(),
+                            "A bracketed source-set list names the source sets"));
+        }
     }
 
     @Nested

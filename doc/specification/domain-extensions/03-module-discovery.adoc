@@ -24,11 +24,12 @@ enrolment, its cache key and the recorded shape are stated in
 link:../../../pm-core/doc/developer/core-discovery.adoc[Core Discovery Developer Guide] and ADR `core-discovery/006`.
 
 * Maven — the descriptor parser reads `pom.xml` (the module list, the declared coordinates and the packaging); the job
-  runs `help:all-profiles dependency:tree -DoutputType=text` and states the module's active and optional profiles, its
-  applied plugins, its inter-module and external dependencies.
+  runs `help:all-profiles dependency:tree -DoutputType=text` and states the module's active and optional profiles and its
+  inter-module and external dependencies.
 * Gradle — the descriptor parser reads `settings.gradle(.kts)` (the `include` list); the job runs
-  `properties dependencies tasks --console=plain` and states the applied plugins, the source sets (`main`, `test`,
-  `integrationTest` and every other one the build names), the inter-project and external dependencies.
+  `properties dependencies tasks --console=plain` and states the source sets (`main`, `test`, `integrationTest` and every
+  other one the build names), the inter-project and external dependencies, and the applied plugins a `properties` report
+  that prints plugin ids states.
 * npm / Node — `package.json` and its `workspaces` globs are a pure descriptor parse; no subprocess.
 * Python (`pyproject`) — the `pyproject.toml` of the root and of each workspace member is a pure descriptor parse; no
   subprocess.
@@ -40,9 +41,9 @@ The job's output is parsed once into one value per module: the closed outcome (`
 `refused`) and, for `ran`, the module's profiles, applied plugins, source sets, inter-module dependencies as coordinates
 and external dependencies with the scope or configuration they are resolved in. The value is recorded in the module's
 `job_facts` of the `module_discovery` fact together with the job's cache key and outcome, so a module whose job could not
-run carries `NOT_RUN` and never an empty edge set. The fact's entry is keyed by the crawl's descriptor tree hash, the
-template and the job's cache key together, so a changed job key refreshes the stored value although no descriptor byte
-moved.
+run carries `NOT_RUN` and never an empty edge set. A write that carries a job's result keys the fact's entry by the
+crawl's descriptor tree hash, the template and the job's cache key together, so a changed job key refreshes the stored
+value although no descriptor byte moved; the crawl's own write keys it by the tree hash alone.
 
 * **What a File Declares, What the Build Tool Computes**: The compiled-in parsers read only what a file states literally: the module list (Maven `<modules>`, Gradle `settings.gradle(.kts)` `include`, npm `workspaces`, the `pyproject` root and its members) and the declarative fields of npm and `pyproject`. What a build tool computes from its build files (Maven and Gradle plugins, source sets, profiles, inter-module and external dependencies) is never parsed from them: it is read from the build system's discovery job output. Python imports are no edges: a module dependency the build files do not declare is not derived from the source (*deliberate change vs. `plan-marshall`*, whose `pm-dev-python` resolver joins Python imports).
 
