@@ -15,7 +15,8 @@ package de.planmarshall.core.build;
  * The two values are the parsed severity of a diagnostic, never the outcome of a gate. Where it comes from is the
  * parser's: the Maven parser uses the level the tool printed ({@code [ERROR]} or {@code [WARNING]}), and the Gradle
  * parser derives it from the diagnostic's category because Gradle prints no level on most of its lines. A parser that
- * derives it documents that.
+ * derives it documents that. The declaration order is the severity order, most severe first, and the baseline match reads
+ * it as its floor (ADR {@code core-build/017}).
  *
  * @since 0.1
  */
