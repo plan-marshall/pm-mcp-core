@@ -212,4 +212,40 @@ class BaselineVerdictEngineTest {
                             "the message states why it is debt"));
         }
     }
+
+    @Nested
+    @DisplayName("the plan-caused coverage failures")
+    class PlanCausedCoverage {
+
+        @Test
+        @DisplayName("an unobtainable base attributes every coverage failure to the plan")
+        void failClosedCarriesEveryFailure() {
+            var failure = new CoverageFailure("pm-core", false);
+
+            BaselineVerdict verdict = BaselineVerdictEngine.evaluate(
+                    new BaselineInput(List.of(), null, List.of(failure)));
+
+            assertAll("the fail-closed coverage",
+                    () -> assertEquals(List.of(failure), verdict.planCausedCoverageFailures(),
+                            "every coverage failure is the plan's"),
+                    () -> assertTrue(verdict.baselineDebt().isEmpty(), "an unobtainable base is no debt"));
+        }
+
+        @Test
+        @DisplayName("a changed module's coverage failure is plan-caused, an unchanged one is debt")
+        void changedModuleIsPlanCaused() {
+            var changed = new CoverageFailure("pm-workflow", true);
+            var unchanged = new CoverageFailure("pm-core", false);
+
+            BaselineVerdict verdict = BaselineVerdictEngine.evaluate(
+                    new BaselineInput(List.of(), List.of(), List.of(changed, unchanged)));
+
+            assertAll("the coverage split",
+                    () -> assertEquals(List.of(changed), verdict.planCausedCoverageFailures(),
+                            "the changed module's failure is the plan's"),
+                    () -> assertEquals(List.of("pm-core"),
+                            verdict.baselineDebt().stream().map(BaselineDebt::module).toList(),
+                            "the unchanged module's failure is debt"));
+        }
+    }
 }

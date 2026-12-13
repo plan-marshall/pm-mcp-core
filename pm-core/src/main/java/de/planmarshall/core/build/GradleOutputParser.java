@@ -139,7 +139,7 @@ public class GradleOutputParser {
             }
             Matcher test = SKIPPED_TEST.matcher(stripped);
             if (testTask && test.matches()) {
-                skipped.add(SkippedTest.recorded(module, test.group(1) + " > " + test.group(2), null));
+                SkippedTest.recorded(module, test.group(1) + " > " + test.group(2), null).ifPresent(skipped::add);
             }
         }
         return List.copyOf(skipped);

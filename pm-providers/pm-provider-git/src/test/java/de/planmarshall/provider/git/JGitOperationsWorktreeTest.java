@@ -16,11 +16,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.eclipse.jgit.util.FileUtils;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -184,10 +186,10 @@ class JGitOperationsWorktreeTest extends JGitOperationsFixtures {
                 () -> assertEquals(GitOutcome.BRANCH_CHECKED_OUT, git.worktreeAdd(new WorktreeAddInput(repo,
                                 worktrees().resolve(again), branch, false, HEAD)).outcome(),
                         "the main worktree's branch is checked out"),
-                () -> assertEquals(GitOutcome.UNKNOWN_REVISION, git.worktreeAdd(new WorktreeAddInput(repo,
+                () -> assertEquals(GitOutcome.NOT_FOUND, git.worktreeAdd(new WorktreeAddInput(repo,
                                 worktrees().resolve(again), names.next(), false, HEAD)).outcome(),
                         "a missing branch is an unknown revision"),
-                () -> assertEquals(GitOutcome.UNKNOWN_REVISION, git.worktreeAdd(new WorktreeAddInput(repo,
+                () -> assertEquals(GitOutcome.NOT_FOUND, git.worktreeAdd(new WorktreeAddInput(repo,
                                 worktrees().resolve(again), null, false, names.next())).outcome(),
                         "an unknown start point is refused"),
                 () -> assertEquals(GitOutcome.NOT_A_REPOSITORY, git.worktreeAdd(new WorktreeAddInput(plain,
@@ -203,7 +205,7 @@ class JGitOperationsWorktreeTest extends JGitOperationsFixtures {
         assertTrue(git.worktreeRemove(repo, first.path()).isOk(), "the first worktree is removed");
 
         var again = git.worktreeAdd(new WorktreeAddInput(repo, worktrees().resolve(names.next()),
-                existing, false, names.next()));
+                existing, false, HEAD));
 
         assertAll(again.detail(),
                 () -> assertEquals(GitOutcome.OK, again.outcome(), "a free existing branch is checked out"));
@@ -250,7 +252,8 @@ class JGitOperationsWorktreeTest extends JGitOperationsFixtures {
     void prunable() throws Exception {
         var name = names.next();
         Worktree gone = add(name, names.next());
-        LinkedWorktrees.deleteTree(gone.path());
+        FileUtils.delete(gone.path().toFile(),
+                FileUtils.RECURSIVE);
 
         Worktree listed = git.worktreeList(repo).value().get(1);
         var removed = git.worktreeRemove(repo, gone.path());

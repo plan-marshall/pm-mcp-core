@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.TypedGenerator;
 import de.cuioss.test.generator.domain.EmailGenerator;
@@ -45,7 +46,6 @@ import de.planmarshall.provider.git.GitOperations.CommitInfo;
 import de.planmarshall.provider.git.GitOperations.CommitInput;
 import de.planmarshall.provider.git.GitOperations.Identity;
 import de.planmarshall.provider.git.JGitOperations;
-import de.planmarshall.provider.git.RemotePolicy;
 import de.planmarshall.provider.git.primitive.GitStageAndCommitPrimitive.Outcome;
 import de.planmarshall.provider.git.primitive.GitStageAndCommitPrimitive.Params;
 import de.planmarshall.provider.git.primitive.GitStageAndCommitPrimitive.Reason;

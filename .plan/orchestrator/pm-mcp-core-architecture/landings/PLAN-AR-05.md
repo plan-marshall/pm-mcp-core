@@ -119,3 +119,10 @@ Routing applied per `standards/plan-profiles/default.md` (Handling leftovers): n
 - **L3-2 (a cancelled or killed retry clears the escalation)** — recorded as a Watch for PLAN-AR-11, which edits `runtime.job` settlement neighbours.
 - **L1-2 (the wait key)** — recorded as a Watch for PLAN-CL-55 deliverable 5 (the closure epic), which opens the wait record and passes the key.
 - **Owed outside** — the registration of the step and of the two probes, the cold-start fact producer (assembly); the git count behind the residue seam (providers epic, PLAN-PV-01); the wait record (closure epic). Already in the landing's residue.
+
+## Addendum 2026-12-13 (operator's standing rule for leftovers, R22 s3)
+
+- L3-1 and L2-1 are placed in PLAN-AR-11 deliverable 5 (staged, same `runtime.job` settlement and `core.store`).
+- L2-4 is withdrawn as a defect: the merged PR body names the `JGitOperations` change as an operator-directed gate fix (a symbolic link replacing a tracked directory is staged through the index) and the merge carries `JGitOperationsPathTest` for it. It stays here as an undeclared surface of the landing; nothing is placed.
+- The minors of this record stay here; none is a leftover under R22 point 1.
+

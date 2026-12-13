@@ -51,6 +51,11 @@ String detail) {
         AUTH_FAILED,
         /** The provider accepts the credential, which lacks the permission for the operation ({@code 403}). */
         PERMISSION_DENIED,
+        /**
+         * The provider cannot perform the operation at all, so the answer is the contract's closed
+         * {@code unsupported} value rather than a refusal of this call or a failure of it ({@code ci.} operations).
+         */
+        UNSUPPORTED,
         /** The provider's rate limit applies until {@code resetAt}; neither a failure nor a timeout. */
         RATE_LIMITED,
         /**

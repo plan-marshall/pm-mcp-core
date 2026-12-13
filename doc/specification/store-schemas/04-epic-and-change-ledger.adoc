@@ -116,7 +116,10 @@ in the developer guide
 === Landing Record (`landings.jsonl`)
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-30[PM-WF-30: PR Body & Landing Record]_
 
-Every line of `landings.jsonl` is one landing record: `format_version` plus the landing envelope of link:../phase-workflows/05-finalize-review-metrics-descriptor.adoc#_landing_envelope_emit_landing[Phase Workflows Specification, Landing Envelope], which defines its fields and fact states; that envelope is the only definition and is not restated here. The line is the envelope that `emit-landing` delivered, stored unchanged; a correction is an `annotation` event in the inbox (<<epic-inbox-record>>), never a rewrite.
+Every line of `landings.jsonl` is one landing record: `format_version` plus the landing envelope of link:../phase-workflows/05-finalize-review-metrics-descriptor.adoc#_landing_envelope_emit_landing[Phase Workflows Specification, Landing Envelope], which defines its fields and fact states; that envelope is the only definition and is not restated here. Exactly one landing exists per `plan_id`, stored unchanged; a correction is an `annotation` event in the inbox (<<epic-inbox-record>>), never a rewrite.
+
+The record's strict codec, the envelope codec and the store are documented in
+link:../../../pm-core/doc/developer/core-store.adoc#_the_landing_record_and_its_envelope[`core.store` § The Landing Record and Its Envelope] and link:../../../pm-core/doc/developer/core-store.adoc#_the_landing_store[§ The Landing Store].
 
 The schema is the file `pm-core/src/main/resources/de/planmarshall/core/store/landing-record.schema.json`.
 
@@ -129,6 +132,9 @@ include::../../../pm-core/src/main/resources/de/planmarshall/core/store/landing-
 === Kept Landing Envelope (`landing-envelope.json`)
 
 When `emit-landing` cannot deliver the landing envelope (`landing_delivery: pending`, xref:02-workflow-state-store.adoc#_workflow_state_store_mcpstatus_json[Workflow State Store]), because the plan's epic linkage is `indeterminate` or because the append retry budget was spent while the linkage is `orchestrated`, the server keeps the undelivered envelope in the plan directory as `plans/<plan_id>/landing-envelope.json`: `{format_version, envelope}` with `envelope` of the landing schema (`landing-envelope.json#`, link:../phase-workflows/05-finalize-review-metrics-descriptor.adoc#_landing_envelope_emit_landing[Phase Workflows Specification, Landing Envelope]). A late finding carried out while the envelope is kept (xref:03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Findings Ledger Record], Late Findings Are Carried Out) is appended to the envelope's carried messages by a replace of this file. The file is written only by the server under the plan lock, is covered by the plan's digest sidecar, is never deleted (it stays in the plan directory and travels with it into the archive), and is delivered unchanged by the epic's landing reconciliation, which skips an envelope whose `plan_id` `landings.jsonl` already records; it is never re-rendered from the plan's records. A plan whose linkage is `not_orchestrated` or `detached` emits no landing to an inbox and keeps no envelope.
+
+The keep, delivery and reconciliation rules are documented in
+link:../../../pm-core/doc/developer/core-store.adoc#_the_kept_landing_envelope_and_the_delivery_rules[`core.store` § The Kept Landing Envelope and the Delivery Rules].
 
 [#epic-drafts]
 == Epic Drafts (`epics/<epic_id>/decomposition.json`, `epics/<epic_id>/review.json`)

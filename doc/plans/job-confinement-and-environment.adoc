@@ -30,6 +30,21 @@ The specification sections named are the single statement of what each task buil
 
 Left out: the `pm-exec` packages `exec-listed-read-set`, `exec-socket-list` and `exec-hardening` of `pm-mcp-clients`.
 
+== Blocked outside
+
+The row stays `open` while PLAN-CL-73 still owns an in-repository task here: task 10, *Build Egress and Build Read Set*. What waits on `pm-exec` in `pm-mcp-clients` (`exec-hardening`, `exec-listed-read-set`, `exec-socket-list`), task by task:
+
+* *Task 1, the write and read sets per job* — the enforcement itself: the Landlock and Seatbelt rules, the system call filter, the namespaces and the child subreaper in `pm-exec` (`exec-hardening`). This repository composes the read and write sets and answers the confinement; the sandbox that applies them is `pm-mcp-clients`'.
+* *Task 2, the worker read set* — the listed read mode of `pm-exec` (`exec-listed-read-set`); the runtime composes `--listed-read` and the launcher does not yet parse it.
+* *Task 3, the job environment table* — the CLI variants of its rows, which is the CLI variant of the git contract below.
+* *Task 6, no session bus and the socket list of every job* — the socket list the launcher applies (`exec-socket-list`); the runtime composes `--socket` and the launcher does not yet parse it.
+* *Task 8, macOS confinement* — the Seatbelt write set in `pm-exec` (`exec-hardening`); only its composition and the profile refusal are built here.
+* *Task 9, the worker egress proxy* — three dependencies: the enforcement of the proxy route (`exec-hardening`), the launch report member that states `egress: enforced` (the same `pm-exec` contract, until which every record states `unenforced`), and the operator's acceptance of unenforced egress with the admission gate that refuses a worker until it is accepted (an open question in `plan-marshall-documentation`, its record and command surface in `pm-mcp-clients`).
+* *Task 12, the git metadata of a worker* — the read-only mount on Linux and the sandbox deny of writes on macOS (`exec-hardening`); the read-only set, the `git_metadata` member of the launch report and of the job record, the digest with its two comparison points, the persisted baseline and the refusal `git_metadata_changed` are built here.
+* *Task 14, the git identity check in both variants* — the CLI variant of the git contract: `pm-provider-git` carries `JGitOperations` only, so the CLI half waits on the CLI-variant package of `pm-mcp-clients` (`exec-hardening`).
+* *The confinement self-check's caller* (the task _The confinement self-check_): the port is delivered; the caller is the assembly's and is built with the enforcement (`exec-hardening`), which supplies the sandbox the check measures.
+* *The concept `Job Confinement`'s text* (the task _The concept `Job Confinement`_): owed in `plan-marshall-documentation` (link:../../../plan-marshall-documentation/doc/concepts/[`doc/concepts/`]), written from the sections the tasks name.
+
 == Remaining outside this repository
 
 The code of this repository already has the in-repository share: the job record's `egress` member and the `egress` activity entry
@@ -66,8 +81,9 @@ residue and the profile's `readable_paths`; the row stays `open`. What is left:
   *Task 3*'s gaps, *Task 8* and the CLI half of the git identity stay open, and the CLI half is the bullet below.
 * *The concept _Job Confinement_* (the task *The concept _Job Confinement_*): owed in `plan-marshall-documentation`
   (link:../../../plan-marshall-documentation/doc/concepts/[`doc/concepts/`]).
-* *The `paths` stage of the profile verification* (the second half of the task *The worker read set*): the stage that
-  verifies a profile's `headless.readable_paths` against the confinement is owed with the profile-verification stages.
+* *The `paths` stage of the profile verification* (the second half of the task *The worker read set*): built, not owed —
+  `PathsStage` in `pm-runtime` with `PathsEvaluation` in `pm-core`, and its test `PathsStageTest`. The package
+  `profile-verification-stages` that owns the stages reads `done` in the index since PLAN-CL-70 closed it.
 * *The CLI half of the git identity* (the task *The git identity check in both variants*; removed from this plan's scope
   on the operator's decision of 2026-12-05): `pm-provider-git` carries only `JGitOperations`, and `GitIdentity` resolves
   a name against a JGit `Repository`, so the CLI variant of the git contract does not exist in this repository. The CLI

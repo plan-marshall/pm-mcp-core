@@ -796,9 +796,9 @@ class GitLabCiProviderTest {
     }
 
     @Test
-    @DisplayName("ci.enqueue answers a not-mergeable refusal with its class and reads no membership")
+    @DisplayName("ci.enqueue answers the disabled train as BLOCKED and reads no membership")
     void enqueueNotMergeable(MockWebServer server) {
-        // the disabled-train refusal names the queue requirement; ADR provider-ci/017 records its enqueue-side meaning
+        // the same refusal as on the merge call: the queue the dispatch chose is not available, which no retry repairs
         primeWrite("POST", trainAddPath(),
                 json(405, Map.of("message", "Merge trains are not enabled for this project")));
 
@@ -807,9 +807,43 @@ class GitLabCiProviderTest {
         assertAll("the refused enqueue",
                 () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
                         "the refusal is not mergeable"),
-                () -> assertEquals(MergeRefusal.QUEUE_REQUIRED, result.value().refusal(),
-                        "the table maps the refusal to its member"),
+                () -> assertEquals(MergeRefusal.BLOCKED, result.value().refusal(),
+                        "the enqueue hands back instead of re-entering the queue"),
                 () -> assertEquals(1, server.getRequestCount(), "no membership read follows the refusal"));
+    }
+
+    @Test
+    @DisplayName("ci.merge answers the disabled train as QUEUE_REQUIRED")
+    void mergeDisabledTrainIsQueueRequired(MockWebServer server) {
+        // on the merge call the same refusal says that the base requires the queue
+        primeMerge(405, Map.of("message", "Merge trains are not enabled for this project"));
+
+        var result = provider(server).merge(MERGE_REQUEST, comment(), MergeMethod.MERGE);
+
+        assertEquals(MergeRefusal.QUEUE_REQUIRED, result.value().refusal(),
+                "the merge call's refusal names the queue requirement");
+    }
+
+    @Test
+    @DisplayName("ci.merge refuses a blank expected head before sending")
+    void mergeRefusesBlankExpectedHead(MockWebServer server) {
+        var result = provider(server).merge(MERGE_REQUEST, " ", MergeMethod.MERGE);
+
+        assertAll("the blank expected head",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "a blank head is refused before the merge"),
+                () -> assertEquals(0, server.getRequestCount(), "no request is sent for a blank head"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue refuses a blank expected head before sending")
+    void enqueueRefusesBlankExpectedHead(MockWebServer server) {
+        var result = provider(server).enqueue(MERGE_REQUEST, "");
+
+        assertAll("the blank expected head",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "a blank head is refused before the enqueue"),
+                () -> assertEquals(0, server.getRequestCount(), "no request is sent for a blank head"));
     }
 
     @Test
@@ -1448,10 +1482,16 @@ class GitLabCiProviderTest {
     }
 
     @ParameterizedTest(name = "detailed_merge_status {0} is behind {1}")
-    @DisplayName("prObserve maps GitLab's detailed merge status to the three-valued behind")
-    @CsvSource({"need_rebase, true", "mergeable, false", "conflict, false", "checking, null", "unchecked, null",
-            "preparing, null"})
-    // the status names are GitLab's wire format; null is the contract's answered absence
+    @DisplayName("prObserve walks every detailed_merge_status the adapter names")
+    @CsvSource({"need_rebase, true", "mergeable, false", "approvals_syncing, null", "blocked_status, null",
+            "checking, null", "ci_must_pass, null", "ci_still_running, null", "commits_status, null",
+            "conflict, null", "discussions_not_resolved, null", "draft_status, null", "external_status_checks, null",
+            "jira_association_missing, null", "locked_lfs_files, null", "locked_paths, null",
+            "merge_request_blocked, null", "merge_time, null", "not_approved, null", "not_open, null",
+            "preparing, null", "requested_changes, null", "security_policy_pipeline_check, null",
+            "security_policy_violations, null", "status_checks_must_pass, null", "title_regex, null",
+            "unchecked, null"})
+    // the status names are GitLab's wire format; the second cell is the three-valued answer, null the answered absence
     void mapsBehindThreeValued(String mergeStatus, String expected, MockWebServer server) {
         var fixture = CiGenerators.pullRequests().next();
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false,
@@ -1461,6 +1501,28 @@ class GitLabCiProviderTest {
         var observation = provider(server).prObserve(MERGE_REQUEST).value();
 
         assertEquals(expected, String.valueOf(observation.behind()), "the merge status maps the behind value");
+    }
+
+    /** @return the adapter's own catalogue, as the parameter source of the parity walk */
+    static Stream<GitLabCiProvider.StatusAnswer> catalogueAnswers() {
+        return GitLabCiProvider.statusAnswers().stream();
+    }
+
+    @ParameterizedTest(name = "{0} is behind {1}")
+    @DisplayName("prObserve answers every status the adapter's catalogue names")
+    @MethodSource("catalogueAnswers")
+    // the walk is derived from the catalogue, so a status added to the adapter is exercised here without an edit;
+    // the documented answers stay pinned independently by the CsvSource above and by GitLabMergeStatusTest
+    void walksTheCatalogueThroughTheAdapter(GitLabCiProvider.StatusAnswer answer, MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false,
+                answer.status(), null, fixture.author()));
+        primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null, Boolean.FALSE));
+
+        var observation = provider(server).prObserve(MERGE_REQUEST).value();
+
+        assertEquals(answer.behind(), observation.behind(),
+                "every named status answers the catalogue's behind");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -1510,8 +1572,8 @@ class GitLabCiProviderTest {
     }
 
     @Test
-    @DisplayName("prObserve reports a merge train a next link outside the origin cut as UNOBSERVABLE")
-    void cutTrainIsUnobservable(MockWebServer server) {
+    @DisplayName("prObserve reads a car found on a page-capped train as QUEUED")
+    void cutTrainWithCarIsQueued(MockWebServer server) {
         var fixture = CiGenerators.pullRequests().next();
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false));
         primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null, Boolean.TRUE));
@@ -1522,8 +1584,55 @@ class GitLabCiProviderTest {
 
         var observation = provider(server).prObserve(MERGE_REQUEST).value();
 
-        assertEquals(PullRequestObservation.QueueState.UNOBSERVABLE, observation.queueState(),
-                "a cut train lists no complete membership");
+        assertEquals(PullRequestObservation.QueueState.QUEUED, observation.queueState(),
+                "the found car is the value, before the read's completeness");
+    }
+
+    @ParameterizedTest(name = "{0}, trains {1}, train {2} is {3}")
+    @DisplayName("prObserve reads the queue state across the states, settings and train answers")
+    @CsvSource({"opened, enabled, car, QUEUED", "opened, enabled, empty, NOT_QUEUED",
+            "opened, enabled, cut, UNOBSERVABLE", "opened, enabled, refused, UNOBSERVABLE",
+            "merged, enabled, car, QUEUED", "merged, enabled, empty, NOT_QUEUED",
+            "merged, enabled, cut, NOT_QUEUED", "merged, enabled, refused, NOT_QUEUED",
+            "closed, enabled, car, QUEUED", "closed, enabled, cut, NOT_QUEUED",
+            "opened, disabled, none, NOT_QUEUED", "closed, disabled, none, NOT_QUEUED",
+            "opened, absent, none, UNOBSERVABLE", "merged, absent, none, NOT_QUEUED",
+            "closed, absent, none, NOT_QUEUED"})
+    // the states are GitLab's wire format and the queue states the contract's; enabled, disabled and absent are the
+    // three answers of the project's train setting, car, empty, cut and refused those of the train read, none no read
+    void readsEveryStateSettingAndTrain(String state, String trains, String train, String expected,
+            MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeMergeRequest(fixture, mergeRequestBody(fixture, state, fixture.targetProjectId(), false));
+        primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null, switch (trains) {
+            case "enabled" -> Boolean.TRUE;
+            case "disabled" -> Boolean.FALSE;
+            default -> null;
+        }));
+        primeTrainVariant(fixture.baseBranch(), train);
+
+        var observation = provider(server).prObserve(MERGE_REQUEST).value();
+
+        assertEquals(PullRequestObservation.QueueState.valueOf(expected), observation.queueState(),
+                "the state, the train setting and the train decide");
+    }
+
+    /** Primes one of the train read's four answers: a car, an empty list, a cut read, or a refusal. */
+    private void primeTrainVariant(String branch, String train) {
+        String path = TRAIN_PATH + "/" + branch;
+        switch (train) {
+            case "car" -> prime(path, json(200,
+                    List.of(Map.of("merge_request", Map.of("iid", MERGE_REQUEST.number())))));
+            case "empty" -> prime(path, json(200, List.of()));
+            case "cut" -> prime(path, new MockResponse.Builder().code(200)
+                    .addHeader("Content-Type", "application/json")
+                    .addHeader("Link", "<https://elsewhere.invalid/merge_trains?page=2>; rel=\"next\"")
+                    .body(Json.write(List.of())).build());
+            case "refused" -> prime(path, json(403, Map.of("message", "Forbidden")));
+            default -> {
+                // the project states no train setting, so no train is read
+            }
+        }
     }
 
     @Test

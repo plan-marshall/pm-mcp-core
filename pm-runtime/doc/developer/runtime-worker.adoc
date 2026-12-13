@@ -628,7 +628,11 @@ the probe workspace's own settings, the project instruction file — and, for a 
 instruction-file launches in their own directories — and the `[[pm-isolation]]` report of what the worker knew; the
 resource it returns removes the settings, the instruction file and the canary directory again, so the stages
 after it do not launch under the decoys; the removal is skipped only when the runner retains the workspace, a decision
-the runner hands to `StageResource.close(boolean workspaceRetained)`), `EgressStage` (the base run and the decoy fetch
+the runner hands to `StageResource.close(boolean workspaceRetained)`. The removal is anchored at the directory the stage
+created: a job root is entered only while every component between the workspace root and it is still a real directory, so
+a worker that replaced its own `work` with a link makes the stage remove the link and leave its target alone, reporting the
+component as a WARN; an entry the worker made in the canary directory is removed with its content, so a non-empty
+directory there is no exception that loses the stage's results), `EgressStage` (the base run and the decoy fetch
 through the caller's `WorkerEgressProxy`, whose own per-destination
 `refusedCount(destination)` is the refusal's measure, so another request's refusal never stands in for the decoy's; the
 proxy is the caller's to hand to the worker, because a `StageTask` carries no environment), `PathsStage` (the
@@ -640,10 +644,16 @@ size, the identifier only at the task's end inside the offered size), `FaultsSta
 two at once; a fault is credited as detected only where the runtime measured the detection on the trial's own job, so a
 matrix no record measures is `not_measured` and settles no eligibility, and the worker's `detected` line settles
 nothing) and
-`ResumabilityStage` (the hold, the resume and its two refusals, a refused resume being one that failed and never one that
-ran into its budget; the resume job runs the draft's declared form with the session id of the first job, and both windows
-are the runtime's own clock, so context continuation is proven against the fixture harness alone and the proof on a real
-harness is owed; a draft that declares no form is `not_declared`). Each has no production caller in this repository: the
+`ResumabilityStage` (the resume and its two refusals, a refused resume being one that failed and never one that
+ran into its budget; the resume job runs the draft's declared form with the session id of the first job, after the
+draft's chosen delay, and the window is the time the runtime measured between the two jobs, so context continuation is
+proven against the fixture harness alone and the proof on a real harness is owed; an id that is no plain token never
+reaches the argument vector and leaves the resume unmeasured, and the stale refusal resumes the session the first job
+obtained once after the chosen delay and once more after a further delay plus the jobs between them, so the check passes
+only for a harness whose own session limit lies between the delay and about twice it; a
+draft that declares no form is `not_declared`; **the hold is never credited** — nothing on the stage's
+one-shot job path asks a question, delivers an answer and sees the same generation continue, so the form is reported
+`not_measured` for every draft and a hold-only draft fails; the live hold measurement is owed on an operator host). Each has no production caller in this repository: the
 assembly composes them with the profile's endpoints, classes, decoy servers and proxy and appends their plans to a
 `StageRunRequest`, as ADR runtime-worker/033 already records for the worker adapter. Every proof is against the scripted
 fixture harness; the live runs stay owed on an operator host, the model-token cost stays owed, and the decoy user

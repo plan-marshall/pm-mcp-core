@@ -12,6 +12,12 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 The specification sections named are the single statement of what each task builds.
 
+Tasks 1 to 4 are built and task 5, the CI-wait record, is the remainder. Task 1 (`ci.pr-observe`) was built by the plan
+of this package for the observation; tasks 2 and 3 by the plan for the merge, the enqueue and the refusal class; and task
+4 by PLAN-PV-04 together with the two write operations no earlier list named (`ci.pr-close` and `ci.cancel-run`) and the
+check read `ci.checks`, which task 4 references. The CI-wait record stays with PLAN-CL-18, whose conditional retirement
+of this package is recorded as owed outside in PLAN-PV-04's spec.
+
 . *The pull-request observation* `ci.pr-observe`: `pr_state`, `base_branch`, `queue_state`, `behind`, `merge_queue_required`, `merge_commit_sha`, `head_sha` and `observed_at`, with the GitHub and GitLab mapping of `behind`, `null` where a forge reports none; the Forgejo mapping is `forgejo-provider`'s (see Left out): link:../specification/store-schemas/02-workflow-state-store.adoc#merge-outcome-mapping[Store Schemas § Merge Outcome Mapping]; link:../specification/state-catalogue/07-plan-finalize-merge-post-run.adoc#state-finalize.merge-gate[State Catalogue § `finalize.merge-gate`], which reads `pr_state` and `base_branch`; link:../specification/workflow-dsl/05-primitives.adoc[Workflow DSL § Primitives], the re-observing primitives.
 . *The merge `ci.merge` and the enqueue `ci.enqueue`*, both bound to the expected head SHA, and the queue membership observed on its own: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows § Cross-Plan Merge Mutex & FIFO Admission Queue]; link:../specification/state-catalogue/07-plan-finalize-merge-post-run.adoc#state-finalize.merge-dispatch[State Catalogue § `finalize.merge-dispatch`].
 . *The provider refusal mapped into its closed class*: `conflict`, `behind`, `queue_required`, `checks_pending`, `checks_failed`, `review_required`, `blocked`, `draft`, `method_not_allowed`, `closed`, `merged` and `unknown`: link:../specification/state-catalogue/07-plan-finalize-merge-post-run.adoc#state-finalize.merge-refused[State Catalogue § `finalize.merge-refused`].

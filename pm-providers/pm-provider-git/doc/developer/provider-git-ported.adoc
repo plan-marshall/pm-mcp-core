@@ -53,7 +53,7 @@ Nothing at test time runs Python, starts a `plan-marshall` script, reads a `plan
 The original is the guide for writing the data, not an oracle the tests consult.
 
 The legacy-to-target mapping lives only in this package and its data, never in a production class.
-For `git.worktree-sha` it is held by link:{ported}/WorktreeShaScenario.java[`WorktreeShaScenario`]: the original's `None` digest is `GitOutcome.UNAVAILABLE` with the failing step named in the detail, and its `str | Path` argument is a `java.nio.file.Path`.
+For `git.worktree-sha` it is held by link:{ported}/WorktreeShaScenario.java[`WorktreeShaScenario`]: the original's `None` digest is `FAILED` with a detail that opens `unavailable: <step>:` (the failing step named after it), and its `str | Path` argument is a `java.nio.file.Path`.
 The owner of the mapping and its removal trigger are stated in link:{ported}/package-info.java[`package-info.java`]: the package owns it, and the mapping of a primitive is removed when that primitive is released and the pin no longer advances for it.
 
 == Fixture Format
@@ -112,7 +112,7 @@ The directives of `git.worktree-sha`, declared in `WorktreeShaScenario.GRAMMAR` 
 |Expected relation of two successful results.
 
 |`unavailable <label> <step>`
-|Expected `UNAVAILABLE` result failing in the step (`open`, `head`, `status` or `read`).
+|Expected `FAILED` result with the detail `unavailable: <step>: …` failing in the step (`open`, `head`, `status` or `read`).
 |===
 
 An example, link:{data}/unstaged-edit.txt[`unstaged-edit.txt`]:
@@ -164,7 +164,7 @@ It asserts relations, never digest bytes: `git.worktree-sha` is exempt from byte
 
 * `same a b`: both results succeeded and their digests are equal.
 * `different a b`: both results succeeded and their digests differ.
-* `unavailable a step`: the result is `UNAVAILABLE` and its detail starts with `<step>:`.
+* `unavailable a step`: the result is `FAILED` and its detail starts with `unavailable: <step>:`.
 * Every successful result has hash version `1` and a digest of 64 lower-case hexadecimal characters (its form, not its value).
 * An unavailable result never enters an equality assertion: `same` or `different` over it fails, because an unavailable value equals nothing, another unavailable value included.
 * Every recorded label must be named by an expectation, and a fixture without any expectation fails.

@@ -43,16 +43,17 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record PullRequestObservation(PullRequest.State prState, String baseBranch, QueueState queueState,
-                                     @Nullable Boolean behind, @Nullable Boolean mergeQueueRequired,
-                                     @Nullable String mergeCommitSha, String headSha, Instant observedAt) {
+@Nullable Boolean behind, @Nullable Boolean mergeQueueRequired,
+@Nullable String mergeCommitSha, String headSha, Instant observedAt) {
 
     /**
      * The state of a pull request in its forge's merge queue.
      */
     public enum QueueState {
         /**
-         * The pull request is not in a merge queue: the forge reported no entry, and either its base requires none or a
-         * complete read holds no car of the merge request.
+         * The pull request is not in a merge queue: the forge reported no entry, and either its base requires none, a
+         * complete read holds no car of the merge request, or the pull request is no longer open and therefore cannot
+         * be waiting in a queue.
          */
         NOT_QUEUED,
         /** The pull request holds an entry in the merge queue. */
@@ -60,8 +61,8 @@ public record PullRequestObservation(PullRequest.State prState, String baseBranc
         /** The pull request was ejected from the merge queue. */
         EJECTED,
         /**
-         * The queue state cannot be observed: the forge reports no entry and carries no field that would tell an
-         * ejection from an entry not yet made.
+         * The queue state cannot be observed: an open pull request reports no entry and the forge carries no field that
+         * would tell an ejection from an entry not yet made.
          */
         UNOBSERVABLE
     }

@@ -30,6 +30,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.config.LimitProperties;
+import de.planmarshall.core.store.SleepSpan;
 
 /**
  * The observer of the sleep spans (Runtime Lifecycle Specification, Clock Gap; Timeouts Specification, Clock Gap

@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-PV-10",
+  "slug": "git-core-snapshot-migration",
+  "workstream": "WS-01",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "pv-10-git-core-snapshot-migration",
+  "pr": "890",
+  "landing": "landings/PLAN-PV-10.md",
+  "seq": 10
+}

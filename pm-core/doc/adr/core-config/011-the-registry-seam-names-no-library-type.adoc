@@ -1,0 +1,65 @@
+= ADR core-config/011: The Registry Seam Names No Library Type
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-13.
+
+== Context
+
+The runtime's figures are metrics in one registry of named counters, gauges and timers (Runtime Lifecycle Specification
+§ The Runtime's Metrics). The specification's older wording named Micrometer's `MeterRegistry` as the registry of
+`pm-runtime` behind the seam of `pm-core`. The operator decided on 2026-11-30 that the Micrometer dependency is the
+server's: "Remove micrometer from the library here (It is a dependency for the server)". The assembly
+(`pm-mcp-server` of `plan-marshall-mcp`) supplies the registry bean and the adapter, this repository builds the seam.
+
+A seam that names the library type is not a seam: every module would compile against Micrometer, the dependency rules of
+`pm-core` and `pm-runtime` would have to allow it, and the closed set of the POM would grow by a library that only the
+assembly needs.
+
+== Decision
+
+`MetricsRegistry` (`de.planmarshall.core.config` of `pm-core`) is a plain-Java port for counters, gauges and timers. It
+names `MetricDefinition`, `MetricTag`, `MetricKind` and `MetricValue` and no type of any metrics library. Its
+implementation `InMemoryMetricsRegistry` is the registry of the tests and of the runtime until the assembly adapts its
+own registry; every recording is checked against the closed catalogue it was built from.
+
+The catalogue is data, not code of the registry: a figure's name, kind, unit, closed label names, required label names
+and owner are a `MetricDefinition`, so the registry refuses a figure it was not built with, a label outside the figure's
+set and a recording that omits a required label. The catalogue itself lives where the figures are recorded
+(ADR `runtime-metrics/001`).
+
+A gauge that nothing measured carries no value and reads `unavailable`, never `0`; a measured `0` is a value of its own
+(Runtime Lifecycle Specification § The Runtime's Metrics).
+
+No dependency is added: `CoreDependencySetTest` pins the module's POM to the closed set it had, and to the absence of a
+metrics library.
+
+== Alternatives Considered
+
+* *Keep Micrometer in `pm-runtime` and alias it behind an interface*: refused. The dependency is the server's, and an
+  interface over a library type is no seam for a module that must not name it.
+* *A registry of the store layer (`core.store`) instead of the configuration layer*: refused. The registry is a port
+  the composition root wires, like the limits reader `LimitProperties`, not a persisted store.
+* *Free-form label names, checked by the caller*: refused. The specification fixes each figure's labels, and a caller
+  that invents one would record a figure no client can render.
+
+== Consequences
+
+* The assembly implements `MetricsRegistry` over its Micrometer registry and registers the bean; this repository records
+  into `InMemoryMetricsRegistry` and never sees a Micrometer type. The adapter is owed outside (plan-marshall-mcp).
+* A new figure is a new `MetricDefinition` in the catalogue; the registry, the snapshot and the change feed need no
+  edit.
+* A recording outside the catalogue fails at the call site, with the figure or the label named, instead of being
+  silently dropped.
+
+== Source
+
+The pull request of PLAN-CL-26 (`feature/cl-26-runtime-metrics`); work package
+link:../../../../doc/plans/runtime-metrics.adoc[`runtime-metrics`], task 1;
+link:../../../../doc/specification/runtime-lifecycle/03-runtime-metrics.adoc#runtime-metrics[Runtime Lifecycle § The
+Runtime's Metrics]; operator decision 2026-11-30 (E30); ADR `runtime-metrics/001`.

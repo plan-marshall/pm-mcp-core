@@ -150,7 +150,7 @@
  * {@link de.planmarshall.core.store.EpicQueueRow} with its closed status vocabulary and its partition, read and written
  * by {@link de.planmarshall.core.store.EpicQueueRowCodec} and created and replaced by
  * {@link de.planmarshall.core.store.EpicQueueStore} under the epic lock, which also assigns the row's position.</li>
- * <li><em>The epic inbox and the plan mailbox</em> (PM-WF-15, PM-WATCH-STORE-32): the append-only logs
+ * <li><em>The epic inbox and the plan mailbox</em> (PM-WF-15): the append-only logs
  * {@code inbox.jsonl} of the epic ledger and {@code mcp/mailbox.jsonl} of the plan's machine-store directory, one
  * {@link de.planmarshall.core.store.MessageEvent} per line, read and written by
  * {@link de.planmarshall.core.store.MessageEventCodec}. {@link de.planmarshall.core.store.MessageLog} is their one
@@ -162,6 +162,22 @@
  * {@link de.planmarshall.core.store.EpicRegisterItemCodec}, and the store
  * {@link de.planmarshall.core.store.EpicRegisterStore} whose current record of an item is its last readable line and
  * which appends every change under the epic lock.</li>
+ * <li><em>The landing record and its envelope</em> (PM-WF-15, PM-WF-30): {@code landings.jsonl} of the epic ledger, one
+ * {@link de.planmarshall.core.store.LandingRecord} per plan, whose envelope
+ * {@link de.planmarshall.core.store.LandingEnvelope} is read and written by
+ * {@link de.planmarshall.core.store.LandingEnvelopeCodec} and whose record is read and written by
+ * {@link de.planmarshall.core.store.LandingRecordCodec}. {@link de.planmarshall.core.store.LandingStore} appends one
+ * record per {@code plan_id} under the epic lock; {@link de.planmarshall.core.store.KeptLandingEnvelope} keeps an
+ * undelivered envelope in the plan directory and {@link de.planmarshall.core.store.LandingDelivery} holds the read-back,
+ * keep-or-retry, linkage and reconciliation rules.</li>
+ * <li><em>The epic linkage and the enumeration</em> (PM-WF-15): {@link de.planmarshall.core.store.EpicLinkage} derives
+ * the four linkage states from {@code origin.epic_id} and the two roots, identifying an epic by the {@code epic_id} of
+ * its header; {@link de.planmarshall.core.store.EpicEnumeration} lists both roots with their per-root report and the
+ * sibling listing.</li>
+ * <li><em>The mailbox's delivery</em> (PM-WF-15): {@link de.planmarshall.core.store.MailboxDelivery} writes only into an
+ * existing queue row's child plan of the named epic, reads the plan's own mailbox fail-open and acknowledges a message
+ * under the leaf lock; and {@link de.planmarshall.core.store.ResumeAnchor} renders {@code resume_anchor.md} from the
+ * rows and the header and writes it under the epic lock.</li>
  * </ul>
  * <p>
  * The package also holds the path confinement to the workspace root and its worktrees (PM-SEC-2): a project path is
