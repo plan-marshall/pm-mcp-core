@@ -276,7 +276,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |none
 
 |The stage runner's caller
-|`PLAN-CL-01`'s own `Owed outside` line (its Objective's list)
+|`PLAN-CL-01`'s own `Owed outside` bullet (Standing Constraints)
 |The assembly's production caller of the profile verification's stage runner.
 |`plan-marshall-mcp`
 |`profile-verification-stages`
@@ -491,10 +491,10 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |`decision-engine`
 
-|The product-template test and the rendered bytes
+|The test over the product's own templates, the serving of the rendered bytes with their digest, and the wiring of the renderer into the launch prompt.
 |the five last landings of the predecessor epic, `PLAN-V2-52`
-|The product-template test and the serving of the rendered bytes with their digest, in the assembly. That plan landed the renderer itself (#851, `render canonical templates by harness profile`), so the package that waits is the one its row names.
-|`plan-marshall-mcp`
+|The product-template test, the serving of the rendered bytes with their digest, and the wiring of the renderer into the launch prompt — all three are `plan-marshall-mcp`'s (`worker-surface-tools` and `job-runtime-wiring`), as the landing `#851` records under _Owed to `plan-marshall-mcp`_. That plan landed the renderer itself, so the package that waits is the one its row names.
+|`plan-marshall-mcp` (`worker-surface-tools`, `job-runtime-wiring`)
 |`client-profile-rendering`
 
 |The report texts and their routes
@@ -1191,4 +1191,4 @@ Items whose recipient repository has no package for them. The operator names the
 * `not_in_plan` and `NOT_IN_PLAN` of `pm-api`: no line is owed. `NodeState.NOT_IN_PLAN` exists in `pm-mcp-clients` (`NodeState.java:28`), so the former owed-outside item is void (orchestrator, grilling pass 3, D-3).
 * The owed-outside lines of PLAN-CL-70, PLAN-CL-71, PLAN-CL-72, PLAN-CL-73 and PLAN-CL-74: each of those plans writes its own (grilling pass 3, A-4 and A-5; grilling pass 4, A-17).
 * The items a plan settled before it landed: a licence of this register is that a settled item is dropped, and the source that named it is read at the head of `main`.
-* The scope of "every owed-outside line a plan landed before this one named": the register applies the routing's list — the old epic's `owner-register.md` § E, the `Owed outside` statements of the staged specs of the three epics, the two packages this plan touches, the items the grilling passes and the routing placed, and the five last landings. A line outside that list is added by the plan that names it, as R08 provides.
+* The scope of "every owed-outside line a plan landed before this one named": the register applies the routing's list — the old epic's `owner-register.md` § E, the `Owed outside` statements of the staged specs of the three epics, the two packages this plan touches, the items the grilling passes and the routing placed, the five last landings, and the plans of this epic that landed before this one, whose rows it carries. A line outside that list is added by the plan that names it, as R08 provides.
