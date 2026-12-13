@@ -1,7 +1,7 @@
 # Plan Marshall standing rules (OpenCode bridge bridge-version: 1)
 
 source: CLAUDE.md
-source-sha256: 286be4e78ba871ac514eb4e6f2473f6acd84e2b2bb41265daaf0591ac4e3f0af
+source-sha256: c99e88adef7e3866a48868bec8e4c4d9663720a85d297a21b44f67a96d8b6bce
 
 <!-- Generated from CLAUDE.md; edit the baseline, not this file. -->
 
@@ -203,8 +203,9 @@ them with a fixture project below `src/guard-controls`:
 - JUnit 5 only (`@DisplayName`, `@Nested`, AAA, `@ParameterizedTest` for 3+ variants), on the JVM without Quarkus.
   Forbidden: Mockito, PowerMock, Hamcrest; test doubles are EasyMock, and no new hand-written fake is added. The
   hand-written doubles that remain are the closed list of ADR
-  `doc/adr/026-the-kept-hand-written-test-doubles-are-a-closed-list.adoc` plus the population its scan baseline names
-  until PLAN-V2-125 and PLAN-V2-126 convert it; a new one needs that ADR amended. No AAA phase comments.
+  `doc/adr/026-the-kept-hand-written-test-doubles-are-a-closed-list.adoc` plus the frozen debt each module's scan
+  baseline names, accepted as it stands and pinned in that module's scan test (the debt may only fall); a new one
+  needs that ADR amended. No AAA phase comments.
 - Test data come from `cui-test-generator` (`@EnableGeneratorController`, `Generators.*`, `@GeneratorsSource`). A
   literal stays only where it is the contract — a wire format, an error or reason code, a schema or specification
   string, a golden file or a fixture path — and the test says so in its display name or a one-line comment. No

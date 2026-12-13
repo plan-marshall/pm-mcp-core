@@ -19,6 +19,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.PullRequest;
@@ -54,6 +55,11 @@ public final class GitLabClient {
     private static final String MERGE_REQUESTS = "/merge_requests/";
     private static final String ACCESS_LEVEL = "access_level";
     private static final String STATE = "state";
+    private static final String STATUS = "status";
+    private static final String DESCRIPTION = "description";
+    private static final String WEB_URL = "web_url";
+    private static final String NOTES = "/notes";
+    private static final String NOTE_WITHOUT_ID = "note response without id";
     private static final String TITLE = "title";
     /** The member name of a user's login in GitLab's wire format. */
     private static final String USERNAME = "username";
@@ -175,6 +181,38 @@ public final class GitLabClient {
      *                          member
      */
     public record Project(String path, boolean developerAccess, @Nullable Boolean mergeTrainsEnabled) {
+    }
+
+    /**
+     * One merge request of a source branch: its iid, its state and the owner of its source project.
+     *
+     * @param iid          the merge request's iid
+     * @param state        its state
+     * @param sourceOwner  the owner of the source project, read from the web URL; {@code null} when the answer carries
+     *                     none
+     */
+    public record MergeRequestRow(int iid, PullRequest.State state, @Nullable String sourceOwner) {
+    }
+
+    /**
+     * The iid and web URL of a created or edited merge request.
+     *
+     * @param iid the merge request's iid
+     * @param url its web URL
+     */
+    public record CreatedPayload(long iid, String url) {
+    }
+
+    /**
+     * One pipeline of a head commit, as the cancel decision reads it.
+     *
+     * @param id     the pipeline id
+     * @param name   the pipeline's ref, the name a caller sees
+     * @param status the pipeline's status
+     * @param sha    the head commit the pipeline belongs to
+     */
+    @Builder
+    public record PipelineEntry(String id, String name, String status, String sha) {
     }
 
     /**
@@ -330,13 +368,13 @@ public final class GitLabClient {
      * @return the note id
      */
     public Result<String> reply(long iid, String discussionId, String body) {
-        Response response = http.send("POST", discussionPath(iid, discussionId) + "/notes",
+        Response response = http.send("POST", discussionPath(iid, discussionId) + NOTES,
                 Json.write(Map.of("body", body)), null);
         if (!response.isOk()) {
             return Result.failed(response);
         }
         return Json.string(Json.parseOrNull(response.body()).orElse(null), "id").map(Result::ok)
-                .orElseGet(() -> Result.of(Result.Outcome.FAILED, "note response without id"));
+                .orElseGet(() -> Result.of(Result.Outcome.FAILED, NOTE_WITHOUT_ID));
     }
 
     /**
@@ -429,14 +467,14 @@ public final class GitLabClient {
         }
         Optional<String> title = Json.string(json, TITLE).filter(value -> !value.isBlank());
         Optional<String> state = Json.string(json, STATE).filter(value -> !value.isBlank());
-        Optional<String> url = Json.string(json, "web_url").filter(value -> !value.isBlank());
+        Optional<String> url = Json.string(json, WEB_URL).filter(value -> !value.isBlank());
         if (title.isEmpty() || state.isEmpty() || url.isEmpty()) {
             return Result.of(Result.Outcome.FAILED, "the issue response carries no title, state or URL");
         }
         var labels = Json.list(json, "labels").stream().map(String::valueOf).toList();
         var assignees = Json.list(json, "assignees").stream().map(assignee -> Json.string(assignee, USERNAME))
                 .flatMap(Optional::stream).toList();
-        return Result.ok(Issue.builder().title(title.get()).body(Json.string(json, "description").orElse(""))
+        return Result.ok(Issue.builder().title(title.get()).body(Json.string(json, DESCRIPTION).orElse(""))
                 .labels(labels)
                 .milestone(Json.string(json, "milestone", TITLE).filter(value -> !value.isBlank()).orElse(null))
                 .assignees(assignees).state(state.get()).url(url.get()).build());
@@ -450,13 +488,13 @@ public final class GitLabClient {
      * @return the note id
      */
     public Result<String> issueComment(long iid, String body) {
-        Response response = http.send("POST", project + "/issues/" + iid + "/notes",
+        Response response = http.send("POST", project + "/issues/" + iid + NOTES,
                 Json.write(Map.of("body", body)), null);
         if (!response.isOk()) {
             return Result.failed(response);
         }
         return Json.string(Json.parseOrNull(response.body()).orElse(null), "id").map(Result::ok)
-                .orElseGet(() -> Result.of(Result.Outcome.FAILED, "note response without id"));
+                .orElseGet(() -> Result.of(Result.Outcome.FAILED, NOTE_WITHOUT_ID));
     }
 
     /**
@@ -486,7 +524,7 @@ public final class GitLabClient {
                     "the merge request response carries no state, title, author, branches, sha or target project");
         }
         return Result.ok(MergeRequestPayload.builder().state(state.get()).title(title.get())
-                .body(Json.string(json, "description").orElse("")).author(author.get())
+                .body(Json.string(json, DESCRIPTION).orElse("")).author(author.get())
                 .baseBranch(baseBranch.get()).headBranch(headBranch.get()).headSha(headSha.get())
                 .mergeStatus(text(json, "detailed_merge_status").orElse(null))
                 .mergeCommitSha(text(json, "merge_commit_sha").orElse(null))
@@ -578,6 +616,325 @@ public final class GitLabClient {
         int level = Math.max(accessLevel(json, "project_access"), accessLevel(json, "group_access"));
         return Result.ok(new Project(path.get(), level >= DEVELOPER_ACCESS,
                 Json.at(json, "merge_trains_enabled").map(Boolean.TRUE::equals).orElse(null)));
+    }
+
+    /**
+     * Reads the checks of one commit ({@code ci.checks}): the commit statuses, which carry the external statuses, and
+     * the jobs of the commit's pipelines.
+     *
+     * @param commitSha the commit whose checks are read
+     * @return the checks with the completeness of the read; {@code FAILED} when an entry lacks a required member
+     */
+    public Result<CheckRuns> checks(String commitSha) {
+        Result<List<CheckRuns.Check>> statuses = commitStatuses(commitSha);
+        if (!statuses.isOk()) {
+            return statuses.asFailure();
+        }
+        Result<List<CheckRuns.Check>> jobs = pipelineJobs(commitSha);
+        if (!jobs.isOk()) {
+            return jobs.asFailure();
+        }
+        var checks = new ArrayList<CheckRuns.Check>();
+        checks.addAll(Objects.requireNonNull(statuses.value()));
+        checks.addAll(Objects.requireNonNull(jobs.value()));
+        return Result.ok(statuses.complete() && jobs.complete() ? CheckRuns.complete(checks)
+                : CheckRuns.incomplete(checks, "the check read reached its page cap"));
+    }
+
+    /** The external and pipeline statuses of a commit ({@code GET .../repository/commits/{sha}/statuses}). */
+    private Result<List<CheckRuns.Check>> commitStatuses(String commitSha) {
+        PagedResult pages = http.getAll(project + "/repository/commits/"
+                + URLEncoder.encode(commitSha, StandardCharsets.UTF_8) + "/statuses?per_page=100", MAX_PAGES);
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
+            return Result.failed(pages.last());
+        }
+        var checks = new ArrayList<CheckRuns.Check>();
+        for (String page : pages.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> statuses)) {
+                return Result.of(Result.Outcome.FAILED, "a commit-status page is not a JSON array");
+            }
+            for (Object entry : statuses) {
+                Optional<String> name = text(entry, "name");
+                Optional<String> status = text(entry, STATUS);
+                if (name.isEmpty() || status.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED, "a commit status carries no name or status");
+                }
+                checks.add(check(name.get(), status.get()));
+            }
+        }
+        return Result.ok(List.copyOf(checks), pages.complete());
+    }
+
+    /** The jobs of the commit's pipelines ({@code GET .../pipelines?sha=} then each pipeline's jobs). */
+    private Result<List<CheckRuns.Check>> pipelineJobs(String commitSha) {
+        PagedResult pipelines = http.getAll(project + "/pipelines?sha="
+                + URLEncoder.encode(commitSha, StandardCharsets.UTF_8) + "&per_page=100", MAX_PAGES);
+        if (pipelines.pages().isEmpty() || !pipelines.last().isOk()) {
+            return Result.failed(pipelines.last());
+        }
+        var checks = new ArrayList<CheckRuns.Check>();
+        boolean complete = pipelines.complete();
+        for (String page : pipelines.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> entries)) {
+                return Result.of(Result.Outcome.FAILED, "a pipeline page is not a JSON array");
+            }
+            for (Object pipeline : entries) {
+                Optional<String> id = text(pipeline, "id");
+                if (id.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED, "a pipeline carries no id");
+                }
+                Result<List<CheckRuns.Check>> jobs = pipelineJobsOf(id.get());
+                if (!jobs.isOk()) {
+                    return jobs.asFailure();
+                }
+                checks.addAll(Objects.requireNonNull(jobs.value()));
+                complete = complete && jobs.complete();
+            }
+        }
+        return Result.ok(List.copyOf(checks), complete);
+    }
+
+    private Result<List<CheckRuns.Check>> pipelineJobsOf(String pipelineId) {
+        PagedResult pages = http.getAll(project + "/pipelines/" + pipelineId + "/jobs?per_page=100", MAX_PAGES);
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
+            return Result.failed(pages.last());
+        }
+        var checks = new ArrayList<CheckRuns.Check>();
+        for (String page : pages.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> jobs)) {
+                return Result.of(Result.Outcome.FAILED, "a pipeline-jobs page is not a JSON array");
+            }
+            for (Object job : jobs) {
+                Optional<String> name = text(job, "name");
+                Optional<String> status = text(job, STATUS);
+                if (name.isEmpty() || status.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED, "a pipeline job carries no name or status");
+                }
+                checks.add(check(name.get(), status.get()));
+            }
+        }
+        return Result.ok(List.copyOf(checks), pages.complete());
+    }
+
+    private static CheckRuns.Check check(String name, String status) {
+        return new CheckRuns.Check(name, checkState(status), checkConclusion(status));
+    }
+
+    private static CheckRuns.State checkState(String status) {
+        return switch (status) {
+            case "created", "waiting_for_resource", "preparing", "pending", "scheduled" ->
+                CheckRuns.State.QUEUED;
+            case "running" -> CheckRuns.State.IN_PROGRESS;
+            case "success", "failed", "canceled", "skipped", "manual" -> CheckRuns.State.COMPLETED;
+            default -> CheckRuns.State.UNKNOWN;
+        };
+    }
+
+    private static CheckRuns.Conclusion checkConclusion(String status) {
+        return switch (status) {
+            case "success" -> CheckRuns.Conclusion.SUCCESS;
+            case "failed" -> CheckRuns.Conclusion.FAILURE;
+            case "canceled" -> CheckRuns.Conclusion.CANCELLED;
+            case "skipped" -> CheckRuns.Conclusion.SKIPPED;
+            case "manual" -> CheckRuns.Conclusion.ACTION_REQUIRED;
+            default -> CheckRuns.Conclusion.NONE;
+        };
+    }
+
+    /**
+     * Creates a merge request ({@code POST /projects/{id}/merge_requests}). A draft is GitLab's {@code Draft:} title
+     * prefix, because the create call carries no draft member.
+     *
+     * @param sourceBranch the source branch
+     * @param targetBranch the target branch
+     * @param title        the title
+     * @param body         the description
+     * @param draft        whether the merge request is a draft
+     * @return the merge request's iid and URL; a branch that already has an open merge request is {@code REJECTED}
+     */
+    public Result<CreatedPayload> createMergeRequest(String sourceBranch, String targetBranch, String title,
+            String body, boolean draft) {
+        var payload = new LinkedHashMap<String, Object>();
+        payload.put("source_branch", sourceBranch);
+        payload.put("target_branch", targetBranch);
+        payload.put(TITLE, draft ? "Draft: " + title : title);
+        payload.put(DESCRIPTION, body);
+        return created(http.send("POST", project + "/merge_requests", Json.write(payload), null));
+    }
+
+    /**
+     * Edits the description of a merge request ({@code PUT /projects/{id}/merge_requests/{iid}}).
+     *
+     * @param iid  the merge request iid
+     * @param body the description
+     * @return the merge request's iid and URL
+     */
+    public Result<CreatedPayload> editMergeRequestBody(long iid, String body) {
+        return created(http.send("PUT", project + MERGE_REQUESTS + iid,
+                Json.write(Map.of(DESCRIPTION, body)), null));
+    }
+
+    /**
+     * Closes a merge request without merging it ({@code PUT .../merge_requests/{iid}} with {@code state_event:
+     * close}).
+     *
+     * @param iid the merge request iid
+     * @return whether the close was accepted
+     */
+    public Result<Boolean> closeMergeRequest(long iid) {
+        Response response = http.send("PUT", project + MERGE_REQUESTS + iid,
+                Json.write(Map.of("state_event", "close")), null);
+        return response.isOk() ? Result.ok(Boolean.TRUE) : Result.failed(response);
+    }
+
+    /**
+     * Posts a note on a merge request ({@code POST /projects/{id}/merge_requests/{iid}/notes}), the comment that names
+     * the reason of a close.
+     *
+     * @param iid  the merge request iid
+     * @param body the note body
+     * @return the note id
+     */
+    public Result<String> mergeRequestComment(long iid, String body) {
+        Response response = http.send("POST", project + MERGE_REQUESTS + iid + NOTES,
+                Json.write(Map.of("body", body)), null);
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        return Json.string(Json.parseOrNull(response.body()).orElse(null), "id").map(Result::ok)
+                .orElseGet(() -> Result.of(Result.Outcome.FAILED, NOTE_WITHOUT_ID));
+    }
+
+    private static Result<CreatedPayload> created(Response response) {
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        Object json = Json.parseOrNull(response.body()).orElse(null);
+        Optional<Long> iid = text(json, "iid").flatMap(GitLabClient::longValue);
+        Optional<String> url = text(json, WEB_URL);
+        if (iid.isEmpty() || !validIid(iid.get()) || url.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the merge-request answer carries no valid iid or URL");
+        }
+        return Result.ok(new CreatedPayload(iid.get(), url.get()));
+    }
+
+    /**
+     * Lists the merge requests of one source branch in every state ({@code GET
+     * /projects/{id}/merge_requests?source_branch=...}).
+     *
+     * @param sourceBranch the source branch
+     * @return the merge requests; {@code complete} is {@code false} when the page cap cut the list
+     */
+    public Result<List<MergeRequestRow>> mergeRequests(String sourceBranch) {
+        PagedResult pages = http.getAll(project + "/merge_requests?source_branch="
+                + URLEncoder.encode(sourceBranch, StandardCharsets.UTF_8) + "&state=all&per_page=100", MAX_PAGES);
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
+            return Result.failed(pages.last());
+        }
+        var rows = new ArrayList<MergeRequestRow>();
+        for (String page : pages.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> mergeRequests)) {
+                return Result.of(Result.Outcome.FAILED, "a merge-request list page is not a JSON array");
+            }
+            for (Object mergeRequest : mergeRequests) {
+                Optional<Integer> iid = text(mergeRequest, "iid").flatMap(GitLabClient::level);
+                Optional<PullRequest.State> state = text(mergeRequest, STATE).flatMap(GitLabClient::stateOf);
+                if (iid.isEmpty() || !validIid(iid.get()) || state.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED,
+                            "a merge-request list entry carries no iid or no known state");
+                }
+                rows.add(new MergeRequestRow(iid.get(), state.get(), sourceOwner(mergeRequest)));
+            }
+        }
+        return Result.ok(List.copyOf(rows), pages.complete());
+    }
+
+    /**
+     * Reads the state of one merge request ({@code GET /projects/{id}/merge_requests/{iid}}).
+     *
+     * @param iid the merge request iid
+     * @return the state; {@code FAILED} when the answer carries no usable state
+     */
+    public Result<PullRequest.State> mergeRequestState(long iid) {
+        Response response = http.get(project + MERGE_REQUESTS + iid);
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        return text(Json.parseOrNull(response.body()).orElse(null), STATE).flatMap(GitLabClient::stateOf)
+                .map(Result::ok).orElseGet(
+                () -> Result.of(Result.Outcome.FAILED, "the merge request answer carries no usable state"));
+    }
+
+    /**
+     * Lists the pipelines of one head commit ({@code GET /projects/{id}/pipelines?sha=}).
+     *
+     * @param commitSha the head commit
+     * @return the pipelines; {@code complete} is {@code false} when the page cap cut the list
+     */
+    public Result<List<PipelineEntry>> pipelines(String commitSha) {
+        PagedResult pages = http.getAll(project + "/pipelines?sha="
+                + URLEncoder.encode(commitSha, StandardCharsets.UTF_8) + "&per_page=100", MAX_PAGES);
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
+            return Result.failed(pages.last());
+        }
+        var entries = new ArrayList<PipelineEntry>();
+        for (String page : pages.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> pipelines)) {
+                return Result.of(Result.Outcome.FAILED, "a pipeline page is not a JSON array");
+            }
+            for (Object pipeline : pipelines) {
+                Optional<String> id = text(pipeline, "id");
+                Optional<String> status = text(pipeline, STATUS);
+                Optional<String> sha = text(pipeline, "sha");
+                if (id.isEmpty() || status.isEmpty() || sha.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED, "a pipeline carries no id, status or sha");
+                }
+                entries.add(PipelineEntry.builder().id(id.get()).name(text(pipeline, "ref").orElse(""))
+                        .status(status.get()).sha(sha.get()).build());
+            }
+        }
+        return Result.ok(List.copyOf(entries), pages.complete());
+    }
+
+    /**
+     * Cancels one pipeline ({@code POST /projects/{id}/pipelines/{id}/cancel}).
+     *
+     * @param pipelineId the pipeline id
+     * @return whether the cancel was accepted
+     */
+    public Result<Boolean> cancelPipeline(String pipelineId) {
+        Response response = http.send("POST", project + "/pipelines/" + pipelineId + "/cancel", null, null);
+        return response.isOk() ? Result.ok(Boolean.TRUE) : Result.failed(response);
+    }
+
+    private static boolean validIid(long iid) {
+        return iid >= 1 && iid <= Integer.MAX_VALUE;
+    }
+
+    /**
+     * The owner of the source project, read from the merge request's web URL
+     * ({@code https://host/{owner}/{project}/-/merge_requests/{iid}}): the web URL names the source project, also for a
+     * fork. {@code null} when the answer carries no URL.
+     */
+    private static @Nullable String sourceOwner(Object mergeRequest) {
+        Optional<String> url = text(mergeRequest, WEB_URL);
+        if (url.isEmpty()) {
+            return null;
+        }
+        int marker = url.get().indexOf("/-/merge_requests/");
+        String path = marker < 0 ? url.get() : url.get().substring(0, marker);
+        int scheme = path.indexOf("://");
+        String afterHost = scheme < 0 ? path : path.substring(path.indexOf('/', scheme + 3) + 1);
+        int slash = afterHost.lastIndexOf('/');
+        return slash < 1 ? null : afterHost.substring(0, slash);
+    }
+
+    private static Optional<Long> longValue(String value) {
+        try {
+            return Optional.of(Long.parseLong(value));
+        } catch (NumberFormatException _) {
+            return Optional.empty();
+        }
     }
 
     private static int accessLevel(@Nullable Object json, String kind) {

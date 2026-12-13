@@ -252,6 +252,52 @@ Verified by (the worker side): link:../pm-runtime/src/test/java/de/planmarshall/
 Documentation (the worker side): link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervision Developer Guide],
 link:../pm-runtime/doc/adr/runtime-worker/009-transport-notifications-and-the-protocol-adapter.adoc[ADR runtime-worker/009]
 
+[#PM-ARCH-9]
+=== PM-ARCH-9: Runtime Metrics
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-9[PM-ARCH-9]
+
+Implementation (the registry seam and the closed catalogue, as far as the library modules `pm-core` and `pm-runtime` carry
+it and not yet wired into the runtime `pm-mcpd`: the plain-Java port `MetricsRegistry` of `core.config`, which names no
+metrics library, and its in-memory implementation; the closed catalogue of the twenty figures with their kinds, units,
+closed label sets and owners, `work.waits` among them with the thirteen `WaitReason`s of `core.store` as its `kind`; the
+recording at each owner — the waits as typed `wait` rows beside the `paused` slice of an observed sleep span, jobs,
+workers, tasks, scopes, slots, locks and leases, and the machine store's size through the port `MachineStoreSize`; the
+models' windows of calls and tokens over the task rows and the `UsageRows` port; and the snapshot and the interval-gated
+change feed over `MetricsEventInterval`. The Micrometer registry behind the port, the system view and the stream, and the
+figures' rendering are `pm-mcp-server`'s and the clients'): link:../pm-core/src/main/java/de/planmarshall/core/config/MetricsRegistry.java[MetricsRegistry],
+link:../pm-core/src/main/java/de/planmarshall/core/config/InMemoryMetricsRegistry.java[InMemoryMetricsRegistry],
+link:../pm-core/src/main/java/de/planmarshall/core/config/MetricsEventInterval.java[MetricsEventInterval],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WaitReason.java[WaitReason],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WaitRow.java[WaitRow],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PauseSlices.java[PauseSlices],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/UsageRows.java[UsageRows],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/metrics/MetricCatalogue.java[MetricCatalogue],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/metrics/MetricsRecorder.java[MetricsRecorder],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/metrics/ModelWindows.java[ModelWindows],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/metrics/MetricsSnapshot.java[MetricsSnapshot],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/metrics/MetricsChanges.java[MetricsChanges],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/metrics/MachineStoreSize.java[MachineStoreSize]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/config/MetricsRegistryTest.java[MetricsRegistryTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/MetricsEventIntervalTest.java[MetricsEventIntervalTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/CoreDependencySetTest.java[CoreDependencySetTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WaitReasonSchemaParityTest.java[WaitReasonSchemaParityTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/metrics/MetricCatalogueTest.java[MetricCatalogueTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/metrics/MetricsRecorderTest.java[MetricsRecorderTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/metrics/ModelWindowsTest.java[ModelWindowsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/metrics/MetricsChangesTest.java[MetricsChangesTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-metrics.adoc[The Runtime's Metrics Developer Guide],
+link:../pm-core/doc/developer/core-config.adoc[`core.config` Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc[`core.store` Developer Guide],
+link:../pm-runtime/doc/adr/runtime-metrics/001-the-catalogue-lives-where-the-figures-are-recorded.adoc[ADR runtime-metrics/001],
+link:../pm-runtime/doc/adr/runtime-metrics/002-the-snapshot-is-complete-and-the-feed-is-interval-gated.adoc[ADR runtime-metrics/002],
+link:../pm-core/doc/adr/core-config/011-the-registry-seam-names-no-library-type.adoc[ADR core-config/011],
+link:../pm-core/doc/adr/core-store/107-the-wait-reasons-are-one-closed-enum-of-the-store.adoc[ADR core-store/107],
+link:../pm-core/doc/adr/core-store/108-the-wait-row-is-typed-and-the-pause-slices-derive-it.adoc[ADR core-store/108],
+link:../pm-core/doc/adr/core-spi/023-the-usage-rows-port-is-the-foundations.adoc[ADR core-spi/023]
+
 [#PM-ARCH-10]
 === PM-ARCH-10: One Cleanup of Work History & Automatic Removal of Residue
 
@@ -273,7 +319,10 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveRecoveryTest
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanLocationTest.java[PlanLocationTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_start_drain_and_recovery[Runtime Start Developer Guide § The Start Sequence, the Drain and the Recovery],
-link:../pm-runtime/doc/adr/runtime-start/016-the-sweep-removes-pending-entry-residue-by-evidence.adoc[ADR runtime-start/016]
+link:../pm-core/doc/developer/core-store.adoc#_plan_archive[Scope Stores Developer Guide § The Plan Archive],
+link:../pm-core/doc/developer/core-store.adoc#_plan_location[Scope Stores Developer Guide § The Plan Location by Id],
+link:../pm-runtime/doc/adr/runtime-start/016-the-sweep-removes-pending-entry-residue-by-evidence.adoc[ADR runtime-start/016],
+link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109]
 
 [#PM-ARCH-11]
 === PM-ARCH-11: The Operator's Two Clients & Their Contract
@@ -705,6 +754,42 @@ link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-closed-re
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/016-the-merge-and-the-enqueue-carry-the-expected-head-to-the-forge.adoc[ADR provider-ci/016],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/017-the-refusal-class-is-one-closed-type-with-a-table-per-forge.adoc[ADR provider-ci/017]
 
+Implementation (the finalize operations this plan adds to the CI contract: the check read `ci.checks`, whose
+`CheckRuns.green()` answers `false` for an incomplete read however green the checks it saw, the pull-request creation
+`ci.pr-create` with the body re-render, the pull-request find `ci.pr-find` over a head branch, the pull-request close
+`ci.pr-close` with its reason comment, the run cancel `ci.cancel-run`, and the closed `unsupported` outcome of the
+contract for an operation a provider cannot perform):
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CheckRuns.java[CheckRuns],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequestCreation.java[PullRequestCreation],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequestLookup.java[PullRequestLookup],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequestClosure.java[PullRequestClosure],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/RunCancellation.java[RunCancellation],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/UnsupportedOperation.java[UnsupportedOperation],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CiProvider.java[CiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCiProvider.java[GitHubCiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubClient.java[GitHubClient],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabCiProvider.java[GitLabCiProvider],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabClient.java[GitLabClient]
+
+Verified by: link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CheckRunsTest.java[CheckRunsTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiOperationConformanceTest.java[CiOperationConformanceTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiOperationsTest.java[GitHubCiOperationsTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubOperationConformanceTest.java[GitHubOperationConformanceTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiOperationsTest.java[GitLabCiOperationsTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabOperationConformanceTest.java[GitLabOperationConformanceTest]
+
+Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-check-read[The CI Provider Contract
+Developer Guide § The Check Read],
+link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-pull-request-creation[§ The Pull-Request Creation],
+link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-pull-request-find[§ The Pull-Request Find],
+link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-pull-request-close-and-the-run-cancel[§ The
+Pull-Request Close and the Run Cancel],
+link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-closed-unsupported-answer[§ The Closed Unsupported
+Answer],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/020-an-incomplete-check-read-is-never-green.adoc[ADR provider-ci/020],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/021-the-comment-precedes-the-close-and-a-retry-reads-first.adoc[ADR provider-ci/021],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/022-the-closed-unsupported-answer-is-its-own-outcome.adoc[ADR provider-ci/022]
+
 Implementation (the last bullet, the archived plan records readable by their id and read only in the project's machine
 store: the plan archive writer that moves a plan's directory into `archive/<plan_id>/` as one rename, the recovery of a
 move a crash cut off, and the location of a plan by its id; the finalize steps, the sanity check, the pre-merge barrier,
@@ -944,20 +1029,26 @@ link:../pm-core/doc/adr/core-store/103-the-register-item-is-its-last-readable-li
 Implementation (of the staging-time surface disjointness of an epic's staged plans: the declared surface of a row
 resolved against a workspace view of the files git tracks at the epic's `HEAD`, the module directories of module
 discovery and the ignored paths, with the `surface_undeclared` refusal naming its offending entries; and the staging
-check comparing a candidate with the epic's live rows, refusing `surface_overlap` when an overlap is not ordered through
-`prerequisites` and exposing the shared-file count the admission compares with `overlap_max_files`; the assembly's
-construction of the workspace view and the admission at start are not implemented here):
+check comparing a candidate with the population of one epic, named by `EpicPopulation` with every row attributed to the
+epic of its queue file and a row of another epic refused `foreign_population_row`, refusing `surface_overlap` when an
+overlap is not ordered through `prerequisites`, never comparing a member ordered with the candidate, evaluating every
+unordered member so one refusal names every member it cannot evaluate beside every overlap, and exposing the shared-file
+count the admission compares with `overlap_max_files`; the assembly's construction of the workspace view and of the
+population, and the admission at start, are not implemented here):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/WorkspaceView.java[WorkspaceView],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DeclaredSurface.java[DeclaredSurface],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicPopulation.java[EpicPopulation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicStagingCheck.java[EpicStagingCheck]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/DeclaredSurfaceTest.java[DeclaredSurfaceTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicPopulationTest.java[EpicPopulationTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicStagingCheckTest.java[EpicStagingCheckTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_declared_surface_of_a_queue_row[Epic Package Developer Guide § The Declared Surface of a Queue Row],
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_staging_check[Epic Package Developer Guide § The Staging Check],
 link:../pm-workflow/doc/adr/workflow-epic/001-the-surface-check-takes-the-workspace-as-a-value.adoc[ADR workflow-epic/001],
-link:../pm-workflow/doc/adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR workflow-epic/002]
+link:../pm-workflow/doc/adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR workflow-epic/002],
+link:../pm-workflow/doc/adr/workflow-epic/004-the-staging-population-is-one-epics-rows.adoc[ADR workflow-epic/004]
 
 [#PM-WF-16]
 === PM-WF-16: Reusable Compound Sub-Workflows & Config-Driven Git Commit/Push
@@ -3058,11 +3149,13 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/ClassesStageEva
 
 Implementation (the measured-or-not verdicts of the `faults` and `resumability` stages: the fault matrix credits only a
 detection the runtime measured on the trial's own job, so a matrix no record measures is `not_measured` and settles no
-eligibility, and the resume runs the draft's declared form with the session id the first job's structured result carries —
-the assembly's `session_id` fill is owed, see § After PLAN-V2-287 of
-link:plans/profile-verification-stages.adoc[the package file] — with both windows read from the runtime's own clock;
+eligibility; the resume runs the draft's declared form with the session id the first job's structured result carries,
+after the draft's chosen delay, and an id that is no plain token leaves it unmeasured — the assembly's `session_id` fill is
+owed, see link:plans/owed-outside.adoc[the owed-outside register] — while the hold is never credited and is reported
+`not_measured` for every draft, with the live hold and resume measurements owed on an operator host;
 the decoy manifest is derived from the home alone and swept before
-every placement, and the `isolation` cleanup reads every component without following a link):
+every placement, and the `isolation` cleanup is anchored at its workspace root, so it follows no link at any component and
+enters no component the worker replaced):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/FaultsEvaluation.java[FaultsEvaluation],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/ResumabilityEvaluation.java[ResumabilityEvaluation],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/DecoyPlacement.java[DecoyPlacement],
@@ -3071,6 +3164,8 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageObservation
 Verified by (the stage runner and the seven stages):
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/StageRunnerMultiJobTest.java[StageRunnerMultiJobTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/IsolationStageTest.java[IsolationStageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/IsolationCleanupReportTest.java[IsolationCleanupReportTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/ResumabilityReportTest.java[ResumabilityReportTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/EgressStageTest.java[EgressStageTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/PathsStageTest.java[PathsStageTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/ClassesStageTest.java[ClassesStageTest],
@@ -4386,6 +4481,10 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/WorkerState.java[Worker
 
 Implementation (the usage figures a turn keeps raw — the five token components, `tool_uses` and the reported cost):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ActivityEventMapper.java[ActivityEventMapper]
+
+Implementation (the models' figures of the runtime's metrics over the task rows a settled turn keeps and the machine's
+usage aggregate, per model and role and in the hour, today and seven-day windows):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/metrics/ModelWindows.java[ModelWindows]
 
 Verified by (the turn's usage figures):
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/ActivityEventMapperTest.java[ActivityEventMapperTest]

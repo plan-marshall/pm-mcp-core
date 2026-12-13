@@ -1,0 +1,24 @@
+# The records of four or more components whose canonical constructor refuses the generated placeholders.
+# One entry per record: record=reason, where the reason is `null` (a component has no placeholder, so its
+# null is what the constructor refuses) or `validated` (the constructor validates its components and the
+# placeholders are no valid value). Only refusal parity is proved for these records.
+de.planmarshall.workflow.consult.ConsultationFact=validated
+de.planmarshall.workflow.consult.ConsultationRequest=validated
+de.planmarshall.workflow.engine.EngineStep$ConditionRaised=null
+de.planmarshall.workflow.engine.EngineStep$Ended=null
+de.planmarshall.workflow.engine.EngineStep$Resting=null
+de.planmarshall.workflow.engine.ModelWait$Progress=validated
+de.planmarshall.workflow.envelope.EnvelopePacker$PackedEnvelope=validated
+de.planmarshall.workflow.envelope.EnvelopePacker$PlannedTaskSummary=validated
+de.planmarshall.workflow.finalize.ChangeSize=validated
+de.planmarshall.workflow.finalize.CloneCandidate=validated
+de.planmarshall.workflow.hypermedia.AnswerFact=validated
+de.planmarshall.workflow.plan.ComposedUnit=validated
+de.planmarshall.workflow.plan.CompositionRecord=validated
+de.planmarshall.workflow.plan.CompositionRequest=null
+de.planmarshall.workflow.plan.PlanInstance=validated
+de.planmarshall.workflow.plan.Waiver=validated
+de.planmarshall.workflow.question.DecisionEnvelopeReader$DecisionEnvelope=validated
+de.planmarshall.workflow.question.QuestionContinuation$Decision=validated
+de.planmarshall.workflow.task.WaitRequest=validated
+de.planmarshall.workflow.unit.VerificationContext=null

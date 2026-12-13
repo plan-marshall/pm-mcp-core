@@ -235,6 +235,33 @@ neither has a key whose value is derived.
   on a key, an enumeration value, a bound or a `default` keyword the table disagrees with — and on a description that
   states a default the test does not classify.
 
+== The Registry of the Runtime's Metrics
+
+`MetricsRegistry` is the seam through which the runtime records its figures (Runtime Lifecycle Specification § The
+Runtime's Metrics; link:../../doc/adr/core-config/011-the-registry-seam-names-no-library-type.adoc[ADR core-config/011]).
+It is a plain-Java port for three kinds of figure — a counter that only grows, a gauge set to the value of an instant, and
+a timer that accumulates measured durations — and it names no type of a metrics library. The Micrometer registry behind it
+is the assembly's: `pm-mcp-server` of `plan-marshall-mcp` implements the port over its `MeterRegistry` and registers the
+bean, so neither `pm-core` nor `pm-runtime` declares the dependency.
+
+The seam is closed. A figure is a `MetricDefinition`: its name, its kind, its unit, the closed set of its label names,
+the label names every recording carries, and the owner that records it. `InMemoryMetricsRegistry.of(definitions)` is the
+registry of the tests and of the runtime until the adapter lands; every recording is checked against the definitions it
+was built with:
+
+* a figure the catalogue does not declare is refused, with the name;
+* a label name outside the figure's closed set, and a label name carried twice, are refused, with the name;
+* a label value the figure closes is refused when it is outside the closed set, with the figure, the value and the label;
+* a recording that omits a label of `requiredTagNames` is refused, with the label — the one place a wait without its
+  reason stops;
+* an operation of another kind than the figure's (`setGauge` on a counter) is refused, with both kinds;
+* a negative timer duration, a non-positive increment, an increment or total past the exact integer range of a `double`
+  (2<sup>53</sup>) and a non-finite gauge value are refused.
+
+A `MetricValue` carries the instance's labels and, when the figure was measured, its value and the instant of the clock it
+was set at. A gauge nothing measured carries neither and reads `unavailable` — never `0`, which is a value of its own. A
+counter's and a timer's accumulation is atomic per instance, so concurrent callers lose no increment.
+
 == Invariants and Failure Modes
 
 * *An optional effort is `Optional` at the parser and `@Nullable` at the validator*: `nullableString` answers

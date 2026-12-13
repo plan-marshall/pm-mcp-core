@@ -10,6 +10,7 @@
 package de.planmarshall.core.store;
 
 import static de.planmarshall.core.store.StrictJson.FIELD_FORMAT_VERSION;
+import static de.planmarshall.core.store.StrictJson.bool;
 import static de.planmarshall.core.store.StrictJson.instant;
 import static de.planmarshall.core.store.StrictJson.integer;
 import static de.planmarshall.core.store.StrictJson.nextField;
@@ -39,6 +40,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.Function;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -47,10 +49,12 @@ import de.planmarshall.core.store.HarnessUsage.UnmeasuredReason;
 /**
  * Reads and writes {@code metrics.json} (Store Schemas § Metrics &amp; Quality Report).
  * <p>
- * This store owns the rows of a task and of a worker's idle turns — the two kinds this milestone writes. A row of
- * another kind ({@code wait}, {@code phase_close}, {@code served_read}) is kept as the raw JSON text it was read with
- * and written back in the same shape, re-emitted token by token: another plan of the milestone owns those rows and
- * writes them through its own codec, so this reader neither invents their schema nor drops them.
+ * This store owns the rows of a task, of a worker's idle turns and of a wait — the kinds this milestone writes. A wait
+ * row is read and written strictly with the members of the schema's {@code waitRow} and its reason as the closed
+ * {@link WaitReason} (ADR {@code core-store/108}). A row of another kind ({@code phase_close}, {@code served_read}) is
+ * kept as the raw JSON text it was read with and written back in the same shape, re-emitted token by token: another plan
+ * of the milestone owns those rows and writes them through its own codec, so this reader neither invents their schema nor
+ * drops them.
  * <p>
  * The reader is as strict as every store of the runtime: exactly the current {@code format_version}, only declared
  * fields, each at most once, every required field, and a {@code total_tokens} that equals the sum of the five token
@@ -98,6 +102,9 @@ public class MetricsCodec {
     private static final String FIELD_TOOL_USES = "tool_uses";
     private static final String FIELD_COST_USD = "cost_usd";
     private static final String FIELD_UNMEASURED_REASON = "unmeasured_reason";
+    private static final String FIELD_WAIT_REASON = "wait_reason";
+    private static final String FIELD_DELIBERATE = "deliberate";
+    private static final String FIELD_STARTED_AT = "started_at";
     private static final String FIELD_DURATION_MS = "duration_ms";
     private static final String FIELD_DURATION_BASIS = "duration_basis";
     private static final String FIELD_QUEUED_MS = "queued_ms";
@@ -109,27 +116,41 @@ public class MetricsCodec {
     private static final String UNMEASURED = "unmeasured";
 
     /**
-     * The rows of a metrics store: the task rows and the worker-idle rows this milestone owns, and the rows of other
-     * kinds as the raw JSON text they were read with. A write re-emits the task rows first, then the idle rows, then
-     * the rows of other kinds; a row of another kind keeps its content but not its position among the rows.
+     * The rows of a metrics store: the task rows, the worker-idle rows and the {@code wait} rows this milestone owns,
+     * and the rows of other kinds as the raw JSON text they were read with. A write re-emits the task rows first, then
+     * the idle rows, then the wait rows, then the rows of other kinds; a row of another kind keeps its content but not
+     * its position among the rows.
      *
      * @param taskRows    the task rows, in their order
      * @param idleRows    the worker-idle rows, in their order
+     * @param waitRows    the wait rows, in their order
      * @param foreignRows the rows of other kinds, as raw JSON text, in their order
      * @since 0.1
      */
-    public record Document(List<MetricsRow> taskRows, List<WorkerIdleRow> idleRows, List<String> foreignRows) {
+    @Builder
+    public record Document(List<MetricsRow> taskRows, List<WorkerIdleRow> idleRows, List<WaitRow> waitRows,
+    List<String> foreignRows) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Document {
             taskRows = List.copyOf(Objects.requireNonNull(taskRows, "taskRows"));
             idleRows = List.copyOf(Objects.requireNonNull(idleRows, "idleRows"));
+            waitRows = List.copyOf(Objects.requireNonNull(waitRows, "waitRows"));
             foreignRows = List.copyOf(Objects.requireNonNull(foreignRows, "foreignRows"));
+        }
+
+        /**
+         * @param taskRows    the task rows
+         * @param idleRows    the worker-idle rows
+         * @param foreignRows the rows of other kinds, as raw JSON text
+         */
+        public Document(List<MetricsRow> taskRows, List<WorkerIdleRow> idleRows, List<String> foreignRows) {
+            this(taskRows, idleRows, List.of(), foreignRows);
         }
 
         /** @return the empty document */
         public static Document empty() {
-            return new Document(List.of(), List.of(), List.of());
+            return new Document(List.of(), List.of(), List.of(), List.of());
         }
     }
 
@@ -149,6 +170,9 @@ public class MetricsCodec {
             }
             for (var row : document.idleRows()) {
                 writeIdleRow(generator, row);
+            }
+            for (var row : document.waitRows()) {
+                writeWaitRow(generator, row);
             }
             for (var row : document.foreignRows()) {
                 generator.writeRawValue(row);
@@ -220,6 +244,17 @@ public class MetricsCodec {
         writeUsage(generator, row.usage());
         generator.writeNumberField(FIELD_IDLE_WAKEUPS, row.idleWakeups());
         writeInstant(generator, FIELD_RECORDED_AT, row.recordedAt());
+        generator.writeEndObject();
+    }
+
+    private static void writeWaitRow(JsonGenerator generator, WaitRow row) throws IOException {
+        generator.writeStartObject();
+        generator.writeStringField(FIELD_KIND, WaitRow.KIND);
+        generator.writeStringField(FIELD_PHASE, row.phase().wireName());
+        generator.writeStringField(FIELD_WAIT_REASON, row.waitReason().wireName());
+        generator.writeBooleanField(FIELD_DELIBERATE, row.deliberate());
+        generator.writeNumberField(FIELD_DURATION_MS, row.durationMs());
+        writeInstant(generator, FIELD_STARTED_AT, row.startedAt());
         generator.writeEndObject();
     }
 
@@ -325,6 +360,7 @@ public class MetricsCodec {
         requireFields(seen, PARAMETER_DOCUMENT, FIELD_ROWS);
         var tasks = new ArrayList<MetricsRow>();
         var idle = new ArrayList<WorkerIdleRow>();
+        var waits = new ArrayList<WaitRow>();
         var foreign = new ArrayList<String>();
         for (var row : rows) {
             var kind = kindOf(row).orElse(null);
@@ -332,11 +368,13 @@ public class MetricsCodec {
                 tasks.add(readTaskRow(row));
             } else if (WorkerIdleRow.KIND.equals(kind)) {
                 idle.add(readIdleRow(row));
+            } else if (WaitRow.KIND.equals(kind)) {
+                waits.add(readWaitRow(row));
             } else {
                 foreign.add(row);
             }
         }
-        return new Document(tasks, idle, foreign);
+        return new Document(tasks, idle, waits, foreign);
     }
 
     private static List<String> readRows(JsonParser parser) throws IOException {
@@ -543,6 +581,56 @@ public class MetricsCodec {
         } catch (IllegalArgumentException e) {
             throw unreadable(e.getMessage(), e);
         }
+    }
+
+    private static WaitRow readWaitRow(String row) throws IOException {
+        try (var parser = StrictJson.factory().createParser(row)) {
+            parser.nextToken();
+            return readWaitRow(parser);
+        }
+    }
+
+    private static WaitRow readWaitRow(JsonParser parser) throws IOException {
+        @Nullable String kind = null;
+        MetricsRow.@Nullable Phase phase = null;
+        @Nullable WaitReason waitReason = null;
+        @Nullable Boolean deliberate = null;
+        @Nullable Long durationMs = null;
+        @Nullable Instant startedAt = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case FIELD_KIND -> kind = string(parser, field);
+                case FIELD_PHASE -> phase = enumValue(parser, field, MetricsRow.Phase::fromWireName).orElse(null);
+                case FIELD_WAIT_REASON -> waitReason =
+                        enumValue(parser, field, WaitReason::fromWireName).orElse(null);
+                case FIELD_DELIBERATE -> deliberate = bool(parser, field);
+                case FIELD_DURATION_MS -> durationMs = integer(parser, field);
+                case FIELD_STARTED_AT -> startedAt = instant(parser, field);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, "wait row", FIELD_KIND, FIELD_PHASE, FIELD_WAIT_REASON, FIELD_DELIBERATE,
+                FIELD_DURATION_MS, FIELD_STARTED_AT);
+        if (!WaitRow.KIND.equals(kind)) {
+            throw unreadable("a wait row declares the kind 'wait'");
+        }
+        try {
+            return new WaitRow(requirePresent(phase, FIELD_PHASE), requirePresent(waitReason, FIELD_WAIT_REASON),
+                    requirePresent(deliberate, FIELD_DELIBERATE), requirePresent(durationMs, FIELD_DURATION_MS),
+                    requirePresent(startedAt, FIELD_STARTED_AT));
+        } catch (IllegalArgumentException e) {
+            throw unreadable(e.getMessage(), e);
+        }
+    }
+
+    /** @return the value, or the refusal that names the member a row omits */
+    private static <T> T requirePresent(@Nullable T value, String field) {
+        if (value == null) {
+            throw unreadable("'%s' is missing".formatted(field));
+        }
+        return value;
     }
 
     /** The usage fields read so far; the row is accepted only when every one of them was read. */

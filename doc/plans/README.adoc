@@ -300,7 +300,7 @@ The register of everything this repository owes to, or waits for from, another r
 |Milestone 10
 
 |link:ci-contract-finalize-operations.adoc[`ci-contract-finalize-operations`]
-|The CI contract of the finalize operations: `ci.pr-observe` with its `base_branch` and `behind` mapping, `ci.merge`, `ci.enqueue`, the provider refusal mapped into its closed class, the operations of the list (the closed list of the contract's operations in the developer guide, guarded by `CiOperationListTest`), and the CI-wait record
+|The CI contract of the finalize operations, tasks 1 to 4 built: `ci.pr-observe` with its `base_branch` and `behind` mapping, `ci.merge`, `ci.enqueue`, the provider refusal mapped into its closed class, and the operations of the list (`ci.checks` with its completeness, `ci.pr-create` with the body re-render, `ci.pr-find`, `ci.pr-close` and `ci.cancel-run`; the closed list in the developer guide, guarded by `CiOperationListTest` and the conformance tests). Task 5, the CI-wait record, is the remainder
 |`open`
 |nothing
 |Milestone 10
@@ -341,9 +341,15 @@ The register of everything this repository owes to, or waits for from, another r
 |`epic-resource-and-release` (the epic's acts)
 |Milestone 12
 
-|link:profile-verification-stages.adoc[`profile-verification-stages`]
+|`epic-staging-check-members-and-population`
+|The staging check's member rule and its population: an ordered member is never compared, one refusal names every unordered member it cannot evaluate beside every overlap it found, and the population names the epic so a row of another epic is refused
+|`done`
+|`epic-surface-and-ended-acts` (its staging check)
+|Milestone 12
+
+|`profile-verification-stages`
 |The stage runner and every stage of the profile verification — `identity`, `launch`, `detection`, `events`, `usage`, `settings`, `egress`, `isolation`, `classes`, `limits`, `paths`, `resumability` and `faults`; outside the window: starts when its milestone is planned
-|`open`
+|`done`
 |nothing
 |Milestone 14
 

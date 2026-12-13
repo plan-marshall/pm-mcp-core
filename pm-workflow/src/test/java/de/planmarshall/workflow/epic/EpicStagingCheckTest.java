@@ -33,14 +33,19 @@ import de.planmarshall.workflow.epic.EpicStagingCheck.Outcome;
 
 /**
  * {@link EpicStagingCheck} compares a candidate row's surface with the surface of every other non-terminal row of the
- * epic (Model Work § Staging-Time Surface Disjointness, item 2). Two surfaces overlap in the tracked files both match
- * plus the untracked entries they share; an overlap is admitted only when the two rows are ordered through
- * {@code prerequisites}, one depending transitively on the other, and an unordered overlap is refused
- * {@code surface_overlap} naming the overlapping plans and paths.
+ * epic that it does not skip as ordered (Model Work § Staging-Time Surface Disjointness, item 2). Two surfaces overlap
+ * in the tracked files both match plus the untracked entries they share; an overlap is admitted only when the two rows
+ * are ordered through {@code prerequisites}, one depending transitively on the other, and an unordered overlap is
+ * refused {@code surface_overlap} naming the overlapping plans and paths.
  * <p>
- * The population is exactly the rows the caller read, filtered to the live partition of the closed vocabulary. The check
- * carries no epic identity, so the caller's read of one epic's queue is the boundary: a row of another epic's ledger is
- * never handed in, and a terminal row of this epic is not a member.
+ * A member ordered with the candidate in either direction is never compared, so its undeclarable surface refuses no
+ * candidate. The scan evaluates every unordered member: one refusal names every member whose surface cannot be
+ * evaluated beside every overlap it found, with every offending entry, so one repair pass covers the population.
+ * <p>
+ * The population is the {@link EpicPopulation} the caller hands in: it names the epic being staged into and attributes
+ * every row to the epic of the queue file it was read from. It carries terminal rows too, because the prerequisite graph
+ * is built from all of them; only the comparison is filtered to the live partition, so a terminal row of this epic is not
+ * compared.
  */
 @EnableGeneratorController
 @DisplayName("Epic staging check")
@@ -87,7 +92,7 @@ class EpicStagingCheckTest {
     }
 
     private static Outcome check(EpicQueueRow candidate, EpicQueueRow... population) {
-        return EpicStagingCheck.check(candidate, List.of(population), view());
+        return EpicStagingCheck.check(candidate, EpicPopulation.of(id("epic-a"), List.of(population)), view());
     }
 
     private static Outcome.Refused refused(Outcome outcome) {
@@ -200,6 +205,20 @@ class EpicStagingCheckTest {
         }
 
         @Test
+        @DisplayName("a chain through a terminal row keeps the ordering")
+        void orderedThroughTerminalRow() {
+            var candidate = id("plan-a");
+            var terminal = id("plan-b");
+            var other = id("plan-c");
+
+            var outcome = check(row(candidate, Status.STAGED, List.of(terminal), EPIC_TOKENS),
+                    row(terminal, Status.MERGED, List.of(other), POM),
+                    row(other, Status.STAGED, List.of(), EPIC_TOKENS));
+
+            assertInstanceOf(Outcome.Admitted.class, outcome, "a terminal row still orders the chain");
+        }
+
+        @Test
         @DisplayName("an overlap where the other row depends on the candidate is admitted")
         void otherWayOrdered() {
             var candidate = id("plan-a");
@@ -242,6 +261,41 @@ class EpicStagingCheckTest {
                             "only the live row is a population member"),
                     () -> assertEquals(Set.of(EPIC_TOKENS), refused.paths(), "the live row refuses the overlap"));
         }
+
+        @Test
+        @DisplayName("a population holding another epic's row is refused naming it")
+        void foreignEpicRowRefused() {
+            var epicId = id("epic-a");
+            var foreignEpic = id("epic-b");
+            var candidate = row(id("plan-a"), Status.STAGED, List.of(), POM);
+            var other = id("plan-b");
+            var population = new EpicPopulation(epicId, List.of(
+                    new EpicPopulation.Member(epicId, candidate),
+                    new EpicPopulation.Member(foreignEpic, row(other, Status.STAGED, List.of(), QUEUE_ROW))));
+
+            var refused = refused(EpicStagingCheck.check(candidate, population, view()));
+
+            assertAll(
+                    () -> assertEquals(EpicStagingCheck.FOREIGN_POPULATION_ROW, refused.refusal(),
+                            "the foreign row refuses the population"),
+                    () -> assertEquals(List.of(other), refused.plans(), "the refusal names the foreign row"),
+                    () -> assertTrue(refused.recovery().contains("epic's queue"),
+                            "the recovery names the population"));
+        }
+
+        @Test
+        @DisplayName("the same rows attributed to one epic are admitted")
+        void oneEpicPopulationAdmitted() {
+            var epicId = id("epic-a");
+            var candidate = row(id("plan-a"), Status.STAGED, List.of(), POM);
+            var other = id("plan-b");
+            var population = EpicPopulation.of(epicId, List.of(candidate,
+                    row(other, Status.STAGED, List.of(), QUEUE_ROW)));
+
+            var outcome = EpicStagingCheck.check(candidate, population, view());
+
+            assertInstanceOf(Outcome.Admitted.class, outcome, "the same rows of one epic are admitted");
+        }
     }
 
     @Nested
@@ -264,7 +318,7 @@ class EpicStagingCheckTest {
         }
 
         @Test
-        @DisplayName("an undeclarable member is refused surface_undeclared naming it")
+        @DisplayName("a single undeclarable member is refused naming the member's row")
         void undeclarableMember() {
             var candidate = id("plan-a");
             var other = id("plan-b");
@@ -273,10 +327,86 @@ class EpicStagingCheckTest {
 
             assertAll(
                     () -> assertEquals(DeclaredSurface.SURFACE_UNDECLARED, refused.refusal(),
-                            "the refusal is surface_undeclared"),
-                    () -> assertEquals(List.of(other), refused.plans(), "the refusal names the member plan"),
+                            "the member's refusal keeps its code"),
+                    () -> assertEquals(List.of(other), refused.plans(), "the refusal names the member's row"),
                     () -> assertTrue(refused.paths().contains(".marshall/local/x.json"),
-                            "the refusal names the offending entry"));
+                            "the refusal names the offending entry"),
+                    () -> assertTrue(refused.recovery().contains("declare"),
+                            "the recovery names the member's repair"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Unevaluable members")
+    class UnevaluableMembers {
+
+        @Test
+        @DisplayName("an ordered member with an undeclarable surface is admitted")
+        void orderedMemberUndeclarable() {
+            var candidate = id("plan-a");
+            var other = id("plan-b");
+
+            var outcome = check(row(candidate, Status.STAGED, List.of(other), EPIC_TOKENS),
+                    row(other, Status.STAGED, List.of(), ".marshall/local/x.json"));
+
+            assertInstanceOf(Outcome.Admitted.class, outcome, "an ordered member never refuses the candidate");
+        }
+
+        @Test
+        @DisplayName("two undeclarable unordered members are both named in one refusal")
+        void twoUndeclarableMembers() {
+            var candidate = id("plan-a");
+            var first = id("plan-b");
+            var second = id("plan-c");
+
+            var refused = refused(check(row(candidate, Status.STAGED, List.of(), EPIC_TOKENS),
+                    row(first, Status.STAGED, List.of(), ".marshall/local/one.json"),
+                    row(second, Status.STAGED, List.of(), ".marshall/local/two.json")));
+
+            assertAll(
+                    () -> assertEquals(DeclaredSurface.SURFACE_UNDECLARED, refused.refusal(),
+                            "the refusal keeps the undeclared code"),
+                    () -> assertEquals(Set.of(first, second), Set.copyOf(refused.plans()),
+                            "both member rows are named"),
+                    () -> assertEquals(Set.of(".marshall/local/one.json", ".marshall/local/two.json"),
+                            refused.paths(), "both offending entries are named"));
+        }
+
+        @Test
+        @DisplayName("an overlap and an undeclarable member are both reported")
+        void overlapAndUndeclarableMember() {
+            var candidate = id("plan-a");
+            var undeclarable = id("plan-b");
+            var overlapping = id("plan-c");
+
+            var refused = refused(check(row(candidate, Status.STAGED, List.of(), EPIC_TOKENS),
+                    row(undeclarable, Status.STAGED, List.of(), ".marshall/local/x.json"),
+                    row(overlapping, Status.STAGED, List.of(), EPIC_TOKENS)));
+
+            assertAll(
+                    () -> assertEquals(EpicStagingCheck.SURFACE_OVERLAP, refused.refusal(),
+                            "the overlap is the primary refusal"),
+                    () -> assertEquals(Set.of(undeclarable, overlapping), Set.copyOf(refused.plans()),
+                            "both the member and the overlap are named"),
+                    () -> assertEquals(Set.of(".marshall/local/x.json", EPIC_TOKENS), refused.paths(),
+                            "both the entry and the shared path are named"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Vocabulary")
+    class Vocabulary {
+
+        @Test
+        @DisplayName("the refusal codes are the closed vocabulary the specification names")
+        void refusalCodes() {
+            assertAll(
+                    () -> assertEquals("surface_overlap", EpicStagingCheck.SURFACE_OVERLAP,
+                            "the overlap code is unchanged"),
+                    () -> assertEquals("surface_undeclared", DeclaredSurface.SURFACE_UNDECLARED,
+                            "the undeclared code is unchanged"),
+                    () -> assertEquals("foreign_population_row", EpicStagingCheck.FOREIGN_POPULATION_ROW,
+                            "the foreign row's code is the wire contract"));
         }
     }
 }
