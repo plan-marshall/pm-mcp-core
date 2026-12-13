@@ -26,8 +26,9 @@ and left that boundary to the caller's read.
 
 == Decision
 
-`de.planmarshall.workflow.epic.EpicStagingCheck` compares the candidate's resolved surface with the surface of every
-live member of the `EpicPopulation` it is handed, and answers `Outcome.Admitted` or `Outcome.Refused`.
+`de.planmarshall.workflow.epic.EpicStagingCheck` compares the candidate's resolved surface with the surface of every live
+member of the `EpicPopulation` it is handed that it does not skip as ordered, and answers `Outcome.Admitted` or
+`Outcome.Refused`.
 
 1. The population is checked for a foreign row first: a row the caller attributed to another epic is a caller error and is
    refused `foreign_population_row` naming the row, before anything is compared, because the check covers one epic (ADR
@@ -60,9 +61,8 @@ undeclarable surface as disjoint was rejected: a surface is either declared and 
 Admitting the candidate with the unevaluable members reported on the admitted outcome was the operator's second option
 (PLAN-CL-89, 2026-12-13) and was rejected: the specification's fail-closed rule and the undeclarable-surface rule of
 items 2 and 7 do not let a member that cannot be compared pass as disjoint. Comparing an ordered member's surface was
-rejected
-for the same reason an ordered overlap is admitted: the ordering already settles the race the comparison exists for.
-Refusing at the first unevaluable member was rejected because it makes one repair per attempt and hides the rest.
+rejected for the same reason an ordered overlap is admitted: the ordering already settles the race the comparison exists
+for. Refusing at the first unevaluable member was rejected because it makes one repair per attempt and hides the rest.
 
 == Consequences
 

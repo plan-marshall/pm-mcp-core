@@ -24,8 +24,8 @@ import lombok.experimental.UtilityClass;
 /**
  * The staging-time surface check of one epic (Model Work § Staging-Time Surface Disjointness, item 2): a candidate
  * row's declared surface is compared, under the epic lock the caller holds, with the surface of every other
- * non-terminal row of the same epic, and the write is refused {@code surface_overlap} when the two overlap and are not
- * ordered through {@code prerequisites}.
+ * non-terminal row of the same epic that is not ordered with the candidate, and the write is refused
+ * {@code surface_overlap} when the two overlap and are not ordered through {@code prerequisites}.
  * <p>
  * Two surfaces overlap in the tracked files both match plus the untracked entries they share. An overlap is admitted
  * only when one row depends, transitively over {@code prerequisites}, on the other, so it can only start after the other

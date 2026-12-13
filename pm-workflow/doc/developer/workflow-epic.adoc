@@ -44,9 +44,9 @@ plan compares `sharedFileCount` with the epic's `overlap_max_files`.
 == The staging check
 
 `EpicStagingCheck.check` compares a candidate row's resolved surface with the surface of every other non-terminal row
-of the epic, under the epic lock the caller holds, and answers `Outcome.Admitted` or `Outcome.Refused` (Model Work §
-Staging-Time Surface Disjointness, item 2). It carries no lock and writes nothing; the caller writes the row only on
-`Admitted` (link:../adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR
+of the epic that it does not skip as ordered, under the epic lock the caller holds, and answers `Outcome.Admitted` or
+`Outcome.Refused` (Model Work § Staging-Time Surface Disjointness, item 2). It carries no lock and writes nothing; the
+caller writes the row only on `Admitted` (link:../adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR
 workflow-epic/002]).
 
 The population is checked first: a row the caller attributed to another epic is a caller error and is refused

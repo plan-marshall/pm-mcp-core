@@ -33,10 +33,10 @@ import de.planmarshall.workflow.epic.EpicStagingCheck.Outcome;
 
 /**
  * {@link EpicStagingCheck} compares a candidate row's surface with the surface of every other non-terminal row of the
- * epic (Model Work § Staging-Time Surface Disjointness, item 2). Two surfaces overlap in the tracked files both match
- * plus the untracked entries they share; an overlap is admitted only when the two rows are ordered through
- * {@code prerequisites}, one depending transitively on the other, and an unordered overlap is refused
- * {@code surface_overlap} naming the overlapping plans and paths.
+ * epic that it does not skip as ordered (Model Work § Staging-Time Surface Disjointness, item 2). Two surfaces overlap
+ * in the tracked files both match plus the untracked entries they share; an overlap is admitted only when the two rows
+ * are ordered through {@code prerequisites}, one depending transitively on the other, and an unordered overlap is
+ * refused {@code surface_overlap} naming the overlapping plans and paths.
  * <p>
  * A member ordered with the candidate in either direction is never compared, so its undeclarable surface refuses no
  * candidate. The scan evaluates every unordered member: one refusal names every member whose surface cannot be
