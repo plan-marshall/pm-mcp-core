@@ -44,22 +44,36 @@ plan compares `sharedFileCount` with the epic's `overlap_max_files`.
 == The staging check
 
 `EpicStagingCheck.check` compares a candidate row's resolved surface with the surface of every other non-terminal row
-of the epic, under the epic lock the caller holds, and answers `Outcome.Admitted` or `Outcome.Refused` (Model Work §
-Staging-Time Surface Disjointness, item 2). It carries no lock and writes nothing; the caller writes the row only on
-`Admitted` (link:../adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR
+of the epic that it does not skip as ordered, under the epic lock the caller holds, and answers `Outcome.Admitted` or
+`Outcome.Refused` (Model Work § Staging-Time Surface Disjointness, item 2). It carries no lock and writes nothing; the
+caller writes the row only on `Admitted` (link:../adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR
 workflow-epic/002]).
+
+The population is checked first: a row the caller attributed to another epic is a caller error and is refused
+`foreign_population_row` naming the row, whatever its state, because the check covers one epic
+(link:../adr/workflow-epic/004-the-staging-population-is-one-epics-rows.adoc[ADR workflow-epic/004]). Then the
+candidate's own surface is resolved. A surface that cannot be declared refuses the write `surface_undeclared` naming its
+offending entries. A member that is ordered with the candidate through `prerequisites`, transitively over either
+direction, is never compared: it can only start after the other reached `terminal.shipped`, so an undeclarable surface of
+an ordered member refuses no candidate.
 
 Two surfaces overlap in the tracked files both match plus the untracked entries they share. An overlap is admitted only
 when one row depends, transitively over `prerequisites`, on the other, so it can only start after the other reached
 `terminal.shipped`. An unordered overlap is refused `surface_overlap` naming the overlapping plans and paths and the
 recovery "re-cut the plans or declare the ordering".
 
-The population is the rows the caller read, terminal rows included, filtered to the live partition of
-`EpicQueueRow.Status`: a terminal row, a transferred row and the epic's own archive are never members, so one unrelated
-member never blocks every candidate. The check carries no epic identity; the caller reads one epic's queue, so a row of
-another epic's ledger is never handed in, and that read is the boundary. An undeclarable candidate or member is refused
-`surface_undeclared` naming its entries, never read as empty or disjoint. `EpicStagingCheck.sharedFileCount` exposes the
-size of two surfaces' overlap, the value the admission compares with the epic's `overlap_max_files`.
+The scan evaluates every unordered member instead of returning at the first one it cannot evaluate: one refusal names
+every member whose surface cannot be evaluated together with every overlap it found, with every offending entry, so one
+repair pass covers the population. The member rows named in that refusal are the rows to repair; the candidate's own
+undeclarable surface keeps `surface_undeclared`. An undeclarable surface is never read as empty or disjoint.
+
+The population is the `EpicPopulation` the caller hands in: it names the epic the candidate is staged into and
+attributes every row to the epic of the queue file it was read from, `EpicPopulation.of` attributing every row a caller
+read from one queue. It carries the rows the caller read, terminal rows included, because the prerequisite graph is built
+from all of them; the check filters only the comparison to the live partition of `EpicQueueRow.Status`, so a terminal row,
+a transferred row and the epic's own archive are never compared, and an ordered member is never compared, so no member
+that cannot race the candidate is compared. `EpicStagingCheck.sharedFileCount` exposes the size of two surfaces' overlap,
+the value the admission compares with the epic's `overlap_max_files`.
 
 == The acts on an ended epic
 
