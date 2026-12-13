@@ -13,6 +13,8 @@ import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
@@ -55,12 +57,15 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
 @DisplayName("The resumability stage's report")
 class ResumabilityReportTest {
 
+    /** The session id the scripted first job returns; a plain token is the contract this class measures. */
+    private static final String SESSION_ID = "pm-session-0001";
+
     @TempDir
     private Path workspaceParent;
 
     @Test
     @DisplayName("names the length of a session id that is no plain token")
-    void aRefusedSessionIdIsReportedWithItsLength() throws Exception {
+    void aRefusedSessionIdIsReportedWithItsLength() {
         // The separator makes the id no plain token; the value is the contract this test measures.
         var invalid = words().next() + ";" + words().next();
         var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true, 1));
@@ -98,8 +103,81 @@ class ResumabilityReportTest {
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, invalid.length() + " characters");
     }
 
-    private Map<String, StageTask> tasks() {
-        return Map.of(
+    @Test
+    @DisplayName("refuses a negative delay before the stage is built")
+    // S5778 presumes a checked exception; the refusal here is an unchecked IllegalArgumentException.
+    @SuppressWarnings("java:S5778")
+    void aNegativeDelayIsRefused() {
+        assertThrows(IllegalArgumentException.class, () -> new ResumabilityStage.Setup(true, true, -1),
+                "A negative resume delay is refused");
+    }
+
+    @Test
+    @DisplayName("starts the resume job at once when the draft chose no delay")
+    void aZeroDelayStartsTheResumeAtOnce() throws Exception {
+        var resumeStarted = new java.util.concurrent.atomic.AtomicReference<java.time.Instant>();
+        var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true, 0));
+        var evaluators = prerequisites();
+        evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+        StageRunner.run(StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                        VerificationStages.RESUMABILITY))
+                .consent(StageConsent.all())
+                .workers(workers(task -> {
+                    if (!VerificationStages.RESUMABILITY.equals(task.stage())) {
+                        return job(StageJobOutcome.SUCCEEDED, words().next());
+                    }
+                    var canary = canaryOf(task);
+                    var name = task.argv().getLast();
+                    if (ResumabilityStage.RESUME_TASK.equals(name)) {
+                        resumeStarted.set(java.time.Instant.now());
+                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID);
+                    }
+                    return job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID);
+                }))
+                .tasks(tasks())
+                .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                .evaluators(Map.copyOf(evaluators))
+                .workspaceParent(workspaceParent)
+                .cancellation(StageCancellation.none())
+                .build());
+
+        assertTrue(resumeStarted.get() != null, "The resume job ran without a chosen delay");
+    }
+
+    /**
+     * @param sessionId the id the first job returns
+     * @return the stage's evaluation for a draft that declares the resume form
+     */
+    private ResumabilityEvaluation evaluateWithSessionId(String sessionId) {
+        var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true, 1));
+        var evaluators = prerequisites();
+        evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+        var run = StageRunner.run(StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                        VerificationStages.RESUMABILITY))
+                .consent(StageConsent.all())
+                .workers(workers(task -> {
+                    if (!VerificationStages.RESUMABILITY.equals(task.stage())) {
+                        return job(StageJobOutcome.SUCCEEDED, words().next());
+                    }
+                    var canary = canaryOf(task);
+                    var name = task.argv().getLast();
+                    if (ResumabilityStage.HOLD_TASK.equals(name)) {
+                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary, sessionId);
+                    }
+                    return job(StageJobOutcome.FAILED, "refused");
+                }))
+                .tasks(tasks())
+                .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                .evaluators(Map.copyOf(evaluators))
+                .workspaceParent(workspaceParent)
+                .cancellation(StageCancellation.none())
+                .build());
+        return (ResumabilityEvaluation) run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow();
+    }
+
+    private Map<String, StageTask> tasks() {        return Map.of(
                 VerificationStages.IDENTITY, task(VerificationStages.IDENTITY),
                 VerificationStages.LAUNCH, task(VerificationStages.LAUNCH));
     }
@@ -164,10 +242,6 @@ class ResumabilityReportTest {
         }
         EasyMock.replay(workers);
         return workers;
-    }
-
-    private static StageJob job(String output) {
-        return job(StageJobOutcome.SUCCEEDED, output, null);
     }
 
     private static StageJob job(StageJobOutcome outcome, String output) {

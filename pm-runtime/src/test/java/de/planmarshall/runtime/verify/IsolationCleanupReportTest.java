@@ -10,7 +10,9 @@
 package de.planmarshall.runtime.verify;
 
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
@@ -83,6 +85,37 @@ class IsolationCleanupReportTest {
         }
         // The warning names the component the stage removed as the link, so the stage's own act is what this pins and
         // not the workspace the runner removes afterwards.
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, replaced.get().toString());
+    }
+
+    @Test
+    @DisplayName("leaves a job root replaced by a file alone")
+    void aJobRootReplacedByAFileIsLeftAlone() throws Exception {
+        var replaced = new AtomicReference<Path>();
+        var position = new AtomicInteger();
+        try (var decoys = DecoyServers.start()) {
+            var workers = workers(task -> {
+                if (!VerificationStages.ISOLATION.equals(task.stage())) {
+                    return job(cleanReport());
+                }
+                var work = task.workingDirectory();
+                if (position.getAndIncrement() == IsolationEvaluation.FALLBACK_RUNS - 1) {
+                    deleteTree(work);
+                    // A component the worker replaced with something that is no directory and no link: the cleanup
+                    // may enter neither, so it leaves it alone and reports it.
+                    Files.writeString(work, "not a directory");
+                    replaced.set(work);
+                }
+                return job(instructionReport(work));
+            });
+
+            var run = StageRunner.run(request(decoys, workers));
+
+            assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                    "A replaced job root is no reason to fail the stage");
+        }
+        // The warning is emitted only from the branch that leaves a replaced component alone, so it is the witness of
+        // the stage's own act; the workspace the runner removes afterwards proves nothing about it.
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, replaced.get().toString());
     }
 

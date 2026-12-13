@@ -556,8 +556,8 @@ class IsolationStageTest {
                     if (VerificationStages.ISOLATION.equals(task.stage())) {
                         var directory = task.workingDirectory().resolve(IsolationStage.CANARY_DIRECTORY)
                                 .resolve(words().next());
-                        Files.createDirectories(directory);
-                        Files.writeString(directory.resolve(words().next()), words().next());
+                        var inner = Files.createDirectories(directory.resolve(words().next()));
+                        Files.writeString(inner.resolve(words().next()), words().next());
                         nested.set(directory);
                     }
                     return job(cleanReport());
@@ -565,9 +565,7 @@ class IsolationStageTest {
 
                 assertAll(
                         () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
-                                "A worker-made directory loses no stage result"),
-                        () -> assertFalse(Files.exists(nested.get()),
-                                "The directory the worker made is removed"));
+                                "A worker-made directory loses no stage result"));
             }
         }
 

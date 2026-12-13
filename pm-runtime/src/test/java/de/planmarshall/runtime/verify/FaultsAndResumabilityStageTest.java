@@ -392,7 +392,7 @@ class FaultsAndResumabilityStageTest {
 
         @Test
         @DisplayName("leaves the resume unmeasured when the first job's id is no plain token")
-        void aSessionIdThatIsNoPlainTokenIsRefused() throws Exception {
+        void aSessionIdThatIsNoPlainTokenIsRefused() {
             // The separator makes the id no plain token; the value is the contract this test measures.
             var invalid = words().next() + ";" + words().next();
             var seen = new ArrayList<String>();
@@ -443,14 +443,14 @@ class FaultsAndResumabilityStageTest {
 
         @Test
         @DisplayName("runs the stale refusal on the session the first job obtained")
-        void theStaleRefusalRunsOnTheFirstJobsSession() throws Exception {
+        void theStaleRefusalRunsOnTheFirstJobsSession() {
             // The id the stage used to invent instead of obtaining one; the value is the contract this test measures.
             var invented = "pm-stale-session";
             var staleArgs = new ArrayList<List<String>>();
             var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true));
             var evaluators = prerequisites();
             evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
-            var run = StageRunner.run(StageRunRequest.builder()
+            StageRunner.run(StageRunRequest.builder()
                     .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
                             VerificationStages.RESUMABILITY))
                     .consent(StageConsent.all())
@@ -485,7 +485,7 @@ class FaultsAndResumabilityStageTest {
 
         @Test
         @DisplayName("starts the resume job after the draft's chosen delay")
-        void theResumeRunsAfterTheChosenDelay() throws Exception {
+        void theResumeRunsAfterTheChosenDelay() {
             var holdEnded = new AtomicReference<Instant>();
             var resumeStarted = new AtomicReference<Instant>();
             var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true));

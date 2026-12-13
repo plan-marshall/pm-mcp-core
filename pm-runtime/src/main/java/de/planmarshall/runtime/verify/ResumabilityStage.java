@@ -113,9 +113,6 @@ public final class ResumabilityStage {
      */
     public static final int DEFAULT_RESUME_DELAY_SECONDS = 1;
 
-    /** The longest session id a resume job runs with, the bound of the plain-token rule. */
-    static final int MAX_SESSION_ID = 256;
-
     /** The session id the refusal jobs resume: one no harness has stored. */
     static final String MISSING_SESSION_ID = "pm-missing-session";
 
@@ -207,7 +204,7 @@ public final class ResumabilityStage {
      * @return the session id the first job obtained; empty when it obtained none
      */
     private static Optional<String> sessionIdOf(List<StageObservation> previous) {
-        return previous.isEmpty() ? Optional.empty() : previous.getFirst().facts().measuredSessionId();
+        return previous.stream().findFirst().flatMap(observed -> observed.facts().measuredSessionId());
     }
 
     /**
@@ -231,12 +228,13 @@ public final class ResumabilityStage {
 
     /**
      * @param sessionId the session id a resume job would run with
-     * @return whether the id is a plain token — non-blank, at most {@value #MAX_SESSION_ID} characters of letters,
-     *         digits, {@code '.'}, {@code '_'} and {@code '-'} — so no control character, separator or option reaches
-     *         the harness's argument vector
+     * @return whether the id is a plain token — at most the facts' own bound, and only letters, digits, {@code '.'},
+     *         {@code '_'} and {@code '-'} — so no separator or option reaches the harness's argument vector. The
+     *         facts' record already refuses a blank id and one above its bound; this is the character rule that
+     *         record does not carry.
      */
     static boolean plainToken(@Nullable String sessionId) {
-        return sessionId != null && !sessionId.isBlank() && sessionId.length() <= MAX_SESSION_ID
+        return sessionId != null && !sessionId.isEmpty()
                 && sessionId.chars().allMatch(character -> Character.isLetterOrDigit(character) || character == '.'
                 || character == '_' || character == '-');
     }
