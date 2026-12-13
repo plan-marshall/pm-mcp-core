@@ -19,8 +19,8 @@ import de.planmarshall.core.store.ProjectStore;
 
 /**
  * The plan archive of the per-project recovery ({@link RecoveryStep.Name#PLAN_ARCHIVE}): it archives every ended plan
- * still under {@code plans/} and reports a plan present under both {@code plans/} and {@code archive/} as a fault
- * naming its id (PM-WF-13; R14). It runs after every step that reads a plan where it lies — the journal roll-forward,
+ * still under {@code plans/} and reports a plan present under both {@code plans/} and {@code archive/}, and an ended
+ * plan whose transaction journal is still open, as a fault naming its id (PM-WF-13; R14). It runs after every step that reads a plan where it lies — the journal roll-forward,
  * the cross-scope reconciliation and the worktree-presence reconciliation — so the ended status and the writes a
  * plan-end transaction owed are settled before the directory moves.
  * <p>

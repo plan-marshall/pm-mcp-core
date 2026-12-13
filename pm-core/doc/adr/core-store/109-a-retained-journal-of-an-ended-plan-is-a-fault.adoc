@@ -42,8 +42,10 @@ option on 2026-12-13 (option A of the two the spec of PLAN-CL-90 put to them).
 
 == Consequences
 
-- An ended plan whose roll-forward retained its journal is reported by every start, in the pass's outcome and so in the
-  step's `Outcome.Failed`, until the journal is healed; nothing arbitrates it.
+- An ended plan whose roll-forward retained its journal is reported by every recovery pass, in the pass's outcome and so
+  in the step's `Outcome.Failed`, until the journal is healed; nothing arbitrates it. The start reads it once the
+  assembly passes `PlanArchiveRecoveryStep`, which is owed to `plan-marshall-mcp` (the step is a seam while it is left
+  out).
 - A healed journal is the matched control: the next pass archives the plan and names no fault.
 - `Faulted` now names three kinds of plan: present under both directories, status or store unreadable, and journal still
   open. A caller that reads the fault text reads the plan id and the reason, as before.

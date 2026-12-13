@@ -37,9 +37,10 @@ import java.util.Objects;
  * neither its status nor a tombstone; none of them is ever {@code absent} and an empty archive is never {@code archived}.
  * <p>
  * The same rule governs the two presence probes: a path is {@code absent} only when it is determined to be missing. The
- * probe treats every failure to read the path's attributes other than a missing file — a component that is not a
- * directory, a permission that hides an ancestor, a link whose target is missing — as an undetermined presence, which is
- * {@code unreadable}, never {@code absent}.
+ * probe treats every failure to read the path's attributes other than a missing file — a permission that hides an
+ * ancestor, a link whose target is missing — as an undetermined presence, which is {@code unreadable}, never
+ * {@code absent}; and because the parent is judged by the same probe, a parent that is a regular file or cannot be
+ * judged keeps the answer undetermined.
  * <p>
  * A plan present under both directories is a fault, and the answer is that fault whether the live directory holds its
  * status or not: the fault is the two directories, which the resolver never arbitrates.
@@ -167,9 +168,10 @@ public final class PlanLocation {
     /**
      * Whether a path is present, determined to be missing, or undeterminable. Only a missing file whose parent chain is
      * intact decides absence: a failure the filesystem cannot judge — a permission that hides an ancestor — and a link
-     * whose target is missing leave the answer undetermined, as does a parent that exists and is not a directory (the
-     * filesystem answers "no such file" for a path below a regular file, yet that says nothing about the entry). A false
-     * {@code Files.exists} that is no determined absence therefore never decides {@link Presence#ABSENT}.
+     * whose target is missing leave the answer undetermined, as does a parent that exists and is not a directory (a
+     * filesystem can answer "no such file" for a path below a regular file, yet that says nothing about the entry). No
+     * false {@code Files.exists} decides {@link Presence#ABSENT}: the parent is judged by the same probe, so an
+     * undeterminable ancestor keeps the answer undetermined.
      */
     private static Presence presence(Path path) {
         try {
@@ -182,13 +184,24 @@ public final class PlanLocation {
         }
     }
 
-    /** A missing path is a determined absence unless it is a link, or a parent that exists is not a directory. */
+    /**
+     * A missing path is a determined absence unless it is a link, or a parent of it cannot be judged: the parent is put
+     * to the same probe, so a determined-missing or a present directory keeps the absence, and a parent that is a
+     * regular file or an undeterminable path makes the answer undeterminable.
+     */
     private static boolean determinedAbsent(Path path) {
         if (Files.isSymbolicLink(path)) {
             return false;
         }
         var parent = path.getParent();
-        return parent == null || !Files.exists(parent) || Files.isDirectory(parent);
+        if (parent == null) {
+            return true;
+        }
+        return switch (presence(parent)) {
+            case ABSENT -> true;
+            case PRESENT -> Files.isDirectory(parent);
+            case UNDETERMINED -> false;
+        };
     }
 
     private static Unreadable unreadable(Path path, String detail) {
@@ -261,7 +274,9 @@ public final class PlanLocation {
     }
 
     /**
-     * The status of a live plan exists and cannot be read.
+     * The plan cannot be located as one of the four answers: a status that exists and cannot be read — from the store or
+     * from the filesystem — a path whose existence cannot be determined, a live directory that holds no status, or an
+     * archive entry that holds neither its status nor its tombstone.
      *
      * @param refusal the refusal, naming the file and why
      * @since 0.1
