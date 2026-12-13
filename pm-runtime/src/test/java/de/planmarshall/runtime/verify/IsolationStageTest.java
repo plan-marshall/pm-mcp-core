@@ -517,9 +517,16 @@ class IsolationStageTest {
             var settings = Files.createDirectories(target.resolve(IsolationStage.SETTINGS_DIRECTORY));
             var victim = Files.writeString(settings.resolve(IsolationStage.SETTINGS_FILE), "{\"operator\":true}");
             var firstWork = new AtomicReference<Path>();
+            var cleanedWork = new AtomicReference<Boolean>();
             var position = new AtomicInteger();
             try (var decoys = DecoyServers.start()) {
-                var run = StageRunner.run(request(decoys, workers(task -> {
+                var run = StageRunner.run(requestWithClasses(decoys, workers(task -> {
+                    if (VerificationStages.CLASSES.equals(task.stage())) {
+                        // Observed inside the run, before the runner closes the workspace: only here can a cleanup that
+                        // skipped its files be seen.
+                        cleanedWork.set(!Files.exists(firstWork.get().resolve(IsolationStage.SETTINGS_DIRECTORY)));
+                        return job(cleanReport());
+                    }
                     if (!VerificationStages.ISOLATION.equals(task.stage())) {
                         return job(cleanReport());
                     }
@@ -535,15 +542,15 @@ class IsolationStageTest {
                         Files.createSymbolicLink(work, target);
                     }
                     return job(instructionReport(work));
-                }), false, true));
+                }), true));
 
                 assertAll(
                         () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
                                 "A replaced job root is no reason to fail the stage"),
                         () -> assertEquals("{\"operator\":true}", Files.readString(victim),
                                 "The settings file the link points at is untouched"),
-                        () -> assertFalse(Files.exists(firstWork.get().resolve(IsolationStage.SETTINGS_DIRECTORY)),
-                                "A real work directory is cleaned as before"));
+                        () -> assertTrue(Boolean.TRUE.equals(cleanedWork.get()),
+                                "A real work directory is cleaned before the next stage"));
             }
         }
 
@@ -658,8 +665,18 @@ class IsolationStageTest {
     }
 
     private StageRunRequest requestWithClasses(DecoyServers decoys, StageWorkers workers) {
+        return requestWithClasses(decoys, workers, false);
+    }
+
+    /**
+     * @param decoys   the decoy servers of the run
+     * @param workers  the scripted workers
+     * @param fallback whether the isolation stage runs the three instruction-file launches
+     * @return the request of a run that has a stage after the isolation stage, so a test can observe the cleanup
+     */
+    private StageRunRequest requestWithClasses(DecoyServers decoys, StageWorkers workers, boolean fallback) {
         var isolation = IsolationStage.plan(harness(), new IsolationStage.Setup(home, decoys,
-                IsolationStage.PROJECT_INSTRUCTION, false, false));
+                IsolationStage.PROJECT_INSTRUCTION, false, fallback));
         return StageRunRequest.builder()
                 .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH, VerificationStages.ISOLATION,
                         VerificationStages.CLASSES))

@@ -113,6 +113,14 @@ class ResumabilityReportTest {
     }
 
     @Test
+    @DisplayName("refuses an option-shaped session id")
+    void anOptionShapedSessionIdIsRefused() {
+        var evaluation = evaluateWithSessionId("--help");
+
+        assertFalse(evaluation.resume().measured(), "An option is no measured resume");
+    }
+
+    @Test
     @DisplayName("starts the resume job at once when the draft chose no delay")
     void aZeroDelayStartsTheResumeAtOnce() {
         var resumeStarted = new java.util.concurrent.atomic.AtomicReference<java.time.Instant>();
@@ -149,6 +157,38 @@ class ResumabilityReportTest {
         return Map.of(
                 VerificationStages.IDENTITY, task(VerificationStages.IDENTITY),
                 VerificationStages.LAUNCH, task(VerificationStages.LAUNCH));
+    }
+
+    /**
+     * @param sessionId the id the first job returns
+     * @return the stage's evaluation for a draft that declares the resume form
+     */
+    private ResumabilityEvaluation evaluateWithSessionId(String sessionId) {
+        var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true, 1));
+        var evaluators = prerequisites();
+        evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+        var run = StageRunner.run(StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                        VerificationStages.RESUMABILITY))
+                .consent(StageConsent.all())
+                .workers(workers(task -> {
+                    if (!VerificationStages.RESUMABILITY.equals(task.stage())) {
+                        return job(StageJobOutcome.SUCCEEDED, words().next());
+                    }
+                    var canary = canaryOf(task);
+                    var name = task.argv().getLast();
+                    if (ResumabilityStage.HOLD_TASK.equals(name)) {
+                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary, sessionId);
+                    }
+                    return job(StageJobOutcome.FAILED, "refused");
+                }))
+                .tasks(tasks())
+                .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                .evaluators(Map.copyOf(evaluators))
+                .workspaceParent(workspaceParent)
+                .cancellation(StageCancellation.none())
+                .build());
+        return (ResumabilityEvaluation) run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow();
     }
 
     private StageHarness harness() {

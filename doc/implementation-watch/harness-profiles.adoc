@@ -374,7 +374,9 @@ two stages that derive it — `isolation` and `paths` — finds it, and a placem
 writes its own entries. Every stage cleanup that deletes below its job root reads each component with
 `NOFOLLOW_LINKS`: the first component that is a link is removed as the link, its target is never listed or deleted, and
 the walk stops there. The delete is anchored at a directory the stage created: `IsolationStage` enters a job root only
-when every component between its workspace root and that root is still a real directory, so a worker that replaced its own
+when every component between its workspace root and that root is still a real directory, and an instruction file's walk
+stops at an intermediate component that is no longer a directory instead of throwing `Not a directory`, so a worker that
+replaced its own
 `work` — the fallback job root, the one component of that path the stage does not test itself — with a link no longer
 makes the stage delete through it: the link is removed as the link and the target is never entered, while a component that
 is no longer a directory is left alone; both are reported as a WARN and neither loses the stage's results. The canary

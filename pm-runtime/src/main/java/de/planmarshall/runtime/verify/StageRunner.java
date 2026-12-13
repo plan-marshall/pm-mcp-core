@@ -325,7 +325,7 @@ public final class StageRunner {
                     return List.copyOf(batch);
                 }
                 var position = index + offset;
-                var task = group.taskAt(position, List.copyOf(previous));
+                var task = group.taskAt(position, List.copyOf(previous), request.cancellation());
                 if (request.cancellation().cancelled()) {
                     // The derivation may have taken time: a run cancelled meanwhile starts nothing more.
                     return List.copyOf(batch);

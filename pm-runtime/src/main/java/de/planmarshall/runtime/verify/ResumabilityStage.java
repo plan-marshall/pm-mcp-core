@@ -113,6 +113,9 @@ public final class ResumabilityStage {
      */
     public static final int DEFAULT_RESUME_DELAY_SECONDS = 1;
 
+    /** The slice a delay is polled in, so a cancel raised during a long wait ends it promptly. */
+    private static final Duration PAUSE_SLICE = Duration.ofMillis(100);
+
     /** The session id the refusal jobs resume: one no harness has stored. */
     static final String MISSING_SESSION_ID = "pm-missing-session";
 
@@ -148,12 +151,12 @@ public final class ResumabilityStage {
         }
         StageJobGroup.StageTaskSource taskSource = null;
         if (runsResume) {
-            taskSource = (index, previous) -> switch (index) {
+            taskSource = (index, previous, cancellation) -> switch (index) {
                 // The resume proves the session age the draft's chosen delay names: the job starts only after that
                 // delay, and the stage records the time it measured between the two jobs. No configured limit is
-                // reported as the measurement.
+                // reported as the measurement, and a run cancelled during the wait starts nothing more.
                 case RESUME_INDEX -> {
-                    pause(setup.resumeDelaySeconds());
+                    pause(setup.resumeDelaySeconds(), cancellation);
                     yield resumeTask(harness, sessionIdOf(previous).orElse(null), RESUME_TASK);
                 }
                 // A resume of a missing session and of a stale one run the declared form too: their refusal is the
@@ -163,7 +166,7 @@ public final class ResumabilityStage {
                 // with a wider limit continues it, so the stage reports no staleness.
                 case MISSING_INDEX -> resumeTask(harness, MISSING_SESSION_ID, MISSING_TASK);
                 case STALE_INDEX -> {
-                    pause(setup.resumeDelaySeconds() + 1);
+                    pause(setup.resumeDelaySeconds() + 1, cancellation);
                     yield resumeTask(harness, sessionIdOf(previous).orElse(null), STALE_TASK);
                 }
                 default -> jobs.get(index);
@@ -209,32 +212,37 @@ public final class ResumabilityStage {
 
     /**
      * Waits the draft's chosen delay before the resume job starts, so the session age the stage records is the one the
-     * operator chose and not the runner's latency. A run interrupted while it waits starts the job at once and measures
-     * what it then measures; the interrupt is kept for the next wait of the run. The wait is bounded by the delay the
-     * draft chose and cannot observe the run's cancel, which the task source is not handed.
+     * operator chose and not the runner's latency. The wait is bounded by the delay and is polled in short slices, so a
+     * run cancelled during a long delay ends it at the next slice and starts nothing more; a run interrupted while it
+     * waits starts the job at once and measures what it then measures, and the interrupt is kept for the next wait.
      *
-     * @param seconds the delay the draft chose
+     * @param seconds      the delay the draft chose
+     * @param cancellation the run's cancel signal
      */
-    private static void pause(int seconds) {
+    private static void pause(int seconds, StageCancellation cancellation) {
         if (seconds <= 0) {
             return;
         }
-        try {
-            Thread.sleep(Duration.ofSeconds(seconds));
-        } catch (InterruptedException _) {
-            Thread.currentThread().interrupt();
+        var deadline = System.nanoTime() + Duration.ofSeconds(seconds).toNanos();
+        while (!cancellation.cancelled() && System.nanoTime() < deadline) {
+            try {
+                Thread.sleep(PAUSE_SLICE);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+                return;
+            }
         }
     }
 
     /**
      * @param sessionId the session id a resume job would run with
-     * @return whether the id is a plain token — at most the facts' own bound, and only letters, digits, {@code '.'},
-     *         {@code '_'} and {@code '-'} — so no separator or option reaches the harness's argument vector. The
-     *         facts' record already refuses a blank id and one above its bound; this is the character rule that
-     *         record does not carry.
+     * @return whether the id is a plain token — not empty, no leading {@code '-'} that a harness could read as an option,
+     *         and only letters, digits, {@code '.'}, {@code '_'} and {@code '-'} — so no option or separator reaches the
+     *         harness's argument vector. The facts' record already refuses a blank id and one above its bound; this is
+     *         the character rule that record does not carry.
      */
     static boolean plainToken(@Nullable String sessionId) {
-        return sessionId != null && !sessionId.isEmpty()
+        return sessionId != null && !sessionId.isEmpty() && !sessionId.startsWith("-")
                 && sessionId.chars().allMatch(character -> Character.isLetterOrDigit(character) || character == '.'
                 || character == '_' || character == '-');
     }

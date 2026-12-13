@@ -368,8 +368,10 @@ public final class IsolationStage {
     }
 
     /**
-     * Deletes one entry below the job root, following no link at any component: the first component that is a link is
-     * removed as that link, its target is never touched, and the walk stops there.
+     * Deletes one entry below the job root, following no link at any component and entering no component that is no
+     * longer a directory: the first component that is a link is removed as that link, its target is never touched, and
+     * the walk stops there; an intermediate component that is no longer a directory is left alone and reported. Both
+     * directions keep `close()` from throwing a {@code Not a directory} fault that would lose the stage's results.
      *
      * @param root     the job root the entry lies below
      * @param relative the entry's path relative to the root, one component per element
@@ -379,16 +381,27 @@ public final class IsolationStage {
         if (relative.isAbsolute() || relative.startsWith("..")) {
             throw new IllegalArgumentException("A stage file is deleted below its root only: " + relative);
         }
+        var components = new ArrayList<Path>();
+        relative.forEach(components::add);
         var current = root;
-        for (var component : relative) {
-            var next = current.resolve(component.toString());
+        for (var index = 0; index < components.size() - 1; index++) {
+            var next = current.resolve(components.get(index).toString());
             if (Files.isSymbolicLink(next)) {
                 Files.deleteIfExists(next);
+                report(next);
+                return;
+            }
+            if (!Files.isDirectory(next, LinkOption.NOFOLLOW_LINKS)) {
+                report(next);
                 return;
             }
             current = next;
         }
-        Files.deleteIfExists(current);
+        var leaf = current.resolve(components.getLast().toString());
+        if (Files.isSymbolicLink(leaf)) {
+            report(leaf);
+        }
+        Files.deleteIfExists(leaf);
     }
 
     private static void deleteIfEmpty(Path directory) throws IOException {

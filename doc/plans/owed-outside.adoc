@@ -1184,6 +1184,12 @@ Items whose recipient repository has no package for them. The operator names the
 |`unowned`, the operator names the owner
 |`domain-extensions-and-architecture`
 
+|The decoys of PM-WATCH-CLIENT-16
+|package `profile-verification-stages`, closed by PLAN-CL-70 deliverable 3
+|The isolation stage places the decoy user skill only: the decoy user instruction file and the decoy memory note of `PM-WATCH-CLIENT-16` are **owed in this repository** (`pm-runtime`, `runtime.verify`) and no plan carries them. Placing the instruction file at its fixed name conflicts with ADR `runtime-worker/034`, which allows only new canary-named files and never overwrites an existing one, so the owner first records how that conflict is resolved (the operator's decision).
+|this repository (`pm-runtime`, `runtime.verify`), `unowned` until a plan carries it; the conflict is the operator's to decide
+|none
+
 |The commit-boundary families
 |`regr-F`
 |The protected-path families of `PM-WATCH-PHASE-130` and `PM-WATCH-PHASE-131` are owned by no package.

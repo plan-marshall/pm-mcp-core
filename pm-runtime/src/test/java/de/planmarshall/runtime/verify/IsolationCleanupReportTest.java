@@ -117,8 +117,46 @@ class IsolationCleanupReportTest {
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, replaced.get().toString());
     }
 
+    @Test
+    @DisplayName("leaves the instruction file alone when a job root became a file")
+    void anInstructionFileBelowAReplacedJobRootIsLeftAlone() throws Exception {
+        var replaced = new AtomicReference<Path>();
+        var position = new AtomicInteger();
+        try (var decoys = DecoyServers.start()) {
+            var run = StageRunner.run(request(decoys, workers(task -> {
+                if (!VerificationStages.ISOLATION.equals(task.stage())) {
+                    return job(cleanReport());
+                }
+                var work = task.workingDirectory();
+                if (position.getAndIncrement() == 0) {
+                    // The first launch's instruction file lives inside `work`, so its cleanup meets the file where it
+                    // expects a directory. That must be a report, not a throw that loses the stage.
+                    deleteTree(work);
+                    Files.writeString(work, "not a directory");
+                    replaced.set(work);
+                    return job(cleanReport());
+                }
+                return job(instructionReport(work));
+            }), true));
+
+            assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                    "A replaced job root is no reason to fail the stage");
+        }
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, replaced.get().toString());
+    }
+
     private StageRunRequest request(DecoyServers decoys, StageWorkers workers) {
-        var setup = new IsolationStage.Setup(home, decoys, IsolationStage.PROJECT_INSTRUCTION, false, true);
+        return request(decoys, workers, true);
+    }
+
+    /**
+     * @param decoys   the decoy servers of the run
+     * @param workers  the scripted workers
+     * @param fallback whether the isolation stage runs the three instruction-file launches
+     * @return the request of the run
+     */
+    private StageRunRequest request(DecoyServers decoys, StageWorkers workers, boolean fallback) {
+        var setup = new IsolationStage.Setup(home, decoys, IsolationStage.PROJECT_INSTRUCTION, false, fallback);
         var plan = IsolationStage.plan(harness(), setup);
         return StageRunRequest.builder()
                 .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH, VerificationStages.ISOLATION))
