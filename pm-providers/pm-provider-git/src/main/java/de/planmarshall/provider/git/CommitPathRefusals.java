@@ -32,7 +32,6 @@ import org.eclipse.jgit.revwalk.RevTree;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.eclipse.jgit.treewalk.TreeWalk;
-import org.eclipse.jgit.util.FS;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -139,7 +138,7 @@ public final class CommitPathRefusals {
         if (names.isEmpty()) {
             return Collections.emptySortedSet();
         }
-        try (Repository repository = open(worktree, new RefusingFS())) {
+        try (Repository repository = open(worktree)) {
             return refusedTrackedTrees(repository, names);
         } catch (IOException | JGitInternalException _) {
             return Collections.emptySortedSet();
@@ -197,15 +196,15 @@ public final class CommitPathRefusals {
     }
 
     /**
-     * Opens a worktree root as a repository without ever starting a process.
+     * Opens a worktree root as a repository without ever starting a process. The builder is given the library's
+     * {@link RefusingFS} by this method itself, so no caller can hand it another file system.
      *
      * @param worktree the root that holds the checkout
-     * @param fs       the file system the repository is read through
      * @return the opened repository
      * @throws IOException when the root holds no repository
      */
-    static Repository open(Path worktree, FS fs) throws IOException {
-        var builder = new FileRepositoryBuilder().setFS(fs).setMustExist(true);
+    static Repository open(Path worktree) throws IOException {
+        var builder = new FileRepositoryBuilder().setFS(new RefusingFS()).setMustExist(true);
         Path dotGit = worktree.resolve(Constants.DOT_GIT);
         if (Files.exists(dotGit)) {
             builder.setWorkTree(worktree.toFile());

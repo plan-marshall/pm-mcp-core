@@ -37,9 +37,9 @@ missing types are proposed to `git-document-repository` as an inbox item rather 
   `JGitRepositoryOperations`, and their results are mapped onto the contract's records in the facade
   (`RepositoryInfo`, `CommitInfo`, `RefUpdate`).
 * The operations the library does not serve stay local and obtain their repository through the one opening point,
-  `CommitPathRefusals.open(Path, FS)`, which builds it on the library's `RefusingFS`: the working trees, the commit with
-  an explicit path set, the worktree digest, the project reads and the capture operations (the working trees move to
-  `git-core.worktrees` in ADR provider-git/019).
+  `CommitPathRefusals.open(Path)`, which builds it on the library's `RefusingFS` and takes no file system from a
+  caller: the working trees, the commit with an explicit path set, the worktree digest, the project reads and the
+  capture operations (the working trees move to `git-core.worktrees` in ADR provider-git/019).
 * The contract speaks the library's `GitResult` and `GitOutcome`; the module's own `GitResult`, `GitOutcome`,
   `RefusingFS` and `RemotePolicy` are deleted.
 * *The mapping lives in one class*, `GitCoreMapping`: the contract's `GitCredential` onto a JGit
@@ -85,8 +85,9 @@ the pull request.
 `BINARY_FILE`, `RANGE_REFUSED`, `PATH_NOT_FOUND` or `UNAVAILABLE`, the factory methods of the mapping change and no
 operation does. The inbox item to `git-document-repository` proposes exactly those five.
 
-The facade keeps one opening point for the repositories it opens itself, so the guard of PLAN-PV-10 D4 (no
-`FileRepositoryBuilder` outside it) holds for every local operation.
+The facade keeps one opening point for the repositories it opens itself, so the guard of PLAN-PV-10 D4 (no construct
+that opens a repository outside it) holds for every local operation; PLAN-PV-12 D5 widened the scan to every such
+construct and made the opening point build on the library's file system itself.
 
 == Source
 

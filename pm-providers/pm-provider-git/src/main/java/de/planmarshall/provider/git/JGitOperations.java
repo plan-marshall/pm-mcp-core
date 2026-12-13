@@ -13,7 +13,6 @@ import de.cuioss.git.document.core.CapabilityRefusedException;
 import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.git.document.core.GitResult;
 import de.cuioss.git.document.core.JGitRepositoryOperations;
-import de.cuioss.git.document.core.RefusingFS;
 import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.git.document.core.RepositoryOperations;
 import de.cuioss.git.document.core.worktrees.JGitWorktreeOperations;
@@ -76,7 +75,6 @@ public final class JGitOperations implements GitOperations {
     /** The detail of {@link GitOutcome#NOTHING_TO_COMMIT}. */
     private static final String NO_CHANGES = "no changes";
 
-    private final RefusingFS fs;
     private final RepositoryOperations repositories;
     private final WorktreeOperations worktrees;
 
@@ -84,7 +82,6 @@ public final class JGitOperations implements GitOperations {
      * @param remotePolicy the remotes the transport may contact
      */
     public JGitOperations(RemotePolicy remotePolicy) {
-        this.fs = new RefusingFS();
         this.repositories = new JGitRepositoryOperations(remotePolicy);
         this.worktrees = new JGitWorktreeOperations();
     }
@@ -774,7 +771,7 @@ public final class JGitOperations implements GitOperations {
     }
 
     private Repository openRepository(Path root) throws IOException {
-        return CommitPathRefusals.open(root, fs);
+        return CommitPathRefusals.open(root);
     }
 
     private static RepositoryInfo info(RepositoryOperations.RepositoryInfo info) {

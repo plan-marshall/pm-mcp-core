@@ -85,8 +85,9 @@ link:{src}/JGitOperations.java[`JGitOperations`] serves the contract in process 
 `RefusingFS` refuses JGit's process entry points — repository hooks that are present, shell commands, filter drivers and
 process execution in general — with `CapabilityRefusedException` (`REFUSED_BY_POLICY`). An absent hook is reported as not
 present, as JGit does, so a repository without hooks runs unchanged. Every repository the module opens itself goes
-through the one opening point, `CommitPathRefusals.open(Path, FS)`, and `SingleOpeningPointTest` reads the sources and
-fails if any other class names a repository builder.
+through the one opening point, `CommitPathRefusals.open(Path)`, which gives the builder the library's `RefusingFS`
+itself; `SingleOpeningPointTest` reads the sources and fails if any other class names a construct that opens a
+repository, and `CommitPathRefusalsTest` proves the opened repository carries the refusing file system.
 
 The linked worktrees are the library's (`de.cuioss.git.document.core.worktrees`): it claims its administration directory
 atomically, reserves the branch until the working tree is complete, and refuses a bare root as `PATH_REFUSED`, an
@@ -386,8 +387,10 @@ module keeps only the tests of its facade and of what it still carries.
 link:{test}/GitCoreMappingTest.java[`GitCoreMappingTest`]:: one case per mapped outcome (14), each asserting the library's
 constant and the naming detail of the lost class, and the credential mapping onto JGit's `CredentialsProvider`, absent
 credential included.
-link:{test}/SingleOpeningPointTest.java[`SingleOpeningPointTest`]:: the production sources name no repository builder
-outside `CommitPathRefusals`, and the opening point builds on the library's `RefusingFS`.
+link:{test}/SingleOpeningPointTest.java[`SingleOpeningPointTest`]:: every construct that opens a repository — the two
+builders, a built repository, `Git.open`, `Git.init`, `Git.cloneRepository`, `new Git`, `RepositoryCache`, `FileKey` and
+`SubmoduleWalk` — is refused outside `CommitPathRefusals`, with a matched control per construct; the opened repository's
+refusing file system is proved in `CommitPathRefusalsTest`.
 link:{test}/JGitSourceRepositoryTest.java[`JGitSourceRepositoryTest`]:: `CorpusImport` of `pm-core` end to end with this adapter over two fixture repositories and an in-test `LfsObjectSource`: the pinned sources are fetched, verified and generated into items that `CorpusValidator` accepts; a changed file fails its hash and the run; a removed fixture repository is missed by name while the other source's items remain; a pinned commit the repository does not serve and a path that is no file at the pin are `pin_missing`; the default constructor fetches through `Remote.of`, whose policy admits the manifest's https origin with its port and nothing else.
 link:{test}/GitIdentityTest.java[`GitIdentityTest`]:: the runtime reference and its recognition, the resolution of a full
 commit id, an unknown name as `NOT_FOUND`, an abbreviated id as `NOT_FOUND` with its naming detail, and a branch named

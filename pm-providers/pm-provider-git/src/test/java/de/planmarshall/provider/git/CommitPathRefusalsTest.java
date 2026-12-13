@@ -12,6 +12,7 @@ package de.planmarshall.provider.git;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -126,6 +128,19 @@ class CommitPathRefusalsTest {
         }
 
         @Test
+        @DisplayName("a repository is opened on the library's refusing file system")
+        void opensOnTheRefusingFileSystem() throws Exception {
+            try (var jgit = Git.init().setDirectory(worktree.toFile()).call()) {
+                // a real repository for the opening point to open
+            }
+
+            try (var repository = CommitPathRefusals.open(worktree)) {
+                assertInstanceOf(RefusingFS.class, repository.getFS(),
+                        "the opening point passes the library's file system");
+            }
+        }
+
+        @Test
         @DisplayName("a repository whose config cannot be read still leaves the rule silent")
         void unreadableConfigStaysSilent() throws Exception {
             var gitDir = worktree.resolve(".git");
@@ -138,7 +153,7 @@ class CommitPathRefusalsTest {
 
             assertAll(
                     () -> assertThrows(IOException.class,
-                            () -> CommitPathRefusals.open(worktree, new RefusingFS()),
+                            () -> CommitPathRefusals.open(worktree),
                             "the JGit contract answers an IOException for the config"),
                     () -> assertEquals(List.of(), List.copyOf(CommitPathRefusals.refusedTrackedTrees(worktree, names)),
                             "an unreadable repository refuses no name"));
