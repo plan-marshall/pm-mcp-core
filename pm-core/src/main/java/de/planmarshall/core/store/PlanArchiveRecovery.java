@@ -24,7 +24,8 @@ import de.planmarshall.core.service.LockManager;
 
 /**
  * The recovery of a plan archive a crash cut off (PM-WF-13; R14): it archives every ended plan still under
- * {@code plans/} and reports a plan present under both {@code plans/} and {@code archive/} as a fault naming its id.
+ * {@code plans/} and reports a plan present under both {@code plans/} and {@code archive/}, and an ended plan whose
+ * transaction journal is still open, as a fault naming its id.
  * It sits beside {@link PlanArchive} as {@link JournalRecovery} sits beside the journal: the archive move is one rename
  * and not a transaction target, so nothing rolls it back and no journal records it — the state on disk is the record,
  * and this recovery reads it.
@@ -33,7 +34,8 @@ import de.planmarshall.core.service.LockManager;
  * {@code plans/} whose name is an identifier and not the pending entry's form. The status decides whether the plan is
  * ended; a directory without one is answered {@code not_live} and left, and is still reported as a double presence when
  * an archive entry of its id exists beside it. Each candidate is decided under the plan lock: a plan present under both
- * directories is a fault and is never arbitrated; an ended plan is moved; a plan that is not ended stays where it is.
+ * directories and an ended plan whose journal is still open are faults and are never arbitrated; an ended plan is
+ * moved; a plan that is not ended stays where it is.
  *
  * @since 0.1
  */
@@ -64,7 +66,8 @@ public class PlanArchiveRecovery {
 
     /**
      * The pass archived what it could and found at least one plan it must not decide: a plan present under both
-     * directories, or a plan whose status or store could not be read. Nothing was arbitrated.
+     * directories, an ended plan whose transaction journal is still open, or a plan whose status or store could not be
+     * read. Nothing was arbitrated.
      *
      * @param archived the ids of the plans moved to the archive
      * @param faults   one sentence per plan that was left as it is, naming its id and the reason
@@ -86,7 +89,8 @@ public class PlanArchiveRecovery {
     }
 
     /**
-     * Archives every ended plan still under {@code plans/} of the store and reports a double presence.
+     * Archives every ended plan still under {@code plans/} of the store and reports a double presence and a retained
+     * journal as a fault.
      *
      * @param lockManager the lock manager the per-plan transactions are opened on
      * @param store       the project store
@@ -147,12 +151,16 @@ public class PlanArchiveRecovery {
     /**
      * A refusal of the writer is either a fault this pass reports or a plan that stays where it is: not-live and
      * not-ended describe a plan that is not an ended plan under {@code plans/}, an already archived one needs nothing,
-     * and an open journal waits for the next recovery. Only the double presence is a fault.
+     * and an open journal is a fault: an ended plan whose roll-forward could not hand over the records it owes stays
+     * under {@code plans/} at every start, so the pass reports it every time until the journal is healed. The double
+     * presence and the retained journal are the only faults.
      */
     private static void classify(String planId, PlanArchive.Refusal reason, List<String> faults) {
         switch (reason) {
             case TARGET_EXISTS -> faults.add(planId + ": present under plans/ and archive/");
-            case NOT_LIVE, NOT_ENDED, ALREADY_ARCHIVED, JOURNAL_OPEN -> {
+            case JOURNAL_OPEN -> faults.add(planId + ": the transaction journal is still open, so the records it owes"
+                    + " are not yet handed over");
+            case NOT_LIVE, NOT_ENDED, ALREADY_ARCHIVED -> {
                 // not an ended plan under plans/ that can move now: it stays, or it is archived already
             }
         }

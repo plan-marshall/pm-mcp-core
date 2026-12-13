@@ -1,0 +1,58 @@
+= ADR 109: A Retained Journal of an Ended Plan Is a Fault
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-13
+
+== Context
+
+`PlanArchive` refuses to archive a plan whose transaction journal is still present (`journal_open`), because the journal
+is the intent of the records a roll-forward could not hand over and it must stay under `plans/` until they are delivered
+(Filesystem Layout Specification § Plan &amp; Epic Archives, `PM-WF-13`; ADR
+<<098-the-plan-archive-is-a-rename-with-its-recovery.adoc#,098>>). `PlanArchiveRecovery` classified that refusal in the
+same empty branch as `not_live`, `not_ended` and `already_archived`, so the plan stayed under `plans/` at every start
+and the pass answered `Done` — a real fault read as silence (the landing of PLAN-CL-15, L3-1). A plan that stays under
+`plans/` across starts is visible to no caller and to no log, which is the Missing-Is-Not-Empty failure the recovery
+exists to avoid.
+
+Two shapes were open to the lane: report the retained journal in `Faulted`, or add a distinct third outcome. The
+distinction changes the file set — a third arm of the sealed `Outcome` reaches every caller that switches over it, which
+here is `PlanArchiveRecoveryStep` in `pm-runtime` — so R07 required the operator's decision rather than the lane's.
+
+== Decision
+
+A retained journal is a **fault**: `PlanArchiveRecovery.classify` adds an entry to `Faulted.faults()` naming the plan id
+and that its transaction journal is still open. The plan stays under `plans/`, is not archived, and the fault is
+reported on every pass until the journal is healed; a healed journal archives the plan with no fault. The `Outcome` type
+keeps its two arms, so `PlanArchiveRecoveryStep` and the per-project recovery are unchanged. The operator selected this
+option on 2026-12-13 (option A of the two the spec of PLAN-CL-90 put to them).
+
+== Alternatives Considered
+
+- **A distinct third outcome `Pending(List<String>)`.** Rejected by the operator: it adds an arm to the sealed `Outcome`,
+  gives every caller one more case to map (the runtime step among them), and needs a documented escalation bound after
+  which the pending state becomes a fault. A plan that is un-archived with a journal nobody completes is a fault by
+  definition, so a state that reports it without failing the pass would only delay that answer.
+- **Leaving the refusal silent as before.** Rejected: it is the defect this decision removes.
+
+== Consequences
+
+- An ended plan whose roll-forward retained its journal is reported by every start, in the pass's outcome and so in the
+  step's `Outcome.Failed`, until the journal is healed; nothing arbitrates it.
+- A healed journal is the matched control: the next pass archives the plan and names no fault.
+- `Faulted` now names three kinds of plan: present under both directories, status or store unreadable, and journal still
+  open. A caller that reads the fault text reads the plan id and the reason, as before.
+- A later change that gives the retained journal its own outcome has to revisit this ADR and map the new arm in
+  `PlanArchiveRecoveryStep`.
+
+== Source
+
+Pull request of the work package `plan-archive-recovery-and-location-fail-closed` of the epic `pm-mcp-core-closure`
+(PLAN-CL-90, deliverable 1); the landing `landings/PLAN-CL-15.md` L3-1; `doc/specification/filesystem-layout/03-project-store.adoc#archives[Filesystem
+Layout Specification § Plan & Epic Archives]`; `doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#per-project-recovery[Runtime
+Lifecycle Specification § Per-Project Recovery]`.

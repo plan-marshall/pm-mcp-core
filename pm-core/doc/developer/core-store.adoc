@@ -1420,8 +1420,9 @@ that cannot be read is a `StoreRefusal`. It archives only an ended plan: the pha
 read with. A plan whose journal is still present is refused: a roll-forward that could not hand over the records it
 owes keeps the journal as the intent of those records, and it must stay under `plans/` for the next recovery.
 `PlanArchiveRecovery.recover(lockManager, store)`:: Opens a transaction per candidate, acquires the plan lock and calls
-the writer. It answers `Done(archived)` or `Faulted(archived, faults)`. A plan present under both directories, and a
-plan whose status cannot be read, is a fault naming its id; it is never arbitrated. A plan that is not ended stays.
+the writer. It answers `Done(archived)` or `Faulted(archived, faults)`. A plan present under both directories, an ended
+plan whose transaction journal is still open, and a plan whose status cannot be read, is a fault naming its id; it is
+never arbitrated. A plan that is not ended stays.
 
 Candidates come from positive evidence only: a directory of `plans/` whose name is an identifier that is not the
 pending-entry form (`ent-` and hex digits). The status decides whether the plan is ended; a directory without one is
@@ -1448,9 +1449,13 @@ cross-scope reconciliation and the worktree-presence reconciliation
 |a fault naming the id, and neither directory is touched
 
 |the status is written, the directory is still under `plans/`, and its journal is still there
-|nothing is moved: the journal is the intent of the records a roll-forward could not hand over, and the next start
-delivers them before the archive is taken
+|nothing is moved, and the plan is a fault naming its id: the journal is the intent of the records a roll-forward could
+not hand over, and every start reports the fault until the journal is healed
 |===
+
+A retained journal is therefore a fault of the pass and not a silent wait: the plan is named in `Faulted.faults()` with
+the reason on every start, and a journal that is healed is the matched control, archived by the next pass with no fault
+(link:../adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109]).
 
 === Pitfalls
 
