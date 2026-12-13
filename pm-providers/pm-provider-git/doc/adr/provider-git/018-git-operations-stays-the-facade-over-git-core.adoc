@@ -54,7 +54,9 @@ missing types are proposed to `git-document-repository` as an inbox item rather 
   `resolveCommit(Repository, String)`, whose classification is the library's `GitIdentity.lookup`.
 * `readFile` serves a bare cache repository through the library. A working repository's git directory, which the
   library refuses as no bare cache, stays served here (`readFileOfWorkingRepository`), because this module's contract
-  has always served it and two tests pin the behaviour.
+  has always served it and two tests pin the behaviour. The read opens that git directory itself
+  (`CommitPathRefusals.openGitDirectory`) and never walks up to an enclosing working repository, so a cache path that is
+  absent, or holds no `HEAD`, answers `NOT_A_REPOSITORY` instead of the repository around it (PLAN-PV-12 D2).
 
 == Alternatives Considered
 

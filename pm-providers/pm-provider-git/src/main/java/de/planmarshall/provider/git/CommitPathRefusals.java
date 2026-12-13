@@ -180,6 +180,23 @@ public final class CommitPathRefusals {
     }
 
     /**
+     * Opens a git directory as a repository, the directory itself and nothing around it: no walk up to an enclosing
+     * working repository. The directory is the bare cache repository or the {@code .git} directory of a working
+     * repository; a directory that is absent or holds no {@code HEAD} is no repository, so a read of it answers
+     * {@code NOT_A_REPOSITORY} instead of the repository that encloses it.
+     *
+     * @param gitDir the git directory
+     * @return the opened repository
+     * @throws IOException when the directory holds no repository
+     */
+    static Repository openGitDirectory(Path gitDir) throws IOException {
+        if (!Files.exists(gitDir.resolve(Constants.HEAD))) {
+            throw new RepositoryNotFoundException(gitDir.toFile());
+        }
+        return new FileRepositoryBuilder().setFS(new RefusingFS()).setGitDir(gitDir.toFile()).setMustExist(true).build();
+    }
+
+    /**
      * Opens a worktree root as a repository without ever starting a process.
      *
      * @param worktree the root that holds the checkout

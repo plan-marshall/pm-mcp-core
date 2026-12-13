@@ -741,7 +741,8 @@ public final class JGitOperations implements GitOperations {
             return GitCoreMapping.unknownRevision("not a full commit id: " + input.commit());
         }
         var commitId = ObjectId.fromString(input.commit());
-        try (Repository repository = openRepository(input.cache()); RevWalk walk = new RevWalk(repository)) {
+        try (Repository repository = CommitPathRefusals.openGitDirectory(input.cache());
+                RevWalk walk = new RevWalk(repository)) {
             if (!repository.getObjectDatabase().has(commitId)
                     || repository.open(commitId).getType() != Constants.OBJ_COMMIT) {
                 return GitCoreMapping.unknownRevision(commitId.name());

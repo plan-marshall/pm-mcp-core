@@ -153,6 +153,24 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("a cache path that is no git directory below a working tree is not the enclosing repository")
+    void cachePathBelowAWorkingTreeIsNoRepository() throws Exception {
+        treeFixture();
+        var head = git.open(repo).value().head();
+        var absent = repo.resolve("cache").resolve(names.next());
+        var empty = Files.createDirectories(repo.resolve("empty-cache"));
+
+        var absentRead = git.readFile(new ReadFileInput(absent, head, "old.txt"));
+        var emptyRead = git.readFile(new ReadFileInput(empty, head, "old.txt"));
+
+        assertAll("a cache path below a working tree",
+                () -> assertEquals(GitOutcome.NOT_A_REPOSITORY, absentRead.outcome(),
+                        "an absent cache path is no repository"),
+                () -> assertEquals(GitOutcome.NOT_A_REPOSITORY, emptyRead.outcome(),
+                        "an empty directory is no repository either"));
+    }
+
+    @Test
     @DisplayName("a descriptor blob at an older commit is read through log and readFile on the common directory")
     void readableBlobThroughLogAndReadFile() throws Exception {
         var state = treeFixture();
