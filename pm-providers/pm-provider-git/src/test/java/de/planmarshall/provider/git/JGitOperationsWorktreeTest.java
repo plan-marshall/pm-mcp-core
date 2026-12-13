@@ -206,7 +206,7 @@ class JGitOperationsWorktreeTest extends JGitOperationsFixtures {
         assertTrue(git.worktreeRemove(repo, first.path()).isOk(), "the first worktree is removed");
 
         var again = git.worktreeAdd(new WorktreeAddInput(repo, worktrees().resolve(names.next()),
-                existing, false, names.next()));
+                existing, false, HEAD));
 
         assertAll(again.detail(),
                 () -> assertEquals(GitOutcome.OK, again.outcome(), "a free existing branch is checked out"));
@@ -253,7 +253,8 @@ class JGitOperationsWorktreeTest extends JGitOperationsFixtures {
     void prunable() throws Exception {
         var name = names.next();
         Worktree gone = add(name, names.next());
-        LinkedWorktrees.deleteTree(gone.path());
+        org.eclipse.jgit.util.FileUtils.delete(gone.path().toFile(),
+                org.eclipse.jgit.util.FileUtils.RECURSIVE);
 
         Worktree listed = git.worktreeList(repo).value().get(1);
         var removed = git.worktreeRemove(repo, gone.path());

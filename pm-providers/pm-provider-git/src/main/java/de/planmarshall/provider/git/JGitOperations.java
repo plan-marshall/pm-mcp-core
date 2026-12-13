@@ -80,6 +80,7 @@ public final class JGitOperations implements GitOperations {
     private final RefusingFS fs;
     private final RemotePolicy remotePolicy;
     private final RepositoryOperations repositories;
+    private final de.cuioss.git.document.core.worktrees.WorktreeOperations worktrees;
 
     /**
      * @param remotePolicy the remotes the transport may contact
@@ -88,6 +89,7 @@ public final class JGitOperations implements GitOperations {
         this.fs = new RefusingFS();
         this.remotePolicy = Objects.requireNonNull(remotePolicy, "remotePolicy");
         this.repositories = new JGitRepositoryOperations(remotePolicy);
+        this.worktrees = new de.cuioss.git.document.core.worktrees.JGitWorktreeOperations();
     }
 
     /**
@@ -148,220 +150,32 @@ public final class JGitOperations implements GitOperations {
 
     @Override
     public GitResult<Worktree> worktreeAdd(WorktreeAddInput input) {
-        Path target;
-        try {
-            Path root = input.root().toRealPath();
-            target = canonical(input.path());
-            if (!target.startsWith(root) || target.equals(root)) {
-                return GitResult.of(GitOutcome.PATH_REFUSED, input.path() + " is not inside " + root);
-            }
-            if (Files.exists(target) && !isEmptyDirectory(target)) {
-                return GitResult.of(GitOutcome.ALREADY_EXISTS, target.toString());
-            }
-        } catch (IOException e) {
-            return failure(e);
-        }
-        try (Repository main = openRepository(input.root())) {
-            return addWorktree(main, input, target);
-        } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, input.root().toString());
-        } catch (CapabilityRefusedException e) {
-            return GitCoreMapping.capabilityRefused(e.getReason());
-        } catch (IOException | JGitInternalException | IllegalArgumentException e) {
-            return failure(e);
-        }
-    }
-
-    private GitResult<Worktree> addWorktree(Repository main, WorktreeAddInput input, Path target) throws IOException {
-        Path commonDir = main.getCommonDirectory().toPath().toRealPath();
-        Optional<String> branchRef = Optional.ofNullable(input.branch())
-                .map(de.cuioss.git.document.core.GitIdentity::branchRef);
-        var resolution = de.cuioss.git.document.core.GitIdentity.resolution(main, input.startPoint());
-        if (!resolution.isOk()) {
-            return withoutValue(resolution);
-        }
-        if (de.cuioss.git.document.core.GitIdentity.isAmbiguous(Objects.requireNonNull(resolution.value()))) {
-            return GitCoreMapping.ambiguous(input.startPoint());
-        }
-        if (resolution.value()
-                == de.cuioss.git.document.core.GitIdentity.Resolution.ABBREVIATED_COMMIT_ID) {
-            return GitCoreMapping.abbreviated(input.startPoint());
-        }
-        var resolved = branchRef.isPresent() && !input.createBranch()
-                ? existingBranchStart(main, commonDir, Objects.requireNonNull(input.branch()), branchRef.get())
-                : newStart(main, input, branchRef.orElse(null));
-        if (resolved.refusal() != null) {
-            return Objects.requireNonNull(resolved.refusal(), "refusal");
-        }
-        if (branchRef.isPresent() && !input.createBranch()
-                && de.cuioss.git.document.core.GitIdentity.isFullCommitId(input.startPoint())
-                && !resolved.id().name().equalsIgnoreCase(input.startPoint())) {
-            return GitCoreMapping.identityMismatch(Objects.requireNonNull(input.branch()) + " is at "
-                    + resolved.id().name() + ", not " + input.startPoint());
-        }
-        ObjectId start = resolved.id();
-        Files.createDirectories(target);
-        Path admin = LinkedWorktrees.create(commonDir, target, branchRef.orElse(start.name()));
-        try (Repository linked = openRepository(target); RevWalk walk = new RevWalk(linked)) {
-            RevCommit commit = walk.parseCommit(start);
-            var checkout = new DirCacheCheckout(linked, linked.lockDirCache(), commit.getTree());
-            checkout.setFailOnConflict(true);
-            checkout.checkout();
-            LinkedWorktrees.unlock(admin);
-            return GitResult.ok(Worktree.builder()
-                    .path(target)
-                    .name(admin.getFileName().toString())
-                    .branch(input.branch())
-                    .head(start.name())
-                    .main(false)
-                    .locked(false)
-                    .prunable(false)
-                    .build());
-        } catch (IOException | JGitInternalException e) {
-            LinkedWorktrees.delete(commonDir, admin.getFileName().toString(), target);
-            throw e;
-        }
-    }
-
-    /** The commit a new worktree starts at, or the refusal that ends the operation. */
-    private record StartPoint(@Nullable ObjectId id, @Nullable GitResult<Worktree> refusal) {
-
-        static StartPoint of(ObjectId id) {
-            return new StartPoint(id, null);
-        }
-
-        static StartPoint refused(GitResult<Worktree> refusal) {
-            return new StartPoint(null, refusal);
-        }
-    }
-
-    private static StartPoint existingBranchStart(Repository main, Path commonDir, String branch, String branchRef)
-            throws IOException {
-        Ref existing = main.exactRef(branchRef);
-        if (existing == null) {
-            return StartPoint.refused(GitCoreMapping.unknownRevision(branchRef));
-        }
-        if (checkedOut(main, commonDir, branch)) {
-            return StartPoint.refused(GitResult.of(GitOutcome.BRANCH_CHECKED_OUT, branch));
-        }
-        return StartPoint.of(existing.getObjectId());
-    }
-
-    private static StartPoint newStart(Repository main, WorktreeAddInput input, @Nullable String branchRef)
-            throws IOException {
-        var resolution = de.cuioss.git.document.core.GitIdentity.resolution(main, input.startPoint());
-        if (!resolution.isOk()) {
-            return StartPoint.refused(withoutValue(resolution));
-        }
-        if (de.cuioss.git.document.core.GitIdentity.isAmbiguous(Objects.requireNonNull(resolution.value()))) {
-            return StartPoint.refused(GitCoreMapping.ambiguous(input.startPoint()));
-        }
-        if (resolution.value()
-                == de.cuioss.git.document.core.GitIdentity.Resolution.ABBREVIATED_COMMIT_ID) {
-            return StartPoint.refused(GitCoreMapping.abbreviated(input.startPoint()));
-        }
-        ObjectId start = main.resolve(input.startPoint() + "^{commit}");
-        if (start == null) {
-            return StartPoint.refused(GitCoreMapping.unknownRevision(input.startPoint()));
-        }
-        if (resolution.value()
-                == de.cuioss.git.document.core.GitIdentity.Resolution.FULL_COMMIT_ID
-                && !start.name().equalsIgnoreCase(input.startPoint())) {
-            return StartPoint.refused(GitCoreMapping.identityMismatch(
-                    "the pin " + input.startPoint() + " reached " + start.name()));
-        }
-        if (branchRef != null) {
-            if (main.exactRef(branchRef) != null) {
-                return StartPoint.refused(GitResult.of(GitOutcome.ALREADY_EXISTS, branchRef));
-            }
-            var update = main.updateRef(branchRef);
-            update.setNewObjectId(start);
-            update.setExpectedOldObjectId(ObjectId.zeroId());
-            update.setRefLogMessage("branch: Created from " + input.startPoint(), false);
-            Result result = update.update();
-            if (result != Result.NEW) {
-                return StartPoint.refused(GitResult.of(GitOutcome.FAILED, "branch creation: " + result));
-            }
-        }
-        return StartPoint.of(start);
-    }
-
-    private static boolean checkedOut(Repository main, Path commonDir, String branch) throws IOException {
-        if (!main.isBare() && branch.equals(main.getBranch())) {
-            return true;
-        }
-        return LinkedWorktrees.list(commonDir).stream().anyMatch(w -> branch.equals(w.branch()));
+        GitResult<de.cuioss.git.document.core.worktrees.WorktreeOperations.Worktree> added =
+                worktrees.worktreeAdd(
+                        de.cuioss.git.document.core.worktrees.WorktreeOperations.WorktreeAddInput.builder()
+                                .root(input.root())
+                                .path(input.path())
+                                .branch(input.branch())
+                                .createBranch(input.createBranch())
+                                .startPoint(input.startPoint())
+                                .build());
+        return added.isOk() ? GitResult.ok(toWorktree(Objects.requireNonNull(added.value())))
+                : withoutValue(added);
     }
 
     @Override
     public GitResult<List<Worktree>> worktreeList(Path root) {
-        try (Repository repository = openRepository(root)) {
-            Path commonDir = repository.getCommonDirectory().toPath().toRealPath();
-            var worktrees = new ArrayList<Worktree>();
-            try (Repository main = mainRepository(commonDir)) {
-                Optional<ObjectId> head = Optional.ofNullable(main.resolve(Constants.HEAD));
-                Ref headRef = main.exactRef(Constants.HEAD);
-                Optional<String> branch = headRef != null && headRef.isSymbolic()
-                        ? Optional.of(Repository.shortenRefName(headRef.getTarget().getName()))
-                        : Optional.empty();
-                worktrees.add(Worktree.builder()
-                        .path(main.getWorkTree().toPath().toRealPath())
-                        .name(null)
-                        .branch(branch.orElse(null))
-                        .head(head.map(ObjectId::name).orElse(null))
-                        .main(true)
-                        .locked(false)
-                        .prunable(false)
-                        .build());
-            }
-            worktrees.addAll(LinkedWorktrees.list(commonDir));
-            return GitResult.ok(List.copyOf(worktrees));
-        } catch (RepositoryNotFoundException _) {
-            return GitResult.of(GitOutcome.NOT_A_REPOSITORY, root.toString());
-        } catch (IOException | IllegalArgumentException e) {
-            return failure(e);
+        GitResult<List<de.cuioss.git.document.core.worktrees.WorktreeOperations.Worktree>> listed =
+                worktrees.worktreeList(root);
+        if (!listed.isOk()) {
+            return withoutValue(listed);
         }
+        return GitResult.ok(Objects.requireNonNull(listed.value()).stream().map(JGitOperations::toWorktree).toList());
     }
 
     @Override
     public GitResult<Path> worktreeRemove(Path root, Path worktree) {
-        GitResult<List<Worktree>> listed = worktreeList(root);
-        if (!listed.isOk()) {
-            return withoutValue(listed);
-        }
-        try {
-            Path target = worktree.toAbsolutePath().normalize();
-            Path real = Files.exists(target) ? target.toRealPath() : target;
-            Optional<Worktree> match = Objects.requireNonNull(listed.value()).stream()
-                    .filter(w -> w.path().equals(real) || w.path().equals(target)).findFirst();
-            if (match.isEmpty()) {
-                return GitResult.of(GitOutcome.WORKTREE_NOT_FOUND, target.toString());
-            }
-            Worktree found = match.get();
-            if (found.main()) {
-                return GitResult.of(GitOutcome.PATH_REFUSED, "the main worktree cannot be removed");
-            }
-            if (found.locked()) {
-                return GitResult.of(GitOutcome.WORKTREE_LOCKED, found.path().toString());
-            }
-            Path commonDir;
-            try (Repository repository = openRepository(root)) {
-                commonDir = repository.getCommonDirectory().toPath().toRealPath();
-            }
-            if (!found.prunable()) {
-                try (Repository linked = openRepository(found.path())) {
-                    if (!Git.wrap(linked).status().call().isClean()) {
-                        return GitResult.of(GitOutcome.WORKTREE_DIRTY, found.path().toString());
-                    }
-                }
-            }
-            LinkedWorktrees.delete(commonDir, Objects.requireNonNull(found.name()), found.path());
-            return GitResult.ok(found.path());
-        } catch (CapabilityRefusedException e) {
-            return GitCoreMapping.capabilityRefused(e.getReason());
-        } catch (GitAPIException | IOException | JGitInternalException e) {
-            return failure(e);
-        }
+        return worktrees.worktreeRemove(root, worktree);
     }
 
     @Override
@@ -988,6 +802,19 @@ public final class JGitOperations implements GitOperations {
                 .oldId(update.oldId())
                 .newId(update.newId())
                 .status(update.status())
+                .build();
+    }
+
+    private static Worktree toWorktree(
+            de.cuioss.git.document.core.worktrees.WorktreeOperations.Worktree worktree) {
+        return Worktree.builder()
+                .path(worktree.path())
+                .name(worktree.name())
+                .branch(worktree.branch())
+                .head(worktree.head())
+                .main(worktree.main())
+                .locked(worktree.locked())
+                .prunable(worktree.prunable())
                 .build();
     }
 
