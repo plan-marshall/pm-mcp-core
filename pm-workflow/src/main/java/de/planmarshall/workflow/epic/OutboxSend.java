@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
@@ -242,6 +243,7 @@ public final class OutboxSend {
      * @param reason   the detail: {@code hidden_characters} or the bound that broke
      * @since 0.1
      */
+    @Builder
     public record Refused(String code, @Nullable String field, @Nullable Integer position,
     @Nullable Integer codePoint, String reason) implements Result {
 

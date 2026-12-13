@@ -124,7 +124,7 @@ class EpicLinkageTest {
                 () -> assertEquals(State.DETACHED, resolution.state(), "the archived header is detached"),
                 () -> assertEquals("epic-gone", resolution.epicId(), "the plan keeps its origin epic id"),
                 () -> assertEquals(archivedRoot.resolve("epic-gone-26-12-11"), resolution.directory(),
-                        "the linkage names the archived snapshot the header identifies"),
+                        "the linkage names the archived snapshot"),
                 () -> assertFalse(resolution.reachesAnInbox(), "a detached plan reaches no inbox"));
     }
 

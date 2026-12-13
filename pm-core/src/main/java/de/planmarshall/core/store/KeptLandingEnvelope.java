@@ -29,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.Builder;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.InternalFaultException;
@@ -218,6 +219,7 @@ public final class KeptLandingEnvelope {
      * @param carriedTo where it was carried to
      * @since 0.1
      */
+    @Builder
     public record LateFinding(String findingId, String source, String severity, String carriedTo) {
 
         /**

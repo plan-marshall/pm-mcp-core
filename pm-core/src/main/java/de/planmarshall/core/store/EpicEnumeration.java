@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.Builder;
 
 import de.planmarshall.core.service.LockManager;
 
@@ -108,6 +109,7 @@ public final class EpicEnumeration {
      * @param unreadable     the directories that are not a readable epic
      * @since 0.1
      */
+    @Builder
     public record RootReport(Path root, boolean exists, List<EpicSummary> listed, long entriesScanned,
     List<Path> unreadable) {
 

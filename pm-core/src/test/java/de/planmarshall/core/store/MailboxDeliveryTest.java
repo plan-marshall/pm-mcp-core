@@ -158,7 +158,8 @@ class MailboxDeliveryTest {
                         "the mailbox holds one unconsumed message"),
                 () -> assertEquals(1, fold.unconsumedCount(), "one message is unconsumed"),
                 () -> assertEquals(epicId, sent.message().sender().id(), "the sender is the epic"),
-                () -> assertEquals(MessageEvent.Scope.EPIC, sent.message().sender().scope(), "the sender's scope"),
+                () -> assertEquals(MessageEvent.Scope.EPIC, sent.message().sender().scope(),
+                        "the sender's scope is the epic"),
                 () -> assertEquals("a summary", sent.message().summary(), "the summary is the sent one"));
     }
 

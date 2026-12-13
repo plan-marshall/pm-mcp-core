@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
@@ -116,6 +117,7 @@ public final class LandingDelivery {
      * @param reason what the read-back found instead of a verified record; {@code null} when it verified one
      * @since 0.1
      */
+    @Builder
     public record ReadBack(State state, @Nullable LandingRecord record, @Nullable Long line, @Nullable String reason) {
 
         /**

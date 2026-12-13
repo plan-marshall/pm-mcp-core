@@ -47,7 +47,7 @@ class HiddenCharactersTest {
                 () -> assertEquals(1, occurrences.size(), "the hidden character is detected"),
                 () -> assertEquals(1, occurrences.getFirst().position(), "the position counts from zero"),
                 () -> assertEquals("ab", HiddenCharacters.remove(text), "the hidden character is removed"),
-                () -> assertTrue(HiddenCharacters.isHidden(text), "the text is hidden"));
+                () -> assertTrue(HiddenCharacters.isHidden(text), "the text holds a hidden character"));
     }
 
     @Test
@@ -108,7 +108,7 @@ class HiddenCharactersTest {
         var text = CoreGenerators.lowerCaseWords(6, 20).next() + " with spaces";
 
         assertAll("the clean text",
-                () -> assertTrue(HiddenCharacters.detect(text).isEmpty(), "nothing is detected"),
+                () -> assertTrue(HiddenCharacters.detect(text).isEmpty(), "no hidden character is detected"),
                 () -> assertTrue(HiddenCharacters.first(text).isEmpty(), "there is no first occurrence"),
                 () -> assertEquals(text, HiddenCharacters.remove(text), "the text is unchanged"));
     }

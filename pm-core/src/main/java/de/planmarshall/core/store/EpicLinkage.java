@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.LockManager;
@@ -201,6 +202,7 @@ public final class EpicLinkage {
      * @param reason    why the state is {@code indeterminate}; {@code null} otherwise
      * @since 0.1
      */
+    @Builder
     public record Resolution(State state, @Nullable String epicId, @Nullable Path directory,
     @Nullable String reason) {
 

@@ -165,7 +165,7 @@ class OutboxSendTest {
 
         var result = outbox.send(planId, "blocker_report", "the plan is blocked", "the body");
 
-        var sent = assertInstanceOf(Sent.class, result);
+        var sent = assertInstanceOf(Sent.class, result, "the outbox message is sent");
         var fold = inbox();
         assertAll("the sent message",
                 () -> assertEquals(1, fold.messages().size(), "the inbox holds one message"),
@@ -186,10 +186,13 @@ class OutboxSendTest {
         writeEpicHeader(activeRoot, epicId, epicId, EpicHeader.Lifecycle.ACTIVE);
         writePlanStatus(epicId);
 
-        var first = assertInstanceOf(Sent.class, outbox.send(planId, "process_finding", "a", "b"));
-        var second = assertInstanceOf(Sent.class, outbox.send(planId, "process_finding", "c", "d"));
+        var first = assertInstanceOf(Sent.class, outbox.send(planId, "process_finding", "a", "b"),
+                "the first message is sent");
+        var second = assertInstanceOf(Sent.class, outbox.send(planId, "process_finding", "c", "d"),
+                "the second message is sent");
         var restarted = assertInstanceOf(Sent.class, new OutboxSend(store, activeRoot, archivedRoot, locks, auditSink,
-                Clock.fixed(AT, ZoneOffset.UTC)).send(planId, "process_finding", "e", "f"));
+                Clock.fixed(AT, ZoneOffset.UTC)).send(planId, "process_finding", "e", "f"),
+                "the restarted instance sends");
 
         assertAll("the distinct ids",
                 () -> assertNotEquals(first.messageId(), second.messageId(), "the first two ids differ"),
@@ -204,9 +207,11 @@ class OutboxSendTest {
         writePlanStatus(epicId);
 
         var inSummary = assertInstanceOf(Refused.class,
-                outbox.send(planId, "blocker_report", "a zero width\u200Bspace", "a body"));
+                outbox.send(planId, "blocker_report", "a zero width\u200Bspace", "a body"),
+                "the summary holds a hidden character");
         var inBody = assertInstanceOf(Refused.class,
-                outbox.send(planId, "blocker_report", "a summary", "a right to left\u202Eoverride"));
+                outbox.send(planId, "blocker_report", "a summary", "a right to left\u202Eoverride"),
+                "the body holds a hidden character");
 
         assertAll("the hidden characters",
                 () -> assertTrue(inSummary.hiddenCharacters(), "the summary refusal is the hidden-character one"),
@@ -215,7 +220,7 @@ class OutboxSendTest {
                 () -> assertEquals(12, inSummary.position(), "the position is the zero-width space's"),
                 () -> assertTrue(inBody.hiddenCharacters(), "the body refusal is the hidden-character one"),
                 () -> assertEquals("body", inBody.field(), "the refusal names the body"),
-                () -> assertFalse(Files.exists(inboxFile()), "nothing is written"));
+                () -> assertFalse(Files.exists(inboxFile()), "the inbox file is not written"));
     }
 
     @Test
@@ -226,14 +231,18 @@ class OutboxSendTest {
 
         assertAll("the bounds",
                 () -> assertEquals("kind", assertInstanceOf(Refused.class,
-                        outbox.send(planId, "unknown_kind", "a", "b")).field(), "an unknown kind is refused"),
+                        outbox.send(planId, "unknown_kind", "a", "b"), "an unknown kind is refused").field(),
+                        "an unknown kind is refused"),
                 () -> assertEquals("summary", assertInstanceOf(Refused.class,
-                        outbox.send(planId, "blocker_report", "x".repeat(201), "b")).field(),
+                        outbox.send(planId, "blocker_report", "x".repeat(201), "b"),
+                        "a long summary is refused").field(),
                         "a summary above 200 characters is refused"),
                 () -> assertEquals("body", assertInstanceOf(Refused.class,
-                        outbox.send(planId, "blocker_report", "a", "")).field(), "an empty body is refused"),
+                        outbox.send(planId, "blocker_report", "a", ""), "an empty body is refused").field(),
+                        "an empty body is refused"),
                 () -> assertEquals("body", assertInstanceOf(Refused.class,
-                        outbox.send(planId, "blocker_report", "a", "x".repeat(16385))).field(),
+                        outbox.send(planId, "blocker_report", "a", "x".repeat(16385)),
+                        "a long body is refused").field(),
                         "a body above 16384 characters is refused"),
                 () -> assertInstanceOf(Sent.class,
                         outbox.send(planId, "landing_notification", "x".repeat(200), "y".repeat(16384)),
@@ -247,11 +256,11 @@ class OutboxSendTest {
         writePlanStatus(null);
 
         var refused = assertInstanceOf(Refused.class,
-                outbox.send(planId, "blocker_report", "a summary", "a body"));
+                outbox.send(planId, "blocker_report", "a summary", "a body"), "the link is not offered");
 
         assertAll("the unoffered link",
                 () -> assertEquals(OutboxSend.NOT_OFFERED, refused.code(), "the link is not offered"),
-                () -> assertFalse(Files.exists(inboxFile()), "nothing is written"));
+                () -> assertFalse(Files.exists(inboxFile()), "the inbox file is not written"));
     }
 
     @Test
@@ -261,12 +270,12 @@ class OutboxSendTest {
         writePlanStatus(epicId);
 
         var detached = assertInstanceOf(Refused.class,
-                outbox.send(planId, "blocker_report", "a summary", "a body"));
+                outbox.send(planId, "blocker_report", "a summary", "a body"), "the detached epic refuses");
 
         var otherEpic = "epic-" + CoreGenerators.lowerCaseWords(4, 12).next();
         writePlanStatus(otherEpic);
         var indeterminate = assertInstanceOf(Refused.class,
-                outbox.send(planId, "blocker_report", "a summary", "a body"));
+                outbox.send(planId, "blocker_report", "a summary", "a body"), "the unknown epic refuses");
 
         assertAll("the other linkages",
                 () -> assertEquals(OutboxSend.NOT_OFFERED, detached.code(), "a detached epic takes no append"),
@@ -286,7 +295,7 @@ class OutboxSendTest {
         Files.writeString(file, "not a status");
 
         var refused = assertInstanceOf(Refused.class,
-                outbox.send(planId, "blocker_report", "a summary", "a body"));
+                outbox.send(planId, "blocker_report", "a summary", "a body"), "the unreadable origin refuses");
 
         assertEquals(OutboxSend.NOT_OFFERED, refused.code(), "an unreadable origin leaves the link unoffered");
     }
