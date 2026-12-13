@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.JGitRepositoryOperations;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -162,7 +163,7 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
     void largeBlobOnTheCommonDirectoryIsRefused() throws Exception {
         // the limit is the library's; one byte more must be refused before the content is read
         var big = Files.write(repo.resolve("big.bin"),
-                new byte[(int) de.cuioss.git.document.core.JGitRepositoryOperations.READ_FILE_LIMIT_BYTES + 1]);
+                new byte[(int) JGitRepositoryOperations.READ_FILE_LIMIT_BYTES + 1]);
         commit(text());
         var info = git.open(repo).value();
 
@@ -181,7 +182,7 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
         var state = treeFixture();
         var info = git.open(repo).value();
         var entry = git.readTreeAt(new ReadTreeAtInput(repo, state.olderCommit(), null)).value().stream()
-                .filter(candidate -> candidate.path().equals("old.txt")).findFirst().orElseThrow();
+                .filter(candidate -> "old.txt".equals(candidate.path())).findFirst().orElseThrow();
 
         var result = git.readFile(new ReadFileInput(info.commonDir(), entry.objectId(), "old.txt"));
 
