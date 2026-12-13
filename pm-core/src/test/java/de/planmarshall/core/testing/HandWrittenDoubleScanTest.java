@@ -61,9 +61,9 @@ class HandWrittenDoubleScanTest {
             "de/planmarshall/core/store/RecordingLockManager.java#anonymous:LockTransaction#1");
 
     /**
-     * The stateless {@code *Outcome} and {@code *Reason} enums are data, not doubles of a production type. The rule is
-     * the name suffix alone: a hand-written class of such a name would be read as data, which is the scan rule this
-     * check sanctions rather than a contract of the population.
+     * The stateless {@code *Outcome} and {@code *Reason} enums are data, not doubles of a production type. The suffix
+     * is only the first test: the declaration in the entry's own file must also be an {@code enum}, so a hand-written
+     * class of such a name stays a double and is refused when it is not pinned.
      */
     private static final Pattern DATA_TYPE_ENTRY = Pattern.compile("#[A-Za-z0-9_]*(?:Outcome|Reason)#[0-9]+$");
 
@@ -194,7 +194,7 @@ class HandWrittenDoubleScanTest {
         var frozenDebt = new TreeSet<String>();
         for (var entry : baseline()) {
             var isClosed = CLOSED_LIST.contains(entry);
-            var isDataType = DATA_TYPE_ENTRY.matcher(entry).find();
+            var isDataType = DATA_TYPE_ENTRY.matcher(entry).find() && isDataEnum(entry);
             assertFalse(isClosed && isDataType, () -> entry + " is both a closed-list entry and a data type");
             if (isClosed) {
                 closed.add(entry);
@@ -216,6 +216,22 @@ class HandWrittenDoubleScanTest {
         var remaining = new TreeSet<>(left);
         remaining.removeAll(right);
         return remaining;
+    }
+
+    /** @return whether the baseline entry names an {@code enum} declaration in its own file, the ADR's data type */
+    private static boolean isDataEnum(String entry) {
+        var fileEnd = entry.indexOf('#');
+        var nameEnd = fileEnd < 0 ? -1 : entry.indexOf('#', fileEnd + 1);
+        if (fileEnd <= 0 || nameEnd < 0) {
+            return false;
+        }
+        var source = Path.of("src", "test", "java", entry.substring(0, fileEnd));
+        if (!Files.isRegularFile(source)) {
+            return false;
+        }
+        var name = entry.substring(fileEnd + 1, nameEnd);
+        return Pattern.compile("\\benum\\s+" + Pattern.quote(name) + "\\b")
+                .matcher(stripNoise(read(source))).find();
     }
 
     private static Set<String> baseline() throws IOException {
