@@ -5,11 +5,38 @@
 starts a process. What the module may depend on is stated in the
 https://github.com/plan-marshall/plan-marshall-documentation/blob/main/doc/specification/module-structure.adoc[Module Structure Specification].
 
+== The Shared Foundation
+
+The module stands on the JGit foundation of `git-document-repository`, `de.cuioss:git-core` (and, in the test scope,
+`de.cuioss:git-testing`). `git-core` holds the hardened file system, the remote policy, the identity rules, the result
+and outcome types and the repository and working-tree operations; this module is a facade over them, plus what the
+foundation does not serve:
+
+* the commit with an explicit path set and its refusals;
+* the worktree digest `git.worktree-sha`, whose version-1 framing is a contract of PM-MCP;
+* the project reads (the status with the ignored listing, the merge base, the tree listing, the blame, the trial merge,
+  the diff and the range log) and the capture operations;
+* the corpus adapter `JGitSourceRepository`.
+
+The dependency is a `SNAPSHOT` until the library has its first release; its version is the root POM's property
+`version.git-document-repository`, and `.mvn/settings.xml` resolves it through the profile `cuioss-snapshots` only.
+link:doc/adr/provider-git/017-the-foundation-is-a-snapshot-dependency-on-git-core.adoc[ADR 017] records the route, the
+reproducibility cost and the one edit that moves it to the release;
+link:doc/adr/provider-git/018-git-operations-stays-the-facade-over-git-core.adoc[ADR 018] the facade and its one
+mapping class; link:doc/adr/provider-git/019-the-commit-with-paths-and-the-worktree-digest-stay-local.adoc[ADR 019]
+what stays local; link:doc/adr/provider-git/020-the-project-reads-are-matched-to-the-library-per-operation.adoc[ADR 020]
+the operation-by-operation match.
+
+The contract speaks the library's `GitResult` and `GitOutcome`. An outcome the library does not name is reported under
+its nearest constant with a detail that opens with the lost class, mapped in one place
+(`GitCoreMapping`).
+
 == Packages
 
 The line is the first sentence of the package's `package-info.java`.
 
-* `de.planmarshall.provider.git`: the git contract of PM-MCP and its native variant on JGit.
+* `de.planmarshall.provider.git`: the git contract of PM-MCP, its native variant on JGit as a facade over the JGit
+foundation `de.cuioss:git-core`, the one outcome and credential mapping, and the cache repository adapter.
 * `de.planmarshall.provider.git.primitive`: the commit primitives of the sub-workflow `git.commit_and_push` (PM-WF-16) over the port `CommitSite`, which the assembly implements per scope.
 * `de.planmarshall.provider.git.ported` (test tree): the ported-primitive tests of the git contract (PM-TEST-2, PM-MIG-4): Java tests of a primitive whose `plan-marshall` original is classified `Ported` in the migration inventory.
 
@@ -37,7 +64,13 @@ deployed with the `SNAPSHOT`). It holds the package `de.planmarshall.provider.gi
 the `CommitMessageGenerator` of valid Conventional Commit messages without a trailer, the `commitIds()` generator of a
 40-character hexadecimal commit id, the `repositoryNames()` generator of a repository name and the
 `GitGenerators` factory that registers them. The `test-jar` goal includes only this package, so the module's own tests
-are not published. No module of this repository consumes it; the assembly `plan-marshall-mcp` may, as a test-scope
+are not published.
+
+`git-testing` carries a generator pair of the same names for its own testing record and its own generators
+(`GitCredential`, `GitCredentialGenerator`, `GitGenerators`); they are the library's, not this module's, so a test here
+that needs a `GitOperations.GitCredential` keeps taking this artifact's generator.
+
+No module of this repository consumes the artifact; the assembly `plan-marshall-mcp` may, as a test-scope
 dependency of type `test-jar` whose version comes from the root POM's `dependencyManagement`. The artifact is the
 operator's decision of 2026-11-06 (PLAN-V2-92); its consumers are recorded in
 link:../../doc/adr/012-generator-artifacts.adoc[ADR 012].

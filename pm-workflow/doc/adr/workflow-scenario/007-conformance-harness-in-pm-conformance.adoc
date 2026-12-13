@@ -54,6 +54,11 @@ in `plan-marshall-mcp` (`worker-integration-tests`).
 * The package is not complete: its row stays in `doc/plans/README.adoc` and its package file stays in `doc/plans/`.
   Standing Rule R01, which has the plan's pull request remove both, is deferred with the package's unfinished
   deliverables.
+* *Superseded in part* (operator, 2026-12-11, PLAN-CL-01's grilling pass 2, H11): the row of `supervision-scenarios`
+  reads `done` without a link and its package file is deleted. The flip claims no deliverable that is not owed — D5 is
+  `plan-marshall-mcp`'s (`worker-integration-tests`) and D6 and D7 are `pm-conformance`'s, and all three are entries of
+  `doc/plans/owed-outside.adoc`. The alternative above stays its record: it was rejected when it was taken, and the
+  operator's later word is the one that stands.
 * The remaining work of the package is a plan in `plan-marshall-mcp` that hosts the behavioural scenarios, the
   baselines and the comparison footprint in `pm-conformance`.
 * The `pm-scenario` harness in this repository keeps the deterministic half, complete: the operator act directive, the

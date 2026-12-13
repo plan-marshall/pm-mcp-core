@@ -9,6 +9,8 @@
  */
 package de.planmarshall.provider.git;
 
+import de.cuioss.git.document.core.CapabilityRefusedException;
+import de.cuioss.git.document.core.RefusingFS;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -106,7 +108,7 @@ public final class CommitPathRefusals {
      * state it cannot read (see {@link de.planmarshall.provider.git.primitive.CommitSite#dirtyPaths}). The
      * {@link JGitInternalException} arm of the catch is the defensive twin of the {@link IOException} one and no test
      * reaches it: the one internal exception this path could raise deliberately is
-     * {@link RefusingFS.CapabilityRefusedException}, and the path starts no process.
+     * {@link CapabilityRefusedException}, and the path starts no process.
      *
      * @param worktree the worktree root
      * @param names    the repository-relative candidates
