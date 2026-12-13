@@ -898,6 +898,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The re-computation of `config_hash` at every phase handshake and at Phase 6 entry, and the wiring of the value into the composition request. This row is the one place the register states it; the configuration model's row names it.
 |`plan-marshall-mcp` (the assembly)
 |`domain-extensions-and-architecture`
+
+|The resume form's wiring in the assembly
+|package `profile-verification-stages`, closed by PLAN-CL-70 deliverable 3
+|The assembly reads the draft's `headless.resumability.resume.argv` into `StageHarness.resumeArguments` (exactly one `{{session_id}}` token), its `hold` and `resume` declarations and the chosen resume delay into `ResumabilityStage.Setup(holdDeclared, resumeDeclared, resumeDelaySeconds)`, and fills `StageFacts.sessionId` from the job's structured result at `session_id`; without the session id the resume stays unmeasured. The stage's stale refusal resumes the session the first job obtained, so a harness that continues a session of the chosen age measures no staleness — the age the operator chooses must lie below the harness's own limit, which the live measurement names.
+|`plan-marshall-mcp` (the assembly, the profile verification's composition)
+|none
 |===
 
 == To `pm-mcp-clients`
@@ -1145,6 +1151,11 @@ Items only the operator can close, on their own host or in their own accounts.
 |The filing of an upstream lesson by the runtime is a later improvement (L-87) and belongs to the documentation repository's improvement list.
 |`plan-marshall-documentation` (L-87), on the operator's word
 |`lesson-lifecycle`
+|The live hold, resume and fault-matrix measurements of the profile verification
+|package `profile-verification-stages`, closed by PLAN-CL-70 deliverable 3
+|Every proof of the stages `resumability` and `faults` is the scripted fixture harness: the live hold — which this repository's stage reports `not_measured` for every draft and never `hold=true` —, the live resume after the chosen delay, and the fault matrix at ten trials on a real harness are owed on a host with the harness (`PM-WATCH-CLIENT-22`), and the model-token cost of those runs is part of the item. Whether the stage's chosen resume delay lies below the harness's own session limit is settled by the same run.
+|the operator (a host with the harness)
+|none
 |===
 
 == Unowned

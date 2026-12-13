@@ -20,12 +20,14 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntFunction;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
@@ -376,6 +378,141 @@ class FaultsAndResumabilityStageTest {
                             "The hold's elapsed time credits no hold"),
                     () -> assertEquals(13, evaluation.resume().longestSeconds(),
                             "The resume window is the time before the resume started"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the resume form's residue")
+    class ResumeResidue {
+
+        @Test
+        @DisplayName("leaves the resume unmeasured when the first job's id is no plain token")
+        void aSessionIdThatIsNoPlainTokenIsRefused() throws Exception {
+            // The separator makes the id no plain token; the value is the contract this test measures.
+            var invalid = words().next() + ";" + words().next();
+            var seen = new ArrayList<String>();
+            var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true));
+            var evaluators = prerequisites();
+            evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+            var run = StageRunner.run(StageRunRequest.builder()
+                    .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                            VerificationStages.RESUMABILITY))
+                    .consent(StageConsent.all())
+                    .workers(workers(task -> {
+                        if (!VerificationStages.RESUMABILITY.equals(task.stage())) {
+                            return job(StageJobOutcome.SUCCEEDED, words().next());
+                        }
+                        var canary = canaryOf(task);
+                        var name = task.argv().getLast();
+                        if (ResumabilityStage.HOLD_TASK.equals(name)) {
+                            return job(StageJobOutcome.SUCCEEDED, "continued " + canary, invalid);
+                        }
+                        if (ResumabilityStage.RESUME_TASK.equals(name)) {
+                            seen.addAll(task.argv());
+                            return job(StageJobOutcome.SUCCEEDED, "continued " + canary, invalid);
+                        }
+                        return job(StageJobOutcome.FAILED, "refused");
+                    }))
+                    .tasks(tasks())
+                    .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                    .evaluators(Map.copyOf(evaluators))
+                    .workspaceParent(workspaceParent)
+                    .cancellation(StageCancellation.none())
+                    .build());
+
+            assertAll(
+                    () -> assertFalse(seen.contains(invalid),
+                            "An id that is no plain token reaches no argument"),
+                    () -> assertFalse(((ResumabilityEvaluation) run
+                            .evaluationOf(VerificationStages.RESUMABILITY).orElseThrow()).resume().measured(),
+                            "An id that is no plain token is no resume"),
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
+                            "The declared resume stayed unmeasured"),
+                    () -> assertEquals("form_not_measured",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the unmeasured form"));
+        }
+
+        @Test
+        @DisplayName("runs the stale refusal on the session the first job obtained")
+        void theStaleRefusalRunsOnTheFirstJobsSession() throws Exception {
+            // The id the stage used to invent instead of obtaining one; the value is the contract this test measures.
+            var invented = "pm-stale-session";
+            var staleArgs = new ArrayList<List<String>>();
+            var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true));
+            var evaluators = prerequisites();
+            evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+            var run = StageRunner.run(StageRunRequest.builder()
+                    .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                            VerificationStages.RESUMABILITY))
+                    .consent(StageConsent.all())
+                    .workers(workers(task -> {
+                        if (!VerificationStages.RESUMABILITY.equals(task.stage())) {
+                            return job(StageJobOutcome.SUCCEEDED, words().next());
+                        }
+                        var canary = canaryOf(task);
+                        var name = task.argv().getLast();
+                        if (ResumabilityStage.HOLD_TASK.equals(name)
+                                || ResumabilityStage.RESUME_TASK.equals(name)) {
+                            return job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID);
+                        }
+                        if (ResumabilityStage.STALE_TASK.equals(name)) {
+                            staleArgs.add(List.copyOf(task.argv()));
+                        }
+                        return job(StageJobOutcome.FAILED, "refused");
+                    }))
+                    .tasks(tasks())
+                    .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                    .evaluators(Map.copyOf(evaluators))
+                    .workspaceParent(workspaceParent)
+                    .cancellation(StageCancellation.none())
+                    .build());
+
+            assertAll(
+                    () -> assertTrue(staleArgs.getFirst().contains(SESSION_ID),
+                            "The stale refusal resumes the session the first job obtained"),
+                    () -> assertFalse(staleArgs.getFirst().contains(invented),
+                            "The stale refusal invents no session id"));
+        }
+
+        @Test
+        @DisplayName("starts the resume job after the draft's chosen delay")
+        void theResumeRunsAfterTheChosenDelay() throws Exception {
+            var holdEnded = new AtomicReference<Instant>();
+            var resumeStarted = new AtomicReference<Instant>();
+            var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true));
+            var evaluators = prerequisites();
+            evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+            StageRunner.run(StageRunRequest.builder()
+                    .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                            VerificationStages.RESUMABILITY))
+                    .consent(StageConsent.all())
+                    .workers(workers(task -> {
+                        if (!VerificationStages.RESUMABILITY.equals(task.stage())) {
+                            return job(StageJobOutcome.SUCCEEDED, words().next());
+                        }
+                        var canary = canaryOf(task);
+                        var name = task.argv().getLast();
+                        if (ResumabilityStage.HOLD_TASK.equals(name)) {
+                            var job = job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID);
+                            holdEnded.set(Instant.now());
+                            return job;
+                        }
+                        if (ResumabilityStage.RESUME_TASK.equals(name)) {
+                            resumeStarted.set(Instant.now());
+                            return job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID);
+                        }
+                        return job(StageJobOutcome.FAILED, "refused");
+                    }))
+                    .tasks(tasks())
+                    .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                    .evaluators(Map.copyOf(evaluators))
+                    .workspaceParent(workspaceParent)
+                    .cancellation(StageCancellation.none())
+                    .build());
+
+            assertTrue(Duration.between(holdEnded.get(), resumeStarted.get()).toMillis() >= 1_000,
+                    "The resume job starts after the chosen delay");
         }
     }
 

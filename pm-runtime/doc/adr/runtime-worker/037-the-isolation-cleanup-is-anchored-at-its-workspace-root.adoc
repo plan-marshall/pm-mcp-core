@@ -1,0 +1,74 @@
+= 037 — The isolation cleanup is anchored at the workspace root and reports a replaced component
+:revdate: 2026-12-13
+:revnumber: 1
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-13
+
+== Context
+
+`IsolationStage` deletes the settings file, the instruction files and the canary directory it wrote into the run's probe
+workspace, and it must never touch anything a worker placed elsewhere: a fallback launch runs in
+`job-isolation-N/work`, and the confinement grants the worker write access to that directory's parent, so the worker can
+replace its own `work` with a link to any directory the operator owns.
+
+The cleanup tested each component *below* the job root for a link: `deleteBelow(root, …)` removed the first link it met
+and stopped. That left the job root itself untested. A fallback `work` replaced by a link to a directory holding
+`.claude/settings.json` was therefore followed — `root.resolve(".claude").resolve("settings.json")` resolved through
+the link — and the stage deleted the operator's file. The instruction-file delete happened to remove such a link first
+for the launches whose instruction file lies inside `work`, which is why the defect only showed for the launch whose file
+lies above it; a delete that is safe only by the order of two unrelated loops is not safe.
+
+Two smaller shapes sat beside it: a worker-made non-empty directory in the canary directory made `close()` throw
+`DirectoryNotEmptyException`, and a throw out of `close()` loses every stage result of the run; and a component that was
+no longer a directory at all was deleted through as if it were.
+
+== Decision
+
+Every delete the cleanup makes is **anchored at the workspace root the stage created**. Before a job root is entered,
+`IsolationStage.entered` walks the components from the workspace root down to it — the job root itself included — and
+refuses the delete when one of them is no longer a real directory:
+
+* a component that is a link is **removed as the link** and the walk stops, so the target is never entered;
+* a component that is no longer a directory is **left alone** and the walk stops;
+* both cases log `PM_RUNTIME-164` (`ISOLATION_CLEANUP_NOT_ANCHORED`) with the component, so the replacement is visible;
+  the cleanup reports instead of throwing, because its caller keeps the stage's results only while `close()` returns.
+
+The instruction files are deleted through the same `deleteBelow` rule they always used, and the canary directory's entries
+are removed recursively without following a link — a directory the worker made there goes with its content, so a
+non-empty directory is no exception.
+
+== Alternatives considered
+
+* **Remove the whole workspace recursively at the end of the run.** Rejected: the runner removes the workspace itself,
+  and a worker the supervisor did not confirm ended keeps it (ADR runtime-worker/035); the stage must remove only its
+  own files.
+* **Delete with `SecureDirectoryStream`, which resolves one component at a time.** Rejected for this plan, not on merit:
+  it changes the shape of every delete and is owed as its own follow-up (the check-then-delete window stays open either
+  way). The anchoring removes the *reachable* defect — the job root nobody checked — without that rewrite.
+* **Throw from `close()` on a replaced component.** Rejected: the runner reads a throw as the stage's failure and the
+  stage's results are lost, which is the second defect this decision closes.
+* **Silently skip the replaced component.** Rejected: the operator has no way to see that a worker replaced a component
+  of its own job root.
+
+== Consequences
+
+* A worker that replaces any component of its job root can no longer make the stage delete through it; the stage loses
+  nothing it measured and the replacement is in the log.
+* The anchoring adds one `isDirectory(NOFOLLOW_LINKS)` per component per job root — three components and three job roots
+  for the fallback harness, an unmeasurable cost.
+* The check-then-delete window of a component swapped between the check and the delete stays open; the
+  `SecureDirectoryStream` walk that closes it is owed in `doc/plans/owed-outside.adoc`.
+* `IsolationStageTest` pins the three shapes: a linked fallback `work` leaves its target's `settings.json` and loses the
+  link while a real `work` is cleaned as before, a worker-made directory in the canary directory is removed without an
+  exception, and `IsolationCleanupReportTest` pins the WARN.
+
+== Source
+
+The landing analysis of PLAN-V2-287 (finding L3-1) and the staged fix plan PLAN-CL-70, deliverable 1; the operator's
+standing rule that the operator's home is never left changed by a worker.
