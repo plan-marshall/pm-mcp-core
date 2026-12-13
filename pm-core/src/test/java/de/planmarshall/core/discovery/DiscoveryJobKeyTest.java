@@ -223,6 +223,30 @@ class DiscoveryJobKeyTest {
     class GradleDescriptorSet {
 
         @Test
+        @DisplayName("treats every catalog as an input when one import is unresolvable")
+        void treatsEveryCatalogAsAnInputWhenOneImportIsUnresolvable() {
+            var files = new LinkedHashMap<String, byte[]>();
+            files.put("settings.gradle", bytes("""
+                    rootProject.name = 'demo'
+                    versionCatalogs {
+                        from(files("catalog/a.toml"))
+                        from (files("catalog/" + "b.toml"))
+                    }
+                    """));
+            files.put("catalog/a.toml", bytes("[versions]\n"));
+            files.put("catalog/b.toml", bytes("[versions]\n"));
+            var key = DiscoveryJobKey.of(GRADLE, files,
+                    DiscoveryTemplates.compiledDefault(GRADLE).orElseThrow(), digest(), digest());
+
+            var changed = DiscoveryJobKey.of(GRADLE, with(files, "catalog/b.toml", "# changed\n"),
+                    DiscoveryTemplates.compiledDefault(GRADLE).orElseThrow(), key.environmentDigest(),
+                    key.settingsDigest());
+
+            assertNotEquals(key.descriptorDigest(), changed.descriptorDigest(),
+                    "A catalog beside an unresolvable import changes the hash");
+        }
+
+        @Test
         @DisplayName("changes the key for a catalog the settings build from an expression")
         void changesTheKeyForAnExpressionCatalog() {
             var files = new LinkedHashMap<>(gradleFiles());

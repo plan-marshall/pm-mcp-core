@@ -72,7 +72,7 @@ String settingsDigest) {
     private static final String GRADLE_DIRECTORY = "gradle";
     private static final String LIBRARY_CATALOG = "libs.versions.toml";
     private static final String TOML = ".toml";
-    private static final String CATALOG_IMPORT = "from(";
+    private static final Pattern IMPORT_CALL = Pattern.compile("from\\s*\\(");
     private static final String MAVEN_DIRECTORY = ".mvn";
     private static final String POM = "pom.xml";
     private static final String GRADLE_PROPERTIES = "gradle.properties";
@@ -213,10 +213,11 @@ String settingsDigest) {
                 .filter(catalog -> !catalog.startsWith("/"))
                 .map(catalog -> normalize(directory + catalog))
                 .toList();
-        if (!literal.isEmpty()) {
-            return literal.contains(path);
+        if (literal.contains(path)) {
+            return true;
         }
-        return text.contains(CATALOG_IMPORT) && path.endsWith(TOML);
+        var imports = IMPORT_CALL.matcher(text).results().count();
+        return literal.size() < imports && path.endsWith(TOML);
     }
 
     private static String templateDigest(ProjectEnrolment.Argv template) {
