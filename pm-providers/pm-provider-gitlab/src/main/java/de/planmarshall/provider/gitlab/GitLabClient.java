@@ -984,7 +984,7 @@ public final class GitLabClient {
      */
     public Result<GroupRead> groupProjects(String group) {
         PagedResult pages = http.getAll("groups/" + URLEncoder.encode(group, StandardCharsets.UTF_8)
-                + "/projects?include_subgroups=false&with_shared=false&per_page=100", MAX_PAGES);
+                + "/projects?include_subgroups=true&with_shared=false&per_page=100", MAX_PAGES);
         if (pages.pages().isEmpty()) {
             Response failed = pages.last();
             return failed.outcome() == Response.Outcome.HTTP_ERROR && (failed.status() == 404 || failed.status() == 403)
@@ -1052,12 +1052,7 @@ public final class GitLabClient {
                 + "/search?scope=blobs&search=" + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&per_page=100",
                 MAX_SEARCH_PAGES);
         if (pages.pages().isEmpty()) {
-            Response failed = pages.last();
-            if (failed.outcome() == Response.Outcome.HTTP_ERROR && failed.status() >= 400 && failed.status() < 500) {
-                String reason = reasonOf(failed.body());
-                return Result.of(Result.Outcome.REJECTED, reason.isEmpty() ? failed.detail() : reason);
-            }
-            return Result.failed(failed);
+            return Result.failed(pages.last());
         }
         if (!pages.last().isOk()) {
             return Result.failed(pages.last());
@@ -1104,9 +1099,10 @@ public final class GitLabClient {
     }
 
     /**
-     * Classifies the entry the file read would address, from its directory's tree read:
-     * {@link CheckRuns.Completeness#COMPLETE} for a plain blob, {@code REJECTED} with the closed refusal for a
-     * directory, a symbolic link and a submodule, and {@code NOT_FOUND} for an entry the ref does not hold.
+     * Classifies the entry the file read would address, from its directory's tree read, which is paged like every
+     * other read: {@link CheckRuns.Completeness#COMPLETE} for a plain blob, {@code REJECTED} with the closed refusal
+     * for a directory, a symbolic link and a submodule, and {@code NOT_FOUND} for an entry the ref does not hold. A
+     * listing the page bound cut is a failure, never a definitive absence: the entry may lie beyond the bound.
      */
     private Result<CheckRuns.Completeness> entryCompleteness(String path, String ref) {
         int slash = path.lastIndexOf('/');
@@ -1115,31 +1111,34 @@ public final class GitLabClient {
         String target = project + "/repository/tree?ref=" + URLEncoder.encode(ref, StandardCharsets.UTF_8)
                 + (directory.isEmpty() ? "" : "&path=" + URLEncoder.encode(directory, StandardCharsets.UTF_8))
                 + "&per_page=100";
-        Response response = http.get(target);
-        if (!response.isOk()) {
-            return Result.failed(response);
+        PagedResult pages = http.getAll(target, MAX_PAGES);
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
+            return Result.failed(pages.last());
         }
-        if (!(Json.parseOrNull(response.body()).orElse(null) instanceof List<?> entries)) {
-            return Result.of(Result.Outcome.FAILED, "a repository-tree page is not a JSON array");
+        for (String page : pages.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> entries)) {
+                return Result.of(Result.Outcome.FAILED, "a repository-tree page is not a JSON array");
+            }
+            for (Object entry : entries) {
+                if (!name.equals(Json.string(entry, MEMBER_NAME).orElse(""))) {
+                    continue;
+                }
+                Optional<String> mode = text(entry, "mode");
+                Optional<String> type = text(entry, "type");
+                if (MODE_DIRECTORY.equals(mode.orElse("")) || "tree".equals(type.orElse(""))) {
+                    return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.DIRECTORY.detail());
+                }
+                if (MODE_SUBMODULE.equals(mode.orElse("")) || "commit".equals(type.orElse(""))) {
+                    return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SUBMODULE.detail());
+                }
+                if (MODE_SYMLINK.equals(mode.orElse(""))) {
+                    return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SYMBOLIC_LINK.detail());
+                }
+                return Result.ok(CheckRuns.Completeness.COMPLETE);
+            }
         }
-        for (Object entry : entries) {
-            if (!name.equals(Json.string(entry, MEMBER_NAME).orElse(""))) {
-                continue;
-            }
-            Optional<String> mode = text(entry, "mode");
-            Optional<String> type = text(entry, "type");
-            if (MODE_DIRECTORY.equals(mode.orElse("")) || "tree".equals(type.orElse(""))) {
-                return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.DIRECTORY.detail());
-            }
-            if (MODE_SUBMODULE.equals(mode.orElse("")) || "commit".equals(type.orElse(""))) {
-                return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SUBMODULE.detail());
-            }
-            if (MODE_SYMLINK.equals(mode.orElse(""))) {
-                return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SYMBOLIC_LINK.detail());
-            }
-            return Result.ok(CheckRuns.Completeness.COMPLETE);
-        }
-        return Result.of(Result.Outcome.NOT_FOUND, path + "@" + ref);
+        return pages.complete() ? Result.of(Result.Outcome.NOT_FOUND, path + "@" + ref)
+                : Result.of(Result.Outcome.FAILED, "the directory listing reached its page cap");
     }
 
     private static Result<RepositoryFile> fileOf(String body, String path, String ref) {
@@ -1156,7 +1155,7 @@ public final class GitLabClient {
         }
         byte[] bytes;
         try {
-            bytes = Base64.getMimeDecoder().decode(content.get());
+            bytes = Base64.getDecoder().decode(content.get().replaceAll("\\s", ""));
         } catch (IllegalArgumentException _) {
             return Result.of(Result.Outcome.FAILED, "the file content is not base64");
         }
@@ -1165,9 +1164,13 @@ public final class GitLabClient {
                 .completeness(CheckRuns.Completeness.COMPLETE).build());
     }
 
-    /** @return the file-read path of the project, the whole file path URL-encoded */
+    /**
+     * @return the file-read path of the project, the whole file path URL-encoded, a space as {@code %20} never
+     *         {@code +}
+     */
     private String filePath(String path) {
-        return project + "/repository/files/" + URLEncoder.encode(path, StandardCharsets.UTF_8);
+        return project + "/repository/files/"
+                + URLEncoder.encode(path, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     private static boolean validIid(long iid) {

@@ -46,8 +46,9 @@ public record CheckRuns(List<Check> checks, Completeness completeness, @Nullable
         /** Every page was read and every answered page was readable. */
         COMPLETE,
         /**
-         * The read is incomplete for a cause the value does not classify: the {@link CheckRuns#cause() cause} names it,
-         * and it never counts as a green check.
+         * The read is incomplete for a cause the value does not classify: the {@link CheckRuns#cause() cause of the
+         * check read} names it, and it never counts as a green check. The four granted reads answer one of the bounds
+         * below instead; a read of them that cannot name its bound does not answer this value.
          */
         INCOMPLETE,
         /** The read is incomplete: it stopped at the server's compiled page bound. */

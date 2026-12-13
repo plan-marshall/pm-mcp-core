@@ -44,7 +44,10 @@ the organisation's repositories at all, which is the read the grant authorises. 
 `contents: read`, the read-only set the specification names.
 
 An organisation whose installation is missing is `NOT_VISIBLE`, not an error: the forge answers `404`/`403`, and the
-provider reads it as the visibility answer it is.
+provider reads it as the visibility answer it is. GitHub reports the organisation's own repository totals at
+`GET /orgs/{org}`, so an installation that covers only part of the organisation is `NOT_VISIBLE` too: a listed count
+below the reported total is exactly the repositories the credential cannot see, and the read never presents the part it
+sees as the whole population.
 
 === A path that is no file is a closed refusal
 

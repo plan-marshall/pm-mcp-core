@@ -2229,4 +2229,108 @@ class GitHubCiProviderTest {
                 () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a traversal path is a refusal"),
                 () -> assertTrue(granted.requests().isEmpty(), "a traversal path sends no request"));
     }
+
+    /** @return the organisation read's own body (contract: GitHub's wire members for the repository totals) */
+    private static String organisationBody(int publicRepos) {
+        return "{\"login\":\"" + GRANT_ORGANISATION + "\",\"public_repos\":" + publicRepos + "}";
+    }
+
+    @Test
+    @DisplayName("orgRepos answers a whole organisation as complete")
+    void orgReposComplete(MockWebServer server) {
+        granted.on("GET", ORGANISATION_PATH, Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(1)));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
+
+        assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
+                "a list that reaches the reported total is complete");
+    }
+
+    @Test
+    @DisplayName("orgRepos answers repositories outside the installation as not_visible")
+    void orgReposOutsideTheInstallation(MockWebServer server) {
+        granted.on("GET", ORGANISATION_PATH, Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(3)));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
+
+        assertAll("the partly visible organisation",
+                () -> assertEquals(CheckRuns.Completeness.NOT_VISIBLE, result.value().completeness(),
+                        "repositories outside the installation are not_visible"),
+                () -> assertEquals(1, result.value().repositories().size(), "the visible repository is returned"));
+    }
+
+    @Test
+    @DisplayName("orgRepos refuses a repository target before anything is sent")
+    void orgReposRefusesARepositoryTarget(MockWebServer server) {
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)));
+
+        assertAll("the repository target",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a repository list names an organisation"),
+                () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
+    }
+
+    @Test
+    @DisplayName("codeSearch refuses a query that carries its own qualifier")
+    void codeSearchRefusesAForeignQualifier(MockWebServer server) {
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<CodeSearch> result = provider.codeSearch(GRANT, "needle org:other");
+
+        assertAll("the foreign qualifier",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "a query naming another organisation is refused"),
+                () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
+    }
+
+    @Test
+    @DisplayName("repoFile answers a symbolic link as a closed refusal")
+    void repoFileRefusesASymbolicLink(MockWebServer server) {
+        granted.on("GET", CONTENTS_PATH + "/link.txt?ref=main",
+                Routing.json(200, "{\"type\":\"symlink\",\"target\":\"../../etc/passwd\"}"));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<RepositoryFile> result = provider.repoFile(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)), "link.txt", "main");
+
+        assertAll("the link refusal",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a symbolic link is a refusal"),
+                () -> assertEquals(RepositoryFile.Refusal.SYMBOLIC_LINK.detail(), result.detail(),
+                        "a link is never followed"));
+    }
+
+    @Test
+    @DisplayName("repoFile answers a submodule as a closed refusal")
+    void repoFileRefusesASubmodule(MockWebServer server) {
+        granted.on("GET", CONTENTS_PATH + "/vendor?ref=main",
+                Routing.json(200, "{\"type\":\"submodule\",\"submodule_git_url\":\"https://example.com/x.git\"}"));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<RepositoryFile> result = provider.repoFile(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)), "vendor", "main");
+
+        assertAll("the submodule refusal",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a submodule is a refusal"),
+                () -> assertEquals(RepositoryFile.Refusal.SUBMODULE.detail(), result.detail(),
+                        "a submodule is never followed"));
+    }
+
+    @Test
+    @DisplayName("repoFile answers a path the ref does not hold as NOT_FOUND")
+    void repoFileMissingAtRef(MockWebServer server) {
+        granted.on("GET", CONTENTS_PATH + "/absent.txt?ref=nope",
+                Routing.json(404, "{\"message\":\"No commit found for the ref nope\"}"));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<RepositoryFile> result = provider.repoFile(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)), "absent.txt", "nope");
+
+        assertEquals(Result.Outcome.NOT_FOUND, result.outcome(), "an unresolved ref is not found");
+    }
 }

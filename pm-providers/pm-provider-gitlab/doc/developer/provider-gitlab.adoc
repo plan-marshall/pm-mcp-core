@@ -277,22 +277,24 @@ the named head and cancels each still running or pending (`POST .../pipelines/{i
 `ci.org-repos`, `ci.code-search`, `ci.repo-file` and `ci.labels` address a `GrantedTarget` and answer the completeness
 of the read (contract guide § The Granted Reads Beyond the Project; module ADR `provider-ci/023`).
 
-* *`ci.org-repos`* reads `GET /groups/{group}/projects?include_subgroups=false&with_shared=false&per_page=100` through
-  the `Link` pagination at most {@code MAX_PAGES} pages. A `404` or `403` is `not_visible`, because GitLab answers a
-  group the credential cannot see as a missing one; a cut read is `page_cap`. The project's full path is split into the
-  owner path and the name of the `RepositoryRef` (GitLab groups nest, so the owner is a path).
+* *`ci.org-repos`* reads `GET /groups/{group}/projects?include_subgroups=true&with_shared=false&per_page=100` through
+  the `Link` pagination at most 50 pages, so the subgroups' projects are part of the population. A `404` or `403` is
+  `not_visible`, because GitLab answers a group the credential cannot see as a missing one; a cut read is `page_cap`.
+  The project's full path is split into the owner path and the name of the `RepositoryRef` (GitLab groups nest, so the
+  owner is a path).
 * *`ci.code-search`* reads `GET /groups/{group}/search?scope=blobs&search=<query>&per_page=100`. GitLab names a match's
-  project by its id alone, so the provider resolves each distinct project id to its `path_with_namespace` once per call.
-  A GitLab instance whose group search is unavailable answers `4xx`; that is `REJECTED` with GitLab's own reason,
-  never an empty result. GitLab reports no incomplete-results flag, so a complete paged read is `complete` and a cut one
-  is `page_cap`.
+  project by its id alone, so the provider resolves each distinct project id to its `path_with_namespace` once per call,
+  and a failed project read keeps its own outcome (a rate limit keeps its reset instant). A GitLab instance whose group
+  search is unavailable (basic search without the group scope) answers `400` with its reason, which is `REJECTED`; a
+  credential refusal (`401`, `403`) and an unknown group (`404`) keep their own outcomes. GitLab reports no
+  incomplete-results flag, so a complete paged read is `complete` and a cut one is `page_cap`.
 * *`ci.repo-file`* reads `GET /projects/{id}/repository/files/{path}?ref=`, the path URL-encoded as one segment. The
   file read hands out a symbolic link's *target* as content, so the entry is classified first from its directory's
-  tree entry (`GET /projects/{id}/repository/tree?path=<directory>&ref=`): mode `040000` (or type `tree`) is the
+  tree entry (`GET /projects/{id}/repository/tree?path=<directory>&ref=`, paged): mode `040000` (or type `tree`) is the
   directory refusal, `160000` (or type `commit`) the submodule refusal, `120000` the symbolic-link refusal. A tree
-  that answers `404` is an unresolved ref: `NOT_FOUND`. Encoding other than `base64` is `provider_result_cap` with an
-  empty content.
-* *`ci.labels`* reads `GET /projects/{id}/labels?per_page=100`, at most {@code MAX_LABEL_PAGES} pages.
+  that answers `404` is an unresolved ref: `NOT_FOUND`; a listing the page bound cut is `FAILED`, never a definitive
+  absence. Encoding other than `base64` is `provider_result_cap` with an empty content.
+* *`ci.labels`* reads `GET /projects/{id}/labels?per_page=100`, at most 10 pages.
 
 == The `glab` Variant
 

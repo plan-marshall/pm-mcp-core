@@ -177,7 +177,8 @@ public final class HttpClient implements AutoCloseable {
         HttpRequest.Builder builder = handler.requestBuilder().uri(uri)
                 .method(method, jsonBody == null ? BodyPublishers.noBody() : BodyPublishers.ofString(jsonBody));
         defaultHeaders.forEach(builder::header);
-        requestHeaders.forEach(builder::header);
+        // a request's own headers replace the client's default of the same name (the search's media type)
+        requestHeaders.forEach(builder::setHeader);
         if (jsonBody != null) {
             builder.header("Content-Type", "application/json");
         }

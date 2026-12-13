@@ -104,6 +104,11 @@ public final class GitHubCiProvider implements CiProvider {
             "the changed-files read of the pull request answered not found";
     /** The statuses with which GitHub refuses a merge or an enqueue and whose body the follow-up read decides. */
     private static final Set<Integer> AMBIGUOUS_REFUSAL_STATUSES = Set.of(405, 422);
+    /**
+     * The qualifiers a granted code search must not carry: the provider adds the granted organisation's own, and a
+     * second organisation, repository or user qualifier would widen or divert the search.
+     */
+    private static final List<String> FOREIGN_QUALIFIERS = List.of("org:", "repo:", "user:");
     /** The refusal texts with which GitHub answers that the head moved since the barrier evaluated it. */
     private static final List<String> HEAD_MOVED_MARKERS =
             List.of("head branch was modified", "expected head oid");
@@ -565,6 +570,10 @@ public final class GitHubCiProvider implements CiProvider {
         if (query.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the search text is never blank");
         }
+        Optional<String> qualifier = qualifierRefusal(query);
+        if (qualifier.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, qualifier.get());
+        }
         // the organisation qualifier is the provider's, so the search cannot leave the granted target
         String organisation = ((GrantedTarget.Organisation) target).name();
         Result<GitHubClient.SearchAnswer> read = client.codeSearch(query + " org:" + organisation);
@@ -617,6 +626,20 @@ public final class GitHubCiProvider implements CiProvider {
     private static Optional<String> organisationRefusal(GrantedTarget target) {
         return target instanceof GrantedTarget.Organisation ? Optional.empty()
                 : Optional.of("the read names an organisation, not one repository");
+    }
+
+    /**
+     * The qualifiers a caller's own query must not carry: the provider adds the granted organisation's qualifier, and a
+     * second organisation, repository or user qualifier would let the search leave the grant's target.
+     *
+     * @param query the search text
+     * @return the reason the query is refused; empty when the provider's qualifier is the only one
+     */
+    private static Optional<String> qualifierRefusal(String query) {
+        String lowered = query.toLowerCase(Locale.ROOT);
+        return FOREIGN_QUALIFIERS.stream().anyMatch(lowered::contains)
+                ? Optional.of("the search names its own organisation or repository")
+                : Optional.empty();
     }
 
     /**

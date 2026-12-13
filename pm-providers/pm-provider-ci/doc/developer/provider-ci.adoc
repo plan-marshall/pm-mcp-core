@@ -345,7 +345,7 @@ with `PATCH /repos/{o}/{r}/pulls/{n}` after the comment and cancels with `POST .
 closes with `PUT .../merge_requests/{iid}` and `state_event: close` after the note and cancels with
 `POST .../pipelines/{id}/cancel`. Both are write operations.
 
-[#the-closed-unsupported-answer]
+[#the-granted-reads-beyond-the-project]
 == The Granted Reads Beyond the Project (`ci.org-repos`, `ci.code-search`, `ci.repo-file`, `ci.labels`)
 _Requirements: link:{docs}/Requirements.adoc#PM-SEC-2[PM-SEC-2], link:{docs}/Requirements.adoc#PM-EXEC-5[PM-EXEC-5]_
 
@@ -397,7 +397,7 @@ no content for.
 
 |`NOT_VISIBLE`
 |Repositories the credential cannot see, where the provider reports them (GitHub's missing installation of an
-organisation, a group the credential cannot see).
+organisation, its listed count below the organisation's own total, a group the credential cannot see).
 
 |`INCOMPLETE`
 |An incomplete read whose cause the type does not classify; the check read names it in its `cause`.
@@ -414,6 +414,7 @@ instant of the forge's answer, and the read is not retried by itself: the consum
 *External text.* The search excerpts and the file content are remote text. This contract returns them unvalidated and
 says so; the consumer runs the level-1 validator before a model sees them (`PM-SEC-1`).
 
+[#the-closed-unsupported-answer]
 == The Closed Unsupported Answer (`Result.Outcome.UNSUPPORTED`)
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13]_
 

@@ -528,15 +528,16 @@ public final class GitLabCiProvider implements CiProvider {
             return read.asFailure();
         }
         GitLabClient.SearchAnswer answer = Objects.requireNonNull(read.value());
-        var repositoriesByProject = new LinkedHashMap<String, Optional<RepositoryRef>>();
+        var repositoriesByProject = new LinkedHashMap<String, Result<RepositoryRef>>();
         var matches = new ArrayList<CodeSearchMatch>();
         for (GitLabClient.SearchHit hit : answer.hits()) {
-            Optional<RepositoryRef> repository = repositoriesByProject.computeIfAbsent(hit.projectId(),
+            Result<RepositoryRef> repository = repositoriesByProject.computeIfAbsent(hit.projectId(),
                     id -> projectRepository(client, id));
-            if (repository.isEmpty()) {
-                return Result.of(Result.Outcome.FAILED, "a search match names no project path");
+            if (!repository.isOk()) {
+                // a failed project read keeps its own outcome, with the reset instant of a rate limit
+                return repository.asFailure();
             }
-            matches.add(new CodeSearchMatch(repository.get(), hit.path(), hit.excerpt()));
+            matches.add(new CodeSearchMatch(Objects.requireNonNull(repository.value()), hit.path(), hit.excerpt()));
         }
         return Result.ok(new CodeSearch(matches, answer.completeness()));
     }
@@ -598,11 +599,16 @@ public final class GitLabCiProvider implements CiProvider {
     /**
      * @param client    the group's client
      * @param projectId the project id a search match names
-     * @return the repository of that project path; empty when the project path is no repository path
+     * @return the repository of that project path, or the failed read of the project
      */
-    private Optional<RepositoryRef> projectRepository(GitLabClient client, String projectId) {
+    private Result<RepositoryRef> projectRepository(GitLabClient client, String projectId) {
         Result<GitLabClient.Project> project = client.project(projectId);
-        return project.isOk() ? repositoryOf(Objects.requireNonNull(project.value()).path()) : Optional.empty();
+        if (!project.isOk()) {
+            return project.asFailure();
+        }
+        return repositoryOf(Objects.requireNonNull(project.value()).path())
+                .map(Result::ok)
+                .orElseGet(() -> Result.of(Result.Outcome.FAILED, "a search match names no project path"));
     }
 
     private static PullRequestCreation.Created created(RepositoryRef repository, GitLabClient.CreatedPayload payload) {

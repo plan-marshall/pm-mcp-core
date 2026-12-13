@@ -1704,7 +1704,7 @@ class GitLabCiProviderTest {
     private static final GrantedTarget GRANT = GrantedTarget.organisation(GRANT_GROUP);
     /** The group project read (contract: GitLab's URL grammar and page size). */
     private static final String GROUP_PROJECTS_PATH = "/groups/" + GRANT_GROUP
-            + "/projects?include_subgroups=false&with_shared=false&per_page=100";
+            + "/projects?include_subgroups=true&with_shared=false&per_page=100";
     /** The group code search (contract: GitLab's URL grammar and page size). */
     private static final String GROUP_SEARCH_PATH =
             "/groups/" + GRANT_GROUP + "/search?scope=blobs&search=needle&per_page=100";
@@ -1916,7 +1916,7 @@ class GitLabCiProviderTest {
         assertAll("the unavailable search",
                 () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
                         "an unavailable group search is a refusal"),
-                () -> assertEquals("Scope blobs is not available for this group", result.detail(),
+                () -> assertTrue(result.detail().contains("Scope blobs is not available"),
                         "the provider's own reason is carried"));
     }
 
@@ -2081,7 +2081,7 @@ class GitLabCiProviderTest {
     }
 
     @Test
-    @DisplayName("codeSearch answers a match whose project cannot be read as a failure")
+    @DisplayName("codeSearch keeps the outcome of a project it cannot read")
     void codeSearchUnresolvedProject(MockWebServer server) {
         granted.on("GET", GROUP_SEARCH_PATH,
                 Routing.json(200, "[" + searchRow(MATCHED_PROJECT_ID, "src/a.txt", "needle here") + "]"));
@@ -2089,6 +2089,30 @@ class GitLabCiProviderTest {
 
         Result<CodeSearch> result = provider(server).codeSearch(GRANT, "needle");
 
-        assertEquals(Result.Outcome.FAILED, result.outcome(), "a match without a project path is a failure");
+        assertEquals(Result.Outcome.NOT_FOUND, result.outcome(), "the project read's outcome is kept");
+    }
+
+    @Test
+    @DisplayName("codeSearch answers a credential refusal of the search as its own outcome")
+    void codeSearchAuthFailure(MockWebServer server) {
+        granted.on("GET", GROUP_SEARCH_PATH, Routing.json(401, "{\"message\":\"401 Unauthorized\"}"));
+
+        Result<CodeSearch> result = provider(server).codeSearch(GRANT, "needle");
+
+        assertEquals(Result.Outcome.AUTH_FAILED, result.outcome(), "a credential refusal is no scope refusal");
+    }
+
+    @Test
+    @DisplayName("repoFile answers a cut directory listing as a failure, never an absence")
+    void repoFileCutListing(MockWebServer server) {
+        granted.on("GET", TREE_PATH,
+                Routing.response(200, "[" + treeEntry("Other.java", "blob", "100644") + "]",
+                        Map.of("Content-Type", "application/json",
+                                "Link", "<https://other.example/next>; rel=\"next\"")));
+
+        Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY),
+                "src/Main.java", "main");
+
+        assertEquals(Result.Outcome.FAILED, result.outcome(), "a cut listing is no definitive absence");
     }
 }

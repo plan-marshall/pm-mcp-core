@@ -1173,8 +1173,40 @@ public final class GitHubClient {
                 repositories.add(new RepositorySlug(owner.get(), name.get()));
             }
         }
-        return Result.ok(new OrganisationRead(repositories, pages.complete() ? CheckRuns.Completeness.COMPLETE
-                : CheckRuns.Completeness.PAGE_CAP));
+        return Result.ok(new OrganisationRead(repositories, organisationCompleteness(organisation,
+                pages.complete(), repositories.size())));
+    }
+
+    /**
+     * The completeness of the organisation read: a cut page is {@code PAGE_CAP}; an organisation whose repositories
+     * the credential cannot all see — GitHub reports the organisation's own totals, so a listed count below them is a
+     * visibility answer — is {@code NOT_VISIBLE}, never a complete list of a population the credential only partly
+     * reaches.
+     */
+    private CheckRuns.Completeness organisationCompleteness(String organisation, boolean allPagesRead, int listed) {
+        if (!allPagesRead) {
+            return CheckRuns.Completeness.PAGE_CAP;
+        }
+        Optional<Integer> reported = reportedRepositoryCount(organisation);
+        return reported.isPresent() && listed < reported.get() ? CheckRuns.Completeness.NOT_VISIBLE
+                : CheckRuns.Completeness.COMPLETE;
+    }
+
+    /**
+     * @param organisation the organisation login
+     * @return the number of repositories GitHub reports for the organisation; empty where the answer carries no
+     *         count or the read fails
+     */
+    private Optional<Integer> reportedRepositoryCount(String organisation) {
+        Response response = http.get("orgs/" + URLEncoder.encode(organisation, StandardCharsets.UTF_8));
+        if (!response.isOk()) {
+            return Optional.empty();
+        }
+        Object json = Json.parseOrNull(response.body()).orElse(null);
+        int publicRepos = Json.string(json, "public_repos").flatMap(GitHubClient::count).orElse(0);
+        int privateRepos = Json.string(json, "total_private_repos").flatMap(GitHubClient::count).orElse(0);
+        int total = publicRepos + privateRepos;
+        return total > 0 ? Optional.of(total) : Optional.empty();
     }
 
     /**
@@ -1343,7 +1375,7 @@ public final class GitHubClient {
         }
         byte[] bytes;
         try {
-            bytes = Base64.getMimeDecoder().decode(content.get());
+            bytes = Base64.getDecoder().decode(content.get().replaceAll("\\s", ""));
         } catch (IllegalArgumentException _) {
             return Result.of(Result.Outcome.FAILED, "the file content is not base64");
         }
@@ -1352,11 +1384,11 @@ public final class GitHubClient {
                 .completeness(CheckRuns.Completeness.COMPLETE).build());
     }
 
-    /** @return the path with every segment encoded, its separators kept */
+    /** @return the path with every segment encoded, its separators kept; a space is {@code %20}, never {@code +} */
     private static String encodedPath(String path) {
         return Arrays.stream(path.split("/", -1))
-                .map(segment -> URLEncoder.encode(segment, StandardCharsets.UTF_8)).reduce((left, right) -> left + "/"
-                + right).orElse("");
+                .map(segment -> URLEncoder.encode(segment, StandardCharsets.UTF_8).replace("+", "%20"))
+                .reduce((left, right) -> left + "/" + right).orElse("");
     }
 
     private static CheckRuns.State checkState(String status) {

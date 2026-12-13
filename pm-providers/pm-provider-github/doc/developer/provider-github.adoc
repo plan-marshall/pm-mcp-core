@@ -325,19 +325,22 @@ The permission sets are `GitHubOperation.PULL_REQUEST_CLOSE` and `GitHubOperatio
 `ci.org-repos`, `ci.code-search`, `ci.repo-file` and `ci.labels` address a `GrantedTarget` and answer the completeness
 of the read (contract guide § The Granted Reads Beyond the Project; module ADR `provider-ci/023`).
 
-* *`ci.org-repos`* reads `GET /orgs/{org}/repos?type=all&per_page=100` through the `Link` pagination, at most
-  {@code MAX_ORGANISATION_PAGES} pages. A `404` or `403` is `not_visible`, because GitHub reports an organisation the
-  installation does not cover as an invisible one; a cut read is `page_cap`.
+* *`ci.org-repos`* reads `GET /orgs/{org}/repos?type=all&per_page=100` through the `Link` pagination, at most 50
+  pages. A `404` or `403` is `not_visible`, because GitHub reports an organisation the installation does not cover as
+  an invisible one; a cut read is `page_cap`. GitHub reports the organisation's own repository totals at
+  `GET /orgs/{org}`, so a listed count below them is `not_visible` too: repositories outside the installation are
+  invisible, and the read never presents the part it sees as the whole population.
 * *`ci.code-search`* reads `GET /search/code?q=<query>+org:<organisation>&per_page=100` in the
   `application/vnd.github.text-match+json` media type, because the matched excerpt of a hit travels only there
-  (`GitHubClient.TEXT_MATCH_HEADERS`). The provider appends the organisation qualifier itself, so the search cannot
-  leave the granted target. The read follows the `Link` pagination at most {@code MAX_SEARCH_PAGES} pages and reports
-  GitHub's `incomplete_results` flag first (`provider_result_cap`), the page bound next (`page_cap`) and a
-  `total_count` above the matches it listed last (`provider_result_cap`, GitHub's own 1000-result cap).
+  (`GitHubClient`'s text-match headers). The provider appends the organisation qualifier itself, so the search cannot
+  leave the granted target, and a query that carries its own `org:`, `repo:` or `user:` qualifier is refused before
+  anything is sent. The read follows the `Link` pagination at most 10 pages and reports GitHub's `incomplete_results`
+  flag first (`provider_result_cap`), the page bound next (`page_cap`) and a `total_count` above the matches it listed
+  last (`provider_result_cap`, GitHub's own 1000-result cap).
 * *`ci.repo-file`* reads `GET /repos/{owner}/{repo}/contents/{path}?ref=`; GitHub names the entry type itself, so a
   `dir`, `symlink` and `submodule` answer is the closed refusal without a second read. `encoding: none` is the file
   above the one-megabyte inline limit: `provider_result_cap` with an empty content, never a cut file.
-* *`ci.labels`* reads `GET /repos/{owner}/{repo}/labels?per_page=100`, at most {@code MAX_LABEL_PAGES} pages.
+* *`ci.labels`* reads `GET /repos/{owner}/{repo}/labels?per_page=100`, at most 10 pages.
 
 *The installation token of a grant.* An organisation grant mints the token through
 `InstallationTokens.organisationToken(installationId, GitHubOperation.GRANTED_READ)`: the request carries the
