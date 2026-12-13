@@ -1516,6 +1516,7 @@ class SubprocessJobRunnerTest {
         }
 
         @Test
+        @EnabledOnOs(OS.LINUX)
         @DisplayName("a reused PID is not signalled, at the primitive; the started process and an unowned PID are")
         void pidReuse() throws Exception {
             var first = new ProcessBuilder(FakePmExec.tool("setsid").toString(), FakePmExec.tool("sleep").toString(),

@@ -89,6 +89,11 @@ construct` for the file, and nothing is read from it: the reader never guesses.
 
 == The File-Tree Scans
 
+Both scans resolve the project root they are given into its real path once, with `ConfinedFiles.canonicalRoot`, and
+compare and relativize every file against that form: a root the caller reaches through a symbolic link (a temporary
+directory below macOS' `/var`, a checkout below a linked directory) yields the same module root, component references and
+bundle paths as its real path does.
+
 * `DocumentationScan` yields one `documentation` module for a `doc/` or `docs/` directory holding `.adoc` or `.md` files
   at any depth, or for a root `README.adoc`, with its outbound cross-document references materialized from the
   `link:`, `xref:` and Markdown links that name an existing file inside the project root. The crawl stores those

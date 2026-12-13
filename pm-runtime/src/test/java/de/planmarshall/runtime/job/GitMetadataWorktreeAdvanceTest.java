@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -43,8 +44,20 @@ import de.planmarshall.core.store.GitMetadataBaselineStore;
 @DisplayName("Git metadata worktree advance")
 class GitMetadataWorktreeAdvanceTest {
 
+    /**
+     * The temporary directory, resolved into its real path before the repository is created below it: the advance takes
+     * the canonical project root, and a host whose temporary directory is reached through a symbolic link (macOS'
+     * {@code /var}) would otherwise build its worktrees under a path the guard never sees.
+     */
     @TempDir
-    Path base;
+    Path temp;
+
+    private Path base;
+
+    @BeforeEach
+    void resolveBase() throws IOException {
+        base = temp.toRealPath();
+    }
 
     @Test
     @DisplayName("Should advance a real worktree move over the rewritten record")
