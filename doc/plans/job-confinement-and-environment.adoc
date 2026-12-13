@@ -42,6 +42,8 @@ The row stays `open` while PLAN-CL-73 still owns an in-repository task here: tas
 * *Task 9, the worker egress proxy* — three dependencies: the enforcement of the proxy route (`exec-hardening`), the launch report member that states `egress: enforced` (the same `pm-exec` contract, until which every record states `unenforced`), and the operator's acceptance of unenforced egress with the admission gate that refuses a worker until it is accepted (an open question in `plan-marshall-documentation`, its record and command surface in `pm-mcp-clients`).
 * *Task 12, the git metadata of a worker* — the read-only mount on Linux and the sandbox deny of writes on macOS (`exec-hardening`); the read-only set, the `git_metadata` member of the launch report and of the job record, the digest with its two comparison points, the persisted baseline and the refusal `git_metadata_changed` are built here.
 * *Task 14, the git identity check in both variants* — the CLI variant of the git contract: `pm-provider-git` carries `JGitOperations` only, so the CLI half waits on the CLI-variant package of `pm-mcp-clients` (`exec-hardening`).
+* *The task *The confinement self-check* — its caller*: the port is delivered; the caller is the assembly's and is built with the enforcement (`exec-hardening`), which supplies the sandbox the check measures.
+* *The task *The concept _Job Confinement_* — the concept itself*: owed in `plan-marshall-documentation` (link:../../../plan-marshall-documentation/doc/concepts/[`doc/concepts/`]), written from the sections the tasks name.
 
 == Remaining outside this repository
 

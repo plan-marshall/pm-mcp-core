@@ -13,7 +13,7 @@ Each row names five things: the *item*, its *source* (a package of the index, an
 
 An item whose recipient repository has no package for it is listed under *Unowned* with the operator's name, never dropped.
 
-*Not written here:* the owed-outside lines of PLAN-CL-70, PLAN-CL-71, PLAN-CL-72, PLAN-CL-73 and PLAN-CL-74, which those plans write themselves (grilling pass 3, A-4 and A-5; grilling pass 4, A-17). The two package tails they own are named under *Tails of the packages this plan touches* with a pointer, so that the register never states a line those plans own.
+*Not written here:* the owed-outside lines of PLAN-CL-70, PLAN-CL-71, PLAN-CL-72, PLAN-CL-73 and PLAN-CL-74, which those plans write themselves (grilling pass 3, A-4 and A-5; grilling pass 4, A-17). The two packages of deliverable 2 of PLAN-CL-01 are named by pointer, in the `pm-mcp-clients` table and in the operator table, to the `Blocked outside` sections those packages carry; so that the register never states a line those plans own.
 
 == To `plan-marshall-mcp`
 
@@ -67,8 +67,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The stalled-scope detector and the sweep
 |`owner-register.md` E15 (Wa20)
-|Register `PendingEntryRecordsSweep`, wire `StalledScopeDetector` with an `OperatorPort`, and serve the needs_operator summary in roadmap and concept documentation.
-|`plan-marshall-mcp`
+|Register `PendingEntryRecordsSweep`, wire `StalledScopeDetector` with an `OperatorPort`, and serve the needs_operator summary; the summary's roadmap and concept documentation is the documentation repository's.
+|`plan-marshall-mcp`, with `plan-marshall-documentation` for the roadmap and concept text
 |`start-source-intake`
 
 |The service unit installer's restore
@@ -199,7 +199,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The epic queue's proviso at its call site
 |routing R08 (defect D7)
-|The epic queue's proviso (`epic-auto.adoc:21,36`) is applied by the call site of the epic's queue in the assembly.
+|The epic queue's proviso is applied at the call site of the epic's queue in the assembly, so that its own reconciliation pass carries it. The line pointers the predecessor register gave (`epic-auto.adoc:21,36`) no longer land on a proviso; the item is read from the register's own wording, not from those lines.
 |`plan-marshall-mcp`
 |`epic-auto`
 
@@ -322,6 +322,180 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The routes and the client command, the unit text, and the assembly's wiring of the release with the build server and the daemon's scheduler.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`epic-resource-and-release`
+
+|The plan acts and the activity rendering
+|staged `PLAN-CL-14` (plan-activity-pause-and-start)
+|The routes `POST /api/v1/plans/{plan_id}/actions/pause` and `/actions/start`, the `pm-operator pause` and `start plan` verbs, and the rendering of `activity.changed` and of the activity in both clients; the assembly's wiring of this plan's `PlanPause` in place of `PlanPause.NEVER`, of its integrity port and of `WorkerEndPort`'s `pm-runtime` implementation.
+|`plan-marshall-mcp` (routes and wiring) and `pm-mcp-clients` (clients)
+|`plan-and-epic-control`
+
+|The ends and the plan's settings
+|staged `PLAN-CL-16` (plan-ends-and-settings)
+|The routes and verbs of the ends (`pm-operator abort plan`) and of the settings (the `PATCH` of a plan's settings), the confirmation dialogue and the settings view in both clients; the call of the close-with-comment operation on the recorded pull-request choice, which the assembly makes.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`plan-and-epic-control`
+
+|The acts of a hold
+|staged `PLAN-CL-17` (plan-holds)
+|The endpoints of every act (`POST .../actions/<act>`), their verbs, the rendering and the dialogues of the `condition` acts (enter a credential, grant an access, raise a budget, commit or restore a file); the assembly's adapter of the step port over the engine.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`plan-and-epic-control`
+
+|The decision log's export and resource
+|staged `PLAN-CL-32` (decision-log-writer)
+|The corpus export (`pm-operator decision-log export`) and the binding of the resource `pm://plan/{plan_id}/decision-log`, whose engine read is that plan's deliverable 3.
+|`plan-marshall-mcp`
+|`decision-engine`
+
+|The decision unit and the `interpret` role
+|staged `PLAN-CL-33` (decision-unit-read-back-and-waiver)
+|The unit text `decision.pmwf` and the role artifact `interpret` with its skill and its corpus topic `own_words` (model-facing release content), the answer endpoint's routes, and both clients' rendering.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`decision-engine`
+
+|The decision's scopes
+|staged `PLAN-CL-34` (decision-setup-and-entry-scopes)
+|The routes and the clients' rendering of the decision's scopes; the routing of a chat to `refine` or `decompose` is `PLAN-CL-76`'s (in this epic).
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`decision-engine`
+
+|The qualification digest
+|staged `PLAN-CL-35` (qualification-digest-binds-harness-profile)
+|The assembly's wiring of the digest into the grading run's start and into the launched worker's job record, where that plan's deliverable 1 finds the resolution there.
+|`plan-marshall-mcp`
+|`decision-quorum-and-calibration`
+
+|The adjudication unit
+|staged `PLAN-CL-37` (quorum-adjudication)
+|The unit `adjudicate-decisions.pmwf` and the default unit files with their drift test, the vote roles' content, the routes, and the clients' display of the votes.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`decision-quorum-and-calibration`
+
+|The quorum roles and the release calibration
+|staged `PLAN-CL-38` (quorum-roles-calibration-and-corrections)
+|The artifacts and skills of the shipped roles `quorum-a` and `quorum-b`, the shipped records under `classpath:/roles/qualification/decisions/` and the release calibration on the release's corpus, the setup run's consent prompt, the `pm-operator roles qualify --decisions` and `roles show --decisions` verbs and the clients' roles view; the corpus export that tags the items.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`decision-quorum-and-calibration`
+
+|The remediation units' files and skills
+|staged `PLAN-CL-41` (remediation-units)
+|The six default unit files with their drift test and the skills of the triage roles; the fill of the `ci` gathering's check results from `PLAN-PV-04`'s operation and of the other inputs from the other provider reads, on the registration the register's evidence-gathering row names.
+|`plan-marshall-mcp` (`default-units-and-drift-tests`)
+|`remediation-units`
+
+|The lane units
+|staged `PLAN-CL-42` (initial-lane-router)
+|The `init`, `refine` and `outline` unit text and the role skills; the question-and-answer routes.
+|`plan-marshall-mcp`
+|`initial-lane-router`
+
+|The re-planning unit
+|staged `PLAN-CL-43` (re-planning)
+|The default `replan.pmwf` and its drift test; the routes and the operator's client rendering of a re-planning.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`re-planning`
+
+|The Q-Gate's unit text and the lane budget
+|staged `PLAN-CL-44` (qgate-build-scope-and-lane-gate)
+|The unit text of the Q-Gate, the light gate and `init.classify`; the audit and decision-log appends of the gate's returned `lane_budget` and `lane.budget` records and the read of the `outline.domain-narrowing` record's presence, in the caller that wires `PLAN-CL-32`'s writer and the audit sink.
+|`plan-marshall-mcp`
+|`phase-sub-workflows`
+
+|The envelope units and the task routes
+|staged `PLAN-CL-46` (task-envelope-execution)
+|The unit text of `phase-5-execute.pmwf` and its entity unit, the routes for `submit`, `ask`, `infeasible` and `yield`, the `implement` worker's protocol text, and the clients' rendering of a task.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`task-envelope-execution`
+
+|The task diff's unit and adapter
+|staged `PLAN-CL-47` (task-diff-record)
+|The unit text of `submit:TASK-NNN` and the route; the mapping of the re-run request's arguments into the verified job's target by the assembly's `PrimitiveJobs`. The `references.json` record that receives the unplanned changes is `PLAN-CL-87`'s deliverable 4 (in this epic).
+|`plan-marshall-mcp`
+|`task-diff-record`
+
+|The own-calls guidance
+|staged `PLAN-CL-48` (own-calls)
+|The guidance of the `implement` role skill and the writer scenarios; the rendering in the clients.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`own-calls`
+
+|The change-map resource
+|staged `PLAN-CL-49` (change-map)
+|The resource route `pm://plan/{plan_id}/change-map`; the positioned layout for the web app (`PLAN-CL-25` and the clients, in this epic); the crawl's descriptors per build system, which are the architecture epic's.
+|`plan-marshall-mcp`
+|`change-map`
+
+|The own-calls and change-map read
+|staged `PLAN-CL-50` (own-calls-and-change-map-read-and-judged)
+|The unit text of the `pr-author` task and of the self-review, the routes, and the clients' rendering.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`change-map`
+
+|The findings seam's adapters and its filing
+|staged `PLAN-CL-51` (findings-seam-and-security-members)
+|The adapter that reads a file at a commit for the grounding port (over the existing git read with the `commonDir` from open, which `PLAN-PV-01` deliverable 3 documents and tests), the delivered-skills adapter of `rule_exception`, the filing route and the wiring of the seam into the daemon's filing path; the wiring of the wait-row port onto `PLAN-CL-23`'s wait-slice writer seam; the posting of a review trigger against the window claim, and the record of a wait past its ETA with its reason.
+|`plan-marshall-mcp` (`automatic-review` for the trigger)
+|`remediation-units`
+
+|The prune and the step order
+|staged `PLAN-CL-52` (finalize-prune-and-step-order)
+|The canonical PIT template of the Java build extension, the step's unit text and the `review-code` unit text; the mapping of a request's arguments into the verified job's target by the assembly's `PrimitiveJobs`; the descriptor of `default:land-files` in the default roster and the unit text of `finalize.land-files`, on which the index row of `finalize-prune-and-land-files` ends `blocked`.
+|`plan-marshall-mcp` (`default-units-and-drift-tests`)
+|`finalize-prune-and-land-files`
+
+|The commit boundary's site
+|staged `PLAN-CL-53` (commit-boundary-protected-paths)
+|The operator act and the route that end the hold, the `fix` task and the question's unit text, and the `CommitSite` implementation that reads the changed paths with their diff digests, the accepted diffs, the effective hooks directory, the admitted server-written files and the confinement; the harness integration table's rows as data, where the outline finds them in the client contract.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`commit-boundary`
+
+|The finalize records
+|staged `PLAN-CL-54` (finalize-pipeline-records)
+|The units `finalize.create-pr` (`pr-author`, `pr_title`), `finalize.land-message` and the wait region's states and routes; the wiring of the head read into the transition that records `done`; the read adapter that hands the merge base and the diff summary over `PLAN-PV-01`'s merge-base operation.
+|`plan-marshall-mcp` (`default-units-and-drift-tests`)
+|`finalize-pipeline-and-merge`
+
+|The merge path
+|staged `PLAN-CL-55` (finalize-merge-path)
+|The states and routes of `finalize.merge-*` as unit text, the adapters of the CI operations, the daemon's wiring of the mutex file and of its plan-liveness read, and the mapping of the providers' pull-request observation and merge-refusal class onto this plan's value types.
+|`plan-marshall-mcp`
+|`finalize-pipeline-and-merge`
+
+|The pre-merge barrier
+|staged `PLAN-CL-56` (finalize-pre-merge-barrier)
+|The state `finalize.merge-barrier` and its routes as unit text, the waiver request question, and the landing record's writer with the late-accept figure's rendering; the operator act that writes a waiver (`pm-operator waive`), which is the clients' operator API.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`finalize-pipeline-and-merge`
+
+|The sanity-check phase
+|staged `PLAN-CL-57` (finalize-sanity-check-phase)
+|The units `sanity-check.pmwf` and `phase-sanity-check.pmwf` and the question's text, the build tool's offline listing job per build system, the git read adapter that hands the run its git inputs as values, and the model's `fix` task text; the operator's `accept` act on the question, which is the clients' operator API.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`finalize-pipeline-and-merge`
+
+|The security calibration
+|staged `PLAN-CL-58` (security-calibration)
+|The security-audit task's text and its facts' rendering, the removed-guard detector of the self-review surfacer (a domain-extension surfacer, not this engine), and the shipped value of the severity caps in the finalize unit; the git-blame adapter over `PLAN-PV-01`'s operation, the archive-reader adapter of that plan's deliverable 3 where it cannot be built in `pm-core`, and the git read adapter that hands the threat model's content or its absent or unreadable state as a value.
+|`plan-marshall-mcp`
+|`security-audit-and-code-scanning`
+
+|The Phase 4 remainder
+|staged `PLAN-CL-87` (phase-4-remainder-and-footprint-record)
+|The unit text of `phase-4-plan.pmwf` and of the two method variants, with their routes and links; the one git-job adapter behind that plan's worktree-read port (with the reads `PLAN-CL-47` and `PLAN-CL-49` add), the wiring of the verification derivation to `PLAN-AR-02`'s, and the triggers of the re-capture where no seam is found at the head.
+|`plan-marshall-mcp` (`default-units-and-drift-tests`)
+|`phase-sub-workflows`
+
+|The decision answer route and its scope-lock transaction
+|the five last landings of the predecessor epic, `PLAN-V2-23`
+|The route that delivers a decision's answer and the scope-lock transaction it runs under, which the landed in-flight branch carried only as library code.
+|`plan-marshall-mcp`
+|`decision-engine`
+
+|The product-template test and the rendered bytes
+|the five last landings of the predecessor epic, `PLAN-V2-52`
+|The product-template test and the serving of the rendered bytes with their digest, in the assembly.
+|`plan-marshall-mcp`
+|`decision-quorum-and-calibration`
 
 |The report texts and their routes
 |staged `PLAN-CL-20` (operator-report-store)
@@ -493,7 +667,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The configuration model
 |staged `PLAN-CL-86` (configuration-model)
-|The resource `pm://project/config` and the local-API routes that serve the read model and set or unset an operator value per key and level; the wiring of `config_hash` into the composition request and its re-computation at every phase handshake and at Phase 6 entry — one line, which is also the register's item (h) of grilling pass 3; `pm-operator config set` and `unset` with the proxy object, and the web app's view of the configuration.
+|The resource `pm://project/config` and the local-API routes that serve the read model and set or unset an operator value per key and level; the `config_hash` re-computation, which the register states once as item (h) of grilling pass 3 below; the `pm-operator config set` and `unset` verbs with the proxy object, and the web app's view of the configuration.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`domain-extensions-and-architecture`
 
@@ -508,6 +682,48 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The assembly's callers of the check pass the epic id with the rows they read, if option A is chosen. Reported as owed, not built here.
 |`plan-marshall-mcp`
 |`epic-surface-and-ended-acts`
+
+|The epic surface's view and its refusals
+|landed `PLAN-CL-07` (epic-surface-and-ended-acts)
+|The assembly's `WorkspaceView` implementation (`git ls-files` at the epic's `HEAD`, the ignore check, module discovery) — the git contract's tree listing is `PLAN-PV-01`'s and may serve it — and the routes and refusal registrations of `surface_undeclared`, `surface_overlap` and the act refusal in the link grammar, with the clients' error table.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`epic-surface-and-ended-acts`
+
+|The plan archive's primitive and ports
+|landed `PLAN-CL-15` (plan-archive-writer-and-end-port)
+|The primitive that registers `finalize.archive-plan` and calls the writer, the live-plan enumerator, and the assembly's wiring of the port. If the recovery step changes a factory method of `ProjectRecovery` without a source-compatible overload, the assembly's follow-up is named in that landing (R16 point 2).
+|`plan-marshall-mcp`
+|`process-and-overview`
+
+|A plan's title
+|landed `PLAN-CL-22` (plan-status-parity)
+|The replacement of a plan's `title` by the refine or the outline phase, on the route that receives `submit:refine` and `submit:outline` (grilling pass 4, D-4). The `not_in_plan` line is void: `NodeState.NOT_IN_PLAN` exists in `pm-api`.
+|`plan-marshall-mcp`
+|`process-and-overview`
+
+|The runtime update
+|landed `PLAN-CL-28` (runtime-update)
+|The routes `POST /api/v1/operator/runtime/upgrade`, `.../upgrade/check` and `GET /api/v1/system/release-notes` with the events' transport; the verbs and the event types in the clients; the release and its attestation.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`runtime-control`
+
+|The shipped decision calibration
+|landed `PLAN-CL-36` (decision-calibration-record)
+|The shipped calibration — the run's records under `classpath:/roles/qualification/decisions/` — and the clients' display of it.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`decision-quorum-and-calibration`
+
+|The `review-requirement` skill and its corpus
+|landed `PLAN-CL-39` (self-review-submission-shape)
+|The role skill's text of `review-requirement`, the corpus fixtures of `PM-WATCH-PHASE-112`, and the route that receives the submission; the filing of the submission's items as findings through `PLAN-CL-51`'s seam.
+|`plan-marshall-mcp`
+|`phase-sub-workflows`
+
+|The phase units and the land lane's text
+|landed `PLAN-CL-40` (phase-sub-workflows-sanity-phase-and-land-lane)
+|`plan.pmwf`, the seven phase units, `phase-sanity-check.pmwf` and the default `land.*` unit text with their drift test; the lane entries' unit text and the drill-down diagram, the latter shared with `pm-mcp-clients`.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`phase-sub-workflows`
 
 |The engine's routes and default unit text
 |staged `PLAN-AR-02` (build-map-and-derive-verification)
@@ -671,9 +887,9 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |`finalize-pipeline-and-merge`
 
-|The `config_hash` recomputation at every phase handshake
-|grilling pass 3 (h), `PLAN-CL-86`'s owed line, listed once (G-7)
-|The re-computation of `config_hash` at every phase handshake, and the wiring of the value into the composition request — the same item as the configuration model's row above, listed here once because grilling pass 3 routed it to the register.
+|The re-computation of `config_hash` at every phase handshake
+|grilling pass 3 (h), the owed line of landed `PLAN-CL-86` (G-7)
+|The re-computation of `config_hash` at every phase handshake and at Phase 6 entry, and the wiring of the value into the composition request. This row is the one place the register states it; the configuration model's row names it.
 |`plan-marshall-mcp` (the assembly)
 |`domain-extensions-and-architecture`
 |===
@@ -710,16 +926,16 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`pm-mcp-clients`
 |`harness-names-in-code`
 
-|The five enforced members of the job confinement
-|staged `PLAN-CL-73`, carried as the tail of `job-confinement-and-environment` (its `Blocked outside` section)
-|`pm-exec` in `pm-mcp-clients`: `exec-hardening`, `exec-listed-read-set` and `exec-socket-list`; the launch report's `egress` member; the CLI variant of the enforcement; the CLI variant of the git contract. `PLAN-CL-73` writes the detailed lines; this register records the package's state, not its lines.
-|`pm-mcp-clients` (`pm-exec`)
+|The blocked tail of `job-confinement-and-environment`
+|that package's `Blocked outside` section, written by PLAN-CL-01 deliverable 2
+|What waits on `pm-exec` in `pm-mcp-clients`: the enforcement, the launch report's `egress` member, the CLI variants and the acceptance of unenforced egress, task by task. The package states them; the detailed owed lines are PLAN-CL-73's and are none of this register's.
+|`pm-mcp-clients` (`pm-exec`: `exec-hardening`, `exec-listed-read-set`, `exec-socket-list`)
 |`job-confinement-and-environment`
 
-|The measured profile and role values
-|the tail of `client-profile-measured-values` (its `Blocked outside` section)
-|The `pm-api` values of the profile and role resources — the measured `headless.resumability` values, the `headless.inline_settings` values and the role artifacts' `questions` values. `PLAN-CL-72` writes the detailed lines.
-|`pm-mcp-clients` (`pm-api`)
+|The blocked tail of `client-profile-measured-values`
+|that package's `Blocked outside` section, written by PLAN-CL-01 deliverable 2
+|What waits on the measurement and on `pm-api`: the measured `headless.resumability` values, the findings that need a place in the schema, the roles' `questions` values and the values handed to `pm-api`. The package states them; the detailed owed lines are PLAN-CL-72's and are none of this register's.
+|`plan-marshall-mcp` (`question-loop-follow-up`) and `pm-mcp-clients` (`pm-api`)
 |`client-profile-measured-values`
 
 |The golden copy of the Harness Integration Table
@@ -739,6 +955,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The clients read the served-model watch; `PM-WATCH-CLIENT-20` stays open.
 |`pm-mcp-clients`
 |none
+
+|The launcher subreaper and the worker half of the process tree
+|routing R54 (`owner-register.md` Wa40)
+|The launcher subreaper in `pm-exec` and the worker (model-serving) half of the process tree that step 3a of the job runtime specification asks for; the probe half is delivered here. `PLAN-V2-66` owned the PID-reuse window; the subreaper is `pm-mcp-clients`'.
+|`pm-mcp-clients` (`pm-exec`)
+|`job-confinement-and-environment`
+
+|The profile drift of `opencode.ask_user`
+|the five last landings of the predecessor epic (`pm-mcp-clients`)
+|`pm-api`'s profile drift: the shipped profile and the `opencode.ask_user` member disagree, and the correction is the clients'.
+|`pm-mcp-clients` (`pm-api`)
+|`client-profile-rendering`
 |===
 
 == To `plan-marshall-documentation`
@@ -889,8 +1117,8 @@ Items only the operator can close, on their own host or in their own accounts.
 |`build-parsers-and-gate-honesty`
 
 |The acceptance of unenforced egress
-|the tail of `job-confinement-and-environment` (its `Blocked outside` section)
-|The operator's acceptance of unenforced egress — where it is stored, the name and fields of its audit record, the command of each client and how it is withdrawn — and the admission gate that refuses a worker until it is accepted. The question is open in the documentation repository; `PLAN-CL-73` writes the detailed lines.
+|the `Blocked outside` section of `job-confinement-and-environment`, written by PLAN-CL-01 deliverable 2
+|The operator's acceptance of unenforced egress — where it is stored, the name and fields of its audit record, the command of each client and how it is withdrawn — and the admission gate that refuses a worker until it is accepted. The question is open in the documentation repository; the detailed owed lines are PLAN-CL-73's.
 |the operator (the open question) and `pm-mcp-clients`
 |`job-confinement-and-environment`
 
@@ -915,11 +1143,11 @@ Items whose recipient repository has no package for them. The operator names the
 |===
 |Item |Source |What is owed |Recipient (repository / package) |Waits on it
 
-|`supervision-scenarios` D6 and D7
+|`supervision-scenarios` D5, D6 and D7
 |package `supervision-scenarios`, closed by PLAN-CL-01 deliverable 1
-|D6, the runs and baselines of the behavioural conformance harness, its scenario records and its rule selection, and D7, the comparison footprint the harness reports its runs with. Both are work of `pm-conformance` in `plan-marshall-mcp` on top of this repository's shipped `pm-scenario` harness (ADR `workflow-scenario/007`, `PM-TEST-6`); the `worker-integration-tests` package is what waits on it.
-|`plan-marshall-mcp` `pm-conformance`, `unowned` until the orchestrator names its plan; the operator names it
-|none
+|D5, the same faults against real processes (`plan-marshall-mcp` `worker-integration-tests`); D6, the runs and baselines of the behavioural conformance harness, its scenario records and its rule selection; and D7, the comparison footprint the harness reports its runs with. All three are work of `plan-marshall-mcp` on top of this repository's shipped `pm-scenario` harness (ADR `workflow-scenario/007`, `PM-TEST-6`).
+|`plan-marshall-mcp`: `worker-integration-tests` for D5, and `pm-conformance` for D6 and D7, both `unowned` until the orchestrator names the plan that carries them; the operator names it
+|none — the package is `done`; `worker-integration-tests` is the package that carries D5, not one that waits
 
 |The assembly's owed lines that name no package
 |`regr-E`
