@@ -232,8 +232,9 @@ status and the engine holds the plan again, while the task protocol's reader see
 `StoredPlanPause` of `pm-workflow`, reads the store without taking a lock, because the queue transaction already holds
 the queue lock and the scope lock is taken before it, never after.
 
-Tested by `PlanPauseRecordTest` (the record's closed values and device grammar, the member's round trip through the
-codec and the plan-only rule, and `activity()` from each record state, a terminal plan and a non-plan scope); the pause
+Tested by `PlanPauseRecordTest` (the record's closed values and device grammar, the plan-only rule, and `activity()`
+from each record state, a terminal plan and a non-plan scope) and by `PlanPauseCodecTest` (the member read, written and
+round-tripped through the codec, with its three refusals naming the member); the pause
 act, the lock-free reader and the restart are tested in `pm-workflow` (`PlanActivityActsTest`, `StoredPlanPauseTest`,
 `EngineResumeTest`). The decision is
 link:../adr/core-store/104-the-pause-is-a-typed-member-and-the-stored-reader-derives-it-without-a-lock.adoc[ADR core-store

@@ -216,7 +216,7 @@ no transition and no task progress for at least the stalled threshold, with the 
 span, the scope's position (the call path of its call stack and its plan instance version) and the one `plan_stalled`
 audit record of an episode, which carries the position and the correlation ids its status names, together with the
 shared shapes `Awaited` and `CorrelationIds` the hold `overdue` fills, and the release of a hold that clears by itself;
-the acts of the hold and the pause the same bullet names are not traced here. Not implemented yet: the hold `overdue`
+the acts of the hold the same bullet names are not traced here. Not implemented yet: the hold `overdue`
 with its causes and its `plan_overdue` record
 (link:plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`]), with its acts
 (link:plans/plan-and-epic-control.adoc[`plan-and-epic-control`])): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StalledScopeDetector.java[StalledScopeDetector]

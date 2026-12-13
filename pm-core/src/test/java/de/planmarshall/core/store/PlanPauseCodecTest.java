@@ -90,7 +90,7 @@ class PlanPauseCodecTest {
     @DisplayName("a pause outside the schema is refused, naming its member")
     void pauseRefusals(String caseName, String pause, String named) {
         var refusal = assertThrows(StoreRefusal.class, () -> read(document(pause)),
-                "the pause should be refused: " + caseName);
+                "the pause is refused, naming its member");
 
         assertTrue(refusal.getMessage().contains(named), "the refusal should name the member");
     }

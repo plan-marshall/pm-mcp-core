@@ -41,6 +41,12 @@ import org.jspecify.annotations.Nullable;
  * {@link WorkerEndPort#PAUSE_AT_ONCE} after the pause record is durable. The points {@code after_task} and
  * {@code after_phase} leave {@code reached_at} open, so the engine holds the plan when its transition reaches the
  * point. The act announces nothing: the {@code activity.changed} event and the routes belong to the assembly.
+ * <p>
+ * The withdrawal runs after the transaction committed and outside the plan's lock: the pause record is the durable
+ * statement of the operator's intent, and {@code TaskProtocol.pausePlan} takes the queue transaction's own lock, which
+ * the plan's lock precedes, never follows. A withdrawal that fails therefore leaves the pause written and audited and
+ * the failure reaches the caller, which is the fail-closed direction: the plan is paused and the running tasks are not
+ * silently left in a running plan.
  *
  * @since 0.1
  */
@@ -85,7 +91,10 @@ public final class PlanActivityActs {
      * @param at       the instant of the act
      * @return the act carried out, or its refusal naming the plan's current activity
      * @throws NullPointerException     if a required argument is {@code null}
-     * @throws IllegalArgumentException if the point, the channel or the device lies outside the schema
+     * @throws IllegalArgumentException if the point, the channel or the device lies outside the schema; the schema is
+     *                                  checked before the activity, so a malformed act is refused as such whatever the
+     *                                  plan's activity
+     * @throws IllegalStateException    if the plan has no status document, so it has no activity to act on
      */
     public Result pause(String planId, String point, String channel, @Nullable String deviceId, Instant at) {
         return pause(planId, point, channel, deviceId, at, ScopeTransaction.StepHook.NONE);
@@ -95,8 +104,15 @@ public final class PlanActivityActs {
     Result pause(String planId, String point, String channel, @Nullable String deviceId, Instant at,
             ScopeTransaction.StepHook hook) {
         Objects.requireNonNull(planId, "planId");
-        Objects.requireNonNull(point, "point");
         Objects.requireNonNull(at, "at");
+        // The schema is checked before the plan is read, so both acts answer a malformed act the same way.
+        var pause = PlanPauseRecord.builder()
+                .point(point)
+                .requestedAt(at)
+                .reachedAt(PlanPauseRecord.NOW.equals(point) ? at : null)
+                .channel(channel)
+                .deviceId(deviceId)
+                .build();
         var scope = JournalScope.plan(base, projectId, planId);
         var store = new WorkflowStatusStore(scope);
         try (var lock = locks.openTransaction()) {
@@ -109,13 +125,6 @@ public final class PlanActivityActs {
             if (activity.get() != WorkflowStatus.Activity.RUNNING) {
                 return new Result.Refused(PlanActRefusal.ACT_NOT_AVAILABLE, activity.get());
             }
-            var pause = PlanPauseRecord.builder()
-                    .point(point)
-                    .requestedAt(at)
-                    .reachedAt(PlanPauseRecord.NOW.equals(point) ? at : null)
-                    .channel(channel)
-                    .deviceId(deviceId)
-                    .build();
             var transaction = ScopeTransaction.open(lock, scope, audit, clock, hook);
             store.write(transaction, status.withPause(pause).withUpdatedAt(at));
             transaction.owe(AuditEvent.planPaused(planId, point, channel, deviceId,
@@ -140,6 +149,7 @@ public final class PlanActivityActs {
      * @return the act carried out, or its refusal naming the plan's current activity
      * @throws NullPointerException     if a required argument is {@code null}
      * @throws IllegalArgumentException if the channel or the device lies outside the schema
+     * @throws IllegalStateException    if the plan has no status document, so it has no activity to act on
      */
     public Result start(String planId, String channel, @Nullable String deviceId, Instant at) {
         Objects.requireNonNull(planId, "planId");
