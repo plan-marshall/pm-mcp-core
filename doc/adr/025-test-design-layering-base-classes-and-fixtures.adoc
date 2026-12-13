@@ -29,7 +29,7 @@ The findings were taken on the rebased tree (`main` at `e07bf737` plus the commi
 content and path search over `src/test/java` of every module and by reading the shared fixtures and a sample of each
 kind of test named below. A count is the number of test source files the search matched; a statement about what a
 kind of test asserts rests on the classes named as read. The test and class counts per module are those of
-<<024-verify-duration-measured-and-cut.adoc#baseline-tests,ADR 024 § Tests per Module>>, taken before about 20
+xref:024-verify-duration-measured-and-cut.adoc#baseline-tests[ADR 024 § Tests per Module], taken before about 20
 classes of `pm-core` and `pm-runtime` were deleted on `main`.
 
 [#layers]
@@ -522,7 +522,7 @@ No module ADR is owed: no base class of a package changes.
   is the fixture of the three `QuestionLogRecordReader` test classes of `pm-runtime` (<<f10>>). Every other finding was
   kept with its reason, and the value of this ADR lies in the target design and the leads it records, not in time. The
   figures are those of the final measurement in
-  <<024-verify-duration-measured-and-cut.adoc#final-measurement,ADR 024 § The Final Measurement>> (three idle runs of
+  xref:024-verify-duration-measured-and-cut.adoc#final-measurement[ADR 024 § The Final Measurement] (three idle runs of
   `verify -Ppre-commit` and one of the coverage lane on the final tree):
 +
 [cols="2,3,4",options="header"]
