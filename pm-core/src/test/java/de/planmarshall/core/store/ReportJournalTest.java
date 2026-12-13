@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -29,11 +30,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -241,7 +244,6 @@ class ReportJournalTest {
     @Nested
     @DisplayName("Owed report")
     class Owed {
-
         @Test
         @DisplayName("a report a stopped writer left owed is written once at the next start")
         void owedReportIsWrittenOnceAtTheNextStart() {
@@ -271,8 +273,91 @@ class ReportJournalTest {
         }
     }
 
-    private void createEmptyJournal() {
-        try {
+    @Nested
+    @DisplayName("Read acts")
+    class ReadActs {
+
+        @Test
+        @DisplayName("marking one report read sets read_at once, with the channel and the device")
+        void markOneSetsReadAtOnce() {
+            var first = append();
+            var second = append();
+
+            var appended = markRead(List.of(first.reportId()), ReportChannel.CLI, null);
+            var repeated = markRead(List.of(first.reportId()), ReportChannel.CLI, null);
+
+            var fold = journal.fold();
+
+            assertAll("the one report marked read",
+                    () -> assertTrue(appended.isPresent(), "the first mark appends a read event"),
+                    () -> assertTrue(repeated.isEmpty(), "a second mark appends nothing"),
+                    () -> assertFalse(fold.report(first.reportId()).orElseThrow().unread(),
+                            "the marked report is read"),
+                    () -> assertEquals(ReportChannel.CLI, fold.report(first.reportId()).orElseThrow().channel(),
+                            "the read event carries the channel"),
+                    () -> assertTrue(fold.report(second.reportId()).orElseThrow().unread(),
+                            "a report not named stays unread"));
+        }
+
+        @Test
+        @DisplayName("marking all shown marks exactly the reports still unread")
+        void markAllShownMarksTheUnread() {
+            var first = append();
+            var second = append();
+            markRead(List.of(first.reportId()), ReportChannel.CLI, null);
+
+            var appended = markRead(List.of(first.reportId(), second.reportId()), ReportChannel.WEB,
+                    "dev-0123456789ab");
+
+            var fold = journal.fold();
+            assertAll("the reports marked read",
+                    () -> assertEquals(List.of(second.reportId()), appended.orElseThrow().reportIds(),
+                            "only the report still unread is named"),
+                    () -> assertTrue(fold.unread().isEmpty(), "every report is read"),
+                    () -> assertEquals("dev-0123456789ab", fold.report(second.reportId()).orElseThrow().deviceId(),
+                            "the read event carries the device"));
+        }
+
+        @Test
+        @DisplayName("a report that is not in the journal is refused and nothing is appended")
+        void unknownReportIsRefused() {
+            var written = append();
+
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> markRead(List.of(ReportId.of(9_999)), ReportChannel.CLI, null),
+                    "a report that is not in the journal is refused");
+
+            assertAll("the refused read",
+                    () -> assertTrue(refusal.getMessage().contains("rep-9999"), "the refusal names the report"),
+                    () -> assertTrue(journal.fold().report(written.reportId()).orElseThrow().unread(),
+                            "nothing was marked read"));
+        }
+
+        @Test
+        @DisplayName("the fold after a restart keeps the read state")
+        void readStateSurvivesARestart() {
+            var written = append();
+            var marked = markRead(List.of(written.reportId()), ReportChannel.CLI, null).orElseThrow();
+
+            var restarted = new ReportJournal(base).fold();
+
+            assertAll("the read state after a restart",
+                    () -> assertFalse(restarted.report(written.reportId()).orElseThrow().unread(),
+                            "the report stays read after a restart"),
+                    () -> assertEquals(marked.at(), restarted.report(written.reportId()).orElseThrow().readAt(),
+                            "the read instant survives the restart"));
+        }
+    }
+
+    private Optional<ReportEvent> markRead(List<ReportId> reportIds, ReportChannel channel,
+            @Nullable String deviceId) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(journal.lockKey());
+            return journal.markRead(transaction, auditSink, reportIds, channel, deviceId);
+        }
+    }
+
+    private void createEmptyJournal() {        try {
             Files.createDirectories(journal.file().getParent());
             Files.createFile(journal.file());
         } catch (IOException e) {

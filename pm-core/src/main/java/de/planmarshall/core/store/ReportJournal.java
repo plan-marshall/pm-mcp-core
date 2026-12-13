@@ -18,6 +18,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -180,6 +181,54 @@ public final class ReportJournal {
         appendAll(transaction, auditSink, List.of(report));
         intent.clear(transaction);
         return report;
+    }
+
+    /**
+     * Marks reports read: one report, the ids named and all shown are the same act with another list. Each call
+     * appends one {@code read} event, and only for the reports still unread, so marking a report twice changes nothing
+     * and appends nothing. The state is the machine's: a report read on one device is read on every device.
+     *
+     * @param transaction a transaction that holds the lock of the journal
+     * @param auditSink   where the record of a tail repair is handed over
+     * @param reportIds   the reports to mark read
+     * @param channel     the channel the operator marked them in
+     * @param deviceId    the paired web device, {@code null} outside the web channel
+     * @return the {@code read} event that was appended; empty when every named report was read already
+     * @throws IllegalArgumentException if a named report is not in the journal
+     * @throws IllegalStateException    if the journal holds a line it cannot read
+     */
+    public Optional<ReportEvent> markRead(LockTransaction transaction, AuditSink auditSink, List<ReportId> reportIds,
+            ReportChannel channel, @Nullable String deviceId) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(reportIds, "reportIds");
+        Objects.requireNonNull(channel, "channel");
+        recoverOwed(transaction, auditSink);
+        var fold = fold(store.read(transaction));
+        if (fold.state() == State.UNREADABLE) {
+            throw new IllegalStateException("The report journal holds a line that cannot be read: "
+                    + fold.failingLine());
+        }
+        var unread = new LinkedHashSet<ReportId>();
+        for (var reportId : reportIds) {
+            var report = fold.report(reportId)
+                    .orElseThrow(() -> new IllegalArgumentException("The report is not in the journal: " + reportId));
+            if (report.unread()) {
+                unread.add(reportId);
+            }
+        }
+        if (unread.isEmpty()) {
+            return Optional.empty();
+        }
+        var event = ReportEvent.builder()
+                .formatVersion(ReportEvent.FORMAT_VERSION)
+                .event(ReportEvent.Event.READ)
+                .at(clock.instant())
+                .reportIds(List.copyOf(unread))
+                .channel(channel)
+                .deviceId(deviceId)
+                .build();
+        appendAll(transaction, auditSink, List.of(event));
+        return Optional.of(event);
     }
 
     /**
