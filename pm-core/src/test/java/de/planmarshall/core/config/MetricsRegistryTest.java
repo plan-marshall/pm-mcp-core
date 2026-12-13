@@ -246,7 +246,7 @@ class MetricsRegistryTest {
             registry.increment(WAITS, tags, 9_007_199_254_740_991L);
             registry.increment(WAITS, tags, 1L);
 
-            var refusal = assertThrows(IllegalArgumentException.class,
+            assertThrows(IllegalArgumentException.class,
                     () -> registry.increment(WAITS, tags, 1L),
                     "an increment that would round the total should be refused");
 
