@@ -22,12 +22,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.easymock.CaptureType;
+import org.easymock.EasyMock;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.EpicQueueRow.Status;
 import de.planmarshall.core.store.MailboxDelivery.DeliveryState;
 import de.planmarshall.core.store.MailboxDelivery.Liveness;
@@ -268,6 +271,24 @@ class MailboxDeliveryTest {
 
         assertEquals(MailboxDelivery.TARGET_UNDELIVERABLE, ((Refused) result).reason(),
                 "a plan of no epic takes no mailbox message");
+    }
+
+    @Test
+    @DisplayName("a plan whose live directory is a dangling link is refused before the mailbox lock is taken")
+    void danglingLiveLinkIsRefused() throws Exception {
+        createRow(planId);
+        Files.createDirectories(store.directory(ProjectStore.Directory.PLANS));
+        Files.createSymbolicLink(store.planScope(planId).pathBase(), base.resolve("missing-plan"));
+        LockManager unreachable = EasyMock.createMock(LockManager.class);
+        EasyMock.expect(unreachable.openTransaction()).andThrow(new UncheckedIOException(
+                new IOException("the lock sidecar cannot be opened beneath a dangling link")));
+        EasyMock.replay(unreachable);
+        var guarded = new MailboxDelivery(store, queueRows, unreachable);
+
+        var result = guarded.send(auditSink, AT, epicId, planId, MessageEvent.Kind.ADVISORY, "a summary", null);
+
+        assertEquals(MailboxDelivery.TARGET_UNDELIVERABLE, ((Refused) result).reason(),
+                "a dangling live link takes no message");
     }
 
     @Test
