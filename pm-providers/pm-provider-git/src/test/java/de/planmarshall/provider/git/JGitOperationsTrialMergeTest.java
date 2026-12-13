@@ -13,6 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.GitIdentity;
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -210,8 +213,10 @@ class JGitOperationsTrialMergeTest extends JGitOperationsFixtures {
 
         var result = preview(left, root);
 
-        assertEquals(GitOutcome.NO_COMMON_ANCESTOR, result.outcome(),
-                "unrelated histories have no common ancestor");
+        assertAll("the unrelated histories",
+                () -> assertEquals(GitOutcome.CONFLICT, result.outcome(), "unrelated histories conflict"),
+                () -> assertTrue(result.detail().startsWith("no common ancestor:"),
+                        "the detail names the missing ancestor"));
     }
 
     @Test
@@ -224,7 +229,7 @@ class JGitOperationsTrialMergeTest extends JGitOperationsFixtures {
 
         var result = git.mergePreview(new MergePreviewInput(repo, left, HEAD));
 
-        assertEquals(GitOutcome.GIT_IDENTITY_AMBIGUOUS, result.outcome(), "an ambiguous revision is refused");
+        assertEquals(GitOutcome.AMBIGUOUS, result.outcome(), "an ambiguous revision is refused");
     }
 
     @Test
@@ -232,7 +237,7 @@ class JGitOperationsTrialMergeTest extends JGitOperationsFixtures {
     void unknownRevision() {
         var result = git.mergePreview(new MergePreviewInput(repo, names.next(), HEAD));
 
-        assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "an unknown revision is refused");
+        assertEquals(GitOutcome.NOT_FOUND, result.outcome(), "an unknown revision is refused");
     }
 
     @Test
@@ -242,7 +247,7 @@ class JGitOperationsTrialMergeTest extends JGitOperationsFixtures {
 
         var result = git.mergePreview(new MergePreviewInput(repo, head.substring(0, ABBREVIATED), HEAD));
 
-        assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "an abbreviated revision is never widened");
+        assertEquals(GitOutcome.NOT_FOUND, result.outcome(), "an abbreviated revision is never widened");
     }
 
     @Test
@@ -307,7 +312,8 @@ class JGitOperationsTrialMergeTest extends JGitOperationsFixtures {
     /** Cuts {@code target} at {@code start} when it does not exist yet and checks it out. */
     private void cut(String target, String start) throws Exception {
         try (var jgit = Git.open(repo.toFile())) {
-            if (jgit.getRepository().exactRef(GitIdentity.branchRef(target)) == null) {
+            if (jgit.getRepository().exactRef(
+                    GitIdentity.branchRef(target)) == null) {
                 jgit.branchCreate().setName(target).setStartPoint(start).call();
             }
             jgit.checkout().setName(target).call();

@@ -3,7 +3,8 @@
 
 == Status
 
-Accepted
+Accepted. The outcome names in this record are the pre-PLAN-PV-10 ones of this module's own enumeration; the contract
+now speaks `de.cuioss.git.document.core.GitOutcome`, whose names ADR 018 records.
 
 == Date
 

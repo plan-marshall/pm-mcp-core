@@ -656,9 +656,11 @@ link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/g
 Verified by: link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiOperationListTest.java[CiOperationListTest],
 link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/PullRequestObservationTest.java[PullRequestObservationTest],
 link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/PullRequestTest.java[PullRequestTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/MergeRefusalTest.java[MergeRefusalTest],
 link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiProviderTest.java[GitHubCiProviderTest],
 link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubClientTest.java[GitHubClientTest],
 link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabMergeStatusTest.java[GitLabMergeStatusTest],
 link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabClientTest.java[GitLabClientTest]
 
 Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[The CI Provider Contract Developer Guide],
@@ -666,7 +668,9 @@ link:../pm-providers/pm-provider-github/doc/developer/provider-github.adoc[The G
 link:../pm-providers/pm-provider-gitlab/doc/developer/provider-gitlab.adoc[The GitLab Provider Developer Guide],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/013-the-observation-values-are-closed-types.adoc[ADR provider-ci/013],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[ADR provider-ci/014],
-link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[ADR provider-ci/015]
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[ADR provider-ci/015],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/018-the-queue-state-of-a-pull-request-that-left-the-queue.adoc[ADR provider-ci/018],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/019-a-failing-check-and-an-unavailable-queue-are-refusals-of-their-own.adoc[ADR provider-ci/019]
 
 Implementation (the CI contract's part of `finalize.merge-dispatch` and `finalize.merge-refused`, as far as the provider
 modules carry it: the merge `ci.merge`, the enqueue `ci.enqueue` and the queue membership `ci.queue-membership`, each
@@ -1190,7 +1194,8 @@ link:../pm-workflow/doc/adr/workflow-verify/020-declaration-bounds-in-workflow-v
 
 Implementation (in part: the read the `merge_conflict` trigger measures with — `git.merge-preview` of the git contract,
 natively on JGit's recursive merger with the rename post-processing and the unrelated-history probe
-(`NO_COMMON_ANCESTOR`); the checkpoints, the threshold evaluation and the decision-log records are not implemented yet):
+(`CONFLICT`, the detail opening `no common ancestor:`); the checkpoints, the threshold evaluation and the decision-log
+records are not implemented yet):
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/ProjectReads.java[ProjectReads]
 
@@ -1775,6 +1780,24 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-5[PM-EXEC-5
 Implementation (in part: the cache repository operations of the git contract that the corpus sources use, served natively in process on JGit with typed inputs and closed outcomes; the CLI variants and the integration variants are not traced here, and the provider operations are traced by the paragraph below): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/JGitOperations.java[JGitOperations]
 
+Implementation (the shared foundation, now delegated: every repository and working-tree operation of the contract is
+served by `de.cuioss:git-core` of `git-document-repository` — its `RepositoryOperations` for `open`, `init`, `log`,
+`fetch`, `push`, `initCache`, `fetchCommit` and `readFile`, and its `git-core.worktrees` package for `worktreeAdd`,
+`worktreeList` and `worktreeRemove` — together with the hardened file system, the remote policy, the identity rules and
+the result and outcome types; those behaviours are traced by that library's requirements (GDR-GEN-3, GDR-CORE-1 to
+GDR-CORE-15), and the paragraphs of this entry cover what this module still carries): the dependency, the facade and its
+one mapping class in
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitCoreMapping.java[GitCoreMapping],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitIdentity.java[GitIdentity] (the
+runtime reference and the shared revision helper) and
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/CommitPathRefusals.java[CommitPathRefusals]
+(the one opening point); verified by
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/GitCoreMappingTest.java[GitCoreMappingTest]
+and
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/SingleOpeningPointTest.java[SingleOpeningPointTest];
+documented in link:../pm-providers/pm-provider-git/doc/adr/provider-git/017-the-foundation-is-a-snapshot-dependency-on-git-core.adoc[ADR provider-git/017]
+to link:../pm-providers/pm-provider-git/doc/adr/provider-git/020-the-project-reads-are-matched-to-the-library-per-operation.adoc[ADR provider-git/020].
+
 Implementation (the four project reads of the git contract, served natively in process on JGit with typed inputs and
 closed outcomes — `git.status` with its ignored listing, `git.merge-base`, `git.read-tree-at` and `git.blame`; the CLI
 variants, the differential test and the assembly wiring are owed outside): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
@@ -1826,7 +1849,7 @@ link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/Ci
 link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCiProvider.java[GitHubCiProvider],
 link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabCiProvider.java[GitLabCiProvider]
 
-Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitCacheRepositoryTest.java[JGitCacheRepositoryTest] (every outcome of the three operations against a fixture repository on disk, except `capability_missing` of the commit fetch, which no `file://` fixture reaches since its in-process transport runs no hook and no process),
+Verified by: the library's `JGitCacheRepositoryTest` of `git-core` (every outcome of the three operations against a fixture repository on disk; the cache operations are the library's since PLAN-PV-10),
 link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiProviderTest.java[GitHubCiProviderTest],
 link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest]
 
@@ -2145,12 +2168,13 @@ link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/g
 Implementation (the third bullet in part: the native git transport contacts only the HTTPS origin of the credential
 entry, checked against the effective fetch URL after its `insteadOf` rewrite, and refuses any other remote with
 `remote_origin_mismatch` before anything is sent; the push rewrites, the mapping of an SSH remote and the security audit
-record are not implemented yet): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/RemotePolicy.java[RemotePolicy],
+record are not implemented yet): the library's `de.cuioss.git.document.core.RemotePolicy` (the module's own class was
+deleted with PLAN-PV-10),
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/JGitOperations.java[JGitOperations]
 
-Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/RemotePolicyTest.java[RemotePolicyTest],
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsTransportTest.java[JGitOperationsTransportTest],
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitCacheRepositoryTest.java[JGitCacheRepositoryTest]
+Verified by: the library's `RemotePolicyTest` and `JGitCacheRepositoryTest` of `git-core` (the policy and the cache
+operations are the library's since PLAN-PV-10),
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsTransportTest.java[JGitOperationsTransportTest]
 
 Implementation (the fifth bullet in part: output masked by the shape of a credential in the activity journal, the
 excerpt of a `failed_unparsed` build and the check lines of the provider verification, which carry a provider's answer

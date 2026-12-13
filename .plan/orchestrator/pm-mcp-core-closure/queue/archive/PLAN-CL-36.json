@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-36",
+  "slug": "decision-calibration-record",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "cl-36-decision-calibration-record",
+  "pr": "869",
+  "landing": "landings/PLAN-CL-36.md",
+  "seq": 36
+}

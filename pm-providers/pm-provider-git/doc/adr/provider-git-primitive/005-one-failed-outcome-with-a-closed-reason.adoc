@@ -27,7 +27,7 @@ home.
 ** `message_refused`, facts `rule` and `line`; no condition;
 ** `commit_failed`, facts `git_outcome` and `detail`; no condition.
 * The mapping of the git contract is total: `OK` to `committed`, `NOTHING_TO_COMMIT` to `nothing_to_commit`, every
-  other `GitOutcome`, `CAPABILITY_MISSING` of the native variant among them, to `failed` with `commit_failed` and its
+  other `GitOutcome`, `REFUSED_BY_POLICY` of the native variant's refused capability among them, to `failed` with `commit_failed` and its
   facts. `hook_failed` belongs to the hook refusal of the CLI variant alone, the only variant that runs hooks; the
   native variant never returns it (operator decision of 2026-11-21, following Stage 4 and the note of the unit). A
   completeness test over `GitOutcome.values()`, derived at run time, proves the mapping and the facts of each outcome.
@@ -45,7 +45,7 @@ home.
   reason unless the graph continues differently.
 * *The engine checks the footprint before the primitive runs.* Not taken: the specification makes the check the
   primitive's first step for every caller (Stage 4).
-* *`CAPABILITY_MISSING` of the native variant as `hook_failed`.* Not taken: it would send a commit the native variant
+* *A refused capability (`REFUSED_BY_POLICY`, the contract's `CAPABILITY_MISSING` before PLAN-PV-10) as `hook_failed`.* Not taken: it would send a commit the native variant
   cannot make into `git.commit-fix`, whose task fixes hook findings that do not exist; the specification reserves that
   state for the CLI variant.
 
