@@ -12,6 +12,7 @@ package de.planmarshall.provider.git;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -184,6 +185,24 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
         assertAll(
                 () -> assertEquals(GitOutcome.NOT_A_REPOSITORY, read.outcome(), "a blank cache is no repository"),
                 () -> assertEquals("empty path", read.detail(), "the refusal names the empty path"));
+    }
+
+    @Test
+    @DisplayName("the library's own limit carries no mapping prefix")
+    void libraryLimitCarriesNoMappingPrefix() throws Exception {
+        Files.write(repo.resolve("big.bin"),
+                new byte[(int) JGitRepositoryOperations.READ_FILE_LIMIT_BYTES + 1]);
+        commit(text());
+        var info = git.open(repo).value();
+
+        var blob = git.readFile(new ReadFileInput(info.commonDir(), info.head(), "big.bin"));
+
+        assertAll(
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, blob.outcome(), "the limit is a policy refusal"),
+                () -> assertFalse(String.valueOf(blob.detail()).startsWith("remote refused: "),
+                        "the limit is not a refused remote"),
+                () -> assertFalse(String.valueOf(blob.detail()).startsWith("capability refused: "),
+                        "the limit is not a missing capability"));
     }
 
     @Test

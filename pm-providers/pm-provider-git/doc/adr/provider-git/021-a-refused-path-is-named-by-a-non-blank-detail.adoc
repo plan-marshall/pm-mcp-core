@@ -33,10 +33,10 @@ path and the tracked-tree name), `readTreeAt`, `blame`, `diff`, `logRange` and `
 
 The same rule covers the other details of this module that carry a caller's path: `refusedRepository`, the answer of a
 root or a cache path that is no repository, answers `NOT_A_REPOSITORY` with the root's text or the same fixed wording.
-An empty path is a legal `Path` whose `toString()` is blank, so the eleven `NOT_A_REPOSITORY` sites are closed through
-it as well (`status`, `commit`, `mergeBase`, `readTreeAt`, `blame`, `mergePreview`, `diff`, `logRange`,
-`captureSnapshot`, `captureRefWrite`, `readFileOfWorkingRepository`), and no operation of the module can hand the
-library a blank detail.
+An empty path is a legal `Path` whose `toString()` is blank, so the eleven sites of the repository-not-found class are
+closed through it as well (`commit`, `mergeBase`, `readTreeAt`, `blame`, `mergePreview`, `diff`, `logRange`,
+`captureSnapshot`, `captureRefWrite`, `readFileOfWorkingRepository`, and `status`'s repository arm; `status`'s second
+answer composes a non-blank text of its own), and no operation of the module can hand the library a blank detail.
 
 The outcome is unchanged — `PATH_REFUSED` with a detail that still names the path wherever it has text — so a caller
 reading the detail of a non-blank refusal sees what it saw before.

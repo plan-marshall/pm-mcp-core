@@ -386,9 +386,11 @@ module keeps only the tests of its facade and of what it still carries.
 
 [horizontal]
 link:{test}/GitCoreMappingTest.java[`GitCoreMappingTest`]:: the naming detail of every mapped outcome the library does
-not name itself (eight rows) and the unchanged detail of the two the library names (`AMBIGUOUS`, `IDENTITY_MISMATCH`),
-and the credential mapping onto JGit's `CredentialsProvider`, absent credential included. The refused remote and the
-refused capability are asserted at the facade (`JGitOperationsTransportTest`, `JGitOperationsCapabilityTest`).
+not name itself (eight rows) and the unchanged detail of the two it names (`AMBIGUOUS`, `IDENTITY_MISMATCH`, the two
+pass-throughs of the base table that are not a lost class), and the credential mapping onto JGit's `CredentialsProvider`,
+absent credential included. The refused remote and the refused capability — the two lost classes the base table passed
+through — are asserted at the facade (`JGitOperationsTransportTest`, `JGitOperationsCapabilityTest`), and `REJECTED` and
+`LEASE_REFUSED` at the push that produces them.
 link:{test}/SingleOpeningPointTest.java[`SingleOpeningPointTest`]:: every construct that opens a repository — the two
 builders, a built repository, `Git.open`, `Git.init`, `Git.cloneRepository`, `new Git`, `RepositoryCache`, `FileKey` and
 `SubmoduleWalk` — is refused outside `CommitPathRefusals`, with a matched control per construct; the opened repository's
@@ -411,7 +413,9 @@ that is its own base, an unrelated history (`CONFLICT`), a criss-cross history w
 under a repeat and a swap, a full `refs/...` name and the abbreviated, ambiguous and unknown refusals.
 link:{test}/JGitOperationsTreeTest.java[`JGitOperationsTreeTest`]:: the listing at `HEAD` and at an older commit, the
 segment-bounded prefix, the symbolic link and the submodule listed by kind and never followed, the glob and escaping
-refusals, the untouched worktree, and the descriptor blob read through `log` plus `readFile` on the common directory.
+refusals, the untouched worktree, the descriptor blob and the 16 MiB limit read through `log` plus `readFile` on the
+common directory, a cache path below a working tree that is no repository, a blank cache path, and the refused empty
+path.
 link:{test}/JGitOperationsBlameTest.java[`JGitOperationsBlameTest`]:: the attribution of three commits of two authors, a
 moved line, a line of a renamed file, an older revision, the range and its refusal, the absent path, the binary file, the
 refused path, the ambiguous and unknown revisions, and the untouched worktree.
