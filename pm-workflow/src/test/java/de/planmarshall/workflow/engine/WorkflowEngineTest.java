@@ -1391,6 +1391,46 @@ class WorkflowEngineTest {
         }
 
         @Test
+        @DisplayName("Should hold an after_task pause that reached its point inside the merge section")
+        void shouldHoldAnAfterTaskPauseReachedInsideTheMergeSection() {
+            var engine = fixtures.engine(plan("finalize.merge-sync", MERGE_SECTION));
+            var reached = T0.plusSeconds(20);
+            var paused = planStatus("phase-6-finalize", "finalize.merge-sync").toBuilder()
+                    .pause(PlanPauseRecord.builder().point(PlanPauseRecord.AFTER_TASK).requestedAt(T0)
+                            .reachedAt(reached).channel(PlanPauseRecord.CLI).build())
+                    .build();
+
+            var held = assertInstanceOf(EngineStep.Resting.class, engine.advance(paused),
+                    "the pause holds although the state is in the merge section");
+
+            assertAll(
+                    () -> assertEquals("finalize.merge-sync", held.stateId(), "the plan holds at its own state"),
+                    () -> assertEquals(0, fixtures.step.calls(), "the merge section's primitive does not run"),
+                    () -> assertEquals(0, fixtures.proceed.calls(), "no later merge primitive runs"),
+                    () -> assertEquals(reached, held.status().pause().reachedAt(),
+                            "the reaching transition's instant stays"));
+        }
+
+        @Test
+        @DisplayName("Should stamp the advance's instant when the hold leaves the merge section")
+        void shouldStampTheAdvanceWhenTheHoldLeavesTheMergeSection() {
+            var engine = fixtures.engine(plan("finalize.merge-sync", MERGE_SECTION));
+            var at = T0.plusSeconds(20);
+            var paused = planStatus("phase-6-finalize", "finalize.merge-sync").toBuilder()
+                    .pause(pausedNow(at))
+                    .updatedAt(T0.minusSeconds(30))
+                    .build();
+
+            var held = assertInstanceOf(EngineStep.Resting.class, engine.advance(paused),
+                    "the paused plan leaves its merge section before it holds");
+
+            assertAll(
+                    () -> assertEquals("finalize.land", held.stateId(), "the plan holds after the section"),
+                    () -> assertEquals(T0, held.status().updatedAt(),
+                            "the hold carries the advance's instant"));
+        }
+
+        @Test
         @DisplayName("Matched control: an unpaused plan starts the job after the merge section")
         void shouldStartTheJobAfterTheMergeSectionWithoutAPause() {
             var engine = fixtures.engine(plan("finalize.merge-sync", MERGE_SECTION));

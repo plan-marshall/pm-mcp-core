@@ -12,15 +12,20 @@ package de.planmarshall.workflow.task;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.WorkerEndPort;
+import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.TransactionJournal;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import org.jspecify.annotations.Nullable;
@@ -117,6 +122,7 @@ public final class PlanActivityActs {
         var store = new WorkflowStatusStore(scope);
         try (var lock = locks.openTransaction()) {
             lock.acquire(scope.lockKey());
+            recover(lock, scope, planId);
             var status = requireStatus(store, planId);
             var activity = status.activity();
             if (activity.isEmpty()) {
@@ -159,6 +165,7 @@ public final class PlanActivityActs {
         var store = new WorkflowStatusStore(scope);
         try (var lock = locks.openTransaction()) {
             lock.acquire(scope.lockKey());
+            recover(lock, scope, planId);
             var status = requireStatus(store, planId);
             var activity = status.activity();
             if (activity.isEmpty()) {
@@ -168,7 +175,15 @@ public final class PlanActivityActs {
                 return new Result.Refused(PlanActRefusal.ACT_NOT_AVAILABLE, activity.get());
             }
             var transaction = ScopeTransaction.open(lock, scope, audit, clock);
-            store.write(transaction, status.withPause(null).withUpdatedAt(at));
+            // A pause at once cancelled the plan's jobs: the bindings it left would keep the engine from entering the job
+            // state again, so the start clears them and the state starts its job once more. A pause after a task or a
+            // phase cancelled nothing, and its bindings stay.
+            var cancelledJobs = status.pauseRecord().map(PlanPauseRecord::point).filter(PlanPauseRecord.NOW::equals)
+                    .isPresent();
+            var cleared = cancelledJobs
+                    ? status.toBuilder().pause(null).activeJob(null).activeJobs(Map.of()).build()
+                    : status.withPause(null);
+            store.write(transaction, cleared.withUpdatedAt(at));
             transaction.owe(AuditEvent.planStarted(planId, channel, deviceId, transaction.recordId().value()));
             transaction.commit();
         }
@@ -186,6 +201,20 @@ public final class PlanActivityActs {
     private static WorkflowStatus requireStatus(WorkflowStatusStore store, String planId) {
         return store.read().orElseThrow(() -> new IllegalStateException(
                 "The plan %s has no status document".formatted(planId)));
+    }
+
+    /**
+     * Rolls a pending journal of the plan forward under the plan's lock before the act reads the status, so an act after
+     * a write that stopped, or after an audit delivery that failed and left the record owed, is served instead of
+     * refused by the next transaction. A journal whose roll-forward breaks its invariant is the store's refusal, and
+     * nothing of the act is written.
+     */
+    private void recover(LockTransaction lock, JournalScope scope, String planId) {
+        if (JournalRecovery.recover(lock, scope, audit) instanceof JournalRecovery.InvariantViolation violation) {
+            throw StoreRefusal.unreadable(scope.journalFile(), TransactionJournal.FORMAT_VERSION,
+                    "the journal of the plan %s could not be rolled forward: %s".formatted(planId, violation.stores()),
+                    null);
+        }
     }
 
     /**

@@ -840,7 +840,9 @@ public final class WorkflowEngine {
             return false;
         }
         if (activity == WorkflowStatus.Activity.PAUSED) {
-            return !inMergeSection(node.id());
+            // The merge section's states run only for a pause at once: that point drains the section and holds as the plan
+            // leaves it. A pause that reached its point in a merge state holds there like at any other state.
+            return !PlanPauseRecord.NOW.equals(status.pause().point()) || !inMergeSection(node.id());
         }
         var point = status.pause().point();
         if (PlanPauseRecord.AFTER_TASK.equals(point)) {
@@ -1585,6 +1587,11 @@ public final class WorkflowEngine {
                         .channel(pause.channel())
                         .deviceId(pause.deviceId())
                         .build()).build();
+                return new EngineStep.Resting(finish(), node.id(), awaitedEventOf(node.behavior()), settlements);
+            }
+            if (transitions > 0) {
+                // The advance ran transitions before this hold (leaving the merge section, for one): their history lines
+                // and the instant of the advance belong to the status the hold persists.
                 return new EngineStep.Resting(finish(), node.id(), awaitedEventOf(node.behavior()), settlements);
             }
             return new EngineStep.Resting(status, node.id(), awaitedEventOf(node.behavior()), settlements);

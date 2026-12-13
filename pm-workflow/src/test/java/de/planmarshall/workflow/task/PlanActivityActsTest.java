@@ -151,6 +151,11 @@ class PlanActivityActsTest {
         return new PlanPauseRecord(PlanPauseRecord.AFTER_TASK, AT, reachedAt, PlanPauseRecord.CLI, null);
     }
 
+    /** @return the pause record of an act at the point {@code now}, reached at the act's instant */
+    private PlanPauseRecord nowPause(Instant at) {
+        return new PlanPauseRecord(PlanPauseRecord.NOW, AT, at, PlanPauseRecord.CLI, null);
+    }
+
     private static WorkerEndPort idlePort() {
         WorkerEndPort workers = createMock(WorkerEndPort.class);
         replay(workers);
@@ -400,6 +405,68 @@ class PlanActivityActsTest {
                 () -> assertTrue(stored.pauseRecord().isEmpty(), "the pause record was not applied"));
         verify(workers);
         verify(hook);
+    }
+
+    @Test
+    @DisplayName("an act after a stopped write recovers the journal instead of refusing")
+    void theNextActRecoversTheJournal() {
+        writeStatus(status(RUNNING_PHASE, null));
+        var workers = idlePort();
+        var acts = acts(workers);
+        var stop = new StopWrite();
+        ScopeTransaction.StepHook hook = createMock(ScopeTransaction.StepHook.class);
+        hook.after(ScopeTransaction.Step.STAGE, 0);
+        expectLastCall();
+        hook.after(ScopeTransaction.Step.JOURNAL, 0);
+        expectLastCall().andThrow(stop);
+        replay(hook);
+        assertThrows(StopWrite.class,
+                () -> acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT, hook),
+                "the stop halts the commit and leaves its journal");
+
+        var again = acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT.plusSeconds(1));
+
+        assertAll(
+                () -> assertEquals(WorkflowStatus.Activity.PAUSING, readStatus().activity().orElseThrow(),
+                        "the recovery rolled the stopped pause forward"),
+                () -> assertInstanceOf(PlanActivityActs.Result.Refused.class, again,
+                        "the repeated pause sees the recovered pausing plan"),
+                () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.PLAN_PAUSED.equals(event.event())),
+                        "the journal's owed pause audit was delivered by the recovery"));
+    }
+
+    @Test
+    @DisplayName("start clears the bindings of the job an immediate pause cancelled")
+    void startClearsTheBindingsOfACancelledJob() {
+        writeStatus(status(RUNNING_PHASE, nowPause(AT)).toBuilder()
+                .activeJob(new WorkflowStatus.ActiveJob(STATE, "b-0000000000000001")).build());
+        var workers = idlePort();
+
+        var result = acts(workers).start(PLAN, PlanPauseRecord.CLI, null, AT.plusSeconds(1));
+
+        var stored = readStatus();
+        assertAll(
+                () -> assertEquals(new PlanActivityActs.Result.Done(), result, "the start is carried out"),
+                () -> assertNull(stored.pause(), "the pause record is cleared"),
+                () -> assertTrue(stored.activeJobBinding().isEmpty(), "the cancelled job's binding is cleared"));
+        verify(workers);
+    }
+
+    @Test
+    @DisplayName("start keeps the bindings a pause after the task did not cancel")
+    void startKeepsTheBindingsOfAnAfterTaskPause() {
+        writeStatus(status(RUNNING_PHASE, pause(null)).toBuilder()
+                .activeJob(new WorkflowStatus.ActiveJob(STATE, "b-0000000000000001")).build());
+        var workers = idlePort();
+
+        var result = acts(workers).start(PLAN, PlanPauseRecord.CLI, null, AT.plusSeconds(1));
+
+        var stored = readStatus();
+        assertAll(
+                () -> assertEquals(new PlanActivityActs.Result.Done(), result, "the start is carried out"),
+                () -> assertNull(stored.pause(), "the pause record is cleared"),
+                () -> assertTrue(stored.activeJobBinding().isPresent(), "the untouched job keeps its binding"));
+        verify(workers);
     }
 
     /** What the crash test throws to stop the commit at a step boundary, as a killed process stops it. */

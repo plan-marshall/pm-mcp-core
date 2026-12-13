@@ -17,12 +17,16 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -90,7 +94,23 @@ class TaskProtocolIntegrityHoldTest {
     /** The links of a task entity, each a call of the protocol that a held scope refuses. */
     private enum Link {
 
-        ACKNOWLEDGE, SUBMIT, INFEASIBLE, REPORT, HOLD, SUSPEND, FALLBACK, OFF_TRACK, ACKNOWLEDGE_ANSWER;
+        ACKNOWLEDGE("acknowledge"),
+        SUBMIT("submit"),
+        INFEASIBLE("infeasible"),
+        REPORT("report"),
+        HOLD("hold"),
+        SUSPEND("suspend"),
+        FALLBACK("fallback"),
+        OFF_TRACK("offTrack"),
+        ACKNOWLEDGE_ANSWER("acknowledgeAnswer"),
+        AGENT_STARTED("agentStarted");
+
+        /** The protocol's method this case calls; the inventory test holds it against the protocol's surface. */
+        private final String method;
+
+        Link(String method) {
+            this.method = method;
+        }
 
         private CallResult call(TaskProtocol protocol, TaskCall call) {
             var at = TaskFixtures.AT.plusSeconds(1);
@@ -104,8 +124,25 @@ class TaskProtocolIntegrityHoldTest {
                 case FALLBACK -> protocol.fallback(call, FallbackReason.RESUME_EXPIRED, at);
                 case OFF_TRACK -> protocol.offTrack(call, SIGNAL, 3, at);
                 case ACKNOWLEDGE_ANSWER -> protocol.acknowledgeAnswer(call, at);
+                case AGENT_STARTED -> protocol.agentStarted(call,
+                        new SecurityAudit.Event("/usr/local/bin/acme-cli", call.generationId(), call.queueTaskId(), 1,
+                                at),
+                        3);
             };
         }
+    }
+
+    @Test
+    @DisplayName("every public call of a task is a case of the inventory")
+    void everyCallOfATaskIsInventoried() {
+        var inventoried = Arrays.stream(Link.values()).map(link -> link.method).collect(Collectors.toSet());
+        var calls = Arrays.stream(TaskProtocol.class.getMethods())
+                .filter(method -> Modifier.isPublic(method.getModifiers()))
+                .filter(method -> method.getParameterCount() > 0 && method.getParameterTypes()[0] == TaskCall.class)
+                .map(Method::getName)
+                .collect(Collectors.toSet());
+
+        assertEquals(calls, inventoried, "the inventory names every public call of a task");
     }
 
     private record Harness(QueueStore queue, TaskProtocol protocol, Set<Scope> held) {
