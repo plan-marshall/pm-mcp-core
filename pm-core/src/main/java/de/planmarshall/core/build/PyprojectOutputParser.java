@@ -46,6 +46,12 @@ import org.jspecify.annotations.Nullable;
  * stripped before test identity matching; and every pytest summary block of a multi-run log is summed rather than the
  * last one read. A filter that matched nothing is held as in the original: pytest's {@code no tests ran} summary
  * carries no count, so the port reports no count at all rather than a zero.
+ * <p>
+ * The parse also records the modules the log says it examined: the module label of every path a detected tool names (a
+ * mypy or ruff finding, a pytest failure, error or skip), the same derivation the skipped tests use (ADR {@code
+ * core-build/018}). A log whose tools name no path — a run of passing tests alone — records no module, so the population
+ * is {@link ExaminedPopulation.Unknown} (ADR {@code core-build/019}); a source-file inventory is not derivable from the
+ * log and is not faked.
  *
  * @since 0.1
  */
@@ -163,16 +169,20 @@ public class PyprojectOutputParser {
         String bounded = BuildLogText.boundLines(logText);
         List<String> lines = withoutCarriageReturns(List.of(bounded.split("\n", -1)));
         var diagnostics = new ArrayList<Diagnostic>();
+        var examined = new ArrayList<String>();
         @Nullable TestCounts testCounts = null;
         boolean successMarker = false;
         if (MYPY_DETECT.matcher(bounded).find()) {
             diagnostics.addAll(mypyDiagnostics(lines));
+            examined.addAll(mypyModules(lines));
         }
         if (RUFF_DETECT.matcher(bounded).find()) {
             diagnostics.addAll(ruffDiagnostics(lines));
+            examined.addAll(ruffModules(lines));
         }
         if (hasPytestOutput(lines)) {
             diagnostics.addAll(pytestDiagnostics(lines));
+            examined.addAll(pytestModules(lines));
             testCounts = pytestTestCounts(lines).orElse(null);
             successMarker = hasPassedSummary(lines);
         }
@@ -182,7 +192,58 @@ public class PyprojectOutputParser {
         boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, successMarker, testCounts,
                 bounded.contains(NO_TESTS_MARKER));
         return ParsedBuild.builder().diagnostics(result).status(status).successMarker(successMarker)
-                .testCounts(testCounts).noTestsRan(noTestsRan).skippedTests(pytestSkippedTests(lines)).build();
+                .testCounts(testCounts).noTestsRan(noTestsRan).skippedTests(pytestSkippedTests(lines))
+                .examinedPopulation(ExaminedPopulation.of(examined)).build();
+    }
+
+    private static List<String> mypyModules(List<String> lines) {
+        var modules = new ArrayList<String>();
+        for (String line : lines) {
+            Matcher matcher = MYPY.matcher(line);
+            if (matcher.matches()) {
+                modules.add(SkippedTest.moduleOf(matcher.group(1)));
+            }
+        }
+        return modules;
+    }
+
+    private static List<String> ruffModules(List<String> lines) {
+        var modules = new ArrayList<String>();
+        for (String line : lines) {
+            Matcher matcher = RUFF.matcher(line);
+            if (matcher.matches()) {
+                modules.add(SkippedTest.moduleOf(matcher.group(1)));
+            }
+        }
+        return modules;
+    }
+
+    /**
+     * Reads the module label of every path the pytest short summary names: its failures, its errors and its skips, with
+     * the same derivation the skipped tests use (ADR {@code core-build/018}).
+     *
+     * @param lines the bounded log lines
+     * @return the module labels the summary named, in log order
+     */
+    private static List<String> pytestModules(List<String> lines) {
+        var modules = new ArrayList<String>();
+        for (String line : lines) {
+            ParsedError failed = parseFailedLine(line);
+            if (failed != null) {
+                modules.add(SkippedTest.moduleOf(failed.file()));
+                continue;
+            }
+            ParsedError error = parseErrorLine(line);
+            if (error != null) {
+                modules.add(SkippedTest.moduleOf(error.file()));
+                continue;
+            }
+            Matcher skipped = SKIPPED_TEST.matcher(line.strip());
+            if (skipped.matches()) {
+                modules.add(SkippedTest.moduleOf(skipped.group(1)));
+            }
+        }
+        return modules;
     }
 
     /**

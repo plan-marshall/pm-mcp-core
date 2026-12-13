@@ -69,6 +69,12 @@ public class GradleOutputParser {
     private static final Pattern TASK = Pattern.compile("^>\\s+Task\\s+(:\\S+)\\s*$");
 
     /**
+     * A task line with its optional outcome, {@code > Task :<project>:<task> [FAILED|UP-TO-DATE|…]}: the project path
+     * names the module the task belongs to.
+     */
+    private static final Pattern TASK_WITH_OUTCOME = Pattern.compile("^>\\s+Task\\s+(:\\S+)(?:\\s+\\S.*)?$");
+
+    /**
      * Gradle's per-test line for a test it skipped, {@code <class> > <test> SKIPPED}. The display name may carry spaces,
      * so everything between the class separator and the marker is the test.
      */
@@ -107,7 +113,33 @@ public class GradleOutputParser {
         boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, successMarker, testCounts,
                 hasNoTestsMarker(bounded));
         return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan,
-                skippedTests(lines));
+                skippedTests(lines), ExaminedPopulation.of(examinedModules(lines)));
+    }
+
+    /**
+     * Reads the modules the log says it built: every Gradle task line names its project path, and the module is the last
+     * segment of that path ({@code :pm-core:test} is {@code pm-core}, {@code :test} is the root project). A log with no
+     * task line names none, so the population is {@link ExaminedPopulation.Unknown}.
+     *
+     * @param lines the bounded log lines
+     * @return the module labels the log named, in log order
+     */
+    static List<String> examinedModules(List<String> lines) {
+        var modules = new ArrayList<String>();
+        for (String line : lines) {
+            Matcher task = TASK_WITH_OUTCOME.matcher(line.strip());
+            if (!task.matches()) {
+                continue;
+            }
+            String path = task.group(1);
+            int taskSeparator = path.lastIndexOf(':');
+            String projectPath = taskSeparator <= 0 ? "" : path.substring(1, taskSeparator);
+            String module = projectPath.isEmpty() ? "root" : projectPath.substring(projectPath.lastIndexOf(':') + 1);
+            if (!module.isBlank()) {
+                modules.add(module);
+            }
+        }
+        return List.copyOf(modules);
     }
 
     /**

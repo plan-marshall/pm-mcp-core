@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -78,6 +79,15 @@ public class MavenOutputParser {
     private static final String CONTINUATION_PREFIX = "->";
 
     private static final Pattern LEVEL_PREFIX = Pattern.compile("^\\[(?:INFO|ERROR|WARNING)\\]\\s*");
+
+    /** A module lifecycle line: {@code [INFO] Building <name> <version>[ [i/n]]}. */
+    private static final String BUILDING_PREFIX = "[INFO] Building ";
+
+    /** The reactor index Maven 3 and 4 append to a lifecycle line, {@code [2/4]}. */
+    private static final Pattern REACTOR_INDEX = Pattern.compile("\\s+\\[\\d+/\\d+]$");
+
+    /** A reactor summary row: {@code [INFO] <name> ........ SUCCESS [ 1.2 s]}. */
+    private static final Pattern REACTOR_ROW = Pattern.compile("^\\[INFO\\]\\s+(.+?)\\s+\\.{3,}\\s+\\S.*$");
 
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern TESTS_RUN = Pattern.compile(
@@ -247,7 +257,62 @@ public class MavenOutputParser {
         boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, successMarker, testCounts,
                 bounded.contains(NO_TESTS_MARKER));
         // Surefire and Failsafe print a skipped COUNT and no skipped-test name, so the parse records none and says so
-        return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan, List.of());
+        return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan, List.of(),
+                ExaminedPopulation.of(examinedModules(lines)));
+    }
+
+    /**
+     * Reads the modules the log says it built: the lifecycle lines Maven prints per project and the reactor summary's
+     * rows. Both name a project by its Maven name, so the settlement maps that label to the module of the footprint.
+     * Maven's packaging lines ({@code Building jar: …}) are no module and are skipped; a log of a run whose projects
+     * printed neither kind of line names none, so the population is {@link ExaminedPopulation.Unknown}.
+     *
+     * @param lines the bounded log lines
+     * @return the module labels the log named, in log order
+     */
+    static List<String> examinedModules(List<String> lines) {
+        Set<String> modules = new LinkedHashSet<>();
+        for (String line : lines) {
+            String stripped = line.strip();
+            String built = builtProject(stripped);
+            if (built != null) {
+                modules.add(built);
+                continue;
+            }
+            Matcher row = REACTOR_ROW.matcher(stripped);
+            if (row.matches() && isModuleLabel(row.group(1))) {
+                modules.add(row.group(1).strip());
+            }
+        }
+        return List.copyOf(modules);
+    }
+
+    /**
+     * The project name of a lifecycle line, or {@code null} for every other line.
+     * <p>
+     * The name is the text between {@code [INFO] Building } and the line's last token, the version; Maven's packaging
+     * lines ({@code Building jar: /…/x.jar}) are no module because their remainder carries a path, which a project name
+     * never does.
+     *
+     * @param line the stripped line to inspect
+     * @return the project name, or {@code null}
+     */
+    private static @Nullable String builtProject(String line) {
+        if (!line.startsWith(BUILDING_PREFIX)) {
+            return null;
+        }
+        String rest = REACTOR_INDEX.matcher(line.substring(BUILDING_PREFIX.length()).strip()).replaceFirst("");
+        int versionStart = rest.lastIndexOf(' ');
+        if (versionStart < 1) {
+            return null;
+        }
+        String name = rest.substring(0, versionStart).strip();
+        String version = rest.substring(versionStart + 1);
+        return isModuleLabel(name) && !version.contains("/") && !version.contains(":") ? name : null;
+    }
+
+    private static boolean isModuleLabel(String name) {
+        return !name.isBlank() && !name.contains("/") && !name.contains(":");
     }
 
     /**

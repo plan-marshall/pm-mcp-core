@@ -1,0 +1,113 @@
+= ADR 019: The examined population and the artifact pattern table
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-13
+
+== Context
+
+Two of the five honesty checks of a gate read facts from the build log alone (Job Runtime § Gate Honesty Verification):
+
+* *Item 1, the examined population*: the modules and source files the build actually compiled and tested must be non-empty
+  and must cover every module the plan's realized footprint maps to. `ParsedBuild` carried diagnostics, status, success
+  marker, test counts and `noTestsRan` (and, since ADR `core-build/015`, the skipped tests) and no record of what the run
+  examined, so a run that compiled nothing still read as a clean parse.
+* *Item 5, the untracked side state*: before a whole-tree gate is marked `fresh`, the ignored paths that match no build
+  output, dependency or tool cache and lie outside `.marshall/**` are recorded in the gate's `side_state` (at most 100
+  paths with the total count; Timeouts & Budgets § Untracked side state bound), because a passing gate may rest on a file
+  the branch does not carry. The listing is an operation of the git contract, delivered by PLAN-PV-01 as the parsed
+  `ignored` set of `git.status` (the CLI variant runs `git status --porcelain --ignored`, the native variant reads JGit;
+  an ignored directory is collapsed and reported with a trailing separator, `WorktreeStatusReader`), never porcelain text
+  this package would have to parse.
+
+`core.build` already carries `TestsPopulation` (`MEASURED`/`UNMEASURED`), the state vocabulary of `TestCounts`; the
+outline had to reuse it for the examined population or record here why the population needs its own type.
+
+== Decision
+
+* *The examined population is its own type, not `TestsPopulation`.* `ExaminedPopulation` is a sealed interface with a
+  `Measured(List<String> modules)` record and an `Unknown` enum, mirroring the shape `TestCounts` already sets. It is not
+  the counts vocabulary: `TestsPopulation` names whether a parser could aggregate the *test-count* summaries, while the
+  population's absence is a different fact — the log named no module at all — and its measured state carries a module
+  list, not counts. Reusing the enum would name one state after two unrelated causes and force every reader of the
+  population to import the counts vocabulary.
+* *An empty population is not representable.* `Measured` refuses a module list that is empty or carries a blank label, and
+  `ExaminedPopulation.of(Collection)` trims, de-duplicates and sorts the labels and answers `Unknown` when none remains.
+  A parser whose log names no module therefore *says so*: the absence is a value, never an empty list a reader could take
+  as "nothing examined, nothing wrong".
+* *`ParsedBuild` gains the examined population.* The component is an `ExaminedPopulation`; the five- and six-member
+  constructors keep working and record `Unknown`, and a builder that omits the component records `Unknown`, because a
+  parse that says nothing about its population names no module.
+* *`PopulationCheck.evaluate(population, footprintModules)` is the pure check.* The footprint-to-module mapping arrives as
+  an input value — the caller computes it through the module roots and the build map (PLAN-AR-02's `OwningModule`) — so
+  the check reads no worktree, store or process. The verdict is `PASS`, `MISSING_MODULES` (naming every footprint module
+  the population does not cover, sorted) or `UNKNOWN`; an unknown population never passes, whatever the footprint.
+* *Each parser reads the module labels its own log prints, and nothing more.*
+** Maven: the lifecycle lines (`[INFO] Building <name> <version>`, with Maven's `[i/n]` reactor index) and the reactor
+   summary rows; Maven's packaging lines (`Building jar: /…`) are no module because their remainder carries a path. The
+   label is Maven's project name, the name the reactor itself reports.
+** Gradle: every `> Task :<project>:<task>` line, module = the last segment of the project path; the root project's
+   tasks (`:test`) are `root`. The task's outcome suffix (`FAILED`, `UP-TO-DATE`) is irrelevant to the label.
+** Jest: every `PASS`/`FAIL` suite header, module = the first non-empty segment of the suite path.
+** pyproject: every path a detected tool prints (a mypy or ruff finding, a pytest failure, error or skip), module = the
+   same first non-empty segment.
+  The Jest and pyproject labels are the derivation `SkippedTest.moduleOf` already states (ADR `core-build/018`), so a
+  suite and a test skipped in it cannot land on two labels.
+* *The population is module-level, never file-level.* The logs name projects and the paths of tests they ran; a
+  source-file inventory of what was compiled is not derivable from them, so none is recorded and none is faked.
+* *The artifact pattern table is a compiled list of directory names*, one entry per known build output, dependency cache
+  and tool cache: `target` (Maven), `build`, `.gradle` (Gradle), `dist` (bundled output), `node_modules` (npm),
+  `__pycache__` (Python bytecode), `.pytest_cache`, `.mypy_cache` and `.ruff_cache` (the Python tools). A path matches a
+  table entry when one of its segments equals the entry, also with a trailing separator (the collapsed directory form the
+  git status reports). The table is fixed: extending it is a decision this ADR must record, and an entry that would hide a
+  worker-created file is rejected, not added.
+* *`SideStateFilter.filter(ignoredPaths)` is the pure record builder.* A path that matches the table, lies under
+  `.marshall/` (the runtime's own store) or is blank is dropped; the rest are de-duplicated, recorded in the listing's
+  order up to `GateFacts.SideState.MAX_PATHS` (100, the schema's bound and the fixed constant of Timeouts & Budgets) and
+  counted in total, so the count still names the paths beyond the bound. The record blocks nothing, changes no
+  `gate_coverage` and is never rendered to the model.
+* *`IgnoredPathSource` is the seam.* A functional interface returning the repository-relative ignored listing; the
+  implementation is the git contract's `git.status` operation with its ignored set (PLAN-PV-01), so this package composes
+  no `git` command and starts no process.
+
+== Alternatives Considered
+
+* *Reuse `TestsPopulation` for the population.* Not taken: recorded above — the two states answer different questions, and
+  the population's measured state would still need its own type to carry the module list.
+* *An empty `Measured` list for "the log named nothing".* Not taken: an empty list is read as an examined-but-empty run,
+  which is exactly the absence-of-evidence laundered into a pass the check exists to refuse.
+* *A file-level population from the Jest and pytest paths.* Not taken: those paths are test files, not the sources the
+  build compiled; counting them as "examined sources" would fake a population the log does not carry.
+* *Parse the porcelain text of `git status --ignored` here.* Not taken: PLAN-PV-01 delivers the parsed ignored set in both
+  variants and collapses directories, so a second porcelain parse would duplicate the provider's contract and diverge
+  from it.
+* *A regular-expression table for the artifact patterns.* Not taken: a compiled segment list is auditable, testable
+  entry by entry, and cannot match a worker-created file through an over-broad expression.
+* *Cap the listing before filtering.* Not taken: the bound is on the recorded paths, so 150 caches must not fill it and
+  hide the one worker file behind them.
+* *Extend the table with `tmp`, `out`, `bin`, `logs` or `coverage`.* Not taken before a family owns them: each can hold a
+  file a worker created, and an entry that hides such a file defeats the check. They are added only with a decision here.
+
+== Consequences
+
+* A gate whose log names no module can never read its population as a pass; the settlement (PLAN-AR-11) decides what an
+  `UNKNOWN` population does to freshness, and this plan only supplies the verdict.
+* A footprint module the log never examined is named per module, so the remedy (a wider or corrected run) is actionable.
+* The nine table entries are a decision of this ADR; a new build system or cache directory needs the ADR amended, and the
+  test that pins every entry fails until it is.
+* The settlement persists `side_state` through `GateFacts.withSideState`; the completion report that lists it for a plan
+  landing without CI is the closure epic's (PM-WATCH-JOB-39 keeps that remainder).
+* The SERVICE end-to-end calls — the git operation in the assembly and the settlement step — stay owed outside this
+  repository; the seam is tested with values.
+
+== Source
+
+* Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, items 1 and 5]; link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#side-state[§ Untracked Side State]; link:../../../../doc/specification/timeouts/03-retention-harness-config.adoc#side-state-bound[Timeouts & Budgets § Untracked side state bound]
+* Developer guide: link:../../developer/core-build.adoc[`core.build` § The examined population and § The untracked side state]
+* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1
+* Git contract: `GitOperations.status` with its `ignored` set and `WorktreeStatusReader` of `provider-git` (PLAN-PV-01)
