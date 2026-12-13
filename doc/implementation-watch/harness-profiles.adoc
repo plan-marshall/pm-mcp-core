@@ -314,8 +314,9 @@ matrix no runtime record measured is `not_run` with `not_measured`, so no eligib
 returned, waits the draft's chosen delay before it starts that job, measures the window on the runtime's own clock — the
 time between the end of the first job and the start of the resume job — never hands a session id that is no plain token to
 the argument vector (such an id keeps the placeholder and leaves the resume unmeasured), resumes the session the first job
-obtained once after the chosen delay and once more one second later — so the stale check passes only for a harness whose
-own session limit lies inside that one-second band, and a wider limit needs a delay of that width — and reports
+obtained once after the chosen delay and once more after a further delay plus the jobs between them — an age of about
+twice the delay — so the stale check passes only for a harness whose own session limit lies between the delay and about
+twice it, and reports
 `not_declared` for a draft that declares no form. It never credits a hold: nothing on its one-shot job path asks a
 question, delivers an answer and sees the same generation continue, so the hold is reported
 `not_measured` for every draft and a hold-only draft fails as a form the stage did not measure. Matched

@@ -13,7 +13,6 @@ import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
@@ -43,7 +42,9 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
 
 /**
  * The report of the {@code resumability} stage: a session id that is no plain token is logged with its own record, which
- * names the id's length and never the id (PM-CLIENT-5, Harness Profiles § Profile Verification, row {@code resumability}).
+ * names the id's length (PM-CLIENT-5, Harness Profiles § Profile Verification, row {@code resumability}). The record's
+ * template carries no placeholder for the id, which is the harness's untrusted text; that is the code's shape and not
+ * something this test can assert through the log.
  * <p>
  * The record is asserted here by its constant, because this class need not compile at the base sha the fail-first
  * evidence of the stage's tests is taken at; that evidence asserts the record's text in
@@ -94,7 +95,6 @@ class ResumabilityReportTest {
                 () -> assertFalse(evaluation.resume().measured(), "The refused id is no measured resume"));
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
                 RuntimeLogMessages.WARN.RESUME_SESSION_ID_REFUSED.resolveIdentifierString());
-        assertTrue(invalid.length() > 0, "The refused id has a length to report");
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, invalid.length() + " characters");
     }
 

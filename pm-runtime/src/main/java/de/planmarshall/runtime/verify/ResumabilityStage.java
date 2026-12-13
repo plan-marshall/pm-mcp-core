@@ -107,9 +107,9 @@ public final class ResumabilityStage {
 
     /**
      * The delay a {@link Setup} names when its caller passes none: one second, the smallest session age the record's
-     * whole seconds can prove. It is the fixture's delay and no production choice: the stale check of a harness whose
-     * own session limit is wider than that one-second band fails, so the assembly names the delay the operator chose —
-     * the size of the harness's limit — rather than leaving the default in place.
+     * whole seconds can prove. It is the fixture's delay and no production choice: the stale check needs a harness whose
+     * own session limit lies between the delay and about twice it, so the assembly names the delay the operator chose
+     * rather than leaving the default in place.
      */
     public static final int DEFAULT_RESUME_DELAY_SECONDS = 1;
 
@@ -161,9 +161,9 @@ public final class ResumabilityStage {
                 }
                 // A resume of a missing session and of a stale one run the declared form too: their refusal is the
                 // harness's answer to the form, not to a fresh run. The stale one resumes the session the first job
-                // obtained, after a wait longer than the delay the resume proved: that session is older than the age the
-                // operator chose, so a harness with an age limit refuses it there and one without an age limit cannot
-                // prove the refusal.
+                // obtained after a further delay plus the two jobs that ran before it, so that session is about twice
+                // the chosen delay old: a harness whose own limit lies between the two ages refuses it there, and one
+                // with a wider limit continues it, so the stage reports no staleness.
                 case MISSING_INDEX -> resumeTask(harness, MISSING_SESSION_ID, MISSING_TASK);
                 case STALE_INDEX -> {
                     pause(setup.resumeDelaySeconds() + 1);
