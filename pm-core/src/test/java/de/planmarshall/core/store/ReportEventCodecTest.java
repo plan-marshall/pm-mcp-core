@@ -247,20 +247,27 @@ class ReportEventCodecTest {
         @Test
         @DisplayName("a machine report names no project, and a report names a plan or an epic")
         void origins() {
+            var project = "project-" + CoreGenerators.lowerCaseWords(4, 10).next();
+            var plan = "plan-" + CoreGenerators.lowerCaseWords(4, 10).next();
+            var epic = "epic-" + CoreGenerators.lowerCaseWords(4, 10).next();
+
             assertAll("the origins",
-                    () -> assertThrows(IllegalArgumentException.class, () -> new ReportFrom(null, "epic-one", null),
+                    () -> assertThrows(IllegalArgumentException.class, () -> new ReportFrom(null, epic, null),
                             "the machine origin names no epic"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new ReportFrom("project-one", "epic-one", "plan-one"),
+                            () -> new ReportFrom(project, epic, plan),
                             "a report names a plan or an epic, never both"),
-                    () -> assertEquals("plan-one", ReportFrom.plan("project-one", "plan-one").planId(),
+                    () -> assertEquals(plan, ReportFrom.plan(project, plan).planId(),
                             "a plan origin names its plan"));
         }
 
         @Test
         @DisplayName("a project id outside the schema's grammar is refused")
         void identifierGrammar() {
-            assertThrows(IllegalArgumentException.class, () -> ReportFrom.plan("Project", "plan-one"),
+            var project = "project-" + CoreGenerators.lowerCaseWords(4, 10).next();
+
+            // 'Project' is the contract of the negative control: the schema's grammar is lower case alone.
+            assertThrows(IllegalArgumentException.class, () -> ReportFrom.plan("Project", project),
                     "a project id outside the grammar is refused");
         }
     }

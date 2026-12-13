@@ -74,7 +74,10 @@ reports after a stop. The id in the intent is the id the journal keeps, and the 
 * Two concurrent appends allocate two ids, because the id is read under the leaf lock inside the appending transaction.
 * A torn tail is repaired by the next append, which also writes the record of the repair into the audit log; a complete
   line the codec refuses stays in place and is named with its number, while the other reports stay readable.
-* A report written from the intent keeps the id and `created_at` the intent carries; only `sent_at` moves to the append.
+* A stop between the intent and the append leaves the intent, and `recoverOwed` writes the owed reports with the instant
+  of the append it performs, in both `at` and `sent_at`. A report the journal already holds is not written again, so an
+  intent whose removal failed rewrites nothing, and an intent line that is no `report` event is refused as unreadable
+  instead of making the journal's append fail.
 * The `plan.hold_released` source writes through the same port and the same intent, so the reports of a stall that clears
   survive a stop exactly as the reports of a scope transaction do.
 * `ReportJournalTest` and `HoldReleasedReportTest` pin the properties above, and `ReportEventSchemaParityTest` pins the

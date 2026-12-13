@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -139,9 +140,19 @@ public final class ReportJournal {
         if (owed.isEmpty()) {
             return List.of();
         }
+        var held = new HashSet<ReportId>();
+        for (var event : events(store.read(transaction))) {
+            if (event.reportId() != null) {
+                held.add(event.reportId());
+            }
+        }
         var writtenAt = clock.instant();
-        var written = owed.stream().map(event -> event.toBuilder().sentAt(writtenAt).build()).toList();
-        appendAll(transaction, auditSink, written);
+        var written = owed.stream().filter(event -> !held.contains(event.reportId()))
+                .map(event -> event.toBuilder().at(writtenAt).sentAt(writtenAt).build())
+                .toList();
+        if (!written.isEmpty()) {
+            appendAll(transaction, auditSink, written);
+        }
         clearIntent(transaction);
         return written;
     }

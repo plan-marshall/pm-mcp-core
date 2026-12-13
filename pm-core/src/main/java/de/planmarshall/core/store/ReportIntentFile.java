@@ -77,7 +77,13 @@ record ReportIntentFile(Path file, LockKey lockKey) {
             if (entry instanceof Refused<ReportEvent> refused) {
                 throw refused.refusal();
             }
-            owed.add(((Accepted<ReportEvent>) entry).value());
+            var event = ((Accepted<ReportEvent>) entry).value();
+            if (event.event() != ReportEvent.Event.REPORT) {
+                throw StoreRefusal.unreadable(file, ReportEvent.FORMAT_VERSION,
+                        "the intent holds a '%s' event, and it owes report events alone"
+                                .formatted(event.event().wireName()), null);
+            }
+            owed.add(event);
         }
         return List.copyOf(owed);
     }

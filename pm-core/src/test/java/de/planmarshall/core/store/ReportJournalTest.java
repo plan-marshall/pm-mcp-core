@@ -95,6 +95,16 @@ class ReportJournalTest {
         }
     }
 
+    /** @return the report a stopped writer left in the intent: id 5, the hold-release kind, created at {@link #AT} */
+    private ReportEvent owedReport() {
+        return ReportEvent.builder().formatVersion(ReportEvent.FORMAT_VERSION).event(Event.REPORT)
+                .at(AT).reportId(ReportId.of(5)).kind(ReportKind.PLAN_HOLD_RELEASED)
+                .from(ReportFrom.plan(project, plan))
+                .subject(new ReportText(ReportKind.PLAN_HOLD_RELEASED.subjectKey(), Map.of()))
+                .body(new ReportText(ReportKind.PLAN_HOLD_RELEASED.bodyKey(), Map.of()))
+                .createdAt(AT).sentAt(AT).detail(null).build();
+    }
+
     private static ReportEvent deleted(List<ReportId> deleted, ReportId lastReportId) {
         return ReportEvent.builder().formatVersion(ReportEvent.FORMAT_VERSION).event(Event.DELETED).at(AT)
                 .reportIds(deleted).jobId("cln-0001").lastReportId(lastReportId).build();
@@ -243,12 +253,7 @@ class ReportJournalTest {
         @Test
         @DisplayName("a report a stopped writer left owed is written once at the next start")
         void owedReportIsWrittenOnceAtTheNextStart() {
-            var owed = ReportEvent.builder().formatVersion(ReportEvent.FORMAT_VERSION).event(Event.REPORT)
-                    .at(AT).reportId(ReportId.of(5)).kind(ReportKind.PLAN_HOLD_RELEASED)
-                    .from(ReportFrom.plan(project, plan))
-                    .subject(new ReportText(ReportKind.PLAN_HOLD_RELEASED.subjectKey(), Map.of()))
-                    .body(new ReportText(ReportKind.PLAN_HOLD_RELEASED.bodyKey(), Map.of()))
-                    .createdAt(AT).sentAt(AT).detail(null).build();
+            var owed = owedReport();
             var intent = ReportIntentFile.beside(journal.file(), journal.lockKey()).file();
             writeIntent(intent, owed);
 
@@ -269,9 +274,54 @@ class ReportJournalTest {
                             "the recovered report keeps the instant it happened"),
                     () -> assertTrue(recovered.getFirst().sentAt().isAfter(AT),
                             "the recovery stamps the later sent_at"),
+                    () -> assertEquals(recovered.getFirst().sentAt(), recovered.getFirst().at(),
+                            "the recovered event carries the instant it was appended"),
                     () -> assertTrue(again.isEmpty(), "a second recovery writes nothing"),
                     () -> assertEquals(1, restarted.fold().reports().size(), "the journal holds the report once"),
                     () -> assertFalse(Files.exists(intent), "the intent is removed once the report is written"));
+        }
+
+        @Test
+        @DisplayName("an owed report the journal already holds is not written again")
+        void owedReportTheJournalHoldsIsNotRewritten() {
+            var owed = owedReport();
+            appendEvent(owed);
+            var intent = ReportIntentFile.beside(journal.file(), journal.lockKey()).file();
+            writeIntent(intent, owed);
+
+            List<ReportEvent> recovered;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(journal.lockKey());
+                recovered = journal.recoverOwed(transaction, auditSink);
+            }
+
+            assertAll("the held owed report",
+                    () -> assertTrue(recovered.isEmpty(), "a held report is not written again"),
+                    () -> assertEquals(1L, linesOf(owed.reportId()), "the journal holds one line of the report"),
+                    () -> assertFalse(Files.exists(intent), "the intent is removed either way"));
+        }
+
+        @Test
+        @DisplayName("an intent line that is no report event is refused and the journal is untouched")
+        void intentOfAnotherEventIsRefused() {
+            var other = append();
+            var intent = ReportIntentFile.beside(journal.file(), journal.lockKey()).file();
+            writeIntent(intent, read(other.reportId()));
+
+            var refusal = assertThrows(StoreRefusal.class, this::recover,
+                    "an intent of a read event is refused");
+
+            assertAll("the refused intent",
+                    () -> assertTrue(refusal.getMessage().contains("read"), "the refusal names the event"),
+                    () -> assertEquals(1, journal.fold().reports().size(), "the journal is untouched"),
+                    () -> assertTrue(Files.exists(intent), "the intent stays for the operator"));
+        }
+
+        private void recover() {
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(journal.lockKey());
+                journal.recoverOwed(transaction, auditSink);
+            }
         }
     }
 
@@ -357,6 +407,15 @@ class ReportJournalTest {
             transaction.acquire(journal.lockKey());
             return journal.markRead(transaction, auditSink, reportIds, channel, deviceId);
         }
+    }
+
+    /** @return the number of journal lines that carry the report, which the fold's one-per-id answer cannot show */
+    private long linesOf(ReportId reportId) {
+        return new JsonlStoreFile(journal.file(), journal.lockKey()).snapshot()
+                .decode(ReportEvent.FORMAT_VERSION, line -> ReportEventCodec.read(journal.file(), line)).stream()
+                .filter(entry -> entry instanceof JsonlStoreFile.Accepted<ReportEvent> accepted
+                        && reportId.equals(accepted.value().reportId()))
+                .count();
     }
 
     private void createEmptyJournal() {

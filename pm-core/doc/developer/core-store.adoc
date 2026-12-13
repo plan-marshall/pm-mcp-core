@@ -771,9 +771,10 @@ A transition that committed owes its report, and a stop before the journal holds
 the complete `report` event — its id and `sent_at` included — into the intent file beside the journal
 (`state/reports.jsonl.report-intent`, `ReportIntentFile`) by one atomic rename under the leaf lock, appends the
 journal, and removes the intent only after the append. A stop leaves the intent, and `ReportJournal.recoverOwed` — which
-every append runs first — writes the owed reports once; the fold keeps one report per id, so a second append of the same
-event changes nothing. `created_at` stays the instant the thing happened; `sent_at` is the instant the journal appended
-the report, so a report written at the next start after a stop carries the later `sent_at`.
+every append runs first — writes the owed reports once; the fold keeps one report per id, and a report the journal
+already holds is not written again, so a repeated recovery changes nothing. `created_at` stays the instant the thing
+happened; `sent_at` is the instant the journal appended the report, so a report written at the next start after a stop
+carries the later `sent_at`.
 
 === The Writer Seam
 
@@ -815,23 +816,25 @@ its own refusal. Unread reports are never removed by this code.
 refused while the journal is unreadable.
 
 |A stop between the intent and the append
-|The intent stays, and the next append or `recoverOwed` writes the owed reports once.
+|The intent stays, and the next append or `recoverOwed` writes the owed report once, with the later `sent_at`; a
+report the journal already holds is not written again.
 
 |A torn tail
-|`fold()` reports the line with its number and state `UNREADABLE`; the other reports stay readable, and a read act is
-refused while the journal is unreadable.
+|A read taken meanwhile sees the complete lines only; the next append cuts the tail and writes the record of the
+repair.
 
-|A stop between the intent and the append
-|The intent stays, and the next append or `recoverOwed` writes the owed reports once, with the later `sent_at`.
+|A read act naming a report that is not in the journal
+|`IllegalArgumentException` naming the report; nothing is appended.
 
-|A torn tail
-|A read taken meanwhile sees the complete lines only; the next append cuts the tail and writes the record of the repair.
+|An intent line that is no `report` event
+|`StoreRefusal` naming the intent; nothing is appended, and the intent stays for the operator.
+|===
 
 Tested by `ReportEventCodecTest` and `ReportEventSchemaParityTest` (the three events, the refusals, the members and the
 required lists against the schema file), `ReportKindTest` (the catalogue against the schema's `kind` enumeration, the
 subject keys, the detail kinds), `ReportJournalTest` (the fold, the reload, the id after a `deleted` event, two
-concurrent appends, a torn tail, the owed report, the read acts) and `HoldReleasedReportTest` (the one source, its
-origin, and the owed report written once at the next start).
+concurrent appends, a torn tail, the owed report and its idempotence, the read acts) and `HoldReleasedReportTest` (the
+one source, its origin, and the owed report written once at the next start).
 
 [#_job_records]
 == Job Records
