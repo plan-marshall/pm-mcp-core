@@ -1581,13 +1581,23 @@ public final class WorkflowEngine {
                 status = status.toBuilder().pause(PlanPauseRecord.builder()
                         .point(pause.point())
                         .requestedAt(pause.requestedAt())
-                        .reachedAt(clock.now())
+                        .reachedAt(holdInstant(pause.requestedAt()))
                         .channel(pause.channel())
                         .deviceId(pause.deviceId())
                         .build()).build();
                 return new EngineStep.Resting(finish(), node.id(), awaitedEventOf(node.behavior()), settlements);
             }
             return new EngineStep.Resting(status, node.id(), awaitedEventOf(node.behavior()), settlements);
+        }
+
+        /**
+         * The instant the hold is reached at: the clock's, but never before the instant the operator asked. A wall
+         * clock adjusted backwards is no reason to refuse the hold, so the request's instant stands where the clock is
+         * behind it and the record keeps its {@code reached_at >= requested_at} invariant.
+         */
+        private Instant holdInstant(Instant requestedAt) {
+            var now = clock.now();
+            return now.isBefore(requestedAt) ? requestedAt : now;
         }
 
         /**

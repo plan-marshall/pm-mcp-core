@@ -1206,6 +1206,26 @@ class WorkflowEngineTest {
         }
 
         @Test
+        @DisplayName("Should reach the hold at the request's instant when the clock stands behind it")
+        void shouldHoldAtTheRequestsInstantWhenTheClockStandsBehindIt() {
+            var engine = fixtures.engine(plan("execute.review", TASK_TO_JOB));
+            var atTask = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
+            var paused = atTask.toBuilder().pause(pausing(PlanPauseRecord.AFTER_TASK)).build();
+            fixtures.clock.tick(Duration.ofSeconds(-30));
+
+            var held = assertInstanceOf(EngineStep.Resting.class,
+                    engine.advance(paused, new EngineEvent.TasksSettled(Map.of("change", "submitted"), Map.of(),
+                            "approved")),
+                    "the hold stands although the clock stepped back");
+
+            assertAll(
+                    () -> assertEquals(T0, held.status().pause().reachedAt(),
+                            "the request's instant stands for the reached one"),
+                    () -> assertEquals("execute.build", held.stateId(), "the plan holds at the state the task reaches"),
+                    () -> assertEquals(0, fixtures.build.calls(), "the reached state's job never ran"));
+        }
+
+        @Test
         @DisplayName("Should hold a plan paused after its phase before the plan unit's loop-back call")
         void shouldHoldAfterThePhaseBeforeTheLoopBackCall() {
             var engine = fixtures.engine(callingPlan("phases.phase-5-execute", PHASE_LOOP_BACK),
