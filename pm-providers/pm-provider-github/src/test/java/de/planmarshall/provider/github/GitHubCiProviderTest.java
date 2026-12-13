@@ -1446,6 +1446,38 @@ class GitHubCiProviderTest {
                         "an unknown requirement leaves the queue state unobservable"));
     }
 
+    @ParameterizedTest(name = "{0}, entry {1}, rules {2} is {3}")
+    @DisplayName("prObserve reads the queue state of a pull request that is no longer open")
+    @CsvSource({"OPEN, false, required, UNOBSERVABLE", "OPEN, false, unrequired, NOT_QUEUED",
+            "OPEN, false, unreadable, UNOBSERVABLE", "OPEN, true, required, QUEUED",
+            "MERGED, false, required, NOT_QUEUED", "MERGED, false, unrequired, NOT_QUEUED",
+            "MERGED, false, unreadable, NOT_QUEUED", "MERGED, true, required, QUEUED",
+            "CLOSED, false, required, NOT_QUEUED", "CLOSED, false, unrequired, NOT_QUEUED",
+            "CLOSED, false, unreadable, NOT_QUEUED", "CLOSED, true, required, QUEUED"})
+    // the states are GitHub's GraphQL wire format and the queue states the contract's; required, unrequired and
+    // unreadable are this test's three answers of the branch-rules read
+    void readsEveryStateEntryAndRuleAnswer(String state, boolean inQueue, String rules, String expected,
+            MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeObservation(state, fixture.baseBranch(), fixture.headSha(), "CLEAN", inQueue,
+                "MERGED".equals(state) ? fixture.headSha() : null);
+        primeRules(rules);
+
+        var observation = tokenProvider(server, CLASSIC_TOKEN).prObserve(PULL_REQUEST).value();
+
+        assertEquals(PullRequestObservation.QueueState.valueOf(expected), observation.queueState(),
+                "the state, the entry and the rules decide the queue state");
+    }
+
+    /** Primes one of the rules read's three answers: a merge-queue rule, an empty list, or a refusal. */
+    private void primeRules(String rules) {
+        switch (rules) {
+            case "required" -> rulesResponse.set(json(200, List.of(Map.of("type", "merge_queue"))));
+            case "unrequired" -> rulesResponse.set(json(200, List.of()));
+            default -> rulesResponse.set(json(403, Map.of("message", "Resource not accessible by integration")));
+        }
+    }
+
     @Test
     @DisplayName("prObserve re-reads the forge on every call")
     void rereadsTheForgeOnEveryCall(MockWebServer server) {
@@ -1800,6 +1832,51 @@ class GitHubCiProviderTest {
 
         assertEquals(new QueueMembership(false, true), result.value(),
                 "a complete read without the entry is not queued");
+    }
+
+    @Test
+    @DisplayName("ci.merge answers a failing required check as CHECKS_FAILED")
+    void failingRequiredCheckIsFailed(MockWebServer server) {
+        // the refusal text is GitHub's documented wording of a protected branch's failing required check
+        primeMerge(405, "Required status check \"build\" is failing.");
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, comment(), MergeMethod.SQUASH);
+
+        assertEquals(MergeRefusal.CHECKS_FAILED, result.value().refusal(),
+                "a failing required check no longer waits as pending");
+    }
+
+    @Test
+    @DisplayName("ci.merge answers a pending required check as CHECKS_PENDING")
+    void pendingRequiredCheckIsPending(MockWebServer server) {
+        primeMerge(405, "Required status check \"build\" is expected.");
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, comment(), MergeMethod.SQUASH);
+
+        assertEquals(MergeRefusal.CHECKS_PENDING, result.value().refusal(),
+                "a required check not reported yet still waits");
+    }
+
+    @Test
+    @DisplayName("ci.merge refuses a blank expected head before sending")
+    void mergeRefusesBlankExpectedHead(MockWebServer server) {
+        var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, " ", MergeMethod.SQUASH);
+
+        assertAll("the blank expected head",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "a blank head is refused before the merge"),
+                () -> assertEquals(0, server.getRequestCount(), "no request is sent for a blank head"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue refuses a blank expected head before sending")
+    void enqueueRefusesBlankExpectedHead(MockWebServer server) {
+        var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, "");
+
+        assertAll("the blank expected head",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "a blank head is refused before the enqueue"),
+                () -> assertEquals(0, server.getRequestCount(), "no request is sent for a blank head"));
     }
 
     /** @return the GitHub rows of the closed class's table, as the parameter source of the walk */
