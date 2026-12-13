@@ -82,15 +82,17 @@ what the fact's `inputs` state.
 plugins; the Gradle `properties` report of Gradle 9 renders `plugins: Plugin collection` and `sourceSets: SourceSet
 container`, so it names neither a plugin id nor a source-set name. The parser reads the source-set names from the
 `dependencies` report's own configuration descriptions (`for source set 'main'`), and a `plugins:` value that is a list
-reads the kebab-cased simple class name of each plugin (`JavaPlugin` → `java`, which is the id of a Gradle core plugin;
-an external plugin's id is not derivable from its class name, so the field states what the report names and no more).
+of plugin class names is read as the kebab-cased simple class name of each plugin (`JavaPlugin` → `java`, which is the id
+of a Gradle core plugin; an external plugin's id is not derivable from its class name, so the field states what the
+report names and no more).
 With the compiled templates `plugins` is therefore empty for both build systems, and the field is the one a template that
 prints a plugin list fills.
 
 **Two writes, one value, two digests.** The crawl's write keys the entry by the descriptor tree hash and the job's write
-by the tree hash, the template and the job key. A caller that alternates the two writes therefore derives the value on
-every switch even when nothing changed; the assembly writes the crawl once and a job's result after it, which costs one
-derivation per change and no more.
+by the tree hash, the template and the job key, so a caller that alternates the two writes derives the value on every
+switch even when nothing changed — the store derives whenever the digest differs, and the two digests always differ. The
+assembly writes the crawl and then the job's result, which costs one derivation per write; a later write of the same kind
+with unchanged inputs is the store's no-op.
 
 == Alternatives Considered
 
