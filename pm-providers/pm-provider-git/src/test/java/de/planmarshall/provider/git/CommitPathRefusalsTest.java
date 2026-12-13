@@ -130,9 +130,8 @@ class CommitPathRefusalsTest {
         @Test
         @DisplayName("a repository is opened on the library's refusing file system")
         void opensOnTheRefusingFileSystem() throws Exception {
-            try (var jgit = Git.init().setDirectory(worktree.toFile()).call()) {
-                // a real repository for the opening point to open
-            }
+            // a real repository for the opening point to open
+            Git.init().setDirectory(worktree.toFile()).call().close();
 
             try (var repository = CommitPathRefusals.open(worktree)) {
                 assertInstanceOf(RefusingFS.class, repository.getFS(),
