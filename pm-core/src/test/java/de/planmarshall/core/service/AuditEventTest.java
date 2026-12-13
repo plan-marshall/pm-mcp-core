@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -593,5 +594,74 @@ class AuditEventTest {
                         "rebaselined enrolment needs a transaction id"),
                 () -> assertThrows(NullPointerException.class, () -> AuditEvent.unenrolRefused(null),
                         "unenrol refusal needs a project id"));
+    }
+
+    @Test
+    @DisplayName("the operator's pause names the plan, the point, the channel and, on web, the device")
+    void planPausedNamesTheAct() {
+        var planId = CoreGenerators.lowerCaseWords(2, 8).next();
+        var device = "dev-" + Generators.strings("0123456789abcdef", 12, 12).next();
+
+        var cli = AuditEvent.planPaused(planId, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, TRANSACTION_ID);
+        var web = AuditEvent.planPaused(planId, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.WEB, device,
+                TRANSACTION_ID);
+
+        assertAll(
+                // the event name, the category and the detail keys are the contract the audit log names
+                () -> assertEquals("plan_paused", cli.event(), "the pause event name is the contract"),
+                () -> assertEquals("operator", cli.category(), "the pause is an operator record"),
+                () -> assertEquals("succeeded", cli.outcome(), "a written pause succeeded"),
+                () -> assertEquals(Map.of("plan_id", planId, "channel", "cli", "point", "now", "transaction_id",
+                        TRANSACTION_ID), cli.details(), "a cli pause carries no device and names the point"),
+                () -> assertEquals(device, web.details().get("device_id"), "a web pause names the paired device"),
+                () -> assertEquals("after_task", web.details().get("point"), "the pause keeps its point"));
+    }
+
+    @Test
+    @DisplayName("the operator's start names the plan and the channel, and a web start its device")
+    void planStartedNamesTheAct() {
+        var planId = CoreGenerators.lowerCaseWords(2, 8).next();
+        var device = "dev-" + Generators.strings("0123456789abcdef", 12, 12).next();
+
+        var cli = AuditEvent.planStarted(planId, PlanPauseRecord.CLI, null, TRANSACTION_ID);
+        var web = AuditEvent.planStarted(planId, PlanPauseRecord.WEB, device, TRANSACTION_ID);
+
+        assertAll(
+                () -> assertEquals("plan_started", cli.event(), "the start event name is the contract"),
+                () -> assertEquals("operator", cli.category(), "the start is an operator record"),
+                () -> assertEquals("succeeded", cli.outcome(), "a written start succeeded"),
+                () -> assertFalse(cli.details().containsKey("device_id"), "a cli start carries no device"),
+                () -> assertFalse(cli.details().containsKey("point"), "a start names no pause point"),
+                () -> assertEquals(device, web.details().get("device_id"), "a web start names the paired device"));
+    }
+
+    @Test
+    @DisplayName("an operator act on a plan refuses a missing plan, point, channel or transaction")
+    void planActivityActsRefuseMissingValues() {
+        var planId = CoreGenerators.lowerCaseWords(2, 8).next();
+
+        assertAll(
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.planPaused(null, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null,
+                                TRANSACTION_ID),
+                        "a pause needs the plan it paused"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.planPaused(planId, null, PlanPauseRecord.CLI, null, TRANSACTION_ID),
+                        "a pause needs its point"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.planPaused(planId, PlanPauseRecord.NOW, null, null, TRANSACTION_ID),
+                        "a pause needs its channel"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.planPaused(planId, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, null),
+                        "a pause needs its transaction id"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.planStarted(null, PlanPauseRecord.CLI, null, TRANSACTION_ID),
+                        "a start needs the plan it started"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.planStarted(planId, null, null, TRANSACTION_ID),
+                        "a start needs its channel"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.planStarted(planId, PlanPauseRecord.CLI, null, null),
+                        "a start needs its transaction id"));
     }
 }
