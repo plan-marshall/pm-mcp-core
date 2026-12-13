@@ -261,10 +261,10 @@ Hazard:: The plan's outbox link re-opens a per-sender sequence at allocation, so
 silently replaces the first live one.
 Guard:: Two `outbox:send` calls from the same plan, also after a runtime restart and after a git merge of the ledger, yield
 two distinct `message_id` values and two `message` events; the same test covers the outbox link's own write. Covered: the
-inbox's and the mailbox's own allocation by `MessageLogTest`, `EpicInboxTest` and `PlanMailboxTest` (PLAN-CL-06), and the
-outbox link's two distinct ids, also over a restarted instance, by `OutboxSendTest` (PLAN-CL-81). What remains is the
-**git merge of the ledger**: no test builds a merged ledger, and `EpicLedgerIdsTest` covers the allocation over raw lines
-but not a merged file, so the item stays for that clause.
+inbox's allocation by `MessageLogTest` and `EpicInboxTest` and the outbox link's two distinct ids, also over a restarted
+instance, by `OutboxSendTest` (PLAN-CL-81); `PlanMailboxTest` covers the mailbox's locks, its `consumed` event and its tail
+repair, not a double append. What remains is the **git merge of the ledger** (no test builds a merged ledger) and a
+mailbox double append that compares ids; the item stays for those clauses.
 Source:: plan-marshall process-compliance PLAN-10 § Claim Labels (second same-sender inbox write replaced the first).
 
 [#PM-WATCH-STORE-30]
