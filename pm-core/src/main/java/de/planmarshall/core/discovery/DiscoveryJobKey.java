@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -211,20 +212,16 @@ String settingsDigest) {
         var directory = parent.isEmpty() ? "" : parent + "/";
         var text = new String(content, StandardCharsets.UTF_8);
         var matcher = NAMED_CATALOG.matcher(text);
-        var named = false;
+        var named = new ArrayList<String>();
         while (matcher.find()) {
-            var catalog = matcher.group(1);
-            if (catalog.startsWith("/")) {
-                // A catalog of another tree is no file of this checkout's listing.
-                continue;
-            }
-            named = true;
-            if (normalize(directory + catalog).equals(path)) {
-                return true;
-            }
+            named.add(matcher.group(1));
         }
-        if (named) {
-            return false;
+        var literal = named.stream()
+                .filter(catalog -> !catalog.startsWith("/"))
+                .map(catalog -> normalize(directory + catalog))
+                .toList();
+        if (!literal.isEmpty()) {
+            return literal.contains(path);
         }
         return text.contains(CATALOG_IMPORT) && path.endsWith(TOML);
     }

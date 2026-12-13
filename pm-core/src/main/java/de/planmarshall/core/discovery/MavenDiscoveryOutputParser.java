@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.domain.DiscoveryJobOutput;
 import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
@@ -149,7 +150,7 @@ public final class MavenDiscoveryOutputParser {
 
         private final Map<String, Facts> facts = new LinkedHashMap<>();
         private final Set<String> modules = new LinkedHashSet<>();
-        private String profileKey;
+        private @Nullable String profileKey;
 
         private void profileHeading(String coordinate, List<String> pending) {
             profileKey = null;
