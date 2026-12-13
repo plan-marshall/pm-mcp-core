@@ -66,6 +66,7 @@ public final class OutboxSend {
 
     private static final String SUMMARY = "summary";
     private static final String BODY = "body";
+    private static final String KIND = "kind";
 
     private final ProjectStore store;
     private final Path activeEpicRoot;
@@ -147,7 +148,7 @@ public final class OutboxSend {
      */
     private static Optional<Refused> validate(String kind, @Nullable String summary, @Nullable String body) {
         if (Kind.of(kind).isEmpty()) {
-            return Optional.of(new Refused(INVALID_LINK_ARGS, "kind", null, null,
+            return Optional.of(new Refused(INVALID_LINK_ARGS, KIND, null, null,
                     "'kind' is one of blocker_report, process_finding and landing_notification"));
         }
         var summaryRefusal = requireText(SUMMARY, summary, SUMMARY_MAX_LENGTH);
@@ -162,7 +163,7 @@ public final class OutboxSend {
         if (bodyRefusal.isPresent()) {
             return bodyRefusal;
         }
-        return hidden("summary", summary).or(() -> hidden("body", body));
+        return hidden(SUMMARY, summary).or(() -> hidden(BODY, body));
     }
 
     private static Optional<Refused> requireText(String field, @Nullable String value, int maximum) {
