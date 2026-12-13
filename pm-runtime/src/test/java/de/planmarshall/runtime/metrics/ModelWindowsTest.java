@@ -1,0 +1,222 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.metrics;
+
+import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.config.MetricTag;
+import de.planmarshall.core.config.MetricsRegistry;
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.spi.UsageRow;
+import de.planmarshall.core.spi.UsageRows;
+import de.planmarshall.core.store.HarnessUsage;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.Measurement;
+import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.MetricsStore;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.ServedModels;
+import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.metrics.ModelWindows.Window;
+
+/**
+ * The models' hourly windows (Runtime Lifecycle Specification § The Runtime's Metrics): three hours of task rows fill
+ * three hourly windows per model and role, a deleted plan's usage-aggregate row keeps {@code today} and {@code 7d}
+ * unchanged, and an unreadable store answers {@code unavailable} instead of a zero.
+ * <p>
+ * The model figures' label names and the window names are the catalogue's vocabulary; the counts are generated.
+ */
+@EnableGeneratorController
+@DisplayName("Model windows")
+class ModelWindowsTest {
+
+    private static final String MODEL = "model";
+    private static final String ROLE = "role";
+    private static final String PROJECT = "pm-mcp-core";
+
+    @TempDir
+    Path base;
+
+    private final AtomicInteger tasks = new AtomicInteger();
+    private Instant now;
+    private AuditSink audit;
+    private FileLockManager locks;
+
+    @BeforeEach
+    void createWindows() {
+        now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next())
+                .truncatedTo(java.time.temporal.ChronoUnit.HOURS).plusSeconds(60);
+        audit = createNiceMock(AuditSink.class);
+        replay(audit);
+        locks = new FileLockManager(audit);
+    }
+
+    /** A plan's scope with its metrics store. */
+    private record Plan(JournalScope scope, MetricsStore store) {
+    }
+
+    private Plan plan() throws IOException {
+        var scope = JournalScope.plan(base, PROJECT,
+                "plan-" + Generators.letterStrings(6, 12).next().toLowerCase(Locale.ROOT));
+        Files.createDirectories(scope.journalFile().getParent());
+        return new Plan(scope, new MetricsStore(scope));
+    }
+
+    private void append(Plan plan, Instant recordedAt, long tokens) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.scope().lockKey());
+            var scopeTransaction = ScopeTransaction.open(transaction, plan.scope(), audit, Clock.systemUTC());
+            plan.store().append(scopeTransaction, taskRow(recordedAt, tokens));
+            scopeTransaction.commit();
+        }
+    }
+
+    private MetricsRow taskRow(Instant recordedAt, long tokens) {
+        var usage = new HarnessUsage(Measurement.measured(tokens), Measurement.measured(0),
+                Measurement.measured(0), Measurement.measured(0), Measurement.measured(0),
+                Measurement.measured(0), null, null);
+        return MetricsRow.builder().queueTaskId("qt-%016x".formatted(tasks.incrementAndGet())).attempt(1).role(ROLE)
+                .jobId("l-0000000000000001").generationId("l-0000000000000001").harness("opencode")
+                .harnessVersion("1.0").model(MODEL).effort(null).servedModels(ServedModels.unmeasured())
+                .form(MetricsRow.Form.FRESH).phase(MetricsRow.Phase.PHASE_5_EXECUTE).stepId(null).envelopeId(null)
+                .predictedCost(null).yieldReason(null).outcome(MetricsRow.Outcome.SUBMITTED).continuation(null)
+                .causeClass(MetricsRow.CauseClass.BENIGN).spendClass(MetricsRow.SpendClass.SUBMITTED)
+                .population(MetricsRow.Population.MODEL_JOB).usage(usage).durationMs(null).durationBasis(null)
+                .queuedMs(null).consultationOf(null).recordedAt(recordedAt).build();
+    }
+
+    private static UsageRows aggregate(List<UsageRow> rows) {
+        return () -> rows;
+    }
+
+    private Clock clock() {
+        return Clock.fixed(now, ZoneOffset.UTC);
+    }
+
+    @Nested
+    @DisplayName("three hours of task rows")
+    class Hourly {
+
+        @Test
+        @DisplayName("fill three hourly windows per model and role")
+        void threeHourlyWindows() throws IOException {
+            var plan = plan();
+            for (var hour = 0; hour < 3; hour++) {
+                append(plan, now.minusSeconds(3600L * hour), Generators.longs(1, 1_000L).next());
+            }
+
+            var derived = new ModelWindows(List.of(plan.store()), aggregate(List.of()), clock()).derive();
+
+            var hourly = derived.matching(MODEL, ROLE, Window.HOUR);
+            assertAll(
+                    () -> assertTrue(derived.readable(), "a readable store should yield its windows"),
+                    () -> assertEquals(3, hourly.size(), "three hours should fill three hourly windows"),
+                    () -> assertEquals(3, derived.matching(MODEL, ROLE, Window.TODAY).getFirst().calls(),
+                            "the day's window should count every task row"),
+                    () -> assertEquals(3, derived.matching(MODEL, ROLE, Window.SEVEN_DAYS).getFirst().calls(),
+                            "the seven days should count every task row"));
+        }
+    }
+
+    @Nested
+    @DisplayName("a plan the cleanup deleted")
+    class DeletedSource {
+
+        @Test
+        @DisplayName("keeps today and the seven days from the aggregate, not the hourly split")
+        void keepsTodayAndSevenDays() throws IOException {
+            var plan = plan();
+            append(plan, now.minusSeconds(30), 400L);
+            append(plan, now.minusSeconds(60), 600L);
+            var before = new ModelWindows(List.of(plan.store()), aggregate(List.of()), clock()).derive();
+
+            var day = LocalDate.ofInstant(now, ZoneOffset.UTC);
+            var after = new ModelWindows(List.of(), aggregate(List.of(UsageRow.builder().day(day).projectId(PROJECT)
+                    .model(MODEL).role(ROLE).calls(2).tokensIn(1_000L).tokensOut(0L).totalTokens(1_000L).tasks(2)
+                    .tasksUnmeasured(0).totalIsFloor(false).build())), clock()).derive();
+
+            assertAll(
+                    () -> assertEquals(before.matching(MODEL, ROLE, Window.TODAY).getFirst().tokens(),
+                            after.matching(MODEL, ROLE, Window.TODAY).getFirst().tokens(),
+                            "the day's figure should survive the deletion"),
+                    () -> assertEquals(before.matching(MODEL, ROLE, Window.SEVEN_DAYS).getFirst().tokens(),
+                            after.matching(MODEL, ROLE, Window.SEVEN_DAYS).getFirst().tokens(),
+                            "the seven days' figure should survive the deletion"),
+                    () -> assertTrue(after.matching(MODEL, ROLE, Window.HOUR).isEmpty(),
+                            "the aggregate should keep no hourly split"));
+        }
+    }
+
+    @Nested
+    @DisplayName("an unreadable store")
+    class Unreadable {
+
+        @Test
+        @DisplayName("answers unavailable instead of a zero")
+        void unavailable() throws IOException {
+            var plan = plan();
+            Files.writeString(plan.store().store(), "{\"format_version\":2,\"rows\":[]}", StandardCharsets.UTF_8);
+
+            var derived = new ModelWindows(List.of(plan.store()), aggregate(List.of()), clock()).derive();
+
+            assertAll(
+                    () -> assertFalse(derived.readable(), "an unreadable store should answer unavailable"),
+                    () -> assertTrue(derived.windows().isEmpty(), "an unreadable store should yield no window"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the filled figures")
+    class Filled {
+
+        @Test
+        @DisplayName("set the current hour's calls and tokens once per model and role")
+        void fillsTheCurrentHour() throws IOException {
+            var plan = plan();
+            append(plan, now.minusSeconds(30), 500L);
+            append(plan, now.minusSeconds(60), 500L);
+            MetricsRegistry registry = MetricCatalogue.inMemoryRegistry();
+
+            new ModelWindows(List.of(plan.store()), aggregate(List.of()), clock()).fill(registry);
+
+            var tags = List.of(new MetricTag("model", MODEL), new MetricTag("role", ROLE),
+                    new MetricTag(MetricCatalogue.KIND, Window.HOUR.wireName()));
+            assertAll(
+                    () -> assertEquals(2D, registry.figure(MetricCatalogue.MODELS_CALLS, tags)
+                            .measuredValue().orElseThrow(), "the hour's calls should be the rows of the hour"),
+                    () -> assertEquals(1_000D, registry.figure(MetricCatalogue.MODELS_TOTAL_TOKENS, tags)
+                            .measuredValue().orElseThrow(), "the hour's tokens should be the rows' total"));
+        }
+    }
+}
