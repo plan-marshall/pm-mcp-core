@@ -138,14 +138,15 @@ class CiOperationValuesTest {
     @Test
     @DisplayName("a repository file refuses a path outside the repository")
     void repositoryFileRefusesForeignPaths() {
+        var unnamedPath = RepositoryFile.builder().path(" ").ref("main").objectId("x").content("")
+                .completeness(CheckRuns.Completeness.COMPLETE);
+
         assertAll("the path refusal",
                 () -> assertTrue(RepositoryFile.pathRefusal("../secret").isPresent(), "a traversal is refused"),
                 () -> assertTrue(RepositoryFile.pathRefusal("/etc/passwd").isPresent(), "an absolute path is refused"),
                 () -> assertTrue(RepositoryFile.pathRefusal("src//a.txt").isPresent(), "an empty segment is refused"),
                 () -> assertTrue(RepositoryFile.pathRefusal("src/a.txt").isEmpty(), "a plain path is accepted"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> RepositoryFile.builder().path(" ").ref("main").objectId("x").content("")
-                                .completeness(CheckRuns.Completeness.COMPLETE).build(),
+                () -> assertThrows(IllegalArgumentException.class, unnamedPath::build,
                         "a repository file names its path"));
     }
 

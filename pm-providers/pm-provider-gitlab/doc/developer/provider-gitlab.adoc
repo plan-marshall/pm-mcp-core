@@ -285,8 +285,9 @@ of the read (contract guide § The Granted Reads Beyond the Project; module ADR 
 * *`ci.code-search`* reads `GET /groups/{group}/search?scope=blobs&search=<query>&per_page=100`. GitLab names a match's
   project by its id alone, so the provider resolves each distinct project id to its `path_with_namespace` once per call,
   and a failed project read keeps its own outcome (a rate limit keeps its reset instant). A GitLab instance whose group
-  search is unavailable (basic search without the group scope) answers `400` with its reason, which is `REJECTED`; a
-  credential refusal (`401`, `403`) and an unknown group (`404`) keep their own outcomes. GitLab reports no
+  search is unavailable (basic search without the group scope) answers `400` with its reason in the body's `message` or
+  `error`, which is `REJECTED`; a credential refusal (`401`, `403`) and an unknown group (`404`) keep their own
+  outcomes, and a `400` with no reason is a failure, never a refusal. GitLab reports no
   incomplete-results flag, so a complete paged read is `complete` and a cut one is `page_cap`.
 * *`ci.repo-file`* reads `GET /projects/{id}/repository/files/{path}?ref=`, the path URL-encoded as one segment. The
   file read hands out a symbolic link's *target* as content, so the entry is classified first from its directory's

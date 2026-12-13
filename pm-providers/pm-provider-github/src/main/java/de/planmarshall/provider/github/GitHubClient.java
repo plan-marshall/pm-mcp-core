@@ -1178,35 +1178,43 @@ public final class GitHubClient {
     }
 
     /**
-     * The completeness of the organisation read: a cut page is {@code PAGE_CAP}; an organisation whose repositories
-     * the credential cannot all see — GitHub reports the organisation's own totals, so a listed count below them is a
-     * visibility answer — is {@code NOT_VISIBLE}, never a complete list of a population the credential only partly
-     * reaches.
+     * The completeness of the organisation read: a cut page is {@code PAGE_CAP}; otherwise the listed count is
+     * compared with the organisation's own repository totals, and a list that falls short of them — or a totals read
+     * this credential cannot make — is {@code NOT_VISIBLE}, never a complete list of a population the read cannot
+     * show to be whole.
      */
     private CheckRuns.Completeness organisationCompleteness(String organisation, boolean allPagesRead, int listed) {
         if (!allPagesRead) {
             return CheckRuns.Completeness.PAGE_CAP;
         }
-        Optional<Integer> reported = reportedRepositoryCount(organisation);
-        return reported.isPresent() && listed < reported.get() ? CheckRuns.Completeness.NOT_VISIBLE
+        Result<Integer> reported = reportedRepositoryCount(organisation);
+        if (!reported.isOk()) {
+            return CheckRuns.Completeness.NOT_VISIBLE;
+        }
+        return listed < Objects.requireNonNull(reported.value()) ? CheckRuns.Completeness.NOT_VISIBLE
                 : CheckRuns.Completeness.COMPLETE;
     }
 
     /**
+     * Reads the number of repositories GitHub reports for the organisation ({@code GET /orgs/{org}}). Its
+     * {@code total_private_repos} member is the owner's field and an installation token may not receive it; the
+     * comparison then covers the public population, which is the assumption this read rests on.
+     *
      * @param organisation the organisation login
-     * @return the number of repositories GitHub reports for the organisation; empty where the answer carries no
-     *         count or the read fails
+     * @return the reported total, or the failed read
      */
-    private Optional<Integer> reportedRepositoryCount(String organisation) {
+    private Result<Integer> reportedRepositoryCount(String organisation) {
         Response response = http.get("orgs/" + URLEncoder.encode(organisation, StandardCharsets.UTF_8));
         if (!response.isOk()) {
-            return Optional.empty();
+            return Result.failed(response);
         }
         Object json = Json.parseOrNull(response.body()).orElse(null);
-        int publicRepos = Json.string(json, "public_repos").flatMap(GitHubClient::count).orElse(0);
+        Optional<Integer> publicRepos = Json.string(json, "public_repos").flatMap(GitHubClient::count);
+        if (publicRepos.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the organisation answer carries no repository count");
+        }
         int privateRepos = Json.string(json, "total_private_repos").flatMap(GitHubClient::count).orElse(0);
-        int total = publicRepos + privateRepos;
-        return total > 0 ? Optional.of(total) : Optional.empty();
+        return Result.ok(publicRepos.get() + privateRepos);
     }
 
     /**
@@ -1287,7 +1295,7 @@ public final class GitHubClient {
     private static Result<List<SearchHit>> searchHits(Object json) {
         var hits = new ArrayList<SearchHit>();
         for (Object item : Json.list(json, "items")) {
-            Optional<String> fullName = text(item, "repository", "full_name");
+            Optional<String> fullName = text(item, MEMBER_REPOSITORY, "full_name");
             Optional<String> path = text(item, "path");
             if (fullName.isEmpty() || path.isEmpty()) {
                 return Result.of(Result.Outcome.FAILED, "a code-search match carries no repository or path");

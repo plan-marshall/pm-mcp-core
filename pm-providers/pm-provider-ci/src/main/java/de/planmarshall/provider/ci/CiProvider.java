@@ -326,9 +326,10 @@ public interface CiProvider {
      * The operation {@code ci.code-search}: a code search restricted to an organisation (GitHub) or group (GitLab).
      * <p>
      * The read addresses an {@link GrantedTarget.Organisation organisation} and only that one; the provider adds the
-     * organisation's qualifier to the query, so the search cannot leave the granted target, and a
-     * {@link GrantedTarget.Repository repository} target is {@link Result.Outcome#REJECTED} before anything is sent. The
-     * provider's incomplete-results flag and its cap on search results are
+     * organisation's qualifier to the query, so the search cannot leave the granted target, and a query that carries
+     * its own organisation, repository or user qualifier is {@link Result.Outcome#REJECTED} before anything is sent,
+     * as is a {@link GrantedTarget.Repository repository} target. The provider's incomplete-results flag and its cap on
+     * search results are
      * {@link CheckRuns.Completeness#PROVIDER_RESULT_CAP}, a read the page bound cut is
      * {@link CheckRuns.Completeness#PAGE_CAP}. A forge whose group search is unavailable answers
      * {@link Result.Outcome#REJECTED} with the provider's reason, never an empty result.

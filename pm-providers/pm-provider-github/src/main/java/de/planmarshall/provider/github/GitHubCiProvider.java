@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.provider.ci.CheckRuns;
@@ -108,7 +109,7 @@ public final class GitHubCiProvider implements CiProvider {
      * The qualifiers a granted code search must not carry: the provider adds the granted organisation's own, and a
      * second organisation, repository or user qualifier would widen or divert the search.
      */
-    private static final List<String> FOREIGN_QUALIFIERS = List.of("org:", "repo:", "user:");
+    private static final Pattern FOREIGN_QUALIFIER = Pattern.compile("(?is)(?:^|\\s)(?:org|repo|user):");
     /** The refusal texts with which GitHub answers that the head moved since the barrier evaluated it. */
     private static final List<String> HEAD_MOVED_MARKERS =
             List.of("head branch was modified", "expected head oid");
@@ -621,24 +622,27 @@ public final class GitHubCiProvider implements CiProvider {
 
     /**
      * @param target a granted target
-     * @return the reason an organisation read refuses it; empty for an organisation
+     * @return the reason an organisation read refuses it; empty for an organisation of this forge
      */
     private static Optional<String> organisationRefusal(GrantedTarget target) {
-        return target instanceof GrantedTarget.Organisation ? Optional.empty()
-                : Optional.of("the read names an organisation, not one repository");
+        if (!(target instanceof GrantedTarget.Organisation organisation)) {
+            return Optional.of("the read names an organisation, not one repository");
+        }
+        return organisation.name().contains("/") ? Optional.of("a GitHub organisation is one name")
+                : Optional.empty();
     }
 
     /**
-     * The qualifiers a caller's own query must not carry: the provider adds the granted organisation's qualifier, and a
-     * second organisation, repository or user qualifier would let the search leave the grant's target.
+     * The qualifiers a caller's own query must not carry: the provider adds the granted organisation's qualifier, and
+     * a second organisation, repository or user qualifier would let the search leave the grant's target. The match is
+     * on a qualifier boundary, so a search text that merely contains the letters is no refusal.
      *
      * @param query the search text
      * @return the reason the query is refused; empty when the provider's qualifier is the only one
      */
     private static Optional<String> qualifierRefusal(String query) {
-        String lowered = query.toLowerCase(Locale.ROOT);
-        return FOREIGN_QUALIFIERS.stream().anyMatch(lowered::contains)
-                ? Optional.of("the search names its own organisation or repository")
+        return FOREIGN_QUALIFIER.matcher(query).find()
+                ? Optional.of("the query carries no search qualifier of its own")
                 : Optional.empty();
     }
 
@@ -647,12 +651,12 @@ public final class GitHubCiProvider implements CiProvider {
      * @return the repository of a repository read, or the refusal of a target that is no repository of this provider
      */
     private Result<RepositoryRef> oneRepository(GrantedTarget target) {
-        if (!(target instanceof GrantedTarget.Repository repository)) {
-            return Result.of(Result.Outcome.REJECTED, "the read names one repository, not an organisation");
+        if (target instanceof GrantedTarget.Repository(RepositoryRef repository)) {
+            Optional<String> refusal = refusalFor(repository);
+            return refusal.isPresent() ? Result.of(Result.Outcome.REJECTED, refusal.get())
+                    : Result.ok(repository);
         }
-        Optional<String> refusal = refusalFor(repository.repository());
-        return refusal.isPresent() ? Result.of(Result.Outcome.REJECTED, refusal.get())
-                : Result.ok(repository.repository());
+        return Result.of(Result.Outcome.REJECTED, "the read names one repository, not an organisation");
     }
 
     /**

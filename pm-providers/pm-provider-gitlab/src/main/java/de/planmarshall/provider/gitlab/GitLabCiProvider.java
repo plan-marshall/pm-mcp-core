@@ -496,7 +496,7 @@ public final class GitLabCiProvider implements CiProvider {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
         String group = ((GrantedTarget.Organisation) target).name();
-        Result<GitLabClient.GroupRead> read = unboundClient().groupProjects(group);
+        Result<GitLabClient.GroupRead> read = client(null).groupProjects(group);
         if (!read.isOk()) {
             return read.asFailure();
         }
@@ -522,7 +522,7 @@ public final class GitLabCiProvider implements CiProvider {
             return Result.of(Result.Outcome.REJECTED, "the search text is never blank");
         }
         String group = ((GrantedTarget.Organisation) target).name();
-        GitLabClient client = unboundClient();
+        GitLabClient client = client(null);
         Result<GitLabClient.SearchAnswer> read = client.groupCodeSearch(group, query);
         if (!read.isOk()) {
             return read.asFailure();
@@ -581,19 +581,12 @@ public final class GitLabCiProvider implements CiProvider {
      * @return the repository of a repository read, or the refusal of a target that is no repository of this provider
      */
     private Result<RepositoryRef> oneRepository(GrantedTarget target) {
-        if (!(target instanceof GrantedTarget.Repository repository)) {
-            return Result.of(Result.Outcome.REJECTED, "the read names one repository, not an organisation");
+        if (target instanceof GrantedTarget.Repository(RepositoryRef repository)) {
+            Optional<String> refusal = refusalFor(repository);
+            return refusal.isPresent() ? Result.of(Result.Outcome.REJECTED, refusal.get())
+                    : Result.ok(repository);
         }
-        Optional<String> refusal = refusalFor(repository.repository());
-        return refusal.isPresent() ? Result.of(Result.Outcome.REJECTED, refusal.get())
-                : Result.ok(repository.repository());
-    }
-
-    /**
-     * @return a client for a read that is bound to no single project (a group's project list and its code search)
-     */
-    private GitLabClient unboundClient() {
-        return new GitLabClient(http, "");
+        return Result.of(Result.Outcome.REJECTED, "the read names one repository, not an organisation");
     }
 
     /**

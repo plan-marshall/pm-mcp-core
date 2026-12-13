@@ -2333,4 +2333,54 @@ class GitHubCiProviderTest {
 
         assertEquals(Result.Outcome.NOT_FOUND, result.outcome(), "an unresolved ref is not found");
     }
+
+    @Test
+    @DisplayName("orgRepos answers an organisation whose total it cannot read as not_visible")
+    void orgReposWithoutTheTotal(MockWebServer server) {
+        granted.on("GET", ORGANISATION_PATH, Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(404, "{\"message\":\"Not Found\"}"));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
+
+        assertEquals(CheckRuns.Completeness.NOT_VISIBLE, result.value().completeness(),
+                "a list that cannot be shown whole is never complete");
+    }
+
+    @Test
+    @DisplayName("labels refuses an organisation target before anything is sent")
+    void labelsRefusesAnOrganisationTarget(MockWebServer server) {
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<RepositoryLabels> result = provider.labels(GRANT);
+
+        assertAll("the organisation target",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a label list names a repository"),
+                () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
+    }
+
+    @Test
+    @DisplayName("codeSearch refuses a repository target before anything is sent")
+    void codeSearchRefusesARepositoryTarget(MockWebServer server) {
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<CodeSearch> result = provider.codeSearch(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)), "needle");
+
+        assertAll("the repository target",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a code search names an organisation"),
+                () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
+    }
+
+    @Test
+    @DisplayName("orgRepos refuses a group path GitHub cannot name before anything is sent")
+    void orgReposRefusesAGroupPath(MockWebServer server) {
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GrantedTarget.organisation("group/sub"));
+
+        assertAll("the group path",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a GitHub organisation is one name"),
+                () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
+    }
 }

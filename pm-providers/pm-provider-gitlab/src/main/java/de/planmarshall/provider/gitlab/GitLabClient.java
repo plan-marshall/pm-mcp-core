@@ -50,6 +50,8 @@ import org.jspecify.annotations.Nullable;
  */
 public final class GitLabClient {
 
+    /** The page size every paged read asks for (GitLab's maximum page). */
+    private static final String PAGE_SIZE = "&per_page=100";
     /** Page cap of paginated reads (100 entries per page). */
     static final int MAX_PAGES = 50;
     /** The access level from which a member can push: Developer. */
@@ -683,7 +685,7 @@ public final class GitLabClient {
     /** The jobs of the commit's pipelines ({@code GET .../pipelines?sha=} then each pipeline's jobs). */
     private Result<List<CheckRuns.Check>> pipelineJobs(String commitSha) {
         PagedResult pipelines = http.getAll(project + "/pipelines?sha="
-                + URLEncoder.encode(commitSha, StandardCharsets.UTF_8) + "&per_page=100", MAX_PAGES);
+                + URLEncoder.encode(commitSha, StandardCharsets.UTF_8) + PAGE_SIZE, MAX_PAGES);
         if (pipelines.pages().isEmpty() || !pipelines.last().isOk()) {
             return Result.failed(pipelines.last());
         }
@@ -888,7 +890,7 @@ public final class GitLabClient {
      */
     public Result<List<PipelineEntry>> pipelines(String commitSha) {
         PagedResult pages = http.getAll(project + "/pipelines?sha="
-                + URLEncoder.encode(commitSha, StandardCharsets.UTF_8) + "&per_page=100", MAX_PAGES);
+                + URLEncoder.encode(commitSha, StandardCharsets.UTF_8) + PAGE_SIZE, MAX_PAGES);
         if (pages.pages().isEmpty() || !pages.last().isOk()) {
             return Result.failed(pages.last());
         }
@@ -984,7 +986,7 @@ public final class GitLabClient {
      */
     public Result<GroupRead> groupProjects(String group) {
         PagedResult pages = http.getAll("groups/" + URLEncoder.encode(group, StandardCharsets.UTF_8)
-                + "/projects?include_subgroups=true&with_shared=false&per_page=100", MAX_PAGES);
+                + "/projects?include_subgroups=true&with_shared=false" + PAGE_SIZE, MAX_PAGES);
         if (pages.pages().isEmpty()) {
             Response failed = pages.last();
             return failed.outcome() == Response.Outcome.HTTP_ERROR && (failed.status() == 404 || failed.status() == 403)
@@ -1049,7 +1051,7 @@ public final class GitLabClient {
      */
     public Result<SearchAnswer> groupCodeSearch(String group, String query) {
         PagedResult pages = http.getAll("groups/" + URLEncoder.encode(group, StandardCharsets.UTF_8)
-                + "/search?scope=blobs&search=" + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&per_page=100",
+                + "/search?scope=blobs&search=" + URLEncoder.encode(query, StandardCharsets.UTF_8) + PAGE_SIZE,
                 MAX_SEARCH_PAGES);
         if (pages.pages().isEmpty()) {
             return Result.failed(pages.last());
@@ -1108,10 +1110,7 @@ public final class GitLabClient {
         int slash = path.lastIndexOf('/');
         String directory = slash < 0 ? "" : path.substring(0, slash);
         String name = path.substring(slash + 1);
-        String target = project + "/repository/tree?ref=" + URLEncoder.encode(ref, StandardCharsets.UTF_8)
-                + (directory.isEmpty() ? "" : "&path=" + URLEncoder.encode(directory, StandardCharsets.UTF_8))
-                + "&per_page=100";
-        PagedResult pages = http.getAll(target, MAX_PAGES);
+        PagedResult pages = http.getAll(treeTarget(directory, ref), MAX_PAGES);
         if (pages.pages().isEmpty() || !pages.last().isOk()) {
             return Result.failed(pages.last());
         }
@@ -1120,25 +1119,40 @@ public final class GitLabClient {
                 return Result.of(Result.Outcome.FAILED, "a repository-tree page is not a JSON array");
             }
             for (Object entry : entries) {
-                if (!name.equals(Json.string(entry, MEMBER_NAME).orElse(""))) {
-                    continue;
+                if (name.equals(Json.string(entry, MEMBER_NAME).orElse(""))) {
+                    return entryAnswer(entry);
                 }
-                Optional<String> mode = text(entry, "mode");
-                Optional<String> type = text(entry, "type");
-                if (MODE_DIRECTORY.equals(mode.orElse("")) || "tree".equals(type.orElse(""))) {
-                    return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.DIRECTORY.detail());
-                }
-                if (MODE_SUBMODULE.equals(mode.orElse("")) || "commit".equals(type.orElse(""))) {
-                    return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SUBMODULE.detail());
-                }
-                if (MODE_SYMLINK.equals(mode.orElse(""))) {
-                    return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SYMBOLIC_LINK.detail());
-                }
-                return Result.ok(CheckRuns.Completeness.COMPLETE);
             }
         }
         return pages.complete() ? Result.of(Result.Outcome.NOT_FOUND, path + "@" + ref)
                 : Result.of(Result.Outcome.FAILED, "the directory listing reached its page cap");
+    }
+
+    /** @return the tree read of one directory at a ref, its page size asked for */
+    private String treeTarget(String directory, String ref) {
+        return project + "/repository/tree?ref=" + URLEncoder.encode(ref, StandardCharsets.UTF_8)
+                + (directory.isEmpty() ? "" : "&path=" + URLEncoder.encode(directory, StandardCharsets.UTF_8))
+                + PAGE_SIZE;
+    }
+
+    /**
+     * @param entry one tree entry
+     * @return the closed classification of the entry: a refusal for a directory, a submodule and a symbolic link,
+     *         {@code COMPLETE} for a plain blob
+     */
+    private static Result<CheckRuns.Completeness> entryAnswer(Object entry) {
+        Optional<String> mode = text(entry, "mode");
+        Optional<String> type = text(entry, "type");
+        if (MODE_DIRECTORY.equals(mode.orElse("")) || "tree".equals(type.orElse(""))) {
+            return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.DIRECTORY.detail());
+        }
+        if (MODE_SUBMODULE.equals(mode.orElse("")) || "commit".equals(type.orElse(""))) {
+            return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SUBMODULE.detail());
+        }
+        if (MODE_SYMLINK.equals(mode.orElse(""))) {
+            return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SYMBOLIC_LINK.detail());
+        }
+        return Result.ok(CheckRuns.Completeness.COMPLETE);
     }
 
     private static Result<RepositoryFile> fileOf(String body, String path, String ref) {
