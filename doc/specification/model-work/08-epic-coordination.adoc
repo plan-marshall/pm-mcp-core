@@ -327,6 +327,8 @@ To allow epic state to merge cleanly across worktrees and machines via Git witho
 |`resume_anchor.md`
 |Daemon-rendered markdown artifact.
 |Human- and clone-readable queue overview and resumption summary. Regenerated automatically on merge conflict; regeneration refuses with an explicit diagnostic if any `queue/<plan_id>.json` source file is unreadable.
+
+* *The anchor's sections* (this specification's statement, derived from the ledger and never a second store): the rows by partition and status, the held rows with their reason, the prerequisites, and the last landing the rows record. The anchor is rendered from the queue rows and the epic's header, is byte-stable on a regeneration of an unchanged ledger, and refuses with the unreadable row file named — writing nothing — when any queue row cannot be read. The rendering is documented in link:../../pm-core/doc/developer/core-store.adoc#_the_resume_anchor[`core.store` § The Resume Anchor].
 |===
 
 The ledger directory is fully git-tracked. The epic's non-tracked scope state (the FSM `status.json`, `digests.json`, the transaction journal, an open decomposition draft `decomposition.json`, an open review `review.json`, and the transcripts of chats about the epic) is not part of it; it lives in `epics/<epic_id>/` of the per-project machine store (link:../filesystem-layout/03-project-store.adoc#machine-store[Filesystem Layout Specification, Per-Project Machine Store]).
@@ -335,7 +337,7 @@ The ledger directory is fully git-tracked. The epic's non-tracked scope state (t
 
 [#plan-scope-outbox-link]
 ==== Plan-Scope Outbox Link (`outbox:send`)
-_Implementation watch: link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-32[PM-WATCH-STORE-32], link:../../../../plan-marshall-documentation/doc/implementation-watch/mcp-tools.adoc#PM-WATCH-TOOL-1[PM-WATCH-TOOL-1]_
+_Implementation watch: link:../../../../plan-marshall-documentation/doc/implementation-watch/mcp-tools.adoc#PM-WATCH-TOOL-1[PM-WATCH-TOOL-1]_
 
 Every task entity of a plan whose `mcp/status.json` carries `origin.epic_id` and whose epic linkage is not `detached` (<<server-started-plans>>, *Children of a Terminal Epic*) offers `outbox:send` (rel `submit`, form `submit`, free `kind:enum[blocker_report|process_finding|landing_notification],summary:text[1..200],body:text[1..16384]`). The target inbox is derived by the store from `origin.epic_id` and the sending `plan_id`; the caller supplies no path or epic identifier. `landing_notification` is emitted only by `emit-landing`; an overlap of the plan's unplanned changes with a sibling's declared surface is noted in its landing record, never sent as a message (link:../store-schemas/04-epic-and-change-ledger.adoc[Store Schemas Specification, Epic Inbox]). Following the link appends one `message` event, returns its store-assigned `message_id`, and never changes the plan's state or the task's.
 

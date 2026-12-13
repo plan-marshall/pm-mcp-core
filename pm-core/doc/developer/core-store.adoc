@@ -2111,7 +2111,8 @@ An append is one transaction that allocates the identity, checks the event again
 mailbox leaf lock; the plan's `consumed` event under the leaf lock alone. `EpicLedgerIds` allocates `message_id` as the
 next number above the highest ever written — read from the decoded record, so a JSON escape counts as the id it spells,
 and never from a value nested in another member — and falls back to the raw text only for a line the codec refuses, so a
-restart and a git merge of the ledger never re-open a sequence (`PM-WATCH-STORE-32`; ADR `core-store/101`). The read of
+restart and a git merge of the ledger never re-open a sequence (ADR `core-store/101`, and `OutboxSendTest` for the outbox
+link's two distinct ids). The read of
 both is lock-free (`MessageLog.fold()`). A payload is parsed and written compactly at the log boundary, so a
 pretty-printed object never splits a record into several JSONL lines.
 
@@ -2196,7 +2197,7 @@ Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHead
 `EpicRegisterItemSchemaParityTest`, `EpicRegisterItemBuilderContractTest`, `EpicRegisterStoreTest`,
 `LandingEnvelopeCodecTest`, `LandingRecordCodecTest`, `LandingRecordSchemaParityTest`, `LandingStoreTest`,
 `KeptLandingEnvelopeTest`, `LandingDeliveryTest`, `EpicLinkageTest`, `EpicEnumerationTest` and
-`MailboxDeliveryTest`.
+`MailboxDeliveryTest` and `ResumeAnchorTest`.
 
 === The Landing Record and Its Envelope
 
@@ -2302,6 +2303,20 @@ The plan's own `outbox:send` — the epic linkage check, the kind and bound vali
 append into the epic's inbox — lives in `pm-workflow`
 (link:../../../pm-workflow/doc/developer/workflow-epic.adoc#_the_plan_scope_outbox_link[`workflow.epic` § The
 Plan-Scope Outbox Link]).
+
+=== The Resume Anchor
+
+`ResumeAnchor` renders `resume_anchor.md` of the epic's ledger — the human- and clone-readable queue overview and
+resumption summary (Model Work Specification, The Epic's Ledger). It is derived from the queue rows the store lists and
+the header it reads, and never a second store: the rows by partition and status, the held rows with their reason, the
+prerequisites, and the last landing the rows record. The parts are taken from `EpicQueueRow`'s own vocabulary
+(`Status`, `Partition`, `Held`), so a status or a partition added to the row appears in the anchor without a second list
+here.
+
+`render()` returns the bytes; `regenerate()` writes them by atomic replace under the epic lock. A queue row that is
+unreadable refuses the whole rendering with a `StoreRefusal` naming the row file, and writes nothing: an anchor rendered
+without a row the queue holds would hide a plan that is in flight. Two renders of an unchanged ledger produce the same
+bytes.
 
 [#_the_store_substrate]
 == The Store Substrate

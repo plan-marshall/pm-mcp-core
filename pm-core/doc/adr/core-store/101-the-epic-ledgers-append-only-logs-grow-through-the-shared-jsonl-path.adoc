@@ -16,8 +16,8 @@ registers `register.jsonl`
 (link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-inbox-record[Store Schemas § Epic
 Inbox & Plan Mailbox Records], link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[§
 Findings and Watches Registers]). Their specification states the store-assigned identity, the fold, the writers and the
-lock of each, and the message id's allocation is guarded by
-link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-32[PM-WATCH-STORE-32]. Two questions are open
+lock of each, and the message id's allocation was guarded by `PM-WATCH-STORE-32`, which PLAN-CL-81 deleted when
+`OutboxSendTest` covered the outbox link's half. Two questions are open
 for the implementation: how an append is made durable and how an identity is allocated so that it is never reused, also
 across a restart and across a merge of the git-tracked ledger.
 
@@ -52,7 +52,7 @@ _Rejected_: the tail repair, the id allocation and the fold would be copied thre
 the others; `JsonlStoreFile` is already the one append path of the store substrate.
 2. *Allocating the identity from the last codec-readable line only.*
 _Rejected_: a malformed line that holds `msg-0007` would let the next append take `msg-0007` again, which is the hazard
-`PM-WATCH-STORE-32` names.
+the deleted watch item named.
 3. *Allocating the identity from a counter file beside the log.*
 _Rejected_: the counter would be a second durable state that a crash between the counter and the append could desync, and
 the git-tracked ledger would carry it; the highest written line is the counter the log already holds.
@@ -77,7 +77,6 @@ on that file; the leaf key's OS lock lies on the sidecar (ADR core-store/068).
 * Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], tasks 2 and 3
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-inbox-record[Store Schemas § Epic Inbox & Plan Mailbox Records]
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[Store Schemas § Findings and Watches Registers]
-* link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-32[PM-WATCH-STORE-32]
 * link:068-leaf-key-os-lock-on-a-sidecar.adoc[ADR core-store/068]
 * `pm-core/src/main/java/de/planmarshall/core/store/MessageLog.java`, `EpicInbox.java`, `PlanMailbox.java`,
   `EpicRegisterStore.java`, `EpicLedgerIds.java`, `JsonlStoreFile.java`
