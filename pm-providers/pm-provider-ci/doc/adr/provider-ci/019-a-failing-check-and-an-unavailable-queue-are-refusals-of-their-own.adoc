@@ -1,0 +1,68 @@
+= ADR 019: A Failing Check and an Unavailable Queue Are Refusals of Their Own
+:nofooter:
+
+== Status
+
+Accepted. The GitHub failing-check text is the wording of GitHub's published troubleshooting page for a protected
+branch's failing required check (`required status check "<name>" is failing`); no recorded response shows it on the
+merge endpoint, so the row is listed as an assumption in the landing message. GitLab's disabled-train refusal is a
+recorded response of the module's own client test (`GitLabClientTest`), on the merge train's add.
+
+== Date
+
+2026-12-12.
+
+== Context
+
+The closed refusal class's table per forge (ADR 017) had no row for a failing required check, so GitHub's refusal of a
+merge whose required check is red matched the `required status check` row and was classified `checks_pending`: the merge
+path then waited for a check that would never turn green instead of handing back `checks_failed`.
+
+GitLab answered the disabled merge-train refusal (`merge trains are not enabled`) with `queue_required` on both calls.
+On the merge call that says the base requires the queue, and the dispatch then enqueues. On the enqueue call the
+dispatch has already chosen the queue, so the same text says that the queue it chose is not available — a state no retry
+repairs — and `queue_required` sent the state back into `ci.enqueue` until its compiled retry budget was spent.
+
+== Decision
+
+The table carries what a refusal means per call, and GitHub's failing check has a row of its own.
+
+* GitHub: the row `405` / `is failing` is `checks_failed`, and it is placed **before** the `required status check` row,
+  because the first matching row of a forge wins: GitHub's failing-check text also carries the phrase the pending row
+  matches. The pending rows (`is expected`) stay, and `N of N required status checks have not succeeded: N expected`
+  still matches the `required status check` row and is `checks_pending`.
+* GitLab: the `merge trains are not enabled` rows stay `queue_required` — the merge call's answer — and the adapter maps
+  that member to `blocked` on the enqueue call, in one post-mapping beside the enqueue's refusal, because the row is one
+  row of one table and the call is what gives it its meaning. `blocked` is the class of twelve's hand-back, so the state
+  no longer re-enters `ci.enqueue`.
+
+The closed class keeps its twelve members, and the specification's routing is unchanged.
+
+== Alternatives Considered
+
+* *Classify the failing check from GitHub's merge state instead of the text.* Rejected: the table's row is the refusal's
+  own sentence, and the follow-up read costs a request for a case the text settles.
+* *Map a failing check to `checks_pending` and let the state decide.* Rejected: the state routes by the class, and
+  `checks_pending` waits.
+* *Add a table column that names the call.* Rejected for this correction: the row is the queue's, and one post-mapping at
+  the one call that differs is smaller than a column every row would have to carry. A second call-specific meaning would
+  be the point at which the column is the tidier shape; the ADR names that.
+* *A new refusal member for "the chosen queue is unavailable".* Rejected: the twelve are the specification's, and
+  `blocked` already means the hand-back.
+
+== Consequences
+
+* A red required check hands back as `checks_failed` instead of waiting; a pending one still waits.
+* A disabled merge train is `queue_required` where the merge is refused and `blocked` where the enqueue is refused, so
+  the enqueue's retry loop is not entered for a state that cannot change.
+* A later call-specific meaning is added as either a second post-mapping or a column of the row, whichever is smaller at
+  that point; the table stays one table.
+* The table-walk tests walk the new row: every GitHub row maps to its member through the adapter, and GitLab's rows are
+  walked on the merge call, where the train's refusal is still `queue_required`.
+
+== Source
+
+* Plan: PLAN-PV-11, deliverable 3; findings L3-4 and L3-5 of the analyses of PLAN-PV-02 and PLAN-PV-03.
+* Specification: `doc/specification/state-catalogue/07-plan-finalize-merge-post-run.adoc` § `finalize.merge-refused`
+  (the class of twelve) and § `finalize.merge-dispatch` (the enqueue's routing).
+* Sibling decisions: link:017-the-refusal-class-is-one-closed-type-with-a-table-per-forge.adoc[ADR 017].
