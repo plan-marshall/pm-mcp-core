@@ -37,7 +37,7 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record Identity(String login, String userId, TokenKind tokenKind, @Nullable String operatorLogin,
-                       Map<String, String> permissions, List<String> scopes, @Nullable Instant expiresAt) {
+Map<String, String> permissions, List<String> scopes, @Nullable Instant expiresAt) {
 
     /**
      * @param login         the login

@@ -32,7 +32,7 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record Issue(String title, String body, List<String> labels, @Nullable String milestone,
-                    List<String> assignees, String state, String url) {
+List<String> assignees, String state, String url) {
 
     /**
      * @param title     the title

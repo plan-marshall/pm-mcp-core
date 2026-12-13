@@ -989,6 +989,12 @@ The requirements, use cases, roadmap, concept and user documentation.
 |===
 |Item |Source |What is owed |Recipient (repository / package) |Waits on it
 
+|The `actions: write` member of the App permission list
+|`PLAN-PV-04`, deliverable 4 (R07, the operator's answer of 2026-12-13)
+|The specification's App permission list (`credentials-and-enrolment/01-provider-credentials.adoc`) names `actions: read` only, while `ci.cancel-run` cancels a GitHub Actions workflow run and needs `actions: write`. The operator chose to implement the cancel with `actions: write` and to report the list's gap.
+|`plan-marshall-documentation` (the requirement) and this repository's specification section
+|`ci-contract-finalize-operations`
+
 |The correction of `roadmap.adoc:706`
 |grilling pass 2 (c), from `PLAN-CL-24`
 |The ended-work item says "a deleted one as its tombstone", while the specification (`timeouts/03-retention-harness-config.adoc:76`) and the use case (`07-system.adoc:234`) leave a deleted plan out of ended work.

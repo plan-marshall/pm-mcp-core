@@ -15,19 +15,18 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
-import de.planmarshall.core.testing.generators.CoreGenerators;
-import de.planmarshall.provider.ci.testing.generators.CiGenerators;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.provider.ci.testing.generators.CiGenerators;
 
 /**
  * The value types of the CI contract. Logins, user ids, permission entries, scopes, instants, titles, bodies, labels,
