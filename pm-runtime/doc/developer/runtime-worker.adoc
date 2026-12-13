@@ -649,7 +649,8 @@ ran into its budget; the resume job runs the draft's declared form with the sess
 draft's chosen delay, and the window is the time the runtime measured between the two jobs, so context continuation is
 proven against the fixture harness alone and the proof on a real harness is owed; an id that is no plain token never
 reaches the argument vector and leaves the resume unmeasured, and the stale refusal resumes the session the first job
-obtained after a wait longer than the delay the resume proved, so a harness without an age limit proves no staleness; a
+obtained once after the chosen delay and once more a second later, so the check passes only for a harness whose own
+session limit lies inside that one-second band; a
 draft that declares no form is `not_declared`; **the hold is never credited** — nothing on the stage's
 one-shot job path asks a question, delivers an answer and sees the same generation continue, so the form is reported
 `not_measured` for every draft and a hold-only draft fails; the live hold measurement is owed on an operator host). Each has no production caller in this repository: the

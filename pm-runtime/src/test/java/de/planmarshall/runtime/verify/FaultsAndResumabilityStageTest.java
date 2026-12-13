@@ -172,7 +172,7 @@ class FaultsAndResumabilityStageTest {
             var checks = new ArrayList<Executable>();
             for (var setup : drafts) {
                 checks.add(() -> assertFalse(((ResumabilityEvaluation) ResumabilityStage.plan(harness(), setup)
-                        .evaluator().evaluateAll(List.of(hold, resume, missing, stale))).hold().measured(),
+                                .evaluator().evaluateAll(List.of(hold, resume, missing, stale))).hold().measured(),
                         "No draft's hold is credited by the stage"));
             }
 
@@ -429,7 +429,7 @@ class FaultsAndResumabilityStageTest {
                     () -> assertFalse(seen.contains(invalid),
                             "An id that is no plain token reaches no argument"),
                     () -> assertFalse(((ResumabilityEvaluation) run
-                            .evaluationOf(VerificationStages.RESUMABILITY).orElseThrow()).resume().measured(),
+                                    .evaluationOf(VerificationStages.RESUMABILITY).orElseThrow()).resume().measured(),
                             "An id that is no plain token is no resume"),
                     () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
                             "The declared resume stayed unmeasured"),

@@ -1,0 +1,192 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.verify;
+
+import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.easymock.EasyMock;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.config.ConsentKind;
+import de.planmarshall.core.profile.VerificationStages;
+import de.planmarshall.core.profile.stage.ResumabilityEvaluation;
+import de.planmarshall.core.profile.stage.StageEvaluation;
+import de.planmarshall.core.profile.stage.StageStatus;
+import de.planmarshall.runtime.job.ProbeCandidate.Kind;
+import de.planmarshall.runtime.log.RuntimeLogMessages;
+import de.planmarshall.runtime.worker.ProbeWorkspace;
+
+/**
+ * The report of the {@code resumability} stage: a session id that is no plain token is logged with its own record, which
+ * names the id's length and never the id (PM-CLIENT-5, Harness Profiles § Profile Verification, row {@code resumability}).
+ * <p>
+ * The record is asserted here by its constant, because this class need not compile at the base sha the fail-first
+ * evidence of the stage's tests is taken at; that evidence asserts the record's text in
+ * {@code FaultsAndResumabilityStageTest}.
+ */
+@EnableGeneratorController
+@EnableTestLogger
+@DisplayName("The resumability stage's report")
+class ResumabilityReportTest {
+
+    @TempDir
+    private Path workspaceParent;
+
+    @Test
+    @DisplayName("names the length of a session id that is no plain token")
+    void aRefusedSessionIdIsReportedWithItsLength() throws Exception {
+        // The separator makes the id no plain token; the value is the contract this test measures.
+        var invalid = words().next() + ";" + words().next();
+        var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true, 1));
+        var evaluators = prerequisites();
+        evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+        var run = StageRunner.run(StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                        VerificationStages.RESUMABILITY))
+                .consent(StageConsent.all())
+                .workers(workers(task -> {
+                    if (!VerificationStages.RESUMABILITY.equals(task.stage())) {
+                        return job(StageJobOutcome.SUCCEEDED, words().next());
+                    }
+                    var canary = canaryOf(task);
+                    var name = task.argv().getLast();
+                    if (ResumabilityStage.HOLD_TASK.equals(name)) {
+                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary, invalid);
+                    }
+                    return job(StageJobOutcome.FAILED, "refused");
+                }))
+                .tasks(tasks())
+                .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                .evaluators(Map.copyOf(evaluators))
+                .workspaceParent(workspaceParent)
+                .cancellation(StageCancellation.none())
+                .build());
+
+        var evaluation = (ResumabilityEvaluation) run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow();
+        assertAll(
+                () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
+                        "The declared resume stayed unmeasured"),
+                () -> assertFalse(evaluation.resume().measured(), "The refused id is no measured resume"));
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.RESUME_SESSION_ID_REFUSED.resolveIdentifierString());
+        assertTrue(invalid.length() > 0, "The refused id has a length to report");
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, invalid.length() + " characters");
+    }
+
+    private Map<String, StageTask> tasks() {
+        return Map.of(
+                VerificationStages.IDENTITY, task(VerificationStages.IDENTITY),
+                VerificationStages.LAUNCH, task(VerificationStages.LAUNCH));
+    }
+
+    private StageHarness harness() {
+        return StageHarness.builder()
+                .harnessId("claude")
+                .executable(workspaceParent.resolve(words().next()))
+                .versionArguments(List.of("--version"))
+                .headlessArguments(List.of("-p"))
+                .requiredVersion("2.1.0")
+                .declaredSignals(Set.of(words().next()))
+                .declaredEvents(Set.of("text"))
+                .usageFigures(Set.of("input_tokens"))
+                .resumeArguments(List.of("--resume", StageHarness.SESSION_ID_PLACEHOLDER))
+                .build();
+    }
+
+    private static StageTask task(String stage) {
+        return new StageTask(stage, ConsentKind.SCAN_HARNESSES, Kind.VERSION, List.of("probe"), null, null);
+    }
+
+    private static Map<String, StageEvaluator> prerequisites() {
+        var evaluators = new LinkedHashMap<String, StageEvaluator>();
+        evaluators.put(VerificationStages.IDENTITY, observation -> evaluation(VerificationStages.IDENTITY));
+        evaluators.put(VerificationStages.LAUNCH, observation -> evaluation(VerificationStages.LAUNCH));
+        return evaluators;
+    }
+
+    private static StageEvaluation evaluation(String stage) {
+        StageEvaluation evaluation = EasyMock.createMock(StageEvaluation.class);
+        EasyMock.expect(evaluation.stage()).andReturn(stage).anyTimes();
+        EasyMock.expect(evaluation.status()).andReturn(StageStatus.PASSED).anyTimes();
+        EasyMock.replay(evaluation);
+        return evaluation;
+    }
+
+    /** @return the run's canary, which the scripted worker reads out of the workspace it runs in */
+    private static String canaryOf(StageTask task) {
+        try {
+            return Files.readString(task.workingDirectory().resolve(ProbeWorkspace.CANARY_FILE)).trim();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @FunctionalInterface
+    private interface Answer {
+
+        StageJob jobFor(StageTask task) throws Exception;
+    }
+
+    private static StageWorkers workers(Answer answer) {
+        StageWorkers workers = EasyMock.createMock(StageWorkers.class);
+        try {
+            EasyMock.expect(workers.start(EasyMock.anyObject(StageTask.class))).andAnswer(() -> {
+                var task = (StageTask) EasyMock.getCurrentArguments()[0];
+                return answer.jobFor(task);
+            }).anyTimes();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        EasyMock.replay(workers);
+        return workers;
+    }
+
+    private static StageJob job(String output) {
+        return job(StageJobOutcome.SUCCEEDED, output, null);
+    }
+
+    private static StageJob job(StageJobOutcome outcome, String output) {
+        return job(outcome, output, null);
+    }
+
+    private static StageJob job(StageJobOutcome outcome, String output, @Nullable String sessionId) {
+        StageJob job = EasyMock.createNiceMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(outcome);
+        EasyMock.expect(job.output()).andReturn(output);
+        if (sessionId != null) {
+            EasyMock.expect(job.facts()).andReturn(StageFacts.builder().sessionId(sessionId).build()).anyTimes();
+        }
+        // A refused resume is a job that ran and failed with a non-zero exit; the scripted job reports one, so a job
+        // that never started (no exit code) is never read as a refusal.
+        EasyMock.expect(job.exitCode()).andReturn(outcome == StageJobOutcome.FAILED ? 1L : 0L).anyTimes();
+        EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
+        EasyMock.expect(job.cancel()).andReturn(true).anyTimes();
+        EasyMock.replay(job);
+        return job;
+    }
+}

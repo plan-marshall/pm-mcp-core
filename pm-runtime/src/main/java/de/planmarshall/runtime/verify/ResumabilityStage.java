@@ -31,7 +31,7 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * <p>
  * Four jobs when the draft declares a resume form and the harness carries it: a worker that holds its task until the
  * answer, a generation resumed from the session the first job returned, a resume of a missing session and a resume of a
- * session older than the chosen limit. A draft that declares the hold alone runs the first job only and reports the hold
+ * session older than the age the chosen delay proves. A draft that declares the hold alone runs the first job only and reports the hold
  * unmeasured, because nothing on this one-shot job path asks a question, delivers an answer and sees the same generation
  * continue; a draft that declares a resume the harness carries no form for runs the hold alone and fails as a form
  * the stage did not measure; a draft that declares no form runs nothing and records {@code not_declared}.
@@ -107,7 +107,9 @@ public final class ResumabilityStage {
 
     /**
      * The delay a {@link Setup} names when its caller passes none: one second, the smallest session age the record's
-     * whole seconds can prove. The assembly names its own, the delay the operator chose.
+     * whole seconds can prove. It is the fixture's delay and no production choice: the stale check of a harness whose
+     * own session limit is wider than that one-second band fails, so the assembly names the delay the operator chose —
+     * the size of the harness's limit — rather than leaving the default in place.
      */
     public static final int DEFAULT_RESUME_DELAY_SECONDS = 1;
 
@@ -151,8 +153,8 @@ public final class ResumabilityStage {
         if (runsResume) {
             taskSource = (index, previous) -> switch (index) {
                 // The resume proves the session age the draft's chosen delay names: the job starts only after that
-                // delay, and the stage records the time it measured between the two jobs. Nothing else waits, so a
-                // configured limit is never reported as the measurement.
+                // delay, and the stage records the time it measured between the two jobs. No configured limit is
+                // reported as the measurement.
                 case RESUME_INDEX -> {
                     pause(setup.resumeDelaySeconds());
                     yield resumeTask(harness, sessionIdOf(previous).orElse(null), RESUME_TASK);
