@@ -742,7 +742,8 @@ public final class JGitOperations implements GitOperations {
         }
         var commitId = ObjectId.fromString(input.commit());
         try (Repository repository = openRepository(input.cache()); RevWalk walk = new RevWalk(repository)) {
-            if (!repository.getObjectDatabase().has(commitId)) {
+            if (!repository.getObjectDatabase().has(commitId)
+                    || repository.open(commitId).getType() != Constants.OBJ_COMMIT) {
                 return GitCoreMapping.unknownRevision(commitId.name());
             }
             RevCommit commit = walk.parseCommit(commitId);
@@ -750,7 +751,14 @@ public final class JGitOperations implements GitOperations {
                 if (tree == null || (tree.getRawMode(0) & FileMode.TYPE_MASK) != FileMode.TYPE_FILE) {
                     return GitCoreMapping.pathNotFound(input.path() + " at " + commitId.name());
                 }
-                try (var content = repository.open(tree.getObjectId(0), Constants.OBJ_BLOB).openStream()) {
+                var blob = tree.getObjectId(0);
+                // the library's authoritative limit, checked before the content is read (GDR-CORE-8)
+                long size = repository.getObjectDatabase().open(blob).getSize();
+                if (size > JGitRepositoryOperations.READ_FILE_LIMIT_BYTES) {
+                    return GitResult.of(GitOutcome.REFUSED_BY_POLICY, input.path() + " at " + commitId.name()
+                            + " exceeds " + JGitRepositoryOperations.READ_FILE_LIMIT_BYTES + " bytes");
+                }
+                try (var content = repository.open(blob, Constants.OBJ_BLOB).openStream()) {
                     return GitResult.ok(content.readAllBytes());
                 }
             }
