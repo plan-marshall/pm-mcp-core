@@ -181,7 +181,7 @@ class HandWrittenDoubleScanTest {
 
         if (!baseline.equals(found)) {
             Files.write(FOUND, found);
-            fail("the double scan differs from hand-written-doubles.txt");
+            fail("the hand-written double scan differs from its baseline; compare " + FOUND + " with " + BASELINE);
         }
     }
 

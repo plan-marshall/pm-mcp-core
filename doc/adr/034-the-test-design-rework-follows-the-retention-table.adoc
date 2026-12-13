@@ -407,42 +407,42 @@ carry it, and the break-the-code evidence (the production line broken and the re
 |`pm-core` `CoverageVerdictBuilderContractTest`
 |`GeneratedBuilderContractTest` (`CoverageVerdict`)
 |the builder builds the value the canonical constructor builds (the distinct placeholders satisfy the passed/threshold relation)
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-core` `SupportedVersionsBuilderContractTest`
 |`GeneratedBuilderContractTest` (`SupportedVersions.Version`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-core` `ScopeTransactionBuilderContractTest`
 |`GeneratedBuilderContractTest` (`ScopeTransaction.PendingTarget`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-core` `UsagePointersBuilderContractTest`
 |`GeneratedBuilderContractTest` (`UsagePointers`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-runtime` `AuditVerificationRecordsTest`
 |`GeneratedBuilderContractTest` (`AuditVerification.State`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-runtime` `SubprocessJobRunnerRecordsTest`
 |`GeneratedBuilderContractTest` (`SubprocessJobRunner.Ended`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-runtime` `LspClientRecordsTest`
 |`GeneratedBuilderContractTest` (`LspClient.LspLocation`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-runtime` `JobRecoveryStepRecordsTest`
 |`GeneratedBuilderContractTest` (`JobRecoveryStep.Handling`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-runtime` `RuntimeDrainRecordsTest`
 |`GeneratedBuilderContractTest` (`RuntimeDrain.Outcome`)
@@ -452,32 +452,32 @@ carry it, and the break-the-code evidence (the production line broken and the re
 |`pm-runtime` `StartupSequenceRecordsTest`
 |`GeneratedBuilderContractTest` (`StartupSequence`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-runtime` `ActivityEventMapperRecordsTest`
 |`GeneratedBuilderContractTest` (`ActivityEventMapper.Mapped`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `InstanceHeaderRecordsTest`
 |`GeneratedBuilderContractTest` (`InstanceHeader`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `OutcomeTransitionRecordsTest`
 |`GeneratedBuilderContractTest` (`OutcomeTransition`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `ParamSpecRecordsTest`
 |`GeneratedBuilderContractTest` (`ParamSpec`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `StateNodeRecordsTest`
 |`GeneratedBuilderContractTest` (`StateNode`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `UnitFrontmatterRecordsTest`
 |`GeneratedBuilderContractTest` (`UnitFrontmatter`)
@@ -492,22 +492,22 @@ carry it, and the break-the-code evidence (the production line broken and the re
 |`pm-workflow` `DiagnosticRecordsTest`
 |`GeneratedBuilderContractTest` (`Diagnostic`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `TokenRecordsTest`
 |`GeneratedBuilderContractTest` (`Token`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `ModelCallResultRecordsTest`
 |`GeneratedBuilderContractTest` (`ModelCallResult.Queued`, `ModelCallResult.Closed`)
 |both builders build the values the canonical constructors build
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `CompositionCauseRecordsTest`
 |`GeneratedBuilderContractTest` (`CompositionCause`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `InstancePrunerRecordsTest`
 |`GeneratedBuilderContractTest` (`InstancePruner.Pruned`)
@@ -522,7 +522,7 @@ carry it, and the break-the-code evidence (the production line broken and the re
 |`pm-workflow` `UnitLoadResultRecordsTest`
 |`GeneratedBuilderContractTest` (`UnitLoadResult.Refusal`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 |===
 
 The check is one code path per module, and the placeholder kinds are proved once each: the container kinds by the
@@ -668,10 +668,11 @@ generated checks add 321 dynamic cases and three guard tests, so this plan's own
 34 and 37 test methods without changing either count. The measured per-module counts at `8e294265` are `pm-core` 6545
 (29 skipped), `pm-workflow` 3394, `pm-runtime` 3899 (7 skipped) and the six provider modules 1309 — 15111 executed. The
 measured split of the 15100 run at `4b37927e`: `pm-core` and `pm-runtime` together 10402, `pm-workflow` 3389, the six
-provider modules 1309. The F1 population went from 81 to 76 `*BuilderContractTest` in `pm-core` (five removed), from
-44 to 37 builder and records classes in `pm-runtime` (seven removed) and from 57 to 44 `*RecordsTest` in `pm-workflow`
-(thirteen removed); the one generated check per module is additional, so the file counts including it are 77, 38 and 45
-(`git ls-tree` over `src/test/java` at `8e294265^1` and `8e294265`).
+provider modules 1309. The F1 population is measured at `8e294265^1` and `8e294265` (later plans have since added
+more): `pm-core` 81 → 76 test files (`*BuilderContractTest.java`, five removed; 84 → 80 class declarations, three of
+them inside other files) and 77 files including the generated check, `pm-runtime` 44 → 37 builder and records classes
+(seven removed) and 38 including the check, `pm-workflow` 57 → 44 `*RecordsTest` (thirteen removed) and 45 including the
+check (`git ls-tree` over `src/test/java` at both commits).
 
 == Source
 
