@@ -9,8 +9,10 @@
  */
 package de.planmarshall.runtime.metrics;
 
+import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -75,7 +77,7 @@ public final class ModelWindows {
                     addRow(totals, row);
                 }
             }
-        } catch (StoreRefusal e) {
+        } catch (StoreRefusal | UncheckedIOException e) {
             return ModelWindowSet.unavailable();
         }
         for (var row : usageRows.rows()) {
@@ -133,23 +135,49 @@ public final class ModelWindows {
         var tokensIn = usage.tokensIn().isPresent() ? usage.tokensIn().getAsLong() : null;
         var tokensOut = usage.tokensOut().isPresent() ? usage.tokensOut().getAsLong() : null;
         windows.addRow(Window.HOUR, instant.truncatedTo(ChronoUnit.HOURS), total, tokensIn, tokensOut);
-        windows.addRow(Window.TODAY, dayStart(instant), total, tokensIn, tokensOut);
-        windows.addRow(Window.SEVEN_DAYS, dayStart(instant), total, tokensIn, tokensOut);
+        addToDays(windows, Instant.ofEpochSecond(instant.getEpochSecond()).atZone(ZoneOffset.UTC).toLocalDate(),
+                total, tokensIn, tokensOut);
     }
 
     private void addAggregate(Map<ModelRole, Windows> totals, UsageRow row) {
         var key = new ModelRole(row.model(), row.role());
         var windows = totals.computeIfAbsent(key, ignored -> new Windows());
         var dayStart = row.day().atStartOfDay(ZoneOffset.UTC).toInstant();
-        windows.addCalls(Window.TODAY, dayStart, row.calls());
-        windows.addCalls(Window.SEVEN_DAYS, dayStart, row.calls());
-        windows.addAggregate(Window.TODAY, dayStart, row.totalTokens(), row.tokensIn(), row.tokensOut());
-        windows.addAggregate(Window.SEVEN_DAYS, dayStart, row.totalTokens(), row.tokensIn(), row.tokensOut());
+        if (row.day().equals(today())) {
+            windows.addCalls(Window.TODAY, dayStart, row.calls());
+            windows.addAggregate(Window.TODAY, dayStart, row.totalTokens(), row.tokensIn(), row.tokensOut());
+        }
+        if (inTheWeek(row.day())) {
+            windows.addCalls(Window.SEVEN_DAYS, weekStart(), row.calls());
+            windows.addAggregate(Window.SEVEN_DAYS, weekStart(), row.totalTokens(), row.tokensIn(),
+                    row.tokensOut());
+        }
     }
 
-    private static Instant dayStart(Instant instant) {
-        return instant.atZone(ZoneOffset.UTC).toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant();
+    /** Adds a row to the day and the seven-day window, when its day lies in them. */
+    private void addToDays(Windows windows, LocalDate day, @Nullable Long total, @Nullable Long tokensIn,
+            @Nullable Long tokensOut) {
+        if (day.equals(today())) {
+            windows.addRow(Window.TODAY, day.atStartOfDay(ZoneOffset.UTC).toInstant(), total, tokensIn, tokensOut);
+        }
+        if (inTheWeek(day)) {
+            windows.addRow(Window.SEVEN_DAYS, weekStart(), total, tokensIn, tokensOut);
+        }
     }
+
+    private boolean inTheWeek(LocalDate day) {
+        return !day.isBefore(today().minusDays(DAYS_IN_WINDOW - 1L)) && !day.isAfter(today());
+    }
+
+    private LocalDate today() {
+        return clock.instant().atZone(ZoneOffset.UTC).toLocalDate();
+    }
+
+    private Instant weekStart() {
+        return today().minusDays(DAYS_IN_WINDOW - 1L).atStartOfDay(ZoneOffset.UTC).toInstant();
+    }
+
+    private static final long DAYS_IN_WINDOW = 7L;
 
     private static List<ModelWindow> flatten(Map<ModelRole, Windows> totals) {
         var windows = new ArrayList<ModelWindow>();

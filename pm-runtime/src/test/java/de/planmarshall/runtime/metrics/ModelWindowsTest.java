@@ -77,7 +77,7 @@ class ModelWindowsTest {
     @BeforeEach
     void createWindows() {
         now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next())
-                .truncatedTo(ChronoUnit.HOURS).plusSeconds(60);
+                .truncatedTo(ChronoUnit.DAYS).plusSeconds(12 * 3600L + 60);
         audit = createNiceMock(AuditSink.class);
         replay(audit);
         locks = new FileLockManager(audit);
