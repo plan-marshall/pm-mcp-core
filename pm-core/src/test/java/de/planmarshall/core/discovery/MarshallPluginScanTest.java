@@ -122,6 +122,20 @@ class MarshallPluginScanTest {
 
     @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("scans a root reached through a symbolic link")
+    void scansThroughASymbolicLink(@TempDir Path base) throws Exception {
+        var real = DiscoveryFixtures.directory(base, "real");
+        marketplace(real, "plan-marshall");
+        var linked = DiscoveryFixtures.symlink(base, "linked", real);
+
+        var bundles = MarshallPluginScan.scan(linked).bundles();
+
+        assertEquals("marketplace/bundles/one", bundles.getFirst().path(),
+                "The linked root yields repository-relative bundle paths");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("refuses a symlinked marketplace descriptor")
     void refusesSymlinkedMarketplace(@TempDir Path root, @TempDir Path outside) throws Exception {
         DiscoveryFixtures.file(root, "marketplace/bundles/one/.claude-plugin/plugin.json",

@@ -116,6 +116,24 @@ class DocumentationScanTest {
 
     @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("scans a root reached through a symbolic link")
+    void scansThroughASymbolicLink(@TempDir Path base) throws Exception {
+        var real = DiscoveryFixtures.directory(base, "real");
+        DiscoveryFixtures.file(real, "doc/guide.adoc", "see link:reference.adoc[the reference]\n");
+        DiscoveryFixtures.file(real, "doc/reference.adoc", "reference\n");
+        var linked = DiscoveryFixtures.symlink(base, "linked", real);
+
+        var module = Objects.requireNonNull(DocumentationScan.scan(linked).module());
+
+        assertAll(
+                () -> assertEquals("doc", module.documentationRoot(),
+                        "The linked root yields the module root"),
+                () -> assertEquals(List.of("doc/reference.adoc"), module.componentRefs(),
+                        "The references stay repository-relative"));
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("refuses a document that links into a third-party tree")
     void refusesAThirdPartyDocument(@TempDir Path root) throws Exception {
         DiscoveryFixtures.file(root, "doc/node_modules/pkg/readme.md", "[x](x.md)\n");

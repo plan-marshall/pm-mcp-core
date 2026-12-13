@@ -1,0 +1,75 @@
+= ADR 028: The Residue and Cold-Start Facts Arrive Through Two Seams
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-12.
+
+== Context
+
+The adaptive timeout keeps a poisoned baseline and a cold baseline apart from the clean one (Job Runtime Specification,
+Adaptive Timeout Learning). A finished run is `poisoned` when its worktree held git-ignored build output above the
+hygiene threshold at its start, and `cold` when it began after a dependency sync or a build-cache invalidation since the
+key's previous observation.
+
+Neither fact is observable inside `pm-runtime`: the count of git-ignored files is a git observation, and `pm-runtime`
+may not depend on `pm-provider-git` (the module rules of the repository). The build-cache invalidation and the changed
+resolved-dependency set have no producer in any module at `820d9a5c` either. The question was how the engine classifies
+a run without owning the observation, and what it does when the observation is missing.
+
+== Decision
+
+Both facts arrive through two interfaces declared in `de.planmarshall.runtime.job` and implemented by the assembly
+(`plan-marshall-mcp`):
+
+* `ResidueProbe.ignoredFiles(JobRecord)` answers the count of git-ignored build output files the worktree held at the
+  run's start, or an empty answer when it cannot measure one.
+* `ColdStartProbe.coldStartSince(JobRecord, Instant)` answers the instant of the dependency sync or build-cache
+  invalidation that lies after the key's previous observation, or an empty answer when none happened or the seam could
+  not observe one.
+
+`ResidueClassifier.classify(OptionalInt, Optional<Instant>)` is the pure decision over the two answers, and its overload
+`classify(JobRecord, ResidueProbe, ColdStartProbe, Instant)` asks the seams and delegates to it. A count above
+`ResidueClassifier.RESIDUE_FILE_THRESHOLD` (`500`) is `poisoned`; a reported event is `cold`; every other run is
+`clean`. The threshold is a pinned engine constant, recorded with the observation in the
+`runtime-job.adoc` developer guide, and not a member of the build timings store.
+
+Two answers for a seam that cannot answer are fixed here:
+
+* An unanswered residue seam classifies the run as `poisoned` (fail-closed). Learning still proceeds, because a poisoned
+  observation is blended while no clean one exists, so the clean baseline takes no invented run.
+* An unanswered cold-start seam is read as no cold-start event: the seam reports an event, and its absence is no event.
+
+A run that is both poisoned and cold is `poisoned`: residue is the stronger claim about the measurement.
+
+== Alternatives Considered
+
+* **Making the facts members of the build timings store.** Rejected: the specification states that "recorded with the
+  observation" is a pinned constant of the guide, not a store member (operator decision of 2026-12-10), and a new store
+  member would change a format whose version stays 1.
+* **Reading the two facts in `pm-runtime` itself.** Rejected: the module rules forbid `pm-runtime` to depend on
+  `pm-provider-git`, and no module produces the cold-start fact.
+* **Reading an unanswered residue seam as clean.** Rejected: an unmeasured count would be read as a measurement of a
+  clean worktree, so a residue-slowed run would blend into the clean baseline.
+* **Reading an unanswered cold seam as cold.** Rejected: a cold start is a stated fact about the worktree; a seam that
+  cannot see one would otherwise poison every observation.
+
+== Consequences
+
+The engine classifies a run without an outbound call and without a provider dependency; the assembly owns the two
+observations and must register the implementations when it registers the settlement step. The count of git-ignored
+build output files at job start is owed to `pm-provider-git` (providers epic): PLAN-PV-01 delivered the ignored-file
+listing of `git.status`, not the count at the run's start, so the seam has no producer yet, and the producer of the
+cold-start fact is owed to the assembly. Until they exist the two seams answer empty and, per the rules above, every run
+is stored `poisoned` and never `cold`. A later change that adds either producer changes no format version: the
+classification is recomputed per run.
+
+== Source
+
+Pull request of PLAN-AR-05 (`pm-mcp-core-architecture` epic, package `build-parsers-and-gate-honesty`, task 3);
+specification `doc/specification/job-runtime/03-parsers-and-gates.adoc`, Adaptive Timeout Learning; Timeouts & Budgets
+Specification, Job Budgets; Store Schemas, Build Timings Store.

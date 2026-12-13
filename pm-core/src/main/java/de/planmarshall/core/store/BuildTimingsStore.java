@@ -113,6 +113,29 @@ public final class BuildTimingsStore {
     }
 
     /**
+     * Clears the one-shot escalation of a key without feeding a baseline, for a finished run the rule fed nothing for
+     * (a run whose whole duration a provider rate limit deferred, a worker that ended without a closed attempt): the
+     * specification makes the next finished run clear the escalation, whatever it feeds. A key that owes no escalation
+     * is left untouched, so the store gains no entry for it.
+     *
+     * @param key the budget key
+     * @return the timings of the key after the clear; empty when no escalation was owed
+     * @throws StoreRefusal           if the store is in another format version or unreadable
+     * @throws UncheckedIOException   if the store cannot be read or written
+     * @throws InternalFaultException if the lock of the store must not be acquired by the transaction
+     */
+    public Optional<KeyTimings> clearEscalation(String key) {
+        requireKey(key);
+        var owed = timings(key).filter(timings -> timings.escalationSeconds() != null);
+        if (owed.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(update(key, timings -> KeyTimings.builder().clean(timings.clean())
+                .poisoned(timings.poisoned()).cold(timings.cold()).escalationSeconds(null)
+                .lastObservedAt(timings.lastObservedAt()).build()));
+    }
+
+    /**
      * {@code E = max(t, min(2 * t, C))}, computed without an overflow and without an inverted clamp for a budget above
      * the cap: a budget at or above the cap stays its own escalation, a budget above half the cap escalates to the cap,
      * and only a smaller budget doubles.
