@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.HashSet;
@@ -132,10 +133,12 @@ public final class KeptLandingEnvelope {
      */
     public LandingEnvelope appendLateFinding(LateFinding finding) {
         Objects.requireNonNull(finding, "finding");
-        ensureDirectory();
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(scope.lockKey());
             var file = store();
+            if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+                throw StoreRefusal.absent(file, FORMAT_VERSION);
+            }
             var envelope = StoreSnapshot.read(file).content()
                     .map(document -> decode(file, document))
                     .orElseThrow(() -> StoreRefusal.absent(file, FORMAT_VERSION));

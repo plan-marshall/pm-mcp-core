@@ -337,7 +337,7 @@ The ledger directory is fully git-tracked. The epic's non-tracked scope state (t
 
 [#plan-scope-outbox-link]
 ==== Plan-Scope Outbox Link (`outbox:send`)
-_Implementation watch: link:../../../../plan-marshall-documentation/doc/implementation-watch/mcp-tools.adoc#PM-WATCH-TOOL-1[PM-WATCH-TOOL-1]_
+_Implementation watch: link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-32[PM-WATCH-STORE-32], link:../../../../plan-marshall-documentation/doc/implementation-watch/mcp-tools.adoc#PM-WATCH-TOOL-1[PM-WATCH-TOOL-1]_
 
 Every task entity of a plan whose `mcp/status.json` carries `origin.epic_id` and whose epic linkage is not `detached` (<<server-started-plans>>, *Children of a Terminal Epic*) offers `outbox:send` (rel `submit`, form `submit`, free `kind:enum[blocker_report|process_finding|landing_notification],summary:text[1..200],body:text[1..16384]`). The target inbox is derived by the store from `origin.epic_id` and the sending `plan_id`; the caller supplies no path or epic identifier. `landing_notification` is emitted only by `emit-landing`; an overlap of the plan's unplanned changes with a sibling's declared surface is noted in its landing record, never sent as a message (link:../store-schemas/04-epic-and-change-ledger.adoc[Store Schemas Specification, Epic Inbox]). Following the link appends one `message` event, returns its store-assigned `message_id`, and never changes the plan's state or the task's.
 

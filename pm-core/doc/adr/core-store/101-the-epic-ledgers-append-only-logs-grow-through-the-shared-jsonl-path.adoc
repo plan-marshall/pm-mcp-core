@@ -16,8 +16,9 @@ registers `register.jsonl`
 (link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-inbox-record[Store Schemas § Epic
 Inbox & Plan Mailbox Records], link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[§
 Findings and Watches Registers]). Their specification states the store-assigned identity, the fold, the writers and the
-lock of each, and the message id's allocation was guarded by `PM-WATCH-STORE-32`, which PLAN-CL-81 deleted when
-`EpicInboxTest` and `OutboxSendTest` covered the inbox and outbox-link halves of the allocation. Two questions are open
+lock of each, and the message id's allocation is guarded by
+link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-32[PM-WATCH-STORE-32], whose outbox-link half
+PLAN-CL-81 covered with `OutboxSendTest` (the merged-ledger clause stays open). Two questions are open
 for the implementation: how an append is made durable and how an identity is allocated so that it is never reused, also
 across a restart and across a merge of the git-tracked ledger.
 

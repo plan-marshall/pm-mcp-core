@@ -40,7 +40,7 @@ import de.planmarshall.core.store.MessageEvent.Sender;
 
 /**
  * The one append-and-fold type of the epic inbox {@code inbox.jsonl} and of a plan mailbox {@code mcp/mailbox.jsonl}
- * (Store Schemas § Epic Inbox &amp; Plan Mailbox Records, PM-IMPL-7).
+ * (Store Schemas § Epic Inbox &amp; Plan Mailbox Records, PM-IMPL-7, PM-WATCH-STORE-32).
  * <p>
  * The log appends through {@link JsonlStoreFile}: a torn tail is repaired before an append, a malformed complete line
  * stays in place and is reported with its line number while the other lines stay readable, and the read is lock-free

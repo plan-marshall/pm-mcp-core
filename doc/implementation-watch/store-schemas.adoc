@@ -252,6 +252,21 @@ Source:: design review.
 
 == Epic Inbox & Plan Mailbox Records
 
+[#PM-WATCH-STORE-32]
+=== PM-WATCH-STORE-32: Message id allocation never re-opens
+
+Anchor:: link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-inbox-record[Store Schemas § Epic Inbox & Plan Mailbox Records],
+link:../specification/model-work/08-epic-coordination.adoc#plan-scope-outbox-link[Model Work § Plan-Scope Outbox Link]
+Hazard:: The plan's outbox link re-opens a per-sender sequence at allocation, so a second message from the same sender
+silently replaces the first live one.
+Guard:: Two `outbox:send` calls from the same plan, also after a runtime restart and after a git merge of the ledger, yield
+two distinct `message_id` values and two `message` events; the same test covers the outbox link's own write. Covered: the
+inbox's and the mailbox's own allocation by `MessageLogTest`, `EpicInboxTest` and `PlanMailboxTest` (PLAN-CL-06), and the
+outbox link's two distinct ids, also over a restarted instance, by `OutboxSendTest` (PLAN-CL-81). What remains is the
+**git merge of the ledger**: no test builds a merged ledger, and `EpicLedgerIdsTest` covers the allocation over raw lines
+but not a merged file, so the item stays for that clause.
+Source:: plan-marshall process-compliance PLAN-10 § Claim Labels (second same-sender inbox write replaced the first).
+
 [#PM-WATCH-STORE-30]
 === PM-WATCH-STORE-30: A plan of an archived or aborted epic keeps its epic
 

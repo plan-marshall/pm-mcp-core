@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -127,13 +128,22 @@ class KeptLandingEnvelopeTest {
     }
 
     @Test
-    @DisplayName("a late finding without a kept envelope is refused")
+    @DisplayName("a late finding without a kept envelope is refused and creates no directory")
     void lateFindingWithoutEnvelope() {
+        var project = CoreGenerators.lowerCaseWords(4, 12).next();
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(4, 12).next();
+        var fresh = JournalScope.plan(base.resolve("fresh"), project, planId);
+        var freshKept = new KeptLandingEnvelope(fresh, new RecordingLockManager(),
+                AuditSinkDoubles.capturing(newCapture(CaptureType.ALL)),
+                Clock.fixed(Instant.parse("2026-12-13T08:00:00Z"), ZoneOffset.UTC));
+
         var refusal = assertThrows(StoreRefusal.class,
-                () -> kept.appendLateFinding(new LateFinding("F-1", "review", "major", "lesson")),
+                () -> freshKept.appendLateFinding(new LateFinding("F-1", "review", "major", "lesson")),
                 "a missing kept envelope is refused");
 
-        assertEquals(StoreRefusal.Outcome.ABSENT, refusal.outcome(), "the refusal is the absent document");
+        assertAll("the refusal",
+                () -> assertEquals(StoreRefusal.Outcome.ABSENT, refusal.outcome(), "the refusal is the absent document"),
+                () -> assertFalse(Files.exists(fresh.pathBase()), "the refusal creates no plan directory"));
     }
 
     @Test

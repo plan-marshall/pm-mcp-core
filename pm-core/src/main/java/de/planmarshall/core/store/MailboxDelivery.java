@@ -30,12 +30,13 @@ import de.planmarshall.core.store.MessageLog.MessageState;
  * <p>
  * A write goes only into an existing queue row's child plan that exists and is not archived; a target that does not
  * exist, is archived or is deleted is refused as {@code target_undeliverable} and the message is written nowhere else.
- * The mailbox belongs to the epic named in the target plan's {@code origin.epic_id}: a readable origin that names
- * another epic is refused, and a queue row whose identity is not the one the caller addresses is refused as
- * {@code epic_pointer_mismatch} or {@code row_unknown} — never re-routed. An unreadable status cannot prove the plan's
- * epic, so that check is fail-open, like the plan's own read; the write reports the target's liveness — {@code running},
- * {@code not_running}, or {@code indeterminate} when {@code mcp/status.json} is unreadable — and none of the three
- * withholds delivery, because the plan reads its mailbox when it resumes.
+ * The mailbox belongs to the epic named in the target plan's {@code origin.epic_id}: a readable origin that names another
+ * epic is refused as {@code epic_pointer_mismatch}, a readable one that names no epic as
+ * {@code target_undeliverable}, and a queue row whose identity is not the one the caller addresses is
+ * {@code row_unknown} — never re-routed. An unreadable status cannot prove the plan's epic, so that check is fail-open,
+ * like the plan's own read; the write reports the target's liveness — {@code running}, {@code not_running}, or
+ * {@code indeterminate} when {@code mcp/status.json} is unreadable — and none of the three withholds delivery, because
+ * the plan reads its mailbox when it resumes.
  * <p>
  * The read is fail-open: a plan whose mailbox cannot be read renders {@code mailbox_state: unreadable} with the delivery
  * state {@code unmeasured}, and never blocks the plan. A mailbox that was never written is {@code never_delivered}; one

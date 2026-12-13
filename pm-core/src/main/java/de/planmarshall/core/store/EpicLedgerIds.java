@@ -23,7 +23,7 @@ import lombok.experimental.UtilityClass;
 
 /**
  * The store-assigned identities of the epic ledger's append-only records (Store Schemas § Epic Inbox &amp; Plan Mailbox
- * Records, § Findings and Watches Registers).
+ * Records, § Findings and Watches Registers; PM-WATCH-STORE-32).
  * <p>
  * The next number is one above the highest ever written in the file, so an identity is never reused. A line the codec
  * reads contributes the identity it decoded — so a JSON escape such as {@code msg-000\u0031} counts as the id it

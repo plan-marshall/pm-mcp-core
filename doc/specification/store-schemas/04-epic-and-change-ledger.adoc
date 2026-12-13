@@ -10,6 +10,7 @@ link:../../Specification.adoc[Specification] » link:../store-schemas.adoc[Store
 
 [#epic-inbox-record]
 == Epic Inbox & Plan Mailbox Records (`inbox.jsonl`, `mcp/mailbox.jsonl`)
+_Implementation watch: link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-32[PM-WATCH-STORE-32]_
 
 The epic inbox (`.marshall/epics/<epic_id>/inbox.jsonl`, plan → epic and epic → epic) and the plan mailbox (`mcp/mailbox.jsonl` in the plan directory, epic → plan) share one record model: a strictly append-only event log. No line is ever rewritten or deleted; a message's current state is the fold of its events (link:../model-work.adoc[Model Work Specification], Git-Distributed Epic Ledger and Plan Mailbox).
 

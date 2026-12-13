@@ -2111,8 +2111,8 @@ An append is one transaction that allocates the identity, checks the event again
 mailbox leaf lock; the plan's `consumed` event under the leaf lock alone. `EpicLedgerIds` allocates `message_id` as the
 next number above the highest ever written — read from the decoded record, so a JSON escape counts as the id it spells,
 and never from a value nested in another member — and falls back to the raw text only for a line the codec refuses, so a
-restart and a git merge of the ledger never re-open a sequence (ADR `core-store/101`, `EpicInboxTest` for the inbox and
-`OutboxSendTest` for the outbox link's two distinct ids). The read of
+restart and a git merge of the ledger never re-open a sequence (ADR `core-store/101`; `OutboxSendTest` pins the outbox
+link's two distinct ids, and the merged-ledger clause stays with `PM-WATCH-STORE-32`). The read of
 both is lock-free (`MessageLog.fold()`). A payload is parsed and written compactly at the log boundary, so a
 pretty-printed object never splits a record into several JSONL lines.
 
@@ -2291,8 +2291,9 @@ however often it was archived.
 `MailboxDelivery` holds the delivery rules of the epic → plan mailbox (Model Work Specification, Plan Mailbox). A write
 goes only into an existing queue row's child plan that exists and is not archived; a target that is absent, archived or
 deleted as `target_undeliverable` and the message is written nowhere else. The mailbox belongs to the epic the target
-plan's `origin.epic_id` names: a readable origin that names another epic is refused, a queue row the epic's ledger does not
-hold is `row_unknown`, and a row that is not the addressed plan is `epic_pointer_mismatch` — never re-routed. An
+plan's `origin.epic_id` names: a readable origin that names another epic is refused as `epic_pointer_mismatch`, a
+readable one that names no epic as `target_undeliverable`, a queue row the epic's ledger does not hold is `row_unknown`,
+and a row that is not the addressed plan is `epic_pointer_mismatch` — never re-routed. An
 unreadable status cannot prove the plan's epic, so that check is fail-open, exactly as the plan's own read is. The write
 reports the target's liveness (`running`, `not_running`, `indeterminate` for an unreadable `mcp/status.json`), and none of
 the three withholds delivery, because the plan reads its mailbox when it resumes.
