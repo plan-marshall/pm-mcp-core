@@ -289,6 +289,23 @@ class LockOrderTest {
                                     LockOrder.check(Set.of(audit), requested)))),
                     () -> assertViolation(List.of(mailbox), audit, LockOrder.check(Set.of(mailbox), audit)));
         }
+
+        @Test
+        @DisplayName("the report journal's leaf key is permitted after every other level")
+        void reportsLeafAfterEveryLevel() {
+            var reports = LockKey.reports(BASE);
+            var earlierLevels = onePerLevel.stream().filter(key -> key.level() != LockLevel.LEAF).toList();
+
+            assertAll("the report journal's leaf key",
+                    () -> assertEquals(LockLevel.values().length - 1, earlierLevels.size(),
+                            "the fixture names one key per earlier level"),
+                    () -> assertAll("every earlier level permits the report leaf",
+                            earlierLevels.stream().map(held -> () -> assertInstanceOf(Permitted.class,
+                                    LockOrder.check(Set.of(held), reports),
+                                    "the report leaf is permitted under " + held.level()))),
+                    () -> assertEquals(LockLevel.LEAF, reports.level(),
+                            "the report key stands at the leaf level"));
+        }
     }
 
     @Nested

@@ -65,6 +65,9 @@ public enum ReportKind {
     /** The prefix every subject key of the catalogue carries. */
     public static final String SUBJECT_PREFIX = "report.subject.";
 
+    /** The prefix every body key of the catalogue carries. */
+    public static final String BODY_PREFIX = "report.body.";
+
     private final String wireName;
     private final ReportDetailKind detailKind;
     private final String owner;
@@ -83,6 +86,11 @@ public enum ReportKind {
     /** @return the key of the subject text, {@code report.subject.} and the kind with {@code .} as {@code _} */
     public String subjectKey() {
         return SUBJECT_PREFIX + wireName.replace('.', '_');
+    }
+
+    /** @return the key of the body text, {@code report.body.} and the kind with {@code .} as {@code _} */
+    public String bodyKey() {
+        return BODY_PREFIX + wireName.replace('.', '_');
     }
 
     /** @return the closed kind of the detail a report of this kind carries */

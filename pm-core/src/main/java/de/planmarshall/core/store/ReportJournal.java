@@ -1,0 +1,369 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.store.JsonlStoreFile.Accepted;
+import de.planmarshall.core.store.JsonlStoreFile.Refused;
+
+/**
+ * The report journal {@code <PM_MCP_BASE>/state/reports.jsonl} (PM-WF-21, Store Schemas § Report Journal): one
+ * append-only journal of the machine scope in which a report to the operator is a line and its state, unread or read,
+ * the fold of its events.
+ * <p>
+ * The journal has its own leaf lock ({@link LockKey#reports(Path)}), whose OS lock is taken on the sidecar beside the
+ * file, like the audit log's; no project lock is taken and the leaf lock is the last lock of any transaction
+ * ({@link LockOrder}). It appends through {@link JsonlStoreFile}, so a torn tail is repaired by the next append and a
+ * malformed complete line stays in place, reported with its line number while the other lines stay readable. Nothing
+ * rewrites the journal: the one journaled rewrite of read reports is the cleanup's (PLAN-CL-31).
+ * <p>
+ * <b>The identity.</b> The journal allocates {@code rep-NNNN} as the number above the highest id it has ever seen: the
+ * highest id of a {@code report} event and the {@code last_report_id} of a {@code deleted} event, which keeps the id of
+ * a report whose line is gone. A line the codec cannot read contributes no id, so an id is never reused from a line the
+ * journal cannot read.
+ * <p>
+ * <b>The owed report.</b> A transition that committed owes its report, and a stop before the journal holds it must not
+ * lose it. The writer writes the complete {@code report} event into the intent file beside the journal
+ * ({@link ReportIntentFile}) before it appends the journal and removes the intent only after the append. A stop leaves
+ * the intent, and {@link #recoverOwed(LockTransaction, AuditSink)} — which every append runs first — writes the owed
+ * reports once. {@code created_at} stays the instant the thing happened; {@code sent_at} is the instant the journal
+ * appended the report, so a report written at the next start after a stop carries the later {@code sent_at}.
+ *
+ * @since 0.1
+ */
+public final class ReportJournal {
+
+    private final JsonlStoreFile store;
+    private final ReportIntentFile intent;
+    private final Clock clock;
+
+    /**
+     * @param base the base directory of the runtime
+     */
+    public ReportJournal(Path base) {
+        this(base, Clock.systemUTC());
+    }
+
+    /**
+     * @param base  the base directory of the runtime
+     * @param clock the clock of the instants the journal stamps
+     */
+    public ReportJournal(Path base, Clock clock) {
+        Objects.requireNonNull(base, "base");
+        var key = LockKey.reports(base);
+        this.store = new JsonlStoreFile(key.lockFile(), key);
+        this.intent = ReportIntentFile.beside(store.store(), key);
+        this.clock = Objects.requireNonNull(clock, "clock");
+        createDirectory(store.store());
+    }
+
+    /** The journal and its intent lie in the machine's {@code state/} directory, which this type creates. */
+    private static void createDirectory(Path journalFile) {
+        try {
+            Files.createDirectories(journalFile.getParent());
+        } catch (IOException e) {
+            throw new UncheckedIOException("The report journal's directory cannot be created: " + journalFile, e);
+        }
+    }
+
+    /** @return the journal file {@code state/reports.jsonl}, absolute and normalized */
+    public Path file() {
+        return store.store();
+    }
+
+    /** @return the key of the leaf lock that guards the journal */
+    public LockKey lockKey() {
+        return store.lockKey();
+    }
+
+    /**
+     * Reads the journal without a lock, as it is at the moment of the read. An append in progress shows as a torn tail
+     * and never as a line; nothing is repaired.
+     *
+     * @return the fold of the readable lines, the refused lines and the journal's state
+     */
+    public Fold fold() {
+        if (!java.nio.file.Files.exists(store.store(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            return new Fold(State.NO_FILE, List.of(), List.of(), null);
+        }
+        return fold(store.snapshot());
+    }
+
+    /**
+     * Reads the journal under its lock. Nothing is repaired; a torn tail is reported, never a line.
+     *
+     * @param transaction a transaction that holds the lock of the journal
+     * @return the fold of the readable lines, the refused lines and the journal's state
+     * @throws de.planmarshall.core.service.InternalFaultException if the transaction does not hold the lock
+     */
+    public Fold fold(LockTransaction transaction) {
+        return fold(store.read(transaction));
+    }
+
+    /**
+     * Writes the reports whose transitions committed while the journal could not be appended, and removes the intent.
+     * An append runs this first, so a report a stopped writer left owed lands before the next one.
+     *
+     * @param transaction a transaction that holds the lock of the journal
+     * @param auditSink   where the record of a tail repair is handed over
+     * @return the reports that were written, in their order; empty if none was owed
+     */
+    public List<ReportEvent> recoverOwed(LockTransaction transaction, AuditSink auditSink) {
+        var owed = intent.read();
+        if (owed.isEmpty()) {
+            return List.of();
+        }
+        appendAll(transaction, auditSink, owed);
+        intent.clear(transaction);
+        return owed;
+    }
+
+    /**
+     * Appends one report and answers it as it was written: the id the journal allocated, {@code created_at} the
+     * instant the thing happened and {@code sent_at} the instant the journal appended it.
+     *
+     * @param transaction  a transaction that holds the lock of the journal
+     * @param auditSink    where the record of a tail repair is handed over
+     * @param kind         the kind of the report
+     * @param from         where the report came from
+     * @param subjectArgs  the arguments of the subject text
+     * @param bodyArgs     the arguments of the body text
+     * @param detailPath   the local-API path of the record the report is about; {@code null} where there is none
+     * @return the report as it was appended
+     * @throws de.planmarshall.core.service.InternalFaultException if the transaction does not hold the lock
+     */
+    public ReportEvent append(LockTransaction transaction, AuditSink auditSink, ReportKind kind, ReportFrom from,
+            Map<String, String> subjectArgs, Map<String, String> bodyArgs, @Nullable String detailPath) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(from, "from");
+        recoverOwed(transaction, auditSink);
+        var now = clock.instant();
+        var report = ReportEvent.builder()
+                .formatVersion(ReportEvent.FORMAT_VERSION)
+                .event(ReportEvent.Event.REPORT)
+                .at(now)
+                .reportId(ReportId.of(nextNumber(store.read(transaction)) + 1))
+                .kind(kind)
+                .from(from)
+                .subject(new ReportText(kind.subjectKey(), subjectArgs))
+                .body(new ReportText(kind.bodyKey(), bodyArgs))
+                .createdAt(now)
+                .sentAt(now)
+                .detail(kind.detailPath(detailPath))
+                .build();
+        intent.write(transaction, List.of(report));
+        appendAll(transaction, auditSink, List.of(report));
+        intent.clear(transaction);
+        return report;
+    }
+
+    /**
+     * @param content a read of the journal
+     * @return the fold of the readable lines, the refused lines and the journal's state
+     */
+    private Fold fold(JsonlStoreFile.Content content) {
+        var refused = new ArrayList<Refused<ReportEvent>>();
+        var reports = new LinkedHashMap<ReportId, Report>();
+        @Nullable Long failingLine = null;
+        for (var entry : content.decode(ReportEvent.FORMAT_VERSION,
+                line -> ReportEventCodec.read(store.store(), line))) {
+            if (entry instanceof Refused<ReportEvent> refusedLine) {
+                refused.add(refusedLine);
+                failingLine = failingLine == null ? refusedLine.line() : failingLine;
+                continue;
+            }
+            var event = ((Accepted<ReportEvent>) entry).value();
+            switch (event.event()) {
+                case REPORT -> reports.putIfAbsent(Objects.requireNonNull(event.reportId()),
+                        Report.of(event));
+                case READ -> event.reportIds().forEach(reportId -> {
+                    var report = reports.get(reportId);
+                    if (report != null) {
+                        reports.put(reportId, report.read(event));
+                    }
+                });
+                case DELETED -> event.reportIds().forEach(reports::remove);
+            }
+        }
+        var folded = List.copyOf(reports.values());
+        if (failingLine != null) {
+            return new Fold(State.UNREADABLE, folded, refused, failingLine);
+        }
+        if (folded.isEmpty()) {
+            return new Fold(State.EMPTY_FILE, folded, refused, null);
+        }
+        var allRead = folded.stream().noneMatch(Report::unread);
+        return new Fold(allRead ? State.ALL_READ : State.REPORTS, folded, refused, null);
+    }
+
+    /** @return the highest report number the journal and its intent have ever carried; 0 if it holds none */
+    private long nextNumber(JsonlStoreFile.Content content) {
+        var highest = 0L;
+        for (var event : events(content)) {
+            if (event.reportId() != null) {
+                highest = Math.max(highest, event.reportId().number());
+            }
+            if (event.lastReportId() != null) {
+                highest = Math.max(highest, event.lastReportId().number());
+            }
+        }
+        for (var owed : intent.read()) {
+            if (owed.reportId() != null) {
+                highest = Math.max(highest, owed.reportId().number());
+            }
+        }
+        return highest;
+    }
+
+    private List<ReportEvent> events(JsonlStoreFile.Content content) {
+        var events = new ArrayList<ReportEvent>();
+        for (var entry : content.decode(ReportEvent.FORMAT_VERSION,
+                line -> ReportEventCodec.read(store.store(), line))) {
+            if (entry instanceof Accepted<ReportEvent> accepted) {
+                events.add(accepted.value());
+            }
+        }
+        return events;
+    }
+
+    private void appendAll(LockTransaction transaction, AuditSink auditSink, List<ReportEvent> events) {
+        var block = new ByteArrayOutputStream();
+        for (var event : events) {
+            block.writeBytes(ReportEventCodec.write(event));
+            block.write('\n');
+        }
+        store.append(transaction, block.toByteArray(), auditSink);
+    }
+
+    /**
+     * The state of the whole journal (Store Schemas § Report Journal): the empty states and the unreadable one are
+     * distinct results and are never read as each other.
+     *
+     * @since 0.1
+     */
+    public enum State {
+        /** The journal file does not exist. */
+        NO_FILE,
+        /** The journal exists and holds no report. */
+        EMPTY_FILE,
+        /** The journal holds at least one unread report. */
+        REPORTS,
+        /** The journal holds reports and every one of them is read. */
+        ALL_READ,
+        /** At least one complete line cannot be read. */
+        UNREADABLE
+    }
+
+    /**
+     * One report as the fold establishes it: the members of its {@code report} event and, when it was read, the
+     * {@code read_at}, the channel and the device of the {@code read} event that marked it.
+     *
+     * @param reportId  the store-assigned identity
+     * @param kind      the kind of the report
+     * @param from      where the report came from
+     * @param subject   the one-line text of the report
+     * @param body      the longer text of the report
+     * @param createdAt the instant the reported thing happened
+     * @param sentAt    the instant the journal appended the report
+     * @param detail    the local-API path of the report's detail; {@code null} where it has none
+     * @param readAt    the instant the report was marked read; {@code null} while it is unread
+     * @param channel   the channel the report was marked read in; {@code null} while it is unread
+     * @param deviceId  the paired web device of a web read; {@code null} otherwise
+     * @since 0.1
+     */
+    @Builder(toBuilder = true)
+    public record Report(ReportId reportId, ReportKind kind, ReportFrom from, ReportText subject, ReportText body,
+    Instant createdAt, Instant sentAt, @Nullable String detail, @Nullable Instant readAt,
+    @Nullable ReportChannel channel, @Nullable String deviceId) {
+
+        /**
+         * @param event a {@code report} event
+         * @return the report it establishes, unread
+         */
+        static Report of(ReportEvent event) {
+            return Report.builder()
+                    .reportId(Objects.requireNonNull(event.reportId(), "reportId"))
+                    .kind(Objects.requireNonNull(event.kind(), "kind"))
+                    .from(Objects.requireNonNull(event.from(), "from"))
+                    .subject(Objects.requireNonNull(event.subject(), "subject"))
+                    .body(Objects.requireNonNull(event.body(), "body"))
+                    .createdAt(Objects.requireNonNull(event.createdAt(), "createdAt"))
+                    .sentAt(Objects.requireNonNull(event.sentAt(), "sentAt"))
+                    .detail(event.detail())
+                    .build();
+        }
+
+        Report read(ReportEvent event) {
+            return toBuilder()
+                    .readAt(readAt == null ? event.at() : readAt)
+                    .channel(channel == null ? event.channel() : channel)
+                    .deviceId(deviceId == null ? event.deviceId() : deviceId)
+                    .build();
+        }
+
+        /** @return whether the report is still unread */
+        public boolean unread() {
+            return readAt == null;
+        }
+    }
+
+    /**
+     * What a fold found.
+     *
+     * @param state       the state of the whole journal
+     * @param reports     every reported report, in the order of its {@code report} event
+     * @param refused     the refused lines, in the order of the journal
+     * @param failingLine the first line that makes the journal unreadable; {@code null} when it is readable
+     * @since 0.1
+     */
+    @Builder
+    public record Fold(State state, List<Report> reports, List<Refused<ReportEvent>> refused,
+    @Nullable Long failingLine) {
+
+        /** @throws NullPointerException if a value is {@code null} */
+        public Fold {
+            Objects.requireNonNull(state, "state");
+            reports = List.copyOf(Objects.requireNonNull(reports, "reports"));
+            refused = List.copyOf(Objects.requireNonNull(refused, "refused"));
+        }
+
+        /**
+         * @param reportId a report
+         * @return the report; empty if the fold establishes none of that id
+         */
+        public Optional<Report> report(ReportId reportId) {
+            Objects.requireNonNull(reportId, "reportId");
+            return reports.stream().filter(report -> report.reportId().equals(reportId)).findFirst();
+        }
+
+        /** @return the unread reports, in the order of the journal */
+        public List<Report> unread() {
+            return reports.stream().filter(Report::unread).toList();
+        }
+    }
+}

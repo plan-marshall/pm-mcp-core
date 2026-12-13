@@ -1,0 +1,294 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.newCapture;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import org.easymock.Capture;
+import org.easymock.CaptureType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.ReportEvent.Event;
+import de.planmarshall.core.store.ReportJournal.State;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+
+/**
+ * The report journal (PM-WF-21, Store Schemas § Report Journal): the fold of the three events, the identity above the
+ * highest id the journal has ever carried — including the {@code last_report_id} of a {@code deleted} event — one
+ * append path that repairs a torn tail, the ids two concurrent appends allocate, and the report a stopped writer leaves
+ * owed in the intent beside the journal and the next start writes once.
+ */
+@EnableGeneratorController
+@DisplayName("Report journal")
+class ReportJournalTest {
+
+    private static final Instant AT = Instant.parse("2026-12-12T09:00:00Z");
+
+    @TempDir
+    Path base;
+
+    private SerializingLockManager locks;
+    private AuditSink auditSink;
+    private ReportJournal journal;
+    private String project;
+    private String plan;
+
+    @BeforeEach
+    void createJournal() {
+        locks = new SerializingLockManager();
+        auditSink = AuditSinkDoubles.capturing(newCapture(CaptureType.ALL));
+        journal = new ReportJournal(base);
+        project = "project-" + CoreGenerators.lowerCaseWords(4, 10).next();
+        plan = "plan-" + CoreGenerators.lowerCaseWords(4, 10).next();
+    }
+
+    private ReportEvent append() {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(journal.lockKey());
+            return journal.append(transaction, auditSink, ReportKind.PLAN_STARTED, ReportFrom.plan(project, plan),
+                    Map.of("plan_id", plan), Map.of(), null);
+        }
+    }
+
+    /** Appends one event through the journal's append path, as the cleanup and a reader write theirs. */
+    private void appendEvent(ReportEvent event) {
+        var block = new ByteArrayOutputStream();
+        block.writeBytes(ReportEventCodec.write(event));
+        block.write('\n');
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(journal.lockKey());
+            new JsonlStoreFile(journal.file(), journal.lockKey()).append(transaction, block.toByteArray(),
+                    auditSink);
+        }
+    }
+
+    private static ReportEvent deleted(List<ReportId> deleted, ReportId lastReportId) {
+        return ReportEvent.builder().formatVersion(ReportEvent.FORMAT_VERSION).event(Event.DELETED).at(AT)
+                .reportIds(deleted).jobId("cln-0001").lastReportId(lastReportId).build();
+    }
+
+    private static ReportEvent read(ReportId reportId) {
+        return ReportEvent.builder().formatVersion(ReportEvent.FORMAT_VERSION).event(Event.READ).at(AT)
+                .reportIds(List.of(reportId)).channel(ReportChannel.CLI).deviceId(null).build();
+    }
+
+    @Nested
+    @DisplayName("Fold")
+    class Fold {
+
+        @Test
+        @DisplayName("no file and an empty file are distinct states")
+        void emptyStates() {
+            var absent = journal.fold();
+            createEmptyJournal();
+
+            assertAll("the empty states",
+                    () -> assertEquals(State.NO_FILE, absent.state(), "an absent journal is no file"),
+                    () -> assertEquals(State.EMPTY_FILE, journal.fold().state(), "an empty journal is a file"));
+        }
+
+        @Test
+        @DisplayName("a report is unread until a read event marks it, and read afterwards")
+        void unreadUntilRead() {
+            var written = append();
+
+            var unread = journal.fold();
+            appendEvent(read(written.reportId()));
+            var read = journal.fold();
+
+            assertAll("the read state",
+                    () -> assertEquals(State.REPORTS, unread.state(), "a report is unread when written"),
+                    () -> assertTrue(unread.report(written.reportId()).orElseThrow().unread(),
+                            "the written report is unread"),
+                    () -> assertEquals(State.ALL_READ, read.state(), "a read report leaves every report read"),
+                    () -> assertEquals(AT, read.report(written.reportId()).orElseThrow().readAt(),
+                            "the read event stamps the instant it was appended"),
+                    () -> assertEquals(ReportChannel.CLI, read.report(written.reportId()).orElseThrow().channel(),
+                            "the read event stamps the channel"));
+        }
+
+        @Test
+        @DisplayName("the fold after a reload equals the fold before")
+        void foldSurvivesAReload() {
+            append();
+            append();
+            var before = journal.fold();
+
+            var after = new ReportJournal(base).fold();
+
+            assertAll("the reloaded fold",
+                    () -> assertEquals(before.state(), after.state(), "the state after a reload is the one before"),
+                    () -> assertEquals(before.reports(), after.reports(),
+                            "the reports after a reload are the ones before"));
+        }
+
+        @Test
+        @DisplayName("a deleted event removes the reports it names from the fold")
+        void deleteRemoves() {
+            var first = append();
+            var second = append();
+
+            appendEvent(deleted(List.of(first.reportId()), second.reportId()));
+
+            var fold = journal.fold();
+
+            assertAll("the deleted report",
+                    () -> assertTrue(fold.report(first.reportId()).isEmpty(), "the deleted report is gone"),
+                    () -> assertTrue(fold.report(second.reportId()).isPresent(), "the kept report stays"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Identity")
+    class Identity {
+
+        @Test
+        @DisplayName("the journal allocates the next id above the highest one")
+        void idsFollowTheHighest() {
+            var first = append();
+            var second = append();
+
+            assertAll("the allocated ids",
+                    () -> assertEquals(ReportId.of(1), first.reportId(), "the first id is one"),
+                    () -> assertEquals(ReportId.of(2), second.reportId(), "the second id is two"));
+        }
+
+        @Test
+        @DisplayName("the id after a deleted event follows last_report_id")
+        void idAfterDeleteFollowsLastReportId() {
+            var first = append();
+            appendEvent(deleted(List.of(first.reportId()), ReportId.of(7)));
+
+            var next = append();
+
+            assertEquals(ReportId.of(8), next.reportId(), "the id follows the highest id ever allocated");
+        }
+
+        @Test
+        @DisplayName("two concurrent appends allocate two ids")
+        void concurrentAppendsAllocateTwoIds() throws InterruptedException, ExecutionException {
+            try (var executor = Executors.newFixedThreadPool(2)) {
+                List<Callable<ReportEvent>> appends =
+                        List.of(ReportJournalTest.this::append, ReportJournalTest.this::append);
+                var results = new ArrayList<ReportEvent>();
+                for (var future : executor.invokeAll(appends)) {
+                    results.add(future.get());
+                }
+
+                assertAll("the concurrent appends",
+                        () -> assertNotEquals(results.get(0).reportId(), results.get(1).reportId(),
+                                "two concurrent appends allocate two ids"),
+                        () -> assertEquals(2, journal.fold().reports().size(),
+                                "both reports are in the journal"));
+            }
+        }
+
+        @Test
+        @DisplayName("a torn tail is repaired by the next append")
+        void tornTailIsRepaired() {
+            append();
+            var torn = "{\"format_version\":1".getBytes(UTF_8);
+            try {
+                Files.write(journal.file(), torn, StandardOpenOption.APPEND);
+            } catch (IOException e) {
+                throw new UncheckedIOException("the torn tail cannot be written", e);
+            }
+
+            var written = append();
+
+            assertAll("the torn tail",
+                    () -> assertEquals(2, journal.fold().reports().size(),
+                            "the repaired journal holds both reports"),
+                    () -> assertTrue(journal.fold().report(written.reportId()).isPresent(),
+                            "the report after the torn tail is readable"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Owed report")
+    class Owed {
+
+        @Test
+        @DisplayName("a report a stopped writer left owed is written once at the next start")
+        void owedReportIsWrittenOnceAtTheNextStart() {
+            var owed = ReportEvent.builder().formatVersion(ReportEvent.FORMAT_VERSION).event(Event.REPORT)
+                    .at(AT).reportId(ReportId.of(5)).kind(ReportKind.PLAN_HOLD_RELEASED)
+                    .from(ReportFrom.plan(project, plan))
+                    .subject(new ReportText(ReportKind.PLAN_HOLD_RELEASED.subjectKey(), Map.of()))
+                    .body(new ReportText(ReportKind.PLAN_HOLD_RELEASED.bodyKey(), Map.of()))
+                    .createdAt(AT).sentAt(AT).detail(null).build();
+            var intent = ReportIntentFile.beside(journal.file(), journal.lockKey()).file();
+            writeIntent(intent, owed);
+
+            var restarted = new ReportJournal(base);
+            List<ReportEvent> recovered;
+            List<ReportEvent> again;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(restarted.lockKey());
+                recovered = restarted.recoverOwed(transaction, auditSink);
+                again = restarted.recoverOwed(transaction, auditSink);
+            }
+
+            assertAll("the owed report",
+                    () -> assertEquals(List.of(owed), recovered, "the next start writes the owed report"),
+                    () -> assertTrue(again.isEmpty(), "a second recovery writes nothing"),
+                    () -> assertEquals(1, restarted.fold().reports().size(), "the journal holds the report once"),
+                    () -> assertFalse(Files.exists(intent), "the intent is removed once the report is written"));
+        }
+    }
+
+    private void createEmptyJournal() {
+        try {
+            Files.createDirectories(journal.file().getParent());
+            Files.createFile(journal.file());
+        } catch (IOException e) {
+            throw new UncheckedIOException("the empty journal cannot be created", e);
+        }
+    }
+
+    private static void writeIntent(Path intent, ReportEvent owed) {
+        var out = new ByteArrayOutputStream();
+        out.writeBytes(ReportEventCodec.write(owed));
+        out.write('\n');
+        try {
+            Files.createDirectories(intent.getParent());
+            Files.write(intent, out.toByteArray());
+        } catch (IOException e) {
+            throw new UncheckedIOException("the intent cannot be written", e);
+        }
+    }
+}
