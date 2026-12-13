@@ -225,7 +225,7 @@ class GitLabCiOperationsTest {
         Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", "alice");
 
         assertEquals(List.of(1), result.value().pullRequests().stream()
-                .map(entry -> entry.reference().number()).toList(),
+                        .map(entry -> entry.reference().number()).toList(),
                 "only the requested owner's merge request is listed");
     }
 
