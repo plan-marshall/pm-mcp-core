@@ -82,7 +82,7 @@ public class FailureFingerprint {
             case COMPILATION_ERROR, DEPENDENCY_ERROR, NPM_DEPENDENCY, NPM_ERROR, IMPORT_ERROR -> "compile";
             case TEST_FAILURE -> "test";
             case JAVADOC_WARNING, DEPRECATION_WARNING, UNCHECKED_WARNING, OPENREWRITE_INFO, LINT_ERROR, TYPE_ERROR,
-                    TEST_COLLECTION_ERROR -> "quality_gate";
+                TEST_COLLECTION_ERROR -> "quality_gate";
             case UNRECOGNIZED, OTHER -> "unparsed";
         };
     }

@@ -152,7 +152,7 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
 
         assertAll("the absolute skip path",
                 () -> assertEquals(List.of(new SkippedTest("abs", "/abs/test_x.py:3", "needs a fixture"),
-                        new SkippedTest("tests", "tests/test_y.py:7", "off")), build.skippedTests(),
+                                new SkippedTest("tests", "tests/test_y.py:7", "off")), build.skippedTests(),
                         "Both skips keep their module labels"),
                 () -> assertEquals(0, build.diagnostics().size(), "The short summary files no diagnostic"),
                 () -> assertEquals(TestCounts.from(0, 1, 2, null), build.testCounts(),
