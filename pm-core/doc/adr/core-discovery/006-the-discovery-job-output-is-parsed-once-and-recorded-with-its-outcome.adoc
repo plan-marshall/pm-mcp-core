@@ -97,8 +97,8 @@ plugins; the Gradle `properties` report of Gradle 9 renders `plugins: Plugin col
 container`, so it names neither a plugin id nor a source-set name. The parser reads the source-set names from the
 `dependencies` report's own configuration descriptions (`for source set 'main'`), and a `plugins:` value that is a list
 of plugin class names is read as the kebab-cased simple class name of each plugin (`JavaPlugin` → `java`, which is the id
-of a Gradle core plugin; an external plugin's id is not derivable from its class name, so the field states what the
-report names and no more).
+of a Gradle core plugin) — but only a generated rendering that carries the class name with its `@<hash>` is decoded, so an
+explicit id, `com.diffplug.spotless` and `com.example.myPlugin` alike, is recorded exactly as the report states it.
 With the compiled templates `plugins` is therefore empty for both build systems, and the field is the one a template that
 prints a plugin list fills.
 

@@ -342,13 +342,13 @@ public final class GradleDiscoveryOutputParser {
         }
 
         private static String pluginId(String plugin) {
-            var name = plugin;
-            var generated = name.indexOf(GENERATED);
-            if (generated >= 0) {
-                name = name.substring(0, generated);
+            var generated = plugin.indexOf(GENERATED);
+            if (generated < 0) {
+                // No generated rendering: the report states an id, whose namespace the parser keeps.
+                return plugin;
             }
+            var name = plugin.substring(0, generated);
             if (!name.endsWith(PLUGIN_SUFFIX)) {
-                // An explicit id keeps its namespace: the report states the id, not a class name.
                 return plugin;
             }
             var dot = name.lastIndexOf('.');

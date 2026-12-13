@@ -142,14 +142,14 @@ class GradleDiscoveryOutputParserTest {
                     "Project ':app'",
                     "------------------------------------------------------------",
                     "",
-                    "plugins: [com.diffplug.spotless, org.gradle.api.plugins.JavaPlugin@1a2b]",
+                    "plugins: [com.diffplug.spotless, com.example.myPlugin, org.gradle.api.plugins.JavaPlugin@1a2b]",
                     "",
                     "BUILD SUCCESSFUL in 1s");
 
             var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
 
-            assertEquals(List.of("com.diffplug.spotless", "java"), output.plugins(),
-                    "An explicit id keeps its namespace");
+            assertEquals(List.of("com.diffplug.spotless", "com.example.myPlugin", "java"), output.plugins(),
+                    "An explicit id keeps its namespace and its spelling");
         }
     }
 
