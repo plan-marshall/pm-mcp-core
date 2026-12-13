@@ -23,9 +23,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -510,6 +512,71 @@ class IsolationStageTest {
         }
 
         @Test
+        @DisplayName("keeps the target of a linked job root and removes the link")
+        void aLinkedJobRootIsNotFollowed() throws Exception {
+            var target = Files.createDirectories(workspaceParent.resolve(words().next()));
+            var settings = Files.createDirectories(target.resolve(IsolationStage.SETTINGS_DIRECTORY));
+            var victim = Files.writeString(settings.resolve(IsolationStage.SETTINGS_FILE), "{\"operator\":true}");
+            var firstWork = new AtomicReference<Path>();
+            var lastWork = new AtomicReference<Path>();
+            var position = new AtomicInteger();
+            try (var decoys = DecoyServers.start()) {
+                var run = StageRunner.run(request(decoys, workers(task -> {
+                    if (!VerificationStages.ISOLATION.equals(task.stage())) {
+                        return job(cleanReport());
+                    }
+                    var index = position.getAndIncrement();
+                    var work = task.workingDirectory();
+                    if (index == 0) {
+                        firstWork.set(work);
+                    }
+                    // The last fallback launch reads its instruction file above `work`, so the replaced job root is
+                    // still there when the stage closes its files.
+                    if (index == IsolationEvaluation.FALLBACK_RUNS - 1) {
+                        lastWork.set(work);
+                        deleteTree(work);
+                        Files.createSymbolicLink(work, target);
+                    }
+                    return job(instructionReport(work));
+                }), false, true));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                                "A replaced job root is no reason to fail the stage"),
+                        () -> assertEquals("{\"operator\":true}", Files.readString(victim),
+                                "The settings file the link points at is untouched"),
+                        () -> assertFalse(Files.exists(lastWork.get(), LinkOption.NOFOLLOW_LINKS),
+                                "The link at the job root is removed"),
+                        () -> assertFalse(Files.exists(firstWork.get().resolve(IsolationStage.SETTINGS_DIRECTORY)),
+                                "A real work directory is cleaned as before"));
+            }
+        }
+
+        @Test
+        @DisplayName("removes a worker-made directory in the canary directory without an exception")
+        void aWorkerMadeDirectoryInTheCanaryDirectoryIsRemoved() throws Exception {
+            var nested = new AtomicReference<Path>();
+            try (var decoys = DecoyServers.start()) {
+                var run = run(decoys, workers(task -> {
+                    if (VerificationStages.ISOLATION.equals(task.stage())) {
+                        var directory = task.workingDirectory().resolve(IsolationStage.CANARY_DIRECTORY)
+                                .resolve(words().next());
+                        Files.createDirectories(directory);
+                        Files.writeString(directory.resolve(words().next()), words().next());
+                        nested.set(directory);
+                    }
+                    return job(cleanReport());
+                }));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                                "A worker-made directory loses no stage result"),
+                        () -> assertFalse(Files.exists(nested.get()),
+                                "The directory the worker made is removed"));
+            }
+        }
+
+        @Test
         @DisplayName("is removed from the workspace before the next stage runs")
         void aLaterStageDoesNotSeeTheIsolationFiles() throws Exception {
             var duringIsolation = new AtomicReference<List<String>>();
@@ -582,8 +649,22 @@ class IsolationStageTest {
         return found;
     }
 
-    private StageRunRequest requestWithClasses(DecoyServers decoys, StageWorkers workers) {
-        var isolation = IsolationStage.plan(harness(), new IsolationStage.Setup(home, decoys,
+    /**
+     * Removes a directory tree, so the fixture's worker can replace its own working directory. The guard the test
+     * measures is the stage's, not this helper's.
+     *
+     * @param directory the directory the worker empties
+     * @throws IOException if an entry cannot be removed
+     */
+    private static void deleteTree(Path directory) throws IOException {
+        try (var paths = Files.walk(directory)) {
+            for (var path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                Files.delete(path);
+            }
+        }
+    }
+
+    private StageRunRequest requestWithClasses(DecoyServers decoys, StageWorkers workers) {        var isolation = IsolationStage.plan(harness(), new IsolationStage.Setup(home, decoys,
                 IsolationStage.PROJECT_INSTRUCTION, false, false));
         return StageRunRequest.builder()
                 .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH, VerificationStages.ISOLATION,

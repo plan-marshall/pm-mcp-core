@@ -1420,6 +1420,20 @@ public final class RuntimeLogMessages {
                 .identifier(163)
                 .template("The measured facts of stage '%s' could not be read")
                 .build();
+
+        /**
+         * Logged when the isolation stage's cleanup does not enter a job root: the worker replaced a component between
+         * the workspace root and the job root with a link — removed as the link, its target never entered — or with
+         * something that is no longer a directory, which is left alone. Names the component; the stage's results are
+         * kept, because the cleanup reports instead of throwing.
+         * <p>
+         * The component is {@code IsolationStage}.
+         */
+        public static final LogRecord ISOLATION_CLEANUP_NOT_ANCHORED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(164)
+                .template("The isolation cleanup did not enter the replaced component '%s'")
+                .build();
     }
 
     /** ERROR level messages. */

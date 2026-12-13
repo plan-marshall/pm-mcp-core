@@ -356,10 +356,17 @@ itself: `IsolationStage` deleted the settings file of its job root through `root
 which checks the last component only, so a worker that replaced `.claude` with a link to the operator's `.claude` made the
 cleanup delete the operator's `settings.json`.
 
-Guard:: The manifest path is derived from the home alone (`DecoyPlacement.manifestFor`), so the next run of any canary
-finds it, and a placement sweeps the recovered manifest before it writes its own entries. Every stage cleanup that deletes
-below its job root reads each component with `NOFOLLOW_LINKS`: the first component that is a link is removed as the link,
-its target is never listed or deleted, and the walk stops there. A decoy placement deletes only the entries it recorded,
+Guard:: The manifest path is derived from the home alone (`DecoyPlacement.manifestFor`), so the next run of one of the
+two stages that derive it — `isolation` and `paths` — finds it, and a placement sweeps the recovered manifest before it
+writes its own entries. Every stage cleanup that deletes below its job root reads each component with
+`NOFOLLOW_LINKS`: the first component that is a link is removed as the link, its target is never listed or deleted, and
+the walk stops there. The delete is anchored at a directory the stage created: `IsolationStage` enters a job root only
+when every component between its workspace root and that root is still a real directory, so a worker that replaced its own
+`work` — the fallback job root, the one component of that path the stage does not test itself — with a link no longer
+makes the stage delete through it: the link is removed as the link and the target is never entered, while a component that
+is no longer a directory is left alone; both are reported as a WARN and neither loses the stage's results. The canary
+directory's entries go the same way, and a directory the worker made there is removed with its content instead of
+failing `close()` with a non-empty directory. A decoy placement deletes only the entries it recorded,
 and an entry whose own directory leads outside the home through a link is kept, never followed; a link at the entry
 itself is removed as the link by the live `close()`, while a recovered manifest is swept under the stricter rule of
 `removableFile` — a regular file or a directory, never a link — so a recovered link entry is left to the operator. An entry
@@ -368,14 +375,17 @@ Matched control: a real settings directory is cleaned as before.
 
 Fixtures:: `IsolationStageTest` (a decoy a killed run left is swept by the next stage run; a symlinked `.claude` leaves the
 target's `settings.json`, a linked settings file, a linked canary directory and a linked entry of it are removed as the
-links, a real settings directory is cleaned) and `PathsStageTest` (a decoy a killed run left is swept; a linked decoy
+links, a real settings directory is cleaned; a fallback `work` replaced by a link leaves the file it points at, loses the
+link itself and still cleans a real `work`; a directory the worker made in the canary directory is removed without an
+exception) and `PathsStageTest` (a decoy a killed run left is swept; a linked decoy
 directory goes as the link and a same-named file behind it survives) in
 link:../../pm-runtime/src/test/java/de/planmarshall/runtime/verify/[`runtime.verify`]; `DecoyPlacementTest` pins the derived
 manifest path, one per home and outside it, and that `close` keeps a file an out-of-home link leads to while removing the
 link itself.
 
-_State after PLAN-V2-287:_ both stages derive the manifest from the home and sweep it before placing; `IsolationStage`'s
-cleanup follows no link at any component; the placement keeps an entry whose directory leads outside the home. Known
+_State after PLAN-CL-70:_ both stages derive the manifest from the home and sweep it before placing; `IsolationStage`'s
+cleanup is anchored at its workspace root and follows no link at any component, the job root's own components included;
+the placement keeps an entry whose directory leads outside the home. Known
 limits, stated rather than hidden: the manifest lies below the JVM's temporary directory, which is world-writable and
 age-cleaned, so a cleaned manifest loses the recovery of an older decoy; a temporary directory that lies inside the home
 is refused (fail-closed) and makes both stages `not_run`; one zero-byte `.lock` file per home remains, because deleting a
