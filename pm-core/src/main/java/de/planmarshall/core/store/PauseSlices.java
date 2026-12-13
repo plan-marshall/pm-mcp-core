@@ -30,7 +30,7 @@ import lombok.experimental.UtilityClass;
  * the {@code phase} is the caller's.
  * <p>
  * The derivation lives here, beside the typed {@code wait} row, so the workflow engine slices the waits of a plan by the
- * sleep spans its {@code core.spi} port reads as well as the runtime does (ADR {@code core-store/105}).
+ * sleep spans its {@code core.spi} port reads as well as the runtime does (ADR {@code core-store/108}).
  *
  * @since 0.1
  */

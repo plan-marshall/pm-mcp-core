@@ -83,7 +83,7 @@ phase)` and ended with `WaitHandle.end(transaction)`:
 * a wait still open writes nothing, and a wait ends at most once.
 
 The rows of the other reasons belong to their owners and are written through the workflow engine's seam (ADR
-`core-store/105`): `operator_wait`, the operator's pause and `server_retry` are PLAN-CL-23's; `ci`, `merge_queue` and
+`core-store/108`): `operator_wait`, the operator's pause and `server_retry` are PLAN-CL-23's; `ci`, `merge_queue` and
 `provider_rate_limit` PLAN-CL-55's; `merge_mutex` PLAN-CL-55 deliverable 1's; `prerequisite` PLAN-CL-43's;
 `review_bot_window` PLAN-CL-51 deliverable 5's; `integrity_hold` PLAN-CL-17's.
 
@@ -152,5 +152,5 @@ interval is pinned to the specification's row by `MetricsEventIntervalTest` in `
 * link:{spec}/job-runtime/01-pipeline-and-subprocesses.adoc#_bounded_long_poll_progress_reset_waiting_primitives_pm_wf_8_pm_impl_4[Job Runtime § Wait Attribution]
 * link:{spec}/store-schemas/12-machine-stores.adoc#usage-aggregate[Store Schemas § Machine Stores, Usage aggregate]
 * link:{spec}/timeouts/02-runtime-leases-operator-web.adoc#metrics-event-interval[Timeouts & Budgets § Metrics Event Interval]
-* ADRs `runtime-metrics/001`, `runtime-metrics/002`; `core-config/011`, `core-store/104`, `core-store/105`,
+* ADRs `runtime-metrics/001`, `runtime-metrics/002`; `core-config/011`, `core-store/107`, `core-store/108`,
   `core-spi/023`

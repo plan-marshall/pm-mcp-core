@@ -1,4 +1,4 @@
-= ADR core-store/105: The Wait Row Is Typed and the Pause Slices Derive It
+= ADR core-store/108: The Wait Row Is Typed and the Pause Slices Derive It
 :nofooter:
 
 == Status

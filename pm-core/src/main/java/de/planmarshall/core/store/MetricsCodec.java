@@ -51,7 +51,7 @@ import de.planmarshall.core.store.HarnessUsage.UnmeasuredReason;
  * <p>
  * This store owns the rows of a task, of a worker's idle turns and of a wait — the kinds this milestone writes. A wait
  * row is read and written strictly with the members of the schema's {@code waitRow} and its reason as the closed
- * {@link WaitReason} (ADR {@code core-store/105}). A row of another kind ({@code phase_close}, {@code served_read}) is
+ * {@link WaitReason} (ADR {@code core-store/108}). A row of another kind ({@code phase_close}, {@code served_read}) is
  * kept as the raw JSON text it was read with and written back in the same shape, re-emitted token by token: another plan
  * of the milestone owns those rows and writes them through its own codec, so this reader neither invents their schema nor
  * drops them.

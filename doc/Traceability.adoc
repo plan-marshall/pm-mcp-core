@@ -290,9 +290,13 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/metrics/MetricsChangesT
 
 Documentation: link:../pm-runtime/doc/developer/runtime-metrics.adoc[The Runtime's Metrics Developer Guide],
 link:../pm-core/doc/developer/core-config.adoc[`core.config` Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc[`core.store` Developer Guide],
 link:../pm-runtime/doc/adr/runtime-metrics/001-the-catalogue-lives-where-the-figures-are-recorded.adoc[ADR runtime-metrics/001],
 link:../pm-runtime/doc/adr/runtime-metrics/002-the-snapshot-is-complete-and-the-feed-is-interval-gated.adoc[ADR runtime-metrics/002],
-link:../pm-core/doc/adr/core-config/011-the-registry-seam-names-no-library-type.adoc[ADR core-config/011]
+link:../pm-core/doc/adr/core-config/011-the-registry-seam-names-no-library-type.adoc[ADR core-config/011],
+link:../pm-core/doc/adr/core-store/107-the-wait-reasons-are-one-closed-enum-of-the-store.adoc[ADR core-store/107],
+link:../pm-core/doc/adr/core-store/108-the-wait-row-is-typed-and-the-pause-slices-derive-it.adoc[ADR core-store/108],
+link:../pm-core/doc/adr/core-spi/023-the-usage-rows-port-is-the-foundations.adoc[ADR core-spi/023]
 
 [#PM-ARCH-10]
 === PM-ARCH-10: One Cleanup of Work History & Automatic Removal of Residue

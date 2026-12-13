@@ -1,4 +1,4 @@
-= ADR core-store/104: The Wait Reasons Are One Closed Enum of the Store
+= ADR core-store/107: The Wait Reasons Are One Closed Enum of the Store
 :nofooter:
 
 == Status

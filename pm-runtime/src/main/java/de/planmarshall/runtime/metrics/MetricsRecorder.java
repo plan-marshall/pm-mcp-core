@@ -39,7 +39,7 @@ import de.planmarshall.core.store.WaitRow;
  * plan's {@link MetricsStore} inside the caller's scope transaction, and counts each of them into the registry's
  * {@code work.waits}. A wait still open appends nothing, and the intervals this recorder owns are {@link WaitReason#BUILD},
  * {@link WaitReason#MODEL_JOB} and {@link WaitReason#GIT}; the rows of the other reasons belong to their owners
- * (ADR {@code core-store/105}).
+ * (ADR {@code core-store/108}).
  * <p>
  * The count and the rows are not atomic with the caller's commit: the rows reach the store when the caller commits, while
  * the counter is advanced in the {@code end} call. An abandoned transaction therefore leaves a count the store does not

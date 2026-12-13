@@ -19,7 +19,7 @@ import java.util.Optional;
  * <p>
  * This is the one enum of the reasons. The typed {@code wait} row of the metrics store, the {@code kind} label of the
  * registry's {@code work.waits} figure and the writer seam of the workflow engine all use it, so a reason can neither be
- * misspelt nor invented at a call site (ADR {@code core-store/104}). The {@code paused} reason covers the operator's
+ * misspelt nor invented at a call site (ADR {@code core-store/107}). The {@code paused} reason covers the operator's
  * pause and a sleep span the runtime observed, as the operator settled it on 2026-11-28 (later improvement L2).
  *
  * @since 0.1

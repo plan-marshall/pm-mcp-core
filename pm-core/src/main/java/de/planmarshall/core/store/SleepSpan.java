@@ -28,7 +28,7 @@ import java.util.Objects;
  * <p>
  * The span lives in the store layer beside the wait attribution that consumes it ({@link PauseSlices}), not in the
  * module that observes it, so the workflow engine can slice a wait by the spans its port reads (ADR
- * {@code core-store/105}).
+ * {@code core-store/108}).
  *
  * @param start      the instant the span is placed at, {@code end - duration}
  * @param duration   the divergence of the two clocks, always positive

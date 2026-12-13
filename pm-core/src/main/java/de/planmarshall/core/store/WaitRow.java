@@ -20,7 +20,7 @@ import lombok.Builder;
  * The row is the typed shape of the schema: {@code kind}, {@code phase}, {@code wait_reason}, {@code deliberate},
  * {@code duration_ms} and {@code started_at}, and nothing else — a member the schema does not declare is refused by
  * the codec rather than kept. The reason is the closed enum {@link WaitReason}, so a row cannot be written with a
- * reason the schema does not declare (ADR {@code core-store/104}).
+ * reason the schema does not declare (ADR {@code core-store/107}).
  * <p>
  * A wait that crossed a sleep span the runtime observed is written as its {@code paused} slice beside its own row, and
  * the slices of one interval are contiguous and sum to it ({@link PauseSlices}).
