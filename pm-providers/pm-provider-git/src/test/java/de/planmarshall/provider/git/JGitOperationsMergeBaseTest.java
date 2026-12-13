@@ -14,6 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.GitIdentity;
+import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.time.Instant;
@@ -97,7 +99,7 @@ class JGitOperationsMergeBaseTest extends JGitOperationsFixtures {
 
         var result = git.mergeBase(new GitOperations.MergeBaseInput(repo, head, root.name()));
 
-        assertEquals(GitOutcome.NO_COMMON_ANCESTOR, result.outcome(), "unrelated histories have no base");
+        assertEquals(GitOutcome.CONFLICT, result.outcome(), "unrelated histories have no base");
     }
 
     @Test
@@ -158,7 +160,7 @@ class JGitOperationsMergeBaseTest extends JGitOperationsFixtures {
                 new GitOperations.MergeBaseInput(repo, head.substring(0, ABBREVIATED), HEAD));
 
         assertAll(result.detail(),
-                () -> assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(),
+                () -> assertEquals(GitOutcome.NOT_FOUND, result.outcome(),
                         "an abbreviated id is an unknown revision"),
                 // the reason word of the refusal detail is the contract
                 () -> assertTrue(result.detail().contains("abbreviated"), "the detail names the abbreviated id"));
@@ -174,7 +176,7 @@ class JGitOperationsMergeBaseTest extends JGitOperationsFixtures {
 
         var result = git.mergeBase(new GitOperations.MergeBaseInput(repo, head, HEAD));
 
-        assertEquals(GitOutcome.GIT_IDENTITY_AMBIGUOUS, result.outcome(), "a branch named like the id is ambiguous");
+        assertEquals(GitOutcome.AMBIGUOUS, result.outcome(), "a branch named like the id is ambiguous");
     }
 
     @Test
@@ -182,7 +184,7 @@ class JGitOperationsMergeBaseTest extends JGitOperationsFixtures {
     void unknownRevision() {
         var result = git.mergeBase(new GitOperations.MergeBaseInput(repo, names.next(), HEAD));
 
-        assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "an unknown name is an unknown revision");
+        assertEquals(GitOutcome.NOT_FOUND, result.outcome(), "an unknown name is an unknown revision");
     }
 
     @Test
@@ -192,7 +194,7 @@ class JGitOperationsMergeBaseTest extends JGitOperationsFixtures {
 
         var result = git.mergeBase(new GitOperations.MergeBaseInput(repo, absent, HEAD));
 
-        assertEquals(GitOutcome.UNKNOWN_REVISION, result.outcome(), "an absent full id is an unknown revision");
+        assertEquals(GitOutcome.NOT_FOUND, result.outcome(), "an absent full id is an unknown revision");
     }
 
     /**
@@ -200,7 +202,8 @@ class JGitOperationsMergeBaseTest extends JGitOperationsFixtures {
      */
     private String commitOnBranch(String target, int count) throws Exception {
         try (var jgit = Git.open(repo.toFile())) {
-            if (jgit.getRepository().exactRef(GitIdentity.branchRef(target)) == null) {
+            if (jgit.getRepository().exactRef(
+                    GitIdentity.branchRef(target)) == null) {
                 jgit.branchCreate().setName(target).call();
             }
             jgit.checkout().setName(target).call();

@@ -16,6 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.JGitRepositoryOperations;
+import de.cuioss.git.document.core.RemotePolicy;
+import de.cuioss.git.document.core.RepositoryOperations;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
@@ -92,6 +95,8 @@ class JGitSourceRepositoryTest {
     Path temp;
 
     private JGitOperations git;
+
+    private RepositoryOperations cacheOperations;
     private Path corpus;
     private Path cache;
     private final Map<String, Path> fixtures = new HashMap<>();
@@ -149,37 +154,38 @@ class JGitSourceRepositoryTest {
         created = LocalDate.of(Generators.integers(2000, 2100).next(), Generators.integers(1, 12).next(),
                 Generators.integers(1, 28).next());
         git = new JGitOperations(RemotePolicy.localOnly());
+        cacheOperations = new JGitRepositoryOperations(RemotePolicy.localOnly());
         // fixture paths of the corpus, the cache and the two source repositories
         corpus = temp.resolve("corpus");
         cache = temp.resolve("cache");
         var pointer = new String(new LfsPointer(Sha256.hex(jsonl), jsonl.length).toBytes(), UTF_8);
         fixtures.put(ALPHA, temp.resolve("fixtures/alpha"));
         fixtures.put(BETA, temp.resolve("fixtures/beta"));
-        alphaCommit = JGitCacheRepositoryTest.sourceRepository(git, fixtures.get(ALPHA), csv, pointer);
+        alphaCommit = JGitOperationsFixtures.sourceRepository(git, fixtures.get(ALPHA), csv, pointer);
         objects.put(Sha256.hex(jsonl), jsonl);
     }
 
     private void betaRepository(String content) throws IOException {
-        betaCommit = JGitCacheRepositoryTest.sourceRepository(git, fixtures.get(BETA), content,
-                JGitCacheRepositoryTest.line());
+        betaCommit = JGitOperationsFixtures.sourceRepository(git, fixtures.get(BETA), content,
+                JGitOperationsFixtures.line());
     }
 
     private SourceFile csvFile() {
-        return new SourceFile(JGitCacheRepositoryTest.CSV_PATH, Sha256.hex(csv.getBytes(UTF_8)), false);
+        return new SourceFile(JGitOperationsFixtures.CSV_PATH, Sha256.hex(csv.getBytes(UTF_8)), false);
     }
 
     private void writeCorpus() throws IOException {
         writeSource(new SourceManifest(ALPHA, URI.create("https://github.com/example/alpha"), alphaCommit, LICENCE,
                         FetchKind.GIT, List.of(csvFile(),
-                                new SourceFile(JGitCacheRepositoryTest.POINTER_PATH, Sha256.hex(jsonl), true))),
-                new SourceOverlay(ALPHA, JGitCacheRepositoryTest.POINTER_PATH, null, created, List.of(new Row("1",
+                                new SourceFile(JGitOperationsFixtures.POINTER_PATH, Sha256.hex(jsonl), true))),
+                new SourceOverlay(ALPHA, JGitOperationsFixtures.POINTER_PATH, null, created, List.of(new Row("1",
                         "d-1", "review/alpha", "review", text(), List.of(), null, "Review: {diff}", "", null, null,
                         new Target(null, text(), List.of(), List.of(new RubricItem("d1", text())), false),
                         new Grading(GradingMethod.RUBRIC_ITEMS, null, null),
                         new Review(ReviewStatus.DRAFT, null, null, null), null))));
         writeSource(new SourceManifest(BETA, URI.create("https://github.com/example/beta"), betaCommit, LICENCE,
                         FetchKind.GIT, List.of(csvFile())),
-                new SourceOverlay(BETA, JGitCacheRepositoryTest.CSV_PATH, "question_id", created, List.of(new Row("q-1",
+                new SourceOverlay(BETA, JGitOperationsFixtures.CSV_PATH, "question_id", created, List.of(new Row("q-1",
                         "q-1", "screening/beta", "screening", text(), List.of("imported"), null, "{question}", "",
                         List.of("{option_a}", "{option_b}"), null, new Target("{option_a}", text(),
                                 List.of(), List.of(), false),
@@ -204,7 +210,7 @@ class JGitSourceRepositoryTest {
     }
 
     private ImportResult run() {
-        var repository = new JGitSourceRepository(git,
+        var repository = new JGitSourceRepository(cacheOperations,
                 manifest -> new Remote(fixtures.get(manifest.name()).toUri().toString(), RemotePolicy.localOnly()));
         LfsObjectSource lfs = (repositoryUri, pointer) -> {
             var object = objects.get(pointer.oid());
@@ -226,7 +232,7 @@ class JGitSourceRepositoryTest {
     }
 
     private static SourceManifest gitManifest(String name, String url, SourceFile file) {
-        return new SourceManifest(name, URI.create(url), JGitCacheRepositoryTest.commitId(), LICENCE, FetchKind.GIT,
+        return new SourceManifest(name, URI.create(url), JGitOperationsFixtures.commitId(), LICENCE, FetchKind.GIT,
                 List.of(file));
     }
 
@@ -270,7 +276,7 @@ class JGitSourceRepositoryTest {
                 () -> assertEquals(BETA, result.missed().getFirst().name(), "the changed source is the one missed"),
                 () -> assertEquals(Reason.HASH_MISMATCH, result.missed().getFirst().reason(),
                         "the changed source is missed for its hash"),
-                () -> assertEquals(JGitCacheRepositoryTest.CSV_PATH, result.missed().getFirst().file(),
+                () -> assertEquals(JGitOperationsFixtures.CSV_PATH, result.missed().getFirst().file(),
                         "the miss names the changed file"),
                 () -> assertEquals(List.of("review/alpha/d-1.json"), itemFiles(),
                         "the other source's item is still generated"));
@@ -303,7 +309,7 @@ class JGitSourceRepositoryTest {
     @DisplayName("a pinned commit the repository does not serve is missed as pin_missing, not unreachable")
     void unservedCommit() throws Exception {
         betaRepository(csv);
-        alphaCommit = JGitCacheRepositoryTest.commitId();
+        alphaCommit = JGitOperationsFixtures.commitId();
         writeCorpus();
 
         var result = run();
@@ -315,8 +321,8 @@ class JGitSourceRepositoryTest {
                 () -> assertEquals(Reason.PIN_MISSING, result.missed().getFirst().reason(),
                         "an unserved pin is missing, not unreachable"),
                 // the detail prefix is the outcome of the git contract
-                () -> assertTrue(result.missed().getFirst().detail().startsWith("unknown_revision of "),
-                        "the detail names the unknown revision"),
+                () -> assertTrue(result.missed().getFirst().detail().startsWith("unserved of "),
+                        "the detail names the unserved pin"),
                 () -> assertEquals(List.of("screening/beta/q-1.json"), itemFiles(),
                         "the other source's item remains"));
     }
@@ -327,7 +333,7 @@ class JGitSourceRepositoryTest {
         betaRepository(csv);
         var manifest = new SourceManifest(BETA, URI.create("https://github.com/example/beta"), betaCommit, LICENCE,
                 FetchKind.GIT, List.of(csvFile()));
-        var repository = new JGitSourceRepository(git,
+        var repository = new JGitSourceRepository(cacheOperations,
                 source -> new Remote(fixtures.get(source.name()).toUri().toString(), RemotePolicy.localOnly()));
         assertTrue(repository.prepare(cache, manifest).isFetched(), "the source's cache is prepared");
         assertTrue(repository.fetchCommit(cache, manifest).isFetched(), "the pinned commit is fetched");
@@ -339,7 +345,7 @@ class JGitSourceRepositoryTest {
                 () -> assertEquals(SourceFetch.Outcome.PIN_MISSING, fetch.outcome(),
                         "a path absent at the pin is a missing pin"),
                 // the detail is the git outcome and the manifest's repository URL
-                () -> assertTrue(fetch.detail().startsWith("path_not_found of https://github.com/example/beta"),
+                () -> assertTrue(fetch.detail().startsWith("not_found of https://github.com/example/beta"),
                         "the detail names the outcome and repository"));
     }
 
@@ -348,7 +354,7 @@ class JGitSourceRepositoryTest {
     void defaultRemote() {
         // port 1 of the loopback address: an https origin that never answers
         var manifest = gitManifest("gamma", "https://127.0.0.1:1/example/gamma", csvFile());
-        var repository = new JGitSourceRepository(git);
+        var repository = new JGitSourceRepository(cacheOperations);
         assertTrue(repository.prepare(cache, manifest).isFetched(), "the source's cache is prepared");
 
         var fetch = repository.fetchCommit(cache, manifest);
@@ -356,8 +362,8 @@ class JGitSourceRepositoryTest {
         assertAll(
                 () -> assertEquals(SourceFetch.Outcome.UNREACHABLE, fetch.outcome(),
                         "an origin that never answers is unreachable"),
-                () -> assertTrue(fetch.detail().startsWith("failed of https://127.0.0.1:1/example/gamma"),
-                        "the detail names the failed repository URL"));
+                () -> assertTrue(fetch.detail().startsWith("unreachable of https://127.0.0.1:1/example/gamma"),
+                        "the detail names the unreachable URL"));
     }
 
     @Test

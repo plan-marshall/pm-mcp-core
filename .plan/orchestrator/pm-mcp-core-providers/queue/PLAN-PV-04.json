@@ -2,7 +2,7 @@
   "id": "PLAN-PV-04",
   "slug": "ci-checks-and-remaining-operations",
   "workstream": "WS-02",
-  "status": "staged",
+  "status": "running",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",

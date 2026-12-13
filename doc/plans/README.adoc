@@ -12,6 +12,8 @@ The modules of this repository are listed only in the link:../../../plan-marshal
 
 The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` row names its reason. Dependencies are named by package id, a package of another repository as `<repository>` / `<id>`. The work packages of the other repositories: link:../../../pm-mcp-clients/doc/plans/README.adoc[`pm-mcp-clients`] and link:../../../plan-marshall-mcp/doc/plans/README.adoc[`plan-marshall-mcp`].
 
+The register of everything this repository owes to, or waits for from, another repository, the operator or a package without a plan is link:owed-outside.adoc[`owed-outside`]. Every plan may append its own lines to it and changes no other (R08).
+
 [cols="3,4,1,3,2",options="header"]
 |===
 |Package |Deliverable |Status |Depends on |Serves
@@ -39,16 +41,16 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |`pm-mcp-clients` / `exec-read-denied-paths`; `pm-mcp-clients` / `exec-listed-read-set`; `pm-mcp-clients` / `exec-socket-list`; `pm-mcp-clients` / `exec-hardening`
 |Milestone 4; Milestone 6 (Build Egress and Build Read Set)
 
-|link:worker-activity.adoc[`worker-activity`]
-|What a worker does: the activity of a task mapped per harness, the activity journal, the off-track signals and their actions (without the navigation figures, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-40[L-40])
-|`open`
-|`task-envelope-execution` (the `yield` action of an off-track signal, which ends an envelope)
+|`worker-activity`
+|What a worker does: the activity of a task mapped per harness, the activity journal, the off-track signals and their actions (without the navigation figures, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-40[L-40]). Built, task by task: (1) the activity kinds and the mapping `headless.events`, read while the worker runs — `ActivityEventMapping` (`pm-core`), `ActivityEventMapper` (`pm-runtime`), tests `ActivityEventMappingTest`, `ActivityEventMapperTest`; (2) the activity journal — `ActivityJournal` with `ActivityEntryCodec` (`pm-core`), tests `ActivityJournalTest`, `ActivityJournalMaskingTest`, `ActivityEntryTest`, `ActivityEntryValidationTest`; (3) the file changes the runtime observes itself — `FileChangeObserver` (`pm-runtime`), test `FileChangeObserverTest`; (4) the off-track signals and their actions with `agent_started` recorded like the others — `ActivitySignal`, `ActivityRecorder`, `WorkerActivityPump` and `AgentStartedDetector` (`pm-runtime`), tests `ActivitySignalRecordsTest`, `ActivityRecorderTest`, `WorkerActivityPumpTest`, `OffTrackScenarioTest`, `SupervisionPassTest`, `TaskProtocolReOfferTest`; (5) `failing_again` and `edit_churn` with their compiled thresholds and the role artifact's `off_track` members — `OffTrackDetector` (`pm-runtime`), tests `OffTrackDetectorTest`, `EditChurnGuardScenarioTest`; (6) the activity served to the clients from a cursor and as a live stream — `ActivityService`, `ActivityPage` and `ActivityStream` (`pm-runtime`), test `ActivityServiceTest`, the HTTP routes that expose them being `pm-mcp-server`'s and a register entry; (7) the stage `events` — `StandardStages` and `EventsEvaluation`, test `HarnessEventVerificationTest`, whose recorded output is written for the test in the test itself (the synthetic fixtures of the profile verification and their rule are `pm-core/src/test/resources/de/planmarshall/core/profile/recorded/README.adoc`, which also records that the event verification takes a recorded fixture only when the runner lands)
+|`done`
+|
 |Milestone 4
 
 |link:question-continuation.adoc[`question-continuation`]
 |Continuation after a question: hold, suspend and resume, the answer acknowledgement, the answer in the next task, the question bound, the stage `resumability` of the profile verification
 |`open`
-|`client-profile-measured-values`; `task-envelope-execution` (the Early End of an Envelope Task and the answer in the next envelope task)
+|`task-envelope-execution` (the Early End of an Envelope Task and the answer in the next envelope task)
 |Milestone 4
 
 |link:client-profile-measured-values.adoc[`client-profile-measured-values`]
@@ -57,10 +59,10 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |`plan-marshall-mcp` / `question-loop-follow-up`
 |Milestones 4 and 14
 
-|link:supervision-scenarios.adoc[`supervision-scenarios`]
-|Deterministic supervision scenarios
-|`open`
-|`worker-activity`; `question-continuation`
+|`supervision-scenarios`
+|Deterministic supervision scenarios. The deterministic half is built: the `pm-scenario` harness in the test scope of `pm-workflow`, package `workflow.scenario` — `ScenarioScript`, `ScenarioDirective`, `ScenarioReplayRunner`, `ScenarioFixtures`, `ScriptedFixtureWorker`, `ScriptedProtocolWorker` and `WorkerFaultScenarios` — with the fault matrix of regression scenario 12 and the runtime restart replay, in process, without a live model or a real process; tests `ScenarioScriptTest`, `ScenarioReplayRunnerTest`, `ScenarioDeterminismTest`. D6 and D7 (the runs and baselines of the behavioural conformance harness and its comparison footprint) are `plan-marshall-mcp` `pm-conformance`'s and are in link:owed-outside.adoc[the owed-outside register]
+|`done`
+|
 |Milestone 4
 
 |link:decision-engine.adoc[`decision-engine`]
@@ -126,7 +128,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |link:chat-reply-stream.adoc[`chat-reply-stream`]
 |The chat's reply as it is written: the operator's message recorded at once, the reply's pieces and steps, its stop, the turns read in pages
 |`open`
-|`chat`; `worker-activity` (the model's text and the steps as the worker's activity reports them)
+|`chat`
 |Milestone 8; the client work of `pm-mcp-clients`
 
 |link:chat-context.adoc[`chat-context`]
@@ -138,7 +140,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |link:chat-narrative.adoc[`chat-narrative`]
 |The subject's narrative in the chat: the closed lines derived from its events, written as notice turns between replies, offered as `since_last_turn`, and read from a point on; the queued revision, `lapsed`, and the accept of an outdated proposal refused
 |`open`
-|`chat-context`; `chat-plan-revision` (the revision window and its boundary)
+|`chat-context`; `chat-plan-revision` (the revision window and its boundary); `re-planning` (the re-planning record and the apply path of a revision from a chat)
 |Milestone 9; the client work of `pm-mcp-clients`
 
 |link:transcribe.adoc[`transcribe`]
@@ -148,7 +150,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |Milestone 11; the client work of `pm-mcp-clients`
 
 |link:epic-ledger-records.adoc[`epic-ledger-records`]
-|The epic ledger's records: its header with its intent, its queue rows, its inbox and its registers, built once for every consumer
+|The epic ledger's records: its header with its intent, its queue rows, its inbox and its registers, and the landing record with its envelope and store, the kept envelope, the epic linkage and the enumeration, the mailbox delivery and the resume anchor, built once for every consumer
 |`open`
 |nothing
 |Milestone 12
@@ -186,7 +188,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |link:operator-reports.adoc[`operator-reports`]
 |Reports to the operator: the record, its catalogue and store, read per machine, the endpoints, a plan's completion report with its Tokens section (without the navigation figures, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-40[L-40])
 |`open`
-|`plan-and-epic-control` (the plan's outcomes, its end, and its holds); `epic-resource-and-release` (the end of an epic, the release of a project); `epic-auto`; `decision-engine`; `start-source-intake` (a screened source flagged); `worker-activity` (`task.off_track`)
+|`plan-and-epic-control` (the plan's outcomes, its end, and its holds); `epic-resource-and-release` (the end of an epic, the release of a project); `epic-auto`; `decision-engine`; `start-source-intake` (a screened source flagged)
 |Milestone 7; the client work of `pm-mcp-clients`
 
 |link:runtime-control.adoc[`runtime-control`]
@@ -246,7 +248,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |link:change-map.adoc[`change-map`]
 |The change map: which modules a change adds or removes, which dependencies between modules it adds or removes, and which third-party dependencies it adds, removes, or replaces
 |`blocked`
-|`own-calls`; `phase-sub-workflows` (the self-review results per constraint, non-goal and decision); `domain-extensions-and-architecture` (the module discovery); `finalize-pipeline-and-merge` (the `dependencies` step of the phase `sanity-check`, and the finalize pipeline of Milestone 10)
+|`own-calls`; `domain-extensions-and-architecture` (the module discovery); `finalize-pipeline-and-merge` (the `dependencies` step of the phase `sanity-check`, and the finalize pipeline of Milestone 10)
 |Milestone 10
 
 |link:domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]
@@ -312,13 +314,13 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |`self-review-submission-shape`
 |The self-review's submission as specified: `criteria`, `unclaimed`, and the optional `conflicts`; outside the window: starts when its milestone is planned
 |`done`
-|`z3-deferred-code-removal`
+|
 |Milestone 10
 
 |link:initial-lane-router.adoc[`initial-lane-router`]
 |The initial planning-lane router with its `lane_route` record, the light gate `outline.light-gate`, the tie rule of `init.classify`, the bound of the clarification batch, the builder check's overflow, the outline review's revisions of a light plan, and the evidence class of the refine score; outside the window: starts when its milestone is planned
 |`open`
-|`z3-deferred-code-removal`; `phase-sub-workflows` (the default units as phase sub-workflows, the outline record); `domain-extensions-and-architecture` (the module graph of the light gate)
+|`phase-sub-workflows` (the default units as phase sub-workflows, the outline record); `domain-extensions-and-architecture` (the module graph of the light gate)
 |Milestone 8
 
 |link:finalize-prune-and-land-files.adoc[`finalize-prune-and-land-files`]

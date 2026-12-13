@@ -20,6 +20,15 @@ The specification sections named are the single statement of what each task buil
 
 Left out: the code of the stage `resumability` (link:question-continuation.adoc[`question-continuation`]); the supported version range, launch, version probe, `events` mapping and tool names of the OpenCode 2.x profile (its own roadmap item); the measurement itself (`plan-marshall-mcp` / `question-loop-follow-up`).
 
+== Blocked outside
+
+The row stays `open` while PLAN-CL-72 still owns an in-repository task here: task 2, the member `headless.inline_settings` and the merge of its values by the launch. The tasks below wait on another repository, each named with what it waits for; they are what makes the later flip of the row to `blocked` mechanical.
+
+* *Task 1, the `headless.resumability` values of the measured profiles*: `plan-marshall-mcp` / `question-loop-follow-up` measures them. (The stage `resumability` that checks them is built and belongs to link:question-continuation.adoc[`question-continuation`].)
+* *Task 3, a place in the schema for each finding the follow-up made*: `plan-marshall-mcp` / `question-loop-follow-up` produces those findings.
+* *Task 4, the `questions` values of the shipped roles and the question bound*: the role artifacts and their values are `pm-api`'s, in `pm-mcp-clients`, and the values themselves come from `plan-marshall-mcp` / `question-loop-follow-up`, as the register's row records.
+* *Task 5, the values handed to `pm-api` of `pm-mcp-clients` as the owed change*: `pm-mcp-clients`, which ships the profile and role resources of `pm-api` and takes the measured values from there.
+
 == Trace
 
 The starting set of the trace matrix of the project skill `traced-implementation` (link:../../../plan-marshall-documentation/doc/developer/project-setup.adoc#_planning_the_work[Planning the Work]).

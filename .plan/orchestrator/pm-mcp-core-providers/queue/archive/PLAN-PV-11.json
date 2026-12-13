@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-PV-11",
+  "slug": "ci-queue-state-and-refusal-corrections",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "pv-11-ci-queue-state-and-refusal-corrections",
+  "pr": "887",
+  "landing": "landings/PLAN-PV-11.md",
+  "seq": 11
+}

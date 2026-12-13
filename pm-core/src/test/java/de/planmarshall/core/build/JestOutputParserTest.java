@@ -174,6 +174,32 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
                         "An unreadable failed count is no measurement"));
     }
 
+    @Test
+    @DisplayName("an absolute suite path keeps the parse and its module label")
+    void anAbsoluteSuitePathKeepsTheParse() {
+        String logText = String.join("\n",
+                "PASS /abs/x.test.js",
+                "  ○ skipped t",
+                "PASS src/y.test.js",
+                "  ○ skipped u",
+                "FAIL  src/z.test.ts",
+                "  ● z › fails",
+                "",
+                "      at Object.<anonymous> (src/z.test.ts:7:9)",
+                "",
+                "Tests:       1 failed, 2 skipped, 1 passed, 4 total");
+
+        ParsedBuild build = JestOutputParser.parse(logText);
+
+        assertAll("the absolute suite path",
+                () -> assertEquals(List.of(new SkippedTest("abs", "t", null), new SkippedTest("src", "u", null)),
+                        build.skippedTests(), "Both skips keep their module labels"),
+                () -> assertEquals(1, build.diagnostics().size(), "The failing block is still filed"),
+                () -> assertEquals(TestCounts.from(1, 1, 2, null), build.testCounts(),
+                        "The summary still supplies the counts"),
+                () -> assertEquals(BuildStatus.FAILURE, build.status(), "The failing summary is still red"));
+    }
+
     @Override
     ParsedBuild parse(String logText) {
         return JestOutputParser.parse(logText);

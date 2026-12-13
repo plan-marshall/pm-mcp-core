@@ -1,0 +1,47 @@
+= The Hidden-Character Table (`core.text`) Developer Guide
+
+_Requirements: link:{docs}/Requirements.adoc#PM-SEC-1[PM-SEC-1]_
+
+== Purpose
+
+`core.text` holds the one code of the hidden-character table of the ingestion validator
+(link:{docs}/specification/job-runtime/03-parsers-and-gates.adoc#hidden-character-classes[Job Runtime § Hidden
+Characters]). The table is the specification's single definition, and this package is its single implementation: every
+other check of hidden characters names the table and states only its own policy — detect or remove — and its
+exceptions.
+
+== The Table
+
+`HiddenCharacters` classifies a text by code point and reports every hidden character with its position and its class:
+
+* the Unicode tag block `U+E0000`–`U+E007F`;
+* every variation selector (`U+FE00`–`U+FE0F`, `U+180B`–`U+180D`, `U+180F` and `U+E0100`–`U+E01EF`);
+* the general category `Cf` (format characters);
+* the general category `Co` (private use);
+* the general category `Cn` (unassigned);
+* the general category `Cc` (controls), line feed and tab excepted;
+* a surrogate code point without its pair;
+* an escape sequence introduced by `ESC` (`U+001B`), removed with its whole sequence: a CSI sequence `ESC [ … final` up
+  to and including its final byte, an OSC sequence `ESC ] …` up to and including its `BEL` or `ESC \` terminator, and a
+  two-character escape otherwise.
+
+== The Two Policies
+
+`detect(text)` answers every occurrence as `(position, codePoint, kind)`, the position counted in code points from 0;
+`first(text)` answers the first one. A surface that refuses a text uses them to name the field and the position, as the
+plan-scope outbox link does with `invalid_link_args` and the detail code `hidden_characters`.
+
+`remove(text)` removes every hidden character and an ANSI escape sequence with its whole sequence, and keeps every other
+code point unchanged. It is the cleaning policy of the ingestion validator's stage 1, which then normalizes the result;
+the two properties that stage needs hold here: a clean text is returned unchanged, and a second removal changes nothing.
+
+== Using It
+
+The table's code is small and pure: it holds no store, no lock and no I/O, so a caller may run it on any text it is about
+to write. Do not copy a range, a category or an escape-sequence rule into another class; add a policy here instead, and
+name this package from the consumer.
+
+== Tests
+
+`HiddenCharactersTest` pins every class of the table with its position, the line feed and tab exception, the ordinary
+text that is kept, the removal of a whole ANSI escape sequence and the stability of a second removal.

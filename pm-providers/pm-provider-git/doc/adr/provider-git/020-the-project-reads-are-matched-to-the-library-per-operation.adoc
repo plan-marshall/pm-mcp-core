@@ -1,0 +1,113 @@
+= ADR provider-git 020: The Project Reads Are Matched to the Library per Operation
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-13
+
+== Context
+
+After the repository and working-tree operations moved to `git-core` (ADR provider-git/018 and /019), the project reads
+and the operations of PLAN-PV-01 and PLAN-PV-09 remain: `mergeBase`, `readTreeAt`, `blame`, `status` with the ignored
+listing, `mergePreview`, `diff`, `logRange`, `captureSnapshot` and `captureRefWrite`. The library has counterpart types
+for several of them (`RepositoryReader.snapshot`, `.history`, `.changes`, `InCoreMerger`/`MergeResult`,
+`InCoreWriter`, `ReferenceUpdater`), and the client document lists the candidates.
+
+The rule applied was the spec's: an operation is adopted only where this module's own tests for it, unchanged, stay
+green on the library's implementation.
+
+== Decision
+
+Every one of the nine operations is *kept* here. None is adopted, because in each case the library's counterpart
+answers a narrower question than the contract does:
+
+[cols="2,4,2"]
+|===
+|Operation |The library's counterpart, and why it is not equal |Verdict
+
+|`mergeBase`
+|none; `InCoreMerger` computes a merge, not the base of two revisions
+|keep, contribute
+
+|`readTreeAt`
+|`RepositoryReader.snapshot` lists `REGULAR` and `EXECUTABLE` files only: no symbolic link, no submodule, no path
+prefix, and its revision resolution reports `NOT_FOUND` where the contract distinguishes the abbreviated id
+|keep, contribute
+
+|`blame`
+|none
+|keep, contribute
+
+|`status` (`listIgnored`)
+|`WorktreeOperations.worktreeStatus` reports `changed`, `untracked` and `deleted`, folds the conflicting paths into
+`changed`, and reports no ignored path at all; the contract's `ignored` set (ADR provider-git/005) is a fact of
+`git.worktree-status`
+|keep, contribute
+
+|`mergePreview`
+|`InCoreMerger`/`MergeResult` merge in core and write no object, as the contract's does, but the contract's runs an
+explicit merge-base probe (`CONFLICT` for unrelated histories) and post-processes the delete/modify rename
+(ADR provider-git/013); the library's result carries neither
+|keep
+
+|`diff`
+|`RepositoryReader.changes` returns a path and a change type per path; the contract's `ChangedFile` carries the entry
+kind, the binary flag, the line counts and the hunks, and detects no renames (ADR provider-git/014)
+|keep
+
+|`logRange`
+|`RepositoryReader.history` takes one path and returns the commits only; the contract's takes path prefixes, selects by
+each commit's own diff against its first parent and reports the changed paths (ADR provider-git/015), whose documented
+first-parent limitation is carried unchanged
+|keep, contribute
+
+|`captureSnapshot`
+|`InCoreWriter`/`GitTreeEdit` write trees and commits in core; the contract's snapshot commits the working tree's
+staged, unstaged and untracked state without the index, which the library does not build
+|keep, contribute
+
+|`captureRefWrite`
+|`ReferenceUpdater` compares and swaps a reference and reports `REJECTED`; the contract's write is create-if-absent,
+idempotent, and reports `ALREADY_EXISTS` with the id the ref holds
+|keep, contribute
+|===
+
+Two facts follow and are part of the decision:
+
+* *The single opening point holds.* Every kept operation obtains its `Repository` through
+  `CommitPathRefusals.open(Path, FS)`, which builds it on the library's `RefusingFS`; `SingleOpeningPointTest` reads the
+  production sources and fails if any other class names `FileRepositoryBuilder` or `RepositoryBuilder`.
+* *The gaps are contributed, not patched locally.* A merge-base read, a blame, an ignored-path status (with the
+  conflicting paths as their own set), a commit with an explicit path set, a tree listing with entry kinds and
+  prefixes, a cache read of any git directory, and a create-if-absent reference write are filed as change requests in
+  `git-document-repository`'s epic inbox; this repository is not edited for them.
+
+== Alternatives Considered
+
+* *Adopt `readTreeAt` on `RepositoryReader.snapshot`.* Refused: a snapshot of a tree holding a symbolic link or a
+  submodule would lose the entry kind the contract names, and `GitOperationsRecordsTest` and the tree tests pin it.
+* *Adopt `diff` on `RepositoryReader.changes`.* Refused: the changed-path list is a strict sub-set of a `ChangedFile`;
+  the hunks and line counts would be re-implemented beside it, which is the double implementation this plan removes.
+* *Adopt `logRange` on `RepositoryReader.history`.* Refused: the history takes one path and reports no changed paths,
+  and the contract's range log is defined by the first-parent diff selection.
+* *Adopt `captureRefWrite` on `ReferenceUpdater`.* Refused: the create-if-absent semantics with the id the ref holds
+  are what the capture recovery reads, and the library's compare-and-swap reports a different outcome.
+* *Keep the local reads and say nothing upstream.* Refused: the shared foundation is the point of the switch-over, and
+  a gap that is not named is a gap the next client rediscovers.
+
+== Consequences
+
+The module keeps a little more code than the client document's inventory suggested, and every kept operation names its
+gap. When `git-core` grows one of the counterparts, the operation is deleted here and its tests return to it (D2's and
+D3's rule); until then, the contract's behaviour is what it was, on the library's file system.
+
+== Source
+
+* `git-document-repository/doc/clients/pm-mcp-core.adoc` § What Moves Where
+* `git-core/doc/design.adoc` GDR-CORE-9 (the reader)
+* ADR provider-git/005, /013, /014, /015 (the kept behaviours)
+* `PLAN-PV-10` Deliverable 4

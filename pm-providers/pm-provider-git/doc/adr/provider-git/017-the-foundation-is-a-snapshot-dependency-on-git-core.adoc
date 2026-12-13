@@ -1,0 +1,118 @@
+= ADR provider-git 017: The Foundation Is a SNAPSHOT Dependency on `git-core`
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-13
+
+== Context
+
+`pm-provider-git` carried its own hardened JGit layer: `RefusingFS`, `RemotePolicy`, `GitIdentity`, `GitResult`/`GitOutcome`
+and the repository operations. The same layer was taken into `git-document-repository` on 2026-11-17, hardened further and
+tested there as the foundation module `git-core`, so two copies of a security-relevant layer exist. The library has no
+release: `release.current-version` is `0.1.0` and the snapshot deployment is switched on
+(`git-core/README.adoc`, `git-document-repository`). A release is cut deliberately by a workflow and has not been cut.
+
+Three forces constrain the resolution of the dependency:
+
+. *The product is proprietary and publishes only to the organisation's registry.* No public repository may be asked for a
+  coordinate of the product, and `pm-mcp-parent` therefore declares `sonatype-snapshots` with releases and snapshots both
+  switched off, "switched off here for every module of every repository, so that no public repository is asked for a
+  SNAPSHOT of the product" (`pm-mcp-parent` 0.1.2, `<repositories>`).
+. *`de.cuioss` is not a coordinate of the product.* Its artifacts are released to Maven Central and to the Central
+  snapshot repository, and `.mvn/rrf/groupId-sonatype-snapshots.txt` already allows exactly that group for the id
+  `sonatype-snapshots`.
+. *A developer's `~/.m2/settings.xml` can replace the global profile wholesale.* A profile of the id `plan-marshall`
+  defined in the user settings replaces the one in `.mvn/settings.xml`; a repository added to that id is silently dropped
+  on such a machine.
+
+== Decision
+
+`de.cuioss:git-core` and, in the test scope, `de.cuioss:git-testing` are declared as dependencies, at the version of the
+root property `version.git-document-repository`, currently `0.1.0-SNAPSHOT`. The root POM's `dependencyManagement`
+carries both, so a module POM states no version literal; `pm-provider-git` declares `git-core` in its compile scope and
+`git-testing` in its test scope. No other dependency or plugin is added.
+
+The SNAPSHOT resolves through route A: a settings profile of its own, `cuioss-snapshots`, active in `.mvn/settings.xml`,
+holding one repository with the id `sonatype-snapshots`, the URL
+`https://central.sonatype.com/repository/maven-snapshots/`, releases disabled and snapshots enabled. The repository id is
+deliberately the id `pm-mcp-parent` switches off: a settings entry of the same id overrides the parent's disabled one,
+and the existing `.mvn/rrf/groupId-sonatype-snapshots.txt` (`de.cuioss`) then restricts it to that group, so no new filter
+file is needed and a `de.planmarshall` coordinate is never asked of a public repository. The profile id is deliberately
+not `plan-marshall`, for the third force above: a profile of that id in a developer's user settings would drop the
+repository silently.
+
+Verified on 2026-12-13 in this repository, in a clean local repository
+(`-Dmaven.repo.local=.plan/temp/m2-d1-control`, `dependency:get -Dartifact=de.cuioss:git-core:0.1.0-SNAPSHOT`):
+
+* the control, before route A was applied, failed with `G:de.cuioss NOT allowed from plan-marshall` and `The POM for
+  de.cuioss:git-core:jar:0.1.0-SNAPSHOT is missing` (`maven-2026-12-13-084424.log`);
+* with route A applied, `git-core:0.1.0-SNAPSHOT` resolved from the repository id `sonatype-snapshots` as the timestamped
+  build `0.1.0-20261211.083228-45`, and no request went to `sonatype-snapshots` for a `de/planmarshall` path
+  (`maven-2026-12-13-084558.log`, `Loaded 1 groupId for remote repository sonatype-snapshots`);
+* the closure is `jspecify` 1.0.1, `org.eclipse.jgit` 7.8.1.202611041320-r and `cui-java-tools` 2.7.0, all already
+  declared by the module. The JGit version equals the one `pm-mcp-parent` 0.1.2 manages, so no version is silently
+  resolved to another one (`dependency:tree`, `maven-2026-12-13-084621.log`).
+
+*A SNAPSHOT of a third-party library is acceptable here* because the library is released to Maven Central under a stable
+life cycle and the SNAPSHOT only bridges the time until its first release: the product is pre-1.0, its consumers are the
+same organisation, and the alternative — a local copy of the foundation — is the duplication this decision removes. The
+library's own life cycle is not the product's: nothing is published from this repository to a release.
+
+*The reproducibility cost is stated, not hidden.* A SNAPSHOT moves: Maven resolves the newest matching timestamped build
+whenever the snapshot metadata is stale, so a build can pick up a library change without a change here, and a library
+defect can red the build of this repository. The build does not pin the timestamp; it records the resolved one in the
+download line of its log and in the local repository's `maven-metadata-central-snapshots.xml`, and a report of a build
+quotes the timestamped version from there. Pinning would mean naming a timestamped version in the property, which the
+library's own consumers do not do and which would have to be maintained by hand; that is not done.
+
+*Moving to the first release is one edit:* the value of `version.git-document-repository` in the root POM, and the
+removal of the profile `cuioss-snapshots` from `.mvn/settings.xml`, which then no longer resolves anything.
+
+*Licence.* `git-core` and `git-testing` are Apache License 2.0 (`git-document-repository/LICENSE`). A proprietary work
+that links to their interfaces is no derivative work (§ 1), every licensee may reproduce and distribute them (§ 2), and a
+redistribution carries a copy of the licence and keeps the notices (§ 4). This repository redistributes nothing: it builds
+no binary, so its `LICENSE.md` carries no third-party notice and none is added. The obligation lands on a packaging that
+puts `git-core`'s JAR into a distribution — the assembly `plan-marshall-mcp` — which must carry the Apache License 2.0
+text and keep the library's notices beside the packaged artifact; that work is owed outside this repository (R24).
+
+== Alternatives Considered
+
+* *Route B: switch the repository on in `pm-mcp-parent`.* Refused by the operator: it turns a public snapshot repository
+  on for every repository and every module of the product, including those that never consume `de.cuioss`.
+* *Route C: a mirrored copy in the organisation registry.* Refused by the operator: it adds a copying step and a second
+  place a library change has to reach.
+* *A repository added to the existing profile `plan-marshall`.* Refused: a developer's `~/.m2/settings.xml` that defines a
+  profile of that id replaces the global one wholesale, so the repository is dropped silently on such a machine; observed
+  in the orchestrator's probe of 2026-12-12.
+* *A repository with the id `cuioss-snapshots`.* Refused: it needs its own filter file
+  (`groupId-cuioss-snapshots.txt`) beside the existing `groupId-sonatype-snapshots.txt`, a wider change for the same
+  effect.
+* *Keeping a local copy of the foundation until a release exists.* Refused: that is the duplication this decision
+  removes, and the two copies would drift during exactly the period the hardening is youngest.
+* *Pinning the timestamped version in `version.git-document-repository`.* Refused for now: it is hand-maintained, and the
+  library's own consumers name the moving SNAPSHOT.
+
+== Consequences
+
+`pm-provider-git` stands on one foundation instead of two, and a security fix of the JGit layer reaches it with a library
+change instead of a copy here. The enforcer rules of the root POM hold unchanged: `provider-contract` bans
+`de.planmarshall:pm-provider-*` only, `provider` bans `de.planmarshall:*`, and the `foundation` and `workflow` rules ban
+JGit and `de.planmarshall:*` — none of them names `de.cuioss`. `pm-core` and `pm-workflow` stay without JGit, because
+neither depends on `git-core`; that direction is a constraint of the foundation and not of this plan.
+
+What a later change has to respect: a contract change this module wants of the foundation is first a change in
+`git-document-repository` and reaches this repository through a snapshot (then a release), never through a local patch
+of the library. The move to the first release touches the property and the settings profile and nothing else.
+
+== Source
+
+* Operator word of 2026-12-12 (this orchestration session): a SNAPSHOT dependency as the start, route A for its
+  resolution, verified first
+* `git-document-repository/doc/clients/pm-mcp-core.adoc` § What Changes in `pm-mcp-core`, § Order of the Switch-Over
+* `git-document-repository` ADR-0004 (the libraries are one reactor and the JGit foundation is shared with its clients)
+* `PLAN-PV-10` Deliverable 1

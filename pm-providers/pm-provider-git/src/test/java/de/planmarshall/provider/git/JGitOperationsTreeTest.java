@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -136,7 +137,7 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
 
         var listing = git.readTreeAt(new ReadTreeAtInput(repo, names.next(), null));
 
-        assertEquals(GitOutcome.UNKNOWN_REVISION, listing.outcome(), "an unknown revision is unknown");
+        assertEquals(GitOutcome.NOT_FOUND, listing.outcome(), "an unknown revision is unknown");
     }
 
     @Test
@@ -154,6 +155,37 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
                         "the older content is read from the objects"),
                 () -> assertEquals(NEW_CONTENT, Files.readString(repo.resolve("old.txt"), StandardCharsets.UTF_8),
                         "the worktree is not checked out"));
+    }
+
+    @Test
+    @DisplayName("a blob larger than the library's limit is refused on the common directory too")
+    void largeBlobOnTheCommonDirectoryIsRefused() throws Exception {
+        // the limit is the library's; one byte more must be refused before the content is read
+        var big = Files.write(repo.resolve("big.bin"),
+                new byte[(int) de.cuioss.git.document.core.JGitRepositoryOperations.READ_FILE_LIMIT_BYTES + 1]);
+        commit(text());
+        var info = git.open(repo).value();
+
+        var blob = git.readFile(new ReadFileInput(info.commonDir(), info.head(), "big.bin"));
+
+        assertAll(() -> assertEquals(GitOutcome.REFUSED_BY_POLICY, blob.outcome(),
+                        "a blob above the limit is refused"),
+                () -> assertTrue(String.valueOf(blob.detail()).contains("big.bin"),
+                        "the refusal names the path"),
+                () -> assertTrue(Files.exists(big), "the worktree is untouched"));
+    }
+
+    @Test
+    @DisplayName("a blob id is no commit for the common directory's readFile")
+    void blobIdIsNoCommit() throws Exception {
+        var state = treeFixture();
+        var info = git.open(repo).value();
+        var entry = git.readTreeAt(new ReadTreeAtInput(repo, state.olderCommit(), null)).value().stream()
+                .filter(candidate -> candidate.path().equals("old.txt")).findFirst().orElseThrow();
+
+        var result = git.readFile(new ReadFileInput(info.commonDir(), entry.objectId(), "old.txt"));
+
+        assertEquals(GitOutcome.NOT_FOUND, result.outcome(), "a blob id is not a commit");
     }
 
     private static boolean contains(List<TreeEntry> entries, String path, TreeEntryKind kind) {

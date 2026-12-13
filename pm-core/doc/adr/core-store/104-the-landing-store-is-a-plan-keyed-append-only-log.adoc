@@ -1,0 +1,87 @@
+= ADR 104: The Landing Store Is a Plan-Keyed Append-Only Log, and an Undelivered Envelope Is Kept, Not Retried Forever
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-13
+
+== Context
+
+Every landing is one record of `landings.jsonl` in the epic ledger, and the record is the landing envelope that
+`emit-landing` delivered, stored unchanged
+(link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#landing-record[Store Schemas § Landing
+Record]). The specification states four properties the implementation has to decide on: exactly one landing per
+`plan_id` and never a rewrite (a correction is an `annotation` in the inbox); the delivery verification, which classifies
+a read-back and retries within a budget; the kept envelope `plans/<plan_id>/landing-envelope.json` when the landing
+cannot be delivered, covered by the plan's digest sidecar and never deleted; and the reconciliation that delivers a kept
+envelope unchanged and skips one the store records
+(link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#_landing_envelope_emit_landing[Phase
+Workflows § Landing Envelope],
+link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#kept-landing-envelope[§ Kept Landing
+Envelope]).
+
+Two questions are open. How is "one landing per plan" enforced — by the reader, or at the append? And where does the
+retry budget live, given that the compiled server-rule retry budget is the server's and not a store's?
+
+== Decision
+
+`LandingStore` appends `landings.jsonl` through the shared `JsonlStoreFile` under `LockKey.epic`, as the other
+epic-ledger logs do, and refuses a second record of a `plan_id` inside the appending transaction. It also refuses a
+record the strict `LandingRecordCodec` refuses, by reading back what it is about to write, so a record built from the
+wrong members never reaches the store. `contains(planId)` and `list()` read lock-free; a torn tail is ignored and an
+unreadable complete line is named with its number while the other records stay readable.
+
+`KeptLandingEnvelope` writes the plan-side file through the plan scope's transaction (`ScopeTransaction`), so the write
+takes the plan lock and the plan's digest sidecar covers the file; a late finding is appended to the envelope's
+`late_findings` by a replace, and no writer deletes the file.
+
+`LandingDelivery` holds the delivery rules as pure decisions: the read-back classification (`verified`, `incomplete`
+for a torn tail, `failed` for a refused line or no record), the keep-or-retry decision against a retry budget the
+**caller** passes in, and the linkage keep rule (a `not_orchestrated` or `detached` plan keeps no envelope). The
+reconciliation appends a kept envelope unchanged and skips a plan the store already records.
+
+== Alternatives Considered
+
+1. *Enforcing one landing per plan in the reader only.*
+_Rejected_: two writers could both find the plan absent and both append, and the specification says the second landing
+is never a second record. The check belongs in the appending transaction, which holds the epic lock.
+2. *Reading the retry budget in the store.*
+_Rejected_: the budget is the compiled server-rule retry budget of the specification, and a store that read it would copy
+a server rule into a record type; the decision takes the budget as a parameter, so the one compiled value stays with the
+server.
+3. *Re-rendering the kept envelope from the plan's records when it is reconciled.*
+_Rejected_: the specification says the envelope is delivered unchanged and is never re-rendered; a re-render would make
+the delivered landing differ from the one the plan emitted.
+4. *Writing the kept envelope with `AtomicStoreFile` alone.*
+_Rejected_: the specification says the plan's digest sidecar covers the file, and a digest is recorded only through the
+scope's transaction journal; an atomic write outside the transaction would leave the sidecar blind to the file.
+5. *Retrying the append forever instead of keeping the envelope.*
+_Rejected_: a spent budget must record `pending`, so the plan ends and the envelope stays in the plan directory for the
+epic's reconciliation; an endless retry would hold the plan.
+
+== Consequences
+
+* The second landing of a plan is refused with an `IllegalStateException` that names the plan, and the store keeps one
+  record; a correction is the inbox's `annotation`.
+* A record the strict codec refuses never reaches the store, and the store's own `list()` reports a line it cannot read
+  instead of hiding it.
+* The kept envelope is covered by the plan's digest sidecar, survives a crash through the plan's journal, and is never
+  deleted by this plan's writers.
+* `LandingDelivery` decides `pending` exactly when the budget is spent, and never answers `verified` for an unvalidated
+  record; the reconciliation is idempotent because it skips a recorded plan.
+* `LandingStoreTest`, `KeptLandingEnvelopeTest` and `LandingDeliveryTest` pin the properties above, and
+  `LandingRecordSchemaParityTest` pins the record, the envelope and the two schema files to each other.
+
+== Source
+
+* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], "Left out" paragraph
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#landing-record[Store Schemas § Landing Record]
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#kept-landing-envelope[Store Schemas § Kept Landing Envelope]
+* link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#_landing_envelope_emit_landing[Phase Workflows § Landing Envelope]
+* link:101-the-epic-ledgers-append-only-logs-grow-through-the-shared-jsonl-path.adoc[ADR core-store/101]
+* `pm-core/src/main/java/de/planmarshall/core/store/LandingStore.java`, `KeptLandingEnvelope.java`,
+  `LandingDelivery.java`, `LandingRecordCodec.java`, `LandingEnvelopeCodec.java`

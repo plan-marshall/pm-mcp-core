@@ -260,11 +260,11 @@ link:../specification/model-work/08-epic-coordination.adoc#plan-scope-outbox-lin
 Hazard:: The plan's outbox link re-opens a per-sender sequence at allocation, so a second message from the same sender
 silently replaces the first live one.
 Guard:: Two `outbox:send` calls from the same plan, also after a runtime restart and after a git merge of the ledger, yield
-two distinct `message_id` values and two `message` events; the same test covers the outbox link's own write. The inbox's
-and the mailbox's own allocation is guarded by `MessageLogTest`, `EpicInboxTest` and `PlanMailboxTest` (PLAN-CL-06);
-what remains here is the outbox link's sequence, and `PLAN-CL-81` deletes this item when its outbox test covers that
-half.
-Fixture:: same-sender double write replacing the first live message (sender-reported, not reproduced).
+two distinct `message_id` values and two `message` events; the same test covers the outbox link's own write. Covered: the
+inbox's allocation by `MessageLogTest` and `EpicInboxTest` and the outbox link's two distinct ids, also over a restarted
+instance, by `OutboxSendTest` (PLAN-CL-81); `PlanMailboxTest` covers the mailbox's locks, its `consumed` event and its tail
+repair, not a double append. What remains is the **git merge of the ledger** (no test builds a merged ledger) and a
+mailbox double append that compares ids; the item stays for those clauses.
 Source:: plan-marshall process-compliance PLAN-10 § Claim Labels (second same-sender inbox write replaced the first).
 
 [#PM-WATCH-STORE-30]
@@ -279,7 +279,10 @@ Guard:: A test archives, and one aborts, an epic (its ledger moves to
 the plan keeps `origin.epic_id`, its `epic_linkage` resolves through the one epic-ledger resolver, which finds the
 header by `epic_id` in the active and the archived epic root (never by a path in the request or the dated
 suffix), and reads `detached` (the epic terminal), or `indeterminate` when the header is absent or unreadable, never
-`not_orchestrated`.
+`not_orchestrated`. The resolver's half is covered by `EpicLinkageTest` (a terminal header in the archived root resolves
+`detached`, an unreadable header `indeterminate`) and `EpicEnumerationTest` (two archived snapshots of one epic); the
+archive and abort acts themselves, the machine-side end of a released epic and the assembly's reads are outside this
+plan.
 Source:: plan-marshall orchestrator-refactor PLAN-03 D6.
 
 [#PM-WATCH-STORE-53]

@@ -673,7 +673,9 @@ Hazard:: plan-marshall built the routing set from the epic-local ordinal (`PLAN-
 was read by kebab plan id; the target never matched and delivery fell back to the queue.
 Guard:: Round-trip test of start → `source-epic-row` → `running` → `outbox:send` → inbox → `mailbox_send` → plan
 mailbox → landing reconcile on real row shapes whose ordinal differs from the plan id; delivery is asserted and a
-mismatched id refused (`epic_pointer_mismatch`, `row_unknown`), never re-routed silently.
+mismatched id refused (`epic_pointer_mismatch`, `row_unknown`), never re-routed silently. The mailbox and outbox half is
+covered by `MailboxDeliveryTest` and `OutboxSendTest` over a row whose ordinal (`PLAN-01`) differs from the plan id; the
+server's `start`, `source-epic-row` and the landing reconciliation remain in the assembly.
 Fixture:: `+{"id": "PLAN-01", "slug": "tracked-orchestrator-store-resolver", "workstream": "WS-01", "status": "shipped", "plan_marshall_plan_id": "tracked-orchestrator-store-resolver", "pr": "#1557, #1558, #1561", "landing": "landings/PLAN-01.md", "seq": 1}+`
 Source:: PLAN-05 D6.
 
@@ -684,6 +686,8 @@ Anchor:: link:../specification/model-work/08-epic-coordination.adoc#git-distribu
 Hazard:: A landing names its sender, whose plan still reads `running`, so an unqualified payload scan refused every
 landing.
 Guard:: Inbox envelopes carry an explicit target; any plan-id scan over a payload excludes the sender's own id.
+`OutboxSendTest` pins that the envelope's sender names the scope and the plan id and that the link writes no payload, so
+no scan can match the sender; the consuming scans of the epic's tasks remain the assembly's.
 Source:: PLAN-CIS-052 D6d.
 
 [#PM-WATCH-DISP-15]
@@ -695,7 +699,8 @@ Hazard:: A message was folded into a plan without reading the target plan's deli
 Guard:: A `mailbox_send` of kind `spec_amendment` to a running plan changes neither its state, scope, nor tasks; the
 `message` entity of a `coordinate` task offers no spec-editing or re-scoping link for a `running` row, and
 `epic.recut` changes staged rows only; an intake `submit stage` whose surface overlaps another non-terminal row without
-an ordering is refused `surface_overlap`.
+an ordering is refused `surface_overlap`. `MailboxDeliveryTest` pins the store half: a `spec_amendment` leaves the plan's
+`mcp/status.json` byte-identical. The entity links and `epic.recut` remain the assembly's.
 Source:: epic F0b/D14.
 
 [#PM-WATCH-DISP-16]
@@ -1008,7 +1013,11 @@ the character silently, so the task never learns that its text was changed.
 Guard:: Scenario tests: an `outbox:send` body and a `spec_section` text holding U+200B or U+202E are refused
 `invalid_link_args` with the `detail` code `hidden_characters` naming field and position, leaving `inbox.jsonl` and
 `spec.md` byte-identical; a re-submit without the characters is written. Matched negative controls: an emoji sequence
-joined by U+200D and a `​` escape in a code block are written unchanged.
+joined by U+200D and a `​` escape in a code block are written unchanged. Covered here: `OutboxSendTest` refuses U+200B and
+U+202E with the field and the position, writes nothing, and delivers the same texts without the characters;
+`HiddenCharactersTest` pins every class of the table with line feed and tab kept. Two halves stay open: the submit's own
+`hidden_characters` refusal (`PLAN-CL-57`), and the guard's ZWJ control, which the table as defined contradicts — U+200D
+is `Cf`, so an emoji sequence joined by it is refused; whether the table wants a ZWJ exception is the operator's decision.
 Source:: `secure-architecture-for-ai-agents`.
 
 [#PM-WATCH-DISP-74]

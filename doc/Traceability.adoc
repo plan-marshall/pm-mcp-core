@@ -698,9 +698,11 @@ link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/g
 Verified by: link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiOperationListTest.java[CiOperationListTest],
 link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/PullRequestObservationTest.java[PullRequestObservationTest],
 link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/PullRequestTest.java[PullRequestTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/MergeRefusalTest.java[MergeRefusalTest],
 link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiProviderTest.java[GitHubCiProviderTest],
 link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubClientTest.java[GitHubClientTest],
 link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabMergeStatusTest.java[GitLabMergeStatusTest],
 link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabClientTest.java[GitLabClientTest]
 
 Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[The CI Provider Contract Developer Guide],
@@ -708,7 +710,9 @@ link:../pm-providers/pm-provider-github/doc/developer/provider-github.adoc[The G
 link:../pm-providers/pm-provider-gitlab/doc/developer/provider-gitlab.adoc[The GitLab Provider Developer Guide],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/013-the-observation-values-are-closed-types.adoc[ADR provider-ci/013],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[ADR provider-ci/014],
-link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[ADR provider-ci/015]
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[ADR provider-ci/015],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/018-the-queue-state-of-a-pull-request-that-left-the-queue.adoc[ADR provider-ci/018],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/019-a-failing-check-and-an-unavailable-queue-are-refusals-of-their-own.adoc[ADR provider-ci/019]
 
 Implementation (the CI contract's part of `finalize.merge-dispatch` and `finalize.merge-refused`, as far as the provider
 modules carry it: the merge `ci.merge`, the enqueue `ci.enqueue` and the queue membership `ci.queue-membership`, each
@@ -910,6 +914,46 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowSchemaParit
 
 Documentation (the queue row): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
 link:../pm-core/doc/adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]
+
+Implementation (of the epic linkage and the enumeration of the first bullet: the one resolver of epic membership
+deriving `not_orchestrated`, `detached`, `indeterminate` and `orchestrated` from `origin.epic_id` and the active and
+archived epic roots, identifying an epic by the `epic_id` of its header and never by the dated directory suffix, and
+reading an unreadable header as `indeterminate`; and the enumeration over both roots with its per-root `exists`,
+`listed`, `entries_scanned` and `unreadable`, and the sibling listing that leaves out the epic's own archived snapshots;
+the assembly's routes and resources over it are not implemented here):
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicLinkage.java[EpicLinkage],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicEnumeration.java[EpicEnumeration]
+
+Verified by (the linkage and the enumeration): link:../pm-core/src/test/java/de/planmarshall/core/store/EpicLinkageTest.java[EpicLinkageTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicEnumerationTest.java[EpicEnumerationTest]
+
+Documentation (the linkage and the enumeration): link:../pm-core/doc/developer/core-store.adoc#_the_epic_linkage_and_the_enumeration[Scope Stores Developer Guide § The Epic Linkage and the Enumeration],
+link:../pm-core/doc/adr/core-store/105-an-epic-is-identified-by-its-header.adoc[ADR core-store/105]
+
+Implementation (of the plan mailbox's delivery and the plan-scope outbox link of the first bullet: the write that goes
+only into an existing queue row's child plan that exists and is not archived, only from the epic the plan's
+`origin.epic_id` names, reporting the target's liveness without withholding delivery; the plan's own read as
+`facts.mailbox`, fail-open when the mailbox is unreadable; the `consumed` acknowledgement under the mailbox's leaf lock;
+and the outbox link that derives its target inbox from the origin epic, validates kind, summary and body, refuses a text
+holding a hidden character as `invalid_link_args` with the detail code `hidden_characters`, and appends one `message`
+event returning its `message_id`; the link's registration on the task entities, the routes and the resources are not
+implemented here): link:../pm-core/src/main/java/de/planmarshall/core/store/MailboxDelivery.java[MailboxDelivery],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/OutboxSend.java[OutboxSend]
+
+Verified by (the mailbox delivery and the outbox link): link:../pm-core/src/test/java/de/planmarshall/core/store/MailboxDeliveryTest.java[MailboxDeliveryTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/OutboxSendTest.java[OutboxSendTest]
+
+Documentation (the mailbox delivery and the outbox link): link:../pm-core/doc/developer/core-store.adoc#_the_mailbox_delivery[Scope Stores Developer Guide § The Mailbox's Delivery and the Outbox Link's Store Half],
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_plan_scope_outbox_link[Epic Package Developer Guide § The Plan-Scope Outbox Link]
+
+Implementation (of the resume anchor of the first bullet: the rendering of `resume_anchor.md` from the queue rows and the
+header — the rows by partition and status, the held rows with their reason, the prerequisites and the last landing — and
+its atomic replace under the epic lock, which refuses with the unreadable row file named):
+link:../pm-core/src/main/java/de/planmarshall/core/store/ResumeAnchor.java[ResumeAnchor]
+
+Verified by (the resume anchor): link:../pm-core/src/test/java/de/planmarshall/core/store/ResumeAnchorTest.java[ResumeAnchorTest]
+
+Documentation (the resume anchor): link:../pm-core/doc/developer/core-store.adoc#_the_resume_anchor[Scope Stores Developer Guide § The Resume Anchor]
 
 Implementation (of the inbox, the mailbox and the registers of the first bullet: the message-event record with every
 member of its schema file and its strict codec, the append-and-fold log with the store-assigned identity, the writers
@@ -1232,7 +1276,8 @@ link:../pm-workflow/doc/adr/workflow-verify/020-declaration-bounds-in-workflow-v
 
 Implementation (in part: the read the `merge_conflict` trigger measures with — `git.merge-preview` of the git contract,
 natively on JGit's recursive merger with the rename post-processing and the unrelated-history probe
-(`NO_COMMON_ANCESTOR`); the checkpoints, the threshold evaluation and the decision-log records are not implemented yet):
+(`CONFLICT`, the detail opening `no common ancestor:`); the checkpoints, the threshold evaluation and the decision-log
+records are not implemented yet):
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/ProjectReads.java[ProjectReads]
 
@@ -1488,6 +1533,39 @@ link:../pm-runtime/doc/adr/runtime-config/004-the-settings-are-written-beside-th
 link:../pm-runtime/doc/adr/runtime-config/005-plan-defaults-are-a-written-member-of-the-machine-configuration.adoc[ADR runtime-config/005],
 link:../pm-runtime/doc/adr/runtime-config/006-the-settings-states-run-in-the-runtime-and-drop-derived-tokens-through-a-seam.adoc[ADR runtime-config/006],
 link:../pm-workflow/doc/adr/workflow-onboarding/001-the-auto-run-vocabulary-and-the-router.adoc[ADR workflow-onboarding/001]
+
+[#PM-WF-30]
+=== PM-WF-30: PR Body & Landing Record
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-30[PM-WF-30]
+
+Implementation (as far as the library module `pm-core` carries it and not yet wired into the runtime `pm-mcpd`: the
+landing record of `landings.jsonl` with the closed landing envelope of `landing-envelope.schema.json`, its strict codec
+and the hand-written strict envelope codec that enforces the closed top level, the fact and provenance rules, the
+completeness rule and the absent merge facts of a plan that did not merge; the store that appends one record per
+`plan_id` under the epic lock and refuses a second one; the kept envelope in the plan directory, covered by the plan's
+digest sidecar and appended to by a replace; and the delivery rules — the read-back classification, the keep-or-retry
+decision against the caller's budget, the linkage keep rule and the reconciliation; the `emit-landing` step, the unit
+text, the routes and the assembly's wiring are not implemented here):
+link:../pm-core/src/main/java/de/planmarshall/core/store/LandingRecord.java[LandingRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LandingRecordCodec.java[LandingRecordCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LandingEnvelope.java[LandingEnvelope],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LandingEnvelopeCodec.java[LandingEnvelopeCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LandingStore.java[LandingStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/KeptLandingEnvelope.java[KeptLandingEnvelope],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LandingDelivery.java[LandingDelivery]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/LandingEnvelopeCodecTest.java[LandingEnvelopeCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LandingRecordCodecTest.java[LandingRecordCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LandingRecordSchemaParityTest.java[LandingRecordSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LandingStoreTest.java[LandingStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/KeptLandingEnvelopeTest.java[KeptLandingEnvelopeTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LandingDeliveryTest.java[LandingDeliveryTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_landing_record_and_its_envelope[Scope Stores Developer Guide § The Landing Record and Its Envelope],
+link:../pm-core/doc/developer/core-store.adoc#_the_landing_store[§ The Landing Store],
+link:../pm-core/doc/developer/core-store.adoc#_the_kept_landing_envelope_and_the_delivery_rules[§ The Kept Landing Envelope and the Delivery Rules],
+link:../pm-core/doc/adr/core-store/104-the-landing-store-is-a-plan-keyed-append-only-log.adoc[ADR core-store/104]
 
 [#PM-WF-31]
 === PM-WF-31: Lessons
@@ -1817,6 +1895,24 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-5[PM-EXEC-5
 Implementation (in part: the cache repository operations of the git contract that the corpus sources use, served natively in process on JGit with typed inputs and closed outcomes; the CLI variants and the integration variants are not traced here, and the provider operations are traced by the paragraph below): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/JGitOperations.java[JGitOperations]
 
+Implementation (the shared foundation, now delegated: every repository and working-tree operation of the contract is
+served by `de.cuioss:git-core` of `git-document-repository` — its `RepositoryOperations` for `open`, `init`, `log`,
+`fetch`, `push`, `initCache`, `fetchCommit` and `readFile`, and its `git-core.worktrees` package for `worktreeAdd`,
+`worktreeList` and `worktreeRemove` — together with the hardened file system, the remote policy, the identity rules and
+the result and outcome types; those behaviours are traced by that library's requirements (GDR-GEN-3, GDR-CORE-1 to
+GDR-CORE-15), and the paragraphs of this entry cover what this module still carries): the dependency, the facade and its
+one mapping class in
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitCoreMapping.java[GitCoreMapping],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitIdentity.java[GitIdentity] (the
+runtime reference and the shared revision helper) and
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/CommitPathRefusals.java[CommitPathRefusals]
+(the one opening point); verified by
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/GitCoreMappingTest.java[GitCoreMappingTest]
+and
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/SingleOpeningPointTest.java[SingleOpeningPointTest];
+documented in link:../pm-providers/pm-provider-git/doc/adr/provider-git/017-the-foundation-is-a-snapshot-dependency-on-git-core.adoc[ADR provider-git/017]
+to link:../pm-providers/pm-provider-git/doc/adr/provider-git/020-the-project-reads-are-matched-to-the-library-per-operation.adoc[ADR provider-git/020].
+
 Implementation (the four project reads of the git contract, served natively in process on JGit with typed inputs and
 closed outcomes — `git.status` with its ignored listing, `git.merge-base`, `git.read-tree-at` and `git.blame`; the CLI
 variants, the differential test and the assembly wiring are owed outside): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
@@ -1868,7 +1964,7 @@ link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/Ci
 link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCiProvider.java[GitHubCiProvider],
 link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabCiProvider.java[GitLabCiProvider]
 
-Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitCacheRepositoryTest.java[JGitCacheRepositoryTest] (every outcome of the three operations against a fixture repository on disk, except `capability_missing` of the commit fetch, which no `file://` fixture reaches since its in-process transport runs no hook and no process),
+Verified by: the library's `JGitCacheRepositoryTest` of `git-core` (every outcome of the three operations against a fixture repository on disk; the cache operations are the library's since PLAN-PV-10),
 link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiProviderTest.java[GitHubCiProviderTest],
 link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest]
 
@@ -2001,9 +2097,10 @@ link:../pm-runtime/doc/adr/runtime-job/028-the-residue-and-cold-start-facts-arri
 Implementation (the pure gate-honesty facts of `pm-core` package `core.build`: the gate scope computed from the
 `module` argument and the closed whole-tree gate set, the coverage verdict, the structural limits, the uncovered split
 and the recorded parity population as the typed `gate_facts` object written in the schema's order; the test-scope
-divergence detection and the run-time skips the parsers record per module; and the failure fingerprint with the
-baseline verdict engine, its fail-closed rule and the per-module baseline debt; the settlement that applies them and
-stamps the ledger is not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/build/GateScope.java[GateScope],
+divergence detection and the run-time skips the parsers record per module; and the failure fingerprint — the envelope's
+build kind mapped from the category and its message bound — with the baseline verdict engine, its occurrence-counted
+match, its severity floor, its fail-closed rule and the per-module baseline debt beside the plan-caused coverage
+failures; the settlement that applies them and stamps the ledger is not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/build/GateScope.java[GateScope],
 link:../pm-core/src/main/java/de/planmarshall/core/build/GateCoverage.java[GateCoverage],
 link:../pm-core/src/main/java/de/planmarshall/core/build/GateFacts.java[GateFacts],
 link:../pm-core/src/main/java/de/planmarshall/core/build/GateFactsWriter.java[GateFactsWriter],
@@ -2017,12 +2114,16 @@ link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineVerdictEngine.j
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/build/GateCoverageTest.java[GateCoverageTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/GateFactsSchemaParityTest.java[GateFactsSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/TestScopeDivergenceTest.java[TestScopeDivergenceTest],
-link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictEngineTest.java[BaselineVerdictEngineTest]
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictEngineTest.java[BaselineVerdictEngineTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictMatchTest.java[BaselineVerdictMatchTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/FailureFingerprintTest.java[FailureFingerprintTest]
 
 Documentation: link:../pm-core/doc/developer/core-build.adoc#_the_gate_facts_the_test-scope_divergence_and_the_baseline_verdict[Build Output Parsers Developer Guide § The Gate Facts, the Test-Scope Divergence and the Baseline Verdict],
 link:../pm-core/doc/adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc[ADR core-build/014],
 link:../pm-core/doc/adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc[ADR core-build/015],
-link:../pm-core/doc/adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR core-build/016]
+link:../pm-core/doc/adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR core-build/016],
+link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR core-build/017],
+link:../pm-core/doc/adr/core-build/018-the-skipped-test-record-drops-an-unlabelled-line-and-the-parsers-derive-one-module.adoc[ADR core-build/018]
 
 == link:../../plan-marshall-documentation/doc/requirements/07-credentials.adoc[Credentials]
 
@@ -2182,12 +2283,13 @@ link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/g
 Implementation (the third bullet in part: the native git transport contacts only the HTTPS origin of the credential
 entry, checked against the effective fetch URL after its `insteadOf` rewrite, and refuses any other remote with
 `remote_origin_mismatch` before anything is sent; the push rewrites, the mapping of an SSH remote and the security audit
-record are not implemented yet): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/RemotePolicy.java[RemotePolicy],
+record are not implemented yet): the library's `de.cuioss.git.document.core.RemotePolicy` (the module's own class was
+deleted with PLAN-PV-10),
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/JGitOperations.java[JGitOperations]
 
-Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/RemotePolicyTest.java[RemotePolicyTest],
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsTransportTest.java[JGitOperationsTransportTest],
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitCacheRepositoryTest.java[JGitCacheRepositoryTest]
+Verified by: the library's `RemotePolicyTest` and `JGitCacheRepositoryTest` of `git-core` (the policy and the cache
+operations are the library's since PLAN-PV-10),
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsTransportTest.java[JGitOperationsTransportTest]
 
 Implementation (the fifth bullet in part: output masked by the shape of a credential in the activity journal, the
 excerpt of a `failed_unparsed` build and the check lines of the provider verification, which carry a provider's answer
@@ -2240,8 +2342,19 @@ link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/g
 and link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest]
 (the generated title and body are read unchanged)
 
+Implementation (the hidden-character table's share: the one code of the classes stage 1 removes — the tag block,
+variation selectors, `Cf`, `Co`, `Cn`, controls but line feed and tab, lone surrogates and whole ANSI sequences — with
+detect-with-positions for a refusing surface and remove for the cleaning stage; the validation stages that consume it are
+not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/text/HiddenCharacters.java[HiddenCharacters]
+
+Verified by (the hidden-character table's share): link:../pm-core/src/test/java/de/planmarshall/core/text/HiddenCharactersTest.java[HiddenCharactersTest]
+(every class with its position, the line feed and tab exception, the whole ANSI sequence and the stability of a second
+removal)
+
 Documentation: link:../pm-core/doc/developer/core-queue.adoc[Task Queue Developer Guide] (§ Invariants and failure modes),
+link:../pm-core/doc/developer/core-text.adoc[Hidden-Character Table Developer Guide],
 link:../pm-core/doc/adr/core-queue/008-the-journal-masks-at-its-write-boundary.adoc[ADR core-queue/008],
+link:../pm-core/doc/adr/core-store/106-the-hidden-character-table-has-one-implementation-in-core-text.adoc[ADR core-store/106],
 link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[CI Provider Contract Developer Guide] (§ Invariants and Failure Modes),
 link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#pull-request-view[CI Provider Contract Developer Guide § The Pull-Request View] (§ Text, Comments and the Issue Read)
 

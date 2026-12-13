@@ -280,7 +280,7 @@ names an absolute path; or `detail` alone when no `commit_identity` is configure
 |===
 
 Every `GitOutcome` maps to exactly one outcome: `OK` to `committed`, `NOTHING_TO_COMMIT` to `nothing_to_commit`, every
-other, `CAPABILITY_MISSING` of the native variant among them, to `failed` with `commit_failed` and the facts
+other, `REFUSED_BY_POLICY` of the native variant's refused capability among them, to `failed` with `commit_failed` and the facts
 `git_outcome` and `detail`.
 
 == Invariants and Failure Modes
@@ -366,7 +366,8 @@ link:{test}/GitStageAndCommitPrimitiveTrailerSourceTest.java[`GitStageAndCommitP
 carries `trailer_source` for a local, a machine and no stored trailer and for a refused name (`invalid_ignored`), without
 a value of the trailer, and no other outcome carries it.
 link:{test}/GitStageAndCommitPrimitiveDeclarationsTest.java[`GitStageAndCommitPrimitiveDeclarationsTest`]:: Every
-`GitOutcome` is mapped with its facts by a test derived from `GitOutcome.values()` at run time, `CAPABILITY_MISSING` to
+`GitOutcome` is mapped with its facts by a test derived from `GitOutcome.values()` at run time, `REFUSED_BY_POLICY` of a
+refused capability to
 `commit_failed`, and the registration with the attempt cap and the conditions of the reason set.
 link:{test}/CoAuthoredBySourceScanTest.java[`CoAuthoredBySourceScanTest`]:: The trailer key in no production source but
 `CommitMessages.java`, with the control that the scan sees the one occurrence there.
