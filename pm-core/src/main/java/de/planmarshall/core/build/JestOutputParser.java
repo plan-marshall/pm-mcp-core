@@ -125,22 +125,17 @@ public class JestOutputParser {
             String stripped = line.strip();
             Matcher header = SUITE_HEADER.matcher(line);
             if (header.matches()) {
-                module = moduleOf(header.group(1));
+                module = SkippedTest.moduleOf(header.group(1));
                 continue;
             }
             if (module != null && stripped.startsWith(SKIPPED_MARKER)) {
                 String name = stripped.substring(SKIPPED_MARKER.length()).strip();
                 if (!name.isEmpty()) {
-                    skipped.add(SkippedTest.recorded(module, name, null));
+                    SkippedTest.recorded(module, name, null).ifPresent(skipped::add);
                 }
             }
         }
         return List.copyOf(skipped);
-    }
-
-    private static String moduleOf(String suitePath) {
-        String[] segments = suitePath.split("/");
-        return segments.length > 1 ? segments[0] : "root";
     }
 
     /**

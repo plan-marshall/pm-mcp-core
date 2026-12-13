@@ -9,8 +9,13 @@
  */
 package de.planmarshall.core.build;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 /**
  * The ported tests of {@link GradleOutputParser} (PM-TEST-2): one case per plain-file fixture below
@@ -32,6 +37,40 @@ class GradleOutputParserTest extends ParsedBuildPortedTest {
 
     static List<BuildLogFixtures.Case> fixtures() {
         return BuildLogFixtures.load(DIRECTORY);
+    }
+
+    @Test
+    @DisplayName("a Unicode-space-only task label is dropped, never a throwing parse")
+    void aUnicodeSpaceOnlyLabelIsDropped() {
+        String logText = String.join("\n",
+                "> Task :\u2000:test",
+                "com.example.SkippedTest > off SKIPPED",
+                "> Task :pm-core:test",
+                "com.example.SkippedTest > on SKIPPED",
+                "3 tests completed, 1 skipped");
+
+        ParsedBuild build = GradleOutputParser.parse(logText);
+
+        assertAll("the Unicode-space label",
+                () -> assertEquals(List.of(new SkippedTest("pm-core", "com.example.SkippedTest > on", null)),
+                        build.skippedTests(), "The Unicode-space module is dropped"),
+                () -> assertEquals(TestCounts.from(2, 0, 1, null), build.testCounts(),
+                        "The task summary still supplies the counts"),
+                () -> assertTrue(build.diagnostics().isEmpty(), "The rest of the parse is intact"));
+    }
+
+    @Test
+    @DisplayName("a test name of a single non-breaking space is recorded, not refused")
+    void aNonBreakingSpaceNameIsRecorded() {
+        String logText = String.join("\n",
+                "> Task :pm-core:test",
+                "com.example.SkippedTest > \u00A0 SKIPPED",
+                "2 tests completed, 1 skipped");
+
+        ParsedBuild build = GradleOutputParser.parse(logText);
+
+        assertEquals(List.of(new SkippedTest("pm-core", "com.example.SkippedTest > \u00A0", null)),
+                build.skippedTests(), "The non-breaking name is recorded");
     }
 
     @Override
