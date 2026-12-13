@@ -37,15 +37,16 @@ import de.planmarshall.core.id.RoleName;
  * The members the workflow engine owns are typed, and so are the scope members whose writers other plans own: the
  * position ({@code scope_type}, {@code scope_id}, {@code title},
  * {@code phase}, {@code state}, {@code call_stack}), the scope's creation and phase instants ({@code created_at},
- * {@code phase_entered_at}), the epic's end ({@code terminal_reason}), the workspace's setup aspect
+ * {@code phase_entered_at}), the operator's pause ({@code pause}), the epic's end ({@code terminal_reason}), the
+ * workspace's setup aspect
  * ({@code setup_aspect}), the loop-back accounting ({@code loop_back_iteration}, {@code outline_loop_backs},
  * {@code policy_counters}), the waiver requests ({@code waiver_requests}), the retry counts
  * ({@code retry_counters}), the bindings of the current state ({@code active_job}, {@code active_jobs},
  * {@code active_tasks}), the condition overlay ({@code pending_condition}) and {@code updated_at}. Every other member of the closed schema that the codec carries is kept as the raw JSON
  * text it was read with ({@link #retained()}) and written back unchanged, so the engine never rewrites what another
  * component owns; a later component types a member by moving it from the retained set to the typed set, without a
- * format change. The two members the schema declares and a later plan owns (`pause`, `outline_review_revisions`) are
- * not carried yet, so a document carrying one is refused as an undeclared member.
+ * format change. The one member the schema declares and a later plan owns ({@code outline_review_revisions}) is
+ * not carried yet, so a document carrying it is refused as an undeclared member.
  * <p>
  * The record is immutable; the engine updates it through its {@code with…} copies. Its closed values (the phase, the
  * job kinds and states, the task states and outcomes, the condition kinds, the policy classes, the terminal reasons)
@@ -79,6 +80,8 @@ import de.planmarshall.core.id.RoleName;
  * @param setupAspect        the setup aspect a workspace's setup run is limited to; {@code null} otherwise
  * @param createdAt          the instant the scope was created; written once and never again
  * @param phaseEnteredAt     the instant the scope entered its current phase value
+ * @param pause              the operator's pause of the plan; {@code null} while it runs and for every scope that is
+ *                           not a plan. The activity ({@link #activity()}) is derived from it, never stored
  * @param updatedAt          the instant of the last write
  * @param retained           every member the codec carries outside the typed set, by name, as raw JSON text in its read
  *                           order
@@ -109,6 +112,7 @@ Map<String, Slot> slots,
 @Nullable String setupAspect,
 Instant createdAt,
 Instant phaseEnteredAt,
+@Nullable PlanPauseRecord pause,
 Instant updatedAt,
 Map<String, String> retained) {
 
@@ -129,6 +133,39 @@ Map<String, String> retained) {
 
     /** The reasons an epic's end records in {@code terminal_reason}. */
     public static final Set<String> TERMINAL_REASONS = Set.of("completed", "cancelled", "released");
+
+    /** The phase values of a plan that ended; a plan in one of them has no activity. */
+    public static final Set<String> TERMINAL_PHASES = Set.of("completed", "aborted");
+
+    /**
+     * The activity of a plan (Runtime Lifecycle § Pausing and Starting a Plan): running, pausing (running until its
+     * point) or paused. Derived on read from {@link WorkflowStatus#pause()} and the phase, never stored; a terminal
+     * plan has none of the three.
+     *
+     * @since 0.1
+     */
+    public enum Activity {
+
+        /** The plan runs. */
+        RUNNING("running"),
+
+        /** The plan runs until the point its pause names. */
+        PAUSING("pausing"),
+
+        /** The plan holds at its point. */
+        PAUSED("paused");
+
+        private final String wireName;
+
+        Activity(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the activity in the protocol */
+        public String wireName() {
+            return wireName;
+        }
+    }
 
     /** The longest title the schema admits. */
     static final int MAX_TITLE_LENGTH = 200;
@@ -200,6 +237,7 @@ Map<String, String> retained) {
                 (entity, task) -> requireNonBlank(entity, "active_tasks key"));
         slots = slots == null ? Map.of() : orderedCopy(slots, "slots", (key, slot) -> requireNonBlank(key, "slots key"));
         requireTerminalReason(scopeType, terminalReason);
+        requirePlanOnlyPause(scopeType, pause);
         if (setupAspect != null) {
             requireMatch(SETUP_ASPECT, setupAspect, "setup_aspect");
         }
@@ -217,6 +255,27 @@ Map<String, String> retained) {
     /** @return the condition overlay of the current state; empty when there is none */
     public Optional<PendingCondition> condition() {
         return Optional.ofNullable(pendingCondition);
+    }
+
+    /**
+     * The activity of the plan, derived on read from the pause record and the phase — never stored (PM-WF-23).
+     *
+     * @return {@code RUNNING}, {@code PAUSING} or {@code PAUSED}; empty for a terminal plan and for every scope that
+     *         is not a plan
+     */
+    public Optional<Activity> activity() {
+        if (scopeType != JournalScopeType.PLAN || TERMINAL_PHASES.contains(phase)) {
+            return Optional.empty();
+        }
+        if (pause == null) {
+            return Optional.of(Activity.RUNNING);
+        }
+        return Optional.of(pause.reachedAt() == null ? Activity.PAUSING : Activity.PAUSED);
+    }
+
+    /** @return the operator's pause of the plan; empty while it runs and for every scope that is not a plan */
+    public Optional<PlanPauseRecord> pauseRecord() {
+        return Optional.ofNullable(pause);
     }
 
     /**
@@ -641,6 +700,19 @@ Map<String, String> retained) {
         if (scopeType != JournalScopeType.EPIC) {
             throw new IllegalArgumentException("'terminal_reason' is kept for the epic scope only: "
                     + scopeType.wireName());
+        }
+    }
+
+    /**
+     * The pause is the plan's: the schema declares it for a plan scope only.
+     *
+     * @param scopeType the scope type
+     * @param pause     the pause record, {@code null} while the plan runs
+     * @throws IllegalArgumentException if a scope that is not a plan carries one
+     */
+    private static void requirePlanOnlyPause(JournalScopeType scopeType, @Nullable PlanPauseRecord pause) {
+        if (pause != null && scopeType != JournalScopeType.PLAN) {
+            throw new IllegalArgumentException("'pause' is kept for the plan scope only: " + scopeType.wireName());
         }
     }
 
