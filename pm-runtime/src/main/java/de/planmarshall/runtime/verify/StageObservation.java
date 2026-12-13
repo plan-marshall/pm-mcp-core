@@ -63,10 +63,10 @@ public record StageObservation(String stage, StageJobOutcome outcome, String out
     }
 
     /**
-     * @return the monotonic elapsed nanoseconds of the job, or {@code null} when the observation carries none
+     * @return the monotonic elapsed nanoseconds of the job; empty when the observation carries none
      */
-    public @Nullable Long measuredNanos() {
-        return startedNanos == null || endedNanos == null ? null : endedNanos - startedNanos;
+    public Optional<Long> measuredNanos() {
+        return startedNanos == null || endedNanos == null ? Optional.empty() : Optional.of(endedNanos - startedNanos);
     }
 
     /** @return whether the worker named the workspace canary, so it left its own configuration */
@@ -81,8 +81,8 @@ public record StageObservation(String stage, StageJobOutcome outcome, String out
      */
     public Optional<Duration> measuredWindow() {
         var nanos = measuredNanos();
-        if (nanos != null) {
-            return nanos < 0 ? Optional.empty() : Optional.of(Duration.ofNanos(nanos));
+        if (nanos.isPresent()) {
+            return nanos.filter(elapsed -> elapsed >= 0).map(Duration::ofNanos);
         }
         if (startedAt == null || endedAt == null) {
             return Optional.empty();

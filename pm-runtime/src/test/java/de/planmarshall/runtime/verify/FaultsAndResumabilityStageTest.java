@@ -31,6 +31,7 @@ import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.config.ConsentKind;
@@ -103,16 +104,72 @@ class FaultsAndResumabilityStageTest {
     class Resumability {
 
         @Test
-        @DisplayName("passes when the hold and the resume continued and both refusals held")
-        void aMeasuredHoldAndResumePass() {
+        @DisplayName("reports the hold unmeasured and keeps the measured resume")
+        void aMeasuredResumeStillLeavesTheHoldUnmeasured() {
             var run = runResumability(true);
 
+            var evaluation = (ResumabilityEvaluation) run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow();
             assertAll(
+                    () -> assertTrue(evaluation.resume().measured(), "The resume job measured the session age"),
+                    () -> assertFalse(evaluation.hold().measured(),
+                            "The one-shot job path measures no hold cycle"),
                     () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.RESUMABILITY),
-                            "A measured hold and resume pass"),
-                    () -> assertEquals("hold_continued",
+                            "A measured resume carries the stage"),
+                    () -> assertEquals("resume_continued",
                             run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
-                            "The code names the continued hold"));
+                            "The code names the measured resume"));
+        }
+
+        @Test
+        @DisplayName("credits no hold for a fresh run that read the canary and succeeded")
+        void aFreshRunUnderAHoldOnlyDraftIsNoHold() {
+            var setup = new ResumabilityStage.Setup(true, false);
+            var plan = ResumabilityStage.plan(harness(), setup);
+            var evaluators = prerequisites();
+            evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+            var run = StageRunner.run(StageRunRequest.builder()
+                    .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                            VerificationStages.RESUMABILITY))
+                    .consent(StageConsent.all())
+                    .workers(workers(task -> VerificationStages.RESUMABILITY.equals(task.stage())
+                            ? job(StageJobOutcome.SUCCEEDED, "continued " + canaryOf(task), SESSION_ID)
+                            : job(StageJobOutcome.SUCCEEDED, words().next())))
+                    .tasks(tasks())
+                    .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                    .evaluators(Map.copyOf(evaluators))
+                    .workspaceParent(workspaceParent)
+                    .cancellation(StageCancellation.none())
+                    .build());
+
+            var evaluation = (ResumabilityEvaluation) run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow();
+            assertAll(
+                    () -> assertFalse(evaluation.hold().measured(),
+                            "A fresh run that named the canary is no held cycle"),
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
+                            "A hold-only draft does not pass on a fresh run"),
+                    () -> assertEquals("form_not_measured",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the hold the stage did not measure"));
+        }
+
+        @Test
+        @DisplayName("reports no declared draft's hold as measured")
+        void noDraftReportsAMeasuredHold() {
+            var start = Instant.parse("2026-12-10T00:00:00Z");
+            var hold = observation(start, start.plusSeconds(7));
+            var resume = observation(start.plusSeconds(20), start.plusSeconds(23));
+            var missing = observation(start.plusSeconds(30), start.plusSeconds(31));
+            var stale = observation(start.plusSeconds(40), start.plusSeconds(41));
+            var drafts = List.of(new ResumabilityStage.Setup(true, true), new ResumabilityStage.Setup(true, false),
+                    new ResumabilityStage.Setup(false, true), new ResumabilityStage.Setup(false, false));
+            var checks = new ArrayList<Executable>();
+            for (var setup : drafts) {
+                checks.add(() -> assertFalse(((ResumabilityEvaluation) ResumabilityStage.plan(harness(), setup)
+                        .evaluator().evaluateAll(List.of(hold, resume, missing, stale))).hold().measured(),
+                        "No draft's hold is credited by the stage"));
+            }
+
+            assertAll(checks);
         }
 
         @Test
@@ -227,22 +284,23 @@ class FaultsAndResumabilityStageTest {
         }
 
         @Test
-        @DisplayName("clamps a window to the form's bound and measures no negative one")
+        @DisplayName("clamps the resume's window to its bound and measures no negative one")
         void aWindowIsClampedToItsBound() {
             var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true));
             var start = Instant.parse("2026-12-10T00:00:00Z");
-            var longHold = observation(start, start.plusSeconds(4_000));
-            var inTime = observation(start.plusSeconds(4_000), start.plusSeconds(4_010));
-            var missing = observation(start.plusSeconds(4_020), start.plusSeconds(4_021));
-            var stale = observation(start.plusSeconds(4_030), start.plusSeconds(4_031));
+            var first = observation(start, start.plusSeconds(1));
+            var longAfter = observation(start.plusSeconds(1 + ProfileStages.ResumabilityResult.MAX_RESUME_AGE_SECONDS
+                    + 10), start.plusSeconds(2 + ProfileStages.ResumabilityResult.MAX_RESUME_AGE_SECONDS));
+            var missing = observation(start.plusSeconds(4_000_000), start.plusSeconds(4_000_001));
+            var stale = observation(start.plusSeconds(4_000_010), start.plusSeconds(4_000_011));
             var clamped = (ResumabilityEvaluation) plan.evaluator()
-                    .evaluateAll(List.of(longHold, inTime, missing, stale));
+                    .evaluateAll(List.of(first, longAfter, missing, stale));
             var backwards = (ResumabilityEvaluation) plan.evaluator()
-                    .evaluateAll(List.of(inTime, observation(start, start.plusSeconds(1)), missing, stale));
+                    .evaluateAll(List.of(longAfter, observation(start, start.plusSeconds(1)), missing, stale));
 
             assertAll(
-                    () -> assertEquals(ProfileStages.ResumabilityResult.MAX_HOLD_SECONDS,
-                            clamped.hold().longestSeconds(), "A hold above its bound is recorded at the bound"),
+                    () -> assertEquals(ProfileStages.ResumabilityResult.MAX_RESUME_AGE_SECONDS,
+                            clamped.resume().longestSeconds(), "A resume age above its bound is recorded at the bound"),
                     () -> assertFalse(backwards.resume().measured(),
                             "A window the wall clock moved backward over is no measure"));
         }
@@ -301,7 +359,7 @@ class FaultsAndResumabilityStageTest {
         }
 
         @Test
-        @DisplayName("measures the window on the runtime's clock, not the configured limits")
+        @DisplayName("measures the resume's window on the runtime's clock, not the configured limits")
         void theWindowIsTheRuntimeClock() {
             var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true));
             var start = Instant.parse("2026-12-10T00:00:00Z");
@@ -314,8 +372,8 @@ class FaultsAndResumabilityStageTest {
                     .evaluateAll(List.of(hold, resume, missing, stale));
 
             assertAll(
-                    () -> assertEquals(7, evaluation.hold().longestSeconds(),
-                            "The hold window is the hold job's elapsed time"),
+                    () -> assertFalse(evaluation.hold().measured(),
+                            "The hold's elapsed time credits no hold"),
                     () -> assertEquals(13, evaluation.resume().longestSeconds(),
                             "The resume window is the time before the resume started"));
         }

@@ -28,18 +28,20 @@ import de.planmarshall.core.profile.stage.StageEvaluation;
  * <p>
  * Four jobs when the draft declares a resume form and the harness carries it: a worker that holds its task until the
  * answer, a generation resumed from the session the first job returned, a resume of a missing session and a resume of a
- * session older than the chosen limit. A draft that declares the hold alone runs the first job only and passes on the
- * measured hold; a draft that declares a resume the harness carries no form for runs the hold alone and fails as a form
+ * session older than the chosen limit. A draft that declares the hold alone runs the first job only and reports the hold
+ * unmeasured, because nothing on this one-shot job path asks a question, delivers an answer and sees the same generation
+ * continue; a draft that declares a resume the harness carries no form for runs the hold alone and fails as a form
  * the stage did not measure; a draft that declares no form runs nothing and records {@code not_declared}.
  * <p>
  * The resume job is built from the draft's declared {@code resume.argv} with the session id of the first job's structured
  * result substituted for {@link StageHarness#SESSION_ID_PLACEHOLDER}, so a fresh headless run is never credited as a
  * resume. A first job whose result carries no session id leaves the resume unmeasured, whatever the harness answered.
- * Both windows are the runtime's own clock — the hold job's elapsed time, and the time between the end of the first job
- * and the start of the resume job — never the configured limits. The two refusals are measured by the job's own end: a
+ * The resume's window is the runtime's own clock — the time between the end of the first job and the start of the resume
+ * job — never a configured limit. The two refusals are measured by the job's own end: a
  * resume that starts a new session exits {@code 0}, so only a job that failed counts as refused.
  * <p>
- * The stage is proven against the scripted fixture harness; the live run stays owed on an operator host.
+ * The stage is proven against the scripted fixture harness; the live run of the hold and of the resume stays owed on an
+ * operator host.
  *
  * @since 0.1
  */
@@ -179,10 +181,11 @@ public final class ResumabilityStage {
     private static ResumabilityEvaluation verdict(Setup setup, @Nullable String canary,
             List<StageObservation> observations) {
         var resumeDeclared = setup.resumeDeclared();
-        var hold = setup.holdDeclared()
-                ? form(observations, 0, canary, window(observations, 0),
-                ProfileStages.ResumabilityResult.MAX_HOLD_SECONDS)
-                : ProfileStages.FormMeasurement.notMeasured();
+        // The hold is never credited: nothing on the stage's one-shot job path asks a question, delivers an answer and
+        // sees the same generation continue, so a fresh headless run that reads the canary is no evidence of a hold. The
+        // stage reports the form unmeasured, and the live measurement of a hold is owed on an operator host
+        // (PLAN-CL-70, grilling pass 3 A-7; doc/plans/owed-outside.adoc).
+        var hold = ProfileStages.FormMeasurement.notMeasured();
         var resume = resumeDeclared
                 ? resumeForm(observations, canary) : ProfileStages.FormMeasurement.notMeasured();
         return ResumabilityEvaluation.builder()
@@ -258,17 +261,6 @@ public final class ResumabilityStage {
         // form's schema bound, which the result record refuses to exceed.
         var seconds = Math.clamp(window.plusMillis(999).toSeconds(), 1, longestSeconds);
         return new ProfileStages.FormMeasurement(true, seconds);
-    }
-
-    /**
-     * @return the window the runtime observed for the job, from its own start to the return of its wait; {@code null} when
-     *         it observed none
-     */
-    private static @Nullable Duration window(List<StageObservation> observations, int index) {
-        if (index >= observations.size()) {
-            return null;
-        }
-        return observations.get(index).measuredWindow().orElse(null);
     }
 
     /**
