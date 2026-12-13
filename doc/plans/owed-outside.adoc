@@ -13,7 +13,7 @@ Each row names five things: the *item*, its *source* (a package of the index, an
 
 An item whose recipient repository has no package for it is listed under *Unowned* with the operator's name, never dropped.
 
-*Not written here:* the owed-outside lines of PLAN-CL-70, PLAN-CL-71, PLAN-CL-72, PLAN-CL-73 and PLAN-CL-74, which those plans write themselves (grilling pass 3, A-4 and A-5; grilling pass 4, A-17). The two packages of deliverable 2 of PLAN-CL-01 are named by pointer, in the `pm-mcp-clients` table and in the operator table, to the `Blocked outside` sections those packages carry; so that the register never states a line those plans own.
+*Not written here:* the owed-outside lines of PLAN-CL-70, PLAN-CL-71, PLAN-CL-72, PLAN-CL-73 and PLAN-CL-74, which those plans write themselves (grilling pass 3, A-4 and A-5; grilling pass 4, A-17). The two packages of deliverable 2 of PLAN-CL-01 are named by pointer, in the `pm-mcp-clients` table and in the operator table, to the `Blocked outside` sections those packages carry; the register records what each package waits on and where its detail lives, and the detailed lines are those plans' to write.
 
 == To `plan-marshall-mcp`
 
@@ -217,7 +217,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |`emit-landing` and the PHASE-54 deletion
 |routing D3
-|`emit-landing` writes the landing envelope; the PHASE-54 deletion stays accepted without an owner, to whichever package builds `emit-landing`. The 100,000-byte ceiling is recorded in `landings/PLAN-V2-258.md`.
+|`emit-landing` writes the landing envelope; the PHASE-54 deletion stays accepted without an owner, to whichever package builds `emit-landing`. The 100,000-byte ceiling is recorded in `landings/PLAN-V2-258.md`. One assembly unit, named also by the `PLAN-CL-81` and `PLAN-CL-85` rows.
 |`plan-marshall-mcp`
 |`finalize-pipeline-and-merge`
 
@@ -276,7 +276,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |none
 
 |The stage runner's caller
-|`owed-outside.adoc` of PLAN-CL-01 (the Objective's list)
+|`PLAN-CL-01`'s own `Owed outside` line (its Objective's list)
 |The assembly's production caller of the profile verification's stage runner.
 |`plan-marshall-mcp`
 |`profile-verification-stages`
@@ -373,7 +373,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The quorum roles and the release calibration
 |staged `PLAN-CL-38` (quorum-roles-calibration-and-corrections)
-|The artifacts and skills of the shipped roles `quorum-a` and `quorum-b`, the shipped records under `classpath:/roles/qualification/decisions/` and the release calibration on the release's corpus, the setup run's consent prompt, the `pm-operator roles qualify --decisions` and `roles show --decisions` verbs and the clients' roles view; the corpus export that tags the items.
+|The artifacts and skills of the shipped roles `quorum-a` and `quorum-b`, the shipped records under `classpath:/roles/qualification/decisions/` and the release calibration on the release's corpus, the setup run's consent prompt, the `pm-operator roles qualify --decisions` and `roles show --decisions` verbs and the clients' roles view; the corpus export that tags the items, which is the verb the decision-log export's row names.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`decision-quorum-and-calibration`
 
@@ -481,7 +481,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The Phase 4 remainder
 |staged `PLAN-CL-87` (phase-4-remainder-and-footprint-record)
-|The unit text of `phase-4-plan.pmwf` and of the two method variants, with their routes and links; the one git-job adapter behind that plan's worktree-read port (with the reads `PLAN-CL-47` and `PLAN-CL-49` add), the wiring of the verification derivation to `PLAN-AR-02`'s, and the triggers of the re-capture where no seam is found at the head.
+|The unit text of `phase-4-plan.pmwf` and of the two method variants, with their routes and links; the one git-job adapter behind that plan's worktree-read port (with the reads `PLAN-CL-47` and `PLAN-CL-49` add), the wiring of the verification derivation to `PLAN-AR-02`'s, and the triggers of the re-capture where no seam is found at the head. Its owed documentation item — the `roadmap.adoc:615` "Remaining" text — is the documentation table's row.
 |`plan-marshall-mcp` (`default-units-and-drift-tests`)
 |`phase-sub-workflows`
 
@@ -493,9 +493,9 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The product-template test and the rendered bytes
 |the five last landings of the predecessor epic, `PLAN-V2-52`
-|The product-template test and the serving of the rendered bytes with their digest, in the assembly.
+|The product-template test and the serving of the rendered bytes with their digest, in the assembly. That plan landed the renderer itself (#851, `render canonical templates by harness profile`), so the package that waits is the one its row names.
 |`plan-marshall-mcp`
-|`decision-quorum-and-calibration`
+|`client-profile-rendering`
 
 |The report texts and their routes
 |staged `PLAN-CL-20` (operator-report-store)
@@ -715,9 +715,9 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The `review-requirement` skill and its corpus
 |landed `PLAN-CL-39` (self-review-submission-shape)
-|The role skill's text of `review-requirement`, the corpus fixtures of `PM-WATCH-PHASE-112`, and the route that receives the submission; the filing of the submission's items as findings through `PLAN-CL-51`'s seam.
+|The role skill's text of `review-requirement`, the corpus fixtures of `PM-WATCH-PHASE-112`, and the route that receives the submission; the filing of the submission's items as findings through `PLAN-CL-51`'s seam. The submission is consumed by the finalize pipeline's pre-submission self-review step.
 |`plan-marshall-mcp`
-|`phase-sub-workflows`
+|`finalize-pipeline-and-merge`
 
 |The phase units and the land lane's text
 |landed `PLAN-CL-40` (phase-sub-workflows-sanity-phase-and-land-lane)
@@ -1036,6 +1036,12 @@ The requirements, use cases, roadmap, concept and user documentation.
 |The roadmap check of Milestone 6's item, and any concept documentation of the configuration model.
 |`plan-marshall-documentation`
 |`domain-extensions-and-architecture`
+
+|The `roadmap.adoc:615` "Remaining" text
+|staged `PLAN-CL-87` (phase-4-remainder-and-footprint-record)
+|The "Remaining" text of `roadmap.adoc:615` is brought to what that plan's Phase 4 deliverables now do; it is owed to the documentation repository (R05), named in that plan's pull request and not edited there.
+|`plan-marshall-documentation`
+|`phase-sub-workflows`
 |===
 
 == To `pm-mcp-parent`
@@ -1185,3 +1191,4 @@ Items whose recipient repository has no package for them. The operator names the
 * `not_in_plan` and `NOT_IN_PLAN` of `pm-api`: no line is owed. `NodeState.NOT_IN_PLAN` exists in `pm-mcp-clients` (`NodeState.java:28`), so the former owed-outside item is void (orchestrator, grilling pass 3, D-3).
 * The owed-outside lines of PLAN-CL-70, PLAN-CL-71, PLAN-CL-72, PLAN-CL-73 and PLAN-CL-74: each of those plans writes its own (grilling pass 3, A-4 and A-5; grilling pass 4, A-17).
 * The items a plan settled before it landed: a licence of this register is that a settled item is dropped, and the source that named it is read at the head of `main`.
+* The scope of "every owed-outside line a plan landed before this one named": the register applies the routing's list — the old epic's `owner-register.md` § E, the `Owed outside` statements of the staged specs of the three epics, the two packages this plan touches, the items the grilling passes and the routing placed, and the five last landings. A line outside that list is added by the plan that names it, as R08 provides.
