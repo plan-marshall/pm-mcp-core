@@ -49,8 +49,8 @@ class MergeRefusalTest {
 
         assertAll("the table's coverage",
                 () -> assertEquals(Set.of(MergeRefusal.CONFLICT, MergeRefusal.QUEUE_REQUIRED,
-                                MergeRefusal.CHECKS_PENDING, MergeRefusal.REVIEW_REQUIRED, MergeRefusal.BLOCKED,
-                                MergeRefusal.DRAFT, MergeRefusal.METHOD_NOT_ALLOWED), mapped,
+                                MergeRefusal.CHECKS_PENDING, MergeRefusal.CHECKS_FAILED, MergeRefusal.REVIEW_REQUIRED,
+                                MergeRefusal.BLOCKED, MergeRefusal.DRAFT, MergeRefusal.METHOD_NOT_ALLOWED), mapped,
                         "the text-classifiable members have a row"),
                 () -> assertFalse(mapped.contains(MergeRefusal.UNKNOWN),
                         "unknown is the fallback, never a row"));
@@ -69,6 +69,24 @@ class MergeRefusalTest {
                     () -> assertEquals(row.fragment().toLowerCase(), row.fragment(),
                             "a row's fragment is lower case"));
         }
+    }
+
+    @Test
+    @DisplayName("places the failing-check row before the pending one")
+    void failingCheckRowPrecedesThePendingRow() {
+        assertEquals(Optional.of(MergeRefusal.CHECKS_FAILED),
+                MergeRefusal.bySignature(MergeRefusal.GITHUB, 405,
+                        "Required status check \"build\" is failing."),
+                "a failing required check is no pending one");
+    }
+
+    @Test
+    @DisplayName("keeps a check named 'is failing' out of the failing row")
+    void checkNamedIsFailingStaysPending() {
+        assertEquals(Optional.of(MergeRefusal.CHECKS_PENDING),
+                MergeRefusal.bySignature(MergeRefusal.GITHUB, 405,
+                        "Required status check \"is failing\" is expected."),
+                "the row's quote is outside the quoted check name");
     }
 
     @Test
