@@ -49,16 +49,25 @@ Staging-Time Surface Disjointness, item 2). It carries no lock and writes nothin
 `Admitted` (link:../adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR
 workflow-epic/002]).
 
+The candidate's own surface is resolved first. A surface that cannot be declared refuses the write `surface_undeclared`
+naming its offending entries. A member that is ordered with the candidate through `prerequisites`, transitively over
+either direction, is never compared: it can only start after the other reached `terminal.shipped`, so an undeclarable
+surface of an ordered member refuses no candidate.
+
 Two surfaces overlap in the tracked files both match plus the untracked entries they share. An overlap is admitted only
 when one row depends, transitively over `prerequisites`, on the other, so it can only start after the other reached
 `terminal.shipped`. An unordered overlap is refused `surface_overlap` naming the overlapping plans and paths and the
 recovery "re-cut the plans or declare the ordering".
 
+The scan evaluates every unordered member instead of returning at the first one it cannot evaluate: one refusal names
+every member whose surface cannot be evaluated together with every overlap it found, so a single refusal carries the
+whole recovery. The member rows named in that refusal are the rows to repair; the candidate's own undeclarable surface
+keeps `surface_undeclared`. An undeclarable surface is never read as empty or disjoint.
+
 The population is the rows the caller read, terminal rows included, filtered to the live partition of
 `EpicQueueRow.Status`: a terminal row, a transferred row and the epic's own archive are never members, so one unrelated
 member never blocks every candidate. The check carries no epic identity; the caller reads one epic's queue, so a row of
-another epic's ledger is never handed in, and that read is the boundary. An undeclarable candidate or member is refused
-`surface_undeclared` naming its entries, never read as empty or disjoint. `EpicStagingCheck.sharedFileCount` exposes the
+another epic's ledger is never handed in, and that read is the boundary. `EpicStagingCheck.sharedFileCount` exposes the
 size of two surfaces' overlap, the value the admission compares with the epic's `overlap_max_files`.
 
 == The acts on an ended epic

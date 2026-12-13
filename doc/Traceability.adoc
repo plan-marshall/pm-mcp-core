@@ -945,8 +945,10 @@ Implementation (of the staging-time surface disjointness of an epic's staged pla
 resolved against a workspace view of the files git tracks at the epic's `HEAD`, the module directories of module
 discovery and the ignored paths, with the `surface_undeclared` refusal naming its offending entries; and the staging
 check comparing a candidate with the epic's live rows, refusing `surface_overlap` when an overlap is not ordered through
-`prerequisites` and exposing the shared-file count the admission compares with `overlap_max_files`; the assembly's
-construction of the workspace view and the admission at start are not implemented here):
+`prerequisites`, never comparing a member ordered with the candidate, evaluating every unordered member so one refusal
+names every member it cannot evaluate beside every overlap, and exposing the shared-file count the admission compares
+with `overlap_max_files`; the assembly's construction of the workspace view and the admission at start are not
+implemented here):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/WorkspaceView.java[WorkspaceView],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DeclaredSurface.java[DeclaredSurface],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicStagingCheck.java[EpicStagingCheck]

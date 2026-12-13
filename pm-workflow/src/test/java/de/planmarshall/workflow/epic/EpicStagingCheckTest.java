@@ -38,6 +38,10 @@ import de.planmarshall.workflow.epic.EpicStagingCheck.Outcome;
  * {@code prerequisites}, one depending transitively on the other, and an unordered overlap is refused
  * {@code surface_overlap} naming the overlapping plans and paths.
  * <p>
+ * A member ordered with the candidate in either direction is never compared, so its undeclarable surface refuses no
+ * candidate. The scan evaluates every unordered member: one refusal names every member whose surface cannot be
+ * evaluated beside every overlap it found, so a single refusal carries the whole recovery.
+ * <p>
  * The population is exactly the rows the caller read, filtered to the live partition of the closed vocabulary. The check
  * carries no epic identity, so the caller's read of one epic's queue is the boundary: a row of another epic's ledger is
  * never handed in, and a terminal row of this epic is not a member.
