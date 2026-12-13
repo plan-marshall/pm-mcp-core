@@ -29,10 +29,11 @@ Build the two remaining pure checks of the gate honesty on the `GateFacts` type 
 - PLAN-V2-37 D5 (documentation for these checks): folded into deliverable 2 (R06); not a deliverable.
 - PM-WATCH-JOB-39 (the plan's completion report lists the side state of a plan that lands without CI): the record is built here, the report is the closure epic's.
 - Items 2, 3 and 4 of the Gate Honesty Verification are PLAN-AR-04; the `side_state` object type is defined there.
+- Leftover of PLAN-AR-14 (landing 2026-12-13, `landings/PLAN-AR-14.md`, C1, C3, E2, F1): deliverable 3; it shares the parsers and `core.build` with deliverables 1 and 2.
 
 ## Deliverables
 
-Two deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found.
+Three deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found.
 
 1. **The examined population (check 1; tests first, R10).** From a parsed build, the set of modules and source files actually compiled and tested must be non-empty and must cover every module mapped from the plan's realized file footprint (the mapping through the module roots and the build map arrives as input). `ParsedBuild` is extended with the examined modules the log names (a parser whose log names none says so, and the population is then `UNKNOWN`, never "empty and fine"); the extension is recorded in an ADR beside the skipped-test extension of PLAN-AR-04.
    - Done when: an empty population is refused, a footprint module missing from the log is named, a complete population passes, and a log that names no modules gives `UNKNOWN`, never a pass (matched controls over each parser family: Maven, Gradle, npm, pyproject). Each fails at `820d9a5c` (no population check) with a failing run id.
@@ -41,6 +42,10 @@ Two deliverables, one commit per concern, in this order. Each re-reads its point
 2. **The untracked side state, the artifact pattern table and the documentation of both checks (tests first, R10).** A compiled, test-pinned artifact pattern table in `core.build` (build output, dependency and tool caches, for example `target/`, `node_modules/`, `build/`, `__pycache__/`); a pure function from the listing of ignored paths to the `side_state` record: every path that matches a table entry or lies under `.marshall/**` is dropped, the rest is recorded, at most 100 paths with the total count (the bound is the fixed compiled constant of Timeouts & Budgets). It blocks nothing, changes no `gate_coverage`, and is not rendered to the model. The listing arrives through a seam implemented by the git contract operation (PLAN-PV-01); no `git` call is made here. Documentation inside this deliverable (R06, R05): the two sections of `core-build.adoc`, the ADR for the artifact pattern table and the examined population, the condense of § Gate Honesty Verification items 1 and 5, the amendment or deletion of PM-WATCH-JOB-39 where covered, and the Traceability rows of PM-EXEC-6.
    - Done when: an ignored fixture file a worker created is in `side_state` while `target/` and `node_modules/` are not; a path under `.marshall/` is dropped; 150 ignored paths give 100 paths and a total of 150; the table's entries are each pinned by a test; the record changes no `gate_coverage`. Each fails at `820d9a5c` with a failing run id.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+3. **The tests and statements of PLAN-AR-14 that cannot fail or that the code refutes (tests first, R10; leftover of PLAN-AR-14).** PLAN-AR-14's landing analysis left four items in `core.build`: the most-severe-first sort of `BaselineVerdictEngine.occurrencesOnTheBase` (`:166-168`) is covered by no test (a mutation removing it survives, because every mixed-severity case uses a base that the floor already filters); the Javadoc and the ADR claim a bound in code points that never splits a surrogate pair, with no test at the boundary; `SkippedTest.moduleOf("/x.js")` answers `x.js` (the file name as a module) while its Javadoc says a path without another segment to name is `root` (`SkippedTest.java:93-103`); and `core-build.adoc` says a log the schema accepts is always parsed to the end, which one removed throw path does not make true. Re-read the points at the head of `main` first (landing record `landings/PLAN-AR-14.md`, C1, C3, E2, F1).
+   - Done when: (a) a test with a plan list of one WARNING and one ERROR of the same fingerprint against a base holding one ERROR asserts WHICH diagnostic is baseline (the ERROR) and fails when the most-severe-first sort of BaselineVerdictEngine.occurrencesOnTheBase is removed (recorded mutation run); (b) a message with a supplementary character straddling the 400th code point yields a fingerprint input that never splits the surrogate pair, asserted, as the Javadoc and the ADR claim; (c) SkippedTest.moduleOf of a path with a leading separator and a file name only (`/x.js`) answers what its Javadoc says (`root`, the file name is no module) or the Javadoc says what the code answers, pinned by a test either way, and the choice is the label alignment with TestScopeDivergence.moduleForPath that PLAN-AR-11 inherits; (d) the sentence of core-build.adoc that a log the schema accepts is always parsed to the end is corrected to what the change removes (one throw path of SkippedTest.recorded). Each test fails at the head of main, or its mutation survives there, with a run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 
 ## Standing Constraints
@@ -86,6 +91,11 @@ Two deliverables, one commit per concern, in this order. Each re-reads its point
 - `doc/Traceability.adoc` [append]
 
 Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/build/GateFacts.java` (PLAN-AR-04 owns the type; this plan only fills its `side_state` member through the type's public constructor), `pm-core/src/main/java/de/planmarshall/core/store/JobRecord.java`, `job-record.schema.json`, `pm-providers/`, `doc/plans/README.adoc`, `pom.xml`.
+
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/build/SkippedTest.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictMatchTest.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/build/FailureFingerprintTest.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/build/TestScopeDivergenceTest.java`
 
 ## Dependencies and Sequencing
 

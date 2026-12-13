@@ -116,3 +116,9 @@ Routing applied per `standards/plan-profiles/default.md` (Handling leftovers): n
 - **L3-7 (digest without a derivation version)** — recorded as a Watch for PLAN-AR-13, which adds `job_facts` and the outcome of a job to the same fact: after its landing a stored fact stays `current` until a descriptor byte changes.
 - **L1-3 (`03-module-discovery.adoc:61`)** — recorded as a Watch; PLAN-AR-02 and PLAN-AR-13 edit that file and can correct the sentence in the same edit.
 - **Owed outside (R24)** — the call of `ModuleDiscoveryFact.write` from `setup.discover-modules` and the composition that registers `ModuleDiscoveryFact.kinds()` (plan-marshall-mcp); the concept and user documentation of module discovery (plan-marshall-documentation). Already recorded in the Watch of the discovery jobs.
+
+## Addendum 2026-12-13 (operator's standing rule for leftovers, R22 s3)
+
+- L3-1 (the `NullPointerException` on a module of `/`) is placed in PLAN-AR-02 deliverable 5 (staged, same package `core.discovery`); PLAN-AR-13 is started and cannot take it.
+- The minors of this record stay here; none is a leftover under R22 point 1.
+
