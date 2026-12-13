@@ -52,6 +52,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * The GitLab CI provider's new operations against a mock GitLab API: the check read, the merge-request creation and
@@ -297,5 +299,116 @@ class GitLabCiOperationsTest {
                 () -> assertEquals(Result.Outcome.REJECTED,
                         provider.cancelRun(foreign, SHA).outcome(), "the cancel is rejected"),
                 () -> assertTrue(routing.requests().isEmpty(), "no request is sent to the forge"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"created,QUEUED", "waiting_for_resource,QUEUED", "preparing,QUEUED", "pending,QUEUED",
+            "scheduled,QUEUED", "running,IN_PROGRESS", "success,COMPLETED", "failed,COMPLETED",
+            "canceled,COMPLETED", "skipped,COMPLETED", "manual,COMPLETED", "other,UNKNOWN"})
+    @DisplayName("checks maps every documented state")
+    void checksMapsEveryState(String status, CheckRuns.State expected) {
+        on("GET", PROJECT + "/repository/commits/" + SHA + "/statuses?per_page=100",
+                json("[{\"name\":\"external\",\"status\":\"" + status + "\"}]"));
+        on("GET", pipelinesTarget(), json("[]"));
+
+        assertEquals(expected, provider.checks(REPOSITORY, SHA).value().checks().getFirst().state(),
+                "the state is mapped by its documented name");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"success,SUCCESS", "failed,FAILURE", "canceled,CANCELLED", "skipped,SKIPPED",
+            "manual,ACTION_REQUIRED", "other,NONE"})
+    @DisplayName("checks maps every documented conclusion")
+    void checksMapsEveryConclusion(String status, CheckRuns.Conclusion expected) {
+        on("GET", PROJECT + "/repository/commits/" + SHA + "/statuses?per_page=100",
+                json("[{\"name\":\"external\",\"status\":\"" + status + "\"}]"));
+        on("GET", pipelinesTarget(), json("[]"));
+
+        assertEquals(expected, provider.checks(REPOSITORY, SHA).value().checks().getFirst().conclusion(),
+                "the conclusion is mapped by its documented name");
+    }
+
+    @Test
+    @DisplayName("checks answers a status page that is no array as failed")
+    void checksStatusPageIsNoArrayFails() {
+        on("GET", PROJECT + "/repository/commits/" + SHA + "/statuses?per_page=100", json("{}"));
+
+        assertEquals(Result.Outcome.FAILED, provider.checks(REPOSITORY, SHA).outcome(),
+                "a status page that is no array is refused");
+    }
+
+    @Test
+    @DisplayName("checks answers a job without a name as failed")
+    void checksJobWithoutNameFails() {
+        on("GET", PROJECT + "/repository/commits/" + SHA + "/statuses?per_page=100", json("[]"));
+        on("GET", pipelinesTarget(), json("[{\"id\":41}]"));
+        on("GET", PROJECT + "/pipelines/41/jobs?per_page=100", json("[{\"status\":\"success\"}]"));
+
+        assertEquals(Result.Outcome.FAILED, provider.checks(REPOSITORY, SHA).outcome(),
+                "a job without a name is refused");
+    }
+
+    @Test
+    @DisplayName("checks answers a pipeline page that is no array as failed")
+    void checksPipelinePageIsNoArrayFails() {
+        on("GET", PROJECT + "/repository/commits/" + SHA + "/statuses?per_page=100", json("[]"));
+        on("GET", pipelinesTarget(), json("{}"));
+
+        assertEquals(Result.Outcome.FAILED, provider.checks(REPOSITORY, SHA).outcome(),
+                "a pipeline page that is no array is refused");
+    }
+
+    @Test
+    @DisplayName("createPullRequest answers an answer without an iid as failed")
+    void createWithoutIidFails() {
+        on("POST", PROJECT + "/merge_requests", json("{\"web_url\":\"" + WEB_ORIGIN + "/x\"}"));
+
+        assertEquals(Result.Outcome.FAILED,
+                provider.createPullRequest(new PullRequestCreation(REPOSITORY, "f", "main", "t", "b", false)).outcome(),
+                "an answer without an iid is refused");
+    }
+
+    @Test
+    @DisplayName("findPullRequests answers a page that is no array as failed")
+    void findPageIsNoArrayFails() {
+        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100", json("{}"));
+
+        assertEquals(Result.Outcome.FAILED, provider.findPullRequests(REPOSITORY, "feature", null).outcome(),
+                "a page that is no array is refused");
+    }
+
+    @Test
+    @DisplayName("closePullRequest answers an unknown state as failed")
+    void closeUnknownStateFails() {
+        on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"weird\"}"));
+
+        assertEquals(Result.Outcome.FAILED, provider.closePullRequest(PULL_REQUEST, "reason").outcome(),
+                "an unknown state is no close decision");
+    }
+
+    @Test
+    @DisplayName("closePullRequest propagates a failed reason note")
+    void closeNoteFailurePropagates() {
+        on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"opened\"}"));
+        on("POST", PROJECT + "/merge_requests/" + IID + "/notes", Routing.json(500, "{}"));
+
+        assertAll("the failed note",
+                () -> assertEquals(Result.Outcome.FAILED, provider.closePullRequest(PULL_REQUEST, "r").outcome(),
+                        "a failed note is the operation's outcome"),
+                () -> assertEquals(2, routing.requests().size(), "no close follows a failed note"));
+    }
+
+    @Test
+    @DisplayName("a blank commit, branch or reason is rejected before a request")
+    void blankInputsAreRejected() {
+        assertAll("the refused inputs",
+                () -> assertEquals(Result.Outcome.REJECTED, provider.checks(REPOSITORY, " ").outcome(),
+                        "a blank commit is refused"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.findPullRequests(REPOSITORY, " ", null).outcome(), "a blank branch is refused"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.closePullRequest(PULL_REQUEST, " ").outcome(), "a blank reason is refused"),
+                () -> assertEquals(Result.Outcome.REJECTED, provider.cancelRun(REPOSITORY, " ").outcome(),
+                        "a blank commit is refused by the cancel"));
     }
 }

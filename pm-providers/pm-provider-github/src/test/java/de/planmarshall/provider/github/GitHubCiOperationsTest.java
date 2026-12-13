@@ -52,6 +52,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * The GitHub CI provider's new operations against a mock GitHub API: the check read with its completeness, the
@@ -481,5 +483,185 @@ class GitHubCiOperationsTest {
         assertAll("the refused cancel",
                 () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "the cancel is rejected"),
                 () -> assertTrue(routing.requests().isEmpty(), "no request is sent to the forge"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"success,SUCCESS", "failure,FAILURE", "neutral,NEUTRAL", "cancelled,CANCELLED",
+            "skipped,SKIPPED", "timed_out,TIMED_OUT", "action_required,ACTION_REQUIRED", "stale,STALE",
+            "startup_failure,STARTUP_FAILURE", "other,NONE"})
+    @DisplayName("checks maps every documented conclusion")
+    void checksMapsEveryConclusion(String conclusion, CheckRuns.Conclusion expected) {
+        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100",
+                json(checksBody(checkRun("build", "completed", conclusion))));
+
+        assertEquals(expected, provider.checks(REPOSITORY, SHA).value().checks().getFirst().conclusion(),
+                "the conclusion is mapped by its documented name");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"queued,QUEUED", "waiting,QUEUED", "pending,QUEUED", "requested,QUEUED",
+            "in_progress,IN_PROGRESS", "completed,COMPLETED", "other,UNKNOWN"})
+    @DisplayName("checks maps every documented state")
+    void checksMapsEveryState(String status, CheckRuns.State expected) {
+        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100",
+                json(checksBody(checkRun("build", status, "success"))));
+
+        assertEquals(expected, provider.checks(REPOSITORY, SHA).value().checks().getFirst().state(),
+                "the state is mapped by its documented name");
+    }
+
+    @Test
+    @DisplayName("checks answers a finished check without a conclusion as none")
+    void checksWithoutConclusionIsNone() {
+        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100",
+                json("{\"total_count\":1,\"check_runs\":[{\"name\":\"build\",\"status\":\"completed\"}]}"));
+
+        assertEquals(CheckRuns.Conclusion.NONE,
+                provider.checks(REPOSITORY, SHA).value().checks().getFirst().conclusion(),
+                "a missing conclusion is none, not a pass");
+    }
+
+    @Test
+    @DisplayName("checks answers a commit status without its context as failed")
+    void checksStatusWithoutContextFails() {
+        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100", httpError(403, "{}"));
+        on("GET", COMMIT_PATH + "/status", json("{\"statuses\":[{\"state\":\"success\"}]}"));
+
+        assertEquals(Result.Outcome.FAILED, provider.checks(REPOSITORY, SHA).outcome(),
+                "a status without a context is refused");
+    }
+
+    @Test
+    @DisplayName("checks fails when the check-suite read fails for another reason")
+    void checksSuiteServerErrorFails() {
+        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100", httpError(403, "{}"));
+        on("GET", COMMIT_PATH + "/status", json("{\"statuses\":[]}"));
+        on("GET", COMMIT_PATH + "/check-suites", httpError(500, "{\"message\":\"boom\"}"));
+
+        assertEquals(Result.Outcome.FAILED, provider.checks(REPOSITORY, SHA).outcome(),
+                "a suite read that broke is a failure");
+    }
+
+    @Test
+    @DisplayName("checks keeps the statuses when the suite read is forbidden")
+    void checksSuiteForbiddenIsIgnored() {
+        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100", httpError(403, "{}"));
+        on("GET", COMMIT_PATH + "/status",
+                json("{\"statuses\":[{\"context\":\"pending\",\"state\":\"pending\"},"
+                        + "{\"context\":\"error\",\"state\":\"error\"},"
+                        + "{\"context\":\"failure\",\"state\":\"failure\"}]}"));
+        on("GET", COMMIT_PATH + "/check-suites", httpError(403, "{}"));
+
+        Result<CheckRuns> result = provider.checks(REPOSITORY, SHA);
+
+        assertAll("the status-only read",
+                () -> assertTrue(result.isOk(), "the read still answers a value"),
+                () -> assertFalse(result.value().green(), "an incomplete read is never green"),
+                () -> assertEquals(CheckRuns.State.IN_PROGRESS,
+                        result.value().checks().getFirst().state(), "a pending status is in progress"));
+    }
+
+    @Test
+    @DisplayName("checks answers a suite without an app name as failed")
+    void checksSuiteWithoutNameFails() {
+        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100", httpError(403, "{}"));
+        on("GET", COMMIT_PATH + "/status", json("{\"statuses\":[]}"));
+        on("GET", COMMIT_PATH + "/check-suites",
+                json("{\"check_suites\":[{\"status\":\"completed\",\"conclusion\":\"success\"}]}"));
+
+        assertEquals(Result.Outcome.FAILED, provider.checks(REPOSITORY, SHA).outcome(),
+                "a suite without an app name is refused");
+    }
+
+    @Test
+    @DisplayName("cancelRun answers a run page without its member as failed")
+    void cancelRunWithoutRunsMemberFails() {
+        on("GET", runsTarget(), json("{}"));
+
+        assertEquals(Result.Outcome.FAILED, provider.cancelRun(REPOSITORY, SHA).outcome(),
+                "a page without its runs is refused");
+    }
+
+    @Test
+    @DisplayName("cancelRun answers a run without its head commit as failed")
+    void cancelRunWithoutHeadFails() {
+        on("GET", runsTarget(), json("{\"workflow_runs\":[{\"id\":1,\"status\":\"queued\"}]}"));
+
+        assertEquals(Result.Outcome.FAILED, provider.cancelRun(REPOSITORY, SHA).outcome(),
+                "a run without its head commit is refused");
+    }
+
+    @Test
+    @DisplayName("cancelRun fails closed when the run list is cut by the page cap")
+    void cancelRunPageCapFails() {
+        on("GET", runsTarget(), Routing.response(200, "{\"workflow_runs\":[]}",
+                Map.of("Content-Type", "application/json", "Link", "<https://other.example/next>; rel=\"next\"")));
+
+        assertEquals(Result.Outcome.FAILED, provider.cancelRun(REPOSITORY, SHA).outcome(),
+                "a cut run list is never a partial cancel");
+    }
+
+    @Test
+    @DisplayName("createPullRequest answers an answer without a number as failed")
+    void createWithoutNumberFails() {
+        on("POST", REPOSITORY_PATH + "/pulls", json("{\"html_url\":\"" + WEB_ORIGIN + "/pull/1\"}"));
+
+        assertEquals(Result.Outcome.FAILED,
+                provider.createPullRequest(new PullRequestCreation(REPOSITORY, "feature", "main", "t", "b", false))
+                        .outcome(),
+                "an answer without a number is refused");
+    }
+
+    @Test
+    @DisplayName("findPullRequests answers a page that is no array as failed")
+    void findPageIsNoArrayFails() {
+        on("GET", findTarget(OWNER, "feature"), json("{}"));
+
+        assertEquals(Result.Outcome.FAILED, provider.findPullRequests(REPOSITORY, "feature", null).outcome(),
+                "a page that is no array is refused");
+    }
+
+    @Test
+    @DisplayName("findPullRequests answers an entry without a state as failed")
+    void findEntryWithoutStateFails() {
+        on("GET", findTarget(OWNER, "feature"), json("[{\"number\":1,\"state\":\"weird\"}]"));
+
+        assertEquals(Result.Outcome.FAILED, provider.findPullRequests(REPOSITORY, "feature", null).outcome(),
+                "an entry without a known state is refused");
+    }
+
+    @Test
+    @DisplayName("closePullRequest answers an unknown state as failed")
+    void closeUnknownStateFails() {
+        on("GET", PULL_PATH, json("{\"state\":\"weird\"}"));
+
+        assertEquals(Result.Outcome.FAILED, provider.closePullRequest(PULL_REQUEST, "reason").outcome(),
+                "an unknown state is no close decision");
+    }
+
+    @Test
+    @DisplayName("closePullRequest propagates a failed reason comment")
+    void closeCommentFailurePropagates() {
+        on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("POST", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments", httpError(500, "{}"));
+
+        assertAll("the failed comment",
+                () -> assertEquals(Result.Outcome.FAILED, provider.closePullRequest(PULL_REQUEST, "r").outcome(),
+                        "a failed comment is the operation's outcome"),
+                () -> assertTrue(patchRequests.isEmpty(), "no close follows a failed comment"));
+    }
+
+    @Test
+    @DisplayName("a blank commit, branch or reason is rejected before a request")
+    void blankInputsAreRejected() {
+        assertAll("the refused inputs",
+                () -> assertEquals(Result.Outcome.REJECTED, provider.checks(REPOSITORY, " ").outcome(),
+                        "a blank commit is refused"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.findPullRequests(REPOSITORY, " ", null).outcome(), "a blank branch is refused"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.closePullRequest(PULL_REQUEST, " ").outcome(), "a blank reason is refused"),
+                () -> assertEquals(Result.Outcome.REJECTED, provider.cancelRun(REPOSITORY, " ").outcome(),
+                        "a blank commit is refused by the cancel"));
     }
 }
