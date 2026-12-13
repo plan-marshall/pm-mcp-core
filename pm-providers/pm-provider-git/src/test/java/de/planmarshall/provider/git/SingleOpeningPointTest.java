@@ -94,7 +94,7 @@ class SingleOpeningPointTest {
                 () -> assertTrue(namesAnOpeningConstruct("import static org.eclipse.jgit.api.Git.init;"),
                         "a static import of the api is refused"),
                 () -> assertTrue(namesAnOpeningConstruct("import static org.eclipse.jgit.storage.file"
-                                + ".FileRepositoryBuilder.setup;"),
+                        + ".FileRepositoryBuilder.setup;"),
                         "a static import of the storage builder is refused"));
     }
 
