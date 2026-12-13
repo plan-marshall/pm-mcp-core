@@ -2,7 +2,7 @@
   "id": "PLAN-CL-03",
   "slug": "generated-builder-check-and-doubles",
   "workstream": "WS-01",
-  "status": "staged",
+  "status": "running",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
