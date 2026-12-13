@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-81",
+  "slug": "epic-landing-linkage-and-mailbox-seams",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-81-epic-landing-linkage-and-mailbox-seams",
+  "pr": "889",
+  "landing": "landings/PLAN-CL-81.md",
+  "seq": 81
+}

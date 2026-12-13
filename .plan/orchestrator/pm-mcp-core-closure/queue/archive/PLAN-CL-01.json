@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-01",
+  "slug": "index-truth-and-package-closures",
+  "workstream": "WS-01",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "cl-01-index-truth-and-package-closures",
+  "pr": "888",
+  "landing": "landings/PLAN-CL-01.md",
+  "seq": 1
+}

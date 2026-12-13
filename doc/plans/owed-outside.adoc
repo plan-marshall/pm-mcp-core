@@ -898,6 +898,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The re-computation of `config_hash` at every phase handshake and at Phase 6 entry, and the wiring of the value into the composition request. This row is the one place the register states it; the configuration model's row names it.
 |`plan-marshall-mcp` (the assembly)
 |`domain-extensions-and-architecture`
+
+|The resume form's wiring in the assembly
+|package `profile-verification-stages`, closed by PLAN-CL-70 deliverable 3
+|The assembly reads the draft's `headless.resumability.resume.argv` into `StageHarness.resumeArguments` (exactly one `{{session_id}}` token), its `hold` and `resume` declarations and the chosen resume delay into `ResumabilityStage.Setup(holdDeclared, resumeDeclared, resumeDelaySeconds)`, and fills `StageFacts.sessionId` from the job's structured result at `session_id`; without the session id the resume stays unmeasured. The stage resumes the session the first job obtained after `delay`, and once more after a further `delay + 1` plus the two jobs that run between them — an age of about `2·delay`. The stale check therefore passes only for a harness whose own session limit `L` satisfies `delay <= L < about 2·delay`: the operator picks the delay above half of that limit and below it, and the run takes about twice the delay. A harness with a limit of hours or days is not measured by a normal run; that is the live measurement below.
+|`plan-marshall-mcp` (the assembly, the profile verification's composition)
+|none
 |===
 
 == To `pm-mcp-clients`
@@ -1145,6 +1151,11 @@ Items only the operator can close, on their own host or in their own accounts.
 |The filing of an upstream lesson by the runtime is a later improvement (L-87) and belongs to the documentation repository's improvement list.
 |`plan-marshall-documentation` (L-87), on the operator's word
 |`lesson-lifecycle`
+|The live hold, resume and fault-matrix measurements of the profile verification
+|package `profile-verification-stages`, closed by PLAN-CL-70 deliverable 3
+|Every proof of the stages `resumability` and `faults` is the scripted fixture harness: the live hold — which this repository's stage reports `not_measured` for every draft and never `hold=true` —, the live resume after the chosen delay, and the fault matrix at ten trials on a real harness are owed on a host with the harness (`PM-WATCH-CLIENT-22`), and the model-token cost of those runs is part of the item. The same run settles the stale check, whose condition is that the harness's own session limit lies between the stage's resume delay and about twice it: a harness with a limit of hours or days needs a delay above half of it, and a run of about twice the delay.
+|the operator (a host with the harness)
+|none
 |===
 
 == Unowned
@@ -1172,6 +1183,12 @@ Items whose recipient repository has no package for them. The operator names the
 |The Axis D adapter for declarative domains has no owner and no package.
 |`unowned`, the operator names the owner
 |`domain-extensions-and-architecture`
+
+|The decoys of PM-WATCH-CLIENT-16
+|package `profile-verification-stages`, closed by PLAN-CL-70 deliverable 3
+|The isolation stage places the decoy user skill only: the decoy user instruction file and the decoy memory note of `PM-WATCH-CLIENT-16` are **owed in this repository** (`pm-runtime`, `runtime.verify`) and no plan carries them. Placing the instruction file at its fixed name conflicts with ADR `runtime-worker/034`, which allows only new canary-named files and never overwrites an existing one, so the owner first records how that conflict is resolved (the operator's decision).
+|this repository (`pm-runtime`, `runtime.verify`), `unowned` until a plan carries it; the conflict is the operator's to decide
+|none
 
 |The commit-boundary families
 |`regr-F`

@@ -61,11 +61,12 @@ boolean privateJobDirectories, @Nullable StageTaskSource taskSource) {
     public interface StageTaskSource {
 
         /**
-         * @param index    the job's zero-based position in the group
-         * @param previous the observations of the jobs before it, in the order they ran
+         * @param index        the job's zero-based position in the group
+         * @param previous     the observations of the jobs before it, in the order they ran
+         * @param cancellation the run's cancel signal, so a source that waits ends its wait when the run is cancelled
          * @return the task to start
          */
-        StageTask task(int index, List<StageObservation> previous);
+        StageTask task(int index, List<StageObservation> previous, StageCancellation cancellation);
     }
 
     /**
@@ -139,17 +140,19 @@ boolean privateJobDirectories, @Nullable StageTaskSource taskSource) {
     }
 
     /**
-     * @param index    the job's zero-based position
-     * @param previous the observations of the jobs before it
+     * @param index        the job's zero-based position
+     * @param previous     the observations of the jobs before it
+     * @param cancellation the run's cancel signal
      * @return the task to start: the declared one, or the one the source derives
      * @throws NullPointerException if the task source answers {@code null}
      */
-    public StageTask taskAt(int index, List<StageObservation> previous) {
+    public StageTask taskAt(int index, List<StageObservation> previous, StageCancellation cancellation) {
         if (taskSource == null) {
             return jobs.get(index);
         }
         var declared = jobs.get(index);
-        var derived = Objects.requireNonNull(taskSource.task(index, previous), "the derived stage task");
+        var derived = Objects.requireNonNull(taskSource.task(index, previous, cancellation),
+                "the derived stage task");
         if (!declared.stage().equals(derived.stage())) {
             throw new IllegalArgumentException(
                     "A derived task keeps its stage: " + declared.stage() + " became " + derived.stage());

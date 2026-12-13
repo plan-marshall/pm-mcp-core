@@ -264,14 +264,14 @@ class StageRunnerMultiJobTest {
                     "A convenience group without a job is refused");
             assertThrows(IllegalArgumentException.class,
                     () -> StageJobGroup.builder().jobs(one).parallelism(2)
-                            .taskSource((index, previous) -> one.getFirst()).build(),
+                            .taskSource((index, previous, cancellation) -> one.getFirst()).build(),
                     "A group with a derived job runs one job at a time");
             var renamed = StageJobGroup.builder().jobs(one).parallelism(1)
-                    .taskSource((index, previous) -> new StageTask(VerificationStages.LAUNCH, one.getFirst().consent(),
-                            one.getFirst().probeKind(), one.getFirst().argv(), one.getFirst().workingDirectory(),
-                            one.getFirst().input()))
+                    .taskSource((index, previous, cancellation) -> new StageTask(VerificationStages.LAUNCH,
+                            one.getFirst().consent(), one.getFirst().probeKind(), one.getFirst().argv(),
+                            one.getFirst().workingDirectory(), one.getFirst().input()))
                     .build();
-            assertThrows(IllegalArgumentException.class, () -> renamed.taskAt(0, List.of()),
+            assertThrows(IllegalArgumentException.class, () -> renamed.taskAt(0, List.of(), StageCancellation.none()),
                     "A derived task of another stage is refused");
         }
 
