@@ -187,19 +187,12 @@ String settingsDigest) {
         if (!path.endsWith(TOML)) {
             return false;
         }
-        for (var entry : files.entrySet()) {
-            if (isAbsolute(entry.getKey())) {
-                continue;
-            }
-            var settings = normalize(entry.getKey());
-            if (escapes(settings)) {
-                continue;
-            }
-            if (GRADLE_SETTINGS.contains(fileName(settings)) && namesCatalog(settings, entry.getValue(), path)) {
-                return true;
-            }
-        }
-        return false;
+        return files.entrySet().stream()
+                .filter(entry -> !isAbsolute(entry.getKey()))
+                .map(entry -> Map.entry(normalize(entry.getKey()), entry.getValue()))
+                .filter(entry -> !escapes(entry.getKey()))
+                .filter(entry -> GRADLE_SETTINGS.contains(fileName(entry.getKey())))
+                .anyMatch(entry -> namesCatalog(entry.getKey(), entry.getValue(), path));
     }
 
     /**
