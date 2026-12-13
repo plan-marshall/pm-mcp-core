@@ -66,8 +66,9 @@ class MetricsEventIntervalTest {
     @DisplayName("leaves no sub-second interval to a caller's choice")
     void noSubSecondChoice() {
         assertEquals(List.of(1L, 0L, 0L),
-                List.of(MetricsEventInterval.INTERVAL.toSeconds(), MetricsEventInterval.INTERVAL.toMillisPart(),
-                        MetricsEventInterval.INTERVAL.toNanosPart()),
+                List.of(MetricsEventInterval.INTERVAL.toSeconds(),
+                        (long) MetricsEventInterval.INTERVAL.toMillisPart(),
+                        (long) MetricsEventInterval.INTERVAL.toNanosPart()),
                 "the interval should be exactly one second");
     }
 }

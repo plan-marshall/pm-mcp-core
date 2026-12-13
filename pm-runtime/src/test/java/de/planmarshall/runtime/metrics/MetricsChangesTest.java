@@ -99,7 +99,7 @@ class MetricsChangesTest {
         @DisplayName("yields the whole snapshot on the first call after a connection")
         void firstCall() {
             var registry = registry();
-            var clock = createMock(Clock.class);
+            Clock clock = createMock(Clock.class);
             expect(clock.instant()).andReturn(start());
             replay(clock);
 
@@ -116,7 +116,7 @@ class MetricsChangesTest {
         void burst() {
             var registry = registry();
             var beginning = start();
-            var clock = createMock(Clock.class);
+            Clock clock = createMock(Clock.class);
             expect(clock.instant()).andReturn(beginning)
                     .andReturn(beginning.plusMillis(400))
                     .andReturn(beginning.plusSeconds(1));
@@ -145,7 +145,7 @@ class MetricsChangesTest {
         void noChange() {
             var registry = registry();
             var beginning = start();
-            var clock = createMock(Clock.class);
+            Clock clock = createMock(Clock.class);
             expect(clock.instant()).andReturn(beginning).andReturn(beginning.plusSeconds(1));
             replay(clock);
             var changes = new MetricsChanges(registry, clock);
@@ -159,7 +159,7 @@ class MetricsChangesTest {
         void reconnect() {
             var registry = registry();
             var beginning = start();
-            var clock = createMock(Clock.class);
+            Clock clock = createMock(Clock.class);
             expect(clock.instant()).andReturn(beginning).andReturn(beginning.plusMillis(300)).andReturn(beginning);
             replay(clock);
             var changes = new MetricsChanges(registry, clock);

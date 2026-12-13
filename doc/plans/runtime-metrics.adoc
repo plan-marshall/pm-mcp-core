@@ -12,13 +12,48 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 The specification sections named are the single statement of what each task builds.
 
-. *The registry and its seam* over Micrometer: link:../specification/runtime-lifecycle/03-runtime-metrics.adoc#runtime-metrics[Runtime Lifecycle § The Runtime's Metrics], the opening paragraph.
-. *The closed catalogue*, each metric recorded by the code its table row names: § The Runtime's Metrics, the table; the disk-use step of link:../specification/runtime-lifecycle/01-startup-recovery-drain.adoc#periodic-sweep[§ Periodic Sweep]. Among its rows the metric `work.waits`, a count kept by the wait registrations whose label `kind` is the closed enum of the thirteen wait reasons of link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#_bounded_long_poll_progress_reset_waiting_primitives_pm_wf_8_pm_impl_4[Job Runtime § Wait Attribution] (`build`, `git`, `ci`, `model_job`, `review_bot_window`, `operator_wait`, `paused`, `merge_queue`, `merge_mutex`, `server_retry`, `provider_rate_limit`, `prerequisite`, `integrity_hold`). A sleep span the runtime observed — a divergence above the clock gap threshold — is attributed as a pause in the wait slices, as the specification states (link:../specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#clock-gap[Runtime Lifecycle § Clock Gap]; link:../specification/timeouts/02-runtime-leases-operator-web.adoc#clock-gap-threshold[Timeouts § Clock Gap Threshold]; link:../implementation-watch/runtime-lifecycle.adoc#PM-WATCH-LIFE-4[PM-WATCH-LIFE-4]). Settled (operator decision L2, 2026-11-28): `paused` is widened to cover the operator's pause and a sleep span the runtime observed, and the span gets no wait reason of its own (link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#_bounded_long_poll_progress_reset_waiting_primitives_pm_wf_8_pm_impl_4[Job Runtime § Wait Attribution]; `pm-core/src/main/resources/de/planmarshall/core/store/metrics.schema.json:123`). Open: the metrics library of the registry, whose dependency the section names and which needs the operator's word before it is added.
-. *The gauges and hourly windows set at start*: § The Runtime's Metrics, _Where they come from_.
-. *The endpoints and the stream*: § The Runtime's Metrics, _Local API_; link:../specification/timeouts/02-runtime-leases-operator-web.adoc#metrics-event-interval[Timeouts § Metrics Event Interval].
-. *No export of its own*: the metrics are read only through the local API, with no listener and no export route of the runtime for them: link:../specification/runtime-lifecycle/03-runtime-metrics.adoc#exposition[§ The Runtime's Metrics, _Exposition_]; the OpenMetrics text format is not part of this package (link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-86[Later Improvements, L-86]).
+. *The registry seam* over Micrometer: link:../specification/runtime-lifecycle/03-runtime-metrics.adoc#runtime-metrics[Runtime
+Lifecycle § The Runtime's Metrics], the opening paragraph. *Built by PLAN-CL-26*: the plain-Java port `MetricsRegistry` of
+`core.config` and its in-memory implementation; the Micrometer adapter and the registry bean are the assembly's.
+. *The closed catalogue*, each metric recorded by the code its table row names: § The Runtime's Metrics, the table; the
+disk-use step of link:../specification/runtime-lifecycle/01-startup-recovery-drain.adoc#periodic-sweep[§ Periodic Sweep].
+Among its rows the metric `work.waits`, a count kept by the wait registrations whose label `kind` is the closed enum of
+the thirteen wait reasons of
+link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#_bounded_long_poll_progress_reset_waiting_primitives_pm_wf_8_pm_impl_4[Job
+Runtime § Wait Attribution] (`build`, `git`, `ci`, `model_job`, `review_bot_window`, `operator_wait`, `paused`,
+`merge_queue`, `merge_mutex`, `server_retry`, `provider_rate_limit`, `prerequisite`, `integrity_hold`). A sleep span the
+runtime observed — a divergence above the clock gap threshold — is attributed as a pause in the wait slices, as the
+specification states
+(link:../specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#clock-gap[Runtime Lifecycle § Clock Gap];
+link:../specification/timeouts/02-runtime-leases-operator-web.adoc#clock-gap-threshold[Timeouts § Clock Gap Threshold];
+link:../implementation-watch/runtime-lifecycle.adoc#PM-WATCH-LIFE-4[PM-WATCH-LIFE-4]). Settled (operator decision L2,
+2026-11-28): `paused` is widened to cover the operator's pause and a sleep span the runtime observed, and the span gets no
+wait reason of its own
+(link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#_bounded_long_poll_progress_reset_waiting_primitives_pm_wf_8_pm_impl_4[Job
+Runtime § Wait Attribution]; `pm-core/src/main/resources/de/planmarshall/core/store/metrics.schema.json:123`). *Built by
+PLAN-CL-26*: `MetricCatalogue` with the twenty figures, `WaitReason` as the one enum of the reasons, and `MetricsRecorder`
+with the recording call at each owner the plan holds. The owners of the other reasons write through the workflow engine's
+seam (PLAN-CL-23 and the plans its table names).
+. *The gauges and hourly windows set at start*: § The Runtime's Metrics, _Where they come from_. *Built by PLAN-CL-26*:
+`ModelWindows` over the task rows and the `UsageRows` port, and `MetricsRecorder.restore`, which rebuilds the waits from
+the store; the per-owner gauges have no production call site in this repository yet.
+. *The endpoints and the stream*: § The Runtime's Metrics, _Local API_;
+link:../specification/timeouts/02-runtime-leases-operator-web.adoc#metrics-event-interval[Timeouts § Metrics Event
+Interval]. *Not built here*: the status resource and the `system.metrics` event are `pm-mcp-server`'s; this plan builds
+the snapshot and the interval-gated change feed they carry (`MetricsSnapshot`, `MetricsChanges`,
+`MetricsEventInterval`).
+. *No export of its own*: the metrics are read only through the local API, with no listener and no export route of the
+runtime for them: link:../specification/runtime-lifecycle/03-runtime-metrics.adoc#exposition[§ The Runtime's Metrics,
+_Exposition_]; the OpenMetrics text format is not part of this package
+(link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-86[Later Improvements, L-86]). No listener is
+opened by this plan.
 
-Left out: the usage aggregate (link:cleanup.adoc[`cleanup`]); the addressing of the entities a figure links to (the done package `entity-addressing`); `pm-operator system` and the system view (`pm-mcp-clients`).
+Left out: the usage aggregate (link:cleanup.adoc[`cleanup`]); the addressing of the entities a figure links to (the done
+package `entity-addressing`); `pm-operator system` and the system view (`pm-mcp-clients`).
+
+Owed outside (R24): the `MeterRegistry` bean and the Micrometer adapter behind the port (`quarkus-micrometer` in
+`pm-mcp-server` of `plan-marshall/plan-marshall-mcp`); the status resource, the runtime-wide stream's `system.metrics`
+event, and the `system.view`'s `runtime.version` and `runtime.started_at`; the figures' rendering in the clients.
 
 == Trace
 
