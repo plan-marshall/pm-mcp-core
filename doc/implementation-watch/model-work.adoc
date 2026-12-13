@@ -709,11 +709,13 @@ Source:: epic F0b/D14.
 Anchor:: link:../specification/model-work/08-epic-coordination.adoc#epic-surface-disjointness[Model Work § Staging-Time Surface Disjointness]
 Hazard:: One unrelated indeterminate member blocked every candidate: sibling-epic staged specs and a plan-less live
 entry blocked all emission, and a parse failure read as disjoint.
-Guard:: The staging-time half is covered by `EpicStagingCheckTest` and `DeclaredSurfaceTest`: the comparison population
-is exactly the live rows handed in, an unordered overlap refuses `surface_overlap` naming every plan and path, an overlap
-ordered through prerequisites is admitted, and an undeclarable surface refuses `surface_undeclared` per row. Remaining:
-a start compares the row's declared surface only with the same epic's running plans, so no member outside the epic can
-block a start — the admission of `PLAN-CL-08`, not built here.
+Guard:: The staging-time half is covered by `EpicStagingCheckTest`, `EpicPopulationTest` and `DeclaredSurfaceTest`: the
+population is an `EpicPopulation` naming its epic, a row attributed to another epic refuses `foreign_population_row`
+instead of being compared, an unordered overlap refuses `surface_overlap` naming every plan and path, an overlap ordered
+through prerequisites is admitted, an ordered member is never compared with the candidate, and an undeclarable surface
+refuses — `surface_overlap` when an overlap was also found, otherwise `surface_undeclared` — naming every unordered member
+it cannot evaluate, never read as disjoint. Remaining: a start compares the row's declared surface only with the same
+epic's running plans, so no member outside the epic can block a start — the admission of `PLAN-CL-08`, not built here.
 Fixture:: 95 of 581 sibling-epic-spec candidates across 25 epics plus one plan-marshall `NO_PLAN` placeholder row blocked
 emission;
 94 indeterminate candidates, about half from a self-collision; 12 of 62 case-variant headings → 0 overlaps (69
@@ -774,8 +776,10 @@ Hazard:: Ported-primitive and gate tests over store ports alone never meet an ar
 live epics.
 Guard:: Remaining: a real-corpus fixture over dated snapshots — every dated snapshot maps to its live `epic_id`, and
 staging a row of a live epic compares it only against that epic's own non-terminal rows. The engine half is covered by
-`EpicStagingCheckTest` and `DeclaredSurfaceTest`: the population is exactly the live rows handed in, and a surface the
-check cannot declare refuses `surface_undeclared` per row, never as a population-wide indeterminate count. The
+`EpicStagingCheckTest`, `EpicPopulationTest` and `DeclaredSurfaceTest`: the population is an `EpicPopulation` naming its
+epic, its own rows carrying the terminal ones the prerequisite graph is built from and filtered to the live partition for
+the comparison, a row attributed to another epic refuses `foreign_population_row`, and one refusal names every row whose
+surface cannot be declared, never read as a population-wide indeterminate count. The
 enumeration of dated snapshots is not built here; it belongs to the assembly's epic reads.
 Fixture:: `code-intelligence-substrate-26-09-21`, `review-apparatus-26-09-21`, `test-quality-26-09-21`,
 `truthful-signals-26-09-21` (4 of 9 live epics); review-apparatus measured `candidates_indeterminate: 96`, of which

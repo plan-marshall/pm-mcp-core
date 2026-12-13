@@ -1,0 +1,67 @@
+= ADR 004: The staging population is one epic's rows, attributed to that epic
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-13.
+
+== Context
+
+Model Work § Staging-Time Surface Disjointness, item 2 and item 4, makes the staging check an epic-local comparison:
+there is no cross-epic comparison. The check of ADR `workflow-epic/002` therefore compares the candidate with the rows
+one epic's queue holds, and it carries no lock and writes nothing.
+
+`EpicQueueRow` carries no epic id (PLAN-CL-05): the row is keyed by its plan id and the epic is the directory the row
+file lies in. A caller that hands in a plain list of rows therefore cannot be checked, and the check cannot tell a live
+row of a sibling epic from one of its own; the first text of ADR `002` left that boundary to the caller's read alone.
+The PLAN-CL-07 Done-when clause asked for a population that holds another epic's row and left it unbuilt for that
+reason.
+
+Two ways were open: give the population a value that names its epic, or keep the contract entirely with the caller and
+withdraw the clause. A change to `EpicQueueRow` or a schema file was not open — PLAN-CL-05 owns the row.
+
+== Decision
+
+`de.planmarshall.workflow.epic.EpicPopulation` is the population of the staging check. It carries the epic id the
+candidate is staged into and the rows the caller read, each row as a `Member` carrying the epic of the queue file it came
+from. `EpicPopulation.of(epicId, rows)` attributes every row the caller read to that epic; a `Member` may name another
+epic, and `foreignMembers()` names the members `EpicStagingCheck` refuses as `foreign_population_row`, naming the row,
+instead of comparing. `rows()` answers the rows of the population's own epic, terminal rows included: the check builds
+its prerequisite graph from all of them and filters only the comparison to the live partition.
+
+`EpicStagingCheck.check` takes the population in place of the plain row list. `EpicQueueRow`, the queue schema and the
+store are unchanged. The assembly's callers pass the epic id with the rows they read; that is owed outside this
+repository (PLAN-CL-89).
+
+== Alternatives Considered
+
+Keeping the plain row list and stating in the guide that the caller owns the read was the operator's other option
+(2026-12-13) and was rejected: the check would keep an untestable boundary, and the PLAN-CL-07 clause would have to be
+withdrawn for a contract the code could hold. Adding an epic id to `EpicQueueRow` was rejected because the row is the
+schema's and a second plan owns it, and because the row's file location already carries the epic. A map of epic id to
+rows was rejected in favour of the explicit `Member`: the attribution of one row is what the refusal names, so it is a
+per-row value, not a lookup key.
+
+== Consequences
+
+The population is one value the caller builds from one epic's queue, and a row the caller attributes to another epic is
+a caller error the check reports instead of comparing. The guard rests on the attribution: `of` attributes every row it
+is given to the population's epic, so a caller that reads across epics must attribute each row through a `Member` of its
+own — the population trusts the attribution it is handed, and a sibling row attributed to the own epic is outside the
+guard. The guard therefore fires only for a caller that attributes rows itself; the documented one-queue read through
+`of` cannot produce a foreign row, and the refusal exists so that such a caller's mistake is named rather than silently
+compared. A caller that reads one epic's queue and attributes every row through `EpicPopulation.of` needs no further
+change.
+The epic id is validated against the epic-id grammar of the epic header schema; `EpicHeader`'s pattern is package-private
+in `pm-core`, so `EpicPopulation` carries its own copy of the schema's pattern, the way `EpicQueueRow` carries its member
+patterns, and a change to the schema must reach both. `EpicQueueRow` stays free of epic identity, and the row's file
+location stays the one place a row's epic is stored.
+
+== Source
+
+Work package `epic-staging-check-members-and-population` (PLAN-CL-89, operator decision of 2026-12-13: the population
+names its epic). Model Work § Staging-Time Surface Disjointness, items 2 and 4; PM-WATCH-DISP-16; ADR `workflow-epic/002`.
