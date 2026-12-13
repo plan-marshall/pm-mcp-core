@@ -1,0 +1,59 @@
+= ADR runtime-metrics/002: The Snapshot Is Complete and the Feed Is Interval-Gated
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-13.
+
+== Context
+
+The status resource answers every metric of the registry with its labels, and the runtime-wide stream carries
+`system.metrics` with the figures that changed, at most once per metrics event interval — one second, a compiled
+constant (Runtime Lifecycle Specification § The Runtime's Metrics, "Local API"; Timeouts & Budgets Specification §
+Metrics Event Interval). A client that reconnects has missed the events it was not there for; a client that never
+disconnects must not be flooded with one event per increment.
+
+A feed that emitted on every change would violate the interval the specification fixes, and a snapshot that omitted an
+unmeasured figure would hide exactly the absence the operator must see.
+
+== Decision
+
+`MetricsSnapshot.capture(registry)` is every figure of the registry's catalogue at one instant: every recorded instance,
+and an `unavailable` value for a figure nothing recorded, so the snapshot's size is the catalogue's, never less.
+
+`MetricsChanges` answers at most once per `MetricsEventInterval.INTERVAL`:
+
+* the whole snapshot on the first call after a connection, and again after `reconnect()`;
+* nothing inside the interval, and nothing in an interval whose captured set equals the last emitted one;
+* otherwise the figures that differ from the last emitted set. The set is captured at the call, so a burst of changes
+  inside one interval yields one set with the latest values, never one event per change.
+
+The interval is the compiled constant of `pm-core` (`MetricsEventInterval`), not a setting: the specification calls it
+fixed.
+
+== Alternatives Considered
+
+* *Emit per change and let the transport throttle*: refused. The specification bounds the event, not the transport, and a
+  throttled transport would drop the latest value or the interval guarantee, depending on where it acts.
+* *Accumulate changes between calls and emit the accumulation*: refused. An accumulation can carry a stale value for a
+  figure that changed twice; capturing at the call always carries the latest.
+* *Omit unmeasured figures from the snapshot*: refused. The client would render "not present" where the specification says
+  `unavailable`, and the two are different answers.
+
+== Consequences
+
+* The feed's first event after a reconnect is the snapshot, so a client needs no separate bootstrap call.
+* A drain inside the interval is a no-op, so a caller may call it per event without violating the interval.
+* The workflow engine's per-scope `tokens.changed` reads the same interval constant.
+
+== Source
+
+The pull request of PLAN-CL-26 (`feature/cl-26-runtime-metrics`); work package
+link:../../../../doc/plans/runtime-metrics.adoc[`runtime-metrics`], tasks 4 and 5;
+link:../../../../doc/specification/runtime-lifecycle/03-runtime-metrics.adoc#runtime-metrics[Runtime Lifecycle § The
+Runtime's Metrics]; link:../../../../doc/specification/timeouts/02-runtime-leases-operator-web.adoc#metrics-event-interval[Timeouts
+& Budgets § Metrics Event Interval]; operator decision 2026-12-11 (grilling pass 3, I18).
