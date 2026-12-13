@@ -1,0 +1,57 @@
+= ADR provider-git 021: A Refused Path Is Named by a Non-Blank Detail
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-13
+
+== Context
+
+`JGitOperations.commit` returned `GitResult.of(PATH_REFUSED, refused.get())` outside its `try`, and `readTreeAt`,
+`blame`, `diff`, `logRange` and `captureRefWrite` reported a refused path with `GitResult.of(PATH_REFUSED, path)`. The
+library's `GitResult.of` refuses a blank detail with an `IllegalArgumentException` (PLAN-PV-10's analysis, L3-1), so the
+empty path `""` — which the textual rules of `CommitPaths` and `GitPathRule` refuse — did not answer `PATH_REFUSED` at
+all: the commit threw, the project reads mapped the exception to `FAILED`, and the capture ref write failed the same
+way. A path made only of whitespace or control characters reaches the same state: the rule refuses it, and its text is
+blank.
+
+The analysis of PLAN-PV-10 named `commit`, `readTreeAt` and `blame`; the sweep this plan ran found three further sites
+of the same shape: `diff` (a refused path of the listed set), `logRange` (a refused prefix) and `captureRefWrite` (a
+plan id that derives no ref name, the empty one among them).
+
+== Decision
+
+One helper, `CommitPathRefusals.refusedPath(String)`, produces every refusal of a path: `PATH_REFUSED` with the path's
+own text as the detail, or the fixed wording `empty path` when the text is blank. The fixed wording is the smallest
+statement that is true — the path has no nameable text, and naming it would itself be blank. Every operation that
+refuses a path of its input or of the index answers through it, so the detail rule has one place: `commit` (the listed
+path and the tracked-tree name), `readTreeAt`, `blame`, `diff`, `logRange` and `captureRefWrite`.
+
+The outcome is unchanged — `PATH_REFUSED` with a detail that still names the path wherever it has text — so a caller
+reading the detail of a non-blank refusal sees what it saw before.
+
+== Alternatives Considered
+
+* *Guard only the empty string.* Refused: a path of whitespace or control characters is refused by the same rules and its
+  text is blank, so the guard would move the exception to another input.
+* *Answer a non-`PATH_REFUSED` outcome for a blank path.* Refused: the path rules refuse the input, and the outcome is
+  the contract's way of saying so; a second outcome for one refusal class would make the caller's switch wrong.
+* *Give the helper the refused-path rule as well.* Not done: the rules that decide whether a path is refused stay in
+  `CommitPaths`, `GitPathRule`, `CommitPathRefusals` and the tracked-tree read; the helper owns the detail rule alone,
+  which is what the sites share.
+
+== Consequences
+
+The empty path — and every blank path — answers `PATH_REFUSED` with `empty path`, through one method. A future operation
+that refuses a path calls the same method; a new site that builds the result by hand is what a review rejects. The
+detail of a blank refusal cannot name the input, which is stated here rather than hidden behind an exception.
+
+== Source
+
+* `landings/PLAN-PV-10.md` L3-1 of the epic `pm-mcp-core-providers`
+* `PLAN-PV-12` Deliverable 1
+* ADR provider-git/003 (the commit is the listed paths), ADR provider-git/006 (the shared path rule)

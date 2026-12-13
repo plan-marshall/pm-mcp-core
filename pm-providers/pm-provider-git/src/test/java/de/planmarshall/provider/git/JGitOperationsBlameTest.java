@@ -168,6 +168,18 @@ class JGitOperationsBlameTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("an empty path is refused with the fixed non-blank detail")
+    void emptyPathIsRefused() throws Exception {
+        story();
+
+        var result = git.blame(new BlameInput(repo, HEAD, "", null));
+
+        assertAll(
+                () -> assertEquals(GitOutcome.PATH_REFUSED, result.outcome(), "the empty path is refused"),
+                () -> assertEquals("empty path", result.detail(), "the refusal names the empty path"));
+    }
+
+    @Test
     @DisplayName("an ambiguous revision is refused")
     void ambiguousRevision() throws Exception {
         story();

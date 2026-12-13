@@ -10,6 +10,8 @@
 package de.planmarshall.provider.git;
 
 import de.cuioss.git.document.core.CapabilityRefusedException;
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
 import de.cuioss.git.document.core.RefusingFS;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -54,6 +56,25 @@ import org.jspecify.annotations.Nullable;
  */
 @UtilityClass
 public final class CommitPathRefusals {
+
+    /**
+     * The detail of a refused path whose whole text is blank: the path has no nameable text, and naming it would itself
+     * be a blank detail, which the library's {@code GitResult.of} refuses.
+     */
+    static final String EMPTY_PATH = "empty path";
+
+    /**
+     * The refusal of one path: {@link GitOutcome#PATH_REFUSED} with a detail that is never blank. A path with text names
+     * itself; a path whose whole text is blank answers the fixed {@link #EMPTY_PATH} wording. Every operation of the
+     * module that refuses a path answers through this method, so the detail rule has one place.
+     *
+     * @param path the refused path
+     * @param <V>  the value type of the refusing operation
+     * @return {@link GitOutcome#PATH_REFUSED} with the naming detail
+     */
+    public static <V> GitResult<V> refusedPath(String path) {
+        return GitResult.of(GitOutcome.PATH_REFUSED, path.isBlank() ? EMPTY_PATH : path);
+    }
 
     /**
      * The textual rule, the one the commit shares with the staging set.

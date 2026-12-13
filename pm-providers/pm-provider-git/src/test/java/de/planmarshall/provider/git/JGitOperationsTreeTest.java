@@ -118,6 +118,18 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("an empty path is refused with the fixed non-blank detail")
+    void emptyPathIsRefused() throws Exception {
+        treeFixture();
+
+        var listing = git.readTreeAt(new ReadTreeAtInput(repo, HEAD, ""));
+
+        assertAll(
+                () -> assertEquals(GitOutcome.PATH_REFUSED, listing.outcome(), "the empty path is refused"),
+                () -> assertEquals("empty path", listing.detail(), "the refusal names the empty path"));
+    }
+
+    @Test
     @DisplayName("a bracket in a path is a literal path, not a glob")
     void bracketIsLiteral() throws Exception {
         treeFixture();

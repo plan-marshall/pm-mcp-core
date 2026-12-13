@@ -182,7 +182,7 @@ public final class JGitOperations implements GitOperations {
         List<String> paths = input.paths();
         var refused = refusedCommitPath(input.root(), paths);
         if (refused.isPresent()) {
-            return GitResult.of(GitOutcome.PATH_REFUSED, refused.get());
+            return CommitPathRefusals.refusedPath(refused.get());
         }
         try (Repository repository = openRepository(input.root()); Git git = Git.wrap(repository)) {
             var held = refusedState(repository, paths);
@@ -228,7 +228,7 @@ public final class JGitOperations implements GitOperations {
             throws IOException {
         var trackedTree = CommitPathRefusals.refusedTrackedTrees(repository, paths);
         if (!trackedTree.isEmpty()) {
-            return Optional.of(GitResult.of(GitOutcome.PATH_REFUSED, trackedTree.first()));
+            return Optional.of(CommitPathRefusals.refusedPath(trackedTree.first()));
         }
         return refusedConflict(repository, paths)
                 .map(path -> GitResult.<CommitInfo>of(GitOutcome.FAILED,
