@@ -58,6 +58,7 @@ import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.util.FS;
+import org.eclipse.jgit.util.FileUtils;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -497,7 +498,7 @@ public final class JGitOperations implements GitOperations {
      * @throws IOException when the link cannot be read or the index cannot be written
      */
     private static void stageReplacingLink(Repository repository, String path) throws IOException {
-        var target = Files.readSymbolicLink(repository.getWorkTree().toPath().resolve(path)).toString();
+        var target = FileUtils.readSymLink(repository.getWorkTree().toPath().resolve(path).toFile());
         try (var inserter = repository.newObjectInserter()) {
             var blob = inserter.insert(Constants.OBJ_BLOB, target.getBytes(StandardCharsets.UTF_8));
             inserter.flush();
