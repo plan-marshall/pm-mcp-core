@@ -226,9 +226,8 @@ class PlanLocationTest {
     void danglingLiveLinkIsUnreadable() throws Exception {
         var planId = planId();
         var plans = liveDirectory(planId).getParent();
-        Files.createDirectories(plans.getParent());
         // Fixture: the link exists and its target does not, so the entry's existence cannot be judged
-        Files.createSymbolicLink(plans, base.resolve("missing-plans"));
+        SymbolicLinks.createOrSkip(plans, base.resolve("missing-plans"));
 
         var answer = location.locate(planId);
 
@@ -240,9 +239,8 @@ class PlanLocationTest {
     void danglingArchiveLinkIsUnreadable() throws Exception {
         var planId = planId();
         var archive = archiveDirectory(planId).getParent();
-        Files.createDirectories(archive.getParent());
         // Fixture: the link exists and its target does not, so the entry's existence cannot be judged
-        Files.createSymbolicLink(archive, base.resolve("missing-archive"));
+        SymbolicLinks.createOrSkip(archive, base.resolve("missing-archive"));
 
         var answer = location.locate(planId);
 
