@@ -1,0 +1,33 @@
+Provenance of the discovery-job fixtures
+========================================
+
+maven-reactor-output.txt
+------------------------
+Recorded, not generated in a test.
+
+Tool: Apache Maven 3.9.x through the repository's own wrapper (the plugin versions the output names
+are help:3.5.2 and dependency:3.11.0).
+Command: mvn help:all-profiles dependency:tree -DoutputType=text -pl pm-core,pm-workflow,pm-runtime
+Recorded: 2026-12-13 in the worktree of PLAN-AR-13 of this repository, run through the build seam
+(`plan-marshall:build-maven:maven`), log file
+`.plan/local/plans/NO_PLAN/build-results/pm-core,pm-workflow,pm-runtime/maven-2026-12-13-090300.log`.
+The fixture is that log, with three differences and no other change:
+
+  1. the `from <absolute path>` lines name the module directory instead of the recording machine's
+     absolute path;
+  2. the three dependency trees are trimmed to the modules' direct dependencies and a few
+     transitives (every kept line is verbatim);
+  3. the "Downloading from ..." lines between the sections are dropped.
+
+gradle-build-output.txt
+-----------------------
+Transcribed, not recorded: this repository has no Gradle build and the recording machine carries no
+Gradle installation, so the file is the plain-console format of Gradle 9.9.4 as its user manual
+documents it (§ Viewing Dependencies, § Listing project properties, § Listing tasks), transcribed onto
+a two-project skeleton (`discovery-fixture` with `:app` and `:lib`).
+Command the recording names: ./gradlew properties dependencies tasks --console=plain
+Version: Gradle 9.9.4.
+Every format line (the dashed project headers, the `<configuration> - <description>.` headers, the
+`+--- ` / `\--- ` tree markers with five-character nesting, the `No dependencies` marker, the
+`key: value` property lines and the `<Group> tasks` headings) is the documented one; the dependency
+coordinates, the profile and property values, and the two project names are the fixture's own.

@@ -1,0 +1,96 @@
+> Task :properties
+
+------------------------------------------------------------
+Root project 'discovery-fixture'
+------------------------------------------------------------
+
+allprojects: [root project 'discovery-fixture', project ':app', project ':lib']
+ant: org.gradle.api.internal.project.DefaultAntBuilder@1a2b3c4d
+buildDir: /work/discovery-fixture/build
+plugins: [org.gradle.api.plugins.HelpTasksPlugin@1a2b3c4d, org.gradle.api.plugins.JavaPlugin@2b3c4d5e, org.gradle.api.plugins.ApplicationPlugin@3c4d5e6f]
+sourceSets: [source set main, source set test]
+version: 1.0.0
+
+------------------------------------------------------------
+Project ':app'
+------------------------------------------------------------
+
+buildDir: /work/discovery-fixture/app/build
+plugins: [org.gradle.api.plugins.HelpTasksPlugin@4d5e6f70, org.gradle.api.plugins.JavaPlugin@5e6f7081]
+sourceSets: [source set main, source set test, source set integrationTest]
+
+------------------------------------------------------------
+Project ':lib'
+------------------------------------------------------------
+
+buildDir: /work/discovery-fixture/lib/build
+plugins: [org.gradle.api.plugins.HelpTasksPlugin@6f708192, org.gradle.api.plugins.JavaLibraryPlugin@708192a3]
+sourceSets: [source set main, source set test]
+
+> Task :dependencies
+
+------------------------------------------------------------
+Root project 'discovery-fixture'
+------------------------------------------------------------
+
+No dependencies
+
+------------------------------------------------------------
+Project ':app'
+------------------------------------------------------------
+
+annotationProcessor - Annotation processors and their dependencies for source set 'main'.
+No dependencies
+
+compileClasspath - Compile classpath for source set 'main'.
++--- project :lib
++--- org.example:shared:1.2.3
+|    \--- org.example:core:1.0.0
+\--- org.junit.jupiter:junit-jupiter:6.1.3 (c)
+
+runtimeClasspath - Runtime classpath of source set 'main'.
++--- project :lib
++--- org.example:shared:1.2.3
+|    \--- org.example:core:1.0.0
+\--- org.junit.jupiter:junit-jupiter:6.1.3 -> 6.1.4
+
+------------------------------------------------------------
+Project ':lib'
+------------------------------------------------------------
+
+api - API dependencies for the 'main' feature. (n)
+No dependencies
+
+compileClasspath - Compile classpath for source set 'main'.
+\--- org.example:core:1.0.0
+
+> Task :tasks
+
+------------------------------------------------------------
+Tasks runnable from root project 'discovery-fixture'
+------------------------------------------------------------
+
+Application tasks
+-----------------
+run - Runs this project as a JVM application.
+
+Build tasks
+-----------
+assemble - Assembles the outputs of this project.
+build - Assembles and tests this project.
+
+Documentation tasks
+-------------------
+javadoc - Generates Javadoc API documentation for the main source code.
+
+Help tasks
+----------
+help - Displays a help message.
+
+Verification tasks
+------------------
+check - Runs all checks.
+test - Runs the test suite.
+
+BUILD SUCCESSFUL in 2s
+3 actionable tasks: 3 executed
