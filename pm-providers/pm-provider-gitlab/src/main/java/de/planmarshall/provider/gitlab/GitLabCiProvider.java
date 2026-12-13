@@ -548,12 +548,9 @@ public final class GitLabCiProvider implements CiProvider {
         if (!repository.isOk()) {
             return repository.asFailure();
         }
-        Optional<String> refusal = RepositoryFile.pathRefusal(path);
+        Optional<String> refusal = RepositoryFile.readRefusal(path, ref);
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
-        }
-        if (ref.isBlank()) {
-            return Result.of(Result.Outcome.REJECTED, "the ref is never blank");
         }
         return client(Objects.requireNonNull(repository.value())).repositoryFile(path, ref);
     }

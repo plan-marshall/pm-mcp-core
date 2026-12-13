@@ -9,8 +9,14 @@
  */
 package de.planmarshall.provider.ci;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+
+import de.planmarshall.provider.http.Json;
+import de.planmarshall.provider.http.PagedResult;
+import de.planmarshall.provider.http.Result;
 
 /**
  * The answer of {@code ci.labels}: the label list of one repository, with the completeness of the read.
@@ -33,5 +39,33 @@ public record RepositoryLabels(List<String> labels, CheckRuns.Completeness compl
     public RepositoryLabels {
         labels = List.copyOf(Objects.requireNonNull(labels, "labels"));
         Objects.requireNonNull(completeness, "completeness");
+    }
+
+    /**
+     * The label list of a paged read of one repository, one entry per {@code name} member.
+     *
+     * @param pages the paged read
+     * @return the label names with the completeness of the read; {@code FAILED} when a page is no JSON array or an
+     *         entry carries no name
+     */
+    public static Result<RepositoryLabels> read(PagedResult pages) {
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
+            return Result.failed(pages.last());
+        }
+        var labels = new ArrayList<String>();
+        for (String page : pages.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> entries)) {
+                return Result.of(Result.Outcome.FAILED, "a label page is not a JSON array");
+            }
+            for (Object entry : entries) {
+                Optional<String> name = Json.string(entry, "name").filter(value -> !value.isBlank());
+                if (name.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED, "a label carries no name");
+                }
+                labels.add(name.get());
+            }
+        }
+        return Result.ok(new RepositoryLabels(labels, pages.complete() ? CheckRuns.Completeness.COMPLETE
+                : CheckRuns.Completeness.PAGE_CAP));
     }
 }

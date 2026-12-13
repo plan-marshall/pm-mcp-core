@@ -9,10 +9,15 @@
  */
 package de.planmarshall.provider.ci;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.provider.http.Result;
 
 /**
  * The answer of {@code ci.repo-file}: one file of a repository at a named ref, the object identity of its blob and the
@@ -97,6 +102,52 @@ CheckRuns.Completeness completeness) {
         boolean foreign = segments.stream()
                 .anyMatch(segment -> segment.isEmpty() || ".".equals(segment) || "..".equals(segment));
         return foreign ? Optional.of("the path carries a segment outside the repository") : Optional.empty();
+    }
+
+    /**
+     * The file of a forge's answer: its content decoded from the base64 the answer carries, or the empty content of a
+     * file the forge returns no inline content for (an encoding other than {@code base64}).
+     *
+     * @param path     the path the read addressed
+     * @param ref      the ref the read addressed
+     * @param objectId the forge's blob identity; {@code null} where the answer carries none
+     * @param encoding the encoding of the content; {@code null} where the answer carries none
+     * @param content  the encoded content; {@code null} where the answer carries none
+     * @return the file; {@code PROVIDER_RESULT_CAP} with an empty content for a file the forge returns no content for;
+     *         {@code FAILED} for an answer that lacks a member or carries no base64
+     */
+    public static Result<RepositoryFile> read(String path, String ref, @Nullable String objectId,
+            @Nullable String encoding, @Nullable String content) {
+        if (objectId == null || encoding == null || content == null) {
+            return Result.of(Result.Outcome.FAILED, "the file answer carries no identity, encoding or content");
+        }
+        if (!"base64".equals(encoding)) {
+            return Result.ok(RepositoryFile.builder().path(path).ref(ref).objectId(objectId).content("")
+                    .completeness(CheckRuns.Completeness.PROVIDER_RESULT_CAP).build());
+        }
+        byte[] bytes;
+        try {
+            bytes = Base64.getDecoder().decode(content.replaceAll("\\s", ""));
+        } catch (IllegalArgumentException _) {
+            return Result.of(Result.Outcome.FAILED, "the file content is not base64");
+        }
+        return Result.ok(RepositoryFile.builder().path(path).ref(ref).objectId(objectId)
+                .content(new String(bytes, StandardCharsets.UTF_8))
+                .completeness(CheckRuns.Completeness.COMPLETE).build());
+    }
+
+    /**
+     * @param path the path a file read addresses
+     * @param ref  the ref the read addresses
+     * @return the reason the read is refused before anything is sent; empty when the path is one plain relative path
+     *         and the ref is not blank
+     */
+    public static Optional<String> readRefusal(String path, String ref) {
+        Optional<String> pathRefusal = pathRefusal(path);
+        if (pathRefusal.isPresent()) {
+            return pathRefusal;
+        }
+        return ref.isBlank() ? Optional.of("the ref is never blank") : Optional.empty();
     }
 
     private static void requireText(String value, String name) {

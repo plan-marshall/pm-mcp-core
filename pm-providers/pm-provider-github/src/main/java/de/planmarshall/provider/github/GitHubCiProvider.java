@@ -599,12 +599,9 @@ public final class GitHubCiProvider implements CiProvider {
         if (!repository.isOk()) {
             return repository.asFailure();
         }
-        Optional<String> refusal = RepositoryFile.pathRefusal(path);
+        Optional<String> refusal = RepositoryFile.readRefusal(path, ref);
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
-        }
-        if (ref.isBlank()) {
-            return Result.of(Result.Outcome.REJECTED, "the ref is never blank");
         }
         RepositoryRef addressed = Objects.requireNonNull(repository.value());
         return client.repositoryFile(addressed.ownerOrPath(), addressed.name(), path, ref);

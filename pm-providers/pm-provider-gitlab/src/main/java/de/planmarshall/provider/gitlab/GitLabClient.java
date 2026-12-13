@@ -12,7 +12,6 @@ package de.planmarshall.provider.gitlab;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -1019,25 +1018,7 @@ public final class GitLabClient {
      * @return the label names with the completeness of the read
      */
     public Result<RepositoryLabels> labels() {
-        PagedResult pages = http.getAll(project + "/labels?per_page=100", MAX_LABEL_PAGES);
-        if (pages.pages().isEmpty() || !pages.last().isOk()) {
-            return Result.failed(pages.last());
-        }
-        var labels = new ArrayList<String>();
-        for (String page : pages.pages()) {
-            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> entries)) {
-                return Result.of(Result.Outcome.FAILED, "a label page is not a JSON array");
-            }
-            for (Object entry : entries) {
-                Optional<String> label = text(entry, MEMBER_NAME);
-                if (label.isEmpty()) {
-                    return Result.of(Result.Outcome.FAILED, "a label carries no name");
-                }
-                labels.add(label.get());
-            }
-        }
-        return Result.ok(new RepositoryLabels(labels, pages.complete() ? CheckRuns.Completeness.COMPLETE
-                : CheckRuns.Completeness.PAGE_CAP));
+        return RepositoryLabels.read(http.getAll(project + "/labels?per_page=100", MAX_LABEL_PAGES));
     }
 
     /**
@@ -1157,25 +1138,8 @@ public final class GitLabClient {
 
     private static Result<RepositoryFile> fileOf(String body, String path, String ref) {
         Object json = Json.parseOrNull(body).orElse(null);
-        Optional<String> objectId = text(json, "blob_id");
-        Optional<String> encoding = text(json, "encoding");
-        Optional<String> content = Json.string(json, "content");
-        if (objectId.isEmpty() || encoding.isEmpty() || content.isEmpty()) {
-            return Result.of(Result.Outcome.FAILED, "the file answer carries no identity, encoding or content");
-        }
-        if (!"base64".equals(encoding.get())) {
-            return Result.ok(RepositoryFile.builder().path(path).ref(ref).objectId(objectId.get()).content("")
-                    .completeness(CheckRuns.Completeness.PROVIDER_RESULT_CAP).build());
-        }
-        byte[] bytes;
-        try {
-            bytes = Base64.getDecoder().decode(content.get().replaceAll("\\s", ""));
-        } catch (IllegalArgumentException _) {
-            return Result.of(Result.Outcome.FAILED, "the file content is not base64");
-        }
-        return Result.ok(RepositoryFile.builder().path(path).ref(ref).objectId(objectId.get())
-                .content(new String(bytes, StandardCharsets.UTF_8))
-                .completeness(CheckRuns.Completeness.COMPLETE).build());
+        return RepositoryFile.read(path, ref, text(json, "blob_id").orElse(null),
+                text(json, "encoding").orElse(null), Json.string(json, "content").orElse(null));
     }
 
     /**
