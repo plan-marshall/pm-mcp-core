@@ -159,6 +159,11 @@ public final class ProjectStore {
         return projectId;
     }
 
+    /** @return the base directory of the runtime, absolute and normalized */
+    public Path base() {
+        return base;
+    }
+
     /** @return the store directory {@code projects/<project_id>/}, absolute and normalized */
     public Path root() {
         return root;

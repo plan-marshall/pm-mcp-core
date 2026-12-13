@@ -1592,7 +1592,10 @@ Guard:: Fault-injection test on the epic inbox: a read-back that finds the recor
 the landing schema (`failed`) enters `finalize.emit-landing-failed`, appends, reads back, and validates again within
 the server-rule retry budget, and records `verified` or, budget spent, `landing_delivery: pending` with the envelope
 kept as `landing-envelope.json`; matched controls: a valid read-back records `verified` at once, and a
-`not_orchestrated` or `detached` plan records `landing_delivery: null` and keeps nothing.
+`not_orchestrated` or `detached` plan records `landing_delivery: null` and keeps nothing. The read-back, the budget
+decision, the keep rule and the reconciliation are covered by `LandingDeliveryTest`, `KeptLandingEnvelopeTest` and
+`LandingStoreTest`; what remains is the unit text and the `emit-landing` step, owed to
+`plan-marshall/plan-marshall-mcp`.
 Source:: design review.
 
 [#PM-WATCH-PHASE-102]
