@@ -149,6 +149,18 @@ class DiscoveryJobFactsTest {
                 .build();
     }
 
+    private static DiscoveryJobFacts.JobOutcome outcome(DiscoveryJobOutput.Outcome outcome, DiscoveryJobKey key) {
+        return DiscoveryJobFacts.JobOutcome.builder()
+                .buildSystem(MAVEN)
+                .template(TEMPLATE)
+                .jobId(JOB_ID)
+                .key(key)
+                .outcome(outcome)
+                .diagnostic(outcome == DiscoveryJobOutput.Outcome.RAN ? null : "the job did not complete")
+                .modules(outcome == DiscoveryJobOutput.Outcome.RAN ? Map.of("app", output()) : Map.of())
+                .build();
+    }
+
     private static JsonObject module(JsonValue value, String moduleId) {
         var modules = ((JsonValue.JsonList) ((JsonObject) value).get("modules").orElseThrow()).elements();
         return modules.stream()
@@ -278,7 +290,22 @@ class DiscoveryJobFactsTest {
         }
 
         @Test
-        @DisplayName("is a no-op for a second write of the same key")
+        @DisplayName("records a successful attempt after a recorded timeout")
+        void recordsASuccessAfterATimeout() {
+            var snap = snapshot(digest(), module("app", "de.example:app"));
+            var jobKey = key();
+            var derivedFacts = store(base);
+            DiscoveryJobFacts.write(derivedFacts, snap, outcome(DiscoveryJobOutput.Outcome.TIMEOUT, jobKey), NOW);
+
+            DiscoveryJobFacts.write(derivedFacts, snap, outcome(DiscoveryJobOutput.Outcome.RAN, jobKey), NOW);
+
+            assertEquals("ran", text(jobValue(derivedFacts.fact(KEY).orElseThrow().value(), "app", RECORDING_KEY),
+                    "outcome"),
+                    "A later attempt with the same key replaces the timeout");
+        }
+
+        @Test
+        @DisplayName("is a no-op for a second write of the same key and outcome")
         void isANoOpForTheSameKey() {
             var snap = snapshot(digest(), module("app", "de.example:app"));
             var job = ran(TEMPLATE, Map.of("app", output()));

@@ -258,6 +258,47 @@ class GradleDiscoveryOutputParserTest {
         }
 
         @Test
+        @DisplayName("records no project constraint as a dependency either")
+        void recordsNoProjectConstraintAsADependency() {
+            var lines = List.of(
+                    "> Task :app:dependencies",
+                    "",
+                    "------------------------------------------------------------",
+                    "Project ':app'",
+                    "------------------------------------------------------------",
+                    "",
+                    "api - API dependencies for the 'main' feature. (n)",
+                    "+--- project :lib (c)",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+
+            assertTrue(output.moduleDependencies().isEmpty(), "A project constraint is no module dependency");
+        }
+
+        @Test
+        @DisplayName("recognizes an explicit empty report as read")
+        void recognizesAnExplicitEmptyReport() {
+            var lines = List.of(
+                    "> Task :dependencies",
+                    "",
+                    "------------------------------------------------------------",
+                    "Root project 'demo'",
+                    "------------------------------------------------------------",
+                    "",
+                    "No configurations",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":");
+
+            assertAll(
+                    () -> assertTrue(output.diagnostics().isEmpty(), "The empty report leaves no diagnostic"),
+                    () -> assertTrue(output.moduleDependencies().isEmpty(), "The empty report states no edge"));
+        }
+
+        @Test
         @DisplayName("reports a dependency line outside a configuration as a diagnostic")
         void reportsADependencyLineWithoutAConfiguration() {
             var lines = List.of(

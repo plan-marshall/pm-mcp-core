@@ -87,10 +87,16 @@ write. The crawl's own write path carries the previous value's job facts by the 
 each other's entries.
 
 **One write path through the store's lock, keyed by the job.** `DiscoveryJobFacts.write` stores the merged value through
-`DerivedFactStore.refresh` with an `input_digest` over the crawl's descriptor tree hash, the template and the job's cache
-key. A second write of the same key is the store's no-op — that is what a reused key means — and a changed key or crawl
-derives the value again; the entry therefore refreshes on a changed job key although no descriptor byte moved, which is
-what the fact's `inputs` state.
+`DerivedFactStore.refresh` with an `input_digest` over the crawl's descriptor tree hash, the build system, the template,
+the job's cache key and its outcome. A second write of the same key with the same outcome is the store's no-op — that is
+what a reused key means — while a later attempt with the same key replaces a recorded timeout or refusal; a changed key
+or crawl derives the value again. The entry therefore refreshes on a changed job key although no descriptor byte moved,
+which is what the fact's `inputs` state.
+
+**A version catalog the settings build from an expression.** The Gradle descriptor set names the catalogs a settings file
+imports as literal paths (`from(files("catalog/deps.toml"))`). When the settings build the import from an expression the
+parser cannot resolve, every catalog file of the listing enters the set, so a catalog the parser cannot name still
+changes the key; the conservative direction is the only one that never reuses stale dependencies.
 
 **What the compiled templates state, and what they do not.** The Maven template prints no list of the project's build
 plugins; the Gradle `properties` report of Gradle 9 renders `plugins: Plugin collection` and `sourceSets: SourceSet

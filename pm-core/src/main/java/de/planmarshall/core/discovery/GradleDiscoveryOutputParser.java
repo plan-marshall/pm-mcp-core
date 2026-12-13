@@ -56,6 +56,7 @@ public final class GradleDiscoveryOutputParser {
     private static final String PROJECT_DEPENDENCY = "project ";
     private static final String QUOTE = "'";
     private static final String NO_DEPENDENCY = "No dependencies";
+    private static final String NO_CONFIGURATION = "No configurations";
     private static final String PLUS_BRANCH = "+--- ";
     private static final String LAST_BRANCH = "\\--- ";
     private static final String PIPE_INDENT = "|    ";
@@ -146,7 +147,7 @@ public final class GradleDiscoveryOutputParser {
     }
 
     private static void readDependency(Reading reading, State state, String line) {
-        if (line.startsWith(NO_DEPENDENCY)) {
+        if (line.startsWith(NO_DEPENDENCY) || line.startsWith(NO_CONFIGURATION)) {
             reading.dependencyReport(state.project);
             return;
         }
@@ -234,7 +235,7 @@ public final class GradleDiscoveryOutputParser {
             return Optional.empty();
         }
         var value = text.substring(PLUS_BRANCH.length()).trim();
-        if (value.startsWith(PROJECT_DEPENDENCY)) {
+        if (value.startsWith(PROJECT_DEPENDENCY) && !value.contains(CONSTRAINT)) {
             var path = value.substring(PROJECT_DEPENDENCY.length()).trim();
             var end = path.indexOf(' ');
             return Optional.of(new Branch(depth + 1,

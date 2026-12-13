@@ -166,8 +166,9 @@ public final class DiscoveryJobFacts {
 
     /**
      * Stores one job result as the {@code module_discovery} fact under the store's own lock: the entry's input digest
-     * covers the crawl, the template and the job's cache key, so a second write of the same key is the store's no-op
-     * and a changed key or crawl derives the value again.
+     * covers the crawl, the build system, the template, the job's cache key and its outcome, so a second write of the
+     * same key with the same outcome is the store's no-op while a later attempt with the same key replaces a recorded
+     * timeout, and a changed key or crawl derives the value again.
      *
      * @param store    the derived facts store of the project
      * @param snapshot the crawl to store
@@ -311,7 +312,7 @@ public final class DiscoveryJobFacts {
         try {
             var digest = MessageDigest.getInstance(SHA_256);
             for (var part : List.of(snapshot.descriptorTreeHash(), job.buildSystemName(), job.template(),
-                    job.key().key())) {
+                    job.key().key(), job.outcome().wireName(), job.diagnostic() == null ? "" : job.diagnostic())) {
                 var bytes = part.getBytes(StandardCharsets.UTF_8);
                 digest.update(ByteBuffer.allocate(4).putInt(bytes.length).array());
                 digest.update(bytes);

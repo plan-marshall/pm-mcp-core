@@ -152,6 +152,7 @@ public final class MavenDiscoveryOutputParser {
         private String profileKey;
 
         private void profileHeading(String coordinate, List<String> pending) {
+            profileKey = null;
             var module = groupAndArtifact(coordinate.trim());
             if (module.isEmpty()) {
                 pending.add("a profile heading names no module: " + coordinate.trim());

@@ -222,6 +222,25 @@ class DiscoveryJobKeyTest {
     @DisplayName("the Gradle descriptor set")
     class GradleDescriptorSet {
 
+        @Test
+        @DisplayName("changes the key for a catalog the settings build from an expression")
+        void changesTheKeyForAnExpressionCatalog() {
+            var files = new LinkedHashMap<>(gradleFiles());
+            files.put("settings.gradle", bytes("""
+                    rootProject.name = 'demo'
+                    versionCatalogs { from(files("catalog/" + "deps.toml")) }
+                    """));
+            var key = DiscoveryJobKey.of(GRADLE, files,
+                    DiscoveryTemplates.compiledDefault(GRADLE).orElseThrow(), digest(), digest());
+
+            var changed = DiscoveryJobKey.of(GRADLE, with(files, "catalog/deps.toml", "# changed\n"),
+                    DiscoveryTemplates.compiledDefault(GRADLE).orElseThrow(), key.environmentDigest(),
+                    key.settingsDigest());
+
+            assertNotEquals(key.descriptorDigest(), changed.descriptorDigest(),
+                    "A catalog the settings cannot name still changes the hash");
+        }
+
         @ParameterizedTest
         @EnumSource(ChangedGradleFile.class)
         @DisplayName("changes the key for a file of the Gradle descriptor set")

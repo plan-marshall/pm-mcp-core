@@ -219,6 +219,26 @@ class MavenDiscoveryOutputParserTest {
         }
 
         @Test
+        @DisplayName("leaves a profile entry of an unreadable heading unattributed")
+        void leavesAProfileOfAnUnreadableHeadingUnattributed() {
+            var lines = List.of(
+                    "Listing Profiles for Project: a:app:jar:1.0",
+                    "  Profile Id: first (Active: true, Source: pom)",
+                    "Listing Profiles for Project: no-coordinate",
+                    "  Profile Id: second (Active: true, Source: pom)",
+                    "[INFO] --- dependency:3.11.0:tree (default-cli) @ app ---",
+                    "[INFO] a:app:jar:1.0");
+
+            var outputs = MavenDiscoveryOutputParser.parse(String.join("\n", lines));
+
+            assertAll(
+                    () -> assertEquals(List.of("first"), module(outputs, "a:app").activeProfiles(),
+                            "The first heading keeps its own profile"),
+                    () -> assertFalse(module(outputs, "a:app").activeProfiles().contains("second"),
+                            "The entry of the unreadable heading is not attributed"));
+        }
+
+        @Test
         @DisplayName("reports a dependency line it cannot read as a diagnostic")
         void reportsAnUnreadableDependencyLine() {
             var lines = List.of(

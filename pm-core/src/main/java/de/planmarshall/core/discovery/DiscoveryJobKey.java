@@ -70,6 +70,8 @@ String settingsDigest) {
     private static final String SHA_256 = "SHA-256";
     private static final String GRADLE_DIRECTORY = "gradle";
     private static final String LIBRARY_CATALOG = "libs.versions.toml";
+    private static final String TOML = ".toml";
+    private static final String CATALOG_IMPORT = "from(";
     private static final String MAVEN_DIRECTORY = ".mvn";
     private static final String POM = "pom.xml";
     private static final String GRADLE_PROPERTIES = "gradle.properties";
@@ -181,34 +183,50 @@ String settingsDigest) {
     }
 
     private static boolean isNamedCatalog(String path, Map<String, byte[]> files) {
-        if (!path.endsWith(".toml")) {
+        if (!path.endsWith(TOML)) {
             return false;
         }
         for (var entry : files.entrySet()) {
+            if (isAbsolute(entry.getKey())) {
+                continue;
+            }
             var settings = normalize(entry.getKey());
-            if (!isAbsolute(entry.getKey()) && !escapes(settings) && GRADLE_SETTINGS.contains(fileName(settings))
-                    && namesCatalog(settings, entry.getValue(), path)) {
+            if (escapes(settings)) {
+                continue;
+            }
+            if (GRADLE_SETTINGS.contains(fileName(settings)) && namesCatalog(settings, entry.getValue(), path)) {
                 return true;
             }
         }
         return false;
     }
 
+    /**
+     * @return whether a settings file's catalogs include the path: the literal {@code from(files("<path>"))} forms it
+     *         names, and — when it builds a catalog from an expression the parser cannot resolve — every catalog file of
+     *         the listing, so a catalog the parser cannot name still changes the key
+     */
     private static boolean namesCatalog(String settings, byte[] content, String path) {
         var parent = parent(settings);
         var directory = parent.isEmpty() ? "" : parent + "/";
-        var matcher = NAMED_CATALOG.matcher(new String(content, StandardCharsets.UTF_8));
+        var text = new String(content, StandardCharsets.UTF_8);
+        var matcher = NAMED_CATALOG.matcher(text);
+        var named = false;
         while (matcher.find()) {
-            var named = matcher.group(1);
-            if (named.startsWith("/")) {
+            var catalog = matcher.group(1);
+            if (catalog.startsWith("/")) {
                 // A catalog of another tree is no file of this checkout's listing.
                 continue;
             }
-            if (normalize(directory + named).equals(path)) {
+            named = true;
+            if (normalize(directory + catalog).equals(path)) {
                 return true;
             }
         }
-        return false;
+        if (named) {
+            return false;
+        }
+        return text.contains(CATALOG_IMPORT) && path.endsWith(TOML);
     }
 
     private static String templateDigest(ProjectEnrolment.Argv template) {
