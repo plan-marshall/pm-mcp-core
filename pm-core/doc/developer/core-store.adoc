@@ -737,6 +737,96 @@ the first record of an empty log chained to `emptyLogPredecessor()` or to genesi
 `appendOwedRepair` formed as the sink forms it and never calling the anchor, a lock-free read with a torn tail), `AuditLogSinkTest` (one event one chained record, a failing append, two sinks serialized) and
 `AuditSchemaParityTest`; the per-record ids by `ScopeTransactionTest`, `JournalRecoveryTest` and `OrderedWriteTest`.
 
+[#_the_report_journal]
+== The Report Journal
+_Requirement: link:{docs}/Requirements.adoc#PM-WF-21[PM-WF-21]_
+
+The reports to the operator are records of the machine scope in one append-only journal,
+`<PM_MCP_BASE>/state/reports.jsonl`, with its own leaf lock (`LockKey.reports`, the OS lock on the sidecar
+`state/reports.jsonl.lock` beside it, as the audit log's). A report is a `ReportEvent` of the three events the
+schema file `report-event.schema.json` declares, which the strict `ReportEventCodec` writes and reads: `report` (a
+report sent), `read` (reports marked read, for every device of the machine) and `deleted` (read reports the cleanup
+deleted). A report's state, unread or read, is the fold of its events; the journal is never rewritten, and the one
+journaled rewrite of read reports is the cleanup's (PLAN-CL-31).
+
+The kinds are the closed catalogue of `ReportKind`, the fifteen kinds with their wire names. The subject and the
+body are message keys and arguments, never text of their own: the subject key is `report.subject.` and the body key
+`report.body.`, each followed by the kind with `.` written `_`, so the texts are the server's catalogue's and no key is
+spelled twice. Every kind names the closed kind of detail it carries (`ReportDetailKind`: a completion report, a plan, an
+epic, a cleanup job, a task activity, or none) and the plan of the epic that owns the transition writing it.
+
+=== Identity
+
+The journal allocates `rep-NNNN` as the number above the highest id it has ever seen: the highest id of a `report` event
+and the `last_report_id` of a `deleted` event, which keeps the id of a report whose line the cleanup removed. A line the
+codec cannot read contributes no id, so an id is never reused from a line the journal cannot read. `ReportId` is the one
+value type of the id, {@code rep-} and at least four digits, at most 64 characters.
+
+=== The Owed Report
+
+A transition that committed owes its report, and a stop before the journal holds it must not lose it. The writer writes
+the complete `report` event — its id and `sent_at` included — into the intent file beside the journal
+(`state/reports.jsonl.report-intent`, `ReportIntentFile`) by one atomic rename under the leaf lock, appends the
+journal, and removes the intent only after the append. A stop leaves the intent, and `ReportJournal.recoverOwed` — which
+every append runs first — writes the owed reports once; the fold keeps one report per id, so a second append of the same
+event changes nothing. `created_at` stays the instant the thing happened; `sent_at` is the instant the journal appended
+the report, so a report written at the next start after a stop carries the later `sent_at`.
+
+=== The Writer Seam
+
+A transition reaches the journal through `ReportSink`, the port it calls after its own
+transaction committed and outside it; `JournalReportSink` implements the port over the journal and opens the
+journal's leaf lock, which is the last lock of any transaction (`LockOrder`). The one source that exists at this
+head is `plan.hold_released` for a stall that clears by itself: `HoldReleasedReport`
+adapts `StalledScopeDetector.OperatorPort` and writes one report per released hold,
+from the project and the plan, or the project and the epic for an epic scope. The sources of the other fourteen kinds are
+owed to the plans that own their transitions.
+
+=== The Read Acts
+
+One report, the ids named and all shown are one act with another list: `ReportJournal.markRead` appends one `read` event
+with the channel and the device, and only for the reports still unread, so marking a report twice changes nothing and
+appends nothing. A report read on one device is read on every device. An id that is not in the journal is refused with
+its own refusal. Unread reports are never removed by this code.
+
+=== Invariants
+
+* The journal is machine-wide and takes no project lock; its leaf lock is the last lock of any transaction.
+* A report event's id is allocated inside the transaction that holds the leaf lock, so two concurrent appends allocate
+  two ids.
+* The fold is the state of the journal: it never guesses. A line the codec refuses is named with its number while the
+  other lines stay readable, and a torn tail is repaired by the next append.
+* A report written from the intent keeps the id and `created_at` its intent carries; only `sent_at` is the one the
+  append stamp.
+
+=== Failure Modes
+
+|===
+|Failure |Effect
+
+|An append without the leaf lock
+|`InternalFaultException`; nothing is written.
+
+|A line the codec refuses
+|The fold reports the line with its number and state `UNREADABLE`; the other reports stay readable, and a read act is
+refused while the journal is unreadable.
+
+|A stop between the intent and the append
+|The intent stays, and the next append or `recoverOwed` writes the owed reports once.
+
+|A torn tail
+|`fold()` reports it apart from the reports; the next append cuts it and writes the record of the repair.
+
+|A read act naming a report that is not in the journal
+|`IllegalArgumentException` naming the report; nothing is appended.
+|===
+
+Tested by `ReportEventCodecTest` and `ReportEventSchemaParityTest` (the three events, the refusals, the members and the
+required lists against the schema file), `ReportKindTest` (the catalogue against the schema's `kind` enumeration, the
+subject keys, the detail kinds), `ReportJournalTest` (the fold, the reload, the id after a `deleted` event, two
+concurrent appends, a torn tail, the owed report, the read acts) and `HoldReleasedReportTest` (the one source, its
+origin, and the owed report written once at the next start).
+
 [#_job_records]
 == Job Records
 _Requirements: link:{docs}/Requirements.adoc#PM-EXEC-4[PM-EXEC-4], link:{docs}/Requirements.adoc#PM-ARCH-7[PM-ARCH-7], link:{docs}/Requirements.adoc#PM-IMPL-7[PM-IMPL-7], link:{docs}/Requirements.adoc#PM-IMPL-2[PM-IMPL-2]_

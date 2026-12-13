@@ -1363,6 +1363,37 @@ link:../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification Dev
 link:../pm-workflow/doc/developer/workflow-scenario.adoc[Scenario Replay Harness Developer Guide],
 link:../pm-workflow/doc/adr/workflow-engine/013-link-states-await-the-operator-act.adoc[ADR workflow-engine/013]
 
+[#PM-WF-21]
+=== PM-WF-21: Reports to the Operator
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-21[PM-WF-21]
+
+Implementation (the reports' record, their catalogue and their store: the three events of the report journal with the
+strict codec of the shipped schema file, the fifteen kinds with their wire names, the subject and body keys they derive,
+the closed kind of detail each carries and the transition that owns it, the journal with its own leaf lock, its fold, its
+identity above the highest id ever allocated — the `last_report_id` of a `deleted` event included — and the read acts that
+mark reports read for every device of the machine; the writer seam a transition calls after its own transaction
+committed, with the durable intent that carries an owed report to the next start, and the one source that exists at this
+head, `plan.hold_released` for a stall that clears by itself; the endpoints, the list, the routes, the completion report
+and the sources of the other fourteen kinds are not built here):
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReportEvent.java[ReportEvent],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReportEventCodec.java[ReportEventCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReportKind.java[ReportKind],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReportJournal.java[ReportJournal],
+link:../pm-core/src/main/java/de/planmarshall/core/service/ReportSink.java[ReportSink],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldReleasedReport.java[HoldReleasedReport]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReportEventCodecTest.java[ReportEventCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReportEventSchemaParityTest.java[ReportEventSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReportKindTest.java[ReportKindTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReportJournalTest.java[ReportJournalTest] (the fold and its
+reload, the id after a `deleted` event, two concurrent appends, a torn tail, the owed report written once at the next
+start, the read acts), link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldReleasedReportTest.java[HoldReleasedReportTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_report_journal[Scope Stores Developer Guide § The Report
+Journal], link:../pm-runtime/doc/developer/runtime-start.adoc#_the_released_holds_report[Runtime Start Developer Guide § The
+Released Hold's Report], link:../pm-core/doc/adr/core-store/109-the-report-journal-is-one-leaf-locked-journal.adoc[ADR core-store/109]
+
 [#PM-WF-23]
 === PM-WF-23: Operator Acts on Plans and Epics
 

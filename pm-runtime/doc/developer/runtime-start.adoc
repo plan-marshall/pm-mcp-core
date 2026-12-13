@@ -293,6 +293,23 @@ acts a hold offers are `plan-and-epic-control`'s
 (link:../adr/runtime-start/015-stall-derived-on-read-one-record-per-episode.adoc[ADR 015],
 link:../adr/runtime-start/018-the-hold-record-carries-position-awaited-and-correlation-ids.adoc[ADR 018]).
 
+=== The Released Hold's Report
+
+A hold that ends by itself announces `plan.hold_released` on the port, and `HoldReleasedReport` is the one source of the
+reports to the operator that exists at this head (link:{docs}/Requirements.adoc#PM-WF-21[PM-WF-21]): the adapter wraps
+the `OperatorPort` the assembly wires, passes the opening announcement to it, and hands one report of the kind
+`plan.hold_released` to the `ReportSink` for every released hold — from the project and the plan, or from the project and
+the epic for an epic scope, with the kind's subject key and the report journal's `created_at`. One adapter belongs to one
+project, because the port names the hold and its report and never the project.
+
+The report is not the transition's: the detector derives the release on read and writes no store, so the report rides the
+report journal's durable intent (`ReportIntentFile`) rather than a transaction journal. A stopped writer leaves the
+complete event in `state/reports.jsonl.report-intent`, and the next append of the journal — the runtime's start included —
+writes it once; the fold keeps one report per id
+(link:../../../pm-core/doc/developer/core-store.adoc#_the_report_journal[`core.store` Developer Guide, The Report
+Journal]). The hoist of the adapter into the assembly's wiring, and the start hook that calls `recoverOwed`, are
+`plan-marshall-mcp`'s.
+
 [#_the_audit_chain_seam]
 == The Audit Chain Seam
 

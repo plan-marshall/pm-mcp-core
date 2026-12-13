@@ -275,6 +275,9 @@ The schema of an event is the file `report-event.schema.json` in
 include::../../../pm-core/src/main/resources/de/planmarshall/core/store/report-event.schema.json[]
 ----
 
+Read, validation and write: link:../../../pm-core/doc/developer/core-store.adoc#_the_report_journal[`core.store` Developer
+Guide, The Report Journal].
+
 [#cleanup-journal]
 === Cleanup Journal (`<PM_MCP_BASE>/state/cleanup.jsonl`)
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-10[PM-ARCH-10: One Cleanup of Work History & Automatic Removal of Residue]_
