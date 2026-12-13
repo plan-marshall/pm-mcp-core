@@ -65,7 +65,10 @@ class GitHubOperationTest {
                         "merging needs the documented contents write"),
                 () -> assertEquals(Map.of("pull_requests", "read", "contents", "read", "metadata", "read"),
                         GitHubOperation.PULL_REQUEST_READ.permissions(),
-                        "a pull-request read needs three read permissions"));
+                        "a pull-request read needs three read permissions"),
+                () -> assertEquals(Map.of("metadata", "read", "contents", "read"),
+                        GitHubOperation.GRANTED_READ.permissions(),
+                        "a granted read needs metadata and contents read"));
     }
 
     @ParameterizedTest

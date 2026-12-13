@@ -117,6 +117,51 @@ class CiOperationValuesTest {
     }
 
     @Test
+    @DisplayName("the granted target is one organisation or one repository")
+    void grantedTargetIsTyped() {
+        var repository = repository();
+        String organisation = Generators.letterStrings(4, 12).next();
+
+        assertAll("the granted target",
+                () -> assertEquals(organisation,
+                        ((GrantedTarget.Organisation) GrantedTarget.organisation(organisation)).name(),
+                        "an organisation target carries its name"),
+                () -> assertEquals(repository,
+                        ((GrantedTarget.Repository) GrantedTarget.repository(repository)).repository(),
+                        "a repository target carries the repository"),
+                () -> assertThrows(IllegalArgumentException.class, () -> GrantedTarget.organisation("../x"),
+                        "a traversal name is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> GrantedTarget.organisation(" "),
+                        "a blank organisation name is refused"));
+    }
+
+    @Test
+    @DisplayName("a repository file refuses a path outside the repository")
+    void repositoryFileRefusesForeignPaths() {
+        assertAll("the path refusal",
+                () -> assertTrue(RepositoryFile.pathRefusal("../secret").isPresent(), "a traversal is refused"),
+                () -> assertTrue(RepositoryFile.pathRefusal("/etc/passwd").isPresent(), "an absolute path is refused"),
+                () -> assertTrue(RepositoryFile.pathRefusal("src//a.txt").isPresent(), "an empty segment is refused"),
+                () -> assertTrue(RepositoryFile.pathRefusal("src/a.txt").isEmpty(), "a plain path is accepted"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> RepositoryFile.builder().path(" ").ref("main").objectId("x").content("")
+                                .completeness(CheckRuns.Completeness.COMPLETE).build(),
+                        "a repository file names its path"));
+    }
+
+    @Test
+    @DisplayName("a code-search match names its path")
+    void codeSearchMatchNamesItsPath() {
+        var repository = repository();
+
+        assertAll("the code-search match",
+                () -> assertEquals("src/a.txt", new CodeSearchMatch(repository, "src/a.txt", "").path(),
+                        "the match carries its path"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new CodeSearchMatch(repository, " ", "excerpt"), "a blank path is refused"));
+    }
+
+    @Test
     @DisplayName("the unsupported answer is one closed outcome")
     void unsupportedIsOneOutcome() {
         Result<String> unsupported = UnsupportedOperation.of("ci.cancel-run");

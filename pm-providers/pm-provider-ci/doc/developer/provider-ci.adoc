@@ -233,23 +233,23 @@ list-only name, and the guard test reads the citation rather than a spelling.
 |the hold `overdue`'s act `cancel_run`, a prose act: link:{spec}/state-catalogue/01-conventions-generic-conditions.adoc#holds[State Catalogue § Holds and Their Acts], the prose act at `01-conventions-generic-conditions.adoc:277`
 
 |`ci.org-repos`
-|excluded
-|access-grants (PLAN-PV-07), task 5
+|built
+|PLAN-PV-07, this package — `CiProvider#orgRepos(GrantedTarget)`
 |link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#cross-repository-reads[Credentials & Enrolment § Cross-Repository Reads & Issues]
 
 |`ci.code-search`
-|excluded
-|access-grants (PLAN-PV-07), task 5
+|built
+|PLAN-PV-07, this package — `CiProvider#codeSearch(GrantedTarget, String)`
 |link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#cross-repository-reads[Credentials & Enrolment § Cross-Repository Reads & Issues]
 
 |`ci.repo-file`
-|excluded
-|access-grants (PLAN-PV-07), task 5
+|built
+|PLAN-PV-07, this package — `CiProvider#repoFile(GrantedTarget, String, String)`
 |link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#cross-repository-reads[Credentials & Enrolment § Cross-Repository Reads & Issues]
 
 |`ci.labels`
-|excluded
-|access-grants (PLAN-PV-07), task 5
+|built
+|PLAN-PV-07, this package — `CiProvider#labels(GrantedTarget)`
 |link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#cross-repository-reads[Credentials & Enrolment § Cross-Repository Reads & Issues]
 
 |`ci.watch-checks`
@@ -346,6 +346,74 @@ closes with `PUT .../merge_requests/{iid}` and `state_event: close` after the no
 `POST .../pipelines/{id}/cancel`. Both are write operations.
 
 [#the-closed-unsupported-answer]
+== The Granted Reads Beyond the Project (`ci.org-repos`, `ci.code-search`, `ci.repo-file`, `ci.labels`)
+_Requirements: link:{docs}/Requirements.adoc#PM-SEC-2[PM-SEC-2], link:{docs}/Requirements.adoc#PM-EXEC-5[PM-EXEC-5]_
+
+Four reads address a population beyond the project's own repository: the repositories of an organisation (GitHub) or
+group (GitLab), a code search over it, one file of a repository at a ref, and the label list of a repository. Each
+takes a link:{src}/GrantedTarget.java[`GrantedTarget`]: the organisation or group, or the one repository, that the
+operator's grant names. The provider never reads a grant — the record, its stores and the check live outside every
+provider module — it takes the caller's checked target and answers what the forge shows.
+
+[cols="1,3",options="header"]
+|===
+|Operation |Answer
+
+|the organisation's repositories
+|`ci.org-repos` → `Result<`link:{src}/OrganisationRepositories.java[`OrganisationRepositories`]`>`: the repositories with
+the completeness of the read; an organisation whose installation is missing is `not_visible`, not an error.
+
+|the code search
+|`ci.code-search` → `Result<`link:{src}/CodeSearch.java[`CodeSearch`]`>`: the matches (`repository`, `path`, `excerpt`)
+with the completeness of the read; a forge whose group search is unavailable is `REJECTED` with the provider's reason,
+never an empty answer.
+
+|the file read
+|`ci.repo-file` → `Result<`link:{src}/RepositoryFile.java[`RepositoryFile`]`>`: the content, the blob identity, the ref
+and the completeness; a directory, a symbolic link and a submodule are `REJECTED` with the closed
+`RepositoryFile.Refusal`, and a path outside the repository is refused before anything is sent.
+
+|the label list
+|`ci.labels` → `Result<`link:{src}/RepositoryLabels.java[`RepositoryLabels`]`>`: the label names with the completeness of
+the read; the project's own repository needs no grant, the target shape is the same one.
+|===
+
+*A cut read is never whole.* Every answer carries link:{src}/CheckRuns.java[`CheckRuns.Completeness`], the type the check
+read introduced, generalised in place with the three bounds:
+
+[cols="1,3",options="header"]
+|===
+|Value |Meaning
+
+|`COMPLETE`
+|Every page of a visible target was read, and the forge answered every page in full.
+
+|`PAGE_CAP`
+|The read stopped at the server's page bound (or a next link outside the provider's origin).
+
+|`PROVIDER_RESULT_CAP`
+|The provider shortened its own answer: its `incomplete_results` flag, its cap on search results, or a file it returns
+no content for.
+
+|`NOT_VISIBLE`
+|Repositories the credential cannot see, where the provider reports them (GitHub's missing installation of an
+organisation, a group the credential cannot see).
+
+|`INCOMPLETE`
+|An incomplete read whose cause the type does not classify; the check read names it in its `cause`.
+|===
+
+A consumer that needs the whole population treats every value but `COMPLETE` as unknown — never as "the organisation
+has no other repository", "nothing else matches" or "the file is empty". Module ADR
+link:../adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[provider-ci/023] records the
+decision.
+
+*A rate limit is its own outcome.* A read the forge refuses for its rate limit is `RATE_LIMITED` with the reset
+instant of the forge's answer, and the read is not retried by itself: the consumer decides whether to wait.
+
+*External text.* The search excerpts and the file content are remote text. This contract returns them unvalidated and
+says so; the consumer runs the level-1 validator before a model sees them (`PM-SEC-1`).
+
 == The Closed Unsupported Answer (`Result.Outcome.UNSUPPORTED`)
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13]_
 

@@ -26,6 +26,9 @@ import java.util.Set;
 
 import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.CiProvider;
+import de.planmarshall.provider.ci.CodeSearch;
+import de.planmarshall.provider.ci.CodeSearchMatch;
+import de.planmarshall.provider.ci.GrantedTarget;
 import de.planmarshall.provider.ci.Identity;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
@@ -33,6 +36,7 @@ import de.planmarshall.provider.ci.IssueRef;
 import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.MergeOutcome;
 import de.planmarshall.provider.ci.MergeRefusal;
+import de.planmarshall.provider.ci.OrganisationRepositories;
 import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.ci.PullRequestClosure;
 import de.planmarshall.provider.ci.PullRequestCreation;
@@ -40,6 +44,8 @@ import de.planmarshall.provider.ci.PullRequestLookup;
 import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.QueueMembership;
+import de.planmarshall.provider.ci.RepositoryFile;
+import de.planmarshall.provider.ci.RepositoryLabels;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.RunCancellation;
 import de.planmarshall.provider.ci.TokenKind;
@@ -481,6 +487,122 @@ public final class GitLabCiProvider implements CiProvider {
         } else {
             uncancelled.add(new RunCancellation.Uncancelled(pipeline.id(), pipeline.name(), cancel.detail()));
         }
+    }
+
+    @Override
+    public Result<OrganisationRepositories> orgRepos(GrantedTarget target) {
+        Optional<String> refusal = organisationRefusal(target);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        String group = ((GrantedTarget.Organisation) target).name();
+        Result<GitLabClient.GroupRead> read = unboundClient().groupProjects(group);
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        GitLabClient.GroupRead page = Objects.requireNonNull(read.value());
+        var repositories = new ArrayList<RepositoryRef>();
+        for (GitLabClient.GroupProject project : page.projects()) {
+            Optional<RepositoryRef> repository = repositoryOf(project.pathWithNamespace());
+            if (repository.isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a group project names no repository path");
+            }
+            repositories.add(repository.get());
+        }
+        return Result.ok(new OrganisationRepositories(repositories, page.completeness()));
+    }
+
+    @Override
+    public Result<CodeSearch> codeSearch(GrantedTarget target, String query) {
+        Optional<String> refusal = organisationRefusal(target);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (query.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the search text is never blank");
+        }
+        String group = ((GrantedTarget.Organisation) target).name();
+        GitLabClient client = unboundClient();
+        Result<GitLabClient.SearchAnswer> read = client.groupCodeSearch(group, query);
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        GitLabClient.SearchAnswer answer = Objects.requireNonNull(read.value());
+        var repositoriesByProject = new LinkedHashMap<String, Optional<RepositoryRef>>();
+        var matches = new ArrayList<CodeSearchMatch>();
+        for (GitLabClient.SearchHit hit : answer.hits()) {
+            Optional<RepositoryRef> repository = repositoriesByProject.computeIfAbsent(hit.projectId(),
+                    id -> projectRepository(client, id));
+            if (repository.isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a search match names no project path");
+            }
+            matches.add(new CodeSearchMatch(repository.get(), hit.path(), hit.excerpt()));
+        }
+        return Result.ok(new CodeSearch(matches, answer.completeness()));
+    }
+
+    @Override
+    public Result<RepositoryFile> repoFile(GrantedTarget target, String path, String ref) {
+        Result<RepositoryRef> repository = oneRepository(target);
+        if (!repository.isOk()) {
+            return repository.asFailure();
+        }
+        Optional<String> refusal = RepositoryFile.pathRefusal(path);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (ref.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the ref is never blank");
+        }
+        return client(Objects.requireNonNull(repository.value())).repositoryFile(path, ref);
+    }
+
+    @Override
+    public Result<RepositoryLabels> labels(GrantedTarget target) {
+        Result<RepositoryRef> repository = oneRepository(target);
+        if (!repository.isOk()) {
+            return repository.asFailure();
+        }
+        return client(Objects.requireNonNull(repository.value())).labels();
+    }
+
+    /**
+     * @param target a granted target
+     * @return the reason an organisation read refuses it; empty for an organisation
+     */
+    private static Optional<String> organisationRefusal(GrantedTarget target) {
+        return target instanceof GrantedTarget.Organisation ? Optional.empty()
+                : Optional.of("the read names an organisation, not one repository");
+    }
+
+    /**
+     * @param target a granted target
+     * @return the repository of a repository read, or the refusal of a target that is no repository of this provider
+     */
+    private Result<RepositoryRef> oneRepository(GrantedTarget target) {
+        if (!(target instanceof GrantedTarget.Repository repository)) {
+            return Result.of(Result.Outcome.REJECTED, "the read names one repository, not an organisation");
+        }
+        Optional<String> refusal = refusalFor(repository.repository());
+        return refusal.isPresent() ? Result.of(Result.Outcome.REJECTED, refusal.get())
+                : Result.ok(repository.repository());
+    }
+
+    /**
+     * @return a client for a read that is bound to no single project (a group's project list and its code search)
+     */
+    private GitLabClient unboundClient() {
+        return new GitLabClient(http, "");
+    }
+
+    /**
+     * @param client    the group's client
+     * @param projectId the project id a search match names
+     * @return the repository of that project path; empty when the project path is no repository path
+     */
+    private Optional<RepositoryRef> projectRepository(GitLabClient client, String projectId) {
+        Result<GitLabClient.Project> project = client.project(projectId);
+        return project.isOk() ? repositoryOf(Objects.requireNonNull(project.value()).path()) : Optional.empty();
     }
 
     private static PullRequestCreation.Created created(RepositoryRef repository, GitLabClient.CreatedPayload payload) {

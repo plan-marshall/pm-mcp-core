@@ -60,7 +60,15 @@ public enum GitHubOperation {
      * Cancelling the workflow runs of a head ({@code ci.cancel-run}): {@code actions: write}, the one member the
      * specification's App permission list lacks (it names {@code actions: read} only), reported to the operator.
      */
-    RUNS_CANCEL(Map.of(Permission.ACTIONS, Permission.WRITE));
+    RUNS_CANCEL(Map.of(Permission.ACTIONS, Permission.WRITE)),
+    /**
+     * The four granted reads beyond the project's own repository ({@code ci.org-repos}, {@code ci.code-search},
+     * {@code ci.repo-file} and {@code ci.labels}): the read-only set the specification names for them,
+     * {@code metadata: read} and {@code contents: read}. An organisation grant mints this token without a
+     * {@code repositories} member, so it covers the organisation's installation read-only; a single-repository grant
+     * narrows it to that one repository.
+     */
+    GRANTED_READ(Map.of(Permission.METADATA, Permission.READ, Permission.CONTENTS, Permission.READ));
 
     private final Map<String, String> permissions;
 

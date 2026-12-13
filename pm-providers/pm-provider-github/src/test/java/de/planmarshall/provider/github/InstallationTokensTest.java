@@ -236,6 +236,35 @@ class InstallationTokensTest {
     }
 
     @Test
+    @DisplayName("mints an organisation token without a repositories member")
+    void mintsAnOrganisationToken() {
+        String minted = installationToken();
+        on(installation, minted(minted, now.plusSeconds(3600)));
+
+        Result<InstallationTokens.InstallationToken> result = tokens.organisationToken(installation,
+                GitHubOperation.GRANTED_READ);
+
+        assertAll("the organisation token",
+                () -> assertTrue(result.isOk(), "the organisation mint succeeds"),
+                () -> assertEquals(minted, result.value().token(), "the minted token is returned"),
+                () -> assertEquals("{\"permissions\":{\"contents\":\"read\",\"metadata\":\"read\"}}",
+                        body(requests().getFirst()),
+                        "an organisation grant asks for no repositories member"));
+    }
+
+    @Test
+    @DisplayName("mints a granted read narrowed to the one repository")
+    void mintsAGrantedSingleRepositoryToken() {
+        on(installation, minted(installationToken(), now.plusSeconds(3600)));
+
+        tokens.token(installation, repository, GitHubOperation.GRANTED_READ);
+
+        assertEquals("{\"repositories\":[\"" + repository + "\"],\"permissions\":"
+                + "{\"contents\":\"read\",\"metadata\":\"read\"}}", body(requests().getFirst()),
+                "a single-repository grant names exactly one repository");
+    }
+
+    @Test
     @DisplayName("keys the cache by permission set")
     void keyedByPermissions() {
         String write = installationToken() + "w";
