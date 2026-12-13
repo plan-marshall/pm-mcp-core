@@ -264,7 +264,7 @@ class EpicStagingCheckTest {
         }
 
         @Test
-        @DisplayName("an undeclarable member is refused surface_undeclared naming it")
+        @DisplayName("a single undeclarable member is refused naming the member's row")
         void undeclarableMember() {
             var candidate = id("plan-a");
             var other = id("plan-b");
@@ -273,10 +273,69 @@ class EpicStagingCheckTest {
 
             assertAll(
                     () -> assertEquals(DeclaredSurface.SURFACE_UNDECLARED, refused.refusal(),
-                            "the refusal is surface_undeclared"),
-                    () -> assertEquals(List.of(other), refused.plans(), "the refusal names the member plan"),
+                            "the member's refusal keeps its code"),
+                    () -> assertEquals(List.of(other), refused.plans(), "the refusal names the member's row"),
                     () -> assertTrue(refused.paths().contains(".marshall/local/x.json"),
-                            "the refusal names the offending entry"));
+                            "the refusal names the offending entry"),
+                    () -> assertTrue(refused.recovery().contains("declare"),
+                            "the recovery names the member's repair"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Unevaluable members")
+    class UnevaluableMembers {
+
+        @Test
+        @DisplayName("an ordered member with an undeclarable surface is admitted")
+        void orderedMemberUndeclarable() {
+            var candidate = id("plan-a");
+            var other = id("plan-b");
+
+            var outcome = check(row(candidate, Status.STAGED, List.of(other), EPIC_TOKENS),
+                    row(other, Status.STAGED, List.of(), ".marshall/local/x.json"));
+
+            assertInstanceOf(Outcome.Admitted.class, outcome, "an ordered member never refuses the candidate");
+        }
+
+        @Test
+        @DisplayName("two undeclarable unordered members are both named in one refusal")
+        void twoUndeclarableMembers() {
+            var candidate = id("plan-a");
+            var first = id("plan-b");
+            var second = id("plan-c");
+
+            var refused = refused(check(row(candidate, Status.STAGED, List.of(), EPIC_TOKENS),
+                    row(first, Status.STAGED, List.of(), ".marshall/local/one.json"),
+                    row(second, Status.STAGED, List.of(), ".marshall/local/two.json")));
+
+            assertAll(
+                    () -> assertEquals(DeclaredSurface.SURFACE_UNDECLARED, refused.refusal(),
+                            "the refusal keeps the undeclared code"),
+                    () -> assertEquals(Set.of(first, second), Set.copyOf(refused.plans()),
+                            "both member rows are named"),
+                    () -> assertEquals(Set.of(".marshall/local/one.json", ".marshall/local/two.json"),
+                            refused.paths(), "both offending entries are named"));
+        }
+
+        @Test
+        @DisplayName("an overlap and an undeclarable member are both reported")
+        void overlapAndUndeclarableMember() {
+            var candidate = id("plan-a");
+            var undeclarable = id("plan-b");
+            var overlapping = id("plan-c");
+
+            var refused = refused(check(row(candidate, Status.STAGED, List.of(), EPIC_TOKENS),
+                    row(undeclarable, Status.STAGED, List.of(), ".marshall/local/x.json"),
+                    row(overlapping, Status.STAGED, List.of(), EPIC_TOKENS)));
+
+            assertAll(
+                    () -> assertEquals(EpicStagingCheck.SURFACE_OVERLAP, refused.refusal(),
+                            "the overlap is the primary refusal"),
+                    () -> assertEquals(Set.of(undeclarable, overlapping), Set.copyOf(refused.plans()),
+                            "both the member and the overlap are named"),
+                    () -> assertEquals(Set.of(".marshall/local/x.json", EPIC_TOKENS), refused.paths(),
+                            "both the entry and the shared path are named"));
         }
     }
 }
