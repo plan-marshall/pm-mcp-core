@@ -84,18 +84,27 @@ public final class EpicLinkage {
         if (epicId == null) {
             return new Resolution(State.NOT_ORCHESTRATED, null, null, null);
         }
-        var activeDirectory = activeRoot.resolve(epicId);
+        return fromActiveRoot(epicId, activeRoot).orElseGet(() -> fromArchivedRoot(epicId, archivedRoot));
+    }
+
+    /** Answers the active root's verdict; empty when the epic's header is readable in neither directory there. */
+    private Optional<Resolution> fromActiveRoot(String epicId, Path activeRoot) {
+        var directory = activeRoot.resolve(epicId);
         try {
-            var header = header(activeDirectory);
-            if (header.isPresent()) {
-                if (header.get().epicId().equals(epicId)) {
-                    return new Resolution(State.ORCHESTRATED, epicId, activeDirectory, null);
-                }
-                return indeterminate(epicId, "the active directory holds another epic's header: " + activeDirectory);
+            var header = header(directory);
+            if (header.isEmpty()) {
+                return Optional.empty();
             }
+            if (header.get().epicId().equals(epicId)) {
+                return Optional.of(new Resolution(State.ORCHESTRATED, epicId, directory, null));
+            }
+            return Optional.of(indeterminate(epicId, "the active directory holds another epic's header: " + directory));
         } catch (StoreRefusal | IllegalArgumentException e) {
-            return indeterminate(epicId, "the active header is unreadable: " + e.getMessage());
+            return Optional.of(indeterminate(epicId, "the active header is unreadable: " + e.getMessage()));
         }
+    }
+
+    private Resolution fromArchivedRoot(String epicId, Path archivedRoot) {
         String unreadable = null;
         for (var directory : directories(archivedRoot)) {
             try {
@@ -104,11 +113,13 @@ public final class EpicLinkage {
                     if (header.get().epicId().equals(epicId)) {
                         return new Resolution(State.DETACHED, epicId, directory, null);
                     }
-                } else {
-                    unreadable = unreadable == null ? "a directory holds no header: " + directory : unreadable;
+                } else if (unreadable == null) {
+                    unreadable = "a directory holds no header: " + directory;
                 }
             } catch (StoreRefusal | IllegalArgumentException e) {
-                unreadable = unreadable == null ? "a header is unreadable: " + e.getMessage() : unreadable;
+                if (unreadable == null) {
+                    unreadable = "a header is unreadable: " + e.getMessage();
+                }
             }
         }
         return indeterminate(epicId, unreadable == null

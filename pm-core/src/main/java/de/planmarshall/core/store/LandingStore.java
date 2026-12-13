@@ -76,16 +76,16 @@ public final class LandingStore {
      * @throws UncheckedIOException   if the store cannot be read or appended to
      * @throws InternalFaultException if the lock of the store must not be acquired by the transaction
      */
-    public LandingRecord append(AuditSink auditSink, LandingRecord record) {
-        Objects.requireNonNull(record, "record");
-        requireAcceptable(record);
+    public LandingRecord append(AuditSink auditSink, LandingRecord landing) {
+        Objects.requireNonNull(landing, "landing");
+        requireAcceptable(landing);
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(storeFile.lockKey());
-            if (find(record.planId()).isPresent()) {
-                throw new IllegalStateException("The plan already has a landing record: " + record.planId());
+            if (find(landing.planId()).isPresent()) {
+                throw new IllegalStateException("The plan already has a landing record: " + landing.planId());
             }
-            storeFile.append(transaction, WaiverLog.line(LandingRecordCodec.write(record)), auditSink);
-            return record;
+            storeFile.append(transaction, WaiverLog.line(LandingRecordCodec.write(landing)), auditSink);
+            return landing;
         }
     }
 
@@ -103,7 +103,7 @@ public final class LandingStore {
      */
     public Optional<LandingRecord> find(String planId) {
         Objects.requireNonNull(planId, "planId");
-        return list().records().stream().filter(record -> record.planId().equals(planId)).findFirst();
+        return list().records().stream().filter(landing -> landing.planId().equals(planId)).findFirst();
     }
 
     /**
@@ -128,8 +128,8 @@ public final class LandingStore {
     }
 
     /** The record must be one the strict codec accepts, so nothing the codec refuses reaches the store. */
-    private void requireAcceptable(LandingRecord record) {
-        LandingRecordCodec.read(storeFile.store(), LandingRecordCodec.write(record));
+    private void requireAcceptable(LandingRecord landing) {
+        LandingRecordCodec.read(storeFile.store(), LandingRecordCodec.write(landing));
     }
 
     /**

@@ -57,8 +57,10 @@ public final class KeptLandingEnvelope {
     /** The one format version of the kept envelope document. */
     public static final int FORMAT_VERSION = 1;
 
+    private static final String FIELD_ENVELOPE = "envelope";
+
     /** The members of the kept envelope document, in the order of the file. */
-    public static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, "envelope");
+    public static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, FIELD_ENVELOPE);
 
     /** The members the kept envelope document requires: every one of them. */
     public static final List<String> REQUIRED = MEMBERS;
@@ -117,7 +119,7 @@ public final class KeptLandingEnvelope {
      * @throws InternalFaultException if the lock of the plan must not be acquired by the transaction
      */
     public void write(LandingEnvelope envelope) {
-        Objects.requireNonNull(envelope, "envelope");
+        Objects.requireNonNull(envelope, FIELD_ENVELOPE);
         replace(document(envelope));
     }
 
@@ -184,7 +186,7 @@ public final class KeptLandingEnvelope {
         try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
             generator.writeStartObject();
             generator.writeNumberField(FIELD_FORMAT_VERSION, FORMAT_VERSION);
-            generator.writeFieldName("envelope");
+            generator.writeFieldName(FIELD_ENVELOPE);
             LandingEnvelopeCodec.write(generator, envelope);
             generator.writeEndObject();
         } catch (IOException e) {
@@ -209,7 +211,7 @@ public final class KeptLandingEnvelope {
                     case FIELD_FORMAT_VERSION -> {
                         // the version was checked before the document was read
                     }
-                    case "envelope" -> envelope = LandingEnvelopeCodec.read(parser);
+                    case FIELD_ENVELOPE -> envelope = LandingEnvelopeCodec.read(parser);
                     default -> throw undeclared(field);
                 }
             }

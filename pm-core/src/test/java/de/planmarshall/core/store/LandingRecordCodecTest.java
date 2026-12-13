@@ -30,7 +30,7 @@ class LandingRecordCodecTest {
 
     private static final Path FILE = Path.of("landings.jsonl");
 
-    private static LandingRecord record() {
+    private static LandingRecord landing() {
         return new LandingRecord(LandingRecord.FORMAT_VERSION, "plan-81",
                 LandingEnvelopeCodecTest.read(LandingEnvelopeCodecTest.MERGED));
     }
@@ -38,13 +38,13 @@ class LandingRecordCodecTest {
     @Test
     @DisplayName("a record is written and read back unchanged")
     void roundTrip() {
-        var record = record();
-        var written = LandingRecordCodec.write(record);
+        var landing = landing();
+        var written = LandingRecordCodec.write(landing);
         var read = LandingRecordCodec.read(FILE, written);
 
         assertAll("the round trip",
-                () -> assertEquals(record, read, "the read record is the written one"),
-                () -> assertEquals(record.envelope(), read.envelope(), "the envelope survives the round trip"),
+                () -> assertEquals(landing, read, "the read record is the written one"),
+                () -> assertEquals(landing.envelope(), read.envelope(), "the envelope survives the round trip"),
                 () -> assertEquals(LandingRecord.MEMBERS, LandingRecordCodec.MEMBERS,
                         "the record and its codec declare the same members"));
     }
@@ -52,7 +52,7 @@ class LandingRecordCodecTest {
     @Test
     @DisplayName("an unknown member of the record is refused")
     void unknownMember() {
-        var document = new String(LandingRecordCodec.write(record()), UTF_8)
+        var document = new String(LandingRecordCodec.write(landing()), UTF_8)
                 .replaceFirst("\\{", "{\"surplus\":1,");
         var refusal = assertThrows(StoreRefusal.class,
                 () -> LandingRecordCodec.read(FILE, document.getBytes(UTF_8)), "an unknown member is refused");
@@ -73,7 +73,7 @@ class LandingRecordCodecTest {
     @Test
     @DisplayName("a plan id outside the grammar is refused")
     void invalidPlanId() {
-        var document = new String(LandingRecordCodec.write(record()), UTF_8)
+        var document = new String(LandingRecordCodec.write(landing()), UTF_8)
                 .replace("\"plan_id\":\"plan-81\"", "\"plan_id\":\"Plan 81\"");
         var refusal = assertThrows(StoreRefusal.class,
                 () -> LandingRecordCodec.read(FILE, document.getBytes(UTF_8)), "another plan id is refused");
@@ -84,7 +84,7 @@ class LandingRecordCodecTest {
     @Test
     @DisplayName("another format version is refused before any member")
     void formatVersion() {
-        var document = new String(LandingRecordCodec.write(record()), UTF_8)
+        var document = new String(LandingRecordCodec.write(landing()), UTF_8)
                 .replace("\"format_version\":1", "\"format_version\":2");
         var refusal = assertThrows(StoreRefusal.class,
                 () -> LandingRecordCodec.read(FILE, document.getBytes(UTF_8)), "another version is refused");
@@ -96,7 +96,7 @@ class LandingRecordCodecTest {
     @Test
     @DisplayName("the record refuses an envelope the strict codec refuses")
     void envelopeRefusalPropagates() {
-        var document = new String(LandingRecordCodec.write(record()), UTF_8)
+        var document = new String(LandingRecordCodec.write(landing()), UTF_8)
                 .replace("\"complete\":true", "\"complete\":false");
         var refusal = assertThrows(StoreRefusal.class,
                 () -> LandingRecordCodec.read(FILE, document.getBytes(UTF_8)), "the codec refuses the envelope");

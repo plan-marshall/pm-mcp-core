@@ -74,15 +74,15 @@ class LandingStoreTest {
     @Test
     @DisplayName("an appended record is contained, listed and found")
     void appendThenRead() {
-        var record = at("plan-store");
+        var landing = at("plan-store");
 
-        var appended = store.append(auditSink, record);
+        var appended = store.append(auditSink, landing);
 
         assertAll("the appended record",
-                () -> assertEquals(record, appended, "the append returns the record it wrote"),
+                () -> assertEquals(landing, appended, "the append returns the record it wrote"),
                 () -> assertTrue(store.contains("plan-store"), "the store contains the plan"),
                 () -> assertEquals(1, store.list().records().size(), "the store lists the one record"),
-                () -> assertEquals(record, store.find("plan-store").orElseThrow(),
+                () -> assertEquals(landing, store.find("plan-store").orElseThrow(),
                         "the store finds the record by its plan"),
                 () -> assertFalse(store.contains("plan-absent"), "an unknown plan is not contained"));
     }

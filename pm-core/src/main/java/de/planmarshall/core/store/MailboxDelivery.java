@@ -58,6 +58,7 @@ public final class MailboxDelivery {
 
     private static final String ORIGIN = "origin";
     private static final String EPIC_ID = "epic_id";
+    private static final String PLAN_ID = "planId";
 
     private final ProjectStore store;
     private final EpicQueueStore queueRows;
@@ -89,7 +90,7 @@ public final class MailboxDelivery {
     public SendResult send(AuditSink auditSink, Instant at, String epicId, String planId, MessageEvent.Kind kind,
             String summary, @Nullable String body) {
         Objects.requireNonNull(epicId, "epicId");
-        Objects.requireNonNull(planId, "planId");
+        Objects.requireNonNull(planId, PLAN_ID);
         var row = queueRows.read(planId);
         if (row.isEmpty()) {
             return new Refused(ROW_UNKNOWN);
@@ -122,7 +123,7 @@ public final class MailboxDelivery {
      * @return the mailbox's state and delivery state, with the count of unconsumed messages
      */
     public MailboxFacts facts(String planId) {
-        Objects.requireNonNull(planId, "planId");
+        Objects.requireNonNull(planId, PLAN_ID);
         var fold = log(planId).fold();
         return switch (fold.state()) {
             case NO_FILE, EMPTY_FILE -> new MailboxFacts(MailboxState.READABLE, DeliveryState.NEVER_DELIVERED, 0);
@@ -148,7 +149,7 @@ public final class MailboxDelivery {
      * @throws IllegalStateException    if the message's fold is already terminal
      */
     public MessageEvent ack(AuditSink auditSink, String planId, String messageId, Instant at) {
-        Objects.requireNonNull(planId, "planId");
+        Objects.requireNonNull(planId, PLAN_ID);
         Objects.requireNonNull(messageId, "messageId");
         Objects.requireNonNull(at, "at");
         var log = log(planId);
@@ -171,7 +172,7 @@ public final class MailboxDelivery {
      * @return the target's liveness, as a write reports it
      */
     public Liveness liveness(String planId) {
-        Objects.requireNonNull(planId, "planId");
+        Objects.requireNonNull(planId, PLAN_ID);
         return liveness(readStatus(planId));
     }
 
@@ -180,7 +181,7 @@ public final class MailboxDelivery {
      * @return the plan's {@code origin.epic_id}; empty when the plan names none or its status is unreadable
      */
     public Optional<String> originEpicId(String planId) {
-        Objects.requireNonNull(planId, "planId");
+        Objects.requireNonNull(planId, PLAN_ID);
         return readStatus(planId).status().flatMap(MailboxDelivery::originEpicId);
     }
 

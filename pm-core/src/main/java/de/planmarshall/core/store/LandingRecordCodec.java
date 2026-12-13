@@ -46,24 +46,24 @@ public class LandingRecordCodec {
     private static final String FIELD_ENVELOPE = "envelope";
 
     /** The members of the record, in the order of the schema file. */
-    public static final List<String> MEMBERS = LandingRecord.MEMBERS;
+    public static final List<String> MEMBERS = List.copyOf(LandingRecord.MEMBERS);
 
     /** The members the record requires: every one of them. */
-    public static final List<String> REQUIRED = LandingRecord.REQUIRED;
+    public static final List<String> REQUIRED = List.copyOf(LandingRecord.REQUIRED);
 
     /**
      * @param record the record
      * @return the document, UTF-8 encoded
      */
-    public static byte[] write(LandingRecord record) {
-        Objects.requireNonNull(record, "record");
+    public static byte[] write(LandingRecord landing) {
+        Objects.requireNonNull(landing, "landing");
         var out = new ByteArrayOutputStream();
         try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
             generator.writeStartObject();
             generator.writeNumberField(FIELD_FORMAT_VERSION, LandingRecord.FORMAT_VERSION);
-            generator.writeStringField(FIELD_PLAN_ID, record.planId());
+            generator.writeStringField(FIELD_PLAN_ID, landing.planId());
             generator.writeFieldName(FIELD_ENVELOPE);
-            LandingEnvelopeCodec.write(generator, record.envelope());
+            LandingEnvelopeCodec.write(generator, landing.envelope());
             generator.writeEndObject();
         } catch (IOException e) {
             throw new UncheckedIOException("The landing record cannot be written", e);
@@ -82,24 +82,24 @@ public class LandingRecordCodec {
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(document, "document");
         return StrictJson.read(file, document, LandingRecord.FORMAT_VERSION,
-                parser -> readDocument(file, parser));
+                LandingRecordCodec::readDocument);
     }
 
-    private static LandingRecord readDocument(Path file, JsonParser parser)
+    private static LandingRecord readDocument(JsonParser parser)
             throws IOException {
-        var record = LandingRecord.builder();
+        var builder = LandingRecord.builder();
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
             switch (field) {
-                case FIELD_FORMAT_VERSION -> record.formatVersion(LandingRecord.FORMAT_VERSION);
-                case FIELD_PLAN_ID -> record.planId(planId(string(parser, field)));
-                case FIELD_ENVELOPE -> record.envelope(LandingEnvelopeCodec.read(parser));
+                case FIELD_FORMAT_VERSION -> builder.formatVersion(LandingRecord.FORMAT_VERSION);
+                case FIELD_PLAN_ID -> builder.planId(planId(string(parser, field)));
+                case FIELD_ENVELOPE -> builder.envelope(LandingEnvelopeCodec.read(parser));
                 default -> throw undeclared(field);
             }
         }
         requireFields(seen, "landing record", REQUIRED.toArray(String[]::new));
-        return record.build();
+        return builder.build();
     }
 
     private static String planId(String value) {

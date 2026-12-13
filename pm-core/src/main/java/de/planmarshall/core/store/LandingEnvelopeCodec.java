@@ -139,19 +139,13 @@ public class LandingEnvelopeCodec {
     private static final String PROVISIONAL = "provisional";
     private static final String MERGED = "merged";
 
-    private static final List<String> IDENTITY_MEMBERS = List.of(FIELD_PLAN_ID, FIELD_OUTCOME, FIELD_LANDING,
-            FIELD_PLAN_SOURCES, FIELD_RECIPE, FIELD_PRS, FIELD_MERGED_PR_NUMBERS, FIELD_MERGE_COMMIT_SHA,
-            FIELD_MERGE_STATE, FIELD_OWED);
     private static final List<String> IDENTITY_REQUIRED = List.of(FIELD_PLAN_ID, FIELD_OUTCOME, FIELD_LANDING,
             FIELD_PLAN_SOURCES, FIELD_RECIPE, FIELD_PRS, FIELD_MERGE_STATE, FIELD_OWED);
-    private static final List<String> OUTCOMES = List.of("merged", "handed_back", "returned", "no_change");
+    private static final List<String> OUTCOMES = List.of(MERGED, "handed_back", "returned", "no_change");
     private static final List<String> PLAN_SOURCES = List.of("description", "documents", "issue", "lesson",
             "local_changes", "pr", "epic_row");
-    private static final List<String> FIGURES_MEMBERS = List.of(FIELD_TOTAL_TOKENS, FIELD_TOTAL_WALL_SECONDS,
-            FIELD_WAIT_LAPSES, FIELD_REALIZED_FOOTPRINT, FIELD_BOUNDARY, FIELD_MEASURED_UNTIL, FIELD_EXCLUDED_STEPS);
     private static final List<String> FIGURES_REQUIRED = List.of(FIELD_TOTAL_TOKENS, FIELD_TOTAL_WALL_SECONDS,
             FIELD_WAIT_LAPSES, FIELD_REALIZED_FOOTPRINT);
-    private static final List<String> FACT_MEMBERS = List.of(FIELD_VALUE, FIELD_PROVENANCE, FIELD_VERIFIED_BY);
     private static final List<String> LATE_FINDING_MEMBERS = List.of(FIELD_FINDING_ID, FIELD_SOURCE, FIELD_SEVERITY,
             FIELD_CARRIED_TO);
 
@@ -393,14 +387,19 @@ public class LandingEnvelopeCodec {
     }
 
     private static void readQualityReport(JsonParser parser) throws IOException {
-        switch (parser.currentToken()) {
+        var token = parser.currentToken();
+        if (token == null) {
+            throw unreadable("'quality_report' must be an object or '%s'"
+                    .formatted(QUALITY_REPORT_NOT_RUN));
+        }
+        switch (token) {
             case START_OBJECT -> parser.skipChildren();
             case VALUE_STRING -> {
                 if (!QUALITY_REPORT_NOT_RUN.equals(parser.getText())) {
                     throw unreadable("'quality_report' is an object or '%s'".formatted(QUALITY_REPORT_NOT_RUN));
                 }
             }
-            case null, default -> throw unreadable("'quality_report' must be an object or '%s'"
+            default -> throw unreadable("'quality_report' must be an object or '%s'"
                     .formatted(QUALITY_REPORT_NOT_RUN));
         }
     }
@@ -500,12 +499,5 @@ public class LandingEnvelopeCodec {
         } catch (IOException e) {
             throw unreadable("'missing_facts' does not parse as JSON", e);
         }
-    }
-
-    /**
-     * @return the members the envelope declares, in the order of the schema file
-     */
-    public static List<String> members() {
-        return MEMBERS;
     }
 }

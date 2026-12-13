@@ -24,7 +24,6 @@ import de.planmarshall.core.store.MailboxDelivery;
 import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.StoreRefusal;
-import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.text.HiddenCharacters;
 import lombok.Builder;
@@ -130,7 +129,7 @@ public final class OutboxSend {
     public Optional<String> originEpicId(String planId) {
         try {
             return new WorkflowStatusStore(store.planScope(planId)).read()
-                    .flatMap((WorkflowStatus status) -> MailboxDelivery.originEpicId(status));
+                    .flatMap(MailboxDelivery::originEpicId);
         } catch (StoreRefusal _) {
             return Optional.empty();
         }

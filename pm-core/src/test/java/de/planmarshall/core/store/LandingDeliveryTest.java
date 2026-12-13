@@ -78,20 +78,20 @@ class LandingDeliveryTest {
         return ledgerDirectory.resolve("landings.jsonl");
     }
 
-    private LandingRecord record() {
+    private LandingRecord landing() {
         return new LandingRecord(LandingRecord.FORMAT_VERSION, planId, CoreGenerators.landingEnvelopes().next());
     }
 
     @Test
     @DisplayName("an appended record reads back verified")
     void verified() {
-        var appended = store.append(auditSink, record());
+        var appended = store.append(auditSink, landing());
 
         var readBack = LandingDelivery.readBack(store, planId);
 
         assertAll("the verified read-back",
                 () -> assertEquals(State.VERIFIED, readBack.state(), "the appended record verifies"),
-                () -> assertEquals(appended, readBack.record(), "the read-back carries the record"));
+                () -> assertEquals(appended, readBack.landing(), "the read-back carries the record"));
     }
 
     @Test
@@ -130,7 +130,7 @@ class LandingDeliveryTest {
     class Decide {
 
         private ReadBack verified() {
-            return new ReadBack(State.VERIFIED, record(), null, null);
+            return new ReadBack(State.VERIFIED, landing(), null, null);
         }
 
         private ReadBack failed() {
@@ -210,7 +210,7 @@ class LandingDeliveryTest {
         @DisplayName("a plan the store already records is skipped")
         void skipsRecorded() {
             kept.write(CoreGenerators.landingEnvelopes().next());
-            store.append(auditSink, record());
+            store.append(auditSink, landing());
 
             var delivered = LandingDelivery.reconcile(kept, store, auditSink);
 

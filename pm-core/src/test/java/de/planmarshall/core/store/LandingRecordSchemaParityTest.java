@@ -65,7 +65,7 @@ class LandingRecordSchemaParityTest {
         return "{\"format_version\":1,\"plan_id\":\"plan-81\",\"envelope\":" + envelope + "}";
     }
 
-    private static LandingRecord record() {
+    private static LandingRecord landing() {
         return new LandingRecord(LandingRecord.FORMAT_VERSION, "plan-81",
                 LandingEnvelopeCodecTest.read(LandingEnvelopeCodecTest.MERGED));
     }
@@ -114,7 +114,7 @@ class LandingRecordSchemaParityTest {
     @DisplayName("every document the codecs write validates")
     void writtenDocumentsAreValid() {
         var validator = validator();
-        var merged = new String(LandingRecordCodec.write(record()), UTF_8);
+        var merged = new String(LandingRecordCodec.write(landing()), UTF_8);
         var notMerged = new String(LandingRecordCodec.write(new LandingRecord(LandingRecord.FORMAT_VERSION,
                 "plan-81", LandingEnvelopeCodecTest.read(LandingEnvelopeCodecTest.NOT_MERGED))), UTF_8);
 
@@ -125,7 +125,7 @@ class LandingRecordSchemaParityTest {
                         "the landing that did not merge validates"),
                 () -> assertEquals(List.of(), SchemaValidation.validate(
                                 SchemaValidation.compile(SchemaResource.text(ENVELOPE)),
-                                new String(LandingEnvelopeCodec.write(record().envelope()), UTF_8)),
+                                new String(LandingEnvelopeCodec.write(landing().envelope()), UTF_8)),
                         "the envelope alone validates against its own file"));
     }
 
@@ -149,7 +149,7 @@ class LandingRecordSchemaParityTest {
     @Test
     @DisplayName("the unknown top-level member of the record is refused by both")
     void unknownRecordMember() {
-        var document = new String(LandingRecordCodec.write(record()), UTF_8)
+        var document = new String(LandingRecordCodec.write(landing()), UTF_8)
                 .replaceFirst("\\{", "{\"surplus\":1,");
 
         assertBothRefuse(document);

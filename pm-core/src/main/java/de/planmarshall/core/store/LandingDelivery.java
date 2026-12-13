@@ -112,13 +112,14 @@ public final class LandingDelivery {
      * One read-back.
      *
      * @param state  what the read-back found
-     * @param record the verified record; {@code null} unless the state is {@link State#VERIFIED}
+     * @param landing the verified record; {@code null} unless the state is {@link State#VERIFIED}
      * @param line   the line the refusal names; {@code null} when no line is refused
      * @param reason what the read-back found instead of a verified record; {@code null} when it verified one
      * @since 0.1
      */
     @Builder
-    public record ReadBack(State state, @Nullable LandingRecord record, @Nullable Long line, @Nullable String reason) {
+    public record ReadBack(State state, @Nullable LandingRecord landing, @Nullable Long line,
+    @Nullable String reason) {
 
         /**
          * @throws NullPointerException     if the state is {@code null}
@@ -126,7 +127,7 @@ public final class LandingDelivery {
          */
         public ReadBack {
             Objects.requireNonNull(state, "state");
-            if ((state == State.VERIFIED) != (record != null)) {
+            if ((state == State.VERIFIED) != (landing != null)) {
                 throw new IllegalArgumentException(
                         "A verified read-back carries its record, and an unverified one carries none");
             }
@@ -148,9 +149,9 @@ public final class LandingDelivery {
         String refusal = null;
         for (var line : content.lines()) {
             try {
-                var record = LandingRecordCodec.read(store.store(), line.content());
-                if (record.planId().equals(planId)) {
-                    return new ReadBack(State.VERIFIED, record, null, null);
+                var landing = LandingRecordCodec.read(store.store(), line.content());
+                if (landing.planId().equals(planId)) {
+                    return new ReadBack(State.VERIFIED, landing, null, null);
                 }
             } catch (StoreRefusal e) {
                 refusedLine = refusedLine == null ? Long.valueOf(line.number()) : refusedLine;
