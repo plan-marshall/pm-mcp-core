@@ -1,0 +1,90 @@
+= ADR 017: The Baseline Match Counts Occurrences and the Fingerprint Kind Is the Envelope's
+:nofooter:
+
+== Status
+
+Accepted. Supersedes ADR `core-build/016` in the part that names the diagnostic's kind and the message treatment; its
+framing and normalisation stand.
+
+== Date
+
+2026-12-13
+
+== Context
+
+The landing analysis of PLAN-AR-04 (defects L3-1, L3-2 and L3-3) found three ways the baseline proof could excuse a
+failure the plan caused, and ADR `core-build/016` records the premise of two of them:
+
+* `BaselineVerdictEngine` held the base's fingerprints in a set and asked whether it contained a plan diagnostic's, with
+  no count. A base that failed once excused every repeat of that failure in the plan, however many the plan introduced.
+* The same engine's fail-closed branch — the base run or result could not be obtained or parsed — returned every
+  coverage failure of the plan run as `baselineDebt`, the non-blocking finding of a module the plan did not change, and
+  carried no plan-caused coverage failure at all. A plan-caused coverage shortfall was therefore excused by a base that
+  supplied no evidence.
+* `FailureFingerprint.of(Diagnostic)` used the parser's category name as the kind, while the failure envelope of the same
+  failure carries one of the closed build kinds `compile`, `test`, `quality_gate`, `arch_gate` and `unparsed`. No
+  category name is in that set, so the two sides could never agree for one failure, and the envelope's 400-code-point
+  message bound was no part of the diagnostic's value either.
+
+The specification's baseline separation (Job Runtime § Gate Honesty Verification, item 4) compares the two sides by the
+fingerprint, so a value that cannot agree across the sides makes the proof unusable, and a set that cannot count makes it
+too permissive.
+
+== Decision
+
+* **The match counts occurrences.** The base's diagnostics are grouped by fingerprint and severity, and a plan
+  diagnostic is `baseline` only while an unused base occurrence of its fingerprint can carry it. A repeat beyond the
+  base's occurrences is `planCaused`, so `BaselineVerdictEngine.evaluate` reports one baseline and two plan-caused for a
+  base with one diagnostic against a plan with the same fingerprint three times.
+* **Severity is a floor; the line is no part of the match.** A plan diagnostic is baseline only on a base occurrence at
+  least as severe as it is, so a failure the base showed as a warning and the plan reports as an error is plan-caused,
+  while a milder repeat is still the base's. The line stays out of the fingerprint because lines shift.
+* **The fail-closed verdict reports no debt.** When the base could not be used, `evaluate` returns an empty
+  `baselineDebt`, every diagnostic in `planCaused` and every coverage failure in the new
+  `BaselineVerdict.planCausedCoverageFailures`, and its `facts` state both counts. In the ordinary branch that component
+  carries the failures of the modules whose main sources the plan changed, so every coverage failure is either
+  plan-caused or debt and never both and never neither.
+* **The diagnostic's kind is the envelope's build kind.** `FailureFingerprint` states the total mapping from `Category`
+  to the envelope's closed set once, as a `switch` over the enum with no `default`, so a category added without a kind
+  does not compile: the compilation, dependency and import failures are `compile`, a failing test is `test`, the Javadoc,
+  deprecation and unchecked warnings, the rewriting tool's lines and the lint, type-checking and test-collection findings
+  are `quality_gate`, and `UNRECOGNIZED` and `OTHER` are `unparsed`. No category produces `arch_gate`; that kind belongs
+  to the architecture gate, whose findings the parsers do not file.
+* **The fingerprint applies the envelope's message bound.** `FailureFingerprint.of(class, kind, file, message)` cuts the
+  message at the envelope's `maxLength` of 400 code points and then normalises it, so a message the envelope stores
+  shortened and a diagnostic that carries it in full have one value.
+
+== Alternatives Considered
+
+* *Keep set containment and count only in a separate check.* Not taken: the count is the match, and a second rule beside
+  it would let the two disagree.
+* *Let severity take no part in the match.* Not taken: an error the base showed as a warning is a failure the plan
+  introduced, and the gate must own it. Severity is not part of the failure's identity — it is a floor on the occurrence
+  that carries it — because the parsers derive it per tool (Maven from the printed level, Gradle from the category) and
+  the message, file and kind already identify the failure.
+* *Hold the plan-caused coverage failures in the caller's own list.* Not taken: the verdict is the one value the caller
+  reads, and a second list beside it would let the two say different things about one coverage failure. No schema
+  carries the verdict, so the extra component changes no wire format.
+* *Keep the category name as the kind and let the envelope producer convert.* Not taken: the conversion would then live
+  on the producer's side of a boundary this module cannot see, and the two values could not be compared at all. The
+  specification sentence that stated it (`03-parsers-and-gates.adoc`, item 4) is corrected in the same pull request.
+* *Bound the message after normalising.* Not taken: a cut that lands in a whitespace run would leave a trailing space
+  that the normalisation had already collapsed, and the two sides could differ by one invisible character.
+
+== Consequences
+
+* The pinned digests of `baseline-verdict-cases.json` keep their values: their messages lie below the bound and the
+  four-argument function keeps its framing and normalisation.
+* A producer of a failure envelope passes its closed kind to `FailureFingerprint.of(class, kind, file, message)` and a
+  message the envelope stores within its own bound; a partly stored message is cut by the fingerprint to the same value.
+* ADR `core-build/016` no longer states the kind or the message treatment; it is read for the framing and the
+  normalisation only.
+* PLAN-AR-09, -10 and -11 build on the corrected engine and inherit the counted match.
+
+== Source
+
+* Landing analysis: `landings/PLAN-AR-04.md` of the epic `pm-mcp-core-architecture`, defects L3-1, L3-2 and L3-3
+* Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 4]
+  and link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#evidence-gathering[Job Runtime § Evidence Gathering]
+* Schema: link:../../../src/main/resources/de/planmarshall/core/store/failure-envelope.schema.json[`failure-envelope.schema.json` § `kind`, `message`, `fingerprint`]
+* Developer guide: link:../../developer/core-build.adoc#_the_failure_fingerprint_and_the_baseline_verdict[`core.build` § The failure fingerprint and the baseline verdict]

@@ -3,7 +3,10 @@
 
 == Status
 
-Accepted.
+Accepted. Superseded in part by
+link:017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR `core-build/017`]:
+the diagnostic's kind is the failure envelope's build kind, not the category name, and the message is bounded at the
+envelope's 400 code points before it is normalised. The framing, the normalisation and the "one function" rule stand.
 
 == Date
 
@@ -31,6 +34,8 @@ parser names a category.
   `build` as the class; a producer of a failure envelope passes the envelope's own (closed) kind to
   `of(class, kind, file, message)`. The two are one function: the envelope's value and a build diagnostic's value differ
   only in the kind the caller supplies, never in the normalisation or the framing.
+  _Superseded by ADR `core-build/017`: `of(Diagnostic)` maps the category to the envelope's closed build kind and bounds
+  the message at the envelope's `maxLength` before normalising, so the two values agree for one failure._
 * The engine compares by the fingerprint: a plan diagnostic whose fingerprint is in the base's set is `baseline`, every
   other is plan-caused.
 
@@ -50,8 +55,8 @@ parser names a category.
 
 * The envelope's `fingerprint` and the baseline separation's comparison are computed by one function; a producer of a
   failure envelope passes its closed kind to `FailureFingerprint.of(class, kind, file, message)`, and the diagnostic
-  overload uses the diagnostic's category. A re-worded failure is plan-caused unless the wording normalises to the same
-  text; that is the intended fail-closed direction.
+  overload maps its category to that same closed kind (ADR `core-build/017`). A re-worded failure is plan-caused unless
+  the wording normalises to the same text; that is the intended fail-closed direction.
 * `baseline-verdict-cases.json` pins the digest of three precomputed messages, so a change to the normalisation or the
   framing fails the suite.
 
