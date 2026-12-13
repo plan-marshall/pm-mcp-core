@@ -133,8 +133,8 @@ The activity decides which act is offered, derived on read from the record: a ru
 paused plan offers `start`, and an ended plan offers neither. An act the activity does not offer is a
 `PlanActivityActs.Result.Refused` naming the current activity and a `PlanActRefusal`: `act_not_available` with the
 activity, or `plan_ended` for an ended plan; a refused act writes nothing and is not audited. The act announces nothing —
-the `activity.changed` event and the operator endpoints belong to the assembly. Why the acts live here and the runtime
-operations behind the `WorkerEndPort` is
+the `activity.changed` event and the operator endpoints belong to the assembly. The reasoning behind both choices is
+recorded in
 link:../adr/workflow-task/007-the-acts-live-in-the-engine-and-the-runtime-operations-are-a-port.adoc[ADR workflow-task 007].
 
 == How to use and extend it

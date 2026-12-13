@@ -58,8 +58,8 @@ is taken before the queue lock and never after it, so the act cannot withdraw ta
 
 * The assembly `plan-marshall-mcp` wires `WorkerEndPort` onto `PlanWorkerEnding`; without it the engine has no worker end
   path for the pause.
-* `PLAN-CL-09` adds the kind `cancel` to the port and maps it in the same table; `pm-runtime` needs no change before
-  `PLAN-CL-13` maps it, because an unmapped kind is refused by name.
+* `PLAN-CL-09` adds the kind `cancel` to the port, and `PLAN-CL-13` maps it in the same table; `pm-runtime` needs no
+  change before that, because an unmapped kind is refused by name rather than failing to compile.
 * The act's audit record and the status write are one transaction, so a crash between them leaves the old status
   readable and the recovery completes the write.
 
