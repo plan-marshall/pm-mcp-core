@@ -51,7 +51,7 @@ import de.planmarshall.core.store.ProjectEnrolment;
  */
 @Builder
 public record DiscoveryJobKey(String descriptorDigest, String templateDigest, String environmentDigest,
-        String settingsDigest) {
+String settingsDigest) {
 
     /** The decision a cache key licenses for the recorded entry. */
     public enum Decision {

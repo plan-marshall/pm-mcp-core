@@ -15,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -24,8 +26,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.ProjectEnrolment;
 
 /**
@@ -176,12 +176,12 @@ class DiscoveryJobKeyTest {
 
             assertAll(
                     () -> assertNotEquals(key.descriptorDigest(), DiscoveryJobKey.of(MAVEN,
-                            with(mavenFiles(), "pom.xml", "<project><artifactId>other</artifactId></project>"),
-                            mavenTemplate(), key.environmentDigest(), key.settingsDigest()).descriptorDigest(),
+                                    with(mavenFiles(), "pom.xml", "<project><artifactId>other</artifactId></project>"),
+                                    mavenTemplate(), key.environmentDigest(), key.settingsDigest()).descriptorDigest(),
                             "A changed root pom changes the descriptor hash"),
                     () -> assertNotEquals(key.descriptorDigest(), DiscoveryJobKey.of(MAVEN,
-                            with(mavenFiles(), "child/pom.xml", "<project><artifactId>other</artifactId></project>"),
-                            mavenTemplate(), key.environmentDigest(), key.settingsDigest()).descriptorDigest(),
+                                    with(mavenFiles(), "child/pom.xml", "<project><artifactId>other</artifactId></project>"),
+                                    mavenTemplate(), key.environmentDigest(), key.settingsDigest()).descriptorDigest(),
                             "A changed module pom changes the descriptor hash"));
         }
 
@@ -192,12 +192,12 @@ class DiscoveryJobKeyTest {
 
             assertAll(
                     () -> assertNotEquals(key.descriptorDigest(), DiscoveryJobKey.of(MAVEN,
-                            with(mavenFiles(), ".mvn/maven.config", "-Dstyle.color=always"), mavenTemplate(),
-                            key.environmentDigest(), key.settingsDigest()).descriptorDigest(),
+                                    with(mavenFiles(), ".mvn/maven.config", "-Dstyle.color=always"), mavenTemplate(),
+                                    key.environmentDigest(), key.settingsDigest()).descriptorDigest(),
                             "A changed maven.config changes the descriptor hash"),
                     () -> assertNotEquals(key.descriptorDigest(), DiscoveryJobKey.of(MAVEN,
-                            with(mavenFiles(), ".mvn/jvm.config", "-Xmx2g"), mavenTemplate(), key.environmentDigest(),
-                            key.settingsDigest()).descriptorDigest(),
+                                    with(mavenFiles(), ".mvn/jvm.config", "-Xmx2g"), mavenTemplate(), key.environmentDigest(),
+                                    key.settingsDigest()).descriptorDigest(),
                             "A changed jvm.config changes the descriptor hash"));
         }
 

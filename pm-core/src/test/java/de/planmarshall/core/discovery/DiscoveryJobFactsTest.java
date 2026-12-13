@@ -18,9 +18,10 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -34,8 +35,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.domain.DiscoveryJobOutput;
 import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
@@ -205,7 +204,7 @@ class DiscoveryJobFactsTest {
             assertAll(
                     () -> assertInstanceOf(DerivedFactReading.Value.class, reading, "The job result is written"),
                     () -> assertEquals(List.of(), ModuleDiscoveryFact.kinds()
-                            .validate(DerivedFactKind.MODULE_DISCOVERY, stored.value()),
+                                    .validate(DerivedFactKind.MODULE_DISCOVERY, stored.value()),
                             "The stored value satisfies the fact schema"),
                     () -> assertEquals(JOB_ID, text(jobFact(stored.value(), "app", TEMPLATE), "job_id"),
                             "The job facts carry the job id"),

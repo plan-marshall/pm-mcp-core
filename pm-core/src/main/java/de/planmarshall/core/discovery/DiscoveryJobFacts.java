@@ -89,8 +89,8 @@ public final class DiscoveryJobFacts {
      */
     @Builder
     public record JobOutcome(String template, @Nullable String jobId, DiscoveryJobKey key,
-            DiscoveryJobOutput.Outcome outcome, @Nullable String diagnostic,
-            @Nullable Map<String, DiscoveryJobOutput> modules) {
+    DiscoveryJobOutput.Outcome outcome, @Nullable String diagnostic,
+    @Nullable Map<String, DiscoveryJobOutput> modules) {
 
         /**
          * @throws NullPointerException     if the template, the key or the outcome is {@code null}

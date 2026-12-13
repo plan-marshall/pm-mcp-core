@@ -44,8 +44,8 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record DiscoveryJobOutput(Outcome outcome, List<String> activeProfiles, List<String> optionalProfiles,
-        List<String> plugins, List<String> sourceSets, List<String> moduleDependencies,
-        List<ExternalDependency> externalDependencies, List<String> diagnostics) {
+List<String> plugins, List<String> sourceSets, List<String> moduleDependencies,
+List<ExternalDependency> externalDependencies, List<String> diagnostics) {
 
     /** Whether a discovery job ran, and the reason it did not. */
     public enum Outcome {

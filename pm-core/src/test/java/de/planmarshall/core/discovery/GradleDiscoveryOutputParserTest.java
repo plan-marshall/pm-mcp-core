@@ -177,7 +177,7 @@ class GradleDiscoveryOutputParserTest {
 
             assertAll(
                     () -> assertTrue(output.externalDependencies().isEmpty(), "The line is no dependency without a "
-                                    + "configuration"),
+                            + "configuration"),
                     () -> assertTrue(output.diagnostics().contains(
                                     "a dependency line names no configuration: +--- org.example:shared:1.2.3"),
                             "The missing configuration is the diagnostic"));

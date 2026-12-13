@@ -134,7 +134,7 @@ public final class MavenDiscoveryOutputParser {
         return fields.length < 2 ? "" : fields[0] + ":" + fields[1];
     }
 
-    /** @return the branch of a Maven tree line: its depth and its coordinates, or empty for no dependency line */
+    /** @return the branch of a Maven tree line: its depth and the coordinate token, or empty for no tree line */
     private static Optional<Branch> branch(String line) {
         var depth = 0;
         var text = line;
@@ -147,19 +147,7 @@ public final class MavenDiscoveryOutputParser {
         }
         var value = text.substring(PLUS_BRANCH.length()).trim();
         var end = value.indexOf(' ');
-        var coordinate = end < 0 ? value : value.substring(0, end);
-        var fields = coordinate.split(":");
-        if (fields.length < MINIMUM_DEPENDENCY_FIELDS) {
-            return Optional.of(new Branch(depth + 1, "", "", ""));
-        }
-        var version = fields[fields.length - 2];
-        return Optional.of(new Branch(depth + 1, groupAndArtifact(coordinate), coordinate(coordinate, version),
-                fields[fields.length - 1]));
-    }
-
-    private static String coordinate(String coordinate, String version) {
-        var fields = coordinate.split(":");
-        return fields[0] + ":" + fields[1] + ":" + version;
+        return Optional.of(new Branch(depth + 1, end < 0 ? value : value.substring(0, end)));
     }
 
     /** The state of one parse across the lines of the output. */
@@ -266,11 +254,14 @@ public final class MavenDiscoveryOutputParser {
             if (branch.get().depth() != DIRECT_DEPTH) {
                 return;
             }
-            if (branch.get().module().isEmpty()) {
+            var fields = branch.get().coordinate().split(":");
+            if (fields.length < MINIMUM_DEPENDENCY_FIELDS) {
                 entry.diagnostics.add("an unreadable dependency coordinate: " + line.trim());
                 return;
             }
-            entry.direct.add(new Dependency(branch.get().module(), branch.get().coordinate(), branch.get().scope()));
+            var groupAndArtifact = fields[0] + ":" + fields[1];
+            var coordinate = groupAndArtifact + ":" + fields[fields.length - 2];
+            entry.direct.add(new Dependency(groupAndArtifact, coordinate, fields[fields.length - 1]));
         }
 
         private void truncated(State state) {
@@ -323,6 +314,6 @@ public final class MavenDiscoveryOutputParser {
     private record Dependency(String module, String coordinate, String scope) {
     }
 
-    private record Branch(int depth, String module, String coordinate, String scope) {
+    private record Branch(int depth, String coordinate) {
     }
 }

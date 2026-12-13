@@ -209,12 +209,12 @@ public final class GradleDiscoveryOutputParser {
         if (value.startsWith(PROJECT_DEPENDENCY)) {
             var path = value.substring(PROJECT_DEPENDENCY.length()).trim();
             var end = path.indexOf(' ');
-            return Optional.of(new Branch(depth + 1, end < 0 ? path : path.substring(0, end), Kind.PROJECT, value));
+            return Optional.of(new Branch(depth + 1, end < 0 ? path : path.substring(0, end), Kind.PROJECT));
         }
         var end = value.indexOf(' ');
         var coordinate = end < 0 ? value : value.substring(0, end);
         return Optional.of(new Branch(depth + 1, coordinate,
-                coordinate.split(":").length >= 2 ? Kind.EXTERNAL : Kind.UNREADABLE, value));
+                coordinate.split(":").length >= 2 ? Kind.EXTERNAL : Kind.UNREADABLE));
     }
 
     /** The state of one parse across the lines of the output. */
@@ -349,7 +349,8 @@ public final class GradleDiscoveryOutputParser {
                 case EXTERNAL -> entry.externalDependencies.add(new ExternalDependency(branch.coordinate(),
                         configuration));
                 case UNREADABLE -> entry.diagnostics.add(
-                        "an unreadable dependency coordinate of %s: %s".formatted(configuration, branch.raw()));
+                        "an unreadable dependency coordinate of %s: %s".formatted(configuration,
+                                branch.coordinate()));
             }
         }
 
@@ -379,7 +380,7 @@ public final class GradleDiscoveryOutputParser {
         }
     }
 
-    private record Branch(int depth, String coordinate, Kind kind, String raw) {
+    private record Branch(int depth, String coordinate, Kind kind) {
     }
 
     /** The kind of a dependency line of the Gradle report. */
