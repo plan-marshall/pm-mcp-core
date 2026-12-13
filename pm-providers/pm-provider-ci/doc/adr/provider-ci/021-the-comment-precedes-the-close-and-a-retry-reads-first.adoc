@@ -46,8 +46,8 @@ to cancel is reported with its cause. Both are write operations.
 A retry is safe for the close in the failure the rule names (a close that took effect while the client saw a failure),
 and it costs one state read on every call. A forge that words a cancel refusal differently reports it as a cause rather
 than a failure of the operation. GitHub needs `actions: write` for the cancel, the one member the specification's App
-permission list lacks (it names `actions: read`); the operator's decision on that gap is recorded in the plan's
-landing.
+permission list lacks (it names `actions: read`); the operator's answer of 2026-12-13 was to implement the cancel with
+`actions: write` and to report the list's gap in the owed-outside register.
 
 == Source
 
