@@ -24,6 +24,7 @@ import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.PullRequest;
@@ -95,6 +96,16 @@ public final class GitHubClient {
     private static final String MERGE_QUEUE_RULE = "merge_queue";
     /** Page cap of the branch-rules read (100 rules per page). */
     static final int MAX_RULE_PAGES = 5;
+    /** Page cap of the check-run read (100 runs per page). */
+    static final int MAX_CHECK_PAGES = 20;
+    /** Page cap of the workflow-run read (100 runs per page). */
+    static final int MAX_RUN_PAGES = 10;
+    /** The permission read of the repository, its pull requests and its commit statuses. */
+    private static final String COMMITS = "/commits/";
+    private static final String CHECK_RUNS = "/check-runs?filter=all&per_page=100";
+    private static final String STATUS = "/status";
+    private static final String CHECK_SUITES = "/check-suites";
+    private static final String ACTIONS_RUNS = "/actions/runs?per_page=100&head_sha=";
 
     /** The statuses with which GitHub refuses a merge for its own reason, kept apart from a credential refusal. */
     private static final Set<Integer> MERGE_REFUSAL_STATUSES = Set.of(405, 409, 422);
@@ -269,6 +280,36 @@ public final class GitHubClient {
          * available ({@code 404}). No permission is added to the App's list for them.
          */
         UNREADABLE
+    }
+
+    /**
+     * One pull request the pull-request list read returns: GitHub's number and its state.
+     *
+     * @param number the pull request's number
+     * @param state  its state
+     */
+    public record PullRequestRow(int number, PullRequest.State state) {
+    }
+
+    /**
+     * The number and web URL of a created or edited pull request.
+     *
+     * @param number the pull request's number
+     * @param url    its web URL
+     */
+    public record CreatedPayload(int number, String url) {
+    }
+
+    /**
+     * One workflow run of a head commit, as the cancel decision reads it.
+     *
+     * @param id      the run id
+     * @param name    the run's name
+     * @param status  the run's status ({@code queued}, {@code in_progress}, {@code completed}, ...)
+     * @param headSha the head commit the run belongs to
+     */
+    @Builder
+    public record RunEntry(String id, String name, String status, String headSha) {
     }
 
     /**
@@ -736,6 +777,297 @@ public final class GitHubClient {
             return Result.failed(response);
         }
         return Result.ok(Json.bool(Json.parseOrNull(response.body()).orElse(null), "permissions", "push"));
+    }
+
+    /**
+     * Reads the checks of one commit ({@code ci.checks}). The check-run read is always attempted first; a credential
+     * GitHub refuses for the Checks API ({@code 403}) gets the commit statuses and the check suites it can see, and the
+     * answer is incomplete with its cause. A page cap is incomplete too, never complete.
+     *
+     * @param owner     the repository owner
+     * @param name      the repository name
+     * @param commitSha the commit whose checks are read
+     * @return the checks with the completeness of the read; {@code FAILED} when a page is no JSON object or an entry
+     *         lacks a required member
+     */
+    public Result<CheckRuns> checks(String owner, String name, String commitSha) {
+        PagedResult pages = http.getAll(REPOS + owner + "/" + name + COMMITS + commitSha + CHECK_RUNS,
+                MAX_CHECK_PAGES);
+        if (pages.pages().isEmpty()) {
+            Response failed = pages.last();
+            return failed.outcome() == Response.Outcome.HTTP_ERROR && failed.status() == 403
+                    ? checksFromStatuses(owner, name, commitSha) : Result.failed(failed);
+        }
+        var checks = new ArrayList<CheckRuns.Check>();
+        for (String page : pages.pages()) {
+            Object json = Json.parseOrNull(page).orElse(null);
+            if (json == null || Json.at(json, "check_runs").isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a check-run page carries no check_runs member");
+            }
+            for (Object run : Json.list(json, "check_runs")) {
+                Optional<String> runName = text(run, "name");
+                Optional<String> status = text(run, "status");
+                if (runName.isEmpty() || status.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED, "a check run carries no name or status");
+                }
+                checks.add(new CheckRuns.Check(runName.get(), checkState(status.get()), conclusionOf(run)));
+            }
+        }
+        return Result.ok(pages.complete() ? CheckRuns.complete(checks)
+                : CheckRuns.incomplete(checks, "the check-run read reached its page cap"));
+    }
+
+    /**
+     * The fallback of {@link #checks(String, String, String)}: the commit statuses and the check suites the credential
+     * can see, with the incomplete completeness the refused check-run read leaves.
+     */
+    private Result<CheckRuns> checksFromStatuses(String owner, String name, String commitSha) {
+        Response status = http.get(REPOS + owner + "/" + name + COMMITS + commitSha + STATUS);
+        if (!status.isOk()) {
+            return Result.failed(status);
+        }
+        Object json = Json.parseOrNull(status.body()).orElse(null);
+        if (json == null) {
+            return Result.of(Result.Outcome.FAILED, "the commit-status response is not JSON");
+        }
+        var checks = new ArrayList<CheckRuns.Check>();
+        for (Object entry : Json.list(json, "statuses")) {
+            Optional<String> context = text(entry, "context");
+            Optional<String> state = text(entry, "state");
+            if (context.isEmpty() || state.isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a commit status carries no context or state");
+            }
+            checks.add(new CheckRuns.Check(context.get(), commitStatusState(state.get()),
+                    commitStatusConclusion(state.get())));
+        }
+        Response suites = http.get(REPOS + owner + "/" + name + COMMITS + commitSha + CHECK_SUITES);
+        if (suites.isOk()) {
+            Object suiteJson = Json.parseOrNull(suites.body()).orElse(null);
+            for (Object suite : Json.list(suiteJson, "check_suites")) {
+                Optional<String> suiteName = text(suite, "app", "name");
+                Optional<String> suiteStatus = text(suite, "status");
+                if (suiteName.isEmpty() || suiteStatus.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED, "a check suite carries no app name or status");
+                }
+                checks.add(new CheckRuns.Check(suiteName.get(), checkState(suiteStatus.get()),
+                        conclusionOf(suite)));
+            }
+        } else if (suites.outcome() != Response.Outcome.HTTP_ERROR
+                || (suites.status() != 403 && suites.status() != 404)) {
+            return Result.failed(suites);
+        }
+        return Result.ok(CheckRuns.incomplete(checks,
+                "the credential cannot read the check runs of the commit; read the commit statuses and check suites"));
+    }
+
+    /**
+     * Creates a pull request ({@code POST /repos/{owner}/{repo}/pulls}).
+     *
+     * @param owner the repository owner
+     * @param name  the repository name
+     * @param head  the head branch, {@code owner:branch} for a fork's
+     * @param base  the base branch
+     * @param title the title
+     * @param body  the body
+     * @param draft whether the pull request is a draft
+     * @return the pull request's number and URL; a branch that already has an open pull request is {@code REJECTED}
+     *         with GitHub's detail
+     */
+    public Result<CreatedPayload> createPullRequest(String owner, String name, String head, String base, String title,
+            String body, boolean draft) {
+        var payload = new LinkedHashMap<String, Object>();
+        payload.put(TITLE, title);
+        payload.put(HEAD, head);
+        payload.put(BASE, base);
+        payload.put("body", body);
+        payload.put("draft", draft);
+        return created(http.send("POST", REPOS + owner + "/" + name + "/pulls", Json.write(payload), null));
+    }
+
+    /**
+     * Edits the body of a recorded pull request ({@code PATCH /repos/{owner}/{repo}/pulls/{number}}).
+     *
+     * @param owner  the repository owner
+     * @param name   the repository name
+     * @param number the pull request number
+     * @param body   the body to write
+     * @return the pull request's number and URL
+     */
+    public Result<CreatedPayload> editPullRequestBody(String owner, String name, int number, String body) {
+        return created(http.send("PATCH", REPOS + owner + "/" + name + PULLS + number,
+                Json.write(Map.of("body", body)), null));
+    }
+
+    private static Result<CreatedPayload> created(Response response) {
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        Object json = Json.parseOrNull(response.body()).orElse(null);
+        Optional<Integer> number = Json.string(json, "number").flatMap(GitHubClient::count);
+        Optional<String> url = text(json, "html_url");
+        if (number.isEmpty() || url.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the pull-request answer carries no number or URL");
+        }
+        return Result.ok(new CreatedPayload(number.get(), url.get()));
+    }
+
+    /**
+     * Lists the pull requests of one head branch in every state ({@code GET
+     * /repos/{owner}/{repo}/pulls?head=owner:branch&state=all}).
+     *
+     * @param owner     the repository owner
+     * @param name      the repository name
+     * @param headOwner the head repository's owner
+     * @param branch    the head branch
+     * @return the pull requests; {@code complete} is {@code false} when the page cap cut the list
+     */
+    public Result<List<PullRequestRow>> pullRequests(String owner, String name, String headOwner, String branch) {
+        String head = URLEncoder.encode(headOwner + ":" + branch, StandardCharsets.UTF_8);
+        PagedResult pages = http.getAll(REPOS + owner + "/" + name + "/pulls?head=" + head + "&state=all&per_page=100",
+                MAX_FILE_PAGES);
+        if (pages.pages().isEmpty()) {
+            return Result.failed(pages.last());
+        }
+        var rows = new ArrayList<PullRequestRow>();
+        for (String page : pages.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> pullRequests)) {
+                return Result.of(Result.Outcome.FAILED, "a pull-request list page is not a JSON array");
+            }
+            for (Object pullRequest : pullRequests) {
+                Optional<Integer> number = Json.string(pullRequest, MEMBER_NUMBER).flatMap(GitHubClient::count);
+                Optional<PullRequest.State> state = Json.string(pullRequest, STATE)
+                        .flatMap(value -> stateOf(value, Json.bool(pullRequest, "merged")));
+                if (number.isEmpty() || state.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED,
+                            "a pull-request list entry carries no number or no known state");
+                }
+                rows.add(new PullRequestRow(number.get(), state.get()));
+            }
+        }
+        return Result.ok(List.copyOf(rows), pages.complete());
+    }
+
+    /**
+     * Reads the state of one pull request ({@code GET /repos/{owner}/{repo}/pulls/{number}}), without the fields the
+     * pull-request view needs.
+     *
+     * @param owner  the repository owner
+     * @param name   the repository name
+     * @param number the pull request number
+     * @return the state; {@code FAILED} when the answer carries no usable state
+     */
+    public Result<PullRequest.State> pullRequestState(String owner, String name, int number) {
+        Response response = http.get(REPOS + owner + "/" + name + PULLS + number);
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        Object json = Json.parseOrNull(response.body()).orElse(null);
+        return Json.string(json, STATE).flatMap(value -> stateOf(value, Json.bool(json, "merged")))
+                .map(Result::ok)
+                .orElseGet(() -> Result.of(Result.Outcome.FAILED, "the pull request answer carries no usable state"));
+    }
+
+    /**
+     * Closes one pull request without merging it ({@code PATCH /repos/{owner}/{repo}/pulls/{number}} with
+     * {@code state: closed}).
+     *
+     * @param owner  the repository owner
+     * @param name   the repository name
+     * @param number the pull request number
+     * @return whether the close was accepted
+     */
+    public Result<Boolean> closePullRequest(String owner, String name, int number) {
+        Response response = http.send("PATCH", REPOS + owner + "/" + name + PULLS + number,
+                Json.write(Map.of(STATE, "closed")), null);
+        return response.isOk() ? Result.ok(Boolean.TRUE) : Result.failed(response);
+    }
+
+    /**
+     * Lists the workflow runs of one head commit ({@code GET /repos/{owner}/{repo}/actions/runs?head_sha={sha}}).
+     *
+     * @param owner     the repository owner
+     * @param name      the repository name
+     * @param commitSha the head commit
+     * @return the runs; {@code complete} is {@code false} when the page cap cut the list
+     */
+    public Result<List<RunEntry>> workflowRuns(String owner, String name, String commitSha) {
+        PagedResult pages = http.getAll(REPOS + owner + "/" + name + ACTIONS_RUNS
+                + URLEncoder.encode(commitSha, StandardCharsets.UTF_8), MAX_RUN_PAGES);
+        if (pages.pages().isEmpty()) {
+            return Result.failed(pages.last());
+        }
+        var runs = new ArrayList<RunEntry>();
+        for (String page : pages.pages()) {
+            Object json = Json.parseOrNull(page).orElse(null);
+            if (json == null || Json.at(json, "workflow_runs").isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a workflow-run page carries no workflow_runs member");
+            }
+            for (Object run : Json.list(json, "workflow_runs")) {
+                Optional<String> id = text(run, "id");
+                Optional<String> status = text(run, "status");
+                Optional<String> headSha = text(run, "head_sha");
+                if (id.isEmpty() || status.isEmpty() || headSha.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED, "a workflow run carries no id, status or head commit");
+                }
+                runs.add(RunEntry.builder().id(id.get()).name(Json.string(run, "name").orElse(""))
+                        .status(status.get()).headSha(headSha.get()).build());
+            }
+        }
+        return Result.ok(List.copyOf(runs), pages.complete());
+    }
+
+    /**
+     * Cancels one workflow run ({@code POST /repos/{owner}/{repo}/actions/runs/{id}/cancel}).
+     *
+     * @param owner the repository owner
+     * @param name  the repository name
+     * @param runId the run id
+     * @return whether the cancel was accepted
+     */
+    public Result<Boolean> cancelRun(String owner, String name, String runId) {
+        Response response = http.send("POST", REPOS + owner + "/" + name + "/actions/runs/" + runId + "/cancel", null,
+                null);
+        return response.isOk() ? Result.ok(Boolean.TRUE) : Result.failed(response);
+    }
+
+    private static CheckRuns.State checkState(String status) {
+        return switch (status) {
+            case "queued", "waiting", "pending", "requested" -> CheckRuns.State.QUEUED;
+            case "in_progress" -> CheckRuns.State.IN_PROGRESS;
+            case "completed" -> CheckRuns.State.COMPLETED;
+            default -> CheckRuns.State.UNKNOWN;
+        };
+    }
+
+    private static CheckRuns.State commitStatusState(String state) {
+        return "pending".equals(state) ? CheckRuns.State.IN_PROGRESS : CheckRuns.State.COMPLETED;
+    }
+
+    private static CheckRuns.Conclusion commitStatusConclusion(String state) {
+        return switch (state) {
+            case "success" -> CheckRuns.Conclusion.SUCCESS;
+            case "failure", "error" -> CheckRuns.Conclusion.FAILURE;
+            default -> CheckRuns.Conclusion.NONE;
+        };
+    }
+
+    private static CheckRuns.Conclusion conclusionOf(Object check) {
+        Optional<String> conclusion = text(check, "conclusion");
+        if (conclusion.isEmpty()) {
+            return CheckRuns.Conclusion.NONE;
+        }
+        return switch (conclusion.get()) {
+            case "success" -> CheckRuns.Conclusion.SUCCESS;
+            case "failure" -> CheckRuns.Conclusion.FAILURE;
+            case "neutral" -> CheckRuns.Conclusion.NEUTRAL;
+            case "cancelled" -> CheckRuns.Conclusion.CANCELLED;
+            case "skipped" -> CheckRuns.Conclusion.SKIPPED;
+            case "timed_out" -> CheckRuns.Conclusion.TIMED_OUT;
+            case "action_required" -> CheckRuns.Conclusion.ACTION_REQUIRED;
+            case "stale" -> CheckRuns.Conclusion.STALE;
+            case "startup_failure" -> CheckRuns.Conclusion.STARTUP_FAILURE;
+            default -> CheckRuns.Conclusion.NONE;
+        };
     }
 
     private static Optional<HeadRepository> headRepositoryOf(@Nullable Object json) {

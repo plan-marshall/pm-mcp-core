@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import de.planmarshall.provider.ci.CiProvider;
+import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.Identity;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
@@ -32,10 +33,14 @@ import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.MergeOutcome;
 import de.planmarshall.provider.ci.MergeRefusal;
 import de.planmarshall.provider.ci.PullRequest;
+import de.planmarshall.provider.ci.PullRequestClosure;
+import de.planmarshall.provider.ci.PullRequestCreation;
+import de.planmarshall.provider.ci.PullRequestLookup;
 import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.QueueMembership;
 import de.planmarshall.provider.ci.RepositoryRef;
+import de.planmarshall.provider.ci.RunCancellation;
 import de.planmarshall.provider.ci.TokenKind;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
@@ -95,6 +100,9 @@ public final class GitLabCiProvider implements CiProvider {
     /** The refusal texts with which GitLab answers that the head moved since the barrier evaluated it. */
     private static final List<String> HEAD_MOVED_MARKERS =
             List.of("sha does not match head", "branch was modified");
+    /** The pipeline statuses of a run that has finished, so a cancel of that head leaves it untouched. */
+    private static final Set<String> FINISHED_PIPELINE_STATUSES =
+            Set.of("success", "failed", "canceled", "skipped");
 
     private final String origin;
     private final HttpClient http;
@@ -329,6 +337,152 @@ public final class GitLabCiProvider implements CiProvider {
         boolean queued = Boolean.TRUE.equals(membership.value());
         return Result.ok(queued ? QueueMembership.queued(membership.complete())
                 : QueueMembership.absent(membership.complete()));
+    }
+
+    @Override
+    public Result<CheckRuns> checks(RepositoryRef repository, String commitSha) {
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (commitSha == null || commitSha.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the commit is never blank");
+        }
+        return client(repository).checks(commitSha);
+    }
+
+    @Override
+    public Result<PullRequestCreation.Created> createPullRequest(PullRequestCreation creation) {
+        Optional<String> refusal = refusalFor(creation.repository());
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        RepositoryRef repository = creation.repository();
+        Result<GitLabClient.CreatedPayload> answer = client(repository).createMergeRequest(creation.headBranch(),
+                creation.baseBranch(), creation.title(), creation.body(), creation.draft());
+        if (!answer.isOk()) {
+            return answer.asFailure();
+        }
+        return Result.ok(created(repository, Objects.requireNonNull(answer.value())));
+    }
+
+    @Override
+    public Result<PullRequestCreation.Created> editPullRequestBody(PullRequestRef pullRequest, String body) {
+        RepositoryRef repository = pullRequest.repository();
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (body == null) {
+            return Result.of(Result.Outcome.REJECTED, "the body is never null");
+        }
+        Result<GitLabClient.CreatedPayload> answer = client(repository).editMergeRequestBody(pullRequest.number(), body);
+        if (!answer.isOk()) {
+            return answer.asFailure();
+        }
+        return Result.ok(created(repository, Objects.requireNonNull(answer.value())));
+    }
+
+    @Override
+    public Result<PullRequestLookup> findPullRequests(RepositoryRef repository, String headBranch,
+            @Nullable String headOwner) {
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (headBranch == null || headBranch.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the head branch is never blank");
+        }
+        // GitLab addresses a source branch of a fork by the project, so a head owner names another project's path
+        String branch = headOwner == null || headOwner.isBlank() ? headBranch : headOwner + ":" + headBranch;
+        Result<List<GitLabClient.MergeRequestRow>> rows = client(repository).mergeRequests(branch);
+        if (!rows.isOk()) {
+            return rows.asFailure();
+        }
+        var entries = Objects.requireNonNull(rows.value()).stream()
+                .map(row -> new PullRequestLookup.Entry(new PullRequestRef(repository, row.iid()), row.state()))
+                .toList();
+        return Result.ok(new PullRequestLookup(entries, rows.complete()));
+    }
+
+    @Override
+    public Result<PullRequestClosure> closePullRequest(PullRequestRef pullRequest, String reason) {
+        RepositoryRef repository = pullRequest.repository();
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (reason == null || reason.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the reason is never blank");
+        }
+        GitLabClient client = client(repository);
+        // a retry reads the state first, so it posts no second comment
+        Result<PullRequest.State> state = client.mergeRequestState(pullRequest.number());
+        if (!state.isOk()) {
+            return state.asFailure();
+        }
+        return switch (Objects.requireNonNull(state.value())) {
+            case MERGED -> Result.of(Result.Outcome.REJECTED, "is merged");
+            case CLOSED -> Result.ok(PullRequestClosure.alreadyClosed());
+            case OPEN -> commentThenClose(client, pullRequest.number(), reason);
+        };
+    }
+
+    private static Result<PullRequestClosure> commentThenClose(GitLabClient client, long iid, String reason) {
+        Result<String> comment = client.mergeRequestComment(iid, reason);
+        if (!comment.isOk()) {
+            return comment.asFailure();
+        }
+        String commentId = Objects.requireNonNull(comment.value());
+        Result<Boolean> close = client.closeMergeRequest(iid);
+        return close.isOk() ? Result.ok(PullRequestClosure.closed(commentId))
+                : Result.ok(PullRequestClosure.commentPostedCloseFailed(commentId));
+    }
+
+    @Override
+    public Result<RunCancellation> cancelRun(RepositoryRef repository, String commitSha) {
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (commitSha == null || commitSha.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the commit is never blank");
+        }
+        GitLabClient client = client(repository);
+        Result<List<GitLabClient.PipelineEntry>> pipelines = client.pipelines(commitSha);
+        if (!pipelines.isOk()) {
+            return pipelines.asFailure();
+        }
+        if (!pipelines.complete()) {
+            return Result.of(Result.Outcome.FAILED, "the pipeline read reached its page cap");
+        }
+        var cancelled = new java.util.ArrayList<RunCancellation.Run>();
+        var finished = new java.util.ArrayList<RunCancellation.Run>();
+        var uncancelled = new java.util.ArrayList<RunCancellation.Uncancelled>();
+        for (GitLabClient.PipelineEntry pipeline : Objects.requireNonNull(pipelines.value())) {
+            if (!commitSha.equals(pipeline.sha())) {
+                continue;
+            }
+            var run = new RunCancellation.Run(pipeline.id(), pipeline.name());
+            if (FINISHED_PIPELINE_STATUSES.contains(pipeline.status())) {
+                finished.add(run);
+                continue;
+            }
+            Result<Boolean> cancel = client.cancelPipeline(pipeline.id());
+            if (cancel.isOk()) {
+                cancelled.add(run);
+            } else {
+                uncancelled.add(new RunCancellation.Uncancelled(pipeline.id(), pipeline.name(), cancel.detail()));
+            }
+        }
+        return Result.ok(new RunCancellation(cancelled, finished, uncancelled));
+    }
+
+    private static PullRequestCreation.Created created(RepositoryRef repository, GitLabClient.CreatedPayload payload) {
+        if (payload.iid() < 1) {
+            throw new IllegalArgumentException("a merge request iid is at least 1");
+        }
+        return new PullRequestCreation.Created(new PullRequestRef(repository, (int) payload.iid()), payload.url());
     }
 
     private MergeOutcome outcomeOf(GitLabClient client, GitLabClient.WriteAnswer answer, long iid) {

@@ -1,0 +1,300 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.provider.gitlab;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import mockwebserver3.MockResponse;
+import mockwebserver3.MockWebServer;
+import mockwebserver3.RecordedRequest;
+
+import de.planmarshall.core.testing.routing.Routing;
+import de.planmarshall.provider.ci.CheckRuns;
+import de.planmarshall.provider.ci.PullRequest;
+import de.planmarshall.provider.ci.PullRequestClosure;
+import de.planmarshall.provider.ci.PullRequestCreation;
+import de.planmarshall.provider.ci.PullRequestLookup;
+import de.planmarshall.provider.ci.PullRequestRef;
+import de.planmarshall.provider.ci.RepositoryRef;
+import de.planmarshall.provider.ci.RunCancellation;
+import de.planmarshall.provider.http.HttpClient;
+import de.planmarshall.provider.http.Json;
+import de.planmarshall.provider.http.Result;
+import de.planmarshall.provider.http.testing.generators.HttpGenerators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.mockwebserver.EnableMockWebServer;
+import de.cuioss.test.mockwebserver.URIBuilder;
+import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
+import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
+import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The GitLab CI provider's new operations against a mock GitLab API: the check read, the merge-request creation and
+ * body edit, the find, the close and the pipeline cancel.
+ * <p>
+ * Contract literals, kept by design: GitLab's URL grammar and its REST member names; the project {@code cuioss/pm} and
+ * the merge-request iid 7, because the paths of the answers name them; the head commit of the fixture; the
+ * {@code gitlab} provider id and the {@code https://gitlab.com} origin; the status codes, the draft title prefix and the
+ * outcome names of the contract.
+ */
+@EnableMockWebServer
+@EnableGeneratorController
+@ModuleDispatcher
+@DisplayName("GitLab CI operations")
+class GitLabCiOperationsTest {
+
+    /** The forge origin the provider is bound to (contract: the gitlab.com web origin). */
+    private static final String WEB_ORIGIN = "https://gitlab.com";
+    /** The provider id (contract: the CI provider id of GitLab). */
+    private static final String FORGE = "gitlab";
+    /** The fixture group and project (contract: the fixture path). */
+    private static final String GROUP = "cuioss";
+    private static final String NAME = "pm";
+    private static final RepositoryRef REPOSITORY = new RepositoryRef(FORGE, WEB_ORIGIN, GROUP, NAME);
+    /** The merge-request iid of the fixture (contract: the fixture path). */
+    private static final int IID = 7;
+    private static final PullRequestRef PULL_REQUEST = new PullRequestRef(REPOSITORY, IID);
+    /** The head commit of the fixture; a literal because the paths name it. */
+    private static final String SHA = "cafebabe0123456789abcdef0123456789abcdef";
+    /** The project path of the fixture (contract: GitLab's URL grammar, the encoded project path). */
+    private static final String PROJECT = "/projects/" + URLEncoder.encode(GROUP + "/" + NAME,
+            StandardCharsets.UTF_8);
+
+    private final Routing routing = new Routing();
+    private final List<HttpClient> clients = new CopyOnWriteArrayList<>();
+
+    ModuleDispatcherElement getModuleDispatcher() {
+        return routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST, HttpMethodMapper.PUT);
+    }
+
+    @BeforeEach
+    void start(URIBuilder uriBuilder) {
+        URI root = uriBuilder.build();
+        var base = URI.create(root.getScheme() + "://" + root.getHost() + ":" + root.getPort() + "/");
+        var http = new HttpClient(HttpGenerators.endpointAt(base).next(), () -> Optional.of("glpat-token"),
+                Map.of("Accept", "application/json"));
+        clients.add(http);
+        provider = new GitLabCiProvider(WEB_ORIGIN, http);
+    }
+
+    private GitLabCiProvider provider;
+
+    @AfterEach
+    void closeClients() {
+        clients.forEach(HttpClient::close);
+    }
+
+    private void on(String method, String target, MockResponse response) {
+        routing.on(method, target, response);
+    }
+
+    private static MockResponse json(String body) {
+        return Routing.json(200, body);
+    }
+
+    private static String pipelinesTarget() {
+        return PROJECT + "/pipelines?sha=" + URLEncoder.encode(SHA, StandardCharsets.UTF_8) + "&per_page=100";
+    }
+
+    private static String pipeline(String id, String status, String headSha) {
+        return "{\"id\":" + id + ",\"status\":\"" + status + "\",\"sha\":\"" + headSha + "\",\"ref\":\"run-" + id
+                + "\"}";
+    }
+
+    private Object bodyOf(RecordedRequest request) {
+        assertNotNull(request.getBody(), "the request carries a body");
+        return Json.parse(request.getBody().utf8()).orElseThrow();
+    }
+
+    @Test
+    @DisplayName("checks reads the commit statuses and the pipeline jobs")
+    void checksReadsStatusesAndJobs() {
+        on("GET", PROJECT + "/repository/commits/" + SHA + "/statuses?per_page=100",
+                json("[{\"name\":\"external\",\"status\":\"success\"}]"));
+        on("GET", pipelinesTarget(), json("[{\"id\":41}]"));
+        on("GET", PROJECT + "/pipelines/41/jobs?per_page=100",
+                json("[{\"name\":\"build\",\"status\":\"success\"},{\"name\":\"test\",\"status\":\"failed\"}]"));
+
+        Result<CheckRuns> result = provider.checks(REPOSITORY, SHA);
+
+        CheckRuns runs = result.value();
+        assertAll("the GitLab check read",
+                () -> assertTrue(result.isOk(), "the GitLab check read is an OK result"),
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, runs.completeness(), "the read is complete"),
+                () -> assertFalse(runs.green(), "a failed job is never green"),
+                () -> assertEquals(3, runs.checks().size(), "the statuses and the jobs are read"));
+    }
+
+    @Test
+    @DisplayName("createPullRequest posts the merge request and prefixes a draft title")
+    void createPostsMergeRequest() {
+        on("POST", PROJECT + "/merge_requests",
+                json("{\"iid\":" + IID + ",\"web_url\":\"" + WEB_ORIGIN + "/" + GROUP + "/" + NAME
+                        + "/-/merge_requests/" + IID + "\"}"));
+        var creation = new PullRequestCreation(REPOSITORY, "feature", "main", "A title", "A body", true);
+
+        Result<PullRequestCreation.Created> result = provider.createPullRequest(creation);
+
+        var body = (Map<?, ?>) bodyOf(routing.requests().getFirst());
+        assertAll("the created merge request",
+                () -> assertTrue(result.isOk(), "the create of the merge request is OK"),
+                () -> assertEquals(IID, result.value().reference().number(), "the created reference carries the iid"),
+                () -> assertEquals("Draft: A title", body.get("title"), "a draft carries the title prefix"));
+    }
+
+    @Test
+    @DisplayName("createPullRequest maps a duplicate merge request to rejected")
+    void createDuplicateIsRejected() {
+        on("POST", PROJECT + "/merge_requests",
+                Routing.json(409, "{\"message\":\"Another open merge request already exists\"}"));
+        var creation = new PullRequestCreation(REPOSITORY, "feature", "main", "A title", "A body", false);
+
+        assertEquals(Result.Outcome.REJECTED, provider.createPullRequest(creation).outcome(),
+                "the duplicate answer is a rejection");
+    }
+
+    @Test
+    @DisplayName("editPullRequestBody sends the new description")
+    void editSendsTheDescription() {
+        on("PUT", PROJECT + "/merge_requests/" + IID, json("{\"iid\":" + IID + ",\"web_url\":\"" + WEB_ORIGIN
+                + "/-/merge_requests/" + IID + "\"}"));
+
+        Result<PullRequestCreation.Created> result = provider.editPullRequestBody(PULL_REQUEST, "the new body");
+
+        assertAll("the edited merge request",
+                () -> assertTrue(result.isOk(), "the body edit is an OK result"),
+                () -> assertEquals("the new body",
+                        ((Map<?, ?>) bodyOf(routing.requests().getFirst())).get("description"),
+                        "the description reaches the forge"));
+    }
+
+    @Test
+    @DisplayName("findPullRequests lists the merge requests of a branch with their state")
+    void findListsEveryState() {
+        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
+                json("[{\"iid\":1,\"state\":\"opened\"},{\"iid\":2,\"state\":\"closed\"},"
+                        + "{\"iid\":3,\"state\":\"merged\"}]"));
+
+        Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", null);
+
+        assertEquals(List.of(PullRequest.State.OPEN, PullRequest.State.CLOSED, PullRequest.State.MERGED),
+                result.value().pullRequests().stream().map(PullRequestLookup.Entry::state).toList(),
+                "the three states are read");
+    }
+
+    @Test
+    @DisplayName("findPullRequests answers a branch without a merge request as an empty list")
+    void findNoneIsEmpty() {
+        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100", json("[]"));
+
+        Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", null);
+
+        assertAll("the empty find",
+                () -> assertTrue(result.value().pullRequests().isEmpty(), "none found is an empty list"),
+                () -> assertTrue(result.value().complete(), "an empty list is complete"));
+    }
+
+    @Test
+    @DisplayName("closePullRequest posts the note and closes the merge request")
+    void closePostsNoteThenCloses() {
+        on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"opened\"}"));
+        on("POST", PROJECT + "/merge_requests/" + IID + "/notes", json("{\"id\":991}"));
+        on("PUT", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"closed\"}"));
+
+        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, "closing the plan");
+
+        var closeBody = (Map<?, ?>) bodyOf(routing.requests().getLast());
+        assertAll("the closed merge request",
+                () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(), "the merge request is closed"),
+                () -> assertEquals("991", result.value().commentId(), "the note id is carried"),
+                () -> assertEquals("close", closeBody.get("state_event"), "the close event is sent"));
+    }
+
+    @Test
+    @DisplayName("closePullRequest answers an already closed merge request")
+    void alreadyClosedChangesNothing() {
+        on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"closed\"}"));
+
+        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, "closing the plan");
+
+        assertSame(PullRequestClosure.Outcome.ALREADY_CLOSED, result.value().outcome(),
+                "an already closed merge request changes nothing");
+    }
+
+    @Test
+    @DisplayName("closePullRequest refuses a merged merge request")
+    void mergedIsRefused() {
+        on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"merged\"}"));
+
+        assertEquals(Result.Outcome.REJECTED, provider.closePullRequest(PULL_REQUEST, "reason").outcome(),
+                "a merged merge request is refused");
+    }
+
+    @Test
+    @DisplayName("cancelRun touches only the unfinished pipelines of the named head")
+    void cancelTouchesOnlyTheNamedHead() {
+        on("GET", pipelinesTarget(), json("[" + pipeline("1", "running", SHA) + ","
+                + pipeline("2", "success", SHA) + "," + pipeline("3", "pending", "other-head") + "]"));
+        on("POST", PROJECT + "/pipelines/1/cancel", json("{\"id\":1,\"status\":\"canceled\"}"));
+
+        Result<RunCancellation> result = provider.cancelRun(REPOSITORY, SHA);
+
+        RunCancellation cancellation = result.value();
+        assertAll("the cancelled pipelines",
+                () -> assertEquals(List.of("1"), cancellation.cancelled().stream()
+                        .map(RunCancellation.Run::id).toList(), "the unfinished pipeline is cancelled"),
+                () -> assertEquals(List.of("2"), cancellation.finished().stream()
+                        .map(RunCancellation.Run::id).toList(), "the finished pipeline is reported"),
+                () -> assertTrue(cancellation.uncancelled().isEmpty(), "no pipeline fails to cancel"));
+    }
+
+    @Test
+    @DisplayName("cancelRun reports a pipeline it could not cancel with its cause")
+    void uncancellablePipelineIsReported() {
+        on("GET", pipelinesTarget(), json("[" + pipeline("1", "running", SHA) + "]"));
+        on("POST", PROJECT + "/pipelines/1/cancel", Routing.json(403, "{\"message\":\"forbidden\"}"));
+
+        Result<RunCancellation> result = provider.cancelRun(REPOSITORY, SHA);
+
+        assertAll("the uncancelled pipeline",
+                () -> assertTrue(result.value().cancelled().isEmpty(), "no pipeline is counted cancelled"),
+                () -> assertEquals(1, result.value().uncancelled().size(), "the pipeline is reported uncancelled"));
+    }
+
+    @Test
+    @DisplayName("a call against another origin is rejected before a request is sent")
+    void anotherOriginIsRejected() {
+        var foreign = new RepositoryRef(FORGE, "https://gitlab.example.com", GROUP, NAME);
+
+        assertAll("the refused calls",
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.checks(foreign, SHA).outcome(), "the check read is rejected"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.cancelRun(foreign, SHA).outcome(), "the cancel is rejected"),
+                () -> assertTrue(routing.requests().isEmpty(), "no request is sent to the forge"));
+    }
+}
