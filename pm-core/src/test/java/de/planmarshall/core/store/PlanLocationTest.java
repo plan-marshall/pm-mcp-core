@@ -222,6 +222,34 @@ class PlanLocationTest {
     }
 
     @Test
+    @DisplayName("a live directory that is a link with a missing target is unreadable, never absent")
+    void danglingLiveLinkIsUnreadable() throws Exception {
+        var planId = planId();
+        var plans = liveDirectory(planId).getParent();
+        Files.createDirectories(plans.getParent());
+        // Fixture: the link exists and its target does not, so the entry's existence cannot be judged
+        Files.createSymbolicLink(plans, base.resolve("missing-plans"));
+
+        var answer = location.locate(planId);
+
+        assertInstanceOf(PlanLocation.Unreadable.class, answer, "a dangling plan link must be unreadable");
+    }
+
+    @Test
+    @DisplayName("an archive entry that is a link with a missing target is unreadable, never absent")
+    void danglingArchiveLinkIsUnreadable() throws Exception {
+        var planId = planId();
+        var archive = archiveDirectory(planId).getParent();
+        Files.createDirectories(archive.getParent());
+        // Fixture: the link exists and its target does not, so the entry's existence cannot be judged
+        Files.createSymbolicLink(archive, base.resolve("missing-archive"));
+
+        var answer = location.locate(planId);
+
+        assertInstanceOf(PlanLocation.Unreadable.class, answer, "a dangling archive link must be unreadable");
+    }
+
+    @Test
     @DisplayName("an existing live status that cannot be read from the filesystem is unreadable, without a throw")
     void unreadableLiveStatusFromTheFilesystem() throws Exception {
         var planId = planId();

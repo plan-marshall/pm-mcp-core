@@ -152,8 +152,8 @@ public class PlanArchiveRecovery {
      * A refusal of the writer is either a fault this pass reports or a plan that stays where it is: not-live and
      * not-ended describe a plan that is not an ended plan under {@code plans/}, an already archived one needs nothing,
      * and an open journal is a fault: an ended plan whose roll-forward could not hand over the records it owes stays
-     * under {@code plans/} at every start, so the pass reports it every time until the journal is healed. The double
-     * presence and the retained journal are the only faults.
+     * under {@code plans/} at every start, so the pass reports it every time until the journal is healed. Of the
+     * writer's refusals, the double presence and the retained journal are the only faults.
      */
     private static void classify(String planId, PlanArchive.Refusal reason, List<String> faults) {
         switch (reason) {
