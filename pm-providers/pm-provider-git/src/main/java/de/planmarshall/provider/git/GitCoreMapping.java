@@ -11,7 +11,6 @@ package de.planmarshall.provider.git;
 
 import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.git.document.core.GitResult;
-import java.util.Optional;
 import lombok.experimental.UtilityClass;
 import org.eclipse.jgit.transport.CredentialsProvider;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
@@ -69,14 +68,15 @@ public final class GitCoreMapping {
 
     /**
      * The outcome of a revision the repository does not resolve, which the contract used to call
-     * {@code UNKNOWN_REVISION}.
+     * {@code UNKNOWN_REVISION}. The library names the constant {@link GitOutcome#NOT_FOUND}; the detail keeps the
+     * lost class so a caller can still tell an unknown revision from a missing path.
      *
      * @param detail the refused revision or remote
      * @param <V>    the value type
-     * @return {@link GitOutcome#NOT_FOUND}
+     * @return {@link GitOutcome#NOT_FOUND} with the naming detail
      */
     public static <V> GitResult<V> unknownRevision(String detail) {
-        return GitResult.of(GitOutcome.NOT_FOUND, detail);
+        return GitResult.of(GitOutcome.NOT_FOUND, "unknown revision: " + detail);
     }
 
     /**
@@ -96,10 +96,10 @@ public final class GitCoreMapping {
      *
      * @param detail the path and the commit
      * @param <V>    the value type
-     * @return {@link GitOutcome#NOT_FOUND}
+     * @return {@link GitOutcome#NOT_FOUND} with the naming detail
      */
     public static <V> GitResult<V> pathNotFound(String detail) {
-        return GitResult.of(GitOutcome.NOT_FOUND, detail);
+        return GitResult.of(GitOutcome.NOT_FOUND, "path not found: " + detail);
     }
 
     /**
@@ -228,17 +228,5 @@ public final class GitCoreMapping {
      */
     public static <V> GitResult<V> leaseRefused(String detail) {
         return GitResult.of(GitOutcome.LEASE_REFUSED, detail);
-    }
-
-    /**
-     * Reads the value of a success, for a caller whose own result type carries it.
-     *
-     * @param result a success
-     * @param <V>    the value type
-     * @return the value
-     */
-    static <V> V value(GitResult<V> result) {
-        return Optional.of(result).filter(GitResult::isOk).map(GitResult::value).orElseThrow(
-                () -> new IllegalArgumentException("not a success: " + result.outcome()));
     }
 }

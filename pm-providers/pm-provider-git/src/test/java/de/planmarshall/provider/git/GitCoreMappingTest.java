@@ -12,7 +12,6 @@ package de.planmarshall.provider.git;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.git.document.core.GitResult;
@@ -42,29 +41,42 @@ class GitCoreMappingTest {
 
     @ParameterizedTest(name = "{0} is {1} with the detail {2}")
     @CsvSource(delimiter = '|', textBlock = """
-            UNKNOWN_REVISION   | NOT_FOUND         | unknown
+            UNKNOWN_REVISION   | NOT_FOUND         | unknown revision:
             ABBREVIATED        | NOT_FOUND         | abbreviated commit id:
-            PATH_NOT_FOUND     | NOT_FOUND         | path
-            AMBIGUOUS          | AMBIGUOUS         | ambiguous
-            IDENTITY_MISMATCH  | IDENTITY_MISMATCH | mismatch
-            REMOTE_REFUSED     | REFUSED_BY_POLICY | remote
-            CAPABILITY_REFUSED | REFUSED_BY_POLICY | capability
+            PATH_NOT_FOUND     | NOT_FOUND         | path not found:
             NO_COMMON_ANCESTOR | CONFLICT          | no common ancestor:
             BINARY_FILE        | FAILED            | binary file:
             RANGE_REFUSED      | FAILED            | range refused:
             UNBORN_HEAD        | FAILED            | unborn head:
             UNAVAILABLE        | FAILED            | unavailable:
-            REJECTED           | REJECTED          | rejected
-            LEASE_REFUSED      | LEASE_REFUSED     | lease
             """)
-    @DisplayName("every mapped outcome carries the library's constant and its naming detail")
-    void mappedOutcome(String mapping, GitOutcome expected, String prefix) {
-        var detail = prefix + Generators.letterStrings(1, 20).next();
+    @DisplayName("a mapped outcome carries the library's constant and its naming detail")
+    void prefixedOutcome(String mapping, GitOutcome expected, String prefix) {
+        var detail = Generators.letterStrings(1, 20).next();
 
         GitResult<String> result = mapping(mapping).apply(detail);
 
         assertEquals(expected, result.outcome(), "the library constant of the mapping");
-        assertTrue(result.detail().startsWith(prefix), "the detail opens with the lost class");
+        assertEquals(prefix + " " + detail, result.detail(), "the lost class opens the detail");
+    }
+
+    @ParameterizedTest(name = "{0} is {1} with the caller's detail")
+    @CsvSource(delimiter = '|', textBlock = """
+            AMBIGUOUS          | AMBIGUOUS
+            IDENTITY_MISMATCH  | IDENTITY_MISMATCH
+            REMOTE_REFUSED     | REFUSED_BY_POLICY
+            CAPABILITY_REFUSED | REFUSED_BY_POLICY
+            REJECTED           | REJECTED
+            LEASE_REFUSED      | LEASE_REFUSED
+            """)
+    @DisplayName("an outcome the library names maps onto its constant, detail unchanged")
+    void passThroughOutcome(String mapping, GitOutcome expected) {
+        var detail = Generators.letterStrings(1, 40).next();
+
+        GitResult<String> result = mapping(mapping).apply(detail);
+
+        assertEquals(expected, result.outcome(), "the library constant of the mapping");
+        assertEquals(detail, result.detail(), "the caller's detail is carried unchanged");
     }
 
     @Test

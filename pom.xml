@@ -56,7 +56,7 @@
         <version.pm-mcp-clients>0.1.0-SNAPSHOT</version.pm-mcp-clients>
         <!-- git-core and git-testing of git-document-repository, the shared JGit foundation pm-provider-git stands on
              after PLAN-PV-10. The library releases its reactor at one version, so this one property moves the
-             dependency to the first release (ADR provider-git/016). It is a SNAPSHOT because the library has no
+             dependency to the first release (ADR provider-git/017). It is a SNAPSHOT because the library has no
              release yet; route A of .mvn/settings.xml (profile cuioss-snapshots) resolves it from the Central
              snapshot repository. -->
         <version.git-document-repository>0.1.0-SNAPSHOT</version.git-document-repository>

@@ -34,8 +34,9 @@ class SingleOpeningPointTest {
     /** The one source that may name a repository builder. */
     private static final String OPENING_POINT = "CommitPathRefusals.java";
 
-    /** The builders that open a repository on a file system of the caller's choice. */
-    private static final List<String> BUILDERS = List.of("FileRepositoryBuilder", "RepositoryBuilder");
+    /** The builders and helpers that open a repository on a file system of the caller's choice. */
+    private static final List<String> BUILDERS =
+            List.of("FileRepositoryBuilder", "RepositoryBuilder", "new FileRepository(", "Git.open(");
 
     @Test
     @DisplayName("no repository is opened outside the facade's single opening point")

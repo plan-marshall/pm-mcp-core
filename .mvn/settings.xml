@@ -43,7 +43,7 @@
                 </repository>
             </repositories>
         </profile>
-        <!-- Route A of the git-core SNAPSHOT (PLAN-PV-10, ADR provider-git/016): the Central snapshot repository
+        <!-- Route A of the git-core SNAPSHOT (PLAN-PV-10): the Central snapshot repository
              for de.cuioss, and for nothing else.
 
              Two facts decide this shape and are not style. (1) It is a profile of its own and not a repository of
@@ -52,7 +52,8 @@
              machine. (2) The id is "sonatype-snapshots", the id pm-mcp-parent declares with releases and snapshots
              both switched off: a settings entry of the same id overrides the parent's disabled one, and
              .mvn/rrf/groupId-sonatype-snapshots.txt then restricts it to de.cuioss without a new filter file. A
-             de.planmarshall coordinate is never asked of it, because the group id filter allows de.cuioss only. -->
+             de.planmarshall coordinate is never asked of it, because the group id filter allows de.cuioss only.
+             The decision is ADR provider-git/017. -->
         <profile>
             <id>cuioss-snapshots</id>
             <repositories>

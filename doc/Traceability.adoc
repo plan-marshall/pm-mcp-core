@@ -1190,7 +1190,8 @@ link:../pm-workflow/doc/adr/workflow-verify/020-declaration-bounds-in-workflow-v
 
 Implementation (in part: the read the `merge_conflict` trigger measures with — `git.merge-preview` of the git contract,
 natively on JGit's recursive merger with the rename post-processing and the unrelated-history probe
-(`NO_COMMON_ANCESTOR`); the checkpoints, the threshold evaluation and the decision-log records are not implemented yet):
+(`CONFLICT`, the detail opening `no common ancestor:`); the checkpoints, the threshold evaluation and the decision-log
+records are not implemented yet):
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/ProjectReads.java[ProjectReads]
 

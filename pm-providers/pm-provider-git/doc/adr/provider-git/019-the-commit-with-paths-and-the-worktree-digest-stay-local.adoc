@@ -25,7 +25,8 @@ module cannot be served by it:
   `deleted`, `untracked` **and `conflicting`**. The library's `WorktreeStatus` folds the conflicting paths into
   `changed` and reports no ignored paths at all. The union the library's three sets produce was therefore not shown to
   be the union the digest reads, and the ported fixtures (`ported/*`, `WorktreeShaDigestTest`) pin the digest against
-  the old behaviour and must stay green unchanged.
+  the old behaviour and stay green; only the unavailable outcome's constant moved with the operator's decision of
+  2026-12-13.
 
 The module's own worktree administration (`LinkedWorktrees`) is the copy the library took and hardened: it claims its
 directory atomically, reserves the branch, and writes `HEAD` last (GDR-CORE-12). Two copies of that write would drift,
@@ -41,11 +42,15 @@ repository at the registered path that is not the registered working tree is `WO
 
 `commit` with an explicit path set stays here in full: `CommitPaths`, `CommitPathRefusals`, `GitPathRule` and the
 staging/restore logic, and it opens its repository through the one opening point, so it runs on the library's
-`RefusingFS` with every refusal it had. Its own tests stay green unchanged.
+`RefusingFS` with every refusal it had. Its own tests stay here and stay green: only the outcome constant of an unknown
+revision moved to the library's `NOT_FOUND`, and the assertions are otherwise the ones they were.
 
 `git.worktree-sha` and `WorktreeShaDigest` stay: the version-1 framing is a contract of PM-MCP, and the digest keeps
 its single reader, `WorktreeStatusReader`, which ADR provider-git/005 names as the reader the status and the digest
-share. The reader is also the only source of the ignored-path listing, which the library does not serve.
+share. The reader is also the only source of the ignored-path listing, which the library does not serve. The ported
+fixtures (`ported/*`, `WorktreeShaDigestTest`) keep every assertion they pin: the one edit the switch forces is the
+outcome of an unavailable digest, which is now `FAILED` with the detail `unavailable: <step>:` instead of the deleted
+`UNAVAILABLE`, so the fixtures assert the prefix where they asserted the constant.
 
 `releaseBranchReservation` is *not* taken into the facade: no consumer in this repository needs it, and the contract's
 interface does not change in this plan. A process that ends during an addition leaves a reservation its next addition

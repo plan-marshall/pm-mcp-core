@@ -127,6 +127,8 @@ public final class JGitOperations implements GitOperations {
             String digest = WorktreeShaDigest.digest(head.name(), repository.getWorkTree().toPath(),
                     WorktreeStatusReader.digestPaths(status));
             return GitResult.ok(new WorktreeSha(digest, WorktreeSha.CURRENT_VERSION));
+        } catch (NoWorkTreeException _) {
+            return GitCoreMapping.unavailable(step + ": no worktree");
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
             return GitCoreMapping.unavailable(step + ": " + e.getClass().getName());
         }
@@ -820,7 +822,9 @@ public final class JGitOperations implements GitOperations {
      * @return the same outcome and detail
      */
     private static <V> GitResult<V> withoutValue(GitResult<?> failed) {
-        return GitResult.of(Objects.requireNonNull(failed.outcome()), Objects.requireNonNull(failed.detail()));
+        var outcome = Objects.requireNonNull(failed.outcome());
+        var detail = failed.detail();
+        return GitResult.of(outcome, detail == null || detail.isBlank() ? outcome.name() : detail);
     }
 
     private static <V> GitResult<V> failure(Exception e) {

@@ -66,7 +66,7 @@ import de.planmarshall.provider.git.primitive.StagingSets.StagingSet;
  * </ol>
  * The message reaches the repository in memory through the contract; no command line is built from a value. The
  * outcome of the contract maps to exactly one outcome: {@code OK} to {@code committed}, {@code NOTHING_TO_COMMIT} to
- * {@code nothing_to_commit}, every other, {@code CAPABILITY_MISSING} of the native variant among them, to
+ * {@code nothing_to_commit}, every other, {@code REFUSED_BY_POLICY} of a refused capability among them, to
  * {@code failed} with the reason {@code commit_failed}. The {@value #DETAIL_FACT} of that failure is the contract's
  * detail with the checkout's absolute root made repository-relative, or the code of the git outcome where the contract
  * states no detail or a detail that still names an absolute path: no absolute path of the server behind an introducer

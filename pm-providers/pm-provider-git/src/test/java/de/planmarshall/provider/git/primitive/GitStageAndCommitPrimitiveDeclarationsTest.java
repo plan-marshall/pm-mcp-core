@@ -54,7 +54,7 @@ class GitStageAndCommitPrimitiveDeclarationsTest extends GitStageAndCommitPrimit
         var result = GitStageAndCommitPrimitive.map(gitOutcome == GitOutcome.OK ? GitResult.ok(info)
                 : GitResult.of(gitOutcome, detail), repo);
 
-        // the native variant runs no hook: CAPABILITY_MISSING is commit_failed like every other refusal
+        // the native variant runs no hook: REFUSED_BY_POLICY is commit_failed like every other refusal
         var expected = switch (gitOutcome) {
             case OK -> Outcome.COMMITTED;
             case NOTHING_TO_COMMIT -> Outcome.NOTHING_TO_COMMIT;
@@ -75,7 +75,7 @@ class GitStageAndCommitPrimitiveDeclarationsTest extends GitStageAndCommitPrimit
     }
 
     @Test
-    @DisplayName("CAPABILITY_MISSING of the native variant is failed with commit_failed")
+    @DisplayName("a refused capability of the native variant is failed with commit_failed")
     void capabilityMissingIsCommitFailed() {
         var detail = Generators.letterStrings(1, 30).next();
 

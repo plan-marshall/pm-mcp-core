@@ -176,7 +176,8 @@ public interface GitOperations {
      * <p>
      * The merge runs on JGit's recursive merger in core, always, so a criss-cross history is handled; its merge bases are
      * the ones {@code git.merge-base} answers (ADR provider-git/007). An explicit merge-base probe runs first: two
-     * unrelated histories are {@code NO_COMMON_ANCESTOR}, never a clean merge. Both revisions follow the identity rules of
+     * unrelated histories are {@code CONFLICT} with a detail that opens {@code no common ancestor:}, never a clean
+     * merge. Both revisions follow the identity rules of
      * {@code log} ({@link GitIdentity#resolveCommit}).
      * <p>
      * The answer is whether the merge is clean and the distinct conflicted paths, sorted, each named once whatever the
@@ -294,9 +295,9 @@ public interface GitOperations {
      *
      * @param input the input
      * @return {@code OK} with the commit id, {@code REFUSED_BY_POLICY} if the policy does not admit the URL
-     *         (nothing was sent) or the transport would start a process, {@code NOT_FOUND} if the commit is no full id
-     *         or the remote does not serve it, {@code NOT_A_REPOSITORY} if the cache is no repository, or
-     *         {@code UNREACHABLE}, {@code CREDENTIALS_INVALID} and {@code FAILED} when the remote did not answer
+     *         (nothing was sent) or the transport would start a process, {@code NOT_FOUND} if the commit is no full id,
+     *         {@code UNSERVED} if the remote does not serve it, {@code NOT_A_REPOSITORY} if the cache is no repository,
+     *         or {@code UNREACHABLE}, {@code CREDENTIALS_INVALID} and {@code FAILED} when the remote did not answer
      */
     GitResult<String> fetchCommit(FetchCommitInput input);
 
