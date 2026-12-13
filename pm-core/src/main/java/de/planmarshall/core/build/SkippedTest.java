@@ -10,6 +10,7 @@
 package de.planmarshall.core.build;
 
 import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,6 +33,9 @@ public record SkippedTest(String module, String test, @Nullable String reason) {
 
     /** The schema's bound on the skip reason, counted in code points. */
     public static final int MAX_REASON = 1000;
+
+    /** The label of a path that names no module segment. */
+    private static final String ROOT_MODULE = "root";
 
     /**
      * Validates the record.
@@ -64,15 +68,44 @@ public record SkippedTest(String module, String test, @Nullable String reason) {
      * <p>
      * The parsers read untrusted log text whose per-line cap admits a name or reason longer than the schema's bounds, so
      * a value is cut here rather than thrown: a throwing parse would lose every diagnostic of the run for one hostile
-     * line. A caller that already holds a bounded value uses the constructor, which refuses an over-long one.
+     * line. For the same reason a line that leaves no label to record the test under — a blank module or a blank test
+     * name, which the schema refuses — records nothing and returns empty, and never throws. A caller that already holds a
+     * bounded value uses the constructor, which refuses an over-long one.
      *
      * @param module the module label the parser read the test under
      * @param test   the test name as the log printed it
      * @param reason the skip reason the log printed, or {@code null} where it printed none
-     * @return the record
+     * @return the record, or empty when the log named no label the schema accepts
      */
-    public static SkippedTest recorded(String module, String test, @Nullable String reason) {
-        return new SkippedTest(module, cut(test, MAX_TEST), reason == null ? null : cut(reason, MAX_REASON));
+    public static Optional<SkippedTest> recorded(String module, String test, @Nullable String reason) {
+        if (module.isBlank() || test.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional
+                .of(new SkippedTest(module, cut(test, MAX_TEST), reason == null ? null : cut(reason, MAX_REASON)));
+    }
+
+    /**
+     * Derives the module label of a skipped test from the path its log line names: the first non-empty segment, so an
+     * absolute path whose first segment is empty names the segment after its separator ({@code /abs/x.py} is
+     * {@code abs}). A path without a separator, or one without another segment to name, is the root module {@code root}
+     * — the label both parsers used for it, and the one the fixture pins.
+     * <p>
+     * The Jest and pytest parsers share this derivation, so their labels cannot diverge again.
+     *
+     * @param path the path the log line names
+     * @return the module label, never blank
+     */
+    static String moduleOf(String path) {
+        if (path.indexOf('/') < 0) {
+            return ROOT_MODULE;
+        }
+        for (String segment : path.split("/")) {
+            if (!segment.isBlank()) {
+                return segment;
+            }
+        }
+        return ROOT_MODULE;
     }
 
     private static String cut(String value, int max) {

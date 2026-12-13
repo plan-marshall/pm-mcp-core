@@ -204,15 +204,10 @@ public class PyprojectOutputParser {
             String path = match.group(1);
             String lineNumber = match.group(2);
             String reason = match.group(3).strip();
-            skipped.add(SkippedTest.recorded(moduleOf(path), lineNumber == null ? path : path + ":" + lineNumber,
-                    reason.isEmpty() ? null : reason));
+            SkippedTest.recorded(SkippedTest.moduleOf(path), lineNumber == null ? path : path + ":" + lineNumber,
+                    reason.isEmpty() ? null : reason).ifPresent(skipped::add);
         }
         return List.copyOf(skipped);
-    }
-
-    private static String moduleOf(String path) {
-        String[] segments = path.split("/");
-        return segments.length > 1 ? segments[0] : "root";
     }
 
     private static boolean hasPassedSummary(List<String> lines) {

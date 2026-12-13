@@ -230,11 +230,35 @@ class TestScopeDivergenceTest {
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> new SkippedTest("pm-core", "test", tooLongReason),
                             "an over-long skip reason is refused"),
-                    () -> assertEquals(atTheBound, SkippedTest.recorded("pm-core", atTheBound, null).test(),
+                    () -> assertEquals(atTheBound, SkippedTest.recorded("pm-core", atTheBound, null).orElseThrow().test(),
                             "a name at the code-point bound is kept"),
                     () -> assertEquals("x".repeat(SkippedTest.MAX_TEST),
-                            SkippedTest.recorded("pm-core", overTheBound, null).test(),
+                            SkippedTest.recorded("pm-core", overTheBound, null).orElseThrow().test(),
                             "the cut keeps the code point whole"));
+        }
+
+        @Test
+        @DisplayName("a log-facing record never throws and drops only a line without a label")
+        void aLogFacingRecordNeverThrows() {
+            assertAll("the log-facing record",
+                    () -> assertTrue(SkippedTest.recorded(" ", "test", null).isEmpty(),
+                            "a blank module records nothing"),
+                    () -> assertTrue(SkippedTest.recorded("pm-core", " ", null).isEmpty(),
+                            "a blank test name records nothing"),
+                    () -> assertEquals("pm-core", SkippedTest.recorded("pm-core", "test", null)
+                            .orElseThrow().module(), "a labelled test is recorded"));
+        }
+
+        @Test
+        @DisplayName("the Jest and pytest parsers derive one module from an absolute path")
+        void bothParsersDeriveOneModule() {
+            var jest = parse("jest", String.join("\n", "PASS /abs/x.test.js", "  ○ skipped t"));
+            var pytest = parse("pytest", String.join("\n", "SKIPPED [1] /abs/test_x.py:3: r"));
+
+            assertAll("the shared module derivation",
+                    () -> assertEquals("abs", jest.skippedTests().getFirst().module(), "Jest names the path segment"),
+                    () -> assertEquals(jest.skippedTests().getFirst().module(),
+                            pytest.skippedTests().getFirst().module(), "Both parsers derive the one module"));
         }
 
         private static ParsedBuild parse(String parser, String log) {
