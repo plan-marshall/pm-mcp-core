@@ -685,7 +685,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The staging check's callers
 |staged `PLAN-CL-89` (epic-staging-check-members-and-population)
-|The assembly's callers of the check pass the epic id with the rows they read, if option A is chosen. Reported as owed, not built here.
+|The assembly's callers of the check pass the epic id with the rows they read (`EpicPopulation`, option A of the plan), and register the refusal `foreign_population_row` beside `surface_undeclared` and `surface_overlap`. Reported as owed, not built here.
 |`plan-marshall-mcp`
 |`epic-surface-and-ended-acts`
 

@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-70",
+  "slug": "profile-verification-job-root-and-hold",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-70-profile-verification-job-root-and-hold",
+  "pr": "899",
+  "landing": "landings/PLAN-CL-70.md",
+  "seq": 70
+}
