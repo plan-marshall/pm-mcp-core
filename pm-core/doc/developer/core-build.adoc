@@ -764,8 +764,8 @@ The filter drops every path that matches an entry of the compiled `ArtifactPatte
 not by where a worker put it. The filter normalises a leading `./` and a trailing separator, de-duplicates the remainder
 and records it in the listing's order, at most `GateFacts.SideState.MAX_PATHS` (100, the schema's bound and the fixed
 constant of Timeouts & Budgets) with the total count, so the count still names the paths beyond the bound. A path longer
-than the schema's 1024 characters is cut at that bound in code points, and a null or blank element names nothing: a deep
-tree is a legal ignored path, so the filter records or drops it rather than failing the gate. A collapsed ignored
+than the schema's 1024 characters is cut at that bound without splitting a surrogate pair, and a null or blank element
+names nothing: a deep tree is a legal ignored path, so the filter records or drops it rather than failing the gate. A collapsed ignored
 directory costs one entry, and a cache with ten thousand files never fills the record. The record blocks nothing,
 changes no `gate_coverage` and is never rendered to the model; the settlement attaches it through
 `GateFacts.withSideState`, and the completion report that lists it for a plan landing without CI is the closure epic's.

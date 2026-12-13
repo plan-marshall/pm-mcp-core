@@ -12,7 +12,6 @@ package de.planmarshall.core.build;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
-import java.util.SortedSet;
 import java.util.TreeSet;
 import lombok.experimental.UtilityClass;
 
@@ -107,20 +106,19 @@ public class PopulationCheck {
     public static Result evaluate(ExaminedPopulation examined, Collection<String> footprintModules) {
         Objects.requireNonNull(examined, "examined");
         Objects.requireNonNull(footprintModules, "footprintModules");
-        if (!(examined instanceof ExaminedPopulation.Measured measured)) {
-            return new Result(Verdict.UNKNOWN, List.of(), examined);
-        }
-        SortedSet<String> missing = new TreeSet<>();
+        var footprint = new TreeSet<String>();
         for (String module : footprintModules) {
             if (module == null || module.isBlank()) {
                 throw new IllegalArgumentException("a footprint module label must not be blank");
             }
-            if (!measured.covers(module)) {
-                missing.add(module);
-            }
+            footprint.add(module);
         }
-        return missing.isEmpty()
+        if (!(examined instanceof ExaminedPopulation.Measured measured)) {
+            return new Result(Verdict.UNKNOWN, List.of(), examined);
+        }
+        footprint.removeIf(measured::covers);
+        return footprint.isEmpty()
                 ? new Result(Verdict.PASS, List.of(), examined)
-                : new Result(Verdict.MISSING_MODULES, List.copyOf(missing), examined);
+                : new Result(Verdict.MISSING_MODULES, List.copyOf(footprint), examined);
     }
 }

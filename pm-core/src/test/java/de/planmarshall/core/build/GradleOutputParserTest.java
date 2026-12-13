@@ -60,6 +60,21 @@ class GradleOutputParserTest extends ParsedBuildPortedTest {
     }
 
     @Test
+    @DisplayName("an outcome-suffixed task line names its module and clears the test context")
+    void outcomeSuffixedTaskLineNamesItsModule() {
+        var logText = String.join("\n",
+                "> Task :pm-core:test FAILED",
+                "com.example.SkippedTest > off SKIPPED",
+                "> Task :pm-provider-git:jar UP-TO-DATE",
+                "com.example.SkippedTest > stale SKIPPED");
+
+        var build = GradleOutputParser.parse(logText);
+
+        assertEquals(List.of(new SkippedTest("pm-core", "com.example.SkippedTest > off", null)),
+                build.skippedTests(), "the failed test task carries its module, the jar task clears it");
+    }
+
+    @Test
     @DisplayName("a test name of a single non-breaking space is recorded, not refused")
     void aNonBreakingSpaceNameIsRecorded() {
         String logText = String.join("\n",

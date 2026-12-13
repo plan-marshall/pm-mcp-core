@@ -11,6 +11,7 @@ package de.planmarshall.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -96,6 +97,21 @@ class SideStateFilterTest {
                 () -> assertEquals(GateFacts.SideState.MAX_PATH,
                         state.paths().getFirst().codePointCount(0, state.paths().getFirst().length()),
                         "the recorded path is cut at the schema's bound"));
+    }
+
+    @Test
+    @DisplayName("a supplementary character at the bound is dropped, never split")
+    void surrogateAtTheBoundIsNotSplit() {
+        var state = SideStateFilter.filter(
+                List.of("a".repeat(GateFacts.SideState.MAX_PATH - 1) + "\uD83D\uDE00tail"));
+        var recorded = state.paths().getFirst();
+
+        assertAll("the surrogate bound",
+                () -> assertEquals(1, state.paths().size(), "the long path is recorded, not thrown"),
+                () -> assertTrue(recorded.length() <= GateFacts.SideState.MAX_PATH,
+                        "the record respects the schema's bound"),
+                () -> assertFalse(Character.isHighSurrogate(recorded.charAt(recorded.length() - 1)),
+                        "the cut splits no surrogate pair"));
     }
 
     @Test
