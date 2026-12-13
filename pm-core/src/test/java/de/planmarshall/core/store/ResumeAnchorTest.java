@@ -110,7 +110,7 @@ class ResumeAnchorTest {
 
     @Test
     @DisplayName("the anchor renders every partition and status of the rows")
-    void rendersEveryPartition() throws Exception {
+    void rendersEveryPartition() {
         stage("plan-live", Status.RUNNING);
         stage("plan-parked", Status.PARKED);
         stage("plan-merged", Status.MERGED);

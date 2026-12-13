@@ -216,7 +216,7 @@ public final class KeptLandingEnvelope {
                 }
             }
             requireFields(seen, "kept landing envelope", REQUIRED.toArray(String[]::new));
-            return Objects.requireNonNull(envelope, "envelope");
+            return Objects.requireNonNull(envelope, FIELD_ENVELOPE);
         });
     }
 

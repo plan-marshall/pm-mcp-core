@@ -386,6 +386,9 @@ public class LandingEnvelopeCodec {
         }
     }
 
+    // java:S6916 does not apply: the guarded case is a statement switch arm whose guard calls the parser, and the
+    // repository's precedent (JobConfinementComposer) keeps the explicit if for the same shape.
+    @SuppressWarnings("java:S6916")
     private static void readQualityReport(JsonParser parser) throws IOException {
         var token = parser.currentToken();
         if (token == null) {
