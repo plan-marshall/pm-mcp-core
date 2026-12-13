@@ -9,6 +9,9 @@
  */
 package de.planmarshall.provider.git;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
+import de.cuioss.git.document.core.RemotePolicy;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
@@ -40,7 +43,7 @@ public interface GitOperations {
      * Working-Tree Hash, version {@value WorktreeSha#CURRENT_VERSION}).
      *
      * @param root the worktree root
-     * @return {@code OK} with the digest, or {@code UNAVAILABLE} naming the failing step
+     * @return {@code OK} with the digest, or {@code FAILED} naming the failing step (the digest is fail-closed)
      */
     GitResult<WorktreeSha> worktreeSha(Path root);
 
@@ -53,7 +56,7 @@ public interface GitOperations {
      * {@code ignored} the ignored paths, reported collapsed as git reports an ignored directory and only when asked.
      *
      * @param input the input
-     * @return {@code OK} with the sets, {@code NOT_A_REPOSITORY}, {@code CAPABILITY_MISSING} or {@code FAILED}
+     * @return {@code OK} with the sets, {@code NOT_A_REPOSITORY}, {@code REFUSED_BY_POLICY} or {@code FAILED}
      */
     GitResult<WorktreeStatus> status(StatusInput input);
 
@@ -61,9 +64,9 @@ public interface GitOperations {
      * {@code git.worktree-add}: creates a linked worktree.
      *
      * @param input the input
-     * @return {@code OK}, {@code ALREADY_EXISTS}, {@code BRANCH_CHECKED_OUT}, {@code UNKNOWN_REVISION},
-     *         {@code GIT_IDENTITY_AMBIGUOUS}, {@code GIT_IDENTITY_MISMATCH}, {@code PATH_REFUSED},
-     *         {@code CAPABILITY_MISSING}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     * @return {@code OK}, {@code ALREADY_EXISTS}, {@code BRANCH_CHECKED_OUT}, {@code NOT_FOUND},
+     *         {@code AMBIGUOUS}, {@code IDENTITY_MISMATCH}, {@code PATH_REFUSED},
+     *         {@code REFUSED_BY_POLICY}, {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<Worktree> worktreeAdd(WorktreeAddInput input);
 
@@ -108,7 +111,7 @@ public interface GitOperations {
      * pre-check and restores nothing.
      *
      * @param input the input
-     * @return {@code OK} with the commit, {@code NOTHING_TO_COMMIT}, {@code PATH_REFUSED}, {@code CAPABILITY_MISSING},
+     * @return {@code OK} with the commit, {@code NOTHING_TO_COMMIT}, {@code PATH_REFUSED}, {@code REFUSED_BY_POLICY},
      *         {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<CommitInfo> commit(CommitInput input);
@@ -119,7 +122,7 @@ public interface GitOperations {
      * @param root     the worktree root
      * @param revision the start revision, e.g. {@code HEAD}
      * @param maxCount the maximum number of commits, at least 1
-     * @return {@code OK}, {@code UNKNOWN_REVISION}, {@code GIT_IDENTITY_AMBIGUOUS}, {@code NOT_A_REPOSITORY} or
+     * @return {@code OK}, {@code NOT_FOUND}, {@code AMBIGUOUS}, {@code NOT_A_REPOSITORY} or
      *         {@code FAILED}
      */
     GitResult<List<CommitInfo>> log(Path root, String revision, int maxCount);
@@ -128,14 +131,14 @@ public interface GitOperations {
      * {@code git.merge-base}: the full commit id of the merge base of two revisions of one repository.
      * <p>
      * Both revisions follow the identity rules of {@code log} through the shared revision helper
-     * ({@link GitIdentity#resolveCommit}). Two histories without a common ancestor are {@code NO_COMMON_ANCESTOR}, never
-     * a value. A criss-cross history (several equally good bases) answers the first base of JGit's
+     * ({@link GitIdentity#resolveCommit}). Two histories without a common ancestor are {@code CONFLICT} with the naming
+     * detail, never a value. A criss-cross history (several equally good bases) answers the first base of JGit's
      * {@code RevFilter.MERGE_BASE} with the tie-break newest commit time, then lowest commit id, so a repeated call and
      * a swapped argument order answer the same base.
      *
      * @param input the input
-     * @return {@code OK} with the merge base's commit id, {@code NO_COMMON_ANCESTOR}, {@code UNKNOWN_REVISION},
-     *         {@code GIT_IDENTITY_AMBIGUOUS}, {@code GIT_IDENTITY_MISMATCH}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     * @return {@code OK} with the merge base's commit id, {@code CONFLICT} (no common ancestor), {@code NOT_FOUND},
+     *         {@code AMBIGUOUS}, {@code IDENTITY_MISMATCH}, {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<String> mergeBase(MergeBaseInput input);
 
@@ -148,8 +151,8 @@ public interface GitOperations {
      * followed. The worktree is not touched.
      *
      * @param input the input
-     * @return {@code OK} with the entries, {@code UNKNOWN_REVISION}, {@code GIT_IDENTITY_AMBIGUOUS},
-     *         {@code GIT_IDENTITY_MISMATCH}, {@code PATH_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     * @return {@code OK} with the entries, {@code NOT_FOUND}, {@code AMBIGUOUS},
+     *         {@code IDENTITY_MISMATCH}, {@code PATH_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<List<TreeEntry>> readTreeAt(ReadTreeAtInput input);
 
@@ -159,13 +162,12 @@ public interface GitOperations {
      * <p>
      * Each line carries the full commit id that last changed it, the author's name and e-mail, the commit time, and the
      * line's number and original path at that commit. Renames are followed; no copy or move detection runs. An optional
-     * line range that lies outside the file is {@code RANGE_REFUSED}, a binary file {@code BINARY_FILE}. The worktree is
-     * not touched.
+     * line range that lies outside the file and a binary file each end {@code FAILED} with a detail that opens with
+     * {@code range refused:} or {@code binary file:}. The worktree is not touched.
      *
      * @param input the input
-     * @return {@code OK} with the lines, {@code UNKNOWN_REVISION}, {@code GIT_IDENTITY_AMBIGUOUS},
-     *         {@code GIT_IDENTITY_MISMATCH}, {@code PATH_NOT_FOUND}, {@code PATH_REFUSED}, {@code BINARY_FILE},
-     *         {@code RANGE_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     * @return {@code OK} with the lines, {@code NOT_FOUND}, {@code AMBIGUOUS},
+     *         {@code IDENTITY_MISMATCH}, {@code PATH_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<List<BlameLine>> blame(BlameInput input);
 
@@ -174,7 +176,8 @@ public interface GitOperations {
      * <p>
      * The merge runs on JGit's recursive merger in core, always, so a criss-cross history is handled; its merge bases are
      * the ones {@code git.merge-base} answers (ADR provider-git/007). An explicit merge-base probe runs first: two
-     * unrelated histories are {@code NO_COMMON_ANCESTOR}, never a clean merge. Both revisions follow the identity rules of
+     * unrelated histories are {@code CONFLICT} with a detail that opens {@code no common ancestor:}, never a clean
+     * merge. Both revisions follow the identity rules of
      * {@code log} ({@link GitIdentity#resolveCommit}).
      * <p>
      * The answer is whether the merge is clean and the distinct conflicted paths, sorted, each named once whatever the
@@ -186,8 +189,8 @@ public interface GitOperations {
      * virtual base of a criss-cross history reaches the database no more than the merge result does.
      *
      * @param input the input
-     * @return {@code OK} with the preview, {@code NO_COMMON_ANCESTOR}, {@code UNKNOWN_REVISION},
-     *         {@code GIT_IDENTITY_AMBIGUOUS}, {@code GIT_IDENTITY_MISMATCH}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     * @return {@code OK} with the preview, {@code CONFLICT} (no common ancestor), {@code NOT_FOUND},
+     *         {@code AMBIGUOUS}, {@code IDENTITY_MISMATCH}, {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<MergePreview> mergePreview(MergePreviewInput input);
 
@@ -204,8 +207,8 @@ public interface GitOperations {
      * {@link GitIdentity#resolveCommit}.
      *
      * @param input the input
-     * @return {@code OK} with the changed files, {@code UNKNOWN_REVISION}, {@code GIT_IDENTITY_AMBIGUOUS},
-     *         {@code GIT_IDENTITY_MISMATCH}, {@code PATH_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     * @return {@code OK} with the changed files, {@code NOT_FOUND}, {@code AMBIGUOUS},
+     *         {@code IDENTITY_MISMATCH}, {@code PATH_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<List<ChangedFile>> diff(DiffInput input);
 
@@ -215,11 +218,11 @@ public interface GitOperations {
      * The commit's parent is {@code HEAD} and its tree is the worktree's staged, unstaged and untracked (not ignored)
      * state, built without the repository's index: the index is read, never locked. The index, {@code HEAD} and every ref
      * are left untouched; the commit and its objects are written, because they are what the capture pins. A clean tree
-     * still answers a commit (the caller decides {@code no_local_changes}). An unborn {@code HEAD} is
-     * {@code UNBORN_HEAD}, never an exception.
+     * still answers a commit (the caller decides {@code no_local_changes}). An unborn {@code HEAD} ends {@code FAILED}
+     * with a detail that opens with {@code unborn head:}, never an exception.
      *
      * @param root the worktree root
-     * @return {@code OK} with the commit id, {@code UNBORN_HEAD}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     * @return {@code OK} with the commit id, {@code NOT_A_REPOSITORY} or {@code FAILED} (an unborn head among them)
      */
     GitResult<String> captureSnapshot(Path root);
 
@@ -232,7 +235,7 @@ public interface GitOperations {
      *
      * @param input the input
      * @return {@code OK} with the ref name, {@code ALREADY_EXISTS} when the ref holds another commit,
-     *         {@code UNKNOWN_REVISION} when the commit is not a full id of the repository, {@code PATH_REFUSED} when the
+     *         {@code NOT_FOUND} when the commit is not a full id of the repository, {@code PATH_REFUSED} when the
      *         plan id derives no capture ref name, {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<String> captureRefWrite(CaptureRefWriteInput input);
@@ -243,15 +246,15 @@ public interface GitOperations {
      * <p>
      * The operation sits beside {@code git.log}, whose signature it leaves for its callers. The base is a full ref name
      * such as {@code refs/remotes/origin/main} or a full commit id, both through {@link GitIdentity#resolveCommit}; a base
-     * that does not exist is {@code UNKNOWN_REVISION}, never an empty list, because the caller decides what an absent
+     * that does not exist is {@code NOT_FOUND}, never an empty list, because the caller decides what an absent
      * upstream means. The prefixes follow the shared path rule of {@link GitPathRule}: a literal path or a
      * segment-bounded directory prefix, never a glob; the directory spelling with a trailing separator names the same
      * prefix. Each commit carries its {@link CommitInfo} and the changed paths under the prefixes, read against its first
      * parent.
      *
      * @param input the input
-     * @return {@code OK} with the commits, {@code UNKNOWN_REVISION}, {@code GIT_IDENTITY_AMBIGUOUS},
-     *         {@code GIT_IDENTITY_MISMATCH}, {@code PATH_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     * @return {@code OK} with the commits, {@code NOT_FOUND}, {@code AMBIGUOUS},
+     *         {@code IDENTITY_MISMATCH}, {@code PATH_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<List<LoggedCommit>> logRange(LogRangeInput input);
 
@@ -259,8 +262,10 @@ public interface GitOperations {
      * {@code git.fetch} from a configured remote.
      *
      * @param input the input
-     * @return {@code OK} with the updated tracking refs, {@code REMOTE_ORIGIN_MISMATCH},
-     *         {@code UNKNOWN_REVISION} (unknown remote), {@code CAPABILITY_MISSING}, or {@code FAILED}
+     * @return {@code OK} with the updated tracking refs, {@code REFUSED_BY_POLICY} (a remote the policy does not
+     *         admit, or a transport that would start a process; nothing was sent), {@code NOT_FOUND} (unknown remote),
+     *         {@code REJECTED}, {@code UNREACHABLE}, {@code CREDENTIALS_INVALID}, {@code NOT_A_REPOSITORY} or
+     *         {@code FAILED}
      */
     GitResult<List<RefUpdate>> fetch(RemoteInput input);
 
@@ -268,9 +273,9 @@ public interface GitOperations {
      * {@code git.push} of one ref to a configured remote, optionally bound to the expected remote head.
      *
      * @param input the input
-     * @return {@code OK}, {@code REJECTED_NON_FAST_FORWARD}, {@code REJECTED_LEASE},
-     *         {@code REMOTE_ORIGIN_MISMATCH}, {@code UNKNOWN_REVISION}, {@code CAPABILITY_MISSING}, or
-     *         {@code FAILED}
+     * @return {@code OK}, {@code REJECTED} (a permanent refusal of the remote), {@code LEASE_REFUSED} (a leased push
+     *         that lost a race), {@code REFUSED_BY_POLICY}, {@code NOT_FOUND}, {@code AMBIGUOUS},
+     *         {@code UNREACHABLE}, {@code CREDENTIALS_INVALID}, {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<RefUpdate> push(PushInput input);
 
@@ -289,10 +294,10 @@ public interface GitOperations {
      * without credential and within a transport timeout. A commit already in the cache is not fetched again.
      *
      * @param input the input
-     * @return {@code OK} with the commit id, {@code REMOTE_ORIGIN_MISMATCH} if the policy does not admit the URL
-     *         (nothing was sent), {@code UNKNOWN_REVISION} if the remote does not serve the commit,
-     *         {@code NOT_A_REPOSITORY} if the cache is no repository, {@code CAPABILITY_MISSING} if the transport would
-     *         start a process (nothing was sent), or {@code FAILED} if the remote did not answer
+     * @return {@code OK} with the commit id, {@code REFUSED_BY_POLICY} if the policy does not admit the URL
+     *         (nothing was sent) or the transport would start a process, {@code NOT_FOUND} if the commit is no full id,
+     *         {@code UNSERVED} if the remote does not serve it, {@code NOT_A_REPOSITORY} if the cache is no repository,
+     *         or {@code UNREACHABLE}, {@code CREDENTIALS_INVALID} and {@code FAILED} when the remote did not answer
      */
     GitResult<String> fetchCommit(FetchCommitInput input);
 
@@ -301,9 +306,9 @@ public interface GitOperations {
      * runs, so a file kept in Git LFS is read as its pointer.
      *
      * @param input the input
-     * @return {@code OK} with the bytes, {@code UNKNOWN_REVISION} if the commit is not in the cache,
-     *         {@code PATH_NOT_FOUND} if the path is no file at the commit, {@code NOT_A_REPOSITORY} if the cache is no
-     *         repository, or {@code FAILED}
+     * @return {@code OK} with the bytes, {@code NOT_FOUND} if the commit is not in the cache or the path is no file at
+     *         the commit, {@code REFUSED_BY_POLICY} if the blob is larger than the library's read limit,
+     *         {@code NOT_A_REPOSITORY} if the cache is no repository, or {@code FAILED}
      */
     GitResult<byte[]> readFile(ReadFileInput input);
 

@@ -41,6 +41,13 @@
             <groupId>org.jspecify</groupId>
             <artifactId>jspecify</artifactId>
         </dependency>
+        <!-- The shared JGit foundation (PLAN-PV-10): the hardened file system, the remote policy, the identity
+             rules, the result and outcome types and the repository and working-tree operations this module delegates
+             to. The version is the root POM's version.git-document-repository. -->
+        <dependency>
+            <groupId>de.cuioss</groupId>
+            <artifactId>git-core</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.eclipse.jgit</groupId>
             <artifactId>org.eclipse.jgit</artifactId>
@@ -58,6 +65,13 @@
         <dependency>
             <groupId>de.cuioss.test</groupId>
             <artifactId>cui-test-value-objects</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The library's generators and fixtures (PLAN-PV-10 D5): the transport credential generator and the
+             local-remote and local-repository extensions a remaining test of this module uses. -->
+        <dependency>
+            <groupId>de.cuioss</groupId>
+            <artifactId>git-testing</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

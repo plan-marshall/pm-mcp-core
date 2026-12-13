@@ -9,6 +9,8 @@
  */
 package de.planmarshall.provider.git;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -78,7 +80,7 @@ final class CaptureSnapshots {
     static GitResult<String> snapshot(Repository repository) throws IOException, GitAPIException {
         ObjectId head = repository.resolve(Constants.HEAD + "^{commit}");
         if (head == null) {
-            return GitResult.of(GitOutcome.UNBORN_HEAD, Constants.HEAD);
+            return GitCoreMapping.unbornHead(Constants.HEAD);
         }
         var identity = identity(repository);
         if (identity.isEmpty()) {
@@ -230,11 +232,11 @@ final class CaptureSnapshots {
             return GitResult.of(GitOutcome.PATH_REFUSED, input.planId());
         }
         if (!ObjectId.isId(input.commit())) {
-            return GitResult.of(GitOutcome.UNKNOWN_REVISION, "not a full commit id: " + input.commit());
+            return GitCoreMapping.unknownRevision("not a full commit id: " + input.commit());
         }
         var commit = ObjectId.fromString(input.commit());
         if (!isCommit(repository, commit)) {
-            return GitResult.of(GitOutcome.UNKNOWN_REVISION, input.commit());
+            return GitCoreMapping.unknownRevision(input.commit());
         }
         Ref existing = repository.exactRef(ref);
         if (existing != null) {

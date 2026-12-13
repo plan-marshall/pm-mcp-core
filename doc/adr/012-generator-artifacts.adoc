@@ -55,6 +55,16 @@ The consumption matrix:
 * `pm-provider-git:tests` — no module of this repository; the assembly `plan-marshall-mcp` may consume it.
 * `pm-workflow:tests` and `pm-runtime:tests` — the assembly `plan-marshall-mcp` only.
 
+**Amended 2026-12-13 (PLAN-PV-10).** The JGit foundation moved to `de.cuioss:git-core`, and its test scope
+`de.cuioss:git-testing` publishes a generator pair of the same names for that library's own types: `GitCredential`,
+`GitCredentialGenerator` and `GitGenerators` generate `de.cuioss.git.document.testing.GitCredential`, a testing record of
+the library, not this contract's `GitOperations.GitCredential`. They are therefore the library's artifacts and not a
+replacement for `pm-provider-git:tests`, whose content is unchanged: the transport-credential generator of this module,
+`CommitTrailerGenerator`, `CommitMessageGenerator`, the `commitIds()` and `repositoryNames()` generators and the
+`GitGenerators` factory that registers them. A test of this module that needs one of its own generators keeps taking
+`pm-provider-git:tests`; a test that needs the library's fixtures (`LocalRemote`, `LocalRepository`,
+`HermeticGitConfiguration`) takes `git-testing`. `pm-provider-git` declares `git-testing` in its own test scope for that.
+
 A consumer declares the artifact as a test-scope dependency of type `test-jar`; its version comes from the root POM's
 `dependencyManagement`, never from a literal. The enforcer rules of the root POM keep their meaning for a test-scope
 dependency: `pm-core:tests` is admitted for the modules that already depend on `pm-core`, and the tests of
