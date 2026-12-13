@@ -50,7 +50,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class GitLabClient {
 
-    /** The page size every paged read asks for (GitLab's maximum page). */
+    /** The page-size suffix of the paged reads that use it (GitLab's maximum page). */
     private static final String PAGE_SIZE = "&per_page=100";
     /** Page cap of paginated reads (100 entries per page). */
     static final int MAX_PAGES = 50;

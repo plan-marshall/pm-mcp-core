@@ -622,7 +622,7 @@ public final class GitHubCiProvider implements CiProvider {
 
     /**
      * @param target a granted target
-     * @return the reason an organisation read refuses it; empty for an organisation of this forge
+     * @return the reason an organisation read refuses it; empty for an organisation
      */
     private static Optional<String> organisationRefusal(GrantedTarget target) {
         if (!(target instanceof GrantedTarget.Organisation organisation)) {

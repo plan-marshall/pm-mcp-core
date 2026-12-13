@@ -397,7 +397,8 @@ no content for.
 
 |`NOT_VISIBLE`
 |Repositories the credential cannot see, where the provider reports them (GitHub's missing installation of an
-organisation, its listed count below the organisation's own total, a group the credential cannot see).
+organisation, its listed count below the organisation's own total — or a totals read it cannot make, which leaves the
+list unprovable — and a group the credential cannot see).
 
 |`INCOMPLETE`
 |An incomplete read whose cause the type does not classify; the check read names it in its `cause`.

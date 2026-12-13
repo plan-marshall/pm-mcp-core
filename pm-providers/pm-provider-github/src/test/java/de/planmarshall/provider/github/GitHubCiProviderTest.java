@@ -2290,6 +2290,20 @@ class GitHubCiProviderTest {
     }
 
     @Test
+    @DisplayName("codeSearch accepts a text that merely contains a qualifier's letters")
+    void codeSearchAcceptsQualifierLikeText(MockWebServer server) {
+        granted.on("GET", "/search/code?q=reorganize%3A+build+org%3A" + GRANT_ORGANISATION + "&per_page=100",
+                Routing.json(200, searchPage(0, false)));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<CodeSearch> result = provider.codeSearch(GRANT, "reorganize: build");
+
+        assertAll("the qualifier-like text",
+                () -> assertTrue(result.isOk(), "a word ending in org is no qualifier"),
+                () -> assertEquals(1, granted.requests().size(), "the search reaches the forge"));
+    }
+
+    @Test
     @DisplayName("repoFile answers a symbolic link as a closed refusal")
     void repoFileRefusesASymbolicLink(MockWebServer server) {
         granted.on("GET", CONTENTS_PATH + "/link.txt?ref=main",
