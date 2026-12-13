@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-06",
+  "slug": "epic-inbox-and-registers",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "cl-06-epic-inbox-and-registers",
+  "pr": "870",
+  "landing": "landings/PLAN-CL-06.md",
+  "seq": 6
+}
