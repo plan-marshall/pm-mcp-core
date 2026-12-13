@@ -55,6 +55,7 @@ class UnreadSchemaFilesTest {
     /** The schema files a codec-backed parity test reads; they are not well-formedness cases. */
     private static final Set<String> CODEC_BACKED = Set.of(
             "de/planmarshall/core/findings/finding-record.schema.json",
+            QUALIFICATION + "/decision-calibration-record.schema.json",
             QUALIFICATION + "/judge-check-record.schema.json",
             QUALIFICATION + "/qualification-record.schema.json",
             "de/planmarshall/core/store/build-timings.schema.json",
@@ -68,7 +69,6 @@ class UnreadSchemaFilesTest {
     private static final List<String> CODECLESS = List.of(
             FINDINGS + "/review-bot-registry.schema.json",
             FINDINGS + "/review-participation.schema.json",
-            QUALIFICATION + "/decision-calibration-record.schema.json",
             "de/planmarshall/core/store/fact-cost-calibration.schema.json",
             "de/planmarshall/core/store/fact-module-discovery.schema.json",
             "de/planmarshall/core/store/failure-envelope.schema.json",

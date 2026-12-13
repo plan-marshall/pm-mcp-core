@@ -1,0 +1,53 @@
+= ADR 011: The calibration store reads the project set only
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-12
+
+== Context
+
+A decision calibration record lies in the project role set at
+`<PM_MCP_BASE>/projects/<project_id>/roles/qualification/decisions/<declaration-digest>.json`, and the shipped set carries
+the release's records for the quorum declarations of the default unit at
+`classpath:/roles/qualification/decisions/<declaration-digest>.json` (`store-schemas/16-task-queue.adoc#decision-calibration-record`).
+Adjudication reads the record from the project set first and else from the shipped set. This plan builds the record, its
+digest and its store; the calibration run, the validity and the shipped set are `PLAN-CL-38`'s.
+
+The package's other stores are the same seam: `QualificationRecordStore` and `JudgeCheckStore` write the project set, and
+`QualificationRecords.firstOf` is the one place a lookup reads the project set before the artifact's set.
+
+== Decision
+
+`DecisionCalibrationStore` is the project set's writer and reader only: it writes
+`<project role set>/qualification/decisions/<declaration-digest>.json` by atomic write-and-rename under the store's lock,
+and a lookup reads that file. It carries no shipped-set reader; a lookup that must see both sets reads the project set
+first through the seam `PLAN-CL-38` adds, as `QualificationRecords.firstOf` does for a qualification record. A file whose
+name is not its record's `declaration_digest` is refused, and a second write of the same digest replaces the record whole.
+
+== Alternatives Considered
+
+* *A store that reads the shipped set too.* Refused for this plan: the shipped set is the release's calibration and is
+  `PLAN-CL-38`'s, so a reader here would decide a precedence the plan does not build.
+* *A lookup that lists the directory.* Refused: the record is named by its digest, so one file is the whole answer and a
+  listing would read records the caller did not ask for.
+* *A versioned record per write.* Refused: the specification says a new calibration of the declaration replaces the
+  record, and the file is named by the declaration, not by the run.
+
+== Consequences
+
+* A later plan that must see both sets adds the combined lookup beside this store, never inside it, so the project set
+  stays the only writer.
+* The store's atomic write is the one the package's other stores use, so a reader sees the old or the new record and
+  never a part of one.
+* `DecisionCalibrationStoreTest` covers the write and read, the absence, the failed write that leaves the old record, the
+  renamed file, the replacement and the dangling link.
+
+== Source
+
+Pull request of `PLAN-CL-36` (`doc/plans/decision-quorum-and-calibration.adoc`, Task 8),
+`store-schemas/16-task-queue.adoc#decision-calibration-record`, and `filesystem-layout/03-project-store.adoc#role-sets`.
