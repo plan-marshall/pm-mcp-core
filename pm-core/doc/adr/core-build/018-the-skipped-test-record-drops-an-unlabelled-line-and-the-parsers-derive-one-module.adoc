@@ -22,8 +22,10 @@ the code:
   `recorded` threw where it was meant never to, and the whole parse was lost. Two separate copies of the derivation meant
   the two parsers could diverge again.
 * A Gradle task path whose project segment is a Unicode space the ASCII `\s` does not match (`> Task :\u2000:test`) yields
-  a blank module, and a blank test name is refused the same way. The log can contain both; the factory therefore still
-  had a throwing input.
+  a blank module, and the record refuses a blank label the same way. The log can contain that; the factory therefore still
+  had a throwing input. (A blank test *name* is not log-reachable from these three parsers — Gradle's recorded name always
+  carries the class prefix, Jest drops an empty remainder and pytest's path pattern needs a non-space — but the factory
+  keeps the blank-name arm as its caller-side contract.)
 
 The landing's leaf reading also named a Gradle test name of a single non-breaking space. Re-read here, it is refuted: the
 Gradle parser records `class + " > " + name`, so the class prefix keeps the name non-blank whatever the name holds.
@@ -32,8 +34,8 @@ Gradle parser records `class + " > " + name`, so the class prefix keeps the name
 
 * **Jest and pytest share one derivation,** `SkippedTest.moduleOf(path)`, a package-private function of the record: the
   first non-empty segment of the path, so an absolute path names the segment after its leading separator (`/abs/x.py` is
-  `abs`), and `root` where the path names no separator or no other segment. A path that ends in a separator names its last
-  non-empty segment (`a/` is `a`), where the old code answered `root`.
+  `abs`), and `root` where the path names no separator or no other segment. An empty trailing segment names nothing, so
+  `a/` answers `a` where the old code answered `root`; a path of several segments is unaffected (`a/b/` is `a`).
 * **`SkippedTest.recorded` returns `Optional<SkippedTest>` and never throws.** A line whose module or test name is blank
   records nothing and returns empty; the schema refuses a blank label (`minLength` 1), and dropping the record is the
   honest answer where inventing a label would store a fact the log does not carry. The constructor keeps its throw for a
@@ -56,13 +58,14 @@ Gradle parser records `class + " > " + name`, so the class prefix keeps the name
 * A skip whose label is blank is not recorded; the rest of the parse — diagnostics, counts, the other skips — is intact,
   and no log line can cost the parse.
 * The Jest and pytest labels cannot diverge again, and an absolute path names a real module segment.
-* The trailing-separator answer changes from `root` to the last non-empty segment; no fixture pins the old answer.
+* The trailing-separator answer changes from `root` to the last non-empty segment of a one-segment path (`a/` is `a`); no
+  fixture pins the old answer.
 * PLAN-AR-11's label-to-module mapping inherits the corrected derivation.
 
 == Source
 
 * Landing analysis: `landings/PLAN-AR-04.md` of the epic `pm-mcp-core-architecture`, defect L3-4
-* Specification: link:../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 3]
+* Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 3]
 * Schema: link:../../../src/main/resources/de/planmarshall/core/store/job-record.schema.json[`job-record.schema.json` § `gate_facts.skipped_tests`]
 * Developer guide: link:../../developer/core-build.adoc#_the_test_scope_divergence_and_the_recorded_skips[`core.build` § The test-scope divergence and the recorded skips]
 * Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1

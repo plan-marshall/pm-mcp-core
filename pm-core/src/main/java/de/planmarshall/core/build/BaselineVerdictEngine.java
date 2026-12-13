@@ -152,7 +152,9 @@ public class BaselineVerdictEngine {
      * @param planDiagnostics the plan run's located diagnostics
      * @param baseDiagnostics the base run's diagnostics
      * @return one flag per plan diagnostic, in plan order
-     */    private static boolean[] occurrencesOnTheBase(List<Diagnostic> planDiagnostics, List<Diagnostic> baseDiagnostics) {
+     */
+    private static boolean[] occurrencesOnTheBase(List<Diagnostic> planDiagnostics,
+            List<Diagnostic> baseDiagnostics) {
         var remaining = new LinkedHashMap<String, EnumMap<Severity, Integer>>();
         for (Diagnostic diagnostic : baseDiagnostics) {
             remaining.computeIfAbsent(FailureFingerprint.of(diagnostic), _ -> new EnumMap<>(Severity.class))

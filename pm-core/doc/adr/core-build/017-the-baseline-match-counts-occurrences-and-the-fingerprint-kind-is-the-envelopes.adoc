@@ -38,7 +38,8 @@ too permissive.
   base with one diagnostic against a plan with the same fingerprint three times.
 * **Severity is a floor; the line is no part of the match.** A plan diagnostic is baseline only on a base occurrence at
   least as severe as it is, so a failure the base showed as a warning and the plan reports as an error is plan-caused,
-  while a milder repeat is still the base's. The line stays out of the fingerprint because lines shift.
+  while a milder repeat is still the base's. The line stays out of the fingerprint because lines shift. The floor reads
+  the severity enum's declaration order as the severity order, `ERROR` before `WARNING`.
 * **The fail-closed verdict reports no debt.** When the base could not be used, `evaluate` returns an empty
   `baselineDebt`, every diagnostic in `planCaused` and every coverage failure in the new
   `BaselineVerdict.planCausedCoverageFailures`, and its `facts` state both counts. In the ordinary branch that component
@@ -74,7 +75,7 @@ too permissive.
 == Consequences
 
 * Two diagnostics that differ only beyond the envelope's 400 code points share one fingerprint, because the envelope
-  could not tell them apart either; the diagnostic storage holds 500 code points, so a plan diagnostic whose message
+  could not tell them apart either; the diagnostic storage holds 500 characters, so a plan diagnostic whose message
   differs from the base's only in that window reads as the base's. This is the envelope's own resolution, not a defect of
   the match.
 * A producer of a failure envelope bounds its own message before it normalises it, never after: a cut that lands inside a
@@ -82,9 +83,9 @@ too permissive.
   by one invisible character. The producer passes its closed kind and its bounded message to the same function.
 * The pinned digests of `baseline-verdict-cases.json` keep their values: their messages lie below the bound and the
   four-argument function keeps its framing and normalisation.
-* A failing test and a good one are told apart by the kind alone: a machine's `Category` no longer reaches the fingerprint
-  in the parser's vocabulary, so a consumer that read a fingerprint's kind as a category name must read the envelope's
-  closed kind instead.
+* The mapping is many-to-one — fifteen categories to four kinds — so two diagnostics of different categories that share a
+  file and a message now share one fingerprint, and a consumer that read a fingerprint's kind as a category name reads the
+  envelope's closed kind instead. Both are what one failure having one value on both sides costs.
 * ADR `core-build/016` no longer states the kind, the message treatment or the set-membership match; it is read for the
   framing and the normalisation only.
 * PLAN-AR-09, -10 and -11 build on the corrected engine and inherit the counted match.

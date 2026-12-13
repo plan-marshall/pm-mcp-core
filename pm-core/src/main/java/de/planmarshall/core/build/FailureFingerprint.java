@@ -68,10 +68,10 @@ public class FailureFingerprint {
      * <p>
      * The mapping is total and closed: the envelope's build kinds are {@code compile}, {@code test},
      * {@code quality_gate}, {@code arch_gate} and {@code unparsed}, of which no category produces {@code arch_gate} — that
-     * kind is an architecture gate's, and the parsers file no diagnostic of it. The compilation, dependency and import
-     * failures are {@code compile}; a failing test is {@code test}; the quality checks of the build — Javadoc, deprecation
-     * and unchecked warnings, the rewriting tool's lines, and the lint, type-checking and test-collection findings — are
-     * {@code quality_gate}; and a line the parser could not place is {@code unparsed}. The switch carries no
+     * kind is an architecture gate's, and the parsers file no diagnostic of it. The compilation, dependency, import and
+     * npm failures are {@code compile}; a failing test is {@code test}; the quality checks of the build — Javadoc,
+     * deprecation and unchecked warnings, the rewriting tool's lines, and the lint, type-checking and test-collection
+     * findings — are {@code quality_gate}; and a line the parser could not place is {@code unparsed}. The switch carries no
      * {@code default}, so a category added without a kind does not compile.
      *
      * @param category the parsed category
