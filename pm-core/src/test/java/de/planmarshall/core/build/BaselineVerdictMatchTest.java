@@ -90,6 +90,12 @@ class BaselineVerdictMatchTest {
     }
 
     @Test
+    @DisplayName("the severity order the match reads as its floor is ERROR before WARNING")
+    void severityOrderIsMostSevereFirst() {
+        assertTrue(Severity.ERROR.compareTo(Severity.WARNING) < 0, "ERROR is the more severe severity");
+    }
+
+    @Test
     @DisplayName("the mixed case names its baseline and its plan-caused diagnostic")
     void mixedCaseNamesBothSides() {
         var shared = diagnostic(MESSAGE, 12, Severity.ERROR);
@@ -116,7 +122,8 @@ class BaselineVerdictMatchTest {
 
         assertAll("the facts of the verdict",
                 () -> assertTrue(fact.contains("1 of 2 plan diagnostics"), "the fact pairs the baseline count"),
-                () -> assertTrue(fact.contains("1 coverage failures"), "the fact states the attributed coverage"));
+                () -> assertTrue(fact.contains("coverage failures attributed to the plan: 1"),
+                        "the fact states the attributed coverage"));
     }
 
     @Test
@@ -132,7 +139,7 @@ class BaselineVerdictMatchTest {
                 () -> assertTrue(verdict.baseline().isEmpty(), "the base holds nothing"),
                 () -> assertEquals(List.of(plan), verdict.planCaused(), "the diagnostic is the plan's"),
                 () -> assertTrue(verdict.baselineDebt().isEmpty(), "an unobtainable base is no debt"),
-                () -> assertTrue(verdict.facts().getFirst().contains("1 coverage failures"),
+                () -> assertTrue(verdict.facts().getFirst().contains("coverage failures attributed to the plan: 1"),
                         "the coverage failure is the plan's"));
     }
 }

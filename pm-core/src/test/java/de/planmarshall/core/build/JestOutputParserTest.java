@@ -195,6 +195,8 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertEquals(List.of(new SkippedTest("abs", "t", null), new SkippedTest("src", "u", null)),
                         build.skippedTests(), "Both skips keep their module labels"),
                 () -> assertEquals(1, build.diagnostics().size(), "The failing block is still filed"),
+                () -> assertEquals(TestCounts.from(1, 1, 2, null), build.testCounts(),
+                        "The summary still supplies the counts"),
                 () -> assertEquals(BuildStatus.FAILURE, build.status(), "The failing summary is still red"));
     }
 

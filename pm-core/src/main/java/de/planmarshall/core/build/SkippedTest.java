@@ -88,10 +88,11 @@ public record SkippedTest(String module, String test, @Nullable String reason) {
     /**
      * Derives the module label of a skipped test from the path its log line names: the first non-empty segment, so an
      * absolute path whose first segment is empty names the segment after its separator ({@code /abs/x.py} is
-     * {@code abs}). A path without a separator, or one without another segment to name, is the root module {@code root}
-     * — the label both parsers used for it, and the one the fixture pins.
+     * {@code abs}). A path without a separator, or one without another segment to name, is the root module {@code root};
+     * a trailing separator names the last non-empty segment ({@code a/} is {@code a}).
      * <p>
-     * The Jest and pytest parsers share this derivation, so their labels cannot diverge again.
+     * The Jest and pytest parsers share this derivation, so their labels cannot diverge again (ADR {@code core-build/018});
+     * {@code root} is the label the Gradle root-task fixture pins.
      *
      * @param path the path the log line names
      * @return the module label, never blank

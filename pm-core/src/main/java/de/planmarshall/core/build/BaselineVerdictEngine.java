@@ -110,9 +110,9 @@ public class BaselineVerdictEngine {
                     .baselineDebt(List.of())
                     .planCausedCoverageFailures(planCausedCoverage)
                     .failClosed(true)
-                    .facts(List.of("the base run or result could not be obtained or parsed; "
-                            + input.planDiagnostics().size() + " diagnostics and " + planCausedCoverage.size()
-                            + " coverage failures are attributed to the plan"))
+                    .facts(List.of("the base run or result could not be obtained or parsed; diagnostics attributed to the "
+                            + "plan: " + input.planDiagnostics().size() + "; coverage failures attributed to the plan: "
+                            + planCausedCoverage.size()))
                     .build();
         }
         boolean[] onTheBase = occurrencesOnTheBase(input.planDiagnostics(), input.baseDiagnostics());
@@ -130,8 +130,8 @@ public class BaselineVerdictEngine {
                 .planCausedCoverageFailures(planCausedCoverage)
                 .failClosed(false)
                 .facts(List.of(baseline.size() + " of " + input.planDiagnostics().size()
-                        + " plan diagnostics are present on the base by fingerprint; " + planCausedCoverage.size()
-                        + " coverage failures are attributed to the plan"))
+                        + " plan diagnostics are present on the base by fingerprint; coverage failures attributed to the "
+                        + "plan: " + planCausedCoverage.size()))
                 .build();
     }
 
@@ -145,13 +145,14 @@ public class BaselineVerdictEngine {
      * shows as an error is plan-caused, while a milder repeat is still the base's.
      * <p>
      * The plan's diagnostics are matched most severe first, each to the most severe unused occurrence of at least its
-     * severity, so a severe occurrence is never spent on a milder repeat while a severe one is left without.
+     * severity, so a severe occurrence is never spent on a milder repeat while a severe one is left without. The severity
+     * order the floor reads is the enum's declaration order, most severe first ({@link Severity#ERROR} before
+     * {@link Severity#WARNING}), which {@code BaselineVerdictMatchTest} pins.
      *
      * @param planDiagnostics the plan run's located diagnostics
      * @param baseDiagnostics the base run's diagnostics
      * @return one flag per plan diagnostic, in plan order
-     */
-    private static boolean[] occurrencesOnTheBase(List<Diagnostic> planDiagnostics, List<Diagnostic> baseDiagnostics) {
+     */    private static boolean[] occurrencesOnTheBase(List<Diagnostic> planDiagnostics, List<Diagnostic> baseDiagnostics) {
         var remaining = new LinkedHashMap<String, EnumMap<Severity, Integer>>();
         for (Diagnostic diagnostic : baseDiagnostics) {
             remaining.computeIfAbsent(FailureFingerprint.of(diagnostic), _ -> new EnumMap<>(Severity.class))

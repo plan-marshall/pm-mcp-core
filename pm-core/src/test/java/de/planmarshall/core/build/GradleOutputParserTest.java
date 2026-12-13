@@ -54,6 +54,8 @@ class GradleOutputParserTest extends ParsedBuildPortedTest {
         assertAll("the Unicode-space label",
                 () -> assertEquals(List.of(new SkippedTest("pm-core", "com.example.SkippedTest > on", null)),
                         build.skippedTests(), "The Unicode-space module is dropped"),
+                () -> assertEquals(TestCounts.from(2, 0, 1, null), build.testCounts(),
+                        "The task summary still supplies the counts"),
                 () -> assertTrue(build.diagnostics().isEmpty(), "The rest of the parse is intact"));
     }
 

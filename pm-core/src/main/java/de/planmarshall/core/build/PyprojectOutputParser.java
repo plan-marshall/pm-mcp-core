@@ -187,9 +187,10 @@ public class PyprojectOutputParser {
 
     /**
      * Reads pytest's short-summary skipped lines, {@code SKIPPED [1] <path>:<line>: <reason>}, which the run prints under
-     * {@code -rs}. The test is the file-and-line the line names and the module is the first segment of its relative
-     * path; the reason is the text after the line, {@code null} where the line carries none. The progress characters
-     * ({@code s}) name no test, so they record nothing.
+     * {@code -rs}. The test is the file-and-line the line names and the module is the first non-empty segment of its path,
+     * so an absolute path names the segment after its separator (ADR {@code core-build/018}); the reason is the text after
+     * the line, {@code null} where the line carries none. The progress characters ({@code s}) name no test, so they record
+     * nothing.
      *
      * @param lines the bounded log lines
      * @return the skipped tests in log order
