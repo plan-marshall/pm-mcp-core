@@ -139,6 +139,42 @@ directory, the file sets and the plugin lists are read but not certified unchang
 The call of this write path from the setup unit `setup.discover-modules` is owed outside: it belongs to
 `plan-marshall-mcp` and is not built in this repository.
 
+== The Discovery Jobs
+
+What a build tool computes is never parsed from its build files: the jobs of Maven and Gradle state it
+(Domain Extensions § Server-Owned Module Discovery, *What a File Declares, What the Build Tool Computes*). Four classes
+carry this package's share of that contract, and the start of the job is owed outside.
+
+* `DiscoveryTemplates` carries the compiled default templates of the specification table — Maven
+  `help:all-profiles dependency:tree -DoutputType=text`, Gradle `properties dependencies tasks --console=plain` — keyed by
+  build system under the template name `modules`. `resolve(ProjectEnrolment.Build, BuildSystem)` answers the enrolled
+  argument vector of `build.discovery_templates.<build_system>.modules` when the enrolment carries one and the compiled
+  default otherwise, never an empty vector; npm and `pyproject` own no discovery job and resolve to no template.
+* `DiscoveryJobKey` is the cache key of a job: the digest of the build system's own descriptor set, the digest of the
+  resolved template, the digest of the captured build environment and the digest of the build tool's user settings file.
+  `of(BuildSystem, Map, Argv, String, String)` computes the four digests from the crawl's confined file listing — the
+  descriptor set is selected by the build system's rule (Maven every `pom.xml`, `.mvn/maven.config`, `.mvn/jvm.config`;
+  Gradle `settings.gradle(.kts)`, every `build.gradle(.kts)`, `gradle.properties`, `gradle/libs.versions.toml` and every
+  version catalog a settings file names) — and `decision(recordedKey)` answers `REUSE` when the recorded entry carries
+  the same key and `RUN` otherwise. A file outside the set leaves the key unchanged.
+* `MavenDiscoveryOutputParser` and `GradleDiscoveryOutputParser` parse the job's text into one
+  `core.domain.DiscoveryJobOutput` per module, keyed by the identifier the build system uses (the Maven artifact id, the
+  Gradle project path with `:` for the root project). Both record a module's direct dependencies only, classify a direct
+  dependency whose coordinate names another module as a module dependency, and report a section they cannot read — a
+  truncated tree included — as a diagnostic of that module.
+* `DiscoveryJobFacts` merges one job result into the `module_discovery` fact as `job_facts[<template>] = {job_id, value}`
+  of every module and is the one write path (`write(DerivedFactStore, ModuleDiscoverySnapshot, JobOutcome, Instant)`).
+  The value carries `cache_key` and `outcome` and, for a job that ran, the parsed facts; a job that could not run carries
+  its outcome and the statement why and no dependency key, so a resolver reports `NOT_RUN` instead of an empty edge set.
+  A job that never started has no allocated id and is recorded under `RESERVED_JOB_ID`. The merge is pure and keeps the
+  other templates' entries, so a second template does not drop the first one's.
+
+The start, the confinement and egress of the job, the capture of the build environment digest and of the user settings
+digest, and the call of `DiscoveryJobFacts.write` with the job's recorded output are owed to
+`plan-marshall/plan-marshall-mcp` (R24): this package holds no child process of its own
+(`DiscoveryProcessGuardTest`). The value's shape, the outcome record and the cache key are decided in ADR
+core-discovery/006.
+
 == Invariants and Failure Modes
 
 * A malformed descriptor is a diagnostic for its module and never aborts the remaining modules; a malformed reactor

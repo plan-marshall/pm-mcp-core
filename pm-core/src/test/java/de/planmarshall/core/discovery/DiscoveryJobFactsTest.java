@@ -1,0 +1,365 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.discovery;
+
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.mock;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.domain.DiscoveredModuleFacts;
+import de.planmarshall.core.domain.DiscoveryJobOutput;
+import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
+import de.planmarshall.core.role.corpus.JsonValue;
+import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.store.AtomicStoreFile;
+import de.planmarshall.core.store.DerivedFactKey;
+import de.planmarshall.core.store.DerivedFactKind;
+import de.planmarshall.core.store.DerivedFactKinds;
+import de.planmarshall.core.store.DerivedFactReading;
+import de.planmarshall.core.store.DerivedFactStore;
+import de.planmarshall.core.store.DerivedFacts;
+import de.planmarshall.core.store.DerivedFactsCodec;
+import de.planmarshall.core.store.LockKey;
+
+/**
+ * The write of a discovery job's result into the {@code module_discovery} derived fact (Domain Extensions §
+ * Server-Owned Module Discovery): the value reads back from {@code derived-facts.json} and validates against the fact
+ * schema, a job that could not run is recorded with its outcome and no dependency, a second write of the same key is
+ * the store's no-op, and a module the crawl no longer finds drops its job facts. The fact schema fixes the entry shape,
+ * so the member names are the contract; the digests are generated.
+ */
+@EnableGeneratorController
+@DisplayName("Discovery job facts")
+class DiscoveryJobFactsTest {
+
+    private static final String PROJECT = "pm-mcp-core";
+    private static final Instant NOW = Instant.parse("2026-12-13T12:00:00Z");
+    private static final DerivedFactKey KEY = new DerivedFactKey(DerivedFactKind.MODULE_DISCOVERY, null);
+    private static final String TEMPLATE = DiscoveryTemplates.TEMPLATE;
+    private static final String JOB_ID = "b-0123456789abcdef";
+
+    @TempDir
+    Path base;
+
+    private Path file;
+
+    private static String digest() {
+        var digits = Generators.integers(0, 15);
+        var builder = new StringBuilder(64);
+        for (var index = 0; index < 64; index++) {
+            builder.append(Character.forDigit(digits.next(), 16));
+        }
+        return builder.toString();
+    }
+
+    private static DerivedFactStore store(Path base) {
+        LockTransaction transaction = mock(LockTransaction.class);
+        transaction.acquire(anyObject());
+        expectLastCall().anyTimes();
+        expect(transaction.holds(anyObject())).andReturn(true).anyTimes();
+        transaction.close();
+        expectLastCall().anyTimes();
+        LockManager manager = mock(LockManager.class);
+        expect(manager.openTransaction()).andReturn(transaction).anyTimes();
+        replay(manager, transaction);
+        var kinds = new DerivedFactKinds();
+        kinds.register(DerivedFactKind.MODULE_DISCOVERY, ModuleDiscoveryFact.kindSpec());
+        return new DerivedFactStore(new AtomicStoreFile(base.resolve("derived-facts.json"),
+                LockKey.derivedFacts(base, PROJECT)), manager, kinds);
+    }
+
+    private static DiscoveredModuleFacts module(String moduleId, String mavenCoordinate) {
+        return DiscoveredModuleFacts.builder()
+                .moduleId(moduleId)
+                .path(moduleId)
+                .buildSystems(Set.of("maven"))
+                .declaredDependencies(List.of())
+                .testDirectoryPresent(false)
+                .files(Set.of())
+                .coordinates(Map.of("maven", mavenCoordinate))
+                .componentRefs(List.of())
+                .descriptorHash(digest())
+                .build();
+    }
+
+    private static ModuleDiscoverySnapshot snapshot(String treeHash, DiscoveredModuleFacts... modules) {
+        return new ModuleDiscoverySnapshot(treeHash, List.of(modules), List.of());
+    }
+
+    private static DiscoveryJobKey key() {
+        return new DiscoveryJobKey(digest(), digest(), digest(), digest());
+    }
+
+    private static DiscoveryJobOutput output(String... moduleDependencies) {
+        return DiscoveryJobOutput.builder()
+                .outcome(DiscoveryJobOutput.Outcome.RAN)
+                .activeProfiles(List.of("plan-marshall"))
+                .optionalProfiles(List.of("coverage"))
+                .plugins(List.of("dependency"))
+                .sourceSets(List.of("main", "test"))
+                .moduleDependencies(List.of(moduleDependencies))
+                .externalDependencies(List.of(new ExternalDependency("org.slf4j:slf4j-api:2.0.18", "compile")))
+                .diagnostics(List.of())
+                .build();
+    }
+
+    private static DiscoveryJobFacts.JobOutcome ran(String template, Map<String, DiscoveryJobOutput> modules) {
+        return DiscoveryJobFacts.JobOutcome.builder()
+                .template(template)
+                .jobId(JOB_ID)
+                .key(key())
+                .outcome(DiscoveryJobOutput.Outcome.RAN)
+                .modules(modules)
+                .build();
+    }
+
+    private static JsonObject module(JsonValue value, String moduleId) {
+        var modules = ((JsonValue.JsonList) ((JsonObject) value).get("modules").orElseThrow()).elements();
+        return modules.stream()
+                .map(JsonObject.class::cast)
+                .filter(entry -> moduleId.equals(text(entry, "module_id")))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("The value holds no module " + moduleId));
+    }
+
+    private static JsonObject jobFacts(JsonValue value, String moduleId) {
+        return (JsonObject) module(value, moduleId).get("job_facts").orElseThrow();
+    }
+
+    private static JsonObject jobFact(JsonValue value, String moduleId, String template) {
+        return (JsonObject) jobFacts(value, moduleId).get(template).orElseThrow();
+    }
+
+    private static JsonObject jobValue(JsonValue value, String moduleId, String template) {
+        return (JsonObject) jobFact(value, moduleId, template).get("value").orElseThrow();
+    }
+
+    private static String text(JsonObject object, String name) {
+        return ((JsonValue.JsonString) object.get(name).orElseThrow()).value();
+    }
+
+    private static List<String> strings(JsonObject object, String name) {
+        return ((JsonValue.JsonList) object.get(name).orElseThrow()).elements().stream()
+                .map(JsonValue.JsonString.class::cast)
+                .map(JsonValue.JsonString::value)
+                .toList();
+    }
+
+    private static DerivedFacts readBack(Path file) throws Exception {
+        return DerivedFactsCodec.read(file, Files.readAllBytes(file));
+    }
+
+    @BeforeEach
+    void createFile() {
+        file = base.resolve("derived-facts.json");
+    }
+
+    @Nested
+    @DisplayName("the write path")
+    class WritePath {
+
+        @Test
+        @DisplayName("writes a ran result that reads back and validates against the schema")
+        void writesARanResultThatValidates(@TempDir Path root) throws Exception {
+            var snap = snapshot(digest(), module("app", "de.example:app"), module("child", "de.example:child"));
+            var modules = new LinkedHashMap<String, DiscoveryJobOutput>();
+            modules.put("app", output("de.example:child"));
+            modules.put("child", output());
+            var derivedFacts = store(base);
+
+            var reading = DiscoveryJobFacts.write(derivedFacts, snap, ran(TEMPLATE, modules), NOW);
+
+            var stored = readBack(file).fact(KEY).orElseThrow();
+            assertAll(
+                    () -> assertInstanceOf(DerivedFactReading.Value.class, reading, "The job result is written"),
+                    () -> assertEquals(List.of(), ModuleDiscoveryFact.kinds()
+                            .validate(DerivedFactKind.MODULE_DISCOVERY, stored.value()),
+                            "The stored value satisfies the fact schema"),
+                    () -> assertEquals(JOB_ID, text(jobFact(stored.value(), "app", TEMPLATE), "job_id"),
+                            "The job facts carry the job id"),
+                    () -> assertEquals("ran", text(jobValue(stored.value(), "app", TEMPLATE), "outcome"),
+                            "The job facts carry the outcome"),
+                    () -> assertEquals(List.of("de.example:child"),
+                            strings(jobValue(stored.value(), "app", TEMPLATE), "module_dependencies"),
+                            "The job facts carry the inter-module dependency"),
+                    () -> assertEquals(List.of("plan-marshall"),
+                            strings(jobValue(stored.value(), "app", TEMPLATE), "active_profiles"),
+                            "The job facts carry the profiles"));
+        }
+
+        @Test
+        @DisplayName("records a timeout with its outcome and no dependency")
+        void recordsATimeoutWithoutDependency(@TempDir Path root) throws Exception {
+            var snap = snapshot(digest(), module("app", "de.example:app"));
+            var timedOut = DiscoveryJobFacts.JobOutcome.builder()
+                    .template(TEMPLATE)
+                    .jobId(JOB_ID)
+                    .key(key())
+                    .outcome(DiscoveryJobOutput.Outcome.TIMEOUT)
+                    .diagnostic("the job was stopped at its timeout")
+                    .build();
+
+            DiscoveryJobFacts.write(store(base), snap, timedOut, NOW);
+
+            var value = readBack(file).fact(KEY).orElseThrow().value();
+            var facts = jobValue(value, "app", TEMPLATE);
+            assertAll(
+                    () -> assertEquals("timeout", text(facts, "outcome"), "The outcome is the timeout"),
+                    () -> assertFalse(facts.get("module_dependencies").isPresent(),
+                            "A timed out job states no module dependency"),
+                    () -> assertFalse(facts.get("external_dependencies").isPresent(),
+                            "A timed out job states no external dependency"),
+                    () -> assertEquals("the job was stopped at its timeout", text(facts, "diagnostic"),
+                            "The reason is recorded with the outcome"));
+        }
+
+        @Test
+        @DisplayName("records a job that never started under the reserved job id")
+        void recordsANeverStartedJobUnderTheReservedId(@TempDir Path root) throws Exception {
+            var snap = snapshot(digest(), module("app", "de.example:app"));
+            var neverStarted = DiscoveryJobFacts.JobOutcome.builder()
+                    .template(TEMPLATE)
+                    .key(key())
+                    .outcome(DiscoveryJobOutput.Outcome.FAILED_TO_START)
+                    .diagnostic("the project enrolled no wrapper")
+                    .build();
+
+            DiscoveryJobFacts.write(store(base), snap, neverStarted, NOW);
+
+            var value = readBack(file).fact(KEY).orElseThrow().value();
+            assertAll(
+                    () -> assertEquals(DiscoveryJobFacts.RESERVED_JOB_ID,
+                            text(jobFact(value, "app", TEMPLATE), "job_id"),
+                            "A job that never started has no id of its own"),
+                    () -> assertEquals("failed_to_start", text(jobValue(value, "app", TEMPLATE), "outcome"),
+                            "The outcome names the missing wrapper"));
+        }
+
+        @Test
+        @DisplayName("is a no-op for a second write of the same key")
+        void isANoOpForTheSameKey(@TempDir Path root) throws Exception {
+            var snap = snapshot(digest(), module("app", "de.example:app"));
+            var job = ran(TEMPLATE, Map.of("app", output()));
+            var derivedFacts = store(base);
+            DiscoveryJobFacts.write(derivedFacts, snap, job, NOW);
+            var firstDerivedAt = derivedFacts.fact(KEY).orElseThrow().derivedAt();
+
+            var reading = DiscoveryJobFacts.write(derivedFacts, snap, job, NOW.plusSeconds(60));
+
+            assertAll(
+                    () -> assertInstanceOf(DerivedFactReading.Value.class, reading, "The stored entry is returned"),
+                    () -> assertEquals(firstDerivedAt, derivedFacts.fact(KEY).orElseThrow().derivedAt(),
+                            "The same key does not derive the value again"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the merge across the crawl")
+    class Merge {
+
+        @Test
+        @DisplayName("keeps the job facts of another template")
+        void keepsTheJobFactsOfAnotherTemplate(@TempDir Path root) throws Exception {
+            var snap = snapshot(digest(), module("app", "de.example:app"));
+            var derivedFacts = store(base);
+            DiscoveryJobFacts.write(derivedFacts, snap, ran(TEMPLATE, Map.of("app", output())), NOW);
+
+            DiscoveryJobFacts.write(derivedFacts, snap, ran("other", Map.of("app", output())), NOW);
+
+            var value = readBack(file).fact(KEY).orElseThrow().value();
+            assertAll(
+                    () -> assertTrue(jobFacts(value, "app").get(TEMPLATE).isPresent(),
+                            "The first template's facts stay"),
+                    () -> assertTrue(jobFacts(value, "app").get("other").isPresent(),
+                            "The second template's facts are added"));
+        }
+
+        @Test
+        @DisplayName("drops the job facts of a module the crawl no longer finds")
+        void dropsTheJobFactsOfAVanishedModule(@TempDir Path root) throws Exception {
+            var before = snapshot(digest(), module("app", "de.example:app"), module("gone", "de.example:gone"));
+            var derivedFacts = store(base);
+            DiscoveryJobFacts.write(derivedFacts, before, ran(TEMPLATE, Map.of()), NOW);
+
+            var after = snapshot(digest(), module("app", "de.example:app"));
+            DiscoveryJobFacts.write(derivedFacts, after, ran(TEMPLATE, Map.of()), NOW);
+
+            var value = readBack(file).fact(KEY).orElseThrow().value();
+            var modules = ((JsonValue.JsonList) ((JsonObject) value).get("modules").orElseThrow()).elements();
+            assertAll(
+                    () -> assertEquals(1, modules.size(), "The crawl states one module after the drop"),
+                    () -> assertEquals("app", text((JsonObject) modules.getFirst(), "module_id"),
+                            "The remaining module is the crawled one"));
+        }
+
+        @Test
+        @DisplayName("records the outcome of a module the job stated nothing about")
+        void recordsTheOutcomeOfAnUnstatedModule(@TempDir Path root) throws Exception {
+            var snap = snapshot(digest(), module("app", "de.example:app"));
+
+            DiscoveryJobFacts.write(store(base), snap, ran(TEMPLATE, Map.of()), NOW);
+
+            var facts = jobValue(readBack(file).fact(KEY).orElseThrow().value(), "app", TEMPLATE);
+            assertAll(
+                    () -> assertEquals("ran", text(facts, "outcome"), "The module carries the job's outcome"),
+                    () -> assertTrue(strings(facts, "module_dependencies").isEmpty(),
+                            "A module the output does not name has no edge"),
+                    () -> assertTrue(facts.get("cache_key").isPresent(), "The module carries the cache key"));
+        }
+
+        @Test
+        @DisplayName("resolves a Gradle project path against the module path")
+        void resolvesAGradleProjectPath(@TempDir Path root) throws Exception {
+            var gradle = DiscoveredModuleFacts.builder()
+                    .moduleId("app")
+                    .path("app")
+                    .buildSystems(Set.of("gradle"))
+                    .declaredDependencies(List.of())
+                    .testDirectoryPresent(false)
+                    .files(Set.of())
+                    .coordinates(Map.of("gradle", "app"))
+                    .componentRefs(List.of())
+                    .descriptorHash(digest())
+                    .build();
+            var snap = snapshot(digest(), gradle);
+
+            DiscoveryJobFacts.write(store(base), snap, ran(TEMPLATE, Map.of(":app", output(":lib"))), NOW);
+
+            var facts = jobValue(readBack(file).fact(KEY).orElseThrow().value(), "app", TEMPLATE);
+            assertEquals(List.of(":lib"), strings(facts, "module_dependencies"),
+                    "The Gradle project path keys the module output");
+        }
+    }
+}

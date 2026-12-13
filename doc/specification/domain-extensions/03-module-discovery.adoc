@@ -18,47 +18,38 @@ _Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM
 
 Module discovery combines compiled-in descriptor parsers, which read only what a file declares, with enrolled build-tool discovery jobs, which state what the build tool computes, caching the resulting structural snapshot in server state keyed by the repository's descriptor tree hash (the derived fact `module_discovery` of the project's `derived-facts.json`, link:../store-schemas/09-derived-facts-and-build-timings.adoc#derived-fact-kinds-discovery-calibration[Store Schemas Specification, Derived fact kinds]); the enrolled discovery job templates below are compiled defaults that the project's enrolment may override (`build.discovery_templates`). The compiled-in descriptor parsers and the file-tree scans are implemented in `core.discovery`; see link:../../../pm-core/doc/developer/core-discovery.adoc[Core Discovery Developer Guide].
 
-[cols="1,2,2,3"]
-|===
-|Build System |Compiled-In Descriptor Parser |Enrolled Discovery Job Template |Extracted Module Facts
+Each build system declares the one discovery job template it owns and the module facts its output states; a build system
+whose facts a parser or a file-tree scan derives alone declares none. The compiled template, its resolution against the
+enrolment, its cache key and the recorded shape are stated in
+link:../../../pm-core/doc/developer/core-discovery.adoc[Core Discovery Developer Guide] and ADR `core-discovery/006`.
 
-|Maven
-|`pom.xml`: the module list (`<modules>`) and the module's declared coordinates and packaging (StAX parser in `pm-core`)
-|`help:all-profiles dependency:tree -DoutputType=text`
-|From the parse: the reactor hierarchy (module directories), coordinates (`groupId:artifactId`), packaging (`pom`, `jar`, `war`), test directory presence, Java package roots. From the job: active & optional profiles, applied plugins, inter-module and external dependencies.
+* Maven — the descriptor parser reads `pom.xml` (the module list, the declared coordinates and the packaging); the job
+  runs `help:all-profiles dependency:tree -DoutputType=text` and states the module's active and optional profiles, its
+  applied plugins, its inter-module and external dependencies.
+* Gradle — the descriptor parser reads `settings.gradle(.kts)` (the `include` list); the job runs
+  `properties dependencies tasks --console=plain` and states the applied plugins, the source sets (`main`, `test`,
+  `integrationTest` and every other one the build names), the inter-project and external dependencies.
+* npm / Node — `package.json` and its `workspaces` globs are a pure descriptor parse; no subprocess.
+* Python (`pyproject`) — the `pyproject.toml` of the root and of each workspace member is a pure descriptor parse; no
+  subprocess.
+* Documentation (`documentation`) — a pure file-tree scan of `doc/` or `docs/` and of a root `README.adoc`.
+* Plugin bundles (`marshall-plugin`) — a pure descriptor parse of `marketplace/.claude-plugin/marketplace.json` and one
+  `.claude-plugin/plugin.json` per bundle, active only when the marketplace is named `plan-marshall`.
 
-|Gradle
-|`settings.gradle(.kts)`: the `include` list
-|`properties dependencies tasks --console=plain`
-|From the parse: subproject paths. From the job: applied plugins, source sets (`main`, `test`, `integrationTest`), inter-project and external dependencies.
-
-|npm / Node
-|`package.json`, `workspaces` globs
-|*(Pure descriptor parse; no subprocess required)*
-|Workspace packages, scripts (`build`, `test`, `lint`), `dependencies` / `devDependencies` as declared, TypeScript `tsconfig.json` presence.
-
-|Python (`pyproject`)
-|`pyproject.toml` at the project root and at each workspace member (TOML parser in `pm-core`)
-|*(Pure descriptor parse; no subprocess required)*
-|Project metadata, `[project.dependencies]` as declared, `[tool.pytest]`, `[tool.mypy]`, `[tool.ruff]`, top-level package directories and test roots.
-
-|Documentation (`documentation`)
-|`doc/` or `docs/` directory holding `.adoc` or `.md` files at any depth, or a root `README.adoc` (mirrors `pm-documents` `discover_modules`)
-|*(Pure file-tree scan; no subprocess required)*
-|One `documentation` module (build system `documentation`) with its documentation root and its outbound `component_refs` (cross-document references, materialized at discovery time for the `documentation` resolver).
-
-|Plugin bundles (`marshall-plugin`)
-|`marketplace/.claude-plugin/marketplace.json` plus one `.claude-plugin/plugin.json` per bundle (mirrors `pm-plugin-development` `plugin_discover.py`, active only when the marketplace is named `plan-marshall`)
-|*(Pure descriptor parse; no subprocess required)*
-|One module per bundle (build system `marshall-plugin`): skills, agents, and commands as packages with their frontmatter descriptions, and outbound `component_refs` to other bundles.
-|===
+The job's output is parsed once into one value per module: the closed outcome (`ran`, `failed_to_start`, `timeout`,
+`refused`) and, for `ran`, the module's profiles, applied plugins, source sets, inter-module dependencies as coordinates
+and external dependencies with the scope or configuration they are resolved in. The value is recorded in the module's
+`job_facts` of the `module_discovery` fact together with the job's cache key and outcome, so a module whose job could not
+run carries `NOT_RUN` and never an empty edge set. The fact's entry is keyed by the crawl's descriptor tree hash, the
+template and the job's cache key together, so a changed job key refreshes the stored value although no descriptor byte
+moved.
 
 * **What a File Declares, What the Build Tool Computes**: The compiled-in parsers read only what a file states literally: the module list (Maven `<modules>`, Gradle `settings.gradle(.kts)` `include`, npm `workspaces`, the `pyproject` root and its members) and the declarative fields of npm and `pyproject`. What a build tool computes from its build files (Maven and Gradle plugins, source sets, profiles, inter-module and external dependencies) is never parsed from them: it is read from the build system's discovery job output. Python imports are no edges: a module dependency the build files do not declare is not derived from the source (*deliberate change vs. `plan-marshall`*, whose `pm-dev-python` resolver joins Python imports).
 
 * [[module-set]]**The Module Set Rule**: A descriptor on disk is a module exactly when a reactor of its own build system names it — the Maven `<modules>` block, the Gradle `settings.gradle(.kts)` `include` list, the npm `workspaces` globs, or the pyproject workspace members (`[tool.uv.workspace].members`) — or when no ancestor directory up to the project root holds a descriptor of the same build system, so an npm package below a Maven reactor is a module while a POM below the reactor's root is not. A reactor names the descriptors of its modules however the reactor itself is classified, and a reactor whose descriptor cannot be read names nothing, so its subtree is decided by the independent-roots leg and its healthy members are still discovered (except below `build/`, `out/` or `target/`, where a reactor must name the module). A descriptor below `build/`, `out/` or `target/` is a module only when a reactor names it. A descriptor the rule excludes is reported as a diagnostic naming its path, never dropped silently. A directory that holds `pyvenv.cfg`, a `node_modules/` tree or another third-party tree (<<third-party-trees>>) is not crawled at all.
 
 * **Live Crawl, Snapshot as Cache**: Discovery always crawls the live worktree, including uncommitted descriptors. The descriptor tree hash covers the live descriptor content, not `HEAD`. The persisted snapshot is a denormalized cache, never the gatekeeper: a module directory present on disk but absent from the snapshot is still discovered.
-* **In-Process Crawl vs. Lazy Discovery Jobs**: The in-process crawl (compiled-in descriptor parsers and file-tree scans) issues no child process of its own: the one git fact it needs, the repository's common directory, it reads through the git contract operation `git.common-dir` of `pm-provider-git` (link:../../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-git[Module Structure, `pm-provider-git`]), which the native variant answers on JGit without a child process and the CLI variant with `git rev-parse --git-common-dir`. The discovery job of a build system (the job templates above) runs like a build job, an enrolled job of the job runtime with the confinement and egress of a `build` job (link:../job-runtime/02-confinement-and-environment.adoc#build-egress[Job Runtime Specification, Build Egress & Build Read Set]), never as an ad-hoc subprocess of the crawl; its output is cached under a key that covers every input the job reads: the descriptor tree hash, where each build system's descriptor set lists every file its job reads (Maven: every `pom.xml`, `.mvn/maven.config`, `.mvn/jvm.config`; Gradle: `settings.gradle(.kts)`, every `build.gradle(.kts)`, `gradle.properties`, `gradle/libs.versions.toml` and any version catalog the settings name, the build files under `buildSrc/`), the digest of the enrolled discovery job template, the digest of the captured build environment, and the digest of the build tool's user settings file the job reads (such as `~/.m2/settings.xml`); the job runs again whenever any of them changes. A build system whose discovery job cannot run (no enrolled wrapper, a refused, failed, or timed-out job) has its edges `unknown`: its resolver reports `NOT_RUN` with its reason (xref:02-merge-algorithms.adoc#_edge_derivation_merge_derivationmerge[Edge Derivation Merge], item 4), the graph resources answer `indeterminate` for its modules, and `derive-verification` widens to the whole tree for the paths that build system claims.
+* **In-Process Crawl vs. Lazy Discovery Jobs**: The in-process crawl (compiled-in descriptor parsers and file-tree scans) issues no child process of its own: the one git fact it needs, the repository's common directory, it reads through the git contract operation `git.common-dir` of `pm-provider-git` (link:../../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-git[Module Structure, `pm-provider-git`]), which the native variant answers on JGit without a child process and the CLI variant with `git rev-parse --git-common-dir`. The discovery job of a build system (the job templates above) runs like a build job, an enrolled job of the job runtime with the confinement and egress of a `build` job (link:../job-runtime/02-confinement-and-environment.adoc#build-egress[Job Runtime Specification, Build Egress & Build Read Set]), never as an ad-hoc subprocess of the crawl; its output is cached under a key that covers every input the job reads: the hash of the build system's own descriptor set, which lists every file its job reads (Maven: every `pom.xml`, `.mvn/maven.config`, `.mvn/jvm.config`; Gradle: `settings.gradle(.kts)`, every `build.gradle(.kts)`, `gradle.properties`, `gradle/libs.versions.toml` and any version catalog the settings name, the build files under `buildSrc/`), the digest of the enrolled discovery job template, the digest of the captured build environment, and the digest of the build tool's user settings file the job reads (such as `~/.m2/settings.xml`); the job runs again whenever any of them changes. A build system whose discovery job cannot run (no enrolled wrapper, a refused, failed, or timed-out job) has its edges `unknown`: its resolver reports `NOT_RUN` with its reason (xref:02-merge-algorithms.adoc#_edge_derivation_merge_derivationmerge[Edge Derivation Merge], item 4), the graph resources answer `indeterminate` for its modules, and `derive-verification` widens to the whole tree for the paths that build system claims.
 * **Per-Descriptor Failure Isolation**: A malformed descriptor (the root descriptor or one workspace member) is reported for its module with the parse diagnostic and does not abort discovery of the remaining modules.
 * **Resolved Dependencies for the Sanity Check**: Each build domain (Maven, Gradle, npm, `pyproject`) contributes to the step `dependencies` of the sanity check (extension point `ext-point-sanity-check-step`) the reader of its ecosystem: the dependencies and build plugins its build tool resolved for the build that ran, listed offline by the build tool itself (`mvn -o dependency:list` and `mvn -o dependency:resolve-plugins`, `gradle --offline dependencies` and `gradle --offline buildEnvironment`, `npm ls`, `pip list` of the project's virtual environment), never parsed from a build file (link:../phase-workflows/09-sanity-check.adoc#sanity-step-dependencies[Phase Workflows Specification, Sanity Check, `dependencies`]).
 * [[third-party-trees]]**Third-Party Trees**: Each build domain names the directories inside a checkout where its build tool installs or unpacks third-party content: npm every `node_modules/` directory at any depth, `pyproject` every directory that holds a `pyvenv.cfg` (a virtual environment); Maven and Gradle install into their toolchain caches outside the checkout (the enrolment's `write_paths`) and name none. A path below such a tree, resolved through symbolic links, is third-party content a worker reads (link:../model-work/07-untrusted-text-screening.adoc#third-party-content[Model Work Specification, Third-Party Content on This Machine]).

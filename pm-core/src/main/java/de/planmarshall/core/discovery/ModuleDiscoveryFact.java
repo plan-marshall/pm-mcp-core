@@ -103,15 +103,19 @@ public final class ModuleDiscoveryFact {
         var members = new LinkedHashMap<String, JsonValue>();
         members.put("descriptor_tree_hash", new JsonString(snapshot.descriptorTreeHash()));
         members.put("modules", new JsonList(snapshot.modules().stream()
-                .map(ModuleDiscoveryFact::module)
+                .map(ModuleDiscoveryFact::moduleValue)
                 .toList()));
         members.put("diagnostics", new JsonList(snapshot.diagnostics().stream()
-                .map(ModuleDiscoveryFact::diagnostic)
+                .map(ModuleDiscoveryFact::diagnosticValue)
                 .toList()));
         return new JsonObject(members);
     }
 
-    private static JsonValue module(DiscoveredModuleFacts module) {
+    /**
+     * @param module the discovered module
+     * @return the module record of the fact's value: its id, build systems, path, parent and facts
+     */
+    static JsonValue moduleValue(DiscoveredModuleFacts module) {
         var members = new LinkedHashMap<String, JsonValue>();
         members.put("module_id", new JsonString(module.moduleId()));
         members.put("build_systems", new JsonList(module.buildSystems().stream()
@@ -139,7 +143,11 @@ public final class ModuleDiscoveryFact {
         return new JsonObject(facts);
     }
 
-    private static JsonValue diagnostic(DiscoveryDiagnostic diagnostic) {
+    /**
+     * @param diagnostic the per-descriptor parse failure
+     * @return the diagnostic record of the fact's value
+     */
+    static JsonValue diagnosticValue(DiscoveryDiagnostic diagnostic) {
         var members = new LinkedHashMap<String, JsonValue>();
         members.put("path", new JsonString(diagnostic.path()));
         members.put("message", new JsonString(diagnostic.message()));

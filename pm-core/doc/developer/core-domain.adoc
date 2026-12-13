@@ -76,6 +76,19 @@ multi-system module (one that is Maven *and* npm, as `javascript-cui` needs) mat
 of `Store Schemas § Derived Fact Kinds: module_discovery` carries a `build_systems` array whose empty array means none
 (decided 2026-10-29, ADR core-domain/001).
 
+== The Discovery Job Output
+
+`DiscoveryJobOutput` is the parsed result of one build system's discovery job for one module, and it lives here because
+the `maven` and `gradle` resolvers of Axis C read it: a resolver derives its edges from this value and never parses the
+job's text. Its closed `Outcome` states whether the job ran (`ran`, `failed_to_start`, `timeout`, `refused`); a job that
+ran carries the module's active and optional profiles, its applied plugins, its source sets, its inter-module
+dependencies as coordinates and its external dependencies as `ExternalDependency(coordinate, scope)` with the scope or
+configuration they are resolved in. `diagnostics` names the sections of the output the parse could not read, so a
+consumer that sees dependencies and diagnostics together knows the list is incomplete. The facts of a job that did not run
+are empty by construction (`notRan(outcome, diagnostic)`), so a module whose job could not run is never mistaken for a
+module without dependencies. The shape, its record in the fact and the job's cache key are decided in ADR
+core-discovery/006.
+
 == Axis A: Skill Loading and Applicability
 
 `SkillLoadingAxis` is the sealed contract; `DeclarativeDomainAxisA` is its one implementation over a validated
@@ -190,6 +203,8 @@ adapter has nothing to suppress.
   Extensions § Declarative Domain Descriptor Schema]
 * link:../../../doc/specification/domain-extensions/03-module-discovery.adoc#build-map[Domain Extensions § Build Map &
   Deterministic `derive-verification`], the route precedence and the separate glob dialect
+* link:../../../doc/specification/domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain
+  Extensions § Server-Owned Module Discovery], the discovery job's output as `DiscoveryJobOutput`
 * link:../../../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#derived-fact-kinds-discovery-calibration[Store
   Schemas § Derived Fact Kinds: module_discovery], the module record
 
@@ -204,6 +219,9 @@ adapter has nothing to suppress.
   schema, and a shape violation is refused by both.
 * `DiscoveredModuleFactsTest` — the predicate accessors, `none` for an empty build-system set, the module record's
   `build_systems` array, and the carried coordinate, reactor parent, component references and descriptor hash.
+* `MavenDiscoveryOutputParserTest` and `GradleDiscoveryOutputParserTest` — the recorded job outputs of the two build
+  systems: one output per module, the inter-module and external dependencies with their scope, the profiles, plugin and
+  source-set facts, and a truncated output as a diagnostic rather than an empty list.
 * `SkillLoadingAxisTest` — one fixture tree per predicate, the AND/OR composition, the empty `when`, the `core` merge,
   the promotion, the minimal and unlisted profiles, the verification profile, and the additive pair `java-cui` over
   `java`.
@@ -230,3 +248,6 @@ adapter has nothing to suppress.
 * link:../adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004]: the Axis-C
   contract carries its `permits` clause from PLAN-AR-06 on, Axis D is sealed here, and the merges invoke a producer through
   the unsealed `ResolverCall`/`AttributorCall` so a failing producer is never an implementation of a sealed axis.
+* link:../adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR
+  core-discovery/006]: the build tool's discovery job output is parsed once into `DiscoveryJobOutput` here, because the
+  resolvers of this package read it, and recorded in the `module_discovery` fact with its outcome and cache key.
