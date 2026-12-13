@@ -90,6 +90,7 @@ resolve, pass the checkout, for example `-Dpm.product.root=/path/to/plan-marshal
 * link:doc/developer/core-service.adoc[Service Interfaces (`core.service`)]
 * link:doc/developer/core-spi.adoc[Primitive SPI and Content Validators (`core.spi`, `core.spi.validation`)]
 * link:doc/developer/core-store.adoc[Scope Stores and Engine Ports (`core.store`, `core.spi`)], with the job records
+* link:doc/developer/core-text.adoc[Hidden-Character Table (`core.text`)]
 * link:doc/developer/core-toon.adoc[TOON Encoder (`core.toon`)]
 
 == ADRs

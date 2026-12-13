@@ -2195,7 +2195,8 @@ Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHead
 `EpicRegisterItemCodecTest`,
 `EpicRegisterItemSchemaParityTest`, `EpicRegisterItemBuilderContractTest`, `EpicRegisterStoreTest`,
 `LandingEnvelopeCodecTest`, `LandingRecordCodecTest`, `LandingRecordSchemaParityTest`, `LandingStoreTest`,
-`KeptLandingEnvelopeTest`, `LandingDeliveryTest`, `EpicLinkageTest` and `EpicEnumerationTest`.
+`KeptLandingEnvelopeTest`, `LandingDeliveryTest`, `EpicLinkageTest`, `EpicEnumerationTest` and
+`MailboxDeliveryTest`.
 
 === The Landing Record and Its Envelope
 
@@ -2279,6 +2280,28 @@ Archives]). A directory without a readable header is named in `unreadable` and d
 epics stay readable, so a single broken snapshot never hides the enumeration. `Report.siblings(epicId)` leaves out every
 archived snapshot whose `epic_id` equals the enumerating epic's own, so an epic never lists itself among its siblings
 however often it was archived.
+
+=== The Mailbox's Delivery and the Outbox Link's Store Half
+
+`MailboxDelivery` holds the delivery rules of the epic → plan mailbox (Model Work Specification, Plan Mailbox). A write
+goes only into an existing queue row's child plan that exists and is not archived; a target that is absent, archived or
+deleted is refused as `target_undeliverable` and the message is written nowhere else. The mailbox belongs to the epic the
+target plan's `origin.epic_id` names: another epic's write is refused, a queue row the epic's ledger does not hold is
+`row_unknown`, and a row that is not the addressed plan is `epic_pointer_mismatch` — never re-routed. The write reports
+the target's liveness (`running`, `not_running`, `indeterminate` for an unreadable `mcp/status.json`), and none of the
+three withholds delivery, because the plan reads its mailbox when it resumes.
+
+The read is fail-open: `facts(planId)` answers the mailbox's state and delivery state — `never_delivered` for a mailbox
+that was never written, `delivered_unconsumed` with the unconsumed count for one that holds unconsumed messages,
+`consumed` for one whose messages are all consumed, and `mailbox_state: unreadable` with `unmeasured` when the mailbox
+cannot be read — and never blocks the plan. `ack` appends the plan's `consumed` event under the mailbox's own leaf lock,
+exactly as `PlanMailbox.appendConsumed` does. `origin.epic_id` is read from the status document's retained origin object;
+the member belongs to another component and is only read.
+
+The plan's own `outbox:send` — the epic linkage check, the kind and bound validation, the hidden-character refusal and the
+append into the epic's inbox — lives in `pm-workflow`
+(link:../../../pm-workflow/doc/developer/workflow-epic.adoc#_the_plan_scope_outbox_link[`workflow.epic` § The
+Plan-Scope Outbox Link]).
 
 [#_the_store_substrate]
 == The Store Substrate
