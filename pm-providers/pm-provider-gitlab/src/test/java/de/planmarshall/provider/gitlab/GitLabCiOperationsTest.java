@@ -210,9 +210,20 @@ class GitLabCiOperationsTest {
     }
 
     @Test
+    @DisplayName("findPullRequests ignores a head owner in the branch filter")
+    void findIgnoresHeadOwner() {
+        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
+                json("[{\"iid\":1,\"state\":\"opened\"}]"));
+
+        Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", "someone");
+
+        assertEquals(1, result.value().pullRequests().size(),
+                "the fork's merge request is found by its branch");
+    }
+
+    @Test
     @DisplayName("findPullRequests answers a branch without a merge request as an empty list")
-    void findNoneIsEmpty() {
-        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100", json("[]"));
+    void findNoneIsEmpty() {        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100", json("[]"));
 
         Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", null);
 

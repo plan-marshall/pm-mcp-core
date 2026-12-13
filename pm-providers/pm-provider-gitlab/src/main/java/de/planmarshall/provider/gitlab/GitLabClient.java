@@ -642,7 +642,7 @@ public final class GitLabClient {
     private Result<List<CheckRuns.Check>> commitStatuses(String commitSha) {
         PagedResult pages = http.getAll(project + "/repository/commits/"
                 + URLEncoder.encode(commitSha, StandardCharsets.UTF_8) + "/statuses?per_page=100", MAX_PAGES);
-        if (pages.pages().isEmpty()) {
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
             return Result.failed(pages.last());
         }
         var checks = new ArrayList<CheckRuns.Check>();
@@ -666,7 +666,7 @@ public final class GitLabClient {
     private Result<List<CheckRuns.Check>> pipelineJobs(String commitSha) {
         PagedResult pipelines = http.getAll(project + "/pipelines?sha="
                 + URLEncoder.encode(commitSha, StandardCharsets.UTF_8) + "&per_page=100", MAX_PAGES);
-        if (pipelines.pages().isEmpty()) {
+        if (pipelines.pages().isEmpty() || !pipelines.last().isOk()) {
             return Result.failed(pipelines.last());
         }
         var checks = new ArrayList<CheckRuns.Check>();
@@ -693,7 +693,7 @@ public final class GitLabClient {
 
     private Result<List<CheckRuns.Check>> pipelineJobsOf(String pipelineId) {
         PagedResult pages = http.getAll(project + "/pipelines/" + pipelineId + "/jobs?per_page=100", MAX_PAGES);
-        if (pages.pages().isEmpty()) {
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
             return Result.failed(pages.last());
         }
         var checks = new ArrayList<CheckRuns.Check>();
@@ -825,7 +825,7 @@ public final class GitLabClient {
     public Result<List<MergeRequestRow>> mergeRequests(String sourceBranch) {
         PagedResult pages = http.getAll(project + "/merge_requests?source_branch="
                 + URLEncoder.encode(sourceBranch, StandardCharsets.UTF_8) + "&state=all&per_page=100", MAX_PAGES);
-        if (pages.pages().isEmpty()) {
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
             return Result.failed(pages.last());
         }
         var rows = new ArrayList<MergeRequestRow>();
@@ -871,7 +871,7 @@ public final class GitLabClient {
     public Result<List<PipelineEntry>> pipelines(String commitSha) {
         PagedResult pages = http.getAll(project + "/pipelines?sha="
                 + URLEncoder.encode(commitSha, StandardCharsets.UTF_8) + "&per_page=100", MAX_PAGES);
-        if (pages.pages().isEmpty()) {
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
             return Result.failed(pages.last());
         }
         var entries = new ArrayList<PipelineEntry>();

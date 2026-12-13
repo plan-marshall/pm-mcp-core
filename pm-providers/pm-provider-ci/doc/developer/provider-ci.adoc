@@ -225,7 +225,7 @@ list-only name, and the guard test reads the citation rather than a spelling.
 |`ci.pr-close`
 |built
 |PLAN-PV-04, this package — `CiProvider#closePullRequest(PullRequestRef, String)`
-|the plan end's confirmation, a prose act: link:{spec}/state-catalogue/04-plan-finalize-terminal.adoc#plan-end[State Catalogue § Cancelling and Abandoning Archive], the prose act at `04-plan-finalize-terminal.adoc:339`
+|the plan end's confirmation, a prose act: link:{spec}/state-catalogue/04-plan-finalize-terminal.adoc#plan-end[State Catalogue § Cancelling and Abandoning Archive], the prose act at `04-plan-finalize-terminal.adoc:340`
 
 |`ci.cancel-run`
 |built
@@ -336,8 +336,8 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13]_
 
 `closePullRequest(PullRequestRef, String reason)` closes one pull request with a comment that names the reason, never
 merges it and leaves its head branch alone. The comment is posted first and the pull request is closed afterwards; an
-already-closed pull request is `ALREADY_CLOSED`, a merged one is `REJECTED` and is not touched, and a retry reads the
-state first, so it posts no second comment. A comment that was posted and a close that failed is
+already-closed pull request is `ALREADY_CLOSED`, a merged one is `REJECTED` and is not touched, and a retry after a close that took
+effect reads the state first, so it posts no second comment. A comment that was posted and a close that failed is
 `COMMENT_POSTED_CLOSE_FAILED`. `cancelRun(RepositoryRef, String commitSha)` cancels the runs of one head commit that are
 still in progress or queued and answers the runs it cancelled, the runs that had already finished and the runs it could
 not cancel with their cause; a run of another head is not listed at all (module ADR `provider-ci/021`). GitHub closes

@@ -17,8 +17,9 @@ import org.jspecify.annotations.Nullable;
  * of the reason comment it posted.
  * <p>
  * The comment that names the reason is posted before the pull request is closed, so a failure after the comment leaves
- * the comment on the forge: {@link Outcome#COMMENT_POSTED_CLOSE_FAILED} is that state, and a retry reads the pull
- * request's state first, so it posts no second comment (module ADR {@code provider-ci/021}).
+ * the comment on the forge: {@link Outcome#COMMENT_POSTED_CLOSE_FAILED} is that state, and a retry after a close that took
+ * effect reads the pull request's state first, so it posts no second comment (module ADR
+ * {@code provider-ci/021}).
  *
  * @param outcome   the closed outcome
  * @param commentId the id of the posted reason comment; present for every outcome that posted one
@@ -32,7 +33,7 @@ public record PullRequestClosure(Outcome outcome, @Nullable String commentId) {
         CLOSED,
         /** The pull request was already closed; nothing was posted and nothing was changed. */
         ALREADY_CLOSED,
-        /** The reason comment was posted but the close failed; a retry reads the state first. */
+        /** The reason comment was posted but the close failed; a retry after a close that took effect reads first. */
         COMMENT_POSTED_CLOSE_FAILED
     }
 

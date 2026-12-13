@@ -194,7 +194,7 @@ class GitHubCiOperationsTest {
     @Test
     @DisplayName("checks reads a complete check-run answer as green")
     void checksCompleteIsGreen() {
-        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100",
+        on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100",
                 json(checksBody(checkRun("build", "completed", "success"),
                         checkRun("test", "completed", "success"))));
 
@@ -211,7 +211,7 @@ class GitHubCiOperationsTest {
     @Test
     @DisplayName("checks falls back to the statuses and suites when the forge refuses the check runs")
     void checksRefusedFallsBack() {
-        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100", httpError(403, "{\"message\":\"forbidden\"}"));
+        on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100", httpError(403, "{\"message\":\"forbidden\"}"));
         on("GET", COMMIT_PATH + "/status",
                 json("{\"state\":\"success\",\"statuses\":[{\"context\":\"ci/build\",\"state\":\"success\"}]}"));
         on("GET", COMMIT_PATH + "/check-suites",
@@ -231,7 +231,7 @@ class GitHubCiOperationsTest {
     @Test
     @DisplayName("checks reports a page cap as incomplete, never complete")
     void checksPageCapIsIncomplete() {
-        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100",
+        on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100",
                 Routing.response(200, checksBody(checkRun("build", "completed", "success")),
                         Map.of("Content-Type", "application/json",
                                 "Link", "<https://other.example/next>; rel=\"next\"")));
@@ -247,10 +247,19 @@ class GitHubCiOperationsTest {
     @Test
     @DisplayName("checks answers a page without the check_runs member as failed")
     void checksWithoutMemberFails() {
-        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100", json("{\"total_count\":1}"));
+        on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100", json("{\"total_count\":1}"));
 
         assertEquals(Result.Outcome.FAILED, provider.checks(REPOSITORY, SHA).outcome(),
                 "a missing member is refused, not defaulted");
+    }
+
+    @Test
+    @DisplayName("checks answers a check_runs member that is no array as failed")
+    void checksWithNonArrayMemberFails() {
+        on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100", json("{\"check_runs\":{}}"));
+
+        assertEquals(Result.Outcome.FAILED, provider.checks(REPOSITORY, SHA).outcome(),
+                "a member that is no array is refused, never green");
     }
 
     @Test
@@ -343,9 +352,9 @@ class GitHubCiOperationsTest {
     @Test
     @DisplayName("findPullRequests lists every pull request of the branch with its state")
     void findListsEveryState() {
-        on("GET", findTarget(OWNER, "feature"), json("[{\"number\":1,\"state\":\"open\",\"merged\":false},"
-                + "{\"number\":2,\"state\":\"closed\",\"merged\":false},"
-                + "{\"number\":3,\"state\":\"closed\",\"merged\":true}]"));
+        on("GET", findTarget(OWNER, "feature"), json("[{\"number\":1,\"state\":\"open\",\"merged_at\":null},"
+                + "{\"number\":2,\"state\":\"closed\",\"merged_at\":null},"
+                + "{\"number\":3,\"state\":\"closed\",\"merged_at\":\"2026-12-13T10:00:00Z\"}]"));
 
         Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", null);
 
@@ -491,7 +500,7 @@ class GitHubCiOperationsTest {
             "startup_failure,STARTUP_FAILURE", "other,NONE"})
     @DisplayName("checks maps every documented conclusion")
     void checksMapsEveryConclusion(String conclusion, CheckRuns.Conclusion expected) {
-        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100",
+        on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100",
                 json(checksBody(checkRun("build", "completed", conclusion))));
 
         assertEquals(expected, provider.checks(REPOSITORY, SHA).value().checks().getFirst().conclusion(),
@@ -503,7 +512,7 @@ class GitHubCiOperationsTest {
             "in_progress,IN_PROGRESS", "completed,COMPLETED", "other,UNKNOWN"})
     @DisplayName("checks maps every documented state")
     void checksMapsEveryState(String status, CheckRuns.State expected) {
-        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100",
+        on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100",
                 json(checksBody(checkRun("build", status, "success"))));
 
         assertEquals(expected, provider.checks(REPOSITORY, SHA).value().checks().getFirst().state(),
@@ -513,7 +522,7 @@ class GitHubCiOperationsTest {
     @Test
     @DisplayName("checks answers a finished check without a conclusion as none")
     void checksWithoutConclusionIsNone() {
-        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100",
+        on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100",
                 json("{\"total_count\":1,\"check_runs\":[{\"name\":\"build\",\"status\":\"completed\"}]}"));
 
         assertEquals(CheckRuns.Conclusion.NONE,
@@ -524,7 +533,7 @@ class GitHubCiOperationsTest {
     @Test
     @DisplayName("checks answers a commit status without its context as failed")
     void checksStatusWithoutContextFails() {
-        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100", httpError(403, "{}"));
+        on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100", httpError(403, "{}"));
         on("GET", COMMIT_PATH + "/status", json("{\"statuses\":[{\"state\":\"success\"}]}"));
 
         assertEquals(Result.Outcome.FAILED, provider.checks(REPOSITORY, SHA).outcome(),
@@ -534,7 +543,7 @@ class GitHubCiOperationsTest {
     @Test
     @DisplayName("checks fails when the check-suite read fails for another reason")
     void checksSuiteServerErrorFails() {
-        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100", httpError(403, "{}"));
+        on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100", httpError(403, "{}"));
         on("GET", COMMIT_PATH + "/status", json("{\"statuses\":[]}"));
         on("GET", COMMIT_PATH + "/check-suites", httpError(500, "{\"message\":\"boom\"}"));
 
@@ -545,7 +554,7 @@ class GitHubCiOperationsTest {
     @Test
     @DisplayName("checks keeps the statuses when the suite read is forbidden")
     void checksSuiteForbiddenIsIgnored() {
-        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100", httpError(403, "{}"));
+        on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100", httpError(403, "{}"));
         on("GET", COMMIT_PATH + "/status",
                 json("{\"statuses\":[{\"context\":\"pending\",\"state\":\"pending\"},"
                         + "{\"context\":\"error\",\"state\":\"error\"},"
@@ -564,7 +573,7 @@ class GitHubCiOperationsTest {
     @Test
     @DisplayName("checks answers a suite without an app name as failed")
     void checksSuiteWithoutNameFails() {
-        on("GET", COMMIT_PATH + "/check-runs?filter=all&per_page=100", httpError(403, "{}"));
+        on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100", httpError(403, "{}"));
         on("GET", COMMIT_PATH + "/status", json("{\"statuses\":[]}"));
         on("GET", COMMIT_PATH + "/check-suites",
                 json("{\"check_suites\":[{\"status\":\"completed\",\"conclusion\":\"success\"}]}"));
@@ -580,6 +589,15 @@ class GitHubCiOperationsTest {
 
         assertEquals(Result.Outcome.FAILED, provider.cancelRun(REPOSITORY, SHA).outcome(),
                 "a page without its runs is refused");
+    }
+
+    @Test
+    @DisplayName("cancelRun answers a workflow_runs member that is no array as failed")
+    void cancelRunWithNonArrayMemberFails() {
+        on("GET", runsTarget(), json("{\"workflow_runs\":{}}"));
+
+        assertEquals(Result.Outcome.FAILED, provider.cancelRun(REPOSITORY, SHA).outcome(),
+                "a member that is no array is refused");
     }
 
     @Test

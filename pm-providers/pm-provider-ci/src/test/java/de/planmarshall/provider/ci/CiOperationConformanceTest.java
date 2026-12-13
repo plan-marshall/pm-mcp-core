@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -147,7 +146,6 @@ class CiOperationConformanceTest {
     private static Set<String> declaredMethods() {
         Set<String> names = new TreeSet<>();
         Arrays.stream(CiProvider.class.getDeclaredMethods())
-                .filter(method -> Modifier.isAbstract(method.getModifiers()))
                 .filter(method -> !method.isSynthetic())
                 .map(java.lang.reflect.Method::getName)
                 .filter(name -> !"id".equals(name))

@@ -15,7 +15,7 @@ the adapters' tests.
 The plan end's confirmation lets the operator choose whether an open pull request of the plan is closed with a comment
 that names the reason, the branch staying
 (`doc/specification/state-catalogue/04-plan-finalize-terminal.adoc` § Cancelling and Abandoning Archive, the prose act at
-`:339`). The hold `overdue`'s act `cancel_run` cancels the runs of a head
+`:340`). The hold `overdue`'s act `cancel_run` cancels the runs of a head
 (`doc/specification/state-catalogue/01-conventions-generic-conditions.adoc` § Holds and Their Acts, the prose act at
 `:277`). Neither operation is in the specification's operation list as a string; both are list-only names of the closed
 list, each with a file-and-line citation.

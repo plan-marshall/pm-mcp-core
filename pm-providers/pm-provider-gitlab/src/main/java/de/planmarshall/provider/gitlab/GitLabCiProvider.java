@@ -391,9 +391,9 @@ public final class GitLabCiProvider implements CiProvider {
         if (headBranch.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the head branch is never blank");
         }
-        // GitLab addresses a source branch of a fork by the project, so a head owner names another project's path
-        String branch = headOwner == null || headOwner.isBlank() ? headBranch : headOwner + ":" + headBranch;
-        Result<List<GitLabClient.MergeRequestRow>> rows = client(repository).mergeRequests(branch);
+        // GitLab's source_branch filter matches the branch name only; a fork's owner cannot narrow it, so the plain
+        // branch is sent and the caller reads the entries it needs (the API offers no owner-qualified filter)
+        Result<List<GitLabClient.MergeRequestRow>> rows = client(repository).mergeRequests(headBranch);
         if (!rows.isOk()) {
             return rows.asFailure();
         }

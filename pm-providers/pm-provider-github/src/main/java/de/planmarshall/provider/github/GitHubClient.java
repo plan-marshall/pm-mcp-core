@@ -104,7 +104,7 @@ public final class GitHubClient {
     static final int MAX_RUN_PAGES = 10;
     /** The permission read of the repository, its pull requests and its commit statuses. */
     private static final String COMMITS = "/commits/";
-    private static final String CHECK_RUNS = "/check-runs?filter=all&per_page=100";
+    private static final String CHECK_RUNS = "/check-runs?filter=latest&per_page=100";
     private static final String STATUS_PATH = "/status";
     private static final String CHECK_SUITES = "/check-suites";
     private static final String ACTIONS_RUNS = "/actions/runs?per_page=100&head_sha=";
@@ -800,11 +800,14 @@ public final class GitHubClient {
             return failed.outcome() == Response.Outcome.HTTP_ERROR && failed.status() == 403
                     ? checksFromStatuses(owner, name, commitSha) : Result.failed(failed);
         }
+        if (!pages.last().isOk()) {
+            return Result.failed(pages.last());
+        }
         var checks = new ArrayList<CheckRuns.Check>();
         for (String page : pages.pages()) {
             Object json = Json.parseOrNull(page).orElse(null);
-            if (json == null || Json.at(json, "check_runs").isEmpty()) {
-                return Result.of(Result.Outcome.FAILED, "a check-run page carries no check_runs member");
+            if (json == null || !(Json.at(json, "check_runs").orElse(null) instanceof List<?>)) {
+                return Result.of(Result.Outcome.FAILED, "a check-run page carries no check_runs array");
             }
             for (Object run : Json.list(json, "check_runs")) {
                 Optional<String> runName = text(run, "name");
@@ -944,7 +947,7 @@ public final class GitHubClient {
         String head = URLEncoder.encode(headOwner + ":" + branch, StandardCharsets.UTF_8);
         PagedResult pages = http.getAll(REPOS + owner + "/" + name + "/pulls?head=" + head + "&state=all&per_page=100",
                 MAX_FILE_PAGES);
-        if (pages.pages().isEmpty()) {
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
             return Result.failed(pages.last());
         }
         var rows = new ArrayList<PullRequestRow>();
@@ -955,7 +958,7 @@ public final class GitHubClient {
             for (Object pullRequest : pullRequests) {
                 Optional<Integer> number = Json.string(pullRequest, MEMBER_NUMBER).flatMap(GitHubClient::count);
                 Optional<PullRequest.State> state = Json.string(pullRequest, STATE)
-                        .flatMap(value -> stateOf(value, Json.bool(pullRequest, MERGED)));
+                        .flatMap(value -> stateOf(value, Json.at(pullRequest, "merged_at").isPresent()));
                 if (number.isEmpty() || state.isEmpty()) {
                     return Result.of(Result.Outcome.FAILED,
                             "a pull-request list entry carries no number or no known state");
@@ -1012,14 +1015,14 @@ public final class GitHubClient {
     public Result<List<RunEntry>> workflowRuns(String owner, String name, String commitSha) {
         PagedResult pages = http.getAll(REPOS + owner + "/" + name + ACTIONS_RUNS
                 + URLEncoder.encode(commitSha, StandardCharsets.UTF_8), MAX_RUN_PAGES);
-        if (pages.pages().isEmpty()) {
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
             return Result.failed(pages.last());
         }
         var runs = new ArrayList<RunEntry>();
         for (String page : pages.pages()) {
             Object json = Json.parseOrNull(page).orElse(null);
-            if (json == null || Json.at(json, "workflow_runs").isEmpty()) {
-                return Result.of(Result.Outcome.FAILED, "a workflow-run page carries no workflow_runs member");
+            if (json == null || !(Json.at(json, "workflow_runs").orElse(null) instanceof List<?>)) {
+                return Result.of(Result.Outcome.FAILED, "a workflow-run page carries no workflow_runs array");
             }
             for (Object run : Json.list(json, "workflow_runs")) {
                 Optional<String> id = text(run, "id");

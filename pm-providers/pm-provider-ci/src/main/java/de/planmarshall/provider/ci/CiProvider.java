@@ -266,8 +266,8 @@ public interface CiProvider {
      * the reason, never merging it and leaving its head branch alone.
      * <p>
      * The comment is posted first and the pull request is closed afterwards. An already-closed pull request is
-     * {@link PullRequestClosure.Outcome#ALREADY_CLOSED}, and a retry reads the state first, so it posts no second
-     * comment. A merged pull request is {@link Result.Outcome#REJECTED} and is not touched. A posted comment whose close
+     * {@link PullRequestClosure.Outcome#ALREADY_CLOSED}, and a retry after a close that took effect reads the state
+     * first, so it posts no second comment. A merged pull request is {@link Result.Outcome#REJECTED} and is not touched. A posted comment whose close
      * failed is {@link PullRequestClosure.Outcome#COMMENT_POSTED_CLOSE_FAILED}. A pull request on another origin is
      * {@link Result.Outcome#REJECTED} before anything is sent, and a blank reason is
      * {@link Result.Outcome#REJECTED} too.

@@ -265,8 +265,8 @@ is GitLab's `409`, mapped to `REJECTED`. The `glab` vector (`createMergeRequest`
 
 `closePullRequest` reads the merge request's state first (`GET .../merge_requests/{iid}`): a merged one is `REJECTED`, an
 already-closed one is `ALREADY_CLOSED`, and an open one gets the reason note (`POST .../merge_requests/{iid}/notes`) and
-is then closed (`PUT .../merge_requests/{iid}` with `state_event: close`). The retry reads the state first, so it posts
-no second note (module ADR `provider-ci/021`). `cancelRun` reads `GET .../pipelines?sha={sha}`, filters the pipelines of
+is then closed (`PUT .../merge_requests/{iid}` with `state_event: close`). A retry after a close that took effect reads the state first, so it
+posts no second note (module ADR `provider-ci/021`). `cancelRun` reads `GET .../pipelines?sha={sha}`, filters the pipelines of
 the named head and cancels each still running or pending (`POST .../pipelines/{id}/cancel`); a finished pipeline
 (`success`, `failed`, `canceled`, `skipped`) is reported as finished and a pipeline of another head is filtered out.
 
