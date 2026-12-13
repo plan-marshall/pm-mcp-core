@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.testing;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -197,6 +198,8 @@ class HandWrittenDoubleScanTest {
             }
         }
         assertFalse(closed.isEmpty(), "the closed list names at least one baseline entry");
+        assertEquals(closed.size() + dataTypes.size() + frozenDebt.size(), baseline().size(),
+                "every baseline entry is classified exactly once");
         assertTrue(FROZEN_DEBT.containsAll(frozenDebt),
                 () -> "the frozen debt may only fall below its set pinned at " + FROZEN_DEBT_PINNED_AT + ": "
                         + difference(frozenDebt, FROZEN_DEBT));
