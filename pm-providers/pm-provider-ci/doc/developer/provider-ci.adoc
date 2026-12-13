@@ -493,7 +493,7 @@ of the table, because the first matching row wins.
 |===
 |Forge |Status |Text the row matches |Member
 
-|GitHub |405 |`is failing` (a required check that is red) |`checks_failed`
+|GitHub |405 |`" is failing` (a required check that is red; the quote is the check name's closing one) |`checks_failed`
 |GitHub |405 |`required status check`, `is expected` |`checks_pending`
 |GitHub |405 |`review required`, `approving review` |`review_required`
 |GitHub |405 |`draft` |`draft`

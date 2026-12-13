@@ -81,6 +81,15 @@ class MergeRefusalTest {
     }
 
     @Test
+    @DisplayName("keeps a check named 'is failing' out of the failing row")
+    void checkNamedIsFailingStaysPending() {
+        assertEquals(Optional.of(MergeRefusal.CHECKS_PENDING),
+                MergeRefusal.bySignature(MergeRefusal.GITHUB, 405,
+                        "Required status check \"is failing\" is expected."),
+                "the row's quote is outside the quoted check name");
+    }
+
+    @Test
     @DisplayName("names the refusal statuses of each forge and walks every row of its table")
     void walksTheTable() {
         assertAll("the table's statuses",

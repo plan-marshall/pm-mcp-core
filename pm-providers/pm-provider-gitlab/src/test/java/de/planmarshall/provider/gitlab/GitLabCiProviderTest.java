@@ -1503,6 +1503,28 @@ class GitLabCiProviderTest {
         assertEquals(expected, String.valueOf(observation.behind()), "the merge status maps the behind value");
     }
 
+    /** @return the adapter's own catalogue, as the parameter source of the parity walk */
+    static Stream<GitLabCiProvider.StatusAnswer> catalogueAnswers() {
+        return GitLabCiProvider.statusAnswers().stream();
+    }
+
+    @ParameterizedTest(name = "{0} is behind {1}")
+    @DisplayName("prObserve answers every status the adapter's catalogue names")
+    @MethodSource("catalogueAnswers")
+    // the walk is derived from the catalogue, so a status added to the adapter is exercised here without an edit;
+    // the documented answers stay pinned independently by the CsvSource above and by GitLabMergeStatusTest
+    void walksTheCatalogueThroughTheAdapter(GitLabCiProvider.StatusAnswer answer, MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false,
+                answer.status(), null, fixture.author()));
+        primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null, Boolean.FALSE));
+
+        var observation = provider(server).prObserve(MERGE_REQUEST).value();
+
+        assertEquals(answer.behind(), observation.behind(),
+                "every named status answers the catalogue's behind");
+    }
+
     @ParameterizedTest(name = "{0}")
     @DisplayName("prObserve and prView walk a row of the shared observation table")
     @MethodSource("observationRows")

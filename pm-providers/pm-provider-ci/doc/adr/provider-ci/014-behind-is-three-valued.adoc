@@ -54,8 +54,10 @@ instead of the rebase answer
 
 `blocked_status` and `external_status_checks` are the names an older GitLab answers; the adapter keeps them beside the
 documented ones. *Assumption:* no recorded GitLab response exists in this repository for any status, so the table is the
-documentation's, not a measurement. The two answers are read as the documentation's words for them; a status GitLab
-reports in a different order than assumed falls to `null`, which is the answered absence and never a decision.
+documentation's, not a measurement. The two answers are read as the documentation's words for them. Nothing detects an
+evaluation order: a status GitLab reports under a name the table knows keeps the table's answer, so a GitLab that
+reordered its statuses needs an adapter change, not a fallback. A status the table does not know is `null` — the
+answered absence, and never a decision.
 
 == Alternatives Considered
 
@@ -68,8 +70,8 @@ reports in a different order than assumed falls to `null`, which is the answered
   in which GitLab's documentation shows nothing about the order of evaluation. It was not taken: the documentation does
   not publish an order, but it does say that `need_rebase` is the unmet rebase requirement and that `mergeable` means
   the branch can merge cleanly into the target, which a branch that still had to be rebased could not do. The reading is
-  recorded as an assumption above, and a status the forge orders differently falls to `null` — the safe direction, since
-  `null` never makes the merge path rebase.
+  recorded as an assumption above; because nothing detects an evaluation order, a reordered GitLab needs a change of the
+  catalogue, and until then the table's answer stands.
 
 == Consequences
 
