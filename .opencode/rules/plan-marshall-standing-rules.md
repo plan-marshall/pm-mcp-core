@@ -1,7 +1,7 @@
 # Plan Marshall standing rules (OpenCode bridge bridge-version: 1)
 
 source: CLAUDE.md
-source-sha256: 286be4e78ba871ac514eb4e6f2473f6acd84e2b2bb41265daaf0591ac4e3f0af
+source-sha256: c99e88adef7e3866a48868bec8e4c4d9663720a85d297a21b44f67a96d8b6bce
 
 <!-- Generated from CLAUDE.md; edit the baseline, not this file. -->
 

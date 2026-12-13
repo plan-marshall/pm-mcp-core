@@ -402,7 +402,7 @@ carry it, and the break-the-code evidence (the production line broken and the re
 |`pm-core` `CoverageMetricsBuilderContractTest`
 |`GeneratedBuilderContractTest` (`CoverageMetrics`)
 |the builder builds the value the canonical constructor builds
-|a hand-written builder whose `line` setter drops the component; the check failed (commit `b450bd17`, `/home/oliver/git/pm-mcp-core/.plan/local/plans/NO_PLAN/build-results/pm-core/maven-2026-12-10-094155.log`)
+|a hand-written builder whose `line` setter drops the component; the check failed on `de.planmarshall.core.build.CoverageMetrics (equal)` (commit `b450bd17`)
 
 |`pm-core` `CoverageVerdictBuilderContractTest`
 |`GeneratedBuilderContractTest` (`CoverageVerdict`)
@@ -545,16 +545,16 @@ A class the generated check does *not* carry keeps its file and is named here:
 |the check's placeholder for the `JsonNode` document is `null`, which the constructor accepts, so a dropped `document` setter is invisible; the class asserts a real document and byte array
 
 |`pm-core` `HarnessProfileBuilderContractTest`
-|the check's restriction set is empty, so a setter that stores an empty set passes; the class asserts `Set.of("acme/*")` and the populated model maps
+|the check now populates the restriction set and the model maps (`ToolSet` and `RoleClass` are enums, so each has a placeholder), so it carries the equality; the class is kept, and this plan deletes no further test
 
 |`pm-runtime` `WebStateRecordsTest`
-|the check gives every boolean placeholder the same value, so a boolean setter that ignores its argument passes; the class draws each flag
+|the check's boolean placeholders alternate by position, so the two same-parity flags (`lan` and `open`) carry the same value and a setter that swaps or drops either is invisible; the class draws each flag
 
 |`pm-workflow` `InstanceInputsRecordsTest`
-|the check's template and sub-unit lists are empty, so a setter that swaps or drops them passes; the class asserts two populated lists
+|the check now populates both `List<UnitRef>` components with distinct per-component elements, so it carries the equality; the class is kept, and this plan deletes no further test
 
 |`pm-workflow` `LinkSpecRecordsTest`
-|the check's `freeParams` list is empty, so a setter that drops it passes; the class asserts a populated list
+|the check now populates `freeParams` with one distinct element, so it carries the equality of that list; the class is kept, and this plan deletes no further test
 
 |`pm-core` `VerificationRecordBuilderContractTest`
 |its `Stage` record refuses the placeholder value; the class asserts the equality of a valid `Stage`
@@ -668,9 +668,10 @@ generated checks add 321 dynamic cases and three guard tests, so this plan's own
 34 and 37 test methods without changing either count. The measured per-module counts at `8e294265` are `pm-core` 6545
 (29 skipped), `pm-workflow` 3394, `pm-runtime` 3899 (7 skipped) and the six provider modules 1309 — 15111 executed. The
 measured split of the 15100 run at `4b37927e`: `pm-core` and `pm-runtime` together 10402, `pm-workflow` 3389, the six
-provider modules 1309. The F1 population went from 81 to 77 `*BuilderContractTest` in `pm-core`, from 44 to 38 builder
-and records classes in `pm-runtime` and from 57 to 45 in `pm-workflow` (`git ls-tree` over `src/test/java` at
-`8e294265^1` and `8e294265`).
+provider modules 1309. The F1 population went from 81 to 76 `*BuilderContractTest` in `pm-core` (five removed), from
+44 to 37 builder and records classes in `pm-runtime` (seven removed) and from 57 to 44 `*RecordsTest` in `pm-workflow`
+(thirteen removed); the one generated check per module is additional, so the file counts including it are 77, 38 and 45
+(`git ls-tree` over `src/test/java` at `8e294265^1` and `8e294265`).
 
 == Source
 

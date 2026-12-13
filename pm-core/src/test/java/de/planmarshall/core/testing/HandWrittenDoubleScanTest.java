@@ -59,7 +59,11 @@ class HandWrittenDoubleScanTest {
             "de/planmarshall/core/store/RecordingLockManager.java#RecordingLockManager#1",
             "de/planmarshall/core/store/RecordingLockManager.java#anonymous:LockTransaction#1");
 
-    /** The stateless {@code *Outcome} and {@code *Reason} enums are data, not doubles of a production type. */
+    /**
+     * The stateless {@code *Outcome} and {@code *Reason} enums are data, not doubles of a production type. The rule is
+     * the name suffix alone: a hand-written class of such a name would be read as data, which is the scan rule this
+     * check sanctions rather than a contract of the population.
+     */
     private static final Pattern DATA_TYPE_ENTRY = Pattern.compile("#[A-Za-z0-9_]*(?:Outcome|Reason)#[0-9]+$");
 
     /** The commit at which the frozen debt is pinned; the debt may only fall below its set. */

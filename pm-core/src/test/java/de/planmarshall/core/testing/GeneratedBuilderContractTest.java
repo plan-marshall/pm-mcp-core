@@ -66,9 +66,10 @@ import org.junit.jupiter.api.TestFactory;
  * The check is one class per module instead of one class per record (ADR 025 F1, ADR 034). The values it passes are
  * placeholders, distinct per component for numbers, characters, strings, time values, UUIDs, BigDecimal and enum
  * constants; a container carries one element built from its declared element type and the component's index, and a
- * boolean component alternates by its position, so a dropped setter is visible for every kind and a crossed one for
- * every kind but a one-element array. A nested record deeper than four levels yields null and falls into the refusal
- * case.
+ * boolean component alternates by its position. A dropped setter is therefore visible for every kind and a crossed one
+ * wherever the two values differ; two same-parity booleans, a container whose element type has no placeholder and a
+ * one-element array stay indistinguishable and are named as such. A nested record deeper than four levels yields null
+ * and falls into the refusal case.
  * When the constructor accepts the placeholders the check asserts equality; when it refuses them the check asserts that
  * the builder refuses the same value with the same message, which is the null-refusal parity the hand-written classes
  * asserted. A record whose constructor refuses the placeholders is covered for the refusal, not for the equality of a
@@ -190,6 +191,9 @@ class GeneratedBuilderContractTest {
                     continue;
                 }
                 var separator = entry.indexOf('=');
+                if (separator < 0) {
+                    throw new IllegalStateException("an entry needs 'record=reason': " + entry);
+                }
                 exceptions.put(entry.substring(0, separator), entry.substring(separator + 1));
             }
         } catch (IOException failure) {
