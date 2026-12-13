@@ -117,8 +117,9 @@ class EpicPopulationTest {
         @DisplayName("an epic id outside the epic-id grammar is refused")
         void invalidEpicId() {
             var populationRow = row(id("plan-a"));
+            var rows = List.of(populationRow);
             var exception = assertThrows(IllegalArgumentException.class,
-                    () -> EpicPopulation.of("Epic Id", List.of(populationRow)),
+                    () -> EpicPopulation.of("Epic Id", rows),
                     "an epic id outside the grammar is refused");
 
             assertTrue(exception.getMessage().contains("epic_id"),
@@ -140,8 +141,9 @@ class EpicPopulationTest {
         @Test
         @DisplayName("a member with a null row is refused")
         void nullRow() {
+            var epicId = id("epic-a");
             assertThrows(NullPointerException.class,
-                    () -> new EpicPopulation.Member(id("epic-a"), null),
+                    () -> new EpicPopulation.Member(epicId, null),
                     "a member needs a row");
         }
     }
