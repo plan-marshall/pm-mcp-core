@@ -35,10 +35,10 @@ import lombok.experimental.UtilityClass;
  * one refusal names every member whose surface cannot be evaluated together with every overlap it found, so a single
  * refusal carries the whole recovery. An undeclarable surface is never read as empty or disjoint, and a refusal names
  * the row to repair — the candidate's own {@code surface_undeclared} keeps its code, a member's row is named among the
- * refused plans. The population is exactly the rows handed in, filtered to the live states of the closed vocabulary: a
- * terminal row, a transferred row and the epic's own archive are never members (PM-WATCH-DISP-16). The check carries no
- * epic identity; the caller reads one epic's queue, so a row of another epic's ledger is never handed in, and that read
- * is the boundary.
+ * refused plans. The population is the {@link EpicPopulation} the caller hands in: it names the epic being staged into
+ * and is filtered to the live states of the closed vocabulary, so a terminal row, a transferred row and the epic's own
+ * archive are never members (PM-WATCH-DISP-16). A row the population attributes to another epic is refused
+ * {@code foreign_population_row} instead of compared, because the check covers one epic.
  * <p>
  * The check carries no lock and writes nothing: the caller holds the epic lock and writes the row only when the check
  * admits it. {@link #sharedFileCount(DeclaredSurface, DeclaredSurface)} is the value the admission compares with the
@@ -52,27 +52,41 @@ public class EpicStagingCheck {
     /** The refusal of an overlap between two rows not ordered through prerequisites. */
     public static final String SURFACE_OVERLAP = "surface_overlap";
 
+    /** The refusal of a population that holds a row of another epic. */
+    public static final String FOREIGN_POPULATION_ROW = "foreign_population_row";
+
     /** The recovery an overlap refusal names. */
     public static final String RECOVERY = "re-cut the plans or declare the ordering";
 
     /** The recovery an undeclarable-surface refusal names. */
     public static final String UNDECLARED_RECOVERY = "declare a tracked path or module";
 
+    /** The recovery a foreign-population-row refusal names. */
+    public static final String FOREIGN_RECOVERY = "hand in the rows of this epic's queue";
+
     /**
-     * @param candidate the row to write, its declared surface not yet resolved
-     * @param epicRows  the rows of the same epic the caller read, terminal rows included
-     * @param view      the workspace the surfaces are resolved against
+     * @param candidate  the row to write, its declared surface not yet resolved
+     * @param population the epic's identity and the rows the caller read from its queue, terminal rows included
+     * @param view       the workspace the surfaces are resolved against
      * @return {@link Outcome.Admitted} when the write may proceed, or the refusal naming its plans and paths
      */
-    public static Outcome check(EpicQueueRow candidate, List<EpicQueueRow> epicRows, WorkspaceView view) {
+    public static Outcome check(EpicQueueRow candidate, EpicPopulation population, WorkspaceView view) {
         Objects.requireNonNull(candidate, "candidate");
-        Objects.requireNonNull(epicRows, "epicRows");
+        Objects.requireNonNull(population, "population");
         Objects.requireNonNull(view, "view");
+        var foreign = population.foreignMembers();
+        if (!foreign.isEmpty()) {
+            var plans = new TreeSet<String>();
+            for (var member : foreign) {
+                plans.add(member.row().planId());
+            }
+            return new Outcome.Refused(FOREIGN_POPULATION_ROW, List.copyOf(plans), Set.of());
+        }
         return switch (DeclaredSurface.resolve(view, candidate.declaredSurface())) {
             case DeclaredSurface.Undeclared(String refusal, Set<String> entries) ->
                 new Outcome.Refused(refusal, List.of(candidate.planId()), entries);
             case DeclaredSurface.Resolved(DeclaredSurface candidateSurface) ->
-                checkAgainst(candidateSurface, candidate, epicRows, view);
+                checkAgainst(candidateSurface, candidate, population.rows(), view);
         };
     }
 
@@ -172,9 +186,11 @@ public class EpicStagingCheck {
         /**
          * The write is refused.
          *
-         * @param refusal the refusal code, {@code surface_overlap} or {@code surface_undeclared}
+         * @param refusal the refusal code, {@code surface_overlap}, {@code surface_undeclared} or
+         *                {@code foreign_population_row}
          * @param plans   every plan the refusal names, sorted: the overlapping plans and the member rows whose surface
-         *                cannot be evaluated, or the candidate for its own undeclarable surface
+         *                cannot be evaluated, or the candidate for its own undeclarable surface, or the rows of another
+         *                epic
          * @param paths   the overlapping or offending paths, sorted
          */
         record Refused(String refusal, List<String> plans, Set<String> paths) implements Outcome {
@@ -190,7 +206,10 @@ public class EpicStagingCheck {
 
             /** @return the recovery the refusal names */
             public String recovery() {
-                return SURFACE_OVERLAP.equals(refusal) ? RECOVERY : UNDECLARED_RECOVERY;
+                if (SURFACE_OVERLAP.equals(refusal)) {
+                    return RECOVERY;
+                }
+                return FOREIGN_POPULATION_ROW.equals(refusal) ? FOREIGN_RECOVERY : UNDECLARED_RECOVERY;
             }
         }
     }
