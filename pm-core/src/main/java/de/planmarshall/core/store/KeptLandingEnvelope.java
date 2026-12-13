@@ -132,13 +132,22 @@ public final class KeptLandingEnvelope {
      */
     public LandingEnvelope appendLateFinding(LateFinding finding) {
         Objects.requireNonNull(finding, "finding");
-        var envelope = read().orElseThrow(() -> StoreRefusal.absent(store(), FORMAT_VERSION));
-        var members = new LinkedHashMap<>(envelope.members());
-        members.put(LandingEnvelopeCodec.FIELD_LATE_FINDINGS,
-                appendTo(members.get(LandingEnvelopeCodec.FIELD_LATE_FINDINGS), finding.toJson()));
-        var changed = new LandingEnvelope(members);
-        replace(document(changed));
-        return changed;
+        ensureDirectory();
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var file = store();
+            var envelope = StoreSnapshot.read(file).content()
+                    .map(document -> decode(file, document))
+                    .orElseThrow(() -> StoreRefusal.absent(file, FORMAT_VERSION));
+            var members = new LinkedHashMap<>(envelope.members());
+            members.put(LandingEnvelopeCodec.FIELD_LATE_FINDINGS,
+                    appendTo(members.get(LandingEnvelopeCodec.FIELD_LATE_FINDINGS), finding.toJson()));
+            var changed = new LandingEnvelope(members);
+            var scopeTransaction = ScopeTransaction.open(transaction, scope, auditSink, clock);
+            scopeTransaction.replace(FILE_NAME, document(changed));
+            scopeTransaction.commit();
+            return changed;
+        }
     }
 
     /**

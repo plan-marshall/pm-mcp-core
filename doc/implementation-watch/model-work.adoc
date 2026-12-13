@@ -1013,9 +1013,11 @@ the character silently, so the task never learns that its text was changed.
 Guard:: Scenario tests: an `outbox:send` body and a `spec_section` text holding U+200B or U+202E are refused
 `invalid_link_args` with the `detail` code `hidden_characters` naming field and position, leaving `inbox.jsonl` and
 `spec.md` byte-identical; a re-submit without the characters is written. Matched negative controls: an emoji sequence
-joined by U+200D and a `​` escape in a code block are written unchanged. `OutboxSendTest` and `HiddenCharactersTest` cover
-the in-repository half — U+200B and U+202E refused with the field and position and the inbox byte-identical, and every
-class of the table with line feed and tab kept; the submit's own `hidden_characters` refusal remains `PLAN-CL-57`'s.
+joined by U+200D and a `​` escape in a code block are written unchanged. Covered here: `OutboxSendTest` refuses U+200B and
+U+202E with the field and the position, writes nothing, and delivers the same texts without the characters;
+`HiddenCharactersTest` pins every class of the table with line feed and tab kept. Two halves stay open: the submit's own
+`hidden_characters` refusal (`PLAN-CL-57`), and the guard's ZWJ control, which the table as defined contradicts — U+200D
+is `Cf`, so an emoji sequence joined by it is refused; whether the table wants a ZWJ exception is the operator's decision.
 Source:: `secure-architecture-for-ai-agents`.
 
 [#PM-WATCH-DISP-74]

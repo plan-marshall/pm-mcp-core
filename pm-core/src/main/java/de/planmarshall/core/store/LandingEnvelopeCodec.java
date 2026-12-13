@@ -43,8 +43,9 @@ import org.jspecify.annotations.Nullable;
  * member of another JSON kind, a fact that is no typed value with its provenance, a fact recovered by hand without
  * {@code verified_by}, {@code complete: false} without a non-empty {@code missing_facts}, and a merge fact present when
  * the plan did not merge — the rules the companion schema file states, which the parity test pins to this codec. The
- * members whose shape the specification only names ({@code steps}, {@code waivers_and_gaps}, {@code review},
- * {@code fix_balance}) are accepted as the open objects they are.
+ * The members whose shape the specification only names ({@code steps}, {@code waivers_and_gaps}, {@code review},
+ * {@code fix_balance}) are accepted as the coarse kind they are: {@code steps} an array of open objects, the other
+ * three open objects.
  * <p>
  * The codec is the only reader and writer of an envelope: no production class validates a landing document against a
  * JSON schema. A member is carried as the raw JSON text it was read with, so an envelope that is read and written again
@@ -61,7 +62,7 @@ public class LandingEnvelopeCodec {
     /** The figures. */
     public static final String FIELD_FIGURES = "figures";
 
-    /** The step record; its shape is not stated by the specification and it stays an open object. */
+    /** The step record; its shape is not stated by the specification and it stays an array of open objects. */
     public static final String FIELD_STEPS = "steps";
 
     /** The waivers and gaps; its shape is not stated by the specification and it stays an open object. */

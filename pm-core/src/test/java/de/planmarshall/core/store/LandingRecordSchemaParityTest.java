@@ -130,6 +130,23 @@ class LandingRecordSchemaParityTest {
     }
 
     @Test
+    @DisplayName("an empty narrative or measured_until is refused by both")
+    void emptyTextsRefused() {
+        var emptyNarrative = recordDocument(
+                LandingEnvelopeCodecTest.MERGED.replace("\"narrative\": \"the landing of the plan\"",
+                        "\"narrative\": \"\""));
+        var emptyMeasuredUntil = recordDocument(
+                LandingEnvelopeCodecTest.MERGED.replace(
+                        "\"realized_footprint\": {\"value\": [\"pm-core/src/main\"], \"provenance\": \"derived\"}",
+                        "\"realized_footprint\": {\"value\": [\"pm-core/src/main\"], \"provenance\": \"derived\"}, "
+                                + "\"measured_until\": \"\""));
+
+        assertAll("the empty texts",
+                () -> assertBothRefuse(emptyNarrative),
+                () -> assertBothRefuse(emptyMeasuredUntil));
+    }
+
+    @Test
     @DisplayName("the unknown top-level member of the record is refused by both")
     void unknownRecordMember() {
         var document = new String(LandingRecordCodec.write(record()), UTF_8)

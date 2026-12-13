@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -154,13 +155,15 @@ class ResumeAnchorTest {
         stage("plan-later", Status.COMPLETED);
 
         var anchorText = new String(anchor.render(), UTF_8);
+        var lastLanding = anchorText.substring(anchorText.indexOf("## The last landing"));
 
         assertAll("the prerequisites",
                 () -> assertTrue(anchorText.contains("## The prerequisites"), "the section is rendered"),
                 () -> assertTrue(anchorText.contains("plan-blocked waits on plan-first"),
                         "the prerequisite is rendered"),
                 () -> assertTrue(anchorText.contains("## The last landing"), "the last landing is rendered"),
-                () -> assertTrue(anchorText.contains("plan-later"), "the latest landing is rendered"));
+                () -> assertTrue(lastLanding.contains("plan-later"), "the latest landing is the one rendered"),
+                () -> assertFalse(lastLanding.contains("plan-first"), "an older landing is not the last one"));
     }
 
     @Test

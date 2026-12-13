@@ -61,11 +61,4 @@ public record LandingRecord(int formatVersion, String planId, LandingEnvelope en
         }
         Objects.requireNonNull(envelope, "envelope");
     }
-
-    /**
-     * @return the plan the landing belongs to, the same id the envelope's identity names
-     */
-    public String envelopePlanId() {
-        return planId;
-    }
 }

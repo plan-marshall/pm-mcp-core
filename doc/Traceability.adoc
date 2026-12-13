@@ -897,7 +897,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/OutboxSend.java[
 Verified by (the mailbox delivery and the outbox link): link:../pm-core/src/test/java/de/planmarshall/core/store/MailboxDeliveryTest.java[MailboxDeliveryTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/OutboxSendTest.java[OutboxSendTest]
 
-Documentation (the mailbox delivery and the outbox link): link:../pm-core/doc/developer/core-store.adoc#_the_mailboxs_delivery_and_the_outbox_links_store_half[Scope Stores Developer Guide § The Mailbox's Delivery and the Outbox Link's Store Half],
+Documentation (the mailbox delivery and the outbox link): link:../pm-core/doc/developer/core-store.adoc#_the_mailbox_delivery[Scope Stores Developer Guide § The Mailbox's Delivery and the Outbox Link's Store Half],
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_plan_scope_outbox_link[Epic Package Developer Guide § The Plan-Scope Outbox Link]
 
 Implementation (of the resume anchor of the first bullet: the rendering of `resume_anchor.md` from the queue rows and the
@@ -2271,8 +2271,19 @@ link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/g
 and link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest]
 (the generated title and body are read unchanged)
 
+Implementation (the hidden-character table's share: the one code of the classes stage 1 removes — the tag block,
+variation selectors, `Cf`, `Co`, `Cn`, controls but line feed and tab, lone surrogates and whole ANSI sequences — with
+detect-with-positions for a refusing surface and remove for the cleaning stage; the validation stages that consume it are
+not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/text/HiddenCharacters.java[HiddenCharacters]
+
+Verified by (the hidden-character table's share): link:../pm-core/src/test/java/de/planmarshall/core/text/HiddenCharactersTest.java[HiddenCharactersTest]
+(every class with its position, the line feed and tab exception, the whole ANSI sequence and the stability of a second
+removal)
+
 Documentation: link:../pm-core/doc/developer/core-queue.adoc[Task Queue Developer Guide] (§ Invariants and failure modes),
+link:../pm-core/doc/developer/core-text.adoc[Hidden-Character Table Developer Guide],
 link:../pm-core/doc/adr/core-queue/008-the-journal-masks-at-its-write-boundary.adoc[ADR core-queue/008],
+link:../pm-core/doc/adr/core-store/106-the-hidden-character-table-has-one-implementation-in-core-text.adoc[ADR core-store/106],
 link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[CI Provider Contract Developer Guide] (§ Invariants and Failure Modes),
 link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#pull-request-view[CI Provider Contract Developer Guide § The Pull-Request View] (§ Text, Comments and the Issue Read)
 

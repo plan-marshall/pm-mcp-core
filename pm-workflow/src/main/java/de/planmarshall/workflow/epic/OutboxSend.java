@@ -101,8 +101,8 @@ public final class OutboxSend {
     public Result send(String planId, String kind, String summary, @Nullable String body) {
         Objects.requireNonNull(planId, "planId");
         var refusal = validate(kind, summary, body);
-        if (refusal != null) {
-            return refusal;
+        if (refusal.isPresent()) {
+            return refusal.get();
         }
         var origin = originEpicId(planId);
         if (origin.isEmpty()) {
@@ -140,34 +140,35 @@ public final class OutboxSend {
      * @param kind    the message's kind
      * @param summary the one-line summary
      * @param body    the body
-     * @return the refusal, or {@code null} when every field is acceptable
+     * @return the refusal; empty when every field is acceptable
      */
-    private static @Nullable Refused validate(String kind, @Nullable String summary, @Nullable String body) {
+    private static Optional<Refused> validate(String kind, @Nullable String summary, @Nullable String body) {
         if (Kind.of(kind).isEmpty()) {
-            return new Refused(INVALID_LINK_ARGS, "kind", null, null,
-                    "'kind' is one of blocker_report, process_finding and landing_notification");
+            return Optional.of(new Refused(INVALID_LINK_ARGS, "kind", null, null,
+                    "'kind' is one of blocker_report, process_finding and landing_notification"));
         }
         var summaryRefusal = requireText("summary", summary, SUMMARY_MAX_LENGTH);
-        if (summaryRefusal != null) {
+        if (summaryRefusal.isPresent()) {
             return summaryRefusal;
         }
         var bodyRefusal = requireText("body", body, BODY_MAX_LENGTH);
-        if (bodyRefusal != null) {
+        if (bodyRefusal.isPresent()) {
             return bodyRefusal;
         }
-        return hidden("summary", summary).or(() -> hidden("body", body)).orElse(null);
+        return hidden("summary", summary).or(() -> hidden("body", body));
     }
 
-    private static @Nullable Refused requireText(String field, @Nullable String value, int maximum) {
+    private static Optional<Refused> requireText(String field, @Nullable String value, int maximum) {
         if (value == null) {
-            return new Refused(INVALID_LINK_ARGS, field, null, null, "'%s' is required".formatted(field));
+            return Optional.of(new Refused(INVALID_LINK_ARGS, field, null, null,
+                    "'%s' is required".formatted(field)));
         }
         var length = value.codePointCount(0, value.length());
         if (length < 1 || length > maximum) {
-            return new Refused(INVALID_LINK_ARGS, field, null, null,
-                    "'%s' is 1 to %d characters: %d".formatted(field, maximum, length));
+            return Optional.of(new Refused(INVALID_LINK_ARGS, field, null, null,
+                    "'%s' is 1 to %d characters: %d".formatted(field, maximum, length)));
         }
-        return null;
+        return Optional.empty();
     }
 
     private static Optional<Refused> hidden(String field, @Nullable String value) {

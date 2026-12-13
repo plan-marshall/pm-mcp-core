@@ -36,7 +36,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The epic inbox appends a message and its transitions under the epic lock, reads lock-free, and allocates a distinct
- * identity per message of one sender (the inbox half of PM-WATCH-STORE-32).
+ * identity per message of one sender.
  */
 @EnableGeneratorController
 @DisplayName("Epic inbox")

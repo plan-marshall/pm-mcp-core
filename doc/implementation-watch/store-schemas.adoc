@@ -264,9 +264,10 @@ Guard:: A test archives, and one aborts, an epic (its ledger moves to
 the plan keeps `origin.epic_id`, its `epic_linkage` resolves through the one epic-ledger resolver, which finds the
 header by `epic_id` in the active and the archived epic root (never by a path in the request or the dated
 suffix), and reads `detached` (the epic terminal), or `indeterminate` when the header is absent or unreadable, never
-`not_orchestrated`. The in-repository half is covered by `EpicLinkageTest` and `EpicEnumerationTest`. It stays for the
-half outside this repository: the machine-side end of a released epic and the assembly's reads of the linkage, which
-`PLAN-CL-84` and the assembly deliver.
+`not_orchestrated`. The resolver's half is covered by `EpicLinkageTest` (a terminal header in the archived root resolves
+`detached`, an unreadable header `indeterminate`) and `EpicEnumerationTest` (two archived snapshots of one epic); the
+archive and abort acts themselves, the machine-side end of a released epic and the assembly's reads are outside this
+plan.
 Source:: plan-marshall orchestrator-refactor PLAN-03 D6.
 
 [#PM-WATCH-STORE-53]

@@ -22,8 +22,9 @@ import java.util.Optional;
  * <p>
  * The envelope is deliberately not a typed tree: the members whose shape the specification states are checked by
  * {@link LandingEnvelopeCodec}, and the members it only names ({@code steps}, {@code waivers_and_gaps}, {@code review},
- * {@code fix_balance}) stay open objects bounded only by this closed top level, so a later writer ({@code PLAN-CL-85})
- * fills a shape by changing the codec, the schema file and the parity test together (grilling pass 3, A-1). The drawer
+ * {@code fix_balance}) stay untyped below their coarse kind — {@code steps} an array of open objects, the other three
+ * open objects — bounded only by this closed top level, so a later writer ({@code PLAN-CL-85}) fills a shape by changing
+ * the codec, the schema file and the parity test together (grilling pass 3, A-1). The drawer
  * that keeps the raw text is the one thing the record guarantees: what was read is written again unchanged.
  * <p>
  * The member order is the schema file's, so a written document is byte-stable for the same members.

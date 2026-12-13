@@ -105,9 +105,9 @@ public final class ResumeAnchor {
      * @throws InternalFaultException if the lock of the epic must not be acquired by the transaction
      */
     public void regenerate() {
-        var document = render();
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(epicLock);
+            var document = render();
             new AtomicStoreFile(file(), epicLock).write(transaction, document);
         }
     }

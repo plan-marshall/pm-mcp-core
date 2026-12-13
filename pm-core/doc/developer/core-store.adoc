@@ -2111,8 +2111,8 @@ An append is one transaction that allocates the identity, checks the event again
 mailbox leaf lock; the plan's `consumed` event under the leaf lock alone. `EpicLedgerIds` allocates `message_id` as the
 next number above the highest ever written — read from the decoded record, so a JSON escape counts as the id it spells,
 and never from a value nested in another member — and falls back to the raw text only for a line the codec refuses, so a
-restart and a git merge of the ledger never re-open a sequence (ADR `core-store/101`, and `OutboxSendTest` for the outbox
-link's two distinct ids). The read of
+restart and a git merge of the ledger never re-open a sequence (ADR `core-store/101`, `EpicInboxTest` for the inbox and
+`OutboxSendTest` for the outbox link's two distinct ids). The read of
 both is lock-free (`MessageLog.fold()`). A payload is parsed and written compactly at the log boundary, so a
 pretty-printed object never splits a record into several JSONL lines.
 
@@ -2196,8 +2196,8 @@ Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHead
 `EpicRegisterItemCodecTest`,
 `EpicRegisterItemSchemaParityTest`, `EpicRegisterItemBuilderContractTest`, `EpicRegisterStoreTest`,
 `LandingEnvelopeCodecTest`, `LandingRecordCodecTest`, `LandingRecordSchemaParityTest`, `LandingStoreTest`,
-`KeptLandingEnvelopeTest`, `LandingDeliveryTest`, `EpicLinkageTest`, `EpicEnumerationTest` and
-`MailboxDeliveryTest` and `ResumeAnchorTest`.
+`KeptLandingEnvelopeTest`, `LandingDeliveryTest`, `EpicLinkageTest`, `EpicEnumerationTest`, `MailboxDeliveryTest` and
+`ResumeAnchorTest`.
 
 === The Landing Record and Its Envelope
 
@@ -2207,25 +2207,28 @@ A landing is one record of `landings.jsonl`, `{format_version, plan_id, envelope
 link:{docs}/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#_landing_envelope_emit_landing[Phase
 Workflows § Landing Envelope] is `LandingEnvelope`, read and written by `LandingEnvelopeCodec`.
 
-The envelope is not a typed tree. Its closed top level carries the fourteen members the specification's bullets name,
-each as the raw JSON text it was read with, so an envelope that is read and written again is unchanged. The four members
-whose shape the specification only names — `steps`, `waivers_and_gaps`, `review` and `fix_balance` — stay open objects
-bounded only by the closed top level; a later writer fills a shape by changing the codec, the schema file and the parity
-test together. `fix_balance` is the one of them this plan leaves open for `PLAN-CL-85`.
+The envelope is not a typed tree. Its closed top level carries the members the specification's bullets name, in a closed
+set of fourteen, each as the raw JSON text it was read with, so an envelope that is read and written again is unchanged.
+The four members whose shape the specification only names — `steps`, `waivers_and_gaps`, `review` and `fix_balance` —
+stay untyped below their coarse kind (`steps` an array of open objects; the other three open objects), bounded only by
+the closed top level; a later writer fills a shape by changing the codec, the schema file and the parity test together.
+`fix_balance` is the one of them this plan leaves open for `PLAN-CL-85`.
 
 The codec enforces four rules the companion schema file states as well:
 
 * the closed top level: an unknown member, a missing member and a member of another JSON kind are refused;
-* the fact rule: a fact is an object of a `value` (a typed value, `"n/a"` or `"unknown"`) and a `provenance`, which is
-  `derived` or `recovered_by_hand`, and a hand-recovered fact names its `verified_by`;
+* the fact rule: a fact is an object of a `value` and a `provenance`, which is `derived` or `recovered_by_hand`, and a
+  hand-recovered fact names its `verified_by`; the specification's fact states — a typed value, `"n/a"` or `"unknown"` —
+  are the writer's, because neither the codec nor the schema types the value itself (a specification gap, recorded in the
+  pull request that introduced the codec);
 * the completeness rule: `complete: false` is accepted only with a non-empty `missing_facts`;
 * the merge rule: the merge facts `merge_commit_sha` and `merged_pr_numbers` are required when the plan merged and must
   be absent when it did not — never present as `"n/a"`.
 
 No production class validates a landing document against a JSON schema: the codec is the strict reader, and
 `landing-record.schema.json` and `landing-envelope.schema.json` are pinned to it by `LandingRecordSchemaParityTest`,
-which validates every document the codec writes and checks that every refusal of the codec is a document the schema
-refuses. A change to one of the three alone fails that test.
+which validates every document the codec writes and samples the codec's refusals against the schema. A change to the
+codec, a schema file or the test alone fails it for every rule the test samples.
 
 === The Landing Store
 
@@ -2282,15 +2285,17 @@ epics stay readable, so a single broken snapshot never hides the enumeration. `R
 archived snapshot whose `epic_id` equals the enumerating epic's own, so an epic never lists itself among its siblings
 however often it was archived.
 
+[#_the_mailbox_delivery]
 === The Mailbox's Delivery and the Outbox Link's Store Half
 
 `MailboxDelivery` holds the delivery rules of the epic → plan mailbox (Model Work Specification, Plan Mailbox). A write
 goes only into an existing queue row's child plan that exists and is not archived; a target that is absent, archived or
-deleted is refused as `target_undeliverable` and the message is written nowhere else. The mailbox belongs to the epic the
-target plan's `origin.epic_id` names: another epic's write is refused, a queue row the epic's ledger does not hold is
-`row_unknown`, and a row that is not the addressed plan is `epic_pointer_mismatch` — never re-routed. The write reports
-the target's liveness (`running`, `not_running`, `indeterminate` for an unreadable `mcp/status.json`), and none of the
-three withholds delivery, because the plan reads its mailbox when it resumes.
+deleted as `target_undeliverable` and the message is written nowhere else. The mailbox belongs to the epic the target
+plan's `origin.epic_id` names: a readable origin that names another epic is refused, a queue row the epic's ledger does not
+hold is `row_unknown`, and a row that is not the addressed plan is `epic_pointer_mismatch` — never re-routed. An
+unreadable status cannot prove the plan's epic, so that check is fail-open, exactly as the plan's own read is. The write
+reports the target's liveness (`running`, `not_running`, `indeterminate` for an unreadable `mcp/status.json`), and none of
+the three withholds delivery, because the plan reads its mailbox when it resumes.
 
 The read is fail-open: `facts(planId)` answers the mailbox's state and delivery state — `never_delivered` for a mailbox
 that was never written, `delivered_unconsumed` with the unconsumed count for one that holds unconsumed messages,

@@ -214,6 +214,13 @@ class OutboxSendTest {
         var inBody = assertInstanceOf(Refused.class,
                 outbox.send(planId, "blocker_report", "a summary", "a right to left\u202Eoverride"),
                 "the body holds a hidden character");
+        var refusedNothingWritten = !Files.exists(inboxFile());
+        var controlSummary = assertInstanceOf(Sent.class,
+                outbox.send(planId, "blocker_report", "a zero widthspace", "a body"),
+                "the same summary without the character is sent");
+        var controlBody = assertInstanceOf(Sent.class,
+                outbox.send(planId, "blocker_report", "a summary", "a right to leftoverride"),
+                "the same body without the character is sent");
 
         assertAll("the hidden characters",
                 () -> assertTrue(inSummary.hiddenCharacters(), "the summary refusal is the hidden-character one"),
@@ -222,7 +229,10 @@ class OutboxSendTest {
                 () -> assertEquals(12, inSummary.position(), "the position is the zero-width space's"),
                 () -> assertTrue(inBody.hiddenCharacters(), "the body refusal is the hidden-character one"),
                 () -> assertEquals("body", inBody.field(), "the refusal names the body"),
-                () -> assertFalse(Files.exists(inboxFile()), "the inbox file is not written"));
+                () -> assertTrue(refusedNothingWritten, "the two refusals write nothing"),
+                () -> assertNotEquals(controlSummary.messageId(), controlBody.messageId(),
+                        "the two controls are written with their own ids"),
+                () -> assertEquals(2, inbox().messages().size(), "both controls reach the inbox"));
     }
 
     @Test
