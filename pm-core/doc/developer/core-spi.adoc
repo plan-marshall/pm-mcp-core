@@ -372,6 +372,15 @@ three operator outcomes, and the epic's cancel) are refused, while the integrity
 plan half is called by the plan's end and by the release of a project, the epic half by the epic cancel and the
 integrity abort; `ScopeEndTest` guards the refusals of each member.
 
+`WorkerEndPort` is the pause's other half (PM-WF-23; Runtime Lifecycle § Pausing and Starting a Plan, the point `now`):
+the operator's pause act in `pm-workflow` asks this port once to end and fence the plan's workers and to cancel its
+running jobs, instead of reaching into the supervisor of `pm-runtime`. A request names one kind — `pause_at_once` — and
+answers `Ended(jobsCancelled)` or a `Refused(reason)` for a kind the runtime cannot map; nothing is thrown and nothing
+is silently ignored. `pm-runtime` implements the port and the assembly wires the implementation; the act's own writer,
+the refusal of an act the activity does not offer and the point's record are `pm-workflow`'s
+(link:../../../pm-workflow/doc/developer/workflow-task.adoc#_the_operators_acts_on_a_plans_activity[Task Protocol § The
+Operator's Acts on a Plan's Activity]).
+
 == The Content Validators
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-6[PM-WF-6]_
 

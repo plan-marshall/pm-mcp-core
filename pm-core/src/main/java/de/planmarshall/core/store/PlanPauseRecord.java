@@ -40,7 +40,7 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record PlanPauseRecord(String point, Instant requestedAt, @Nullable Instant reachedAt, String channel,
-        @Nullable String deviceId) {
+@Nullable String deviceId) {
 
     /** The point at which the plan holds at once. */
     public static final String NOW = "now";

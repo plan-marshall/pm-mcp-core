@@ -118,20 +118,21 @@ public final class StalledScopeDetector {
     }
 
     /**
-     * What the caller knows about a scope beside its stored status: the project it belongs to, whether it is paused,
-     * waits for the operator, is held for another reason, or awaits an event the status does not carry (an open CI,
-     * merge-queue or review-bot wait, a prerequisite wait). Stalled is derived on read and never stored.
+     * What the caller knows about a scope beside its stored status: the project it belongs to, whether it waits for the
+     * operator, is held for another reason, or awaits an event the status does not carry (an open CI, merge-queue or
+     * review-bot wait, a prerequisite wait). Whether the scope is paused is not the caller's fact: it is derived from the
+     * plan's stored {@code pause} record (Runtime Lifecycle § Stalled Plans: a scope is stalled only when it is neither
+     * paused nor pausing). Stalled is derived on read and never stored.
      *
      * @param projectId         the project the scope belongs to
      * @param status            the stored status of the scope
-     * @param paused            whether the operator paused the scope
      * @param operatorWait      whether the scope rests in an operator wait
      * @param otherHold         whether a hold of another kind is shown for the scope
      * @param awaitsExternalEvent whether the scope awaits an event outside the store: an open CI, merge-queue or
      *                          review-bot wait, or a prerequisite wait
      */
     @Builder
-    public record View(String projectId, WorkflowStatus status, boolean paused, boolean operatorWait, boolean otherHold,
+    public record View(String projectId, WorkflowStatus status, boolean operatorWait, boolean otherHold,
     boolean awaitsExternalEvent) {
 
         /** @throws NullPointerException if a component is {@code null} */
@@ -142,11 +143,22 @@ public final class StalledScopeDetector {
 
         /**
          * @param projectId the project the scope belongs to
-         * @param status    a scope with no pause, no operator wait, no other hold and no external wait
+         * @param status    a scope with no operator wait, no other hold and no external wait
          * @return the view of that scope
          */
         public static View of(String projectId, WorkflowStatus status) {
-            return new View(projectId, status, false, false, false, false);
+            return new View(projectId, status, false, false, false);
+        }
+
+        /**
+         * Whether the operator paused the scope, derived from the stored status: a present {@code pause} record marks a
+         * paused or pausing plan, and a scope is stalled only when it is neither paused nor pausing (Runtime Lifecycle
+         * § Stalled Plans, Definition). Every other scope carries no pause record.
+         *
+         * @return whether the stored status carries the operator's pause record
+         */
+        public boolean paused() {
+            return status.pauseRecord().isPresent();
         }
     }
 

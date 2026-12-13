@@ -68,8 +68,8 @@ import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
  * the closed schema of the {@link WaiverRequest}. An absent {@code waiver_requests} is read as the empty list: no
  * request was filed. Every other member the closed schema declares and the codec carries is captured as the raw JSON
  * text it was read
- * with. A member the schema does not declare, a declared member the codec does not carry yet ({@code pause},
- * {@code outline_review_revisions}), a member twice, a missing required member and a value
+ * with. A member the schema does not declare, a declared member the codec does not carry yet
+ * ({@code outline_review_revisions}), a member twice, a missing required member and a value
  * outside the schema are refused as a {@link StoreRefusal} that names the file and the member; the store is never
  * rewritten by a refusal.
  * <p>
@@ -531,7 +531,8 @@ public class WorkflowStatusCodec {
     }
 
     /** Writes the member {@code pending_condition}; the pending entry record writes its bootstrap's overlay with it. */
-    static void writeCondition(JsonGenerator generator, @Nullable PendingCondition condition) throws IOException {        if (condition == null) {
+    static void writeCondition(JsonGenerator generator, @Nullable PendingCondition condition) throws IOException {
+        if (condition == null) {
             generator.writeNullField(PENDING_CONDITION);
             return;
         }

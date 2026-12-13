@@ -639,8 +639,9 @@ the stamped `reached_at` in the same write as the transition that reached the po
 already paused plan returns the status unchanged. The engine routes no event of a paused plan, so a stopped composite
 job's `TimeElapsed` is delivered again after the start and a paused plan's operator wait keeps its empty bindings. A
 pause never holds a plan before its own terminal: the plan ends as before, and an ended plan has no activity. The
-reader that decides whether a task of a paused plan is offered is the task protocol's `PlanPause` port, not this
-package.
+reader that decides whether a task of a paused plan is offered is the task protocol's `PlanPause` port — its production
+implementation `StoredPlanPause` reads the stored status without a lock
+(link:workflow-task.adoc[Task Protocol § PlanPause and StoredPlanPause]) — not this package.
 
 [#_waits_held_by_a_model]
 == Waits Held by a Model

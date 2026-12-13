@@ -1,0 +1,109 @@
+= ADR core-store 104: The Operator's Pause Is a Typed Member and Its Stored Reader Derives It Without a Lock
+:nofooter:
+
+== Status
+
+Accepted. Adds to the typed members of
+link:001-engine-owned-members-typed-remainder-verbatim.adoc[ADR 001] and completes the member list
+link:100-the-scope-members-are-typed-and-the-terminal-reason-is-epic-only.adoc[ADR 100] left to PLAN-CL-14.
+
+== Date
+
+2026-12-13
+
+== Context
+
+The schema of the workflow state store declares the member `pause` for a plan scope (Store Schemas § Workflow State
+Store), and Runtime Lifecycle § Pausing and Starting a Plan makes the plan's activity — `running`, `pausing` or
+`paused` — a fact derived on read from that record and never stored separately. Before this plan the codec refused a
+document carrying the member as an undeclared one, so neither the operator's act nor any reader could express a pause.
+
+Two readers need the pause:
+
+* the operator's act and the engine, which hold the plan at the point the record names;
+* the task protocol, which is asked whether a plan is paused *inside* its queue transaction (Runtime Lifecycle § What
+  a pause keeps: a paused plan is offered no task). That transaction holds the queue lock, and the lock order of the
+  runtime is that the scope lock is taken before the queue lock, never after it
+  (`PlanPause`'s Javadoc, `LockKey`). A pause reader that took the scope lock would invert that order from inside the
+  queue.
+
+A pause also survives a restart of the runtime, so the record has to be the state: a reader that kept the pause in
+memory would lose it.
+
+== Decision
+
+`pause` becomes a typed member of `WorkflowStatus`:
+
+* the value is `PlanPauseRecord` — the point (`now`, `after_task` or `after_phase`), the request instant, the instant
+  the transition at the point was reached (`null` while pausing), the act's channel and the paired device of a web act.
+  The record's constructor owns the schema's closed values and the device grammar, and it refuses the member on every
+  scope that is not a plan. `WorkflowStatusCodec` reads and writes the object in its schema position (`null` for a
+  running plan) as format version 1 in place, as the schema declared the member all along.
+* `WorkflowStatus.activity()` derives the activity on read: `running` without a record, `pausing` while `reached_at`
+  is open, `paused` once it is set, and an empty `Optional` for a terminal plan and for every scope that is not a plan.
+  No activity is ever written.
+
+The task protocol's port is implemented by `StoredPlanPause` in `pm-workflow`:
+
+* it resolves the plan's `WorkflowStatusStore` from the runtime base and the project id — the same form the operator's
+  act `PlanActivityActs` uses — and answers through `WorkflowStatusStore.read()`, which takes no lock;
+* it answers `true` only for the activity `PAUSED`. A pausing plan still runs until the point its pause names, so its
+  tasks stay offerable and the engine's pause points decide where it holds; only a pause that reached its point takes
+  the plan's tasks out of the offer;
+* a missing status document, a terminal plan and a status the reader refuses answer `false`. Failing open to "not
+  paused" keeps a plan that can run runnable rather than wedging it behind a store the reader cannot see, and the
+  refusal is reported where the operator reads the plan, not from inside a queue transaction.
+
+`StalledScopeDetector.View` derives its paused fact from the same record: a plan whose status carries a `pause` record
+(paused or pausing) is never `stalled`, as Runtime Lifecycle § Stalled Plans defines it. The caller-supplied boolean is
+removed, so no caller can report a pause the store does not hold or hide one it does.
+
+Only the assembly's wiring replaces `PlanPause.NEVER`; `plan-marshall-mcp` builds `StoredPlanPause` when it builds the
+task protocol.
+
+== Alternatives Considered
+
+1. *Store the activity as a member beside the record.*
+   _Rejected_: the specification states the activity is derived on read, never stored, so that a record and an activity
+   cannot disagree after a crash. A stored copy would need its own writer in the same transaction for no gain.
+2. *Give the reader an injected `Function<String, Optional<WorkflowStatusStore>>`.*
+   _Rejected_: the function seam hides the one path rule the act already follows and admits a caller-supplied lookup
+   that takes the scope lock — exactly the inversion the port's Javadoc forbids. Base plus project id is the smallest
+   seam that resolves the same store the act writes, and it is cheap because the port is constructed once per runtime.
+3. *Answer `true` for a pausing plan as well.*
+   _Rejected_: a pausing plan runs until its point and the queue must not stop the work the point waits for. The
+   engine's three pause points, not the queue, decide where the plan holds; the queue only stops offering work once the
+   pause has reached `paused`.
+4. *Let the status be unreadable and throw.*
+   _Rejected_: the port is asked inside the queue transaction, where a refusal would fail the wait of a worker for a
+   store that is not the queue's. Failing open is the direction that keeps the plan runnable; the operator's own read
+   of the status reports the refusal.
+5. *Keep `View.paused` as an argument.*
+   _Rejected_: the pause is in the status, so a caller could pass a flag that contradicts it. The detector derives it
+   from the record and needs no new resolver.
+
+== Consequences
+
+* A document carrying `pause` reads and writes; a document carrying it on a scope that is not a plan, or with a value
+  outside the schema, is a `StoreRefusal` naming the member.
+* `WorkflowStatusSchemaParityTest` drops `pause` from the members the codec does not carry; only
+  `outline_review_revisions` remains owed to its plan.
+* The pause act writes the record, the start clears it, the engine stamps `reached_at` when its transition reaches the
+  point, and both restartable readers rebuild the same activity from it.
+* A paused plan holds no build or model slot, keeps its operator waits, holds and leases, and is never `stalled`; the
+  slot bookkeeping is the runtime's, and this decision changes none of it.
+* The assembly's wiring is owed outside this repository: until `plan-marshall-mcp` passes `StoredPlanPause`, the
+  protocol's default `PlanPause.NEVER` keeps every task offerable.
+
+== Source
+
+* Work package link:../../../../doc/plans/plan-and-epic-control.adoc[`plan-and-epic-control`] (task 1, PLAN-CL-14)
+* link:../../../../doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#plan-pause[Runtime Lifecycle §
+  Pausing and Starting a Plan], link:../../../../doc/specification/store-schemas/02-workflow-state-store.adoc[Store
+  Schemas § Workflow State Store]
+* `pm-core/src/main/java/de/planmarshall/core/store/PlanPauseRecord.java`,
+  `pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java`,
+  `pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java`
+* `pm-workflow/src/main/java/de/planmarshall/workflow/task/StoredPlanPause.java`,
+  `pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanActivityActs.java`
+* `pm-runtime/src/main/java/de/planmarshall/runtime/start/StalledScopeDetector.java`

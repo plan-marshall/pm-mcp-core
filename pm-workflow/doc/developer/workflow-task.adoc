@@ -57,6 +57,17 @@ The `agent_started` detection is one `security` record of the machine's audit lo
 generation, the task and the attempt; `AuditLogSecurityAudit` writes it under the audit lock
 (link:../adr/workflow-task/003-the-agent-started-detection-is-audited-through-a-port.adoc[ADR 003]).
 
+`PlanPause` and `StoredPlanPause`::
+Whether the plan of a scope is paused (Runtime Lifecycle § Pausing and Starting a Plan). The protocol asks the port
+inside its queue transaction, so an implementation must answer from a snapshot without taking another lock — the scope
+lock is taken before the queue lock and never after it. `StoredPlanPause` is the production implementation: it resolves
+the plan's `WorkflowStatusStore` from the runtime base and the project, as the pause act does, and reads it through the
+lock-free `read()`, answering `true` only for the activity `paused`. A pausing plan still runs until the point its pause
+names, so its tasks stay offerable and the engine's pause points decide where it holds. A plan without a status
+document, a terminal plan and an unreadable status answer `false`: failing open keeps a plan that can run runnable
+rather than wedging it behind a store the reader cannot see. The assembly `plan-marshall-mcp` replaces
+`PlanPause.NEVER` with it.
+
 == The transitions
 
 * `wait`: a generation that holds an unacknowledged offer receives the same offer; one that holds an acknowledged task
@@ -92,13 +103,32 @@ generation, the task and the attempt; `AuditLogSecurityAudit` writes it under th
   the generation's skill record.
 * `deliverSkills`: records what the generation received and answers what must travel in-band.
 
+[#_the_operators_acts_on_a_plans_activity]
+== The Operator's Acts on a Plan's Activity
+
+PM-WF-23's pause and start of a plan (Runtime Lifecycle § Pausing and Starting a Plan) live beside the protocol, in
+`PlanActivityActs`. `pause(planId, point, channel, deviceId, at)` writes the plan's `pause` record — `now`,
+`after_task` or `after_phase`, with `reached_at` stamped at once only for `now` — and audits the act with its channel
+and device in one `ScopeTransaction` under the plan's lock, so a crash between the status write and the audit leaves the
+old status readable. At the point `now` it additionally withdraws the plan's running tasks through
+`TaskProtocol.pausePlan` and issues one `WorkerEndPort` request of the kind `pause_at_once` after the record is durable.
+`start(planId, channel, deviceId, at)` clears the record, so a withdrawn task is offered again and a job the pause
+cancelled enters its job again.
+
+The activity decides which act is offered, derived on read from the record: a running plan offers `pause`, a pausing or
+paused plan offers `start`, and an ended plan offers neither. An act the activity does not offer is a
+`PlanActivityActs.Result.Refused` naming the current activity and a `PlanActRefusal`: `act_not_available` with the
+activity, or `plan_ended` for an ended plan; a refused act writes nothing and is not audited. The act announces nothing —
+the `activity.changed` event and the operator endpoints belong to the assembly.
+
 == How to use and extend it
 
-Build the protocol over the queue with `TaskProtocol.builder(queue, locks)` and the ports the caller has. A new
-transition is a new method that decides inside one `QueueStore.updateAll` call and returns a `CallResult`; a new
-collaborator is a small port with a default so the existing callers keep compiling. A new resolution the protocol needs
-(the role's current digest, the pause state, the re-offer budget) belongs to the caller and is passed in, never read
-from a store the protocol does not own.
+Build the protocol over the queue with `TaskProtocol.builder(queue, locks)` and the ports the caller has. The pause
+state is wired with `pause(new StoredPlanPause(base, projectId))`; the builder's default `PlanPause.NEVER` keeps a test
+free of a status store. A new transition is a new method that decides inside one `QueueStore.updateAll` call and returns
+a `CallResult`; a new collaborator is a small port with a default so the existing callers keep compiling. A new
+resolution the protocol needs (the role's current digest, the pause state, the re-offer budget) belongs to the caller and
+is passed in, never read from a store the protocol does not own.
 
 == Invariants and failure modes
 
@@ -111,7 +141,9 @@ from a store the protocol does not own.
   submit before the acknowledgement is `link_not_available`.
 * The first valid submit closes the task; a second submit never closes it again. A consultation task is closed by
   `workflow.consult`, never by `submit` or `infeasible`.
-* A pause spends no re-offer and is queued at once; the offer waits only for the plan to be started.
+* A pause spends no re-offer and is queued at once; the offer waits only for the plan to be started. A paused plan
+  (`StoredPlanPause` reads `paused`) takes no offer; a pausing plan still runs to its point and its tasks stay
+  offerable.
 * An `agent_started` signal never takes an action other than `restart`.
 
 == A task that continues after its question

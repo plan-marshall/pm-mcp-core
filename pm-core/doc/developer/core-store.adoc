@@ -59,14 +59,16 @@ values), the scope's creation and phase instants (`created_at`, `phase_entered_a
 (`retry_counters`), the two caps of the commit sub-process (`commit_attempt_caps`, see <<_commit_attempt_caps>>), the
 bindings of the current state (`active_job`, `active_jobs`, `active_tasks`), the condition
 overlay (`pending_condition`), the waiver requests of a plan (`waiver_requests`, see <<_waiver_requests>>), the instance
-version in force of a plan (`instance_version`, see <<_the_instance_version_in_force>>) and
+version in force of a plan (`instance_version`, see <<_the_instance_version_in_force>>), the operator's pause of a plan
+(`pause`, see <<_the_operators_pause_and_the_activity_it_derives>>) and
 `updated_at`. Every other member the codec carries is kept in `retained()` as the raw JSON text it was read with; the
-two members a later plan owns (`pause`, `outline_review_revisions`) are not carried yet, so a document carrying one is
+one member a later plan owns (`outline_review_revisions`) is not carried yet, so a document carrying it is
 refused as an undeclared member (see <<_adding_a_typed_member>>). The engine updates the record through its `with…` and `toBuilder()` copies; the
 constructor checks every closed value, so a copy with a value outside the schema cannot be built.
 `RetryCounters`:: The typed value of the member `retry_counters` (see <<_retry_counters>>).
 `CommitAttemptCaps`:: The typed value of the member `commit_attempt_caps` (see <<_commit_attempt_caps>>).
 `CommitAttemptCounter`:: The pure counter of the two caps over a `CommitAttemptCaps`; both the engine and the assembly may count through it, because it lives here and not in the provider (see <<_commit_attempt_caps>>).
+`PlanPauseRecord`:: The typed value of the member `pause`: the point (`now`, `after_task` or `after_phase`), the request instant, the instant the point was reached (`null` while pausing), the channel and the web device. Its constructor owns the schema's closed values and the device grammar (see <<_the_operators_pause_and_the_activity_it_derives>>).
 `WorkflowStatusCodec`:: Reads and writes the document over `StrictJson`. It checks `format_version` first
 (`FORMAT_VERSION` 1), reads the typed members strictly, each with its one JSON type and its closed values, and
 captures every declared member it carries verbatim. It writes every member in the order the schema declares it: the typed
@@ -107,7 +109,7 @@ and `pr_merged` are the hand-back of a plan whose pull request was observed clos
   the schema requires of this plan beyond the ones the codec already required.
 * *Verbatim remainder*: a member the schema declares, the engine does not own and the codec carries is re-emitted
   unchanged; the engine never rewrites what another component owns. A declared member the codec does not carry yet
-  (`pause`, `outline_review_revisions`) is refused as an undeclared member instead (see <<_adding_a_typed_member>>).
+  (`outline_review_revisions`) is refused as an undeclared member instead (see <<_adding_a_typed_member>>).
 * *Closed schema*: a member the schema does not declare, or a member twice, is refused.
 * *Journal-only writes*: the status is written only as a target of a `ScopeTransaction` of its scope, so a state change
   and the writes of the other stores of the same transaction are one journaled write.
@@ -157,11 +159,10 @@ codec did not declare at all — `created_at` and `phase_entered_at` before PLAN
 the change, so a document written without it does not read after it. Format version 1 is replaced in place: there is no
 reader of an older document (R13).
 
-Two members of the schema are not in the codec until the plan that owns them adds them: `pause` (PLAN-CL-14, with the
-pause act) and `outline_review_revisions` (PLAN-CL-42, with the outline review); a document carrying one is refused as
-an undeclared member until then. `WorkflowStatusSchemaParityTest` excludes exactly a member of those two the codec does
-not carry yet, so the member is covered by the parity as soon as its plan
-adds it.
+One member of the schema is not in the codec until the plan that owns it adds it: `outline_review_revisions`
+(PLAN-CL-42, with the outline review); a document carrying it is refused as an undeclared member until then.
+`WorkflowStatusSchemaParityTest` excludes exactly the members the codec does not carry yet, so a member is covered by the
+parity as soon as its plan adds it.
 
 === The Scope's Title, Its Instants and the Epic's Terminal Reason
 
@@ -191,8 +192,8 @@ The `phase` member is one value of the closed set `WorkflowStatus.PHASES`: the s
 (link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#phase-sub-workflows[Store Schemas §
 Phases as Sub-Workflows]); a value the code does not know is refused by the codec and by every schema.
 
-`WorkflowStatusSchemaParityTest` runs the member parity again, with `pause` and `outline_review_revisions` the only
-exclusions, and compares the terminal reasons, the title's maximum and the setup aspect's grammar with the schema's;
+`WorkflowStatusSchemaParityTest` runs the member parity again, with `outline_review_revisions` the only
+exclusion, and compares the terminal reasons, the title's maximum and the setup aspect's grammar with the schema's;
 `WorkflowStatusCodecTest` round-trips the five members and refuses a missing instant, a non-epic terminal
 reason and a malformed title or setup aspect; `WorkflowEngineTest` proves the start's three writes and that a phase
 change moves only `phase_entered_at`
@@ -207,6 +208,36 @@ history, so the status and the version are one journaled write; `instanceVersion
 and an absent member reads as no version. It resets no other member: the retry counters, the loop-back accounting and the
 history lines are the ones the previous version left
 (link:../adr/core-store/074-the-instance-version-is-a-field-of-the-workflow-state.adoc[ADR core-store 074]).
+
+[#_the_operators_pause_and_the_activity_it_derives]
+=== The Operator's Pause and the Activity It Derives
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-23[PM-WF-23]_
+
+`pause` is a typed member of the plan's status and the one stored state of the operator's pause: a `PlanPauseRecord` of
+the point the operator named (`now`, `after_task` or `after_phase`), the request instant (`requested_at`), the instant
+the transition at that point was reached (`reached_at`, `null` while the plan is pausing), the act's channel (`cli` or
+`web`) and the paired device of a web act (`^dev-[0-9a-f]{12}$`). The record's constructor owns the schema's closed
+values and device grammar, so a pause outside the schema cannot be written; the member is a plan's, and the record
+refuses it on every other scope.
+
+The *activity* is derived on read and never stored: `WorkflowStatus.activity()` answers `running` without a record,
+`pausing` while `reached_at` is open and `paused` once it is set, and an empty `Optional` for a terminal plan and for
+every scope that is not a plan. `pauseRecord()` answers the record as an `Optional`, so a reader that needs the point
+asks it rather than a stored activity. `WorkflowStatusCodec` reads and writes the object in its schema position
+(`null` for a running plan), so the document round-trips byte for byte.
+
+The record is the state across a restart: a runtime that restarts reads the same pause and the same point from the
+status and the engine holds the plan again, while the task protocol's reader sees the same paused activity
+(link:../../../pm-workflow/doc/developer/workflow-task.adoc[Task Protocol]). The reader the task protocol asks,
+`StoredPlanPause` of `pm-workflow`, reads the store without taking a lock, because the queue transaction already holds
+the queue lock and the scope lock is taken before it, never after.
+
+Tested by `PlanPauseRecordTest` (the record's closed values and device grammar, the member's round trip through the
+codec and the plan-only rule, and `activity()` from each record state, a terminal plan and a non-plan scope); the pause
+act, the lock-free reader and the restart are tested in `pm-workflow` (`PlanActivityActsTest`, `StoredPlanPauseTest`,
+`EngineResumeTest`). The decision is
+link:../adr/core-store/104-the-pause-is-a-typed-member-and-the-stored-reader-derives-it-without-a-lock.adoc[ADR core-store
+104].
 
 === The Machine Scope
 
