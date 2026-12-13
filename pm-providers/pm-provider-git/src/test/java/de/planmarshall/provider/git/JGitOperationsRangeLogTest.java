@@ -67,6 +67,7 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
         var head = commitOn(base, Map.of("src/a.txt", text()));
 
         var result = range(head, base, List.of(""), 10);
+        // "empty path" is the contract: the fixed wording a blank path answers with
 
         assertAll(
                 () -> assertEquals(GitOutcome.PATH_REFUSED, result.outcome(), "the empty prefix is refused"),

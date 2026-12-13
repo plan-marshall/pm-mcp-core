@@ -185,6 +185,7 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
         var head = git.open(repo).value().head();
 
         var result = git.captureRefWrite(new CaptureRefWriteInput(repo, "", head));
+        // "empty path" is the contract: the fixed wording a blank path answers with
 
         assertAll(
                 () -> assertEquals(GitOutcome.PATH_REFUSED, result.outcome(), "the empty plan id is refused"),

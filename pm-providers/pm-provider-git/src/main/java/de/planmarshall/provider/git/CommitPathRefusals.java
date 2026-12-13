@@ -72,7 +72,25 @@ public final class CommitPathRefusals {
      * @return {@link GitOutcome#PATH_REFUSED} with the naming detail
      */
     public static <V> GitResult<V> refusedPath(String path) {
-        return GitResult.of(GitOutcome.PATH_REFUSED, path.isBlank() ? EMPTY_PATH : path);
+        return GitResult.of(GitOutcome.PATH_REFUSED, pathDetail(path));
+    }
+
+    /**
+     * The refusal of a path that is no repository: {@link GitOutcome#NOT_A_REPOSITORY} with a detail that is never
+     * blank. The root names itself; a root whose text is blank answers the fixed {@link #EMPTY_PATH} wording. Every
+     * operation that reports a root or a cache path as no repository answers through this method, so the detail rule
+     * has one place and no caller text reaches {@code GitResult.of} blank.
+     *
+     * @param root the refused root
+     * @param <V>  the value type of the refusing operation
+     * @return {@link GitOutcome#NOT_A_REPOSITORY} with the naming detail
+     */
+    public static <V> GitResult<V> refusedRepository(Path root) {
+        return GitResult.of(GitOutcome.NOT_A_REPOSITORY, pathDetail(root.toString()));
+    }
+
+    private static String pathDetail(String path) {
+        return path.isBlank() ? EMPTY_PATH : path;
     }
 
     /**

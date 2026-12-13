@@ -138,6 +138,11 @@ class CommitPathRefusalsTest {
                 assertInstanceOf(RefusingFS.class, repository.getFS(),
                         "the opening point passes the library's file system");
             }
+
+            try (var repository = CommitPathRefusals.openGitDirectory(worktree.resolve(".git"))) {
+                assertInstanceOf(RefusingFS.class, repository.getFS(),
+                        "the cache read's opening point carries it too");
+            }
         }
 
         @Test

@@ -226,6 +226,7 @@ class JGitOperationsDiffTest extends JGitOperationsFixtures {
         var head = committed(Map.of("src/a.txt", text()));
 
         var result = diff(base, head, List.of(""));
+        // "empty path" is the contract: the fixed wording a blank path answers with
 
         assertAll(
                 () -> assertEquals(GitOutcome.PATH_REFUSED, result.outcome(), "the empty path is refused"),

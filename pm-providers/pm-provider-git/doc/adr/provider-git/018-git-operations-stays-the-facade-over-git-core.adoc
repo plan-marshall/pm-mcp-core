@@ -52,8 +52,9 @@ missing types are proposed to `git-document-repository` as an inbox item rather 
   refused:`, `unborn head:` and `unavailable:` respectively. The three factories whose outcome the library names itself
   and produces through its own operation — `rejected`, `leaseRefused` and the pass-through of a refused remote before
   this correction — are gone: `fetch` and `push` answer the library's `REJECTED`, `LEASE_REFUSED` and, through
-  `remoteRefused`, a `REFUSED_BY_POLICY` that names the refused remote; the library's own causes (an invalid branch
-  name on `worktreeAdd`, the 16 MiB read limit) stay un-prefixed.
+  `remoteRefused`, a `REFUSED_BY_POLICY` that names the refused remote. A policy refusal of another operation — an
+  invalid branch name on `worktreeAdd`, the 16 MiB read limit of `readFile` — is answered by that operation without
+  either prefix.
 * `GitIdentity` keeps the two things that are the contract's and not the foundation's: the runtime reference
   `refs/pm-mcp/<name>`, which the library dropped as a term of PM-MCP, and the shared revision helper
   `resolveCommit(Repository, String)`, whose classification is the library's `GitIdentity.lookup`.

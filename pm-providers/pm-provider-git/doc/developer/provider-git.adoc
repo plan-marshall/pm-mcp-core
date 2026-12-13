@@ -52,10 +52,11 @@ without a common ancestor, and `FAILED` for a binary file (`binary file:`), a re
 unborn head (`unborn head:`) and an unavailable digest (`unavailable:`). A caller switches on the outcome; the detail
 is for the operator and never decides a branch of the caller's logic.
 
-A path the module refuses answers `PATH_REFUSED` with a detail that is never blank: the path's own text, or the fixed
-`empty path` when its text is blank, through `CommitPathRefusals.refusedPath`
+A path the module refuses answers `PATH_REFUSED` with a detail that is never blank, and a path that is no repository
+answers `NOT_A_REPOSITORY` the same way: the path's own text, or the fixed `empty path` when its text is blank, through
+`CommitPathRefusals.refusedPath` and `CommitPathRefusals.refusedRepository`
 (link:../adr/provider-git/021-a-refused-path-is-named-by-a-non-blank-detail.adoc[ADR 021]). The library's
-`GitResult.of` refuses a blank detail, so no rule of this module hands it one.
+`GitResult.of` refuses a blank detail, so no operation of this module hands it one.
 
 `GitCredential` carries a username and a `char[]` secret, and its `toString`, `equals` and `hashCode` never write the
 secret; it is passed only where a remote needs it, and `GitCoreMapping` maps it onto JGit's `CredentialsProvider` for the
@@ -384,9 +385,10 @@ refusing file system, the linked working trees — are proved in `git-core`'s ow
 module keeps only the tests of its facade and of what it still carries.
 
 [horizontal]
-link:{test}/GitCoreMappingTest.java[`GitCoreMappingTest`]:: one case per mapped outcome (14), each asserting the library's
-constant and the naming detail of the lost class, and the credential mapping onto JGit's `CredentialsProvider`, absent
-credential included.
+link:{test}/GitCoreMappingTest.java[`GitCoreMappingTest`]:: the naming detail of every mapped outcome the library does
+not name itself (eight rows) and the unchanged detail of the two the library names (`AMBIGUOUS`, `IDENTITY_MISMATCH`),
+and the credential mapping onto JGit's `CredentialsProvider`, absent credential included. The refused remote and the
+refused capability are asserted at the facade (`JGitOperationsTransportTest`, `JGitOperationsCapabilityTest`).
 link:{test}/SingleOpeningPointTest.java[`SingleOpeningPointTest`]:: every construct that opens a repository — the two
 builders, a built repository, `Git.open`, `Git.init`, `Git.cloneRepository`, `new Git`, `RepositoryCache`, `FileKey` and
 `SubmoduleWalk` — is refused outside `CommitPathRefusals`, with a matched control per construct; the opened repository's

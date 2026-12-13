@@ -173,6 +173,7 @@ class JGitOperationsBlameTest extends JGitOperationsFixtures {
         story();
 
         var result = git.blame(new BlameInput(repo, HEAD, "", null));
+        // "empty path" is the contract: the fixed wording a blank path answers with
 
         assertAll(
                 () -> assertEquals(GitOutcome.PATH_REFUSED, result.outcome(), "the empty path is refused"),

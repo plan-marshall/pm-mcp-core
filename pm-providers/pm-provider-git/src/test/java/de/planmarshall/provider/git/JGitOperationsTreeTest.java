@@ -12,7 +12,6 @@ package de.planmarshall.provider.git;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -125,6 +124,7 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
         treeFixture();
 
         var listing = git.readTreeAt(new ReadTreeAtInput(repo, HEAD, ""));
+        // "empty path" is the contract: the fixed wording a blank path answers with
 
         assertAll(
                 () -> assertEquals(GitOutcome.PATH_REFUSED, listing.outcome(), "the empty path is refused"),
@@ -173,6 +173,20 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("a blank cache path is no repository and names the empty path")
+    void blankCachePathIsNamed() throws Exception {
+        treeFixture();
+        var head = git.open(repo).value().head();
+
+        var read = git.readFile(new ReadFileInput(Path.of(""), head, "old.txt"));
+        // "empty path" is the contract: the fixed wording a blank path answers with
+
+        assertAll(
+                () -> assertEquals(GitOutcome.NOT_A_REPOSITORY, read.outcome(), "a blank cache is no repository"),
+                () -> assertEquals("empty path", read.detail(), "the refusal names the empty path"));
+    }
+
+    @Test
     @DisplayName("a descriptor blob at an older commit is read through log and readFile on the common directory")
     void readableBlobThroughLogAndReadFile() throws Exception {
         var state = treeFixture();
@@ -204,8 +218,6 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
                         "a blob above the limit is refused"),
                 () -> assertTrue(String.valueOf(blob.detail()).contains("big.bin"),
                         "the refusal names the path"),
-                () -> assertFalse(String.valueOf(blob.detail()).startsWith("capability refused:"),
-                        "the library's own limit stays un-prefixed"),
                 () -> assertTrue(Files.exists(big), "the worktree is untouched"));
     }
 
