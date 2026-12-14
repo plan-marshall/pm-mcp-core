@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/chat-record.json",
+  "title": "ChatRecord",
+  "type": "object",
+  "required": ["format_version", "chat_id", "subject", "role", "scope", "state"],
+  "additionalProperties": false,
+  "properties": {
+    "format_version": { "type": "integer", "const": 1 },
+    "chat_id": { "type": "string", "pattern": "^chat-[0-9a-f]{16}$", "description": "identifiers.adoc, chat_id." },
+    "subject": {
+      "type": "object",
+      "required": ["kind", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "enum": ["plan", "epic", "decomposition_draft", "register", "register_item", "decision", "start_plan", "start_epic", "ended_plan", "ended_epic"] },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "role": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "The routed planning role." },
+    "scope": {
+      "type": "object",
+      "required": ["type", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": "string", "enum": ["plan", "epic", "workspace"] },
+        "id": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$", "description": "plan_id or epic_id; null for the workspace scope." }
+      }
+    },
+    "state": { "type": "string", "enum": ["open", "ended", "proposed"] }
+  }
+}
