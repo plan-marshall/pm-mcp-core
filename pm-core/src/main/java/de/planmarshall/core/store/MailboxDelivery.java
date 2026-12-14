@@ -15,7 +15,6 @@ import java.io.Serial;
 import java.io.UncheckedIOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -139,15 +138,15 @@ public final class MailboxDelivery {
         try {
             location = new PlanLocation(store).locate(planId);
         } catch (UncheckedIOException _) {
-            // The status could not be read from the filesystem: an existing live directory is an indeterminate target,
-            // and no other one is deliverable.
-            return Files.exists(liveDirectory, LinkOption.NOFOLLOW_LINKS)
+            // Defensive: locate answers every failure as a value. A live directory that resolves is an indeterminate
+            // target, and no other one is deliverable.
+            return Files.isDirectory(liveDirectory)
                     ? Optional.empty()
                     : Optional.of(new Refused(TARGET_UNDELIVERABLE));
         }
-        if (location instanceof PlanLocation.Unreadable
-                && !Files.exists(liveDirectory, LinkOption.NOFOLLOW_LINKS)) {
-            // An archived entry with a malformed status is not a live plan: nothing may be written into a live directory.
+        if (location instanceof PlanLocation.Unreadable && !Files.isDirectory(liveDirectory)) {
+            // Only a live directory that resolves is deliverable: an archived entry with a malformed status, and a live
+            // path that is a dangling link or cannot be judged, take no message (the mailbox lock lies beneath it).
             return Optional.of(new Refused(TARGET_UNDELIVERABLE));
         }
         return location instanceof PlanLocation.Live || location instanceof PlanLocation.Unreadable

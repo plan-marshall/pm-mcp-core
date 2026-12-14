@@ -98,7 +98,8 @@ public sealed interface WaitAnswer permits WaitAnswer.Offered, WaitAnswer.Answer
 
         /**
          * No task is eligible for the caller, or the held task is not in a handled state. A queued task can be
-         * ineligible because its plan is paused or another writer holds the plan. Answered as {@code no_task}.
+         * ineligible because its plan is paused, its scope is under an integrity hold or another writer holds the
+         * plan. Answered as {@code no_task}.
          */
         NO_TASK("no_task"),
         /** The held task belongs to a plan that is paused. Answered as {@code paused}. */

@@ -10,6 +10,8 @@
 package de.planmarshall.provider.git;
 
 import de.cuioss.git.document.core.CapabilityRefusedException;
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
 import de.cuioss.git.document.core.RefusingFS;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -30,7 +32,6 @@ import org.eclipse.jgit.revwalk.RevTree;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.eclipse.jgit.treewalk.TreeWalk;
-import org.eclipse.jgit.util.FS;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -54,6 +55,43 @@ import org.jspecify.annotations.Nullable;
  */
 @UtilityClass
 public final class CommitPathRefusals {
+
+    /**
+     * The detail of a refused path whose whole text is blank: the path has no nameable text, and naming it would itself
+     * be a blank detail, which the library's {@code GitResult.of} refuses.
+     */
+    static final String EMPTY_PATH = "empty path";
+
+    /**
+     * The refusal of one path: {@link GitOutcome#PATH_REFUSED} with a detail that is never blank. A path with text names
+     * itself; a path whose whole text is blank answers the fixed {@link #EMPTY_PATH} wording. Every operation of the
+     * module that refuses a path answers through this method, so the detail rule has one place.
+     *
+     * @param path the refused path
+     * @param <V>  the value type of the refusing operation
+     * @return {@link GitOutcome#PATH_REFUSED} with the naming detail
+     */
+    public static <V> GitResult<V> refusedPath(String path) {
+        return GitResult.of(GitOutcome.PATH_REFUSED, pathDetail(path));
+    }
+
+    /**
+     * The refusal of a path that is no repository: {@link GitOutcome#NOT_A_REPOSITORY} with a detail that is never
+     * blank. The root names itself; a root whose text is blank answers the fixed {@link #EMPTY_PATH} wording. Every
+     * operation that reports a root or a cache path as no repository answers through this method, so the detail rule
+     * has one place and no caller text reaches {@code GitResult.of} blank.
+     *
+     * @param root the refused root
+     * @param <V>  the value type of the refusing operation
+     * @return {@link GitOutcome#NOT_A_REPOSITORY} with the naming detail
+     */
+    public static <V> GitResult<V> refusedRepository(Path root) {
+        return GitResult.of(GitOutcome.NOT_A_REPOSITORY, pathDetail(root.toString()));
+    }
+
+    private static String pathDetail(String path) {
+        return path.isBlank() ? EMPTY_PATH : path;
+    }
 
     /**
      * The textual rule, the one the commit shares with the staging set.
@@ -118,7 +156,7 @@ public final class CommitPathRefusals {
         if (names.isEmpty()) {
             return Collections.emptySortedSet();
         }
-        try (Repository repository = open(worktree, new RefusingFS())) {
+        try (Repository repository = open(worktree)) {
             return refusedTrackedTrees(repository, names);
         } catch (IOException | JGitInternalException _) {
             return Collections.emptySortedSet();
@@ -159,15 +197,32 @@ public final class CommitPathRefusals {
     }
 
     /**
-     * Opens a worktree root as a repository without ever starting a process.
+     * Opens a git directory as a repository, the directory itself and nothing around it: no walk up to an enclosing
+     * working repository. The directory is the bare cache repository or the {@code .git} directory of a working
+     * repository; a directory that is absent or holds no {@code HEAD} is no repository, so a read of it answers
+     * {@code NOT_A_REPOSITORY} instead of the repository that encloses it.
+     *
+     * @param gitDir the git directory
+     * @return the opened repository
+     * @throws IOException when the directory holds no repository
+     */
+    static Repository openGitDirectory(Path gitDir) throws IOException {
+        if (!Files.exists(gitDir.resolve(Constants.HEAD))) {
+            throw new RepositoryNotFoundException(gitDir.toFile());
+        }
+        return new FileRepositoryBuilder().setFS(new RefusingFS()).setGitDir(gitDir.toFile()).setMustExist(true).build();
+    }
+
+    /**
+     * Opens a worktree root as a repository without ever starting a process. The builder is given the library's
+     * {@link RefusingFS} by this method itself, so no caller can hand it another file system.
      *
      * @param worktree the root that holds the checkout
-     * @param fs       the file system the repository is read through
      * @return the opened repository
      * @throws IOException when the root holds no repository
      */
-    static Repository open(Path worktree, FS fs) throws IOException {
-        var builder = new FileRepositoryBuilder().setFS(fs).setMustExist(true);
+    static Repository open(Path worktree) throws IOException {
+        var builder = new FileRepositoryBuilder().setFS(new RefusingFS()).setMustExist(true);
         Path dotGit = worktree.resolve(Constants.DOT_GIT);
         if (Files.exists(dotGit)) {
             builder.setWorkTree(worktree.toFile());

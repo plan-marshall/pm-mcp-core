@@ -1,0 +1,106 @@
+= 023 — A cut read is incomplete with its bound, and never whole
+
+Status:: Accepted
+Date:: 2026-12-13
+Layout:: workstream WS-02
+
+== Context
+
+The four reads beyond the project's own repository — `ci.org-repos`, `ci.code-search`, `ci.repo-file` and
+`ci.labels` — answer populations the credential may not see in full: a repository list stops at the server's page
+bound, a code search stops at the provider's own cap or is flagged `incomplete_results`, and an organisation whose
+App installation is missing is invisible altogether. The specification requires every result to carry
+`completeness` and forbids reading a cut result as the whole one
+(link:../../../../../doc/specification/credentials-and-enrolment/01-provider-credentials.adoc#cross-repository-reads[Credentials & Enrolment § Cross-Repository Reads & Issues]).
+
+PLAN-PV-04 had already introduced one completeness type for the check read, `CheckRuns.Completeness`
+(`COMPLETE`, `INCOMPLETE`) with a free-text `cause` in the record, and the pull request carries its own
+`PullRequest.PathCompleteness` (`COMPLETE`, `PAGE_CAP`, `PROVIDER_RESULT_CAP`). A third closed completeness type
+for the granted reads would have made three answers to one question.
+
+Two further decisions came with the same reads: how an organisation grant mints its installation token, and what a
+`ci.repo-file` answer is when the path is no plain file.
+
+== Decision
+
+=== One completeness type, generalised in place
+
+`CheckRuns.Completeness` is the completeness of every read of this contract. It is generalised in place with the three
+bounds as values of the same closed type: `PAGE_CAP` (the server's compiled page bound), `PROVIDER_RESULT_CAP` (the
+provider's cap on results, its `incomplete_results` flag, or a file it returns no content for) and `NOT_VISIBLE`
+(repositories the credential cannot see). `INCOMPLETE` keeps its meaning for a read whose cause the type does not
+classify — the check read's credential refusal names its cause in the record. `Completeness.complete()` is the one
+accessor a consumer asks, and only `COMPLETE` answers `true`.
+
+`PullRequest.PathCompleteness` stays untouched: it answers the changed-path list of one pull request, a fact of a
+different read, and the two are never converted into each other. No third completeness type is introduced.
+
+=== An organisation grant mints a token without `repositories`
+
+`InstallationTokens` gained `organisationToken`, whose mint carries the permission set alone and no `repositories`
+member, so the token covers every repository of that installation. A token narrowed to one repository could not list
+the organisation's repositories at all, which is the read the grant authorises. A single-repository grant keeps
+`repositories: [one]`. The permission set of both is `GitHubOperation.GRANTED_READ` — `metadata: read` and
+`contents: read`, the read-only set the specification names.
+
+An organisation whose installation is missing is `NOT_VISIBLE`, not an error: the forge answers `404`/`403`, and the
+provider reads it as the visibility answer it is. GitHub reports the organisation's own repository totals at
+`GET /orgs/{org}`, so an installation that covers only part of the organisation is `NOT_VISIBLE` too: a listed count
+below the reported total is exactly the repositories the credential cannot see, and a totals read the credential cannot
+make is `NOT_VISIBLE` as well, because the read then cannot show the list to be whole. A rate limit is the exception:
+it is its own outcome and keeps the forge's reset instant, so a rate-limited probe fails the read instead of answering
+`not_visible`. GitHub returns `total_private_repos` to an owner only, so the comparison covers the population the answer
+names; that premise is the one assumption this check rests on, and it fails in the safe direction (the read never
+answers `COMPLETE` on a population it could not compare).
+
+=== A path that is no file is a closed refusal
+`ci.repo-file` answers a directory, a symbolic link and a submodule as `REJECTED` with one of the closed
+`RepositoryFile.Refusal` details, and follows none of them. GitHub's contents read names the entry type directly;
+GitLab's file read hands out a symbolic link's target as content, so the entry is classified from its directory's tree
+entry (its mode `040000`, `120000` or `160000`) before the file is read. A path with a segment outside the repository
+is refused before anything is sent.
+
+A file the forge returns no content for — GitHub above its one-megabyte inline limit, GitLab above its own — is
+`PROVIDER_RESULT_CAP` with an empty content, never a cut file presented as the whole one.
+
+=== What each forge reports of its own coverage
+
+The guard compares a list with the total the forge reports, and only with what it reports. GitHub reports the
+organisation's repository counts, so a partly visible organisation is `NOT_VISIBLE`; its private count is an owner's
+field and may be absent, so the comparison then covers the public population, and a private repository outside the
+installation is reported by no field the credential can read. GitLab reports no group-wide project total, so a project
+the credential cannot see inside a visible group is not detectable: the read is `COMPLETE` over the projects the
+credential sees, and the limitation is recorded here rather than claimed away. The entry type of a file read is the
+forge's own answer too — GitHub types a symbolic link as `symlink`, GitLab hands out its mode in the tree entry — and a
+forge that returned a link's target under another type could not be told apart by any field of the response; GitLab's
+classified blob identity therefore travels to the file read, so an entry that changes between the two reads is refused
+instead of handed out.
+
+`ci.labels` mints `issues: read` beside `metadata: read` (`GitHubOperation.LABELS_READ`), because GitHub answers the
+labels of a private repository only for a token that carries the Issues permission; the App's permission list already
+names `issues: write`, so no new App permission is asked for.
+
+== Alternatives considered
+
+* **A third type `ReadCompleteness`.** Rejected: it would answer the same question a third time, and the spec's
+  settlement names PLAN-PV-04's type or its generalisation. `PullRequest.PathCompleteness` is not its model, because it
+  is bound to the changed-path list.
+* **A free-text cause for the bounds.** Rejected: a consumer that decides "may I state that no other repository uses
+  this?" needs a closed value, not a sentence to parse.
+* **Mapping GitHub's missing installation to an error.** Rejected: the forge reports visibility, not a failure, and a
+  consumer must be able to tell "I may not see it" from "the read broke".
+* **Following a symbolic link in GitLab's file read.** Rejected: the content would be the link target, not the file, and
+  a link can point outside the repository.
+* **A per-repository organisation token.** Rejected: it cannot list the organisation, which is what the grant is for.
+
+== Consequences
+
+A consumer that needs the whole population treats every value but `COMPLETE` as unknown; the module's guards
+(`CiOperationListTest`, `CiOperationConformanceTest`) keep the four rows `built`; the completeness type is shared with
+the check read, so a fifth value has to be added deliberately and the type's own test names the closed set. The
+GitLab file read costs one tree read beside the file read, which is the price of classifying the entry at all.
+
+== Source
+
+PLAN-PV-07 (epic `pm-mcp-core-providers`), deliverables 1 to 3; the settlement of the grilling of 2026-12-11; the
+specification section above.

@@ -35,6 +35,10 @@ import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.testing.routing.Routing;
+import de.planmarshall.provider.ci.CheckRuns;
+import de.planmarshall.provider.ci.CodeSearch;
+import de.planmarshall.provider.ci.GrantedTarget;
 import de.planmarshall.provider.ci.Identity;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
@@ -42,10 +46,13 @@ import de.planmarshall.provider.ci.IssueRef;
 import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.MergeOutcome;
 import de.planmarshall.provider.ci.MergeRefusal;
+import de.planmarshall.provider.ci.OrganisationRepositories;
 import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.QueueMembership;
+import de.planmarshall.provider.ci.RepositoryFile;
+import de.planmarshall.provider.ci.RepositoryLabels;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.TokenKind;
 import de.planmarshall.provider.ci.testing.generators.CiGenerators;
@@ -131,6 +138,10 @@ class GitHubCiProviderTest {
     private static final String ISSUES_PATH = REPOSITORY_PATH + "/issues/";
 
     private final List<HttpClient> clients = new CopyOnWriteArrayList<>();
+    /** The answers of the granted reads a test primes, keyed by method and request target. */
+    private final Routing granted = new Routing();
+    private final ModuleDispatcherElement grantedElement =
+            granted.dispatcher("/", HttpMethodMapper.GET);
     private final AtomicReference<MockResponse> pullResponse = new AtomicReference<>();
     private final AtomicReference<MockResponse> filesResponse = new AtomicReference<>();
     private final AtomicReference<MockResponse> repositoryResponse = new AtomicReference<>();
@@ -169,11 +180,11 @@ class GitHubCiProviderTest {
                 if (path.startsWith(ISSUES_PATH)) {
                     return Optional.ofNullable(issueResponse.get());
                 }
-                if (!path.startsWith(PULLS_PATH)) {
-                    return Optional.empty();
+                if (path.startsWith(PULLS_PATH)) {
+                    boolean files = path.endsWith("/files");
+                    return Optional.ofNullable(files ? filesResponse.get() : pullResponse.get());
                 }
-                boolean files = path.endsWith("/files");
-                return Optional.ofNullable(files ? filesResponse.get() : pullResponse.get());
+                return grantedElement.handleGet(request);
             }
 
             @Override
@@ -1966,5 +1977,444 @@ class GitHubCiProviderTest {
                 () -> assertFalse(observation.observedAt().isBefore(before), "the read is stamped after it began"),
                 () -> assertFalse(observation.observedAt().isAfter(after), "the read is stamped before it ended"),
                 () -> assertEquals(row.author(), pullRequest.author(), "the row's author is read by the view"));
+    }
+
+    /** The organisation and repository of the granted reads the tests prime (contract: the primed paths name them). */
+    private static final String GRANT_ORGANISATION = "acme";
+    /** The repository of the granted reads a test addresses. */
+    private static final String GRANT_REPOSITORY = "lib";
+    /** The granted target of {@value #GRANT_ORGANISATION}'s organisation. */
+    private static final GrantedTarget GRANT = GrantedTarget.organisation(GRANT_ORGANISATION);
+    /** The repositories read of the granted organisation (contract: GitHub's URL grammar and its page size). */
+    private static final String ORGANISATION_PATH =
+            "/orgs/" + GRANT_ORGANISATION + "/repos?type=all&per_page=100";
+    /** The label read of the granted repository (contract: GitHub's URL grammar and its page size). */
+    private static final String LABELS_PATH =
+            "/repos/" + GRANT_ORGANISATION + "/" + GRANT_REPOSITORY + "/labels?per_page=100";
+    /** The code search of the granted organisation (contract: the query, qualifier and page size). */
+    private static final String SEARCH_PATH = "/search/code?q=needle+org%3A" + GRANT_ORGANISATION + "&per_page=100";
+    /** The contents read of the granted repository (contract: GitHub's URL grammar). */
+    private static final String CONTENTS_PATH =
+            "/repos/" + GRANT_ORGANISATION + "/" + GRANT_REPOSITORY + "/contents";
+
+    /** @return one repository row of the organisation read (contract: GitHub's wire members) */
+    private static String repositoryRow(String owner, String name) {
+        return "{\"name\":\"" + name + "\",\"owner\":{\"login\":\"" + owner + "\"}}";
+    }
+
+    /** @return one search item of the code-search read (contract: GitHub's wire members) */
+    private static String searchItem(String owner, String name, String path, String fragment) {
+        return "{\"repository\":{\"full_name\":\"" + owner + "/" + name + "\"},\"path\":\"" + path
+                + "\",\"text_matches\":[{\"fragment\":\"" + fragment + "\"}]}";
+    }
+
+    /** @return a code-search answer page with its own result count (contract: GitHub's wire members) */
+    private static String searchPage(int totalCount, boolean incompleteResults, String... items) {
+        return "{\"total_count\":" + totalCount + ",\"incomplete_results\":" + incompleteResults + ",\"items\":["
+                + String.join(",", items) + "]}";
+    }
+
+    /** @return a rate-limited answer naming the given reset instant */
+    private static MockResponse rateLimited(long resetEpochSecond) {
+        return Routing.response(403, "{\"message\":\"API rate limit exceeded\"}",
+                Map.of("Content-Type", "application/json", "x-ratelimit-remaining", "0",
+                        "x-ratelimit-reset", String.valueOf(resetEpochSecond)));
+    }
+
+    @Test
+    @DisplayName("orgRepos reports a list beyond the page bound as page_cap")
+    void orgReposPageCap(MockWebServer server) {
+        granted.on("GET", ORGANISATION_PATH,
+                Routing.response(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]",
+                        Map.of("Content-Type", "application/json",
+                                "Link", "<https://other.example/next>; rel=\"next\"")));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
+
+        assertAll("the cut organisation list",
+                () -> assertTrue(result.isOk(), "the organisation read answers with a value"),
+                () -> assertEquals(CheckRuns.Completeness.PAGE_CAP, result.value().completeness(),
+                        "a list beyond the page bound is page_cap"),
+                () -> assertEquals(List.of(new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, "one")),
+                        result.value().repositories(), "the repository the read saw is returned"));
+    }
+
+    @Test
+    @DisplayName("orgRepos answers an organisation without an installation as not_visible")
+    void orgReposNotVisible(MockWebServer server) {
+        granted.on("GET", ORGANISATION_PATH, Routing.json(404, "{\"message\":\"Not Found\"}"));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
+
+        assertAll("the invisible organisation",
+                () -> assertTrue(result.isOk(), "an invisible organisation is no error"),
+                () -> assertEquals(CheckRuns.Completeness.NOT_VISIBLE, result.value().completeness(),
+                        "a missing installation is not_visible"),
+                () -> assertTrue(result.value().repositories().isEmpty(), "no repository is claimed for it"));
+    }
+
+    @Test
+    @DisplayName("labels reads the label list of the granted repository")
+    void labelsReadsTheList(MockWebServer server) {
+        String first = Generators.letterStrings(3, 8).next();
+        String second = Generators.letterStrings(3, 8).next();
+        granted.on("GET", LABELS_PATH,
+                Routing.json(200, "[{\"name\":\"" + first + "\"},{\"name\":\"" + second + "\"}]"));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<RepositoryLabels> result = provider.labels(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)));
+
+        assertAll("the label list",
+                () -> assertTrue(result.isOk(), "the label read answers with a value"),
+                () -> assertEquals(List.of(first, second), result.value().labels(),
+                        "the label names are read in order"),
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
+                        "a whole page of labels is complete"));
+    }
+
+    @Test
+    @DisplayName("a rate-limited read carries its reset instant and is not retried")
+    void rateLimitedReadCarriesResetAt(MockWebServer server) {
+        long reset = Instant.now().plusSeconds(600).getEpochSecond();
+        granted.on("GET", LABELS_PATH, rateLimited(reset));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<RepositoryLabels> result = provider.labels(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)));
+
+        assertAll("the rate-limited label read",
+                () -> assertEquals(Result.Outcome.RATE_LIMITED, result.outcome(),
+                        "a refused rate limit is its own outcome"),
+                () -> assertEquals(Instant.ofEpochSecond(reset), result.resetAt(),
+                        "the reset instant is the forge's answer"),
+                () -> assertEquals(1, granted.requests().size(), "a rate-limited read is never retried"));
+    }
+
+    @Test
+    @DisplayName("a repository on another origin is refused before anything is sent")
+    void anotherOriginIsRefused(MockWebServer server) {
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+        var foreign = new RepositoryRef(FORGE, "https://github.example.com", GRANT_ORGANISATION, GRANT_REPOSITORY);
+
+        assertAll("the foreign repository",
+                () -> assertEquals(Result.Outcome.REJECTED, provider.labels(GrantedTarget.repository(foreign))
+                        .outcome(), "a foreign repository is refused for the label read"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.repoFile(GrantedTarget.repository(foreign), "a.txt", "main").outcome(),
+                        "a foreign repository is refused for the file read"),
+                () -> assertTrue(granted.requests().isEmpty(), "a refused read sends no request"));
+    }
+
+    @Test
+    @DisplayName("codeSearch reports the incomplete-results flag as provider_result_cap")
+    void codeSearchIncompleteResults(MockWebServer server) {
+        String excerpt = Generators.letterStrings(6, 16).next();
+        granted.on("GET", SEARCH_PATH,
+                Routing.json(200, searchPage(1, true,
+                        searchItem(GRANT_ORGANISATION, GRANT_REPOSITORY, "src/a.txt", excerpt))));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<CodeSearch> result = provider.codeSearch(GRANT, "needle");
+
+        assertAll("the incomplete search",
+                () -> assertTrue(result.isOk(), "the search answers with a value"),
+                () -> assertEquals(CheckRuns.Completeness.PROVIDER_RESULT_CAP, result.value().completeness(),
+                        "the incomplete-results flag is provider_result_cap"),
+                () -> assertEquals(1, result.value().matches().size(), "the match the read saw is returned"),
+                () -> assertEquals(excerpt, result.value().matches().getFirst().excerpt(),
+                        "the matched excerpt is carried"),
+                () -> assertEquals("application/vnd.github.text-match+json",
+                        granted.requests().getFirst().getHeaders().get("Accept"),
+                        "the search names the text-match media type"));
+    }
+
+    @Test
+    @DisplayName("codeSearch answers a complete search as complete")
+    void codeSearchComplete(MockWebServer server) {
+        granted.on("GET", SEARCH_PATH,
+                Routing.json(200, searchPage(1, false,
+                        searchItem(GRANT_ORGANISATION, GRANT_REPOSITORY, "src/a.txt", "needle here"))));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<CodeSearch> result = provider.codeSearch(GRANT, "needle");
+
+        assertAll("the complete search",
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
+                        "a search that listed its whole count is complete"),
+                () -> assertEquals(new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY),
+                        result.value().matches().getFirst().repository(), "the match names its repository"),
+                () -> assertEquals("src/a.txt", result.value().matches().getFirst().path(),
+                        "the match names its path"));
+    }
+
+    @Test
+    @DisplayName("codeSearch reports a page bound as page_cap")
+    void codeSearchPageCap(MockWebServer server) {
+        granted.on("GET", SEARCH_PATH,
+                Routing.response(200, searchPage(5, false,
+                        searchItem(GRANT_ORGANISATION, GRANT_REPOSITORY, "src/a.txt", "needle here")),
+                        Map.of("Content-Type", "application/json",
+                                "Link", "<https://other.example/next>; rel=\"next\"")));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<CodeSearch> result = provider.codeSearch(GRANT, "needle");
+
+        assertEquals(CheckRuns.Completeness.PAGE_CAP, result.value().completeness(),
+                "a search cut by the page bound is page_cap");
+    }
+
+    @Test
+    @DisplayName("repoFile reads one file at a ref with its blob identity")
+    void repoFileReadsOneFile(MockWebServer server) {
+        // contract: the base64 content and the blob identity are GitHub's wire shape
+        granted.on("GET", CONTENTS_PATH + "/README.md?ref=main",
+                Routing.json(200, "{\"type\":\"file\",\"encoding\":\"base64\",\"sha\":\"abc123\","
+                        + "\"content\":\"aGVsbG8=\\n\"}"));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<RepositoryFile> result = provider.repoFile(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)), "README.md", "main");
+
+        assertAll("the file read",
+                () -> assertTrue(result.isOk(), "the file read answers with a value"),
+                () -> assertEquals("hello", result.value().content(), "the base64 content is decoded"),
+                () -> assertEquals("abc123", result.value().objectId(), "the blob identity is carried"),
+                () -> assertEquals("main", result.value().ref(), "the ref the file was read at is carried"),
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
+                        "a file the forge returned inline is complete"));
+    }
+
+    @Test
+    @DisplayName("repoFile answers a directory as a closed refusal")
+    void repoFileRefusesADirectory(MockWebServer server) {
+        granted.on("GET", CONTENTS_PATH + "/src?ref=main", Routing.json(200,
+                "[{\"type\":\"file\",\"name\":\"a.txt\"}]"));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<RepositoryFile> result = provider.repoFile(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)), "src", "main");
+
+        assertAll("the directory refusal",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a directory is a refusal"),
+                () -> assertEquals(RepositoryFile.Refusal.DIRECTORY.detail(), result.detail(),
+                        "the refusal is the closed directory value"));
+    }
+
+    @Test
+    @DisplayName("repoFile answers a file above the inline limit as provider_result_cap")
+    void repoFileOversized(MockWebServer server) {
+        granted.on("GET", CONTENTS_PATH + "/big.bin?ref=main",
+                Routing.json(200, "{\"type\":\"file\",\"encoding\":\"none\",\"sha\":\"def456\",\"content\":\"\"}"));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<RepositoryFile> result = provider.repoFile(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)), "big.bin", "main");
+
+        assertAll("the oversized file",
+                () -> assertTrue(result.isOk(), "an oversized file is a value, not a cut file"),
+                () -> assertEquals(CheckRuns.Completeness.PROVIDER_RESULT_CAP, result.value().completeness(),
+                        "a file beyond the inline limit is provider_result_cap"),
+                () -> assertTrue(result.value().content().isEmpty(), "no content is claimed for it"));
+    }
+
+    @Test
+    @DisplayName("repoFile refuses a traversal segment before anything is sent")
+    void repoFileRefusesTraversal(MockWebServer server) {
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<RepositoryFile> result = provider.repoFile(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)), "../secret", "main");
+
+        assertAll("the traversal refusal",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a traversal path is a refusal"),
+                () -> assertTrue(granted.requests().isEmpty(), "a traversal path sends no request"));
+    }
+
+    /** @return the organisation read's own body (contract: GitHub's wire members for the repository totals) */
+    private static String organisationBody(int publicRepos) {
+        return "{\"login\":\"" + GRANT_ORGANISATION + "\",\"public_repos\":" + publicRepos + "}";
+    }
+
+    @Test
+    @DisplayName("orgRepos answers a whole organisation as complete")
+    void orgReposComplete(MockWebServer server) {
+        granted.on("GET", ORGANISATION_PATH, Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(1)));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
+
+        assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
+                "a list that reaches the reported total is complete");
+    }
+
+    @Test
+    @DisplayName("orgRepos answers repositories outside the installation as not_visible")
+    void orgReposOutsideTheInstallation(MockWebServer server) {
+        granted.on("GET", ORGANISATION_PATH, Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(3)));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
+
+        assertAll("the partly visible organisation",
+                () -> assertEquals(CheckRuns.Completeness.NOT_VISIBLE, result.value().completeness(),
+                        "repositories outside the installation are not_visible"),
+                () -> assertEquals(1, result.value().repositories().size(), "the visible repository is returned"));
+    }
+
+    @Test
+    @DisplayName("orgRepos refuses a repository target before anything is sent")
+    void orgReposRefusesARepositoryTarget(MockWebServer server) {
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)));
+
+        assertAll("the repository target",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a repository list names an organisation"),
+                () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
+    }
+
+    @Test
+    @DisplayName("codeSearch refuses a query that carries its own qualifier")
+    void codeSearchRefusesAForeignQualifier(MockWebServer server) {
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<CodeSearch> result = provider.codeSearch(GRANT, "needle org:other");
+
+        assertAll("the foreign qualifier",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "a query naming another organisation is refused"),
+                () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
+    }
+
+    @Test
+    @DisplayName("codeSearch accepts a text that merely contains a qualifier's letters")
+    void codeSearchAcceptsQualifierLikeText(MockWebServer server) {
+        granted.on("GET", "/search/code?q=reorganize%3A+build+org%3A" + GRANT_ORGANISATION + "&per_page=100",
+                Routing.json(200, searchPage(0, false)));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<CodeSearch> result = provider.codeSearch(GRANT, "reorganize: build");
+
+        assertAll("the qualifier-like text",
+                () -> assertTrue(result.isOk(), "a word ending in org is no qualifier"),
+                () -> assertEquals(1, granted.requests().size(), "the search reaches the forge"));
+    }
+
+    @Test
+    @DisplayName("repoFile answers a symbolic link as a closed refusal")
+    void repoFileRefusesASymbolicLink(MockWebServer server) {
+        granted.on("GET", CONTENTS_PATH + "/link.txt?ref=main",
+                Routing.json(200, "{\"type\":\"symlink\",\"target\":\"../../etc/passwd\"}"));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<RepositoryFile> result = provider.repoFile(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)), "link.txt", "main");
+
+        assertAll("the link refusal",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a symbolic link is a refusal"),
+                () -> assertEquals(RepositoryFile.Refusal.SYMBOLIC_LINK.detail(), result.detail(),
+                        "a link is never followed"));
+    }
+
+    @Test
+    @DisplayName("repoFile answers a submodule as a closed refusal")
+    void repoFileRefusesASubmodule(MockWebServer server) {
+        granted.on("GET", CONTENTS_PATH + "/vendor?ref=main",
+                Routing.json(200, "{\"type\":\"submodule\",\"submodule_git_url\":\"https://example.com/x.git\"}"));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<RepositoryFile> result = provider.repoFile(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)), "vendor", "main");
+
+        assertAll("the submodule refusal",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a submodule is a refusal"),
+                () -> assertEquals(RepositoryFile.Refusal.SUBMODULE.detail(), result.detail(),
+                        "a submodule is never followed"));
+    }
+
+    @Test
+    @DisplayName("repoFile answers a path the ref does not hold as NOT_FOUND")
+    void repoFileMissingAtRef(MockWebServer server) {
+        granted.on("GET", CONTENTS_PATH + "/absent.txt?ref=nope",
+                Routing.json(404, "{\"message\":\"No commit found for the ref nope\"}"));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<RepositoryFile> result = provider.repoFile(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)), "absent.txt", "nope");
+
+        assertEquals(Result.Outcome.NOT_FOUND, result.outcome(), "an unresolved ref is not found");
+    }
+
+    @Test
+    @DisplayName("orgRepos answers an organisation whose total it cannot read as not_visible")
+    void orgReposWithoutTheTotal(MockWebServer server) {
+        granted.on("GET", ORGANISATION_PATH, Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(404, "{\"message\":\"Not Found\"}"));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
+
+        assertEquals(CheckRuns.Completeness.NOT_VISIBLE, result.value().completeness(),
+                "a list that cannot be shown whole is never complete");
+    }
+
+    @Test
+    @DisplayName("labels refuses an organisation target before anything is sent")
+    void labelsRefusesAnOrganisationTarget(MockWebServer server) {
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<RepositoryLabels> result = provider.labels(GRANT);
+
+        assertAll("the organisation target",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a label list names a repository"),
+                () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
+    }
+
+    @Test
+    @DisplayName("codeSearch refuses a repository target before anything is sent")
+    void codeSearchRefusesARepositoryTarget(MockWebServer server) {
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<CodeSearch> result = provider.codeSearch(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)), "needle");
+
+        assertAll("the repository target",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a code search names an organisation"),
+                () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
+    }
+
+    @Test
+    @DisplayName("orgRepos keeps a rate limit of the coverage probe")
+    void orgReposRateLimitedProbe(MockWebServer server) {
+        long reset = Instant.now().plusSeconds(600).getEpochSecond();
+        granted.on("GET", ORGANISATION_PATH, Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, rateLimited(reset));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
+
+        assertAll("the rate-limited probe",
+                () -> assertEquals(Result.Outcome.RATE_LIMITED, result.outcome(),
+                        "a refused coverage probe is its own outcome"),
+                () -> assertEquals(Instant.ofEpochSecond(reset), result.resetAt(),
+                        "the reset instant of the probe is kept"));
+    }
+
+    @Test
+    @DisplayName("orgRepos refuses a group path GitHub cannot name before anything is sent")
+    void orgReposRefusesAGroupPath(MockWebServer server) {
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GrantedTarget.organisation("group/sub"));
+
+        assertAll("the group path",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a GitHub organisation is one name"),
+                () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
     }
 }

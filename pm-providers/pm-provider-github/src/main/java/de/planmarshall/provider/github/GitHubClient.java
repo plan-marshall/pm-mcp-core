@@ -12,9 +12,11 @@ package de.planmarshall.provider.github;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,10 +26,13 @@ import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.ci.QueueMembership;
+import de.planmarshall.provider.ci.RepositoryFile;
+import de.planmarshall.provider.ci.RepositoryLabels;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.PagedResult;
@@ -67,6 +72,8 @@ public final class GitHubClient {
     private static final String REPOS = "repos/";
     private static final String PULLS = "/pulls/";
     private static final String STATE = "state";
+    private static final String STATUS = "status";
+    private static final String MERGED = "merged";
     private static final String TITLE = "title";
     private static final String LOGIN = "login";
     /** The member name of the head object of a pull request in GitHub's wire format. */
@@ -95,6 +102,28 @@ public final class GitHubClient {
     private static final String MERGE_QUEUE_RULE = "merge_queue";
     /** Page cap of the branch-rules read (100 rules per page). */
     static final int MAX_RULE_PAGES = 5;
+    /** Page cap of the check-run read (100 runs per page). */
+    static final int MAX_CHECK_PAGES = 20;
+    /** Page cap of the workflow-run read (100 runs per page). */
+    static final int MAX_RUN_PAGES = 10;
+    /** Page cap of the organisation-repository read (100 repositories per page). */
+    static final int MAX_ORGANISATION_PAGES = 50;
+    /** Page cap of the label read (100 labels per page). */
+    static final int MAX_LABEL_PAGES = 10;
+    /** Page cap of the code-search read (100 matches per page, GitHub's 1000-result limit). */
+    static final int MAX_SEARCH_PAGES = 10;
+    /**
+     * The media type of the code search: GitHub answers the matched {@code text_matches} segments only for it, and the
+     * excerpt of a match travels there.
+     */
+    private static final Map<String, String> TEXT_MATCH_HEADERS =
+            Map.of("Accept", "application/vnd.github.text-match+json");
+    /** The permission read of the repository, its pull requests and its commit statuses. */
+    private static final String COMMITS = "/commits/";
+    private static final String CHECK_RUNS = "/check-runs?filter=latest&per_page=100";
+    private static final String STATUS_PATH = "/status";
+    private static final String CHECK_SUITES = "/check-suites";
+    private static final String ACTIONS_RUNS = "/actions/runs?per_page=100&head_sha=";
 
     /** The statuses with which GitHub refuses a merge for its own reason, kept apart from a credential refusal. */
     private static final Set<Integer> MERGE_REFUSAL_STATUSES = Set.of(405, 409, 422);
@@ -272,6 +301,36 @@ public final class GitHubClient {
     }
 
     /**
+     * One pull request the pull-request list read returns: GitHub's number and its state.
+     *
+     * @param number the pull request's number
+     * @param state  its state
+     */
+    public record PullRequestRow(int number, PullRequest.State state) {
+    }
+
+    /**
+     * The number and web URL of a created or edited pull request.
+     *
+     * @param number the pull request's number
+     * @param url    its web URL
+     */
+    public record CreatedPayload(int number, String url) {
+    }
+
+    /**
+     * One workflow run of a head commit, as the cancel decision reads it.
+     *
+     * @param id      the run id
+     * @param name    the run's name
+     * @param status  the run's status ({@code queued}, {@code in_progress}, {@code completed}, ...)
+     * @param headSha the head commit the run belongs to
+     */
+    @Builder
+    public record RunEntry(String id, String name, String status, String headSha) {
+    }
+
+    /**
      * @param http        the HTTP base on the API endpoint, authenticated with an installation token
      * @param graphqlPath the GraphQL path relative to the API base ({@link #GRAPHQL_PATH}, or
      *                    {@code ../graphql} for an Enterprise base {@code /api/v3/})
@@ -398,7 +457,7 @@ public final class GitHubClient {
                 return Result.of(Result.Outcome.FAILED, "the merge answer is no JSON object");
             }
             Optional<String> commit = text(answer, "sha");
-            if (commit.isEmpty() && !Json.bool(answer, "merged")) {
+            if (commit.isEmpty() && !Json.bool(answer, MERGED)) {
                 return Result.of(Result.Outcome.FAILED, "the merge answer names neither a commit nor a merge");
             }
             return Result.ok(new WriteAnswer.Accepted(commit.orElse(null)));
@@ -664,7 +723,7 @@ public final class GitHubClient {
         }
         Object json = Json.parseOrNull(response.body()).orElse(null);
         Optional<PullRequest.State> state = Json.string(json, STATE)
-                .flatMap(value -> stateOf(value, Json.bool(json, "merged")));
+                .flatMap(value -> stateOf(value, Json.bool(json, MERGED)));
         Optional<String> title = text(json, TITLE);
         Optional<String> author = text(json, "user", LOGIN);
         Optional<String> baseBranch = text(json, BASE, "ref");
@@ -736,6 +795,660 @@ public final class GitHubClient {
             return Result.failed(response);
         }
         return Result.ok(Json.bool(Json.parseOrNull(response.body()).orElse(null), "permissions", "push"));
+    }
+
+    /**
+     * Reads the checks of one commit ({@code ci.checks}). The check-run read is always attempted first; a credential
+     * GitHub refuses for the Checks API ({@code 403}) gets the commit statuses and the check suites it can see, and the
+     * answer is incomplete with its cause. A page cap is incomplete too, never complete.
+     *
+     * @param owner     the repository owner
+     * @param name      the repository name
+     * @param commitSha the commit whose checks are read
+     * @return the checks with the completeness of the read; {@code FAILED} when a page is no JSON object or an entry
+     *         lacks a required member
+     */
+    public Result<CheckRuns> checks(String owner, String name, String commitSha) {
+        PagedResult pages = http.getAll(REPOS + owner + "/" + name + COMMITS + commitSha + CHECK_RUNS,
+                MAX_CHECK_PAGES);
+        if (pages.pages().isEmpty()) {
+            Response failed = pages.last();
+            return failed.outcome() == Response.Outcome.HTTP_ERROR && failed.status() == 403
+                    ? checksFromStatuses(owner, name, commitSha) : Result.failed(failed);
+        }
+        if (!pages.last().isOk()) {
+            return Result.failed(pages.last());
+        }
+        var checks = new ArrayList<CheckRuns.Check>();
+        for (String page : pages.pages()) {
+            Result<List<CheckRuns.Check>> pageChecks = checkRunPage(page);
+            if (!pageChecks.isOk()) {
+                return pageChecks.asFailure();
+            }
+            checks.addAll(Objects.requireNonNull(pageChecks.value()));
+        }
+        return Result.ok(pages.complete() ? CheckRuns.complete(checks)
+                : CheckRuns.incomplete(checks, "the check-run read reached its page cap"));
+    }
+
+    private static Result<List<CheckRuns.Check>> checkRunPage(String page) {
+        Object json = Json.parseOrNull(page).orElse(null);
+        if (json == null || !(Json.at(json, "check_runs").orElse(null) instanceof List<?>)) {
+            return Result.of(Result.Outcome.FAILED, "a check-run page carries no check_runs array");
+        }
+        var checks = new ArrayList<CheckRuns.Check>();
+        for (Object run : Json.list(json, "check_runs")) {
+            Optional<String> runName = text(run, "name");
+            Optional<String> status = text(run, STATUS);
+            if (runName.isEmpty() || status.isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a check run carries no name or status");
+            }
+            checks.add(new CheckRuns.Check(runName.get(), checkState(status.get()), conclusionOf(run)));
+        }
+        return Result.ok(List.copyOf(checks));
+    }
+
+    /**
+     * The fallback of {@link #checks(String, String, String)}: the commit statuses and the check suites the credential
+     * can see, with the incomplete completeness the refused check-run read leaves.
+     */
+    private Result<CheckRuns> checksFromStatuses(String owner, String name, String commitSha) {
+        Response status = http.get(REPOS + owner + "/" + name + COMMITS + commitSha + STATUS_PATH);
+        if (!status.isOk()) {
+            return Result.failed(status);
+        }
+        Object json = Json.parseOrNull(status.body()).orElse(null);
+        if (json == null) {
+            return Result.of(Result.Outcome.FAILED, "the commit-status response is not JSON");
+        }
+        Result<List<CheckRuns.Check>> statuses = commitStatusChecks(json);
+        if (!statuses.isOk()) {
+            return statuses.asFailure();
+        }
+        Response suites = http.get(REPOS + owner + "/" + name + COMMITS + commitSha + CHECK_SUITES);
+        var checks = new ArrayList<>(Objects.requireNonNull(statuses.value()));
+        if (suites.isOk()) {
+            Result<List<CheckRuns.Check>> suiteChecks = suiteChecks(Json.parseOrNull(suites.body()).orElse(null));
+            if (!suiteChecks.isOk()) {
+                return suiteChecks.asFailure();
+            }
+            checks.addAll(Objects.requireNonNull(suiteChecks.value()));
+        } else if (suites.outcome() != Response.Outcome.HTTP_ERROR
+                || (suites.status() != 403 && suites.status() != 404)) {
+            return Result.failed(suites);
+        }
+        return Result.ok(CheckRuns.incomplete(checks,
+                "the credential cannot read the check runs of the commit; read the commit statuses and check suites"));
+    }
+
+    private static Result<List<CheckRuns.Check>> commitStatusChecks(Object json) {
+        var checks = new ArrayList<CheckRuns.Check>();
+        if (!(Json.at(json, "statuses").orElse(null) instanceof List<?> statuses)) {
+            return Result.of(Result.Outcome.FAILED, "the commit-status response carries no statuses array");
+        }
+        for (Object entry : statuses) {
+            Optional<String> context = text(entry, "context");
+            Optional<String> state = text(entry, STATE);
+            if (context.isEmpty() || state.isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a commit status carries no context or state");
+            }
+            checks.add(new CheckRuns.Check(context.get(), commitStatusState(state.get()),
+                    commitStatusConclusion(state.get())));
+        }
+        return Result.ok(List.copyOf(checks));
+    }
+
+    private static Result<List<CheckRuns.Check>> suiteChecks(Object suiteJson) {
+        var checks = new ArrayList<CheckRuns.Check>();
+        if (!(Json.at(suiteJson, "check_suites").orElse(null) instanceof List<?> suites)) {
+            return Result.of(Result.Outcome.FAILED, "the check-suite response carries no check_suites array");
+        }
+        for (Object suite : suites) {
+            Optional<String> suiteName = text(suite, "app", "name");
+            Optional<String> suiteStatus = text(suite, STATUS);
+            if (suiteName.isEmpty() || suiteStatus.isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a check suite carries no app name or status");
+            }
+            checks.add(new CheckRuns.Check(suiteName.get(), checkState(suiteStatus.get()), conclusionOf(suite)));
+        }
+        return Result.ok(List.copyOf(checks));
+    }
+
+    /**
+     * Creates a pull request ({@code POST /repos/{owner}/{repo}/pulls}).
+     *
+     * @param owner the repository owner
+     * @param name  the repository name
+     * @param head  the head branch, {@code owner:branch} for a fork's
+     * @param base  the base branch
+     * @param title the title
+     * @param body  the body
+     * @param draft whether the pull request is a draft
+     * @return the pull request's number and URL; a branch that already has an open pull request is {@code REJECTED}
+     *         with GitHub's detail
+     */
+    public Result<CreatedPayload> createPullRequest(String owner, String name, String head, String base, String title,
+            String body, boolean draft) {
+        var payload = new LinkedHashMap<String, Object>();
+        payload.put(TITLE, title);
+        payload.put(HEAD, head);
+        payload.put(BASE, base);
+        payload.put("body", body);
+        payload.put("draft", draft);
+        return created(http.send("POST", REPOS + owner + "/" + name + "/pulls", Json.write(payload), null));
+    }
+
+    /**
+     * Edits the body of a recorded pull request ({@code PATCH /repos/{owner}/{repo}/pulls/{number}}).
+     *
+     * @param owner  the repository owner
+     * @param name   the repository name
+     * @param number the pull request number
+     * @param body   the body to write
+     * @return the pull request's number and URL
+     */
+    public Result<CreatedPayload> editPullRequestBody(String owner, String name, int number, String body) {
+        return created(http.send("PATCH", REPOS + owner + "/" + name + PULLS + number,
+                Json.write(Map.of("body", body)), null));
+    }
+
+    private static Result<CreatedPayload> created(Response response) {
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        Object json = Json.parseOrNull(response.body()).orElse(null);
+        Optional<Integer> number = Json.string(json, MEMBER_NUMBER).flatMap(GitHubClient::count);
+        Optional<String> url = text(json, "html_url");
+        if (number.isEmpty() || number.get() < 1 || url.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the pull-request answer carries no number or URL");
+        }
+        return Result.ok(new CreatedPayload(number.get(), url.get()));
+    }
+
+    /**
+     * Lists the pull requests of one head branch in every state ({@code GET
+     * /repos/{owner}/{repo}/pulls?head=owner:branch&state=all}).
+     *
+     * @param owner     the repository owner
+     * @param name      the repository name
+     * @param headOwner the head repository's owner
+     * @param branch    the head branch
+     * @return the pull requests; {@code complete} is {@code false} when the page cap cut the list
+     */
+    public Result<List<PullRequestRow>> pullRequests(String owner, String name, String headOwner, String branch) {
+        String head = URLEncoder.encode(headOwner + ":" + branch, StandardCharsets.UTF_8);
+        PagedResult pages = http.getAll(REPOS + owner + "/" + name + "/pulls?head=" + head + "&state=all&per_page=100",
+                MAX_FILE_PAGES);
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
+            return Result.failed(pages.last());
+        }
+        var rows = new ArrayList<PullRequestRow>();
+        for (String page : pages.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> pullRequests)) {
+                return Result.of(Result.Outcome.FAILED, "a pull-request list page is not a JSON array");
+            }
+            for (Object pullRequest : pullRequests) {
+                Optional<Integer> number = Json.string(pullRequest, MEMBER_NUMBER).flatMap(GitHubClient::count);
+                Optional<PullRequest.State> state = Json.string(pullRequest, STATE)
+                        .flatMap(value -> stateOf(value, Json.at(pullRequest, "merged_at").isPresent()));
+                if (number.isEmpty() || number.get() < 1 || state.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED,
+                            "a pull-request list entry carries no number or no known state");
+                }
+                rows.add(new PullRequestRow(number.get(), state.get()));
+            }
+        }
+        return Result.ok(List.copyOf(rows), pages.complete());
+    }
+
+    /**
+     * Reads the state of one pull request ({@code GET /repos/{owner}/{repo}/pulls/{number}}), without the fields the
+     * pull-request view needs.
+     *
+     * @param owner  the repository owner
+     * @param name   the repository name
+     * @param number the pull request number
+     * @return the state; {@code FAILED} when the answer carries no usable state
+     */
+    public Result<PullRequest.State> pullRequestState(String owner, String name, int number) {
+        Response response = http.get(REPOS + owner + "/" + name + PULLS + number);
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        Object json = Json.parseOrNull(response.body()).orElse(null);
+        return Json.string(json, STATE).flatMap(value -> stateOf(value, Json.bool(json, MERGED)))
+                .map(Result::ok)
+                .orElseGet(() -> Result.of(Result.Outcome.FAILED, "the pull request answer carries no usable state"));
+    }
+
+    /**
+     * Closes one pull request without merging it ({@code PATCH /repos/{owner}/{repo}/pulls/{number}} with
+     * {@code state: closed}).
+     *
+     * @param owner  the repository owner
+     * @param name   the repository name
+     * @param number the pull request number
+     * @return whether the close was accepted
+     */
+    public Result<Boolean> closePullRequest(String owner, String name, int number) {
+        Response response = http.send("PATCH", REPOS + owner + "/" + name + PULLS + number,
+                Json.write(Map.of(STATE, "closed")), null);
+        return response.isOk() ? Result.ok(Boolean.TRUE) : Result.failed(response);
+    }
+
+    /**
+     * Lists the workflow runs of one head commit ({@code GET /repos/{owner}/{repo}/actions/runs?head_sha={sha}}).
+     *
+     * @param owner     the repository owner
+     * @param name      the repository name
+     * @param commitSha the head commit
+     * @return the runs; {@code complete} is {@code false} when the page cap cut the list
+     */
+    public Result<List<RunEntry>> workflowRuns(String owner, String name, String commitSha) {
+        PagedResult pages = http.getAll(REPOS + owner + "/" + name + ACTIONS_RUNS
+                + URLEncoder.encode(commitSha, StandardCharsets.UTF_8), MAX_RUN_PAGES);
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
+            return Result.failed(pages.last());
+        }
+        var runs = new ArrayList<RunEntry>();
+        for (String page : pages.pages()) {
+            Object json = Json.parseOrNull(page).orElse(null);
+            if (json == null || !(Json.at(json, "workflow_runs").orElse(null) instanceof List<?>)) {
+                return Result.of(Result.Outcome.FAILED, "a workflow-run page carries no workflow_runs array");
+            }
+            for (Object run : Json.list(json, "workflow_runs")) {
+                Optional<String> id = text(run, "id");
+                Optional<String> status = text(run, STATUS);
+                Optional<String> headSha = text(run, "head_sha");
+                if (id.isEmpty() || status.isEmpty() || headSha.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED, "a workflow run carries no id, status or head commit");
+                }
+                runs.add(RunEntry.builder().id(id.get()).name(Json.string(run, "name").orElse(""))
+                        .status(status.get()).headSha(headSha.get()).build());
+            }
+        }
+        return Result.ok(List.copyOf(runs), pages.complete());
+    }
+
+    /**
+     * Cancels one workflow run ({@code POST /repos/{owner}/{repo}/actions/runs/{id}/cancel}).
+     *
+     * @param owner the repository owner
+     * @param name  the repository name
+     * @param runId the run id
+     * @return whether the cancel was accepted
+     */
+    public Result<Boolean> cancelRun(String owner, String name, String runId) {
+        Response response = http.send("POST", REPOS + owner + "/" + name + "/actions/runs/" + runId + "/cancel", null,
+                null);
+        return response.isOk() ? Result.ok(Boolean.TRUE) : Result.failed(response);
+    }
+
+    /**
+     * One repository of an organisation's list: the owner and the name the forge reports.
+     *
+     * @param owner the owner login
+     * @param name  the repository name
+     */
+    public record RepositorySlug(String owner, String name) {
+    }
+
+    /**
+     * The organisation's repositories a read saw, with the completeness of the read.
+     *
+     * @param repositories the repositories in GitHub's order
+     * @param completeness whether the read is complete, or the bound that cut it
+     */
+    public record OrganisationRead(List<RepositorySlug> repositories, CheckRuns.Completeness completeness) {
+
+        /**
+         * @param repositories the repositories
+         * @param completeness the completeness of the read
+         */
+        public OrganisationRead {
+            repositories = List.copyOf(repositories);
+        }
+    }
+
+    /**
+     * One match of a code search: the repository, the path and the matched excerpt.
+     *
+     * @param owner   the owner login of the matched repository
+     * @param name    the name of the matched repository
+     * @param path    the path of the matched file
+     * @param excerpt the matched excerpt; empty where the answer carries none
+     */
+    @Builder
+    public record SearchHit(String owner, String name, String path, String excerpt) {
+    }
+
+    /**
+     * The matches of a code search a read saw, with the completeness of the read.
+     *
+     * @param hits         the matches in GitHub's order
+     * @param completeness whether the read is complete, or the bound that cut it
+     */
+    public record SearchAnswer(List<SearchHit> hits, CheckRuns.Completeness completeness) {
+
+        /**
+         * @param hits         the matches
+         * @param completeness the completeness of the read
+         */
+        public SearchAnswer {
+            hits = List.copyOf(hits);
+        }
+    }
+
+    /**
+     * Lists the repositories of an organisation ({@code GET /orgs/{org}/repos?type=all}). An organisation the
+     * credential cannot see (an installation that does not cover it) answers {@code 404}, which is
+     * {@link CheckRuns.Completeness#NOT_VISIBLE} and not an error: the forge reports a visibility answer.
+     *
+     * @param organisation the organisation login
+     * @return the repositories with the completeness of the read
+     */
+    public Result<OrganisationRead> organisationRepositories(String organisation) {
+        PagedResult pages = http.getAll("orgs/" + URLEncoder.encode(organisation, StandardCharsets.UTF_8)
+                + "/repos?type=all&per_page=100", MAX_ORGANISATION_PAGES);
+        if (pages.pages().isEmpty()) {
+            Response failed = pages.last();
+            return failed.outcome() == Response.Outcome.HTTP_ERROR && (failed.status() == 404 || failed.status() == 403)
+                    ? Result.ok(new OrganisationRead(List.of(), CheckRuns.Completeness.NOT_VISIBLE))
+                    : Result.failed(failed);
+        }
+        if (!pages.last().isOk()) {
+            return Result.failed(pages.last());
+        }
+        Result<List<RepositorySlug>> read = slugsOf(pages.pages());
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        List<RepositorySlug> repositories = Objects.requireNonNull(read.value());
+        Result<CheckRuns.Completeness> completeness = organisationCompleteness(organisation, pages.complete(),
+                repositories.size());
+        return completeness.isOk()
+                ? Result.ok(new OrganisationRead(repositories, completeness.value()))
+                : completeness.asFailure();
+    }
+
+    /**
+     * @param pages the pages of the organisation read
+     * @return the repositories they name; {@code FAILED} when a page is no JSON array or an entry carries no owner or
+     *         name
+     */
+    private static Result<List<RepositorySlug>> slugsOf(List<String> pages) {
+        var repositories = new ArrayList<RepositorySlug>();
+        for (String page : pages) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> entries)) {
+                return Result.of(Result.Outcome.FAILED, "an organisation repository page is not a JSON array");
+            }
+            for (Object entry : entries) {
+                Optional<String> owner = text(entry, MEMBER_OWNER, LOGIN);
+                Optional<String> name = text(entry, MEMBER_NAME);
+                if (owner.isEmpty() || name.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED, "an organisation repository carries no owner or name");
+                }
+                repositories.add(new RepositorySlug(owner.get(), name.get()));
+            }
+        }
+        return Result.ok(List.copyOf(repositories));
+    }
+
+    /**
+     * The completeness of the organisation read: a cut page is {@code PAGE_CAP}; a totals read the credential may not
+     * make — a rate limit included, which keeps its own outcome — or one whose total exceeds the list is
+     * {@code NOT_VISIBLE}, never a complete list of a population the read cannot show to be whole.
+     */
+    private Result<CheckRuns.Completeness> organisationCompleteness(String organisation, boolean allPagesRead,
+            int listed) {
+        if (!allPagesRead) {
+            return Result.ok(CheckRuns.Completeness.PAGE_CAP);
+        }
+        Result<Integer> reported = reportedRepositoryCount(organisation);
+        if (reported.outcome() == Result.Outcome.RATE_LIMITED) {
+            return reported.asFailure();
+        }
+        if (reported.isOk() && listed >= Objects.requireNonNull(reported.value())) {
+            return Result.ok(CheckRuns.Completeness.COMPLETE);
+        }
+        return Result.ok(CheckRuns.Completeness.NOT_VISIBLE);
+    }
+
+    /**
+     * Reads the number of repositories GitHub reports for the organisation ({@code GET /orgs/{org}}). Its
+     * {@code total_private_repos} member is the owner's field and an installation token may not receive it; the
+     * comparison then covers the public population, which is the assumption this read rests on.
+     *
+     * @param organisation the organisation login
+     * @return the reported total, or the failed read
+     */
+    private Result<Integer> reportedRepositoryCount(String organisation) {
+        Response response = http.get("orgs/" + URLEncoder.encode(organisation, StandardCharsets.UTF_8));
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        Object json = Json.parseOrNull(response.body()).orElse(null);
+        Optional<Integer> publicRepos = Json.string(json, "public_repos").flatMap(GitHubClient::count);
+        if (publicRepos.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the organisation answer carries no repository count");
+        }
+        int privateRepos = Json.string(json, "total_private_repos").flatMap(GitHubClient::count).orElse(0);
+        return Result.ok(publicRepos.get() + privateRepos);
+    }
+
+    /**
+     * Reads the label list of one repository ({@code GET /repos/{owner}/{repo}/labels}).
+     *
+     * @param owner the repository owner
+     * @param name  the repository name
+     * @return the label names with the completeness of the read
+     */
+    public Result<RepositoryLabels> labels(String owner, String name) {
+        return RepositoryLabels.read(http.getAll(REPOS + owner + "/" + name + "/labels?per_page=100",
+                MAX_LABEL_PAGES));
+    }
+
+    /**
+     * Searches the code of an organisation ({@code GET /search/code}, with the organisation qualifier the caller put in
+     * the query). The search is read in the {@code text-match} media type, because the excerpt of a match travels only
+     * there. The provider's {@code incomplete_results} flag and a result count above the matches it listed are
+     * {@link CheckRuns.Completeness#PROVIDER_RESULT_CAP}; a page bound the caller's cap stopped is
+     * {@link CheckRuns.Completeness#PAGE_CAP}.
+     *
+     * @param query the search text, already restricted to the organisation
+     * @return the matches with the completeness of the read
+     */
+    public Result<SearchAnswer> codeSearch(String query) {
+        String target = "search/code?q=" + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&per_page=100";
+        var hits = new ArrayList<SearchHit>();
+        boolean flagged = false;
+        boolean capped = false;
+        int totalCount = 0;
+        Response response = http.getWithHeaders(target, TEXT_MATCH_HEADERS).response();
+        int page = 0;
+        while (response.isOk()) {
+            page++;
+            Result<SearchPage> read = searchPageOf(response.body());
+            if (!read.isOk()) {
+                return read.asFailure();
+            }
+            SearchPage answer = Objects.requireNonNull(read.value());
+            flagged = flagged || answer.incompleteResults();
+            totalCount = page == 1 ? answer.totalCount() : totalCount;
+            hits.addAll(answer.hits());
+            Optional<URI> next = Optional.ofNullable(response.next());
+            if (next.isEmpty()) {
+                return Result.ok(new SearchAnswer(hits, searchCompleteness(flagged, capped, totalCount, hits.size())));
+            }
+            if (page >= MAX_SEARCH_PAGES || !http.endpoint().sameOrigin(next.get())) {
+                capped = true;
+                return Result.ok(new SearchAnswer(hits, searchCompleteness(flagged, capped, totalCount, hits.size())));
+            }
+            response = http.getWithHeaders(next.get().toString(), TEXT_MATCH_HEADERS).response();
+        }
+        return Result.failed(response);
+    }
+
+    /**
+     * One page of a code search, with the members the completeness decision reads.
+     *
+     * @param totalCount        the result count the forge reports
+     * @param incompleteResults whether the forge flagged its own answer as incomplete
+     * @param hits              the matches of the page
+     */
+    private record SearchPage(int totalCount, boolean incompleteResults, List<SearchHit> hits) {
+    }
+
+    /**
+     * @param body one page of the code search
+     * @return the page; {@code FAILED} when the body is no JSON object or carries no count, flag or items array
+     */
+    private static Result<SearchPage> searchPageOf(String body) {
+        Object json = Json.parseOrNull(body).orElse(null);
+        if (!(json instanceof Map<?, ?> answer)) {
+            return Result.of(Result.Outcome.FAILED, "a code-search page is no JSON object");
+        }
+        Optional<Integer> totalCount = Json.string(answer, "total_count").flatMap(GitHubClient::count);
+        if (totalCount.isEmpty() || Json.at(answer, "incomplete_results").isEmpty()
+                || Json.at(answer, "items").isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "a code-search page carries no count, flag or items");
+        }
+        Result<List<SearchHit>> hits = searchHits(answer);
+        if (!hits.isOk()) {
+            return hits.asFailure();
+        }
+        return Result.ok(new SearchPage(totalCount.get(), Json.bool(answer, "incomplete_results"),
+                Objects.requireNonNull(hits.value())));
+    }
+
+    private static Result<List<SearchHit>> searchHits(Object json) {
+        var hits = new ArrayList<SearchHit>();
+        for (Object item : Json.list(json, "items")) {
+            Optional<String> fullName = text(item, MEMBER_REPOSITORY, "full_name");
+            Optional<String> path = text(item, "path");
+            if (fullName.isEmpty() || path.isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a code-search match carries no repository or path");
+            }
+            int slash = fullName.get().indexOf('/');
+            if (slash < 1 || slash == fullName.get().length() - 1) {
+                return Result.of(Result.Outcome.FAILED, "a code-search match names no repository path");
+            }
+            String excerpt = Json.list(item, "text_matches").stream()
+                    .map(fragment -> Json.string(fragment, "fragment").orElse("")).findFirst().orElse("");
+            hits.add(new SearchHit(fullName.get().substring(0, slash), fullName.get().substring(slash + 1),
+                    path.get(), excerpt));
+        }
+        return Result.ok(List.copyOf(hits));
+    }
+
+    /**
+     * The completeness of a search read: the provider's own flag first, because it says the forge shortened its
+     * answer; the page bound of this read next, because the read then stopped before the count could be compared;
+     * and a result count above the matches listed last, because the forge's own cap on search results shortened the
+     * answer without a further page.
+     */
+    private static CheckRuns.Completeness searchCompleteness(boolean flagged, boolean capped, int totalCount,
+            int listed) {
+        if (flagged) {
+            return CheckRuns.Completeness.PROVIDER_RESULT_CAP;
+        }
+        if (capped) {
+            return CheckRuns.Completeness.PAGE_CAP;
+        }
+        return totalCount > listed ? CheckRuns.Completeness.PROVIDER_RESULT_CAP : CheckRuns.Completeness.COMPLETE;
+    }
+
+    /**
+     * Reads one file of a repository at a ref ({@code GET /repos/{owner}/{repo}/contents/{path}?ref=}). A directory, a
+     * symbolic link and a submodule are the closed {@link RepositoryFile.Refusal refusals} and are never followed; a
+     * file above GitHub's one-megabyte inline limit is answered with an empty content and
+     * {@link CheckRuns.Completeness#PROVIDER_RESULT_CAP}.
+     *
+     * @param owner the repository owner
+     * @param name  the repository name
+     * @param path  the file path
+     * @param ref   the ref the file is read at
+     * @return the file; {@code NOT_FOUND} when the ref or the path does not resolve; {@code REJECTED} for an entry
+     *         that is no file
+     */
+    public Result<RepositoryFile> repositoryFile(String owner, String name, String path, String ref) {
+        Response response = http.get(REPOS + owner + "/" + name + "/contents/" + encodedPath(path) + "?ref="
+                + URLEncoder.encode(ref, StandardCharsets.UTF_8));
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        Object json = Json.parseOrNull(response.body()).orElse(null);
+        if (json instanceof List<?>) {
+            return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.DIRECTORY.detail());
+        }
+        Optional<String> type = text(json, "type");
+        if (type.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the contents answer names no entry type");
+        }
+        return switch (type.get()) {
+            case "file" -> fileOf(json, path, ref);
+            case "dir" -> Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.DIRECTORY.detail());
+            case "symlink" -> Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SYMBOLIC_LINK.detail());
+            case "submodule" -> Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SUBMODULE.detail());
+            default -> Result.of(Result.Outcome.FAILED, "the contents answer names no file entry");
+        };
+    }
+
+    /**
+     * The file of a {@code type: file} contents answer: its blob identity and its content, decoded from the base64
+     * GitHub returns. An encoding other than {@code base64} is the file beyond GitHub's inline limit: it is
+     * {@link CheckRuns.Completeness#PROVIDER_RESULT_CAP} with an empty content, never a whole file.
+     */
+    private static Result<RepositoryFile> fileOf(Object json, String path, String ref) {
+        return RepositoryFile.read(path, ref, text(json, "sha").orElse(null),
+                text(json, "encoding").orElse(null), Json.string(json, "content").orElse(null));
+    }
+
+    /** @return the path with every segment encoded, its separators kept; a space is {@code %20}, never {@code +} */
+    private static String encodedPath(String path) {
+        return Arrays.stream(path.split("/", -1))
+                .map(segment -> URLEncoder.encode(segment, StandardCharsets.UTF_8).replace("+", "%20"))
+                .reduce((left, right) -> left + "/" + right).orElse("");
+    }
+
+    private static CheckRuns.State checkState(String status) {
+        return switch (status) {
+            case "queued", "waiting", "pending", "requested" -> CheckRuns.State.QUEUED;
+            case "in_progress" -> CheckRuns.State.IN_PROGRESS;
+            case "completed" -> CheckRuns.State.COMPLETED;
+            default -> CheckRuns.State.UNKNOWN;
+        };
+    }
+
+    private static CheckRuns.State commitStatusState(String state) {
+        return "pending".equals(state) ? CheckRuns.State.IN_PROGRESS : CheckRuns.State.COMPLETED;
+    }
+
+    private static CheckRuns.Conclusion commitStatusConclusion(String state) {
+        return switch (state) {
+            case "success" -> CheckRuns.Conclusion.SUCCESS;
+            case "failure", "error" -> CheckRuns.Conclusion.FAILURE;
+            default -> CheckRuns.Conclusion.NONE;
+        };
+    }
+
+    private static CheckRuns.Conclusion conclusionOf(Object check) {
+        Optional<String> conclusion = text(check, "conclusion");
+        if (conclusion.isEmpty()) {
+            return CheckRuns.Conclusion.NONE;
+        }
+        return switch (conclusion.get()) {
+            case "success" -> CheckRuns.Conclusion.SUCCESS;
+            case "failure" -> CheckRuns.Conclusion.FAILURE;
+            case "neutral" -> CheckRuns.Conclusion.NEUTRAL;
+            case "cancelled" -> CheckRuns.Conclusion.CANCELLED;
+            case "skipped" -> CheckRuns.Conclusion.SKIPPED;
+            case "timed_out" -> CheckRuns.Conclusion.TIMED_OUT;
+            case "action_required" -> CheckRuns.Conclusion.ACTION_REQUIRED;
+            case "stale" -> CheckRuns.Conclusion.STALE;
+            case "startup_failure" -> CheckRuns.Conclusion.STARTUP_FAILURE;
+            default -> CheckRuns.Conclusion.NONE;
+        };
     }
 
     private static Optional<HeadRepository> headRepositoryOf(@Nullable Object json) {

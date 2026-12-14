@@ -35,8 +35,9 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * {@link PlanArchiveRecovery} archives every ended plan left under {@code plans/} after a crash and reports a plan
- * present under both directories as a fault naming its id, never arbitrating it (PM-WF-13; R14). Candidates come from
- * positive evidence only: an identifier for a name and a status present.
+ * present under both directories, and an ended plan whose transaction journal is still open, as a fault naming its id,
+ * never arbitrating it (PM-WF-13; R14). Candidates come from positive evidence only: an identifier for a name and a
+ * status present.
  */
 @EnableGeneratorController
 @DisplayName("Plan archive recovery")
@@ -99,20 +100,47 @@ class PlanArchiveRecoveryTest {
     }
 
     @Test
-    @DisplayName("an ended plan with an open journal is left for the next recovery, not moved")
+    @DisplayName("an ended plan with an open journal is a fault naming it on every pass, and is not moved")
     void journalOpenStays() throws Exception {
         var planId = planId();
         PlanArchiveFixtures.writeEndedPlan(store, planId);
         var journal = store.planScope(planId).journalFile();
         Files.writeString(journal, "{}", StandardCharsets.UTF_8);
 
-        var outcome = PlanArchiveRecovery.recover(locks, store);
+        var first = PlanArchiveRecovery.recover(locks, store);
+        var second = PlanArchiveRecovery.recover(locks, store);
 
-        assertAll("the open journal",
-                () -> assertEquals(new PlanArchiveRecovery.Done(List.of()), outcome,
-                        "an open journal must not be archived"),
+        var faulted = assertInstanceOf(PlanArchiveRecovery.Faulted.class, first,
+                "a retained journal must be a fault, never silence");
+        assertAll("the retained journal",
+                () -> assertEquals(List.of(), faulted.archived(), "nothing may be archived"),
+                () -> assertTrue(faulted.faults().stream().allMatch(fault -> fault.contains(planId)),
+                        "the fault must name the plan id"),
+                () -> assertTrue(faulted.faults().stream().allMatch(fault -> fault.contains("journal")),
+                        "the fault must name the retained journal"),
+                () -> assertEquals(faulted, second, "the second pass must report the same fault"),
                 () -> assertTrue(Files.exists(plans().resolve(planId)), "the plan must stay under plans/"),
                 () -> assertFalse(Files.exists(archive(planId)), "nothing may reach the archive"));
+    }
+
+    @Test
+    @DisplayName("a plan whose journal was healed is archived and named by no fault, the matched control")
+    void journalHealedIsArchived() throws Exception {
+        var planId = planId();
+        PlanArchiveFixtures.writeEndedPlan(store, planId);
+        var journal = store.planScope(planId).journalFile();
+        Files.writeString(journal, "{}", StandardCharsets.UTF_8);
+        PlanArchiveRecovery.recover(locks, store);
+        Files.delete(journal);
+
+        var outcome = PlanArchiveRecovery.recover(locks, store);
+
+        assertAll("the healed journal",
+                () -> assertEquals(new PlanArchiveRecovery.Done(List.of(planId)), outcome,
+                        "a healed journal must let the plan be archived"),
+                () -> assertTrue(Files.exists(archive(planId).resolve("mcp/status.json")),
+                        "the archive must hold the healed plan"),
+                () -> assertFalse(Files.exists(plans().resolve(planId)), "the live directory must be gone"));
     }
 
     @Test

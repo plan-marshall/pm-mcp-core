@@ -30,5 +30,5 @@ import lombok.Builder;
  */
 @Builder
 public record PullRequestFixture(String title, String body, String author, String baseBranch, String headBranch,
-                                 String headSha, List<String> paths, int targetProjectId) {
+String headSha, List<String> paths, int targetProjectId) {
 }

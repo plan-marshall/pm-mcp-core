@@ -82,7 +82,8 @@ public final class DecoyPlacement implements AutoCloseable {
 
     /**
      * The manifest name every stage's placement of one home shares, so a live placement of one stage refuses another and
-     * a killed placement is recovered by the next run of any stage.
+     * a killed placement is recovered by the next run of one of the two stages that derive it — {@code isolation} and
+     * {@code paths} — both through {@link #manifestFor(Path, String)}.
      */
     public static final String MANIFEST_NAME = "pm-decoy";
 

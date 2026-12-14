@@ -216,7 +216,7 @@ no transition and no task progress for at least the stalled threshold, with the 
 span, the scope's position (the call path of its call stack and its plan instance version) and the one `plan_stalled`
 audit record of an episode, which carries the position and the correlation ids its status names, together with the
 shared shapes `Awaited` and `CorrelationIds` the hold `overdue` fills, and the release of a hold that clears by itself;
-the acts of the hold and the pause the same bullet names are not traced here. Not implemented yet: the hold `overdue`
+the acts of the hold the same bullet names are not traced here. Not implemented yet: the hold `overdue`
 with its causes and its `plan_overdue` record
 (link:plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`]), with its acts
 (link:plans/plan-and-epic-control.adoc[`plan-and-epic-control`])): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StalledScopeDetector.java[StalledScopeDetector]
@@ -319,7 +319,10 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveRecoveryTest
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanLocationTest.java[PlanLocationTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_start_drain_and_recovery[Runtime Start Developer Guide § The Start Sequence, the Drain and the Recovery],
-link:../pm-runtime/doc/adr/runtime-start/016-the-sweep-removes-pending-entry-residue-by-evidence.adoc[ADR runtime-start/016]
+link:../pm-core/doc/developer/core-store.adoc#_plan_archive[Scope Stores Developer Guide § The Plan Archive],
+link:../pm-core/doc/developer/core-store.adoc#_plan_location[Scope Stores Developer Guide § The Plan Location by Id],
+link:../pm-runtime/doc/adr/runtime-start/016-the-sweep-removes-pending-entry-residue-by-evidence.adoc[ADR runtime-start/016],
+link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109]
 
 [#PM-ARCH-11]
 === PM-ARCH-11: The Operator's Two Clients & Their Contract
@@ -751,6 +754,42 @@ link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-closed-re
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/016-the-merge-and-the-enqueue-carry-the-expected-head-to-the-forge.adoc[ADR provider-ci/016],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/017-the-refusal-class-is-one-closed-type-with-a-table-per-forge.adoc[ADR provider-ci/017]
 
+Implementation (the finalize operations this plan adds to the CI contract: the check read `ci.checks`, whose
+`CheckRuns.green()` answers `false` for an incomplete read however green the checks it saw, the pull-request creation
+`ci.pr-create` with the body re-render, the pull-request find `ci.pr-find` over a head branch, the pull-request close
+`ci.pr-close` with its reason comment, the run cancel `ci.cancel-run`, and the closed `unsupported` outcome of the
+contract for an operation a provider cannot perform):
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CheckRuns.java[CheckRuns],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequestCreation.java[PullRequestCreation],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequestLookup.java[PullRequestLookup],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequestClosure.java[PullRequestClosure],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/RunCancellation.java[RunCancellation],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/UnsupportedOperation.java[UnsupportedOperation],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CiProvider.java[CiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCiProvider.java[GitHubCiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubClient.java[GitHubClient],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabCiProvider.java[GitLabCiProvider],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabClient.java[GitLabClient]
+
+Verified by: link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CheckRunsTest.java[CheckRunsTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiOperationConformanceTest.java[CiOperationConformanceTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiOperationsTest.java[GitHubCiOperationsTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubOperationConformanceTest.java[GitHubOperationConformanceTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiOperationsTest.java[GitLabCiOperationsTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabOperationConformanceTest.java[GitLabOperationConformanceTest]
+
+Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-check-read[The CI Provider Contract
+Developer Guide § The Check Read],
+link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-pull-request-creation[§ The Pull-Request Creation],
+link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-pull-request-find[§ The Pull-Request Find],
+link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-pull-request-close-and-the-run-cancel[§ The
+Pull-Request Close and the Run Cancel],
+link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-closed-unsupported-answer[§ The Closed Unsupported
+Answer],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/020-an-incomplete-check-read-is-never-green.adoc[ADR provider-ci/020],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/021-the-comment-precedes-the-close-and-a-retry-reads-first.adoc[ADR provider-ci/021],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/022-the-closed-unsupported-answer-is-its-own-outcome.adoc[ADR provider-ci/022]
+
 Implementation (the last bullet, the archived plan records readable by their id and read only in the project's machine
 store: the plan archive writer that moves a plan's directory into `archive/<plan_id>/` as one rename, the recovery of a
 move a crash cut off, and the location of a plan by its id; the finalize steps, the sanity check, the pre-merge barrier,
@@ -990,20 +1029,26 @@ link:../pm-core/doc/adr/core-store/103-the-register-item-is-its-last-readable-li
 Implementation (of the staging-time surface disjointness of an epic's staged plans: the declared surface of a row
 resolved against a workspace view of the files git tracks at the epic's `HEAD`, the module directories of module
 discovery and the ignored paths, with the `surface_undeclared` refusal naming its offending entries; and the staging
-check comparing a candidate with the epic's live rows, refusing `surface_overlap` when an overlap is not ordered through
-`prerequisites` and exposing the shared-file count the admission compares with `overlap_max_files`; the assembly's
-construction of the workspace view and the admission at start are not implemented here):
+check comparing a candidate with the population of one epic, named by `EpicPopulation` with every row attributed to the
+epic of its queue file and a row of another epic refused `foreign_population_row`, refusing `surface_overlap` when an
+overlap is not ordered through `prerequisites`, never comparing a member ordered with the candidate, evaluating every
+unordered member so one refusal names every member it cannot evaluate beside every overlap, and exposing the shared-file
+count the admission compares with `overlap_max_files`; the assembly's construction of the workspace view and of the
+population, and the admission at start, are not implemented here):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/WorkspaceView.java[WorkspaceView],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DeclaredSurface.java[DeclaredSurface],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicPopulation.java[EpicPopulation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicStagingCheck.java[EpicStagingCheck]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/DeclaredSurfaceTest.java[DeclaredSurfaceTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicPopulationTest.java[EpicPopulationTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicStagingCheckTest.java[EpicStagingCheckTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_declared_surface_of_a_queue_row[Epic Package Developer Guide § The Declared Surface of a Queue Row],
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_staging_check[Epic Package Developer Guide § The Staging Check],
 link:../pm-workflow/doc/adr/workflow-epic/001-the-surface-check-takes-the-workspace-as-a-value.adoc[ADR workflow-epic/001],
-link:../pm-workflow/doc/adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR workflow-epic/002]
+link:../pm-workflow/doc/adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR workflow-epic/002],
+link:../pm-workflow/doc/adr/workflow-epic/004-the-staging-population-is-one-epics-rows.adoc[ADR workflow-epic/004]
 
 [#PM-WF-16]
 === PM-WF-16: Reusable Compound Sub-Workflows & Config-Driven Git Commit/Push
@@ -1357,6 +1402,37 @@ link:../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification Dev
 link:../pm-workflow/doc/developer/workflow-scenario.adoc[Scenario Replay Harness Developer Guide],
 link:../pm-workflow/doc/adr/workflow-engine/013-link-states-await-the-operator-act.adoc[ADR workflow-engine/013]
 
+[#PM-WF-21]
+=== PM-WF-21: Reports to the Operator
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-21[PM-WF-21]
+
+Implementation (the reports' record, their catalogue and their store: the three events of the report journal with the
+strict codec of the shipped schema file, the fifteen kinds with their wire names, the subject and body keys they derive,
+the closed kind of detail each carries and the transition that owns it, the journal with its own leaf lock, its fold, its
+identity above the highest id ever allocated — the `last_report_id` of a `deleted` event included — and the read acts that
+mark reports read for every device of the machine; the writer seam a transition calls after its own transaction
+committed, with the durable intent that carries an owed report to the next start, and the one source that exists at this
+head, `plan.hold_released` for a stall that clears by itself; the endpoints, the list, the routes, the completion report
+and the sources of the other fourteen kinds are not built here):
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReportEvent.java[ReportEvent],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReportEventCodec.java[ReportEventCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReportKind.java[ReportKind],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReportJournal.java[ReportJournal],
+link:../pm-core/src/main/java/de/planmarshall/core/service/ReportSink.java[ReportSink],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldReleasedReport.java[HoldReleasedReport]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReportEventCodecTest.java[ReportEventCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReportEventSchemaParityTest.java[ReportEventSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReportKindTest.java[ReportKindTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReportJournalTest.java[ReportJournalTest] (the fold and its
+reload, the id after a `deleted` event, two concurrent appends, a torn tail, the owed report written once at the next
+start, the read acts), link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldReleasedReportTest.java[HoldReleasedReportTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_report_journal[Scope Stores Developer Guide § The Report
+Journal], link:../pm-runtime/doc/developer/runtime-start.adoc#_the_released_holds_report[Runtime Start Developer Guide § The
+Released Hold's Report], link:../pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc[ADR core-store/110]
+
 [#PM-WF-23]
 === PM-WF-23: Operator Acts on Plans and Epics
 
@@ -1364,8 +1440,8 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-23[PM-WF-23]
 
 Implementation (the end of a plan and of an epic as the engine port the runtime calls: the request types of the plan end
 (plan id, outcome of `cancelled`, `abandoned`, `released` or `aborted`, reason, channel and device) and of the epic end
-(epic id, terminal reason, reason), each answering `ended` or a refusal with its cause; the pause, the start, the holds,
-the resolve acts and the operator endpoints are not traced here): link:../pm-core/src/main/java/de/planmarshall/core/spi/ScopeEnd.java[ScopeEnd]
+(epic id, terminal reason, reason), each answering `ended` or a refusal with its cause; the holds, the resolve acts and
+the operator endpoints are not traced here): link:../pm-core/src/main/java/de/planmarshall/core/spi/ScopeEnd.java[ScopeEnd]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/spi/ScopeEndTest.java[ScopeEndTest]
 
@@ -1381,6 +1457,36 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/Epi
 
 Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_acts_on_an_ended_epic[Epic Package Developer Guide § The Acts on an Ended Epic],
 link:../pm-workflow/doc/adr/workflow-epic/003-an-ended-epic-refuses-every-act.adoc[ADR workflow-epic/003]
+
+Implementation (the operator's pause and start of a plan: the typed `pause` record of the workflow state and the
+activity derived on read from it; the acts that write and clear the record with their audit, their refusals and the
+withdrawal at the point `now`; the lock-free reader the task protocol asks before it offers a task; the three pause
+points of the engine, also across a restart; the worker-end port the pause at once issues): link:../pm-core/src/main/java/de/planmarshall/core/store/PlanPauseRecord.java[PlanPauseRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus] (`activity()`),
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanActivityActs.java[PlanActivityActs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanActRefusal.java[PlanActRefusal],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/StoredPlanPause.java[StoredPlanPause],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/WorkerEndPort.java[WorkerEndPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StalledScopeDetector.java[StalledScopeDetector] (the
+paused fact is derived from the stored record)
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/PlanPauseRecordTest.java[PlanPauseRecordTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanActivityActsTest.java[PlanActivityActsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/StoredPlanPauseTest.java[StoredPlanPauseTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolOfferTest.java[TaskProtocolOfferTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/WorkflowEngineTest.java[WorkflowEngineTest] (the pause
+points), link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/EngineResumeTest.java[EngineResumeTest] (the
+pause across a restart), link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StalledScopeDetectorTest.java[StalledScopeDetectorTest]
+(a paused plan is never stalled, from its stored record)
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_operators_pause_and_the_activity_it_derives[Scope Stores § The Operator's Pause and the Activity It Derives],
+link:../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[Primitive SPI § The Engine Ports],
+link:../pm-workflow/doc/developer/workflow-task.adoc#_the_operators_acts_on_a_plans_activity[Task Protocol § The Operator's Acts on a Plan's Activity],
+link:../pm-workflow/doc/developer/workflow-engine.adoc#_the_pause_points[Workflow Engine § The Pause Points],
+link:../pm-core/doc/adr/core-store/104-the-pause-is-a-typed-member-and-the-stored-reader-derives-it-without-a-lock.adoc[ADR core-store/104],
+link:../pm-workflow/doc/adr/workflow-engine/029-the-pause-points-hold-in-the-engine.adoc[ADR workflow-engine/029],
+link:../pm-workflow/doc/adr/workflow-task/007-the-acts-live-in-the-engine-and-the-runtime-operations-are-a-port.adoc[ADR workflow-task/007]
 
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides
@@ -1915,7 +2021,11 @@ link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/
 and
 link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/SingleOpeningPointTest.java[SingleOpeningPointTest];
 documented in link:../pm-providers/pm-provider-git/doc/adr/provider-git/017-the-foundation-is-a-snapshot-dependency-on-git-core.adoc[ADR provider-git/017]
-to link:../pm-providers/pm-provider-git/doc/adr/provider-git/020-the-project-reads-are-matched-to-the-library-per-operation.adoc[ADR provider-git/020].
+to link:../pm-providers/pm-provider-git/doc/adr/provider-git/020-the-project-reads-are-matched-to-the-library-per-operation.adoc[ADR provider-git/020],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/021-a-refused-path-is-named-by-a-non-blank-detail.adoc[ADR provider-git/021]
+(the detail of a refused path, blank paths included) and
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/022-the-start-point-of-an-existing-branch-is-checked.adoc[ADR provider-git/022]
+(the checked start point of a worktree addition).
 
 Implementation (the four project reads of the git contract, served natively in process on JGit with typed inputs and
 closed outcomes — `git.status` with its ignored listing, `git.merge-base`, `git.read-tree-at` and `git.blame`; the CLI
@@ -1961,8 +2071,9 @@ link:../pm-providers/pm-provider-git/doc/adr/provider-git/015-the-range-log-is-i
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/016-the-snapshot-is-a-commit-of-a-temporary-tree-and-the-capture-ref-is-conditional.adoc[ADR provider-git/016]
 
 Implementation (the CI contract's provider operations on the native variant: `ci.whoami`, `ci.issue-view`,
-`ci.issue-comment` and `ci.pr-view`, each returning the closed outcome; the CLI variant, the four cross-repository reads
-and the grant check are not implemented yet): module link:../pm-providers/pm-provider-ci/pom.xml[pm-provider-ci] with
+`ci.issue-comment` and `ci.pr-view`, each returning the closed outcome; the four reads beyond the project's own
+repository are traced in the paragraph below, and the CLI variant and the grant check are not implemented yet): module
+link:../pm-providers/pm-provider-ci/pom.xml[pm-provider-ci] with
 link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CiProvider.java[CiProvider],
 link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CiProviders.java[CiProviders],
 link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCiProvider.java[GitHubCiProvider],
@@ -2026,6 +2137,42 @@ link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/
 Documentation (the commit message in memory):
 link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc#_git_stage_and_commit[Commit Primitives Developer Guide § `git.stage-and-commit`],
 link:../pm-providers/pm-provider-git/doc/developer/provider-git.adoc#_the_consumer_of_the_commit_set[Cache Repository Operations Developer Guide § The Consumer of the Commit Set]
+
+Implementation (the four reads beyond the project's own repository: `ci.org-repos`, `ci.code-search`, `ci.repo-file`
+and `ci.labels`, served by both native adapters against a `GrantedTarget` the caller has already checked, each answered
+with the completeness of the read — `page_cap`, `provider_result_cap`, `not_visible` — and with the forge's reset
+instant on a rate limit; a GitHub organisation grant mints its installation token without a `repositories` member, a
+single-repository grant names exactly one; the grant record, its check and the operator's act are owed outside
+(PLAN-CL-69 and the assembly wiring), and so are the Forgejo mappings): module
+link:../pm-providers/pm-provider-ci[pm-provider-ci] with
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CiProvider.java[CiProvider],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/GrantedTarget.java[GrantedTarget],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/OrganisationRepositories.java[OrganisationRepositories],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CodeSearch.java[CodeSearch],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CodeSearchMatch.java[CodeSearchMatch],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/RepositoryFile.java[RepositoryFile],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/RepositoryLabels.java[RepositoryLabels],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CheckRuns.java[CheckRuns] (its
+`Completeness` is the completeness of every read of the contract), and the adapters
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCiProvider.java[GitHubCiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubClient.java[GitHubClient],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/InstallationTokens.java[InstallationTokens],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubOperation.java[GitHubOperation],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabCiProvider.java[GitLabCiProvider],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabClient.java[GitLabClient]
+
+Verified by: link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/ReadCompletenessTest.java[ReadCompletenessTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiOperationListTest.java[CiOperationListTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiOperationConformanceTest.java[CiOperationConformanceTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiProviderTest.java[GitHubCiProviderTest] (the page cap, the organisation whose installation omits repositories, the missing installation, the rate limit, the labels, the cross-origin refusal, the search flag, the complete search, the page bound, the qualifier refusal, the file read, the directory, the link and the submodule refusals, the oversized file and the traversal refusal),
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/InstallationTokensTest.java[InstallationTokensTest] (the organisation token without `repositories` and the single-repository one),
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubOperationTest.java[GitHubOperationTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest] (the group list with its subgroups, the invisible group, the labels, the file, the directory, the link, the submodule, the unresolved ref, the oversized file, the traversal, the group search, its unavailability and its page bound)
+
+Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[CI Provider Contract Developer Guide § The Granted Reads Beyond the Project],
+link:../pm-providers/pm-provider-github/doc/developer/provider-github.adoc[`provider-github` Developer Guide § The Granted Reads Beyond the Project],
+link:../pm-providers/pm-provider-gitlab/doc/developer/provider-gitlab.adoc[`provider-gitlab` Developer Guide § The Granted Reads Beyond the Project],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023]
 
 [#PM-EXEC-6]
 === PM-EXEC-6: Adaptive Build Timeouts, Coverage Parsing & Gate Honesty
@@ -2408,6 +2555,24 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/PathConfinementTest.jav
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_project_resolution[Scope Stores Developer Guide § The Project Resolution],
 link:../pm-core/doc/adr/core-store/037-project-resolution-file-based-from-the-pointer-files.adoc[ADR core-store/037]
+
+Implementation (the four granted provider reads, as far as a provider module carries them: the target of a read is a
+checked `GrantedTarget`, a repository of another origin is refused before anything is sent, a repository-file path with
+a segment outside the repository is refused before anything is sent, and a directory, a symbolic link and a submodule
+are a closed refusal that is never followed; the grant record, its three stores, the check that refuses an access
+without a grant and the operator's act are owed outside — PLAN-CL-69 and the workflow engine):
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/GrantedTarget.java[GrantedTarget],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/RepositoryFile.java[RepositoryFile],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCiProvider.java[GitHubCiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/InstallationTokens.java[InstallationTokens],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabCiProvider.java[GitLabCiProvider]
+
+Verified by: link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiProviderTest.java[GitHubCiProviderTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiOperationValuesTest.java[CiOperationValuesTest]
+
+Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[CI Provider Contract Developer Guide § The Granted Reads Beyond the Project],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023]
 
 [#PM-SEC-3]
 === PM-SEC-3: Operator Channel Isolation (Operator CLI & Paired Web Devices)
@@ -3122,11 +3287,13 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/ClassesStageEva
 
 Implementation (the measured-or-not verdicts of the `faults` and `resumability` stages: the fault matrix credits only a
 detection the runtime measured on the trial's own job, so a matrix no record measures is `not_measured` and settles no
-eligibility, and the resume runs the draft's declared form with the session id the first job's structured result carries —
-the assembly's `session_id` fill is owed, see § After PLAN-V2-287 of
-link:plans/profile-verification-stages.adoc[the package file] — with both windows read from the runtime's own clock;
+eligibility; the resume runs the draft's declared form with the session id the first job's structured result carries,
+after the draft's chosen delay, and an id that is no plain token leaves it unmeasured — the assembly's `session_id` fill is
+owed, see link:plans/owed-outside.adoc[the owed-outside register] — while the hold is never credited and is reported
+`not_measured` for every draft, with the live hold and resume measurements owed on an operator host;
 the decoy manifest is derived from the home alone and swept before
-every placement, and the `isolation` cleanup reads every component without following a link):
+every placement, and the `isolation` cleanup is anchored at its workspace root, so it follows no link at any component and
+enters no component the worker replaced):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/FaultsEvaluation.java[FaultsEvaluation],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/ResumabilityEvaluation.java[ResumabilityEvaluation],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/DecoyPlacement.java[DecoyPlacement],
@@ -3135,6 +3302,8 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageObservation
 Verified by (the stage runner and the seven stages):
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/StageRunnerMultiJobTest.java[StageRunnerMultiJobTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/IsolationStageTest.java[IsolationStageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/IsolationCleanupReportTest.java[IsolationCleanupReportTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/ResumabilityReportTest.java[ResumabilityReportTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/EgressStageTest.java[EgressStageTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/PathsStageTest.java[PathsStageTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/ClassesStageTest.java[ClassesStageTest],
@@ -4073,7 +4242,7 @@ link:../pm-core/doc/adr/core-architecture/002-the-merges-report-every-drop-and-n
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-3[PM-EXT-3]
 
-Implementation (the server-owned module discovery: the live crawl of a confined project root, the module-set rule of the reactor plus independent roots, the confined and size-bounded read of every descriptor and document, the compiled-in descriptor parsers of Maven, Gradle, npm and pyproject, and the file-tree scans of the documentation and marshall-plugin modules, producing the module facts Axis A evaluates keyed by the live descriptor tree hash; the snapshot written as the `module_discovery` derived fact through `DerivedFactStore`, with the coordinates, the reactor parent, the component references and the per-module descriptor hash; the build map, `derive-verification`, the enrolled discovery jobs and the `pm://architecture/*` resources are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java[ModuleDiscovery],
+Implementation (the server-owned module discovery: the live crawl of a confined project root, the module-set rule of the reactor plus independent roots, the confined and size-bounded read of every descriptor and document, the compiled-in descriptor parsers of Maven, Gradle, npm and pyproject, and the file-tree scans of the documentation and marshall-plugin modules, producing the module facts Axis A evaluates keyed by the live descriptor tree hash; the snapshot written as the `module_discovery` derived fact through `DerivedFactStore`, with the coordinates, the reactor parent, the component references and the per-module descriptor hash; the build map, `derive-verification`, the start of the enrolled discovery jobs and the `pm://architecture/*` resources are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java[ModuleDiscovery],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoverySnapshot.java[ModuleDiscoverySnapshot],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoveryFact.java[ModuleDiscoveryFact],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ConfinedFiles.java[ConfinedFiles],
@@ -4085,6 +4254,18 @@ link:../pm-core/src/main/java/de/planmarshall/core/discovery/PyprojectParser.jav
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/DocumentationScan.java[DocumentationScan],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/MarshallPluginScan.java[MarshallPluginScan],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java[DiscoveredModuleFacts]
+
+Implementation (the in-repository share of the enrolled discovery jobs: the compiled default templates of Maven and
+Gradle and their resolution against the enrolment's overrides, the cache key over the build system's descriptor set, the
+template, the captured build environment and the user settings file, the parse of both job outputs into
+`DiscoveryJobOutput` and the write of a job's facts — the outcome of a job that could not run included — into the
+`module_discovery` fact; the registration and lazy start of the jobs under the job runtime, their confinement and egress,
+and the call of this write path are owed to `plan-marshall/plan-marshall-mcp`): link:../pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryTemplates.java[DiscoveryTemplates],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryJobKey.java[DiscoveryJobKey],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/MavenDiscoveryOutputParser.java[MavenDiscoveryOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/GradleDiscoveryOutputParser.java[GradleDiscoveryOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryJobFacts.java[DiscoveryJobFacts],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveryJobOutput.java[DiscoveryJobOutput]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryTest.java[ModuleDiscoveryTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryFactTest.java[ModuleDiscoveryFactTest],
@@ -4098,7 +4279,12 @@ link:../pm-core/src/test/java/de/planmarshall/core/discovery/PackageJsonParserTe
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/TomlSubsetReaderTest.java[TomlSubsetReaderTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/PyprojectParserTest.java[PyprojectParserTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/DocumentationScanTest.java[DocumentationScanTest],
-link:../pm-core/src/test/java/de/planmarshall/core/discovery/MarshallPluginScanTest.java[MarshallPluginScanTest]
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/MarshallPluginScanTest.java[MarshallPluginScanTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/DiscoveryTemplatesTest.java[DiscoveryTemplatesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/DiscoveryJobKeyTest.java[DiscoveryJobKeyTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/MavenDiscoveryOutputParserTest.java[MavenDiscoveryOutputParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/GradleDiscoveryOutputParserTest.java[GradleDiscoveryOutputParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/DiscoveryJobFactsTest.java[DiscoveryJobFactsTest]
 
 Documentation: link:../pm-core/doc/developer/core-discovery.adoc[Core Discovery Developer Guide],
 link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide],
@@ -4106,7 +4292,8 @@ link:../pm-core/doc/adr/core-discovery/001-the-crawl-reads-the-live-tree-and-key
 link:../pm-core/doc/adr/core-discovery/002-the-toml-reader-is-a-strict-subset-with-no-library.adoc[ADR core-discovery/002],
 link:../pm-core/doc/adr/core-discovery/003-a-malformed-descriptor-is-a-diagnostic-not-an-abort.adoc[ADR core-discovery/003],
 link:../pm-core/doc/adr/core-discovery/004-the-snapshot-returns-the-schema-members-and-the-store-writes-it.adoc[ADR core-discovery/004],
-link:../pm-core/doc/adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[ADR core-discovery/005]
+link:../pm-core/doc/adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[ADR core-discovery/005],
+link:../pm-core/doc/adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR core-discovery/006]
 
 [#PM-EXT-6]
 === PM-EXT-6: Configuration Split by Owner Class (Team, Operator, Server State)

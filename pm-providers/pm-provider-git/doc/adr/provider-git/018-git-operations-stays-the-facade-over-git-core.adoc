@@ -37,24 +37,32 @@ missing types are proposed to `git-document-repository` as an inbox item rather 
   `JGitRepositoryOperations`, and their results are mapped onto the contract's records in the facade
   (`RepositoryInfo`, `CommitInfo`, `RefUpdate`).
 * The operations the library does not serve stay local and obtain their repository through the one opening point,
-  `CommitPathRefusals.open(Path, FS)`, which builds it on the library's `RefusingFS`: the working trees, the commit with
-  an explicit path set, the worktree digest, the project reads and the capture operations (the working trees move to
-  `git-core.worktrees` in ADR provider-git/019).
+  `CommitPathRefusals.open(Path)`, which builds it on the library's `RefusingFS` and takes no file system from a
+  caller: the working trees, the commit with an explicit path set, the worktree digest, the project reads and the
+  capture operations (the working trees move to `git-core.worktrees` in ADR provider-git/019).
 * The contract speaks the library's `GitResult` and `GitOutcome`; the module's own `GitResult`, `GitOutcome`,
   `RefusingFS` and `RemotePolicy` are deleted.
 * *The mapping lives in one class*, `GitCoreMapping`: the contract's `GitCredential` onto a JGit
   `CredentialsProvider` for every call the library takes one for, and every outcome the library does not name onto its
   nearest constant with a detail that opens with the lost class — `unknown revision` and a missing path on `NOT_FOUND`,
   the ambiguous name on `AMBIGUOUS`, the pin that reached another commit on `IDENTITY_MISMATCH`, a refused remote and a
-  refused capability on `REFUSED_BY_POLICY`, two unrelated histories on `CONFLICT` (the library's own outcome for a
-  history its in-core merger cannot reconcile), a binary file, a refused line range, an unborn head and an unavailable
-  digest on `FAILED` with `binary file:`, `range refused:`, `unborn head:` and `unavailable:` respectively.
+  refused capability on `REFUSED_BY_POLICY` with `remote refused:` and `capability refused:` respectively, two
+  unrelated histories on `CONFLICT` (the library's own outcome for a history its in-core merger cannot reconcile), a
+  binary file, a refused line range, an unborn head and an unavailable digest on `FAILED` with `binary file:`, `range
+  refused:`, `unborn head:` and `unavailable:` respectively. The three factories whose outcome the library names itself
+  and produces through its own operation — `rejected`, `leaseRefused` and the pass-through of a refused remote before
+  this correction — are gone: `fetch` and `push` answer the library's `REJECTED`, `LEASE_REFUSED` and, through
+  `remoteRefused`, a `REFUSED_BY_POLICY` that names the refused remote. A policy refusal of another operation — an
+  invalid branch name on `worktreeAdd`, the 16 MiB read limit of `readFile` — is answered by that operation without
+  either prefix.
 * `GitIdentity` keeps the two things that are the contract's and not the foundation's: the runtime reference
   `refs/pm-mcp/<name>`, which the library dropped as a term of PM-MCP, and the shared revision helper
   `resolveCommit(Repository, String)`, whose classification is the library's `GitIdentity.lookup`.
 * `readFile` serves a bare cache repository through the library. A working repository's git directory, which the
   library refuses as no bare cache, stays served here (`readFileOfWorkingRepository`), because this module's contract
-  has always served it and two tests pin the behaviour.
+  has always served it and two tests pin the behaviour. The read opens that git directory itself
+  (`CommitPathRefusals.openGitDirectory`) and never walks up to an enclosing working repository, so a cache path that is
+  absent, or holds no `HEAD`, answers `NOT_A_REPOSITORY` instead of the repository around it (PLAN-PV-12 D2).
 
 == Alternatives Considered
 
@@ -78,8 +86,9 @@ the pull request.
 `BINARY_FILE`, `RANGE_REFUSED`, `PATH_NOT_FOUND` or `UNAVAILABLE`, the factory methods of the mapping change and no
 operation does. The inbox item to `git-document-repository` proposes exactly those five.
 
-The facade keeps one opening point for the repositories it opens itself, so the guard of PLAN-PV-10 D4 (no
-`FileRepositoryBuilder` outside it) holds for every local operation.
+The facade keeps one opening point for the repositories it opens itself, so the guard of PLAN-PV-10 D4 (no construct
+that opens a repository outside it) holds for every local operation; PLAN-PV-12 D5 widened the scan to every such
+construct and made the opening point build on the library's file system itself.
 
 == Source
 

@@ -55,11 +55,14 @@ import org.jspecify.annotations.Nullable;
  * transaction is refused before the lease and every link check (after the job's own end, which the specification orders
  * first).
  * <p>
- * The order of the checks of a call is the one of {@link TaskRefusal}: the job's end, the fence, the lease, the link,
- * the arguments and the delivered skills. The first valid submit closes the attempt in the transaction that validated it
- * and releases the lease; every later call of that generation is refused {@code stale_entity}, so a task is done exactly
- * once. A consultation task is closed through the consultation service's {@code answer}, never through {@code submit} or
- * {@code infeasible}: both refuse it {@code link_not_available}, because it offers only {@code submit:answer}.
+ * The order of the checks of a call is the one of {@link TaskRefusal}: the job's end, the fence, the scope's integrity
+ * hold, the lease, the link, the arguments and the delivered skills. A scope whose stored condition is an
+ * {@code integrity_breach} serves nothing: it is offered no task and every call of it is refused {@code integrity_held}
+ * until the hold is released (State Catalogue § Conditions). The first valid submit closes the attempt in the
+ * transaction that validated it and releases the lease; every later call of that generation is refused
+ * {@code stale_entity}, so a task is done exactly once. A consultation task is closed through the consultation
+ * service's {@code answer}, never through {@code submit} or {@code infeasible}: both refuse it
+ * {@code link_not_available}, because it offers only {@code submit:answer}.
  * <p>
  * The protocol decides, the runtime transports: a pending {@code pm_wait} belongs to the transport, and this type
  * answers with an offer, an empty window or the end of the worker. A generation that holds a lease is offered no other
@@ -72,6 +75,7 @@ public final class TaskProtocol {
     private final QueueStore queue;
     private final FencedGenerations fences;
     private final PlanPause pause;
+    private final ScopeIntegrityHold integrityHold;
     private final JobState jobState;
     private final SkillDelivery skills;
     private final SecurityAudit audit;
@@ -86,6 +90,7 @@ public final class TaskProtocol {
         this.queue = builder.queue;
         this.fences = builder.fences;
         this.pause = builder.pause;
+        this.integrityHold = builder.integrityHold;
         this.jobState = builder.jobState;
         this.skills = builder.skills;
         this.audit = builder.audit;
@@ -95,8 +100,8 @@ public final class TaskProtocol {
     /**
      * @param queue the queue the protocol serves
      * @param locks the lock manager of the runtime
-     * @return a builder with the queue's own fence store, no pause, no job state, an empty skill record, no audit and
-     *         no journal
+     * @return a builder with the queue's own fence store, no pause, no integrity hold, no job state, an empty skill
+     *         record, no audit and no journal
      */
     public static Builder builder(QueueStore queue, LockManager locks) {
         return new Builder(Objects.requireNonNull(queue, "queue"), Objects.requireNonNull(locks, "locks"));
@@ -113,6 +118,7 @@ public final class TaskProtocol {
         private final LockManager locks;
         private @Nullable FencedGenerations fences;
         private PlanPause pause = PlanPause.NEVER;
+        private ScopeIntegrityHold integrityHold = ScopeIntegrityHold.NEVER;
         private JobState jobState = JobState.NEVER;
         private SkillDelivery skills = new SkillDelivery();
         private SecurityAudit audit = SecurityAudit.NONE;
@@ -138,6 +144,15 @@ public final class TaskProtocol {
          */
         public Builder pause(PlanPause value) {
             this.pause = Objects.requireNonNull(value, "pause");
+            return this;
+        }
+
+        /**
+         * @param value whether the scope of a task is under an integrity hold
+         * @return this builder
+         */
+        public Builder integrityHold(ScopeIntegrityHold value) {
+            this.integrityHold = Objects.requireNonNull(value, "integrityHold");
             return this;
         }
 
@@ -240,6 +255,10 @@ public final class TaskProtocol {
             answer.set(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.PAUSED));
             return records;
         }
+        if (isHeld(held)) {
+            answer.set(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK));
+            return records;
+        }
         switch (held.status()) {
             case OFFERED -> {
                 var delivered = answers.get(held.queueTaskId());
@@ -282,6 +301,7 @@ public final class TaskProtocol {
                 .filter(task -> task.status() == Status.QUEUED || resumable(task))
                 .filter(request::matchesRole)
                 .filter(task -> !isPaused(task))
+                .filter(task -> !isHeld(task))
                 .filter(task -> writerAllowed(records, task))
                 .filter(task -> !awaitsConsultationDelivery(task))
                 .min(OFFER_ORDER);
@@ -329,6 +349,10 @@ public final class TaskProtocol {
 
     private boolean isPaused(QueueTaskRecord task) {
         return task.scope().type() == ScopeType.PLAN && pause.isPaused(task.scope().id());
+    }
+
+    private boolean isHeld(QueueTaskRecord task) {
+        return integrityHold.isHeld(task.scope());
     }
 
     private static boolean writerAllowed(List<QueueTaskRecord> records, QueueTaskRecord task) {
@@ -910,6 +934,10 @@ public final class TaskProtocol {
                 return records;
             }
             var task = target.get();
+            if (isHeld(task)) {
+                result.set(new CallResult.Refused(TaskRefusal.INTEGRITY_HELD, task));
+                return records;
+            }
             if (task.isClosed()) {
                 var holder = task.currentAttempt().map(Attempt::generationId).orElse(null);
                 result.set(new CallResult.Refused(call.generationId().equals(holder)

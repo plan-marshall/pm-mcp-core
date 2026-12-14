@@ -1,0 +1,331 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.discovery;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.domain.DiscoveryJobOutput;
+import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
+
+/**
+ * The parse of the Gradle discovery job output (Domain Extensions § Server-Owned Module Discovery). The fixture is the
+ * recorded output of the two-project fixture named in {@code discovery-jobs/PROVENANCE.txt}; its project paths, source
+ * sets and coordinates are the contract.
+ */
+@DisplayName("Gradle discovery output parser")
+class GradleDiscoveryOutputParserTest {
+
+    private static final String FIXTURE = "/discovery-jobs/gradle-build-output.txt";
+
+    private static String fixture() {
+        try (InputStream stream = GradleDiscoveryOutputParserTest.class.getResourceAsStream(FIXTURE)) {
+            if (stream == null) {
+                throw new IllegalStateException("the fixture is absent: " + FIXTURE);
+            }
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException("the fixture cannot be read: " + FIXTURE, e);
+        }
+    }
+
+    private static DiscoveryJobOutput project(Map<String, DiscoveryJobOutput> outputs, String path) {
+        var output = outputs.get(path);
+        if (output == null) {
+            throw new AssertionError("The output holds no project " + path + " but " + outputs.keySet());
+        }
+        return output;
+    }
+
+    @Nested
+    @DisplayName("the projects of the build")
+    class Projects {
+
+        @Test
+        @DisplayName("yields one output per project, keyed by its Gradle path")
+        void yieldsOneOutputPerProject() {
+            var outputs = GradleDiscoveryOutputParser.parse(fixture());
+
+            assertEquals(List.of(":", ":app", ":lib"), List.copyOf(outputs.keySet()),
+                    "The root project and its two subprojects are the keys");
+        }
+
+        @Test
+        @DisplayName("reads the inter-project dependencies as project paths")
+        void readsTheInterProjectDependencies() {
+            var outputs = GradleDiscoveryOutputParser.parse(fixture());
+
+            assertAll(
+                    () -> assertEquals(List.of(":lib"), project(outputs, ":app").moduleDependencies(),
+                            ":app depends on :lib in five configurations"),
+                    () -> assertFalse(project(outputs, ":app").moduleDependencies().contains("lib"),
+                            "The bare project reference is normalized once"),
+                    () -> assertTrue(project(outputs, ":lib").moduleDependencies().isEmpty(),
+                            ":lib depends on no project of the build"));
+        }
+
+        @Test
+        @DisplayName("reads the source sets the configuration descriptions name")
+        void readsTheSourceSets() {
+            var outputs = GradleDiscoveryOutputParser.parse(fixture());
+
+            assertAll(
+                    () -> assertEquals(List.of("main", "test"), project(outputs, ":app").sourceSets(),
+                            "The app project names two source sets"),
+                    () -> assertEquals(List.of("main"), project(outputs, ":lib").sourceSets(),
+                            "The lib project names one source set"),
+                    () -> assertTrue(project(outputs, ":").sourceSets().isEmpty(),
+                            "The root project names no source set"));
+        }
+
+        @Test
+        @DisplayName("names no plugin id for the rendering the report states")
+        void namesNoPluginIdForACollectionRendering() {
+            var outputs = GradleDiscoveryOutputParser.parse(fixture());
+
+            assertAll(
+                    () -> assertTrue(project(outputs, ":app").plugins().isEmpty(),
+                            "A plugin collection rendering names no id"),
+                    () -> assertTrue(project(outputs, ":").plugins().isEmpty(),
+                            "The root project names no plugin id"));
+        }
+
+        @Test
+        @DisplayName("reads a plugin and a source-set list of another rendering")
+        void readsAPluginAndSourceSetList() {
+            var lines = List.of(
+                    "> Task :app:properties",
+                    "",
+                    "------------------------------------------------------------",
+                    "Project ':app'",
+                    "------------------------------------------------------------",
+                    "",
+                    "plugins: [org.gradle.api.plugins.JavaPlugin@1a2b, org.gradle.api.plugins.java.JavaLibraryPlugin@3c4d]",
+                    "sourceSets: [source set main, source set test, source set integrationTest]",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+
+            assertAll(
+                    () -> assertEquals(List.of("java", "java-library"), output.plugins(),
+                            "A bracketed plugin list names the plugin ids"),
+                    () -> assertEquals(List.of("main", "test", "integrationTest"), output.sourceSets(),
+                            "A bracketed source-set list names the source sets"));
+        }
+
+        @Test
+        @DisplayName("keeps the namespace of an explicit plugin id")
+        void keepsTheNamespaceOfAnExplicitPluginId() {
+            var lines = List.of(
+                    "> Task :app:properties",
+                    "",
+                    "------------------------------------------------------------",
+                    "Project ':app'",
+                    "------------------------------------------------------------",
+                    "",
+                    "plugins: [com.diffplug.spotless, com.example.myPlugin, org.gradle.api.plugins.JavaPlugin@1a2b]",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+
+            assertEquals(List.of("com.diffplug.spotless", "com.example.myPlugin", "java"), output.plugins(),
+                    "An explicit id keeps its namespace and its spelling");
+        }
+    }
+
+    @Nested
+    @DisplayName("the dependencies")
+    class Dependencies {
+
+        @Test
+        @DisplayName("scopes every external dependency by its configuration")
+        void scopesEveryExternalDependency() {
+            var output = project(GradleDiscoveryOutputParser.parse(fixture()), ":lib");
+
+            assertAll(
+                    () -> assertTrue(output.externalDependencies().contains(
+                                    new ExternalDependency("com.google.guava:guava:33.4.8-jre", "compileClasspath")),
+                            "The compile classpath names the guava dependency"),
+                    () -> assertTrue(output.externalDependencies().contains(
+                                    new ExternalDependency("com.google.guava:guava:33.4.8-jre", "api")),
+                            "The api configuration names it too"),
+                    () -> assertTrue(output.diagnostics().isEmpty(), "The fixture has no unreadable section"));
+        }
+
+        @Test
+        @DisplayName("reads a direct dependency, not the transitive tree")
+        void readsOnlyDirectDependencies() {
+            var output = project(GradleDiscoveryOutputParser.parse(fixture()), ":app");
+
+            assertAll(
+                    () -> assertTrue(output.externalDependencies().contains(
+                                    new ExternalDependency("org.slf4j:slf4j-api:2.0.18", "compileClasspath")),
+                            "The direct slf4j dependency is read"),
+                    () -> assertTrue(output.externalDependencies().contains(
+                                    new ExternalDependency("org.junit.jupiter:junit-jupiter:5.11.4", "testCompileClasspath")),
+                            "The direct test dependency is read"),
+                    () -> assertFalse(output.externalDependencies().stream()
+                                    .anyMatch(dependency -> dependency.coordinate().startsWith("com.google.guava")),
+                            "The transitive guava dependency is no direct edge"));
+        }
+    }
+
+    @Nested
+    @DisplayName("an unreadable output")
+    class UnreadableOutput {
+
+        @Test
+        @DisplayName("reports a truncated report as a diagnostic, not as an empty list")
+        void reportsATruncatedReport() {
+            var lines = fixture().lines().toList();
+            var api = lines.lastIndexOf("api - API dependencies for the 'main' feature. (n)");
+            assertTrue(api > 0, "The fixture carries the api configuration of :lib");
+            var truncated = String.join("\n", lines.subList(0, api + 1));
+
+            var output = project(GradleDiscoveryOutputParser.parse(truncated), ":lib");
+
+            assertAll(
+                    () -> assertTrue(output.ran(), "The job ran, so the outcome stays ran"),
+                    () -> assertTrue(output.externalDependencies().isEmpty(), "The truncated report states no edge"),
+                    () -> assertTrue(output.diagnostics().stream()
+                                    .anyMatch(diagnostic -> diagnostic.contains("ends without the build's closing line")),
+                            "The missing closing line is the diagnostic"));
+        }
+
+        @Test
+        @DisplayName("records no constraint as a dependency")
+        void recordsNoConstraintAsADependency() {
+            var lines = List.of(
+                    "> Task :app:dependencies",
+                    "",
+                    "------------------------------------------------------------",
+                    "Project ':app'",
+                    "------------------------------------------------------------",
+                    "",
+                    "compileClasspath - Compile classpath for source set 'main'.",
+                    "+--- org.example:library:1.0",
+                    "\\--- org.example:bom:2.0 (c)",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+
+            assertEquals(List.of(new ExternalDependency("org.example:library:1.0", "compileClasspath")),
+                    output.externalDependencies(), "The constraint of the tree is no dependency");
+        }
+
+        @Test
+        @DisplayName("reports a project the output states no dependency report of")
+        void reportsAProjectWithoutADependencyReport() {
+            var lines = List.of(
+                    "> Task :app:properties",
+                    "",
+                    "------------------------------------------------------------",
+                    "Project ':app'",
+                    "------------------------------------------------------------",
+                    "",
+                    "sourceSets: SourceSet container",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+
+            assertAll(
+                    () -> assertTrue(output.externalDependencies().isEmpty(), "The report states no dependency"),
+                    () -> assertTrue(output.diagnostics().contains(
+                                    "the output states no dependency report of :app"),
+                            "The missing report is the diagnostic"));
+        }
+
+        @Test
+        @DisplayName("records no project constraint as a dependency either")
+        void recordsNoProjectConstraintAsADependency() {
+            var lines = List.of(
+                    "> Task :app:dependencies",
+                    "",
+                    "------------------------------------------------------------",
+                    "Project ':app'",
+                    "------------------------------------------------------------",
+                    "",
+                    "api - API dependencies for the 'main' feature. (n)",
+                    "+--- project :lib (c)",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+
+            assertTrue(output.moduleDependencies().isEmpty(), "A project constraint is no module dependency");
+        }
+
+        @Test
+        @DisplayName("recognizes an explicit empty report as read")
+        void recognizesAnExplicitEmptyReport() {
+            var lines = List.of(
+                    "> Task :dependencies",
+                    "",
+                    "------------------------------------------------------------",
+                    "Root project 'demo'",
+                    "------------------------------------------------------------",
+                    "",
+                    "No configurations",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":");
+
+            assertAll(
+                    () -> assertTrue(output.diagnostics().isEmpty(), "The empty report leaves no diagnostic"),
+                    () -> assertTrue(output.moduleDependencies().isEmpty(), "The empty report states no edge"));
+        }
+
+        @Test
+        @DisplayName("reports a dependency line outside a configuration as a diagnostic")
+        void reportsADependencyLineWithoutAConfiguration() {
+            var lines = List.of(
+                    "> Task :app:dependencies",
+                    "",
+                    "------------------------------------------------------------",
+                    "Project ':app'",
+                    "------------------------------------------------------------",
+                    "",
+                    "+--- org.example:shared:1.2.3",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+
+            assertAll(
+                    () -> assertTrue(output.externalDependencies().isEmpty(), "The line is no dependency without a "
+                            + "configuration"),
+                    () -> assertTrue(output.diagnostics().contains(
+                                    "a dependency line names no configuration: +--- org.example:shared:1.2.3"),
+                            "The missing configuration is the diagnostic"));
+        }
+
+        @Test
+        @DisplayName("yields no project for an output that names none")
+        void yieldsNoProjectForAnEmptyOutput() {
+            assertTrue(GradleDiscoveryOutputParser.parse("").isEmpty(), "An empty output names no project");
+        }
+    }
+}

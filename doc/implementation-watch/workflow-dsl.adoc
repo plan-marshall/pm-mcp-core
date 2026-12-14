@@ -199,6 +199,11 @@ each act clears its own cause only (accepting the edit re-baselines, and the eng
 state is re-rendered only once no cause remains; the cancel ends the plan in `plan.aborted` with the
 outcome `aborted` (an epic `cancelled`); matched control: a non-integrity condition on the same state is remedied
 by the server within its budget while the scope's task entities keep their links.
+Covered:: The refusal of every task link and the withheld offer of the scope's tasks, after the generation fence,
+by `TaskProtocolIntegrityHoldTest` and `StoredScopeIntegrityHoldTest` of `pm-workflow`; matched control: a scope with
+another condition or none is answered as before. Kept because the rest of the guard is owed: no code raises or clears
+`integrity_breach` yet (its raisers are the plan of the integrity causes), the acts of its causes, the restore and the
+re-verification of the store, and the clients' rendering of the hold are outside this repository or not built.
 Source:: design review.
 
 [#PM-WATCH-DSL-20]

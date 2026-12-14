@@ -180,6 +180,19 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("an empty plan id is refused with the fixed non-blank detail")
+    void emptyPlanIdIsRefused() {
+        var head = git.open(repo).value().head();
+
+        var result = git.captureRefWrite(new CaptureRefWriteInput(repo, "", head));
+        // "empty path" is the contract: the fixed wording a blank path answers with
+
+        assertAll(
+                () -> assertEquals(GitOutcome.PATH_REFUSED, result.outcome(), "the empty plan id is refused"),
+                () -> assertEquals("empty path", result.detail(), "the refusal names the empty plan id"));
+    }
+
+    @Test
     @DisplayName("a commit the repository does not hold is an unknown revision")
     void unknownCommit() {
         var planId = names.next();

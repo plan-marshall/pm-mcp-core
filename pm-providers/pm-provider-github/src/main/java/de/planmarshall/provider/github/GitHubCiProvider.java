@@ -17,6 +17,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,9 +26,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.CiProvider;
+import de.planmarshall.provider.ci.CodeSearch;
+import de.planmarshall.provider.ci.CodeSearchMatch;
+import de.planmarshall.provider.ci.GrantedTarget;
 import de.planmarshall.provider.ci.Identity;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
@@ -35,11 +41,18 @@ import de.planmarshall.provider.ci.IssueRef;
 import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.MergeOutcome;
 import de.planmarshall.provider.ci.MergeRefusal;
+import de.planmarshall.provider.ci.OrganisationRepositories;
 import de.planmarshall.provider.ci.PullRequest;
+import de.planmarshall.provider.ci.PullRequestClosure;
+import de.planmarshall.provider.ci.PullRequestCreation;
+import de.planmarshall.provider.ci.PullRequestLookup;
 import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.QueueMembership;
+import de.planmarshall.provider.ci.RepositoryFile;
+import de.planmarshall.provider.ci.RepositoryLabels;
 import de.planmarshall.provider.ci.RepositoryRef;
+import de.planmarshall.provider.ci.RunCancellation;
 import de.planmarshall.provider.ci.TokenKind;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
@@ -92,6 +105,11 @@ public final class GitHubCiProvider implements CiProvider {
             "the changed-files read of the pull request answered not found";
     /** The statuses with which GitHub refuses a merge or an enqueue and whose body the follow-up read decides. */
     private static final Set<Integer> AMBIGUOUS_REFUSAL_STATUSES = Set.of(405, 422);
+    /**
+     * The qualifiers a granted code search must not carry: the provider adds the granted organisation's own, and a
+     * second organisation, repository or user qualifier would widen or divert the search.
+     */
+    private static final Pattern FOREIGN_QUALIFIER = Pattern.compile("(?is)(?:^|\\s)(?:org|repo|user):");
     /** The refusal texts with which GitHub answers that the head moved since the barrier evaluated it. */
     private static final List<String> HEAD_MOVED_MARKERS =
             List.of("head branch was modified", "expected head oid");
@@ -368,6 +386,292 @@ public final class GitHubCiProvider implements CiProvider {
         }
         return client.mergeQueueEntries(owner, name, Objects.requireNonNull(read.value()).baseBranch(),
                 pullRequest.number());
+    }
+
+    @Override
+    public Result<CheckRuns> checks(RepositoryRef repository, String commitSha) {
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (commitSha.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the commit is never blank");
+        }
+        // the check read is a read of the installation token, narrowed to the check read's permission set
+        return client.checks(repository.ownerOrPath(), repository.name(), commitSha);
+    }
+
+    @Override
+    public Result<PullRequestCreation.Created> createPullRequest(PullRequestCreation creation) {
+        Optional<String> refusal = refusalFor(creation.repository());
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        RepositoryRef repository = creation.repository();
+        // every write runs with the user access token
+        Result<GitHubClient.CreatedPayload> answer = userClient().createPullRequest(repository.ownerOrPath(),
+                repository.name(), creation.headBranch(), creation.baseBranch(), creation.title(), creation.body(),
+                creation.draft());
+        if (!answer.isOk()) {
+            return answer.asFailure();
+        }
+        return Result.ok(created(repository, Objects.requireNonNull(answer.value())));
+    }
+
+    @Override
+    public Result<PullRequestCreation.Created> editPullRequestBody(PullRequestRef pullRequest, String body) {
+        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), REPOSITORY);
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        Result<GitHubClient.CreatedPayload> answer = userClient().editPullRequestBody(repository.ownerOrPath(),
+                repository.name(), pullRequest.number(), body);
+        if (!answer.isOk()) {
+            return answer.asFailure();
+        }
+        return Result.ok(created(repository, Objects.requireNonNull(answer.value())));
+    }
+
+    @Override
+    public Result<PullRequestLookup> findPullRequests(RepositoryRef repository, String headBranch,
+            @Nullable String headOwner) {
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (headBranch.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the head branch is never blank");
+        }
+        String owner = headOwner == null || headOwner.isBlank() ? repository.ownerOrPath() : headOwner;
+        Result<List<GitHubClient.PullRequestRow>> rows = client.pullRequests(repository.ownerOrPath(),
+                repository.name(), owner, headBranch);
+        if (!rows.isOk()) {
+            return rows.asFailure();
+        }
+        var entries = Objects.requireNonNull(rows.value()).stream()
+                .map(row -> new PullRequestLookup.Entry(new PullRequestRef(repository, row.number()), row.state()))
+                .toList();
+        return Result.ok(new PullRequestLookup(entries, rows.complete()));
+    }
+
+    @Override
+    public Result<PullRequestClosure> closePullRequest(PullRequestRef pullRequest, String reason) {
+        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository(), REPOSITORY);
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (reason.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the reason is never blank");
+        }
+        String owner = repository.ownerOrPath();
+        String name = repository.name();
+        GitHubClient writer = userClient();
+        // a retry reads the state first, so it posts no second comment
+        Result<PullRequest.State> state = writer.pullRequestState(owner, name, pullRequest.number());
+        if (!state.isOk()) {
+            return state.asFailure();
+        }
+        return switch (Objects.requireNonNull(state.value())) {
+            case MERGED -> Result.of(Result.Outcome.REJECTED, "is merged");
+            case CLOSED -> Result.ok(PullRequestClosure.alreadyClosed());
+            case OPEN -> commentThenClose(writer, owner, name, pullRequest.number(), reason);
+        };
+    }
+
+    private static Result<PullRequestClosure> commentThenClose(GitHubClient writer, String owner, String name,
+            int number, String reason) {
+        Result<String> comment = writer.postComment(owner, name, number, reason);
+        if (!comment.isOk()) {
+            return comment.asFailure();
+        }
+        String commentId = Objects.requireNonNull(comment.value());
+        Result<Boolean> close = writer.closePullRequest(owner, name, number);
+        return close.isOk() ? Result.ok(PullRequestClosure.closed(commentId))
+                : Result.ok(PullRequestClosure.commentPostedCloseFailed(commentId));
+    }
+
+    @Override
+    public Result<RunCancellation> cancelRun(RepositoryRef repository, String commitSha) {
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (commitSha.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the commit is never blank");
+        }
+        String owner = repository.ownerOrPath();
+        String name = repository.name();
+        GitHubClient writer = userClient();
+        Result<List<GitHubClient.RunEntry>> runs = writer.workflowRuns(owner, name, commitSha);
+        if (!runs.isOk()) {
+            return runs.asFailure();
+        }
+        if (!runs.complete()) {
+            // a cut list would miss runs of the head: fail closed rather than cancel a part of them
+            return Result.of(Result.Outcome.FAILED, "the workflow-run read reached its page cap");
+        }
+        var cancelled = new ArrayList<RunCancellation.Run>();
+        var finished = new ArrayList<RunCancellation.Run>();
+        var uncancelled = new ArrayList<RunCancellation.Uncancelled>();
+        for (GitHubClient.RunEntry entry : Objects.requireNonNull(runs.value())) {
+            if (commitSha.equals(entry.headSha())) {
+                cancelOne(writer, owner, name, entry, cancelled, finished, uncancelled);
+            }
+        }
+        return Result.ok(new RunCancellation(cancelled, finished, uncancelled));
+    }
+
+    private static void cancelOne(GitHubClient writer, String owner, String name, GitHubClient.RunEntry entry,
+            List<RunCancellation.Run> cancelled, List<RunCancellation.Run> finished,
+            List<RunCancellation.Uncancelled> uncancelled) {
+        var run = new RunCancellation.Run(entry.id(), entry.name());
+        if ("completed".equals(entry.status())) {
+            finished.add(run);
+            return;
+        }
+        Result<Boolean> cancel = writer.cancelRun(owner, name, entry.id());
+        if (cancel.isOk()) {
+            cancelled.add(run);
+        } else {
+            uncancelled.add(new RunCancellation.Uncancelled(entry.id(), entry.name(), cancel.detail()));
+        }
+    }
+
+    @Override
+    public Result<OrganisationRepositories> orgRepos(GrantedTarget target) {
+        Optional<String> refusal = organisationRefusal(target);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        String organisation = ((GrantedTarget.Organisation) target).name();
+        Result<GitHubClient.OrganisationRead> read = client.organisationRepositories(organisation);
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        GitHubClient.OrganisationRead page = Objects.requireNonNull(read.value());
+        var repositories = new ArrayList<RepositoryRef>();
+        for (GitHubClient.RepositorySlug slug : page.repositories()) {
+            Result<RepositoryRef> repository = repositoryOf(slug);
+            if (!repository.isOk()) {
+                return repository.asFailure();
+            }
+            repositories.add(Objects.requireNonNull(repository.value()));
+        }
+        return Result.ok(new OrganisationRepositories(repositories, page.completeness()));
+    }
+
+    @Override
+    public Result<CodeSearch> codeSearch(GrantedTarget target, String query) {
+        Optional<String> refusal = organisationRefusal(target);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (query.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the search text is never blank");
+        }
+        Optional<String> qualifier = qualifierRefusal(query);
+        if (qualifier.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, qualifier.get());
+        }
+        // the organisation qualifier is the provider's, so the search cannot leave the granted target
+        String organisation = ((GrantedTarget.Organisation) target).name();
+        Result<GitHubClient.SearchAnswer> read = client.codeSearch(query + " org:" + organisation);
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        GitHubClient.SearchAnswer answer = Objects.requireNonNull(read.value());
+        var matches = new ArrayList<CodeSearchMatch>();
+        for (GitHubClient.SearchHit hit : answer.hits()) {
+            Result<RepositoryRef> repository = repositoryOf(new GitHubClient.RepositorySlug(hit.owner(), hit.name()));
+            if (!repository.isOk()) {
+                return repository.asFailure();
+            }
+            matches.add(new CodeSearchMatch(Objects.requireNonNull(repository.value()), hit.path(), hit.excerpt()));
+        }
+        return Result.ok(new CodeSearch(matches, answer.completeness()));
+    }
+
+    @Override
+    public Result<RepositoryFile> repoFile(GrantedTarget target, String path, String ref) {
+        Result<RepositoryRef> repository = oneRepository(target);
+        if (!repository.isOk()) {
+            return repository.asFailure();
+        }
+        Optional<String> refusal = RepositoryFile.readRefusal(path, ref);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        RepositoryRef addressed = Objects.requireNonNull(repository.value());
+        return client.repositoryFile(addressed.ownerOrPath(), addressed.name(), path, ref);
+    }
+
+    @Override
+    public Result<RepositoryLabels> labels(GrantedTarget target) {
+        Result<RepositoryRef> repository = oneRepository(target);
+        if (!repository.isOk()) {
+            return repository.asFailure();
+        }
+        RepositoryRef addressed = Objects.requireNonNull(repository.value());
+        return client.labels(addressed.ownerOrPath(), addressed.name());
+    }
+
+    /**
+     * @param target a granted target
+     * @return the reason an organisation read refuses it; empty for an organisation
+     */
+    private static Optional<String> organisationRefusal(GrantedTarget target) {
+        if (!(target instanceof GrantedTarget.Organisation organisation)) {
+            return Optional.of("the read names an organisation, not one repository");
+        }
+        return organisation.name().contains("/") ? Optional.of("a GitHub organisation is one name")
+                : Optional.empty();
+    }
+
+    /**
+     * The qualifiers a caller's own query must not carry: the provider adds the granted organisation's qualifier, and
+     * a second organisation, repository or user qualifier would let the search leave the grant's target. The match is
+     * on a qualifier boundary, so a search text that merely contains the letters is no refusal.
+     *
+     * @param query the search text
+     * @return the reason the query is refused; empty when the provider's qualifier is the only one
+     */
+    private static Optional<String> qualifierRefusal(String query) {
+        return FOREIGN_QUALIFIER.matcher(query).find()
+                ? Optional.of("the query carries no search qualifier of its own")
+                : Optional.empty();
+    }
+
+    /**
+     * @param target a granted target
+     * @return the repository of a repository read, or the refusal of a target that is no repository of this provider
+     */
+    private Result<RepositoryRef> oneRepository(GrantedTarget target) {
+        if (target instanceof GrantedTarget.Repository(RepositoryRef repository)) {
+            Optional<String> refusal = refusalFor(repository);
+            return refusal.isPresent() ? Result.of(Result.Outcome.REJECTED, refusal.get())
+                    : Result.ok(repository);
+        }
+        return Result.of(Result.Outcome.REJECTED, "the read names one repository, not an organisation");
+    }
+
+    /**
+     * @param slug a repository GitHub named
+     * @return the repository reference of this provider's forge and origin; {@code FAILED} when the names are no
+     *         repository path
+     */
+    private Result<RepositoryRef> repositoryOf(GitHubClient.RepositorySlug slug) {
+        try {
+            return Result.ok(RepositoryRef.builder().forge(PROVIDER_ID).origin(origin)
+                    .ownerOrPath(slug.owner()).name(slug.name()).build());
+        } catch (IllegalArgumentException _) {
+            return Result.of(Result.Outcome.FAILED, "a read named no repository path");
+        }
+    }
+
+    private static PullRequestCreation.Created created(RepositoryRef repository, GitHubClient.CreatedPayload payload) {
+        return new PullRequestCreation.Created(new PullRequestRef(repository, payload.number()), payload.url());
     }
 
     private MergeOutcome outcomeOf(GitHubClient.WriteAnswer answer, String owner, String name, int number) {

@@ -20,6 +20,11 @@ public enum TaskRefusal {
     JOB_ENDED("job_ended"),
     /** The caller's generation was fenced; the refusal comes before every other check. */
     GENERATION_FENCED("generation_fenced"),
+    /**
+     * The task's scope is under an integrity hold, so no call of it is served; the refusal comes after the fence and
+     * before the lease, the link and every other check (State Catalogue § Conditions, {@code integrity_breach}).
+     */
+    INTEGRITY_HELD("integrity_held"),
     /** The task closed while the caller's generation held it; the answer carries the entity's representation. */
     STALE_ENTITY("stale_entity"),
     /** The entity is not leased to the caller's generation. */

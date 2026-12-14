@@ -1,0 +1,98 @@
+= ADR 110: The Report Journal Is One Leaf-Locked Journal, and an Owed Report Rides Its Intent
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-13
+
+== Context
+
+The reports to the operator are records of the machine scope in one append-only journal,
+`<PM_MCP_BASE>/state/reports.jsonl`, and the specification states what the journal holds and what it does not: three
+events (`report`, `read`, `deleted`), the state of a report as the fold of its events, a `report_id` of `rep-NNNN` that
+is never reused — the next id follows the highest id of the journal, which a `deleted` event carries as
+`last_report_id` — a journal that is never rewritten (its one rewrite is the cleanup's), and a report appended after the
+transition it reports has committed (link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#report-journal[Store
+Schemas § Report Journal]).
+
+Four questions are open for the implementation. Which lock guards the journal, a project's or its own? Where does a
+report live between the transition that committed and the append, given that a stop must not lose it? What makes a
+second write of the same report a no-op? And how does a report read on one device become read on every device?
+
+== Decision
+
+**Placement and lock.** The journal is machine-wide and takes no project lock. It has its own leaf key
+(`LockKey.reports`), and the OS lock of that key is taken on the sidecar `state/reports.jsonl.lock` beside the journal,
+as the audit log's is, so an append of the journal does not release the lock. The leaf lock is the last lock of any
+transaction (`LockOrder`), so a transition's transaction never holds it and the journal's transaction holds nothing else.
+
+**The owed report.** The writer writes the `report` event — its store-assigned id included — into the intent file beside
+the journal (`state/reports.jsonl.report-intent`) by one atomic rename under the leaf lock, appends the journal, and
+removes the intent only after the append returned. A stop leaves the intent, and `ReportJournal.recoverOwed` — every
+append runs it first — writes the owed reports and removes the intent. Because the intent holds the id the writer
+allocated, the recovery writes the report under that identity, and a report the journal already holds is not written
+again: delivery is at least once and the report id is its deduplication key.
+
+**The instants.** `created_at` is the instant the thing happened, stamped when the transition calls the port; `sent_at` is
+the instant the journal appended the report. A report written at the next start after a stop therefore carries the later
+`sent_at`, and the reader can tell a late report from a late event.
+
+**The read acts.** One report, the ids named and all shown are one act with another list: one `read` event per call, with
+the channel, the device and the instant, and only for the reports still unread. The state is the journal's, not a
+client's, so a report marked read on one device is read on every device, and a second mark appends nothing.
+
+== Alternatives Considered
+
+1. *Guarding the journal with a project lock.*
+_Rejected_: the journal is machine-wide, and the reports of every project are one list to the operator. A project lock
+would make the journal's order depend on which project wrote first and would put a project lock into a transition that
+reports on the machine scope.
+2. *A fourth event for the owed report.*
+_Rejected_: the schema file `report-event.schema.json` declares exactly three events and stays byte-stable; an owed report
+is not an event of the journal but the same `report` event waiting for its append.
+3. *Rewriting the journal to mark reports read.*
+_Rejected_: the specification says the journal is never rewritten and the one rewrite is the cleanup's. A read is one
+more append, and the fold is the state.
+4. *Keeping the owed report in memory until the append succeeds.*
+_Rejected_: a stop loses memory, and the report of a committed transition would be lost with it. The intent is durable
+before the append, which is what makes the report survive the stop.
+5. *A second intent file per project.*
+_Rejected_: the journal is one file, so one intent beside it is the smallest durable state that covers every report, and a
+per-project intent would let two writers allocate one id.
+6. *Re-allocating the id when the intent is recovered.*
+_Rejected_: the intent already carries the id the writer allocated, and re-allocating would make the same report two
+reports after a stop. The id in the intent is the id the journal keeps, and the fold drops the duplicate line.
+
+== Consequences
+
+* The journal and its intent live in `state/`, which `ReportJournal` creates; an append under another lock is refused
+  (`InternalFaultException`) and writes nothing.
+* Two concurrent appends allocate two ids, because the id is read under the leaf lock inside the appending transaction.
+* A torn tail is repaired by the next append, which also writes the record of the repair into the audit log; a complete
+  line the codec refuses stays in place and is named with its number, while the other reports stay readable.
+* A stop between the intent and the append leaves the intent, and `recoverOwed` writes the owed reports with the instant
+  of the append it performs, in both `at` and `sent_at`. A report the journal already holds is not written again, so an
+  intent whose removal failed rewrites nothing.
+* An intent line that is no `report` event is refused as unreadable, and so is an append over any line the codec
+  refuses: the journal never allocates an identity from a view it could not establish, and the append stays refused
+  until the operator repairs the line or the intent.
+* The identity is the number above every id the journal and its intent carry, so two writers of one journal cannot
+  allocate one id.
+* The `plan.hold_released` source writes through the same port and the same intent, so the reports of a stall that clears
+  survive a stop exactly as the reports of a scope transaction do.
+* `ReportJournalTest` and `HoldReleasedReportTest` pin the properties above, and `ReportEventSchemaParityTest` pins the
+  record to the schema file.
+
+== Source
+
+* Work package link:../../../../doc/plans/operator-reports.adoc[`operator-reports`]
+* link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#report-journal[Store Schemas § Report Journal]
+* link:104-the-landing-store-is-a-plan-keyed-append-only-log.adoc[ADR core-store/104]
+* link:101-the-epic-ledgers-append-only-logs-grow-through-the-shared-jsonl-path.adoc[ADR core-store/101]
+* `pm-core/src/main/java/de/planmarshall/core/store/ReportJournal.java`, `ReportIntentFile.java`,
+  `ReportEventCodec.java`, `ReportKind.java`, `JournalReportSink.java`,
+  `pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldReleasedReport.java`

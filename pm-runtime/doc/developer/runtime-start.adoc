@@ -176,17 +176,18 @@ sweeps both.
 _Requirements:_ link:{req}/02-workflow.adoc#PM-WF-13[PM-WF-13], link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7]
 
 `PlanArchiveRecoveryStep` is the last step of the per-project recovery: it archives every ended plan still under
-`plans/` of the project's machine store and reports a plan present under both `plans/` and `archive/` as a fault
-naming its id. It runs after the journal roll-forward, the cross-scope reconciliation and the worktree-presence
-reconciliation, so the ended status and every write a plan-end transaction owed are settled before the directory
-moves; it is the runtime end of `PlanArchiveRecovery` of `core.store`, which does the work under the plan lock
+`plans/` of the project's machine store and reports a plan present under both `plans/` and `archive/`, and an ended plan
+whose transaction journal is still open, as a fault naming its id. It runs after the journal roll-forward, the
+cross-scope reconciliation and the worktree-presence reconciliation, so the ended status and every write a plan-end
+transaction owed are settled before the directory moves; it is the runtime end of `PlanArchiveRecovery` of `core.store`,
+which does the work under the plan lock
 (link:../../../pm-core/doc/developer/core-store.adoc#_plan_archive[`core.store` § The Plan Archive]).
 
 * The step builds the project store of the recovered project from its base directory and the project id and hands the
   pass to the core recovery. Its report is `archived [<id>, …]`, or `no ended plan under plans/` when nothing was
   left.
-* A fault — a double presence or an unreadable status — fails the step with every fault named, and the plans the pass
-  archived beside them, so the recovery of the project stops and the operator sees the ids
+* A fault — a double presence, a retained journal or an unreadable status — fails the step with every fault named, and
+  the plans the pass archived beside them, so the recovery of the project stops and the operator sees the ids
   (`PlanArchiveRecoveryStepTest.shouldReportDoublePresence`).
 * A running plan is left where it is, and a directory that is no plan is not a candidate at all
   (`PlanArchiveRecoveryStepTest.shouldReportNothingToArchive`).
@@ -203,8 +204,9 @@ _Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7]
 `StalledScopeDetector` decides on read whether a plan or an epic is held `stalled`
 (link:../../../doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#stalled-plans[Runtime
 Lifecycle Specification, Stalled Plans]). It takes a `View` of the scope: the project id, the `WorkflowStatus`, and
-whether the scope is paused, rests in an operator wait, or is held for another kind. The workspace scope and an ended
-scope never stall.
+whether the scope rests in an operator wait or is held for another kind; whether it is paused is derived from the
+status's stored `pause` record (`View.paused()`), so a scope that is paused or pausing never stalls and no caller can
+pass a pause the store does not hold. The workspace scope and an ended scope never stall.
 
 [horizontal]
 `THRESHOLD`:: The stalled threshold of
@@ -292,6 +294,23 @@ store: the status document gains no member, so the stall never reaches a stored 
 acts a hold offers are `plan-and-epic-control`'s
 (link:../adr/runtime-start/015-stall-derived-on-read-one-record-per-episode.adoc[ADR 015],
 link:../adr/runtime-start/018-the-hold-record-carries-position-awaited-and-correlation-ids.adoc[ADR 018]).
+
+=== The Released Hold's Report
+
+A hold that ends by itself announces `plan.hold_released` on the port, and `HoldReleasedReport` is the one source of the
+reports to the operator that exists at this head (link:{docs}/Requirements.adoc#PM-WF-21[PM-WF-21]): the adapter wraps
+the `OperatorPort` the assembly wires, passes the opening announcement to it, and hands one report of the kind
+`plan.hold_released` to the `ReportSink` for every released hold — from the project and the plan, or from the project and
+the epic for an epic scope, with the kind's subject key and the report journal's `created_at`. One adapter belongs to one
+project, because the port names the hold and its report and never the project.
+
+The report is not the transition's: the detector derives the release on read and writes no store, so the report rides the
+report journal's durable intent (`ReportIntentFile`) rather than a transaction journal. A stopped writer leaves the
+complete event in `state/reports.jsonl.report-intent`, and the next append of the journal — the runtime's start included —
+writes it once; the fold keeps one report per id
+(link:../../../pm-core/doc/developer/core-store.adoc#_the_report_journal[`core.store` Developer Guide, The Report
+Journal]). The hoist of the adapter into the assembly's wiring, and the start hook that calls `recoverOwed`, are
+`plan-marshall-mcp`'s.
 
 [#_the_audit_chain_seam]
 == The Audit Chain Seam
