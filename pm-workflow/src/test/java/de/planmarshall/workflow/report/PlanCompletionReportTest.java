@@ -263,7 +263,7 @@ class PlanCompletionReportTest {
 
         @Test
         @DisplayName("a plan under both locations is refused as a fault")
-        void faultyPlanIsRefused() throws IOException {
+        void faultyPlanIsRefused() throws Exception {
             var planId = identifier("plan");
             writePlan(planId, "completed", "merged", "merged", List.of());
             writeStatus(planId, "completed", "merged", "merged");
@@ -280,7 +280,7 @@ class PlanCompletionReportTest {
 
         @Test
         @DisplayName("a plan whose status cannot be read is refused as unreadable")
-        void unreadablePlanIsRefused() throws IOException {
+        void unreadablePlanIsRefused() throws Exception {
             var planId = identifier("plan");
             var directory = store.directory(ProjectStore.Directory.PLANS).resolve(planId).resolve("mcp");
             Files.createDirectories(directory);

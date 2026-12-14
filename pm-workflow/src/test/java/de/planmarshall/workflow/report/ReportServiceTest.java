@@ -155,7 +155,7 @@ class ReportServiceTest {
 
         @Test
         @DisplayName("resolves an epic's report whose epic the cleanup deleted to the deletion with its date")
-        void deletedEpicSubject() throws IOException {
+        void deletedEpicSubject() throws Exception {
             var project = identifier("project");
             var epic = identifier("epic");
             var deletedAt = Instant.parse("2026-12-06T12:00:00Z");
