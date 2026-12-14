@@ -62,6 +62,7 @@ de.planmarshall.core.store.AuditIndexEntry=validated
 de.planmarshall.core.store.AuditRecord=validated
 de.planmarshall.core.store.ChangeLedgerRecord$Baseline=validated
 de.planmarshall.core.store.ChangeLedgerRecord=validated
+de.planmarshall.core.store.ChatRecord=validated
 de.planmarshall.core.store.CleanupDecisions$Decided=null
 de.planmarshall.core.store.CleanupEvent=null
 de.planmarshall.core.store.CleanupEvent$Item=null

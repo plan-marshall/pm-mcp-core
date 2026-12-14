@@ -1,0 +1,153 @@
+= The Chat Engine (`workflow.chat`, `workflow.primitive`) Developer Guide
+:spec: ../../../doc/specification
+:toc:
+:toclevels: 3
+:nofooter:
+
+:docs: ../../../../plan-marshall-documentation/doc
+
+== Purpose
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-24[PM-WF-24]_
+
+Package `de.planmarshall.workflow.chat` of `pm-workflow` holds the engine core of the operator's chat with the planning
+role: the closed set of chat subjects and their routing to the planning role, the contract of the compiled unit
+`chat` (called by a state or hosted by its subject), and the chat state primitives (`chat.open`, `chat.route`,
+`chat.apply`, `chat.end` and `chat.carried`) in `de.planmarshall.workflow.primitive`. The chat's identity and record
+live in `pm-core` (`core.id` and `core.store`), and the unit text `chat.pmwf`, the routes and the endpoints are owed to
+`plan-marshall-mcp` and `pm-mcp-clients`.
+
+The specification is link:{spec}/state-catalogue.adoc#chat[State Catalogue § Chatting with the Planning Role] and
+link:{spec}/model-work/01-roles-and-configuration.adoc#role-composition[Model Work § Composition Check].
+
+== The Chat Subjects and Their Routing
+
+`ChatSubject` is the closed set of subjects a chat can be about. `ChatRouting` resolves each subject to its planning
+role and decides whether the chat is offered or disabled with a reason. A role is resolved through the project's
+`RoleResolver` exactly as the model caller resolves a role (`workflow.model`), and the effective configuration must hold
+a valid qualification record through `QualificationLookup`:
+
+[cols="2,1"]
+|===
+|Subject |Planning role
+
+|A plan (`Plan`)
+|`replan`
+|An epic (`Epic`), its decomposition draft (`DecompositionDraft`), its register (`Register`), one item of the register
+(`RegisterItem`), or an ended epic (`EndedEpic`)
+|`decompose`
+|A start's plan entry (`StartPlan`)
+|`refine`
+|A start's epic entry (`StartEpic`)
+|`decompose`
+|An ended plan (`EndedPlan`)
+|`replan`
+|A decision (`Decision`) raised by a task
+|the role of the asking task
+|A decision raised by a server rule or escalated by a quorum
+|its subject's planning role
+|A workspace decision the setup's workflow raised
+|none (`no_planning_role`)
+|===
+
+`ChatRouting.route(ChatSubject)` answers `Route.Enabled(role, configuration, qualifiedForm)` or
+`Route.Disabled(reason, detail)`; the enabled route carries the form the qualification record qualifies, so a warm
+artifact that qualifies only fresh is not read as warm by a later chat-worker plan. The
+disabled reasons are closed: `role_undefined` (the routed role does not exist or is invalid), `role_unqualified` (no
+valid qualification record covers the routed role), and `no_planning_role` (the setup workflow's workspace decision).
+The record's subject and scope mapping lives on `ChatSubject.recordSubject()` and `recordScope()`, which feed
+`ChatRecordStore`.
+
+== Chat Identity and the Chat Record
+
+`ChatId` (`^chat-[0-9a-f]{16}$`, random, never reused) and `TurnId` (`^t-[0-9]{4,}$`, at most 32 characters, monotonic
+within its chat) are typed identifiers in `core.id` (link:../../../pm-core/doc/developer/core-id.adoc[`core.id`
+Developer Guide]). `QuestionRecord.ChatReference` validates its chat and turn through them and keeps no pattern of its
+own.
+
+`ChatRecord` names the chat's id, its subject (kind and id), the routed role, its scope and its state (`open`, `ended`
+or `proposed`). `ChatRecordStore` keeps one record per subject, named `chat-<subject_kind>-<subject_id>.json`, at the
+subject's stated chat directory: a plan's in `plans/<plan_id>/chat/`, an epic's (and its decomposition's and its
+register's) in `epics/<epic_id>/chat/`, a decision's with the decision's scope, an entry's in
+`pending/<entry_id>/chat/`, an ended plan's in `archive/<plan_id>/chat/` and an ended epic's in
+`epics/<epic_id>/chat/`. Two subjects sharing one chat directory therefore keep one record each. Opening a subject
+that already has an open chat answers the open chat; a closed chat lets the next open mint a new id; closing an open
+chat and opening it are serialized per record through the store, whose write is synced and atomic. The
+subject-to-directory mapping is stated once in `ChatRecordStore` and is reused by the transcript location resolver of
+the later chat plans (link:../../../pm-core/doc/developer/core-store.adoc#_chat_records[`core.store` Developer Guide §
+Chat Records]). The record schema is link:{spec}/store-schemas/19-chat-records.adoc[Store Schemas § Chat Records].
+
+== The Chat State Primitives
+
+[cols="1,2,4"]
+|===
+|Primitive |Closed outcomes |Contract
+
+|`chat.open`
+|`opened`, `refused`
+|`ChatOpenPrimitive` resolves the routed role through `ChatRouting` and mints the chat record; a disabled route
+answers `refused` with the reason code as the `reason` fact and records nothing. It starts no worker and renders no
+core.
+|`chat.route`
+|`proposal_open`, `no_proposal`
+|`ChatRoutePrimitive` answers whether the chat has a proposal still open.
+|`chat.apply`
+|`queued`, `applied`, `refused`
+|`ChatApplyPrimitive` hands an accepted change to the subject's apply path through `ApplyPort`; a refusal carries the
+finding as the `finding` fact. Nothing changes without an accepted proposal and no operator message is interpreted.
+|`chat.end`
+|`ended`
+|`ChatEndPrimitive` closes an open chat record as `ended` through the store's atomic close.
+|`chat.carried`
+|`proposed`
+|`ChatEndPrimitive.Carried` closes a called chat as `proposed` through the store's atomic close.
+|===
+
+Every primitive is stateless and declares its outcome enumeration; `PrimitiveRegistry` checks the declarations of all
+five.
+
+== The Unit Contract: Called or Hosted
+
+`ChatUnitContract` states the contract of the compiled unit `chat`:
+
+* the unit is compiled only (`UnitOrigin.DEFAULT`) and never designable; `ChatUnitContract.validateUnit` refuses a
+  project-owned or designable unit with `unit_not_designable`, a unit of another id, type or exit contract;
+* a chat called by one of the calling states (`decision.chat`, `start.chat`, `start-epic.chat`, `decomposition.chat`,
+  `review.chat`) stands on the call stack, carries the caller's phase (`ChatUnitContract.calledChatPhase` mirrors the
+  engine's call-graph phase carry of `CallGraphExpansion`) and exits `ended` or `proposed`;
+* a hosted chat is an instance with its own state. `ChatUnitContract.HostedChats` holds at most one instance per
+  subject and carries the subject's `SubjectPosition` (current state and call stack) unchanged; a second open for the
+  same subject is refused, and advancing or closing the hosted chat never moves the subject's state or call stack;
+* the task kind `chat-reply` is declared of class `read_only` in `RoleUse.classesOf` (`RoleUse.CHAT_REPLY`); later
+  chat plans build the writer-role narrowing, the advisory-set refusal and the chat-skill rule on it.
+
+`ChatUnitContractTest` checks the contract against a fixture copy of `chat.pmwf` written for the test; the product's
+`chat.pmwf` text and its drift test are owed to `plan-marshall-mcp`.
+
+== Invariants and Failure Modes
+
+* A subject with no planning role, with an undefined routed role or with an unqualified routed role never opens a chat
+  record; the refusal carries the closed reason code.
+* A subject has one open chat at a time; open, close and write serialize per record across store instances and
+  processes through the record's sibling lock file, and the record is replaced as a whole by a synced atomic rename at
+  the subject's location. A close is idempotent for its terminal state, and a chat is opened only below an existing
+  scope directory.
+* The chat record's `format_version` stays 1, and the codec refuses another version, an undeclared member, a member
+  twice and every closed value outside its schema.
+* No primitive starts a worker; the server never starts a chat, a chat is the operator's act.
+
+== Tests
+
+`ChatRoutingTest` (the subject-to-role table, the disabled reasons and the qualified matched control),
+`ChatPrimitivesTest` (registration, closed outcomes and every outcome from a fixture), `ChatUnitContractTest` (the
+fixture contract, called phase, hosted lock, designable refusal and the `chat-reply` class), `ChatIdTest` and
+`ChatRecordStoreTest` and `ChatRecordSchemaParityTest` in `pm-core`.
+
+== Specification and ADRs
+
+* link:{spec}/state-catalogue.adoc#chat[State Catalogue § Chatting with the Planning Role]
+* link:{spec}/identifiers/02-registry-stores-to-web.adoc#id-chat-id[Identifier Registry, `chat_id` and `turn_id`]
+* link:{spec}/store-schemas/19-chat-records.adoc[Store Schemas § Chat Records]
+* link:../adr/workflow-chat/001-the-chat-subjects-and-their-routing-table.adoc[ADR workflow-chat/001] — the subject set
+  and its routing table
+* link:../adr/workflow-chat/002-the-hosted-chat-is-one-instance-per-subject.adoc[ADR workflow-chat/002] — the hosted
+  chat's lock
