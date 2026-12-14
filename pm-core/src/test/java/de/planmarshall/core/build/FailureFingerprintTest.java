@@ -11,9 +11,12 @@ package de.planmarshall.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +35,7 @@ import org.junit.jupiter.params.provider.EnumSource;
  *
  * @since 0.1
  */
+@EnableGeneratorController
 @DisplayName("The failure fingerprint's envelope agreement")
 class FailureFingerprintTest {
 
@@ -106,6 +110,33 @@ class FailureFingerprintTest {
 
         assertEquals(FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "compile", FILE, cutOnly),
                 FailureFingerprint.of(diagnostic), "The cut message normalises without a tail");
+    }
+
+    @Test
+    @DisplayName("a supplementary character at the bound never splits the surrogate pair")
+    void supplementaryCharacterAtTheBound() {
+        var filler = Generators.letterStrings(1, 1).next();
+        var prefix = filler.repeat(ENVELOPE_MESSAGE_BOUND - 1);
+        var supplementary = Character.toChars(Generators.integers(0x10000, 0x10FFFF).next());
+        var tail = Generators.letterStrings(2, 6).next();
+        var atBound = prefix + new String(supplementary);
+        var above = atBound + tail;
+        var split = prefix + supplementary[0];
+
+        assertAll("the code-point bound",
+                () -> assertEquals(ENVELOPE_MESSAGE_BOUND, atBound.codePointCount(0, atBound.length()),
+                        "the fixture's front is 400 code points"),
+                () -> assertEquals(ENVELOPE_MESSAGE_BOUND + tail.codePointCount(0, tail.length()),
+                        above.codePointCount(0, above.length()),
+                        "the supplementary character is the 400th code point"),
+                () -> assertEquals(fingerprint(atBound), fingerprint(above),
+                        "the cut at the bound keeps the whole surrogate pair"),
+                () -> assertNotEquals(fingerprint(split), fingerprint(above),
+                        "a split pair would be a different fingerprint input"));
+    }
+
+    private static String fingerprint(String message) {
+        return FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "compile", FILE, message);
     }
 
     @Test
