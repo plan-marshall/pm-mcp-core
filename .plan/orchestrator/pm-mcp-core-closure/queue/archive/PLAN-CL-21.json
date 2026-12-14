@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-21",
+  "slug": "operator-report-read-and-completion",
+  "workstream": "WS-05",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-21-operator-report-read-and-completion",
+  "pr": "915",
+  "landing": "landings/PLAN-CL-21.md",
+  "seq": 21
+}
