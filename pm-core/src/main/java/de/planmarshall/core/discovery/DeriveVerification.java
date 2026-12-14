@@ -46,12 +46,13 @@ import de.planmarshall.core.domain.CanonicalBuildVerb;
 @UtilityClass
 public final class DeriveVerification {
 
-    /** The order of the derived commands: domain, scope, module (whole tree first), verb. */
+    /** The order of the derived commands: domain, scope, module (whole tree first), verb, kind. */
     private static final Comparator<VerificationPlan.Command> COMMAND_ORDER = Comparator
             .comparing(VerificationPlan.Command::domain)
             .thenComparing(VerificationPlan.Command::scope)
             .thenComparing(VerificationPlan.Command::module, Comparator.nullsFirst(Comparator.naturalOrder()))
-            .thenComparing(VerificationPlan.Command::verb);
+            .thenComparing(VerificationPlan.Command::verb)
+            .thenComparing(VerificationPlan.Command::kind);
 
     /**
      * The outcome of a derivation: the plan, or the build-map refusal that stops it.

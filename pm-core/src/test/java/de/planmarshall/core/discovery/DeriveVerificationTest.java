@@ -194,6 +194,25 @@ class DeriveVerificationTest {
         }
 
         @Test
+        @DisplayName("counts no domain verb as a build command, even one named like a canonical verb")
+        void countsNoDomainVerbAsABuildCommand() {
+            var routes = new LinkedHashMap<String, List<BuildMapEntry>>();
+            routes.put(DOCUMENTATION, List.of(
+                    entry("doc/*", BuildMapRole.PRODUCTION, BuildClass.NONE)));
+            var reading = new BuildMapReader.Reading.Read(new BuildMap(routes));
+
+            var plan = planOf(DeriveVerification.derive(reading, owningModule(), List.of("doc/guide.adoc"),
+                    Set.of(), Map.of(DOCUMENTATION, List.of("verify"))));
+
+            assertAll("A domain verb named 'verify' is no build command",
+                    () -> assertTrue(plan.buildCommands().isEmpty(),
+                            "The build command set stays empty for a none path"),
+                    () -> assertEquals(List.of("verify"),
+                            plan.commands().stream().map(VerificationPlan.Command::verb).toList(),
+                            "The domain verb itself is derived"));
+        }
+
+        @Test
         @DisplayName("reports a path no route claims as unverified")
         void reportsAnUnclaimedPath() {
             var plan = derive(List.of("unknown/file.bin"));

@@ -37,17 +37,18 @@ nothing.
 
 **The derived verification is a returned value.** `DeriveVerification.derive` takes the build reader's `Reading`, the
 `OwningModule`, the list of paths, the build-map domains whose discovery job could not run and the validating verbs per
-domain, and answers a `VerificationPlan` or the reader's refusal. The plan carries `Command(domain, scope, module, verb)`
-values — the canonical build verb or a domain verb, scoped to the module or to the whole tree — and the paths that derive
-no verification. `DeriveVerification` holds no Failsafe rule: a Failsafe path routes to `verify` through the build class of
-its own route. A `none` path derives no build job and routes to its domain's validating verbs as whole-tree commands; a
-path whose domain declares none is reported unverified, never passed. The build map's domain key — the domain its route is
-filed under, the key the owning module is resolved by — is the domain whose validating verbs apply; the specification
-names the "domain whose module owns the path", and the map's key is that domain's identity in the derivation's inputs. A
-build system whose job could not run widens its
+domain, and answers a `VerificationPlan` or the reader's refusal. The plan carries
+`Command(domain, scope, module, verb, kind)` values — the canonical build verb or a domain verb, scoped to the module or
+to the whole tree, and its `kind` telling a build verb from a domain verb so `buildCommands()` never counts a domain verb
+that happens to be named `verify`. `DeriveVerification` holds no Failsafe rule: a Failsafe path routes to `verify` through
+the build class of its own route. A `none` path derives no build job and routes to its domain's validating verbs as
+whole-tree commands; a path whose domain declares none is reported unverified, never passed. The validating verbs are
+looked up by the build map's domain key of the claiming route: the derivation has no Axis-A domain per path, and the
+owning module is resolved independently of the domain, so a route filed under a verb-less domain is unverified even when
+the owning module's own domain would declare verbs. A build system whose job could not run widens its
 paths to the whole tree through the caller's list of domains, and a path with no owning module widens the same way,
 because a module-scoped command without a module would run nowhere. The command list is deduplicated and ordered by
-domain, scope, module and verb.
+domain, scope, module, verb and kind.
 
 == Alternatives Considered
 

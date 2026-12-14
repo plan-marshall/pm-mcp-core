@@ -281,7 +281,13 @@ class BuildMapReaderTest {
         void refusesAnOversizedDocument(@TempDir Path root) throws Exception {
             DiscoveryFixtures.file(root, MAP, " ".repeat(1024 * 1024 + 1));
 
-            assertRefusedAsInvalid(root);
+            var refusal = refusalOf(read(root));
+
+            assertAll("The reader's own bound refuses the document",
+                    () -> assertEquals(BuildMapRefusal.Code.INVALID, refusal.code(),
+                            "The oversized document is the invalid refusal"),
+                    () -> assertTrue(refusal.diagnostic().contains("exceeds"),
+                            "The diagnostic names the reader's own bound"));
         }
     }
 

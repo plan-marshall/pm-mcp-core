@@ -119,6 +119,28 @@ class RoutePrecedenceTest {
         }
 
         @Test
+        @DisplayName("breaks an identical glob and role by the build class, not by the entry order")
+        void breaksAnIdenticalGlobAndRoleByTheBuildClass() {
+            var verifyFirst = new LinkedHashMap<String, List<BuildMapEntry>>();
+            verifyFirst.put("maven", List.of(
+                    entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY),
+                    entry("pom.xml", BuildMapRole.CONFIG, BuildClass.COMPILE)));
+            var compileFirst = new LinkedHashMap<String, List<BuildMapEntry>>();
+            compileFirst.put("maven", List.of(
+                    entry("pom.xml", BuildMapRole.CONFIG, BuildClass.COMPILE),
+                    entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY)));
+
+            var firstClaim = new RoutePrecedence(map(verifyFirst)).classify("pom.xml").orElseThrow();
+            var secondClaim = new RoutePrecedence(map(compileFirst)).classify("pom.xml").orElseThrow();
+
+            assertAll("A duplicate route is broken by the build class",
+                    () -> assertEquals(BuildClass.COMPILE, firstClaim.entry().buildClass(),
+                            "The alphabetically first build class wins"),
+                    () -> assertEquals(firstClaim, secondClaim,
+                            "The entry order decides nothing for a duplicate route either"));
+        }
+
+        @Test
         @DisplayName("gives one result whatever the order of domains and entries")
         void givesOneResultWhateverTheOrder() {
             var first = new LinkedHashMap<String, List<BuildMapEntry>>();
@@ -223,6 +245,26 @@ class RoutePrecedenceTest {
 
             assertTrue(RoutePrecedenceRule.claiming(routes, "build.gradle").isEmpty(),
                     "A path of no route has no claim");
+        }
+
+        @Test
+        @DisplayName("the rule breaks an identical glob by the role, not by the route order")
+        void theRuleBreaksAnIdenticalGlobByTheRole() {
+            var configFirst = List.of(
+                    entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY).route(),
+                    entry("pom.xml", BuildMapRole.PRODUCTION, BuildClass.COMPILE).route());
+            var productionFirst = List.of(
+                    entry("pom.xml", BuildMapRole.PRODUCTION, BuildClass.COMPILE).route(),
+                    entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY).route());
+
+            var firstClaim = RoutePrecedenceRule.claiming(configFirst, "pom.xml").orElseThrow();
+            var secondClaim = RoutePrecedenceRule.claiming(productionFirst, "pom.xml").orElseThrow();
+
+            assertAll("The rule is a total order over routes",
+                    () -> assertEquals(BuildMapRole.CONFIG, firstClaim.role(),
+                            "The alphabetically first role wins"),
+                    () -> assertEquals(firstClaim, secondClaim,
+                            "The route order decides nothing either"));
         }
 
         @Test

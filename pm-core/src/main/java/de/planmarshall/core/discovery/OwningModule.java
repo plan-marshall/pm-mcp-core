@@ -23,12 +23,12 @@ import de.planmarshall.core.architecture.PathAttributionMerge;
  * of the path attribution merge (Domain Extensions § Build Map &amp; Deterministic {@code derive-verification}; the
  * owning-module rule of 2026-12-11).
  * <p>
- * The specification names both sources — the module roots the crawl found and the claims Axis D's attributors contributed
- * (merged by {@link PathAttributionMerge}) — but not how they combine. This class states the combination: a path is owned
- * by the source whose prefix bounds it longest, the comparison being the segment-boundary rule of {@link
- * PathAttributionMerge.AttributionTable#attributePath(String)} ({@code .marshalls/x} never resolves through {@code
- * .marshall}), and a module root winning a tie of equal prefixes. Two sources of one prefix are therefore never decided by
- * insertion order, and a claim the merge dropped owns nothing.
+ * The owning module combines both sources: a path is owned by the source whose prefix bounds it longest, the comparison
+ * being the segment-boundary test {@link PathAttributionMerge#bounds(String, String)} ({@code .marshalls/x} never
+ * resolves through {@code .marshall}), and a module root winning a tie of equal prefixes — the rule the specification now
+ * states (Domain Extensions § Build Map, *The Owning Module*). A root module of the project (path {@code .}) carries the
+ * empty prefix and therefore bounds every path. Two sources of one prefix are never decided by insertion order, and a
+ * claim the merge dropped owns nothing.
  *
  * @since 0.1
  */

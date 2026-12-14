@@ -50,8 +50,9 @@ whole `local-config.json` belongs to the project setup, while the enablement is 
 * A section or entry that breaks the member's closed schema is refused as `Reading.Refused` with a diagnostic naming the
   member or entry at fault, and is never read as a setting: the section must be an object, a property name must match the
   schema's pattern, an entry must carry exactly the boolean `enabled` member.
-* The result feeds the `NOT_DISPATCHED`/`DISABLED` fold of `DerivationMerge`: a resolver the binding disables is still
-  discovered and reported, never pruned.
+* The reading is what the dispatch applies to the `NOT_DISPATCHED`/`DISABLED` fold of an Axis-C report: a resolver the
+  binding disables is still discovered and reported, never pruned. The dispatch that constructs those reports is
+  PLAN-AR-06's and is not wired to this binding here.
 
 == The Edge Derivation Merge (`DerivationMerge`)
 
@@ -88,6 +89,10 @@ from a `ResolverCall` to a result.
 (Domain Extensions § Path Attribution Merge & Collision Rejection, rules 1 to 6). `buildTable(knownModules,
 attributors)` answers an `AttributionTable(claimsByDescendingLength, collisions, attributorReports)`, whose
 `attributePath(rawFilePath)` is the lookup of a file path.
+
+`bounds(normalizedPrefix, normalizedPath)` is the one segment-boundary test of the package — a path lies below a prefix
+when it equals it or continues it after a `/` — and both lookups call it: `attributePath` here and `OwningModule.owner`
+of `core.discovery`.
 
 * `normalizeSpelling(raw)` is the one normalizer of the claim side and the lookup side, and it is spelling-only: it
   trims, folds backslashes to `/`, strips leading `./` runs and trailing slashes. It touches no filesystem, resolves no
