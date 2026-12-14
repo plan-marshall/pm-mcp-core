@@ -74,6 +74,10 @@ public final class DomainOverridesReader {
         if (!Files.exists(document)) {
             return DomainOverrides.none();
         }
+        var size = size(document);
+        if (size > DescriptorReader.MAX_BYTES) {
+            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, oversized(size));
+        }
         byte[] content;
         try {
             content = Files.readAllBytes(document);
@@ -81,11 +85,22 @@ public final class DomainOverridesReader {
             throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, "not readable: %s".formatted(e.getMessage()));
         }
         if (content.length > DescriptorReader.MAX_BYTES) {
-            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH,
-                    "the document has %d bytes, more than the %d of the override file"
-                            .formatted(content.length, DescriptorReader.MAX_BYTES));
+            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, oversized(content.length));
         }
         return read(parse(content), catalogue);
+    }
+
+    private static long size(Path document) {
+        try {
+            return Files.size(document);
+        } catch (IOException e) {
+            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, "not readable: %s".formatted(e.getMessage()));
+        }
+    }
+
+    private static String oversized(long bytes) {
+        return "the document has %d bytes, more than the %d of the override file".formatted(bytes,
+                DescriptorReader.MAX_BYTES);
     }
 
     private static JsonNode parse(byte[] content) {

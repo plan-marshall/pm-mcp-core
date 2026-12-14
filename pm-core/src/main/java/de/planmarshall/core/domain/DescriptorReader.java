@@ -56,7 +56,7 @@ final class DescriptorReader {
     static JsonNode parse(byte[] document, String fileName) {
         if (document.length > MAX_BYTES) {
             throw DomainDescriptorRefusal.unreadable(fileName,
-                    "the document has %d bytes, more than the %d of a descriptor".formatted(document.length,
+                    "the document has %d bytes, more than the %d the reader allows".formatted(document.length,
                             MAX_BYTES));
         }
         try (var parser = JSON.createParser(document)) {
@@ -81,7 +81,7 @@ final class DescriptorReader {
     private static JsonNode readValue(JsonParser parser, String pointer, int depth, String fileName) throws IOException {
         if (depth > MAX_DEPTH) {
             throw DomainDescriptorRefusal.unreadable(fileName, pointer,
-                    "nested deeper than the %d of a descriptor".formatted(MAX_DEPTH));
+                    "nested deeper than the %d levels the reader allows".formatted(MAX_DEPTH));
         }
         return switch (parser.currentToken()) {
             case START_OBJECT -> readObject(parser, pointer, depth, fileName);
@@ -124,7 +124,8 @@ final class DescriptorReader {
         var text = parser.getText();
         if (text.length() > MAX_STRING) {
             throw DomainDescriptorRefusal.unreadable(fileName, pointer,
-                    "a string of %d characters, longer than the %d of a descriptor".formatted(text.length(), MAX_STRING));
+                    "a string of %d characters, longer than the %d the reader allows".formatted(text.length(),
+                            MAX_STRING));
         }
         return text;
     }
@@ -141,7 +142,8 @@ final class DescriptorReader {
         try {
             var value = parser.getDecimalValue();
             if (value.precision() > 1000 || Math.abs((long) value.scale()) > 1000) {
-                throw DomainDescriptorRefusal.unreadable(fileName, pointer, "a number outside the range of a descriptor");
+                throw DomainDescriptorRefusal.unreadable(fileName, pointer,
+                        "a number outside the range the reader allows");
             }
             return value;
         } catch (JsonProcessingException e) {

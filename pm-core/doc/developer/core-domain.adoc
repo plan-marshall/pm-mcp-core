@@ -210,7 +210,9 @@ never looking like a selection.
 tree reader and the closed schema `config-domains.schema.json`: `enabled` (forced activation, and `false` disables),
 `always_on`, `file_globs` and `disabled_profiles`, per domain id. An absent file is `DomainOverrides.none()`; a malformed
 document, another format version, a member outside the schema, a detection glob that parses to nothing and a domain id no
-catalogue holds are refused with `DomainOverrides.Refusal` and its closed reason — never read as "no overrides".
+catalogue holds are refused with `DomainOverrides.Refusal` and its closed reason — never read as "no overrides". The file
+is bounded before it is read: a document above 64 KiB is refused as oversized, and the token, depth and string bounds of
+the shared tree reader apply to it as to every document of the package.
 
 == Invariants and Failure Modes
 
