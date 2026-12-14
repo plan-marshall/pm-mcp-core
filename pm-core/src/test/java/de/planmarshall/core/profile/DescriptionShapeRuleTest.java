@@ -1,0 +1,73 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.profile;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
+
+/**
+ * The description shape rule's contract (Harness Profiles § Harness-Resident Surface Inventory, Named Runtimes): a rule
+ * that names its runtimes and models is accepted and states the byte-identical reading, a rule that names none is
+ * refused.
+ * <p>
+ * The runtime and model identifiers are fixture values from the test's generator; the statement is the rule's own
+ * contract string.
+ */
+@EnableGeneratorController
+@DisplayName("DescriptionShapeRule")
+class DescriptionShapeRuleTest {
+
+    @Test
+    @DisplayName("a rule that names its runtimes and models is accepted")
+    void acceptsARuleThatNamesItsRuntimesAndModels() {
+        var runtime = CoreGenerators.lowerCaseWords(3, 12).next();
+        var model = CoreGenerators.lowerCaseWords(3, 12).next();
+
+        var rule = DescriptionShapeRule.of(Set.of(runtime), Set.of(model));
+
+        assertAll(
+                () -> assertEquals(Set.of(runtime), rule.runtimes(), "the rule keeps the runtime it was reasoned about"),
+                () -> assertEquals(Set.of(model), rule.models(), "the rule keeps the models it was reasoned about"),
+                () -> assertEquals(DescriptionShapeRule.BYTE_IDENTICAL, rule.statement(),
+                        "the rule states the byte-identical reading"));
+    }
+
+    @Test
+    @DisplayName("a rule handed in without named runtimes is refused")
+    void refusesARuleWithoutRuntimes() {
+        var model = CoreGenerators.lowerCaseWords(3, 12).next();
+
+        var thrown = assertThrows(IllegalArgumentException.class,
+                () -> DescriptionShapeRule.of(Set.of(), Set.of(model)), "a rule without runtimes is refused");
+
+        assertEquals("a shape rule names the runtimes it was reasoned about", thrown.getMessage(),
+                "the refusal names the missing runtimes");
+    }
+
+    @Test
+    @DisplayName("a rule handed in without named models is refused")
+    void refusesARuleWithoutModels() {
+        var runtime = CoreGenerators.lowerCaseWords(3, 12).next();
+
+        var thrown = assertThrows(IllegalArgumentException.class,
+                () -> DescriptionShapeRule.of(Set.of(runtime), Set.of()), "a rule without models is refused");
+
+        assertEquals("a shape rule names the models it was reasoned about", thrown.getMessage(),
+                "the refusal names the missing models");
+    }
+}

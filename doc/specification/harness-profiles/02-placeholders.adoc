@@ -113,9 +113,12 @@ and a malformed guarded section, are refusals that name the template and the tok
 token reaches the model (<<_rendering_invariants>>, item 1), and the rendered bytes carry their SHA-256 digest (item 2),
 so a technique result is part of the digest.
 
-The `tools.idioms` dispositions that Rendering Invariant 4 groups with the tool names have no placeholder form in the
-resolution table today, so a template cannot reference them. Whether they gain one is a specification question for the
-operator, not a rendering dimension this section states.
+A tool idiom is written as the span `{{#idiom:<name>}}canonical text{{/idiom}}` and rendered from the profile's
+`tools.idioms.<name>`: `rewrite` renders the member's replacement, `preserve` renders the span's canonical text as it
+stands and `omit` renders nothing. An idiom name the profile does not declare renders the span's canonical text as
+`preserve` does, and `tools.idioms` stays optional. A span never nests, and a stray, unclosed or malformed idiom marker
+is a template defect refused as a value, with no raw token reaching the model (<<_rendering_invariants>>, items 1 and 4;
+link:../../../pm-core/doc/adr/core-profile/026-a-tool-idiom-is-delimited-by-idiom-markers.adoc[ADR core-profile/026]).
 
 === Rendering Invariants
 _Implementation: link:../../../pm-core/doc/developer/core-profile.adoc#placeholder-rendering[Harness Profiles Developer Guide § Placeholder Rendering]_
@@ -137,9 +140,14 @@ Model-facing content is written once and rendered vocabulary-only (Rendering Inv
 
 [#harness-resident-surface-inventory]
 === Harness-Resident Surface Inventory
+_Implementation: link:../../../pm-core/doc/developer/core-profile.adoc#resident-surface-inventory[Harness Profiles Developer Guide § The Resident Surface Inventory]_
 _Implementation watch: link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-3[PM-WATCH-CLIENT-3]_
 
-For every built-in profile, the build derives and publishes the resident surface of a worker: the bytes the harness injects into every turn of a worker by its registration mechanism (the MCP tool schemas and descriptions of the role's tool set when `schema_residency: resident`, the description of the shim skill where the bundle installed it in the project, and the `pm_skills` catalogue entries once loaded), per component and in total, together with the population it measured. The launch prompt and the skills the server delivers (`PM-SKILL-4`) are measured with the task, not as resident surface. Residency follows the actual injection mechanism, not file existence; the population is the served set for the profile (after domain filtering, `PM-SKILL-2`), not the set of files in the binary.
+Per component and in total, the resident surface of a worker is the bytes the harness injects into every turn by its
+registration mechanism — the tool schemas and descriptions, the shim skill's description where the bundle installed it,
+and the `pm_skills` catalogue entries once loaded — with the population it measured. Residency follows the injection
+mechanism, not file existence, and the launch prompt and the skills the server delivers (`PM-SKILL-4`) are measured with
+the task.
 
 * *Derived Bounds*: Any length or shape bound on a description is derived from the measured distribution of the inventory and records that derivation; a build-time test enforces the bound.
 * *Named Runtimes*: A description shape rule names the runtimes and models it was reasoned about; every runtime reads the descriptions byte-identically.
