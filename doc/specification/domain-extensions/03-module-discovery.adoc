@@ -59,7 +59,7 @@ own write keys it by the tree hash alone.
 
 [[build-map]]
 === Build Map & Deterministic `derive-verification`
-_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-9[PM-WATCH-EXT-9], link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-35[PM-WATCH-EXT-35]_
+_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-9[PM-WATCH-EXT-9]_
 
 The file-to-build contract lives in the team file `.marshall/config/build-map.json` (`routes`, link:../store-schemas/08-project-configuration-local.adoc#config-build-map-json[Store Schemas Specification, `build-map.json`]; called the build map, `build.map` in `plan-marshall`): a domain-keyed inventory `{"<domain>": [{"glob", "role", "build_class"}]}` with roles `production`, `test`, and `config` and the closed build classes `compile`, `module-tests`, `verify`, and `none`. Phase 4 (`plan`) calls `derive-verification` with each task's changed-artifact list and stamps the returned canonical command set into the task's `verification.commands`; Phase 5 (`execute`) runs the stamped commands. The seeding, editing, and reseeding rules mirror `plan-marshall` (`manage-config/scripts/_cmd_build_map.py`, `manage-config/standards/data-model.md` § build.map, `marshall-steward/references/build-map-setup.md`, `phase-4-plan/SKILL.md`).
 

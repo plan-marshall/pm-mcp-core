@@ -134,17 +134,6 @@ Map<String, ArgumentTemplate> discoveryCommandTemplates) implements BuildRouting
      *         null} where no route claims it
      */
     private @Nullable BuildMapRoute claimingRoute(String path) {
-        BuildMapRoute claimed = null;
-        for (var route : classifyGlobs) {
-            if (!route.claims(path)) {
-                continue;
-            }
-            if (claimed == null || route.glob().length() > claimed.glob().length()
-                    || route.glob().length() == claimed.glob().length()
-                    && route.glob().compareTo(claimed.glob()) < 0) {
-                claimed = route;
-            }
-        }
-        return claimed;
+        return RoutePrecedenceRule.claiming(classifyGlobs, path).orElse(null);
     }
 }

@@ -1,0 +1,226 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.discovery;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+
+import de.planmarshall.core.domain.BuildClass;
+import de.planmarshall.core.domain.BuildMapRole;
+import de.planmarshall.core.domain.BuildMapRoute;
+import de.planmarshall.core.domain.DeclarativeBuildSystemAxisB;
+import de.planmarshall.core.domain.RoutePrecedenceRule;
+
+/**
+ * The one cross-domain route precedence of the build map (Domain Extensions § Route Precedence): the
+ * longest glob string claims a path, equal lengths break by the glob's alphabetical order, a path no route claims is
+ * unclaimed, and the answer never depends on the order of domains or entries. The one rule is
+ * {@link RoutePrecedenceRule}, which Axis B and this precedence both call rather than copy. The globs are the build-map
+ * dialect, so the fixtures write them literally.
+ */
+@DisplayName("The route precedence")
+class RoutePrecedenceTest {
+
+    private static BuildMapEntry entry(String glob, BuildMapRole role, BuildClass buildClass) {
+        return new BuildMapEntry(new BuildMapRoute(glob, role), buildClass);
+    }
+
+    private static BuildMap map(Map<String, List<BuildMapEntry>> routes) {
+        return new BuildMap(new LinkedHashMap<>(routes));
+    }
+
+    private static List<BuildMapEntry> reversed(List<BuildMapEntry> entries) {
+        var reversed = new ArrayList<>(entries);
+        Collections.reverse(reversed);
+        return List.copyOf(reversed);
+    }
+
+    @Nested
+    @DisplayName("across the domains")
+    class AcrossDomains {
+
+        @Test
+        @DisplayName("takes the longest glob of every domain")
+        void takesTheLongestGlob() {
+            var map = map(Map.of(
+                    "maven", List.of(entry("*.json", BuildMapRole.CONFIG, BuildClass.VERIFY)),
+                    "npm", List.of(entry("package.json", BuildMapRole.CONFIG, BuildClass.VERIFY))));
+
+            var claim = new RoutePrecedence(map).classify("package.json").orElseThrow();
+
+            assertAll("The longest glob claims the path",
+                    () -> assertEquals("npm", claim.domain(), "The claim names its domain"),
+                    () -> assertEquals("package.json", claim.entry().glob(), "The longest glob wins"));
+        }
+
+        @Test
+        @DisplayName("takes the alphabetically first glob of equal lengths")
+        void takesTheAlphabeticallyFirstOfEqualLengths() {
+            // Both globs are five characters long and both claim a/b/c; '*' sorts before 'a'.
+            var map = map(Map.of(
+                    "one", List.of(entry("a/*/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE)),
+                    "two", List.of(entry("*/b/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE))));
+
+            var claim = new RoutePrecedence(map).classify("a/b/c").orElseThrow();
+
+            assertEquals("*/b/c", claim.entry().glob(), "The alphabetically first glob wins the tie");
+        }
+
+        @Test
+        @DisplayName("breaks an equal glob by the alphabetically first domain")
+        void breaksAnEqualGlobByDomain() {
+            var map = map(Map.of(
+                    "zeta", List.of(entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY)),
+                    "alpha", List.of(entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY))));
+
+            var claim = new RoutePrecedence(map).classify("pom.xml").orElseThrow();
+
+            assertEquals("alpha", claim.domain(), "An equal glob is broken by the domain's order");
+        }
+
+        @Test
+        @DisplayName("gives one result whatever the order of domains and entries")
+        void givesOneResultWhateverTheOrder() {
+            var first = map(new LinkedHashMap<>(Map.of(
+                    "one", List.of(entry("a/*/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE),
+                            entry("a/b/*", BuildMapRole.TEST, BuildClass.MODULE_TESTS)),
+                    "two", List.of(entry("*/b/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE)))));
+            var reversed = new LinkedHashMap<String, List<BuildMapEntry>>();
+            reversed.put("two", List.of(entry("*/b/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE)));
+            reversed.put("one", List.of(entry("a/b/*", BuildMapRole.TEST, BuildClass.MODULE_TESTS),
+                    entry("a/*/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE)));
+
+            var firstClaim = new RoutePrecedence(first).classify("a/b/c").orElseThrow();
+            var reversedClaim = new RoutePrecedence(map(reversed)).classify("a/b/c").orElseThrow();
+
+            assertEquals(firstClaim, reversedClaim, "The order of domains and entries decides nothing");
+        }
+
+        @Test
+        @DisplayName("takes a path-bearing route over the bare basename it matches")
+        void takesAPathBearingRouteOverTheBareBasename() {
+            var map = map(Map.of(
+                    "maven", List.of(entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY)),
+                    "maven-reactor", List.of(
+                            entry("services/*/pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY))));
+
+            var claim = new RoutePrecedence(map).classify("services/auth/pom.xml").orElseThrow();
+
+            assertEquals("services/*/pom.xml", claim.entry().glob(),
+                    "The longer path-bearing glob beats the bare basename");
+        }
+
+        @Test
+        @DisplayName("is invariant under every permutation of domains and entries")
+        void isInvariantUnderEveryPermutation() {
+            var one = List.of(
+                    entry("a/*/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE),
+                    entry("a/b/*", BuildMapRole.TEST, BuildClass.MODULE_TESTS));
+            var two = List.of(entry("*/b/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE));
+            var expected = new RoutePrecedence(map(Map.of("one", one, "two", two)))
+                    .classify("a/b/c").orElseThrow();
+
+            var results = new ArrayList<RoutePrecedence.Claim>();
+            for (var domains : List.of(List.of("one", "two"), List.of("two", "one"))) {
+                for (var entries : List.of(one, reversed(one))) {
+                    var ordered = new LinkedHashMap<String, List<BuildMapEntry>>();
+                    for (var domain : domains) {
+                        ordered.put(domain, "one".equals(domain) ? entries : two);
+                    }
+                    results.add(new RoutePrecedence(map(ordered)).classify("a/b/c").orElseThrow());
+                }
+            }
+
+            var checks = new ArrayList<Executable>(results.size());
+            for (var index = 0; index < results.size(); index++) {
+                var position = index;
+                var claim = results.get(index);
+                checks.add(() -> assertEquals(expected, claim,
+                        "Permutation " + position + " yields the one claim"));
+            }
+            assertAll("Every permutation", checks);
+        }
+
+        @Test
+        @DisplayName("reports a path no route claims as unclaimed")
+        void reportsAnUnclaimedPath() {
+            var map = map(Map.of("maven", List.of(entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY))));
+
+            assertTrue(new RoutePrecedence(map).classify("doc/guide.adoc").isEmpty(),
+                    "A path of no route is unclaimed");
+        }
+
+        @Test
+        @DisplayName("reports every path of an empty map as unclaimed")
+        void reportsAnEmptyMap() {
+            assertTrue(new RoutePrecedence(map(Map.of())).classify("pom.xml").isEmpty(),
+                    "An empty map claims no path");
+        }
+    }
+
+    @Nested
+    @DisplayName("as the one rule Axis B applies")
+    class OneRule {
+
+        @Test
+        @DisplayName("the rule takes the longest glob within one build system")
+        void theRuleTakesTheLongestGlob() {
+            var routes = List.of(entry("*.json", BuildMapRole.CONFIG, BuildClass.VERIFY).route(),
+                    entry("package.json", BuildMapRole.CONFIG, BuildClass.VERIFY).route());
+
+            var claimed = RoutePrecedenceRule.claiming(routes, "package.json");
+
+            assertAll("The rule takes the longest glob",
+                    () -> assertTrue(claimed.isPresent(), "The rule claims a matching path"),
+                    () -> assertEquals("package.json", claimed.orElseThrow().glob(),
+                            "The longest glob wins within the build system"));
+        }
+
+        @Test
+        @DisplayName("the rule reports no claim for a path no route matches")
+        void theRuleReportsNoClaim() {
+            var routes = List.of(entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY).route());
+
+            assertTrue(RoutePrecedenceRule.claiming(routes, "build.gradle").isEmpty(),
+                    "A path of no route has no claim");
+        }
+
+        @Test
+        @DisplayName("Axis B classifies a path by the shared rule")
+        void axisBClassifiesByTheSharedRule() {
+            var axisB = DeclarativeBuildSystemAxisB.builder()
+                    .buildSystemId("maven")
+                    .servedDomainKey("maven")
+                    .classifyGlobs(List.of(
+                            new BuildMapRoute("a/*/c", BuildMapRole.PRODUCTION),
+                            new BuildMapRoute("*/b/c", BuildMapRole.TEST)))
+                    .buildClassOverrides(Map.of())
+                    .canonicalCommandTemplates(Map.of())
+                    .discoveryCommandTemplates(Map.of())
+                    .build();
+
+            var classified = axisB.classifyPaths(List.of("a/b/c"));
+
+            assertEquals("*/b/c", classified.get(0).glob(),
+                    "Axis B applies the same longest-then-alphabetical rule");
+        }
+    }
+}
