@@ -22,6 +22,7 @@ import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Response;
+import de.planmarshall.provider.http.ResponseWithHeaders;
 import de.planmarshall.provider.http.Result;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -77,6 +78,10 @@ public final class ForgejoClient {
     private static final String ALLOW_MAINTAINER_EDIT = "allow_maintainer_edit";
     private static final String PERMISSIONS = "permissions";
     private static final String PUSH = "push";
+    /** The header of the total count a paged listing reports. */
+    private static final String TOTAL_COUNT = "x-total-count";
+    /** The header with which Forgejo states whether another page follows. */
+    private static final String HAS_MORE = "x-hasmore";
     /** The prefix of a refusal of a pull-request answer that lacks a required member. */
     private static final String NO_PULL_REQUEST_MEMBER = "the pull-request response carries no ";
 
@@ -94,12 +99,15 @@ public final class ForgejoClient {
      *
      * @param paths   the paths in Forgejo's order
      * @param pageCap whether the page cap cut the list, so it is not the whole list
+     * @param total   the total count the forge reported for the list ({@code X-Total-Count}); {@code null} when it
+     *                reports none, in which case the caller has no count of its own
      */
-    public record FilesRead(List<String> paths, boolean pageCap) {
+    public record FilesRead(List<String> paths, boolean pageCap, @Nullable Integer total) {
 
         /**
          * @param paths   the paths
          * @param pageCap whether the page cap cut the list
+         * @param total   the total count the forge reported, or {@code null}
          */
         public FilesRead {
             paths = List.copyOf(paths);
@@ -112,18 +120,21 @@ public final class ForgejoClient {
      * {@code mergeable} and {@code mergeBase} are the fields from which {@code behind} is derived, and both are
      * {@code null} while Forgejo has not computed them: Forgejo fills them asynchronously, so a fresh pull request
      * reports no {@code merge_base} yet. {@code changedFiles} is Forgejo's own count of the change and is the reference
-     * against which the changed-path listing is checked.
+     * against which the changed-path listing is checked when the listing reports no {@code X-Total-Count} of its own.
      *
      * @param state               the state of the pull request
      * @param title               the title
      * @param body                the body, empty when the pull request carries none
      * @param author              the login of the pull request's author
      * @param baseBranch          the base branch ({@code base.ref})
-     * @param baseSha             the head commit of the base branch ({@code base.sha})
+     * @param baseSha             the head commit of the base branch ({@code base.sha}); {@code null} when the forge
+     *                            reports none, as a closed pull request whose base branch was deleted can
      * @param headBranch          the head branch ({@code head.ref})
      * @param headSha             the head commit of the pull request ({@code head.sha})
      * @param headRepository      the head repository's full name ({@code head.repo.full_name}); {@code null} when the
      *                            answer carries none
+     * @param headPush            whether the credential may push to the head repository
+     *                            ({@code head.repo.permissions.push}); {@code null} when the answer carries none
      * @param mergeable           whether Forgejo reports the pull request mergeable; {@code null} while it has not
      *                            computed it
      * @param mergeBase           the merge base of the two branches; {@code null} while Forgejo has not computed it
@@ -135,9 +146,10 @@ public final class ForgejoClient {
      */
     @Builder
     public record PullRequestPayload(PullRequest.State state, String title, String body, String author,
-    String baseBranch, String baseSha, String headBranch, String headSha, @Nullable String headRepository,
-    @Nullable Boolean mergeable, @Nullable String mergeBase, boolean merged, @Nullable String mergeCommitSha,
-    @Nullable Integer changedFiles, boolean allowMaintainerEdit) {
+    String baseBranch, @Nullable String baseSha, String headBranch, String headSha,
+    @Nullable String headRepository, @Nullable Boolean headPush, @Nullable Boolean mergeable,
+    @Nullable String mergeBase, boolean merged, @Nullable String mergeCommitSha, @Nullable Integer changedFiles,
+    boolean allowMaintainerEdit) {
 
         /**
          * @return the merge commit; empty unless the pull request is merged
@@ -315,7 +327,7 @@ public final class ForgejoClient {
         Optional<String> baseSha = Json.string(json, BASE, SHA).filter(value -> !value.isBlank());
         Optional<String> headBranch = Json.string(json, HEAD, REF).filter(value -> !value.isBlank());
         Optional<String> headSha = Json.string(json, HEAD, SHA).filter(value -> !value.isBlank());
-        if (state.isEmpty() || title.isEmpty() || author.isEmpty() || baseBranch.isEmpty() || baseSha.isEmpty()
+        if (state.isEmpty() || title.isEmpty() || author.isEmpty() || baseBranch.isEmpty()
                 || headBranch.isEmpty() || headSha.isEmpty()) {
             return Result.of(Result.Outcome.FAILED,
                     NO_PULL_REQUEST_MEMBER + "state, title, author, branches or commits");
@@ -325,9 +337,10 @@ public final class ForgejoClient {
         }
         return Result.ok(PullRequestPayload.builder().state(state.get()).title(title.get())
                 .body(Json.string(json, BODY).orElse("")).author(author.get())
-                .baseBranch(baseBranch.get()).baseSha(baseSha.get()).headBranch(headBranch.get())
+                .baseBranch(baseBranch.get()).baseSha(baseSha.orElse(null)).headBranch(headBranch.get())
                 .headSha(headSha.get())
                 .headRepository(Json.string(json, HEAD, REPO, FULL_NAME).filter(value -> !value.isBlank()).orElse(null))
+                .headPush(Json.at(json, HEAD, REPO, PERMISSIONS, PUSH).map(Boolean.TRUE::equals).orElse(null))
                 .mergeable(Json.at(json, MERGEABLE).map(Boolean.TRUE::equals).orElse(null))
                 .mergeBase(Json.string(json, MERGE_BASE).filter(value -> !value.isBlank()).orElse(null))
                 .merged(merged)
@@ -339,21 +352,27 @@ public final class ForgejoClient {
 
     /**
      * Reads the changed paths of one pull request: {@code GET /repos/{owner}/{repo}/pulls/{index}/files}, one page of
-     * {@value #PAGE_SIZE} at a time.
+     * {@value #PAGE_SIZE} entries requested at a time.
      * <p>
-     * The read ends at the first page shorter than the limit; a full page at the page cap is
-     * {@link FilesRead#pageCap()} {@code true}. The paths keep Forgejo's order, and the count compared against
-     * the pull request's {@code changed_files} is the adapter's (the read reports what it saw).
+     * The forge caps the page size it serves (Forgejo serves at most 50 by default), so a page shorter than the
+     * requested limit is not the end on its own: the read follows the {@code X-HasMore} answer while the forge reports
+     * it, ends at the first page shorter than the limit only when the answer carries none, and stops when the
+     * accumulated paths reach the {@code X-Total-Count} the forge reported. A full page at the page cap is
+     * {@link FilesRead#pageCap()} {@code true}. The paths keep Forgejo's order; the {@code X-Total-Count} the read
+     * reports is the count the adapter compares against (the pull request's {@code changed_files} when the answer
+     * carries none).
      *
      * @param index the pull-request index
-     * @return the paths and whether the page cap cut them; {@code FAILED} when a page is not a JSON array or an entry
-     *         carries no file name
+     * @return the paths, whether the page cap cut them and the total the forge reported; {@code FAILED} when a page is
+     *         not a JSON array or an entry carries no file name
      */
     public Result<FilesRead> pullRequestFiles(int index) {
         var paths = new ArrayList<String>();
+        Integer total = null;
         for (int page = 1; page <= MAX_PAGES; page++) {
-            Response response = http.get(repositoryOrFail() + "/pulls/" + index + "/files?limit=" + PAGE_SIZE + "&page="
-                    + page);
+            ResponseWithHeaders answer = http.getWithHeaders(repositoryOrFail() + "/pulls/" + index + "/files?limit="
+                    + PAGE_SIZE + "&page=" + page);
+            Response response = answer.response();
             if (!response.isOk()) {
                 return Result.failed(response);
             }
@@ -361,17 +380,26 @@ public final class ForgejoClient {
                 return Result.of(Result.Outcome.FAILED, "a changed-file page is not a JSON array");
             }
             for (Object entry : entries) {
-                Optional<String> path = text(entry, "filename");
+                Optional<String> path = Json.string(entry, "filename").filter(value -> !value.isEmpty());
                 if (path.isEmpty()) {
                     return Result.of(Result.Outcome.FAILED, "a changed-file entry carries no file name");
                 }
                 paths.add(path.get());
             }
-            if (entries.size() < PAGE_SIZE) {
-                return Result.ok(new FilesRead(paths, false));
+            total = answer.header(TOTAL_COUNT).flatMap(ForgejoClient::integer).orElse(total);
+            Optional<Boolean> hasMore = answer.header(HAS_MORE).map(Boolean::parseBoolean);
+            if (total != null && paths.size() >= total) {
+                return Result.ok(new FilesRead(paths, false, total));
+            }
+            if (hasMore.isPresent()) {
+                if (!hasMore.get()) {
+                    return Result.ok(new FilesRead(paths, false, total));
+                }
+            } else if (entries.size() < PAGE_SIZE) {
+                return Result.ok(new FilesRead(paths, false, total));
             }
         }
-        return Result.ok(new FilesRead(paths, true));
+        return Result.ok(new FilesRead(paths, true, total));
     }
 
     /**
@@ -436,6 +464,15 @@ public final class ForgejoClient {
     /** @return the string at the path, numbers in their JSON form; empty when absent */
     private static Optional<String> text(@Nullable Object root, String... keys) {
         return Json.string(root, keys).filter(value -> !value.isBlank());
+    }
+
+    /** @return the integer in a header value; empty when it is not a number */
+    private static Optional<Integer> integer(String value) {
+        try {
+            return Optional.of(Integer.parseInt(value.trim()));
+        } catch (NumberFormatException _) {
+            return Optional.empty();
+        }
     }
 
     /** @return the integer at the path; {@code null} when absent or not a number */

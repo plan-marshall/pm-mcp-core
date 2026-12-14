@@ -295,6 +295,24 @@ class ForgejoHostProbeTest {
     }
 
     @Test
+    @DisplayName("reports a version object as another provider")
+    void reportsAVersionObject() {
+        routing.on("GET", VERSION, json(200, "{\"version\":{\"product\":\"forgejo\"}}"));
+
+        assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, probe.probe(remote()).kind(),
+                "a version that is no string is no version document");
+    }
+
+    @Test
+    @DisplayName("reads a refusal without the signature fields as another provider")
+    void readsARefusalWithoutTheSignatureFields() {
+        routing.on("GET", VERSION, json(401, "{\"message\":\"unauthorized\",\"help\":\"/api/swagger\"}"));
+
+        assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, probe.probe(remote()).kind(),
+                "the marker outside the refusal fields is no signature");
+    }
+
+    @Test
     @DisplayName("sends no credential with the probe")
     void sendsNoCredential() {
         routing.on("GET", VERSION, json(200, "{\"version\":\"9.0.3+forgejo\"}"));

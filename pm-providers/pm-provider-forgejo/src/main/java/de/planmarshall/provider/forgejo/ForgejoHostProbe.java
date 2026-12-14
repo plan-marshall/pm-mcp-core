@@ -66,8 +66,14 @@ public final class ForgejoHostProbe {
     private static final String GITEA = "gitea";
     /** The markers of the version-document signature, in lower case. */
     private static final List<String> VERSION_MARKERS = List.of(FORGEJO, GITEA);
-    /** The members of a Forgejo or Gitea refusal body, in lower case. */
-    private static final List<String> REFUSAL_MARKERS = List.of("/api/swagger", "token is required");
+    /** The `url` member of a refusal body, whose value ends in the forge's API documentation. */
+    private static final String URL = "url";
+    /** The `message` member of a refusal body. */
+    private static final String MESSAGE = "message";
+    /** The suffix of the forge's API documentation the refusal's `url` member names. */
+    private static final String SWAGGER_PATH = "/api/swagger";
+    /** The refusal message of the Gitea lineage for an unauthenticated version read. */
+    private static final String TOKEN_REQUIRED = "token is required";
     /** The headers a Forgejo or Gitea forge answers with, in lower case. */
     private static final List<String> VERSION_HEADERS = List.of("x-forgejo-version", "x-gitea-version");
 
@@ -170,7 +176,7 @@ public final class ForgejoHostProbe {
      */
     private static boolean versionDocument(String body) {
         Object json = Json.parseOrNull(body).orElse(null);
-        return Json.string(json, VERSION)
+        return Json.at(json, VERSION).filter(String.class::isInstance).map(String.class::cast)
                 .map(value -> value.toLowerCase(Locale.ROOT))
                 .filter(value -> VERSION_MARKERS.stream().anyMatch(value::contains))
                 .isPresent();
@@ -184,8 +190,12 @@ public final class ForgejoHostProbe {
         if (VERSION_HEADERS.stream().anyMatch(name -> answer.header(name).filter(v -> !v.isBlank()).isPresent())) {
             return true;
         }
-        String body = answer.response().body().toLowerCase(Locale.ROOT);
-        return REFUSAL_MARKERS.stream().anyMatch(body::contains);
+        Object json = Json.parseOrNull(answer.response().body()).orElse(null);
+        boolean swaggerUrl = Json.string(json, URL).map(value -> value.toLowerCase(Locale.ROOT))
+                .filter(value -> value.endsWith(SWAGGER_PATH)).isPresent();
+        boolean tokenRequired = Json.string(json, MESSAGE).map(value -> value.toLowerCase(Locale.ROOT))
+                .filter(value -> value.contains(TOKEN_REQUIRED)).isPresent();
+        return swaggerUrl || tokenRequired;
     }
 
     /**

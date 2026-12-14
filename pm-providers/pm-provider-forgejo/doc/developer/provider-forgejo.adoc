@@ -90,14 +90,20 @@ the state, the title, the body, the author (`user.login`), both branches, both c
 credential can push to it, and the changed paths with their completeness.
 
 The head is the addressed repository for a pull request of the repository itself, writable when the credential has the
-`push` permission; for a pull request from another repository (a fork) it is that repository, writable when the pull
-request carries `allow_maintainer_edit` and the credential may push to the base. An answer without a head repository
-(a deleted fork) is an absent head, not writable.
+`push` permission on the head or the base, and the repository itself is recognised by the forge's own spelling of its
+full name, compared case-insensitively (Forgejo looks a repository up case-insensitively and reports the stored
+spelling); for a pull request from another repository (a fork) it is that repository, writable when the credential may
+push to the fork itself or when the pull request carries `allow_maintainer_edit` and the credential may push to the
+base. An answer without a head repository (a deleted fork), or with a name that is no repository on this origin, is an
+absent head, not writable.
 
-The changed-path completeness is `PAGE_CAP` when the client's page cap stopped a full page, `PROVIDER_RESULT_CAP` when
-every page was read but Forgejo listed fewer paths than the pull request's `changed_files`, and `COMPLETE` otherwise. A
-`404` of the file listing or of the repository read after the pull request was read is `FAILED` with a fixed reason, never
-`NOT_FOUND`, which would say the pull request does not exist.
+The changed paths are read in pages and the read follows the forge's own paging: `X-HasMore` while the answer carries it,
+the `X-Total-Count` as the end and as the count to compare against, and the short-page rule only where the answer carries
+neither. The completeness is `PAGE_CAP` when the client's page cap stopped the read, `PROVIDER_RESULT_CAP` when the read
+ended but the forge's total (or, without one, the pull request's `changed_files`) names more paths, and `COMPLETE`
+otherwise. A `404` of the file listing or of the repository read after the pull request was read is `FAILED` with a
+fixed reason, never `NOT_FOUND`, which would say the pull request does not exist. A path of one space is a valid file
+name and is kept.
 
 == The Pull-Request Observation
 
@@ -106,8 +112,9 @@ forge's own base branch (`base.ref`), the queue state, the three-valued `behind`
 merge commit when merged, the head commit and the instant of the read.
 
 `behind` is derived from Forgejo's own fields: `true` when `merge_base` is not `base.sha`, `false` when it is, and `null`
-while either `mergeable` or `merge_base` is absent, which is Forgejo's asynchronous computation not yet done. No compare
-endpoint is called (link:../adr/provider-forgejo/001-behind-is-derived-from-the-forges-own-fields-and-is-null-where-it-reports-none.adoc[ADR provider-forgejo/001]).
+while either `mergeable`, `merge_base` or the base commit is absent — Forgejo's asynchronous computation not yet done,
+or a closed pull request whose base branch was deleted. No compare endpoint is called
+(link:../adr/provider-forgejo/001-behind-is-derived-from-the-forges-own-fields-and-is-null-where-it-reports-none.adoc[ADR provider-forgejo/001]).
 
 Forgejo has no merge queue: `queue_state` is `NOT_QUEUED` and `merge_queue_required` is `null` for every pull request.
 Forgejo's auto-merge schedule is not part of the answer this read consumes and is **unobservable** through
@@ -131,8 +138,10 @@ stated as fact:
   provider-forgejo/002]; a self-hosted Forgejo's exact `version` string is not recorded, so the rule that it names
   `forgejo` or `gitea` is the assumption.
 * **The fork's head.** `head.repo.full_name` and `allow_maintainer_edit` are read as the mock shapes this module's tests
-  construct; no response of a real fork is recorded here, and a fork whose head repository is hidden by the instance's
-  visibility rules is assumed to answer as a deleted fork (no head repository, not writable).
+  construct; `head.repo.permissions` is read the same way, and a forge that reports the requesting user's push permission
+  on the fork is assumed to name the credential's own right there. No response of a real fork is recorded here, and a
+  fork whose head repository is hidden by the instance's visibility rules is assumed to answer as a deleted fork (no
+  head repository, not writable).
 * **The changed-file paging.** The listing is read with `limit`/`page` and ends at the first short page. Forgejo's
   documented query carries both parameters; no recorded response in this repository shows a second page.
 

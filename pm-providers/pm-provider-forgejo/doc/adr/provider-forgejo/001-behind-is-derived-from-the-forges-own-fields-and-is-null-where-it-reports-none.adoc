@@ -32,8 +32,9 @@ and this read consumes none of it either way.
 
 * `behind` is `true` when the pull request's `merge_base` is not the head commit of the base branch (`base.sha`), and
   `false` when the two are equal. The derivation is one read of the pull request; no compare endpoint is called.
-* `behind` is `null` while either `mergeable` or `merge_base` is absent from the answer. The absence is Forgejo's
-  pending computation, and it is a value of the three-valued member, never a failure and never `false`.
+* `behind` is `null` while `mergeable`, `merge_base` or the base commit (`base.sha`) is absent from the answer. The
+  absence of the first two is Forgejo's pending computation; the absence of the third is a closed pull request whose
+  base branch was deleted. All three are values of the three-valued member, never a failure and never `false`.
 * `queue_state` is `NOT_QUEUED` and `merge_queue_required` is `null` for every pull request: Forgejo has no merge queue,
   so no pull request can be queued and no base can require a queue.
 * Forgejo's auto-merge does not change `queue_state`. It is **unobservable** through `ci.pr-observe`, because the
@@ -67,7 +68,7 @@ and this read consumes none of it either way.
 == Source
 
 * Staged plan PLAN-PV-05, deliverable 2, and its grilling of 2026-12-11 (items 5 and 2)
-* link:../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[ADR provider-ci/014] (`behind` is
+* link:../../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[ADR provider-ci/014] (`behind` is
   three-valued)
 * Forgejo API definition `PullRequest` of `https://codeberg.org/swagger.v1.json` (the `merge_base`, `mergeable`,
   `merged`, `merge_commit_sha`, `base`, `head` and `user` members; no auto-merge member)

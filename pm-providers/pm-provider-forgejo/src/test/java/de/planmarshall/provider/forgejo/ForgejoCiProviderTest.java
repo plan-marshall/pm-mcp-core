@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -177,7 +178,7 @@ class ForgejoCiProviderTest {
         return "{\"number\":" + index + ",\"title\":\"" + word() + "\",\"body\":\"\",\"state\":\"" + state
                 + "\",\"user\":{\"login\":\"" + author + "\"},\"base\":{\"ref\":\"" + baseBranch + "\",\"sha\":\""
                 + baseSha + "\"},\"head\":{\"ref\":\"feature\",\"sha\":\"" + headSha + "\",\"repo\":{\"full_name\":\""
-                + headRepository + "\"}},\"mergeable\":" + mergeable
+                + headRepository + "\",\"permissions\":{\"push\":false}}},\"mergeable\":" + mergeable
                 + (mergeBase == null ? "" : ",\"merge_base\":\"" + mergeBase + "\"")
                 + ",\"merged\":" + merged + merge + ",\"changed_files\":0,\"allow_maintainer_edit\":false}";
     }
@@ -459,16 +460,113 @@ class ForgejoCiProviderTest {
     }
 
     @Test
-    @DisplayName("ci.pr-observe re-reads the forge on every call")
-    void rereadsOnEveryCall() {
+    @DisplayName("ci.pr-view reports a fork with direct push permission as writable")
+    void reportsAForkWithDirectPush() {
+        int index = number();
+        String fork = word() + "/" + word();
+        String body = pullRequestBody(index, "open", false, "main", commit(), commit(), commit(), true, owner, fork)
+                .replace("\"permissions\":{\"push\":false}", "\"permissions\":{\"push\":true}");
+        on("GET", pullRequestPath(index), json(200, body));
+        on("GET", filesPath(index), noFiles());
+        on("GET", repositoryPath(owner, name), json(200, repositoryBody(false)));
+
+        Result<PullRequest> result = provider.prView(new PullRequestRef(repository, index));
+
+        assertAll("the direct push",
+                () -> assertEquals(Optional.of(fork), result.value().headRepository().map(
+                        ref -> ref.ownerOrPath() + "/" + ref.name()), "the fork is the head"),
+                () -> assertTrue(result.value().headWritable(), "a pushable fork is writable without the base"));
+    }
+
+    @Test
+    @DisplayName("ci.pr-view recognises the repository itself in another case")
+    void reportsASameRepositoryInAnotherCase() {
+        int index = number();
+        String otherCase = owner.toUpperCase(Locale.ROOT) + "/" + name.toUpperCase(Locale.ROOT);
+        on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), commit(),
+                commit(), true, owner, otherCase)));
+        on("GET", filesPath(index), noFiles());
+        on("GET", repositoryPath(owner, name), json(200, repositoryBody(true)));
+
+        Result<PullRequest> result = provider.prView(new PullRequestRef(repository, index));
+
+        assertTrue(result.value().headWritable(), "the forge's spelling is the same repository");
+    }
+
+    @Test
+    @DisplayName("ci.pr-observe reports an absent base commit as pending behind")
+    void reportsAnAbsentBaseCommitAsPendingBehind() {
+        int index = number();
+        on("GET", pullRequestPath(index), json(200, "{\"number\":" + index + ",\"title\":\"x\",\"body\":\"\","
+                + "\"state\":\"closed\",\"user\":{\"login\":\"" + owner + "\"},\"base\":{\"ref\":\"main\",\"sha\":\"\"},"
+                + "\"head\":{\"ref\":\"f\",\"sha\":\"" + commit() + "\"},\"mergeable\":true,\"merged\":false}"));
+
+        Result<PullRequestObservation> result = provider.prObserve(new PullRequestRef(repository, index));
+
+        assertAll("the absent base commit",
+                () -> assertTrue(result.isOk(), "a closed pull request with a deleted base is observed"),
+                () -> assertNull(result.value().behind(), "an absent base commit leaves behind unknown"));
+    }
+
+    @Test
+    @DisplayName("ci.pr-view follows the listing's total across the forge's page cap")
+    void followsTheListingTotalAcrossThePageCap() {
+        int index = number();
+        var first = new ArrayList<String>();
+        for (int i = 0; i < 50; i++) {
+            first.add("a/" + i);
+        }
+        on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), commit(),
+                commit(), true, owner, owner + "/" + name)));
+        routing.on("GET", pullRequestPath(index) + "/files?limit=" + ForgejoClient.PAGE_SIZE + "&page=1",
+                request -> Routing.response(200, fileEntries(first),
+                        Map.of("X-HasMore", "true", "X-Total-Count", "51")));
+        on("GET", pullRequestPath(index) + "/files?limit=" + ForgejoClient.PAGE_SIZE + "&page=2",
+                Routing.response(200, fileEntries(List.of("b/50")), Map.of("X-HasMore", "false")));
+        on("GET", repositoryPath(owner, name), json(200, repositoryBody(true)));
+
+        Result<PullRequest> result = provider.prView(new PullRequestRef(repository, index));
+
+        assertAll("the paged listing",
+                () -> assertEquals(51, result.value().changedPaths().size(),
+                        "both changed-file pages are read"),
+                () -> assertEquals(PullRequest.PathCompleteness.COMPLETE, result.value().pathCompleteness(),
+                        "the listing's total ends the read"));
+    }
+
+    @Test
+    @DisplayName("ci.pr-view keeps a whitespace-only file name")
+    void keepsAWhitespaceFileName() {
         int index = number();
         on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), commit(),
                 commit(), true, owner, owner + "/" + name)));
+        on("GET", filesPath(index), json(200, "[{\"filename\":\" \"}]"));
+        on("GET", repositoryPath(owner, name), json(200, repositoryBody(true)));
 
-        provider.prObserve(new PullRequestRef(repository, index));
-        provider.prObserve(new PullRequestRef(repository, index));
+        Result<PullRequest> result = provider.prView(new PullRequestRef(repository, index));
 
-        assertEquals(2, routing.requests().size(), "each call reads the forge again");
+        assertEquals(List.of(" "), result.value().changedPaths(), "a file named one space is kept");
+    }
+
+    @Test
+    @DisplayName("ci.pr-observe re-reads the forge on every call")
+    void rereadsOnEveryCall() {
+        int index = number();
+        String first = commit();
+        String second = commit();
+        on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), first,
+                commit(), true, owner, owner + "/" + name)));
+        on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), second,
+                commit(), true, owner, owner + "/" + name)));
+
+        var firstRead = provider.prObserve(new PullRequestRef(repository, index));
+        var secondRead = provider.prObserve(new PullRequestRef(repository, index));
+
+        assertAll("the re-read",
+                () -> assertEquals(2, routing.requests().size(), "each call reads the forge again"),
+                () -> assertEquals(first, firstRead.value().headSha(), "the first call reads the first answer"),
+                () -> assertEquals(second, secondRead.value().headSha(),
+                        "the second call reads the fresh answer"));
     }
 
     @Test

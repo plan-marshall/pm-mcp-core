@@ -170,7 +170,7 @@ public final class ForgejoCiProvider implements CiProvider {
         }
         ForgejoClient.RepositoryView baseView = Objects.requireNonNull(base.value());
         ForgejoClient.FilesRead listing = Objects.requireNonNull(files.value());
-        Head head = head(repository, payload, baseView);
+        Head head = head(payload, baseView);
         return Result.ok(PullRequest.builder().state(payload.state()).title(payload.title()).body(payload.body())
                 .author(payload.author())
                 .baseBranch(payload.baseBranch()).headBranch(payload.headBranch()).headSha(payload.headSha())
@@ -275,7 +275,7 @@ public final class ForgejoCiProvider implements CiProvider {
      * @return the three-valued {@code behind}
      */
     private static @Nullable Boolean behindOf(ForgejoClient.PullRequestPayload payload) {
-        if (payload.mergeable() == null || payload.mergeBase() == null) {
+        if (payload.mergeable() == null || payload.mergeBase() == null || payload.baseSha() == null) {
             return null;
         }
         return !payload.mergeBase().equals(payload.baseSha());
@@ -283,19 +283,22 @@ public final class ForgejoCiProvider implements CiProvider {
 
     /**
      * The head of a pull request and whether the credential can push to it: the addressed repository for a pull request
-     * of the repository itself, writable with the {@code push} permission; the fork for a pull request from another
-     * repository, writable when the pull request allows a maintainer to edit it and the credential may push to the base;
-     * none and not writable when the answer carries no head repository, or carries a name that is no repository on this
-     * origin (fail closed: an unreadable head is never writable).
+     * of the repository itself, writable with the {@code push} permission on the head or the base; the fork for a pull
+     * request from another repository, writable when the credential may push to the fork itself, or when the pull
+     * request allows a maintainer to edit it and the credential may push to the base; none and not writable when the
+     * answer carries no head repository, or carries a name that is no repository on this origin (fail closed: an
+     * unreadable head is never writable).
+     * <p>
+     * The repository of the pull request itself is recognised by the forge's own spelling of its full name
+     * ({@code baseView.fullName()}), compared case-insensitively with the head's: Forgejo looks a repository up
+     * case-insensitively and reports the stored spelling, so a request that named the repository in other case must not
+     * read as a fork.
      *
-     * @param base    the addressed repository
      * @param payload the pull-request read
      * @param baseView the base repository as the credential sees it
      * @return the head
      */
-    private Head head(RepositoryRef base, ForgejoClient.PullRequestPayload payload,
-            ForgejoClient.RepositoryView baseView) {
-        String baseName = base.ownerOrPath() + "/" + base.name();
+    private Head head(ForgejoClient.PullRequestPayload payload, ForgejoClient.RepositoryView baseView) {
         Optional<String> headName = payload.headRepositoryName();
         if (headName.isEmpty()) {
             return new Head(null, false);
@@ -304,9 +307,9 @@ public final class ForgejoCiProvider implements CiProvider {
         if (headRepository.isEmpty()) {
             return new Head(null, false);
         }
-        boolean sameRepository = baseName.equals(headName.get());
-        boolean writable = baseView.permission().push()
-                && (sameRepository || payload.allowMaintainerEdit());
+        boolean sameRepository = baseView.fullName().equalsIgnoreCase(headName.get());
+        boolean writable = Boolean.TRUE.equals(payload.headPush())
+                || (baseView.permission().push() && (sameRepository || payload.allowMaintainerEdit()));
         return new Head(headRepository.get(), writable);
     }
 
@@ -325,7 +328,8 @@ public final class ForgejoCiProvider implements CiProvider {
         if (listing.pageCap()) {
             return PullRequest.PathCompleteness.PAGE_CAP;
         }
-        return changedFiles != null && listing.paths().size() < changedFiles
+        Integer total = listing.total() != null ? listing.total() : changedFiles;
+        return total != null && listing.paths().size() < total
                 ? PullRequest.PathCompleteness.PROVIDER_RESULT_CAP
                 : PullRequest.PathCompleteness.COMPLETE;
     }
