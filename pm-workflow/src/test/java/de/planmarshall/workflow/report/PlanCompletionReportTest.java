@@ -1,0 +1,464 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.report;
+
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.MetricsCodec;
+import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.PlanHistoryCodec;
+import de.planmarshall.core.store.PlanHistoryLine;
+import de.planmarshall.core.store.PlanLocation;
+import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.RetryCounters;
+import de.planmarshall.core.store.WaitReason;
+import de.planmarshall.core.store.WaitRow;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.workflow.finalize.ChangeSize;
+import de.planmarshall.workflow.report.PlanCompletionReport.CompletionSection;
+import de.planmarshall.workflow.report.PlanCompletionReport.Outcome;
+
+/**
+ * The completion report of an ended plan (PM-WF-13, Runtime &amp; Interaction Model § Completion Report): a view built
+ * read-only from the plan's archive entry and its records. Each of the eight outcomes yields its report with its
+ * reason; the four port-read sections and the fix-balance seam show their content from an EasyMock-filled port and are
+ * shown as not built while nothing stands behind them; an archived plan yields the same report as when it ended; an
+ * unended plan is refused with its state; a deleted plan answers its tombstone; and the pause is the sum the metrics
+ * {@code wait} rows state, never a zero.
+ * <p>
+ * The status members, the phases, the tombstone and the history's event names are contract literals of the store
+ * schemas; the ids, the state and the texts are generated or fixture values.
+ */
+@EnableGeneratorController
+@DisplayName("Plan completion report")
+class PlanCompletionReportTest {
+
+    private static final Instant CREATED = Instant.parse("2026-12-04T08:00:00Z");
+
+    private static final Instant ENDED = CREATED.plus(Duration.ofHours(2));
+
+    private static final String STATE = "finalize.archived";
+
+    private static final String TOMBSTONE = "{\"format_version\":1,\"plan_id\":\"%s\",\"title\":\"t\","
+            + "\"outcome\":\"merged\",\"ended_at\":\"%s\",\"deleted_at\":\"%s\","
+            + "\"job_id\":\"l-0123456789abcdef\"}";
+
+    @TempDir
+    Path base;
+
+    private ProjectStore store;
+
+    @BeforeEach
+    void createStore() {
+        store = new ProjectStore(base, identifier("project"));
+    }
+
+    @Nested
+    @DisplayName("An ended plan")
+    class EndedPlan {
+
+        @ParameterizedTest
+        @EnumSource(Outcome.Value.class)
+        @DisplayName("yields its report with its outcome and the reason the history states")
+        void eachOutcomeYieldsItsReport(Outcome.Value value) {
+            var planId = identifier("plan");
+            writePlan(planId, phaseOf(value), value.wireName(), value.wireName(), List.of());
+
+            var built = built(read(planId));
+
+            assertAll("the outcome",
+                    () -> assertEquals(planId, built.planId(), "the report names its plan"),
+                    () -> assertSame(value, built.outcome().value(), "the outcome is the one the plan ended with"),
+                    () -> assertEquals(value.wireName(), built.outcome().reason(),
+                            "the reason is the one the history states"));
+        }
+
+        @Test
+        @DisplayName("carries the duration from the creation to the end instant")
+        void carriesTheDuration() {
+            var planId = identifier("plan");
+            writePlan(planId, "completed", "merged", "merged", List.of());
+
+            var built = built(read(planId));
+
+            assertAll("the duration",
+                    () -> assertEquals(Duration.ofHours(2), built.duration(),
+                            "the duration runs from the creation to the end"),
+                    () -> assertEquals(Duration.ofHours(2), built.tokens().wallTime(),
+                            "the tokens section carries the same wall time"));
+        }
+
+        @Test
+        @DisplayName("shows the four port-read sections from their ports and as not built without one")
+        void sectionsFromPortsAndNotBuilt() {
+            var planId = identifier("plan");
+            writePlan(planId, "completed", "merged", "merged", List.of());
+            var deliverables = new CompletionSections.Deliverables(2, 3, null);
+            var pullRequest = new CompletionSections.PullRequest("#7", new ChangeSize("a".repeat(40), 4, 40, 2), 1);
+            var replanning = List.of(new CompletionSections.Replanning("RP-1", "rescope", "the port was missing"));
+            var decisions = List.of(new CompletionSections.Decision("D-1", "the placement", "the view needs a home"));
+
+            var wired = built(read(planId, wiredSections(deliverables, pullRequest, replanning, decisions)));
+            var unwired = built(read(planId));
+
+            assertAll("the port-read sections",
+                    () -> assertEquals(deliverables, content(wired.deliverables()),
+                            "the deliverables come from their port"),
+                    () -> assertEquals(pullRequest, content(wired.pullRequest()),
+                            "the pull request comes from its port"),
+                    () -> assertEquals(replanning, content(wired.replanning()),
+                            "the re-planning records come from their port"),
+                    () -> assertEquals(decisions, content(wired.decisions()),
+                            "the decisions come from their port"),
+                    () -> assertTrue(reason(unwired.deliverables()).contains("port"),
+                            "an unwired deliverables port is not built"),
+                    () -> assertTrue(reason(unwired.pullRequest()).contains("port"),
+                            "an unwired pull request port is not built"),
+                    () -> assertTrue(reason(unwired.replanning()).contains("port"),
+                            "an unwired re-planning port is not built"),
+                    () -> assertTrue(reason(unwired.decisions()).contains("port"),
+                            "an unwired decisions port is not built"));
+        }
+
+        @Test
+        @DisplayName("shows the fix balance of the remediation rounds, or as not built without a seam")
+        void fixBalanceSeam() {
+            var planId = identifier("plan");
+            writePlan(planId, "completed", "merged", "merged", List.of());
+            var rounds = List.of(CompletionSections.FixBalanceRound.builder().round(1).cleared(3).introduced(1)
+                    .netWorse(false).build());
+
+            var wired = built(read(planId, wiredSections(null, null, null, null, rounds)));
+            var unwired = built(read(planId));
+
+            assertAll("the fix balance",
+                    () -> assertEquals(rounds, content(wired.fixBalance()),
+                            "the rounds come from the seam"),
+                    () -> assertTrue(reason(unwired.fixBalance()).contains("port"),
+                            "a seam with nothing behind it is not built"));
+        }
+
+        @Test
+        @DisplayName("shows the pause the wait rows sum to, and as not built without a wait row")
+        void pauseFromWaitRows() {
+            var planId = identifier("plan");
+            writePlan(planId, "completed", "merged", "merged",
+                    List.of(waitRow(WaitReason.PAUSED, 1_000L), waitRow(WaitReason.PAUSED, 2_000L),
+                            waitRow(WaitReason.CI, 500L)));
+            var withoutWaits = identifier("plan");
+            writePlan(withoutWaits, "completed", "merged", "merged", List.of());
+
+            var held = built(read(planId));
+            var notBuilt = built(read(withoutWaits));
+
+            assertAll("the pause",
+                    () -> assertEquals(Duration.ofMillis(3_000), content(held.pause()),
+                            "the pause is the sum of the paused wait rows"),
+                    () -> assertTrue(reason(notBuilt.pause()).contains("wait row"),
+                            "a plan without a wait row reports the pause as not built"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The plan's location")
+    class Location {
+
+        @Test
+        @DisplayName("an archived plan yields the same report as when it ended")
+        void archivedPlanYieldsTheSameReport() throws IOException {
+            var planId = identifier("plan");
+            writePlan(planId, "completed", "returned", "returned", List.of(waitRow(WaitReason.PAUSED, 1_000L)));
+            var live = read(planId);
+
+            var archive = store.directory(ProjectStore.Directory.ARCHIVE);
+            Files.createDirectories(archive);
+            Files.move(store.directory(ProjectStore.Directory.PLANS).resolve(planId), archive.resolve(planId));
+
+            assertEquals(live, read(planId), "the archived plan yields the same report as when it ended");
+        }
+
+        @Test
+        @DisplayName("an unended plan is refused with its phase and state")
+        void unendedPlanIsRefused() {
+            var planId = identifier("plan");
+            writeStatus(planId, "phase-5-execute", null, null);
+
+            var refused = assertInstanceOf(PlanCompletionReport.NotEnded.class, read(planId),
+                    "a plan that has not ended is refused");
+
+            assertAll("the refusal",
+                    () -> assertEquals("phase-5-execute", refused.phase(), "the refusal names the phase"),
+                    () -> assertEquals(STATE, refused.state(), "the refusal names the state"));
+        }
+
+        @Test
+        @DisplayName("a plan the cleanup deleted answers its tombstone")
+        void deletedPlanAnswersItsTombstone() throws IOException {
+            var planId = identifier("plan");
+            var deletedAt = ENDED.plusSeconds(86_400);
+            var directory = store.directory(ProjectStore.Directory.ARCHIVE).resolve(planId);
+            Files.createDirectories(directory);
+            Files.writeString(directory.resolve(ReportLinks.TOMBSTONE),
+                    TOMBSTONE.formatted(planId, ENDED, deletedAt), StandardCharsets.UTF_8);
+
+            var deleted = assertInstanceOf(PlanCompletionReport.DeletedReport.class, read(planId),
+                    "a deleted plan answers its tombstone");
+
+            assertEquals(deletedAt, deleted.deletedAt(), "the tombstone answers the instant of the deletion");
+        }
+
+        @Test
+        @DisplayName("an absent plan is refused as absent")
+        void absentPlanIsRefused() {
+            var refused = assertInstanceOf(PlanCompletionReport.Refused.class, read(identifier("plan")),
+                    "a plan that does not exist is refused");
+
+            assertSame(PlanCompletionReport.Refusal.ABSENT, refused.reason(), "the refusal is the absence");
+        }
+    }
+
+    /** @return the report of the plan, with no port wired */
+    private PlanCompletionReport read(String planId) {
+        return read(planId, CompletionSections.unwired());
+    }
+
+    /**
+     * @param planId   the plan
+     * @param sections the ports of the report
+     * @return the report of the plan
+     */
+    private PlanCompletionReport read(String planId, CompletionSections sections) {
+        return PlanCompletionReport.read(planId, new PlanLocation(store), sections, List.of());
+    }
+
+    /** @return the built report of the value, which the caller expects to be built */
+    private static PlanCompletionReport.Built built(PlanCompletionReport report) {
+        return assertInstanceOf(PlanCompletionReport.Built.class, report, "an ended plan yields its report");
+    }
+
+    /**
+     * @param section a section the caller expects to be built
+     * @param <T>     the content of the section
+     * @return the content of the section
+     */
+    private static <T> T content(CompletionSection<T> section) {
+        return builtSection(section).content();
+    }
+
+    /**
+     * @param section a section the caller expects to be not built
+     * @param <T>     the content the section would carry
+     * @return the reason the section names
+     */
+    private static <T> String reason(CompletionSection<T> section) {
+        return assertInstanceOf(CompletionSection.NotBuilt.class, section, "the section is not built").reason();
+    }
+
+    /**
+     * @param section a section the caller expects to be built
+     * @param <T>     the content of the section
+     * @return the built section
+     */
+    @SuppressWarnings("unchecked")
+    private static <T> CompletionSection.Built<T> builtSection(CompletionSection<T> section) {
+        return (CompletionSection.Built<T>) assertInstanceOf(CompletionSection.Built.class, section,
+                "the section is built");
+    }
+
+    /**
+     * @param deliverables the value of the deliverables port
+     * @param pullRequest  the value of the pull request port
+     * @param replanning   the value of the re-planning port
+     * @param decisions    the value of the decisions port
+     * @return the ports, each an EasyMock double that answers its value
+     */
+    private static CompletionSections wiredSections(CompletionSections.Deliverables deliverables,
+            CompletionSections.PullRequest pullRequest, List<CompletionSections.Replanning> replanning,
+            List<CompletionSections.Decision> decisions) {
+        return wiredSections(deliverables, pullRequest, replanning, decisions, null);
+    }
+
+    /**
+     * @param deliverables the value of the deliverables port, or {@code null} for an unwired port
+     * @param pullRequest  the value of the pull request port, or {@code null} for an unwired port
+     * @param replanning   the value of the re-planning port, or {@code null} for an unwired port
+     * @param decisions    the value of the decisions port, or {@code null} for an unwired port
+     * @param fixBalance   the value of the fix-balance seam, or {@code null} for an unwired seam
+     * @return the ports, each wired one an EasyMock double that answers its value
+     */
+    private static CompletionSections wiredSections(CompletionSections.Deliverables deliverables,
+            CompletionSections.PullRequest pullRequest, List<CompletionSections.Replanning> replanning,
+            List<CompletionSections.Decision> decisions, List<CompletionSections.FixBalanceRound> fixBalance) {
+        var builder = CompletionSections.builder();
+        if (deliverables != null) {
+            CompletionSections.DeliverablesReader reader = createMock(CompletionSections.DeliverablesReader.class);
+            expect(reader.read(anyObject(Path.class))).andReturn(deliverables);
+            replay(reader);
+            builder.deliverables(reader);
+        }
+        if (pullRequest != null) {
+            CompletionSections.PullRequestReader reader = createMock(CompletionSections.PullRequestReader.class);
+            expect(reader.read(anyObject(Path.class))).andReturn(pullRequest);
+            replay(reader);
+            builder.pullRequest(reader);
+        }
+        if (replanning != null) {
+            CompletionSections.ReplanningReader reader = createMock(CompletionSections.ReplanningReader.class);
+            expect(reader.read(anyObject(Path.class))).andReturn(replanning);
+            replay(reader);
+            builder.replanning(reader);
+        }
+        if (decisions != null) {
+            CompletionSections.DecisionsReader reader = createMock(CompletionSections.DecisionsReader.class);
+            expect(reader.read(anyObject(Path.class))).andReturn(decisions);
+            replay(reader);
+            builder.decisions(reader);
+        }
+        if (fixBalance != null) {
+            CompletionSections.FixBalanceReader reader = createMock(CompletionSections.FixBalanceReader.class);
+            expect(reader.read(anyObject(Path.class))).andReturn(fixBalance);
+            replay(reader);
+            builder.fixBalance(reader);
+        }
+        return builder.build();
+    }
+
+    /**
+     * Writes a plan with a status, a history line that states its outcome and the given records, under
+     * {@code plans/<plan_id>/}.
+     *
+     * @param planId  the plan
+     * @param phase   the phase it ended in
+     * @param outcome the outcome it ended with, or {@code null} while it runs
+     * @param reason  the reason of the outcome, or {@code null} when the history states none
+     * @param waits   the plan's {@code wait} rows
+     */
+    private void writePlan(String planId, String phase, String outcome, String reason, List<WaitRow> waits) {
+        writeStatus(planId, phase, outcome, reason);
+        writeMetrics(planId, waits);
+    }
+
+    /**
+     * Writes the status and the history line of a plan under {@code plans/<plan_id>/}.
+     *
+     * @param planId  the plan
+     * @param phase   the phase the plan is in
+     * @param outcome the outcome it ended with, or {@code null} while it runs
+     * @param reason  the reason of the outcome, or {@code null} when the history states none
+     */
+    private void writeStatus(String planId, String phase, String outcome, String reason) {
+        var directory = store.directory(ProjectStore.Directory.PLANS).resolve(planId);
+        var status = WorkflowStatus.builder()
+                .scopeType(JournalScopeType.PLAN)
+                .scopeId(planId)
+                .phase(phase)
+                .state(STATE)
+                .callStack(List.of())
+                .loopBackIteration(0)
+                .outlineLoopBacks(0)
+                .policyCounters(Map.of())
+                .waiverRequests(List.of())
+                .retryCounters(RetryCounters.empty())
+                .activeJobs(Map.of())
+                .activeTasks(Map.of())
+                .slots(Map.of())
+                .createdAt(CREATED)
+                .phaseEnteredAt(CREATED)
+                .updatedAt(ENDED)
+                .retained(outcome == null ? Map.of() : Map.of("outcome", "\"" + outcome + "\""))
+                .build();
+        write(directory.resolve("mcp/status.json"), WorkflowStatusCodec.write(status));
+        if (outcome != null) {
+            var line = new PlanHistoryLine(PlanHistoryLine.FORMAT_VERSION, 1, PlanHistoryLine.Event.LEFT, STATE,
+                    List.of("finalize"), phase, outcome, reason, 1, ENDED);
+            write(directory.resolve("mcp/history.jsonl"), withNewline(PlanHistoryCodec.write(line)));
+        }
+    }
+
+    /**
+     * Writes the metrics document of a plan under {@code plans/<plan_id>/metrics.json}.
+     *
+     * @param planId the plan
+     * @param waits  the {@code wait} rows of the plan
+     */
+    private void writeMetrics(String planId, List<WaitRow> waits) {
+        var directory = store.directory(ProjectStore.Directory.PLANS).resolve(planId);
+        write(directory.resolve("metrics.json"),
+                MetricsCodec.write(new MetricsCodec.Document(List.of(), List.of(), waits, List.of())));
+    }
+
+    /** @return a paused wait row of the given duration, started at the plan's creation */
+    private static WaitRow waitRow(WaitReason reason, long durationMs) {
+        return WaitRow.builder().phase(MetricsRow.Phase.PHASE_5_EXECUTE).waitReason(reason)
+                .deliberate(reason == WaitReason.PAUSED)
+                .durationMs(durationMs).startedAt(CREATED).build();
+    }
+
+    private static void write(Path file, byte[] document) {
+        try {
+            Files.createDirectories(file.getParent());
+            Files.write(file, document);
+        } catch (IOException e) {
+            throw new UncheckedIOException("The record cannot be written: " + file, e);
+        }
+    }
+
+    /** @return the document with a line break after it, the shape of an append-only journal */
+    private static byte[] withNewline(byte[] document) {
+        var line = new byte[document.length + 1];
+        System.arraycopy(document, 0, line, 0, document.length);
+        line[document.length] = '\n';
+        return line;
+    }
+
+    /** @return the phase a plan ending with the outcome reaches, from the store schema's terminal phases */
+    private static String phaseOf(Outcome.Value value) {
+        return switch (value) {
+            case MERGED, NO_CHANGE, HANDED_BACK, RETURNED -> "completed";
+            case CANCELLED, ABANDONED, RELEASED, ABORTED -> "aborted";
+        };
+    }
+
+    /** @return an identifier of the store's grammar, generated */
+    private static String identifier(String prefix) {
+        return prefix + "-" + Generators.letterStrings(4, 10).next().toLowerCase(Locale.ROOT);
+    }
+}
