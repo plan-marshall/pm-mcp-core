@@ -76,6 +76,7 @@ artifact.
 * link:doc/developer/workflow-onboarding.adoc[Machine Onboarding (`workflow.onboarding`)]
 * link:doc/developer/workflow-plan.adoc[Plan Instance (`workflow.plan`)]
 * link:doc/developer/workflow-question.adoc[Question Continuation and Question Bound (`workflow.question`)]
+* link:doc/developer/workflow-report.adoc[Operator Reports and the Completion Report (`workflow.report`)]
 * link:doc/developer/workflow-scenario.adoc[Scenario Replay Harness (`workflow.scenario`)]
 * link:doc/developer/workflow-setup.adoc[Setup Gate, Onboarding Start and Setup Run (`workflow.setup`)]
 * link:doc/developer/workflow-task.adoc[Task Protocol (`workflow.task`)]

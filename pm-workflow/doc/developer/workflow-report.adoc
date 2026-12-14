@@ -1,0 +1,74 @@
+= `workflow.report`
+:nofooter:
+
+== What the package is for
+
+The read side of the operator reports and the completion report of an ended plan (PM-WF-21, PM-WF-13, PM-WF-14; Runtime
+& Interaction Model § Reports to the Operator, § Completion Report; Model Work § Usage Reporting & Spend Classes). The
+package is the logic the assembly's routes, event stream and representation types call; the routes themselves, the
+stream `reports/events` and the `pm-api` types are owed to `plan-marshall-mcp` and `pm-mcp-clients`.
+
+The package holds no state: every read folds the journal or reads a plan's records by path, and every change a read
+makes goes through the store that owns it.
+
+== Main types
+
+* `ReportService` — the read side of the report journal of `pm-core`. `unread()` answers a `ReportList`: the unread
+  reports newest first, grouped by project, then by epic, then by plan, with their count. `page(cursor, limit)` answers
+  a `Page` of every state — read and unread — newest first, with the cursor of the next page and the count of the unread
+  reports; a cursor is the identity of the last report of the previous page. `mark(id, …)`, `mark(ids, …)` and
+  `markAllShown(…)` mark through the journal's one act, `ReportJournal.markRead`, and answer the payload of the
+  `report.read` event, `Announcement`, which names the ids the act appended for; the act answers empty when every named
+  report was read already, and so does the service. `open(id, …)` answers the report's representation and marks it read
+  through the same act. Every marking opens one transaction of the lock seam and takes the journal's leaf lock; the reads
+  take none.
+* `ReportList` — the grouped list: `ProjectReports`, `EpicReports` and `PlanReports`, each with the id of its level or
+  `null` where the level is unnamed, and the order of the groups by id with the unnamed level first.
+* `ReportLinks` — one report's representation: the folded report, the addresses of its project (workspace scope), its
+  epic and its plan as `EntityAddress` values, and its state. A report whose plan the cleanup deleted resolves to
+  `State.DELETED` with the instant of the tombstone `archive/<plan_id>/deleted.json`; the report stays readable.
+* `PlanCompletionReport` — the completion report, one value of four: `Built` (the report), `NotEnded` (the phase and
+  state of a plan that runs), `DeletedReport` (the instant the cleanup deleted the plan) and `Refused` (absent,
+  unreadable, or present under both locations). `read(planId, locations, sections, sleepSpans)` locates the plan through
+  `PlanLocation.locate` and reads the status, the history and the metrics store by path, so a live and an archived plan
+  yield the same report.
+* `CompletionSections` — the ports whose readers this package does not own: the deliverables done, the pull request with
+  the size of its change (`ChangeSize`), the re-planning records, the decisions and the fix balance per remediation
+  round. Each section is a `CompletionSection`: `Built` with its content, or `NotBuilt` with the reason — the reason of an
+  unwired port is "no reader stands behind the section's port".
+* `CompletionTokens` — the Tokens section: the figures per population (`model_job`, `model_task`), each with the total
+  and its split, the coverage, and the figure per phase, per role with the harness, model and effort the role pins, per
+  model and harness, per spend class and per cause class; the plan's wall time rides beside them.
+
+== How to use it
+
+The routes call `ReportService.unread` and `ReportService.page` for the list, `mark`, `markAllShown` and `open` for the
+operator's acts, and `PlanCompletionReport.read` for `GET /api/v1/plans/{plan_id}/completion`. `Announcement.sent(event)`
+is the payload of a `report.sent` event for the journal's `report` event, `Announcement.read(event)` for a `read` event;
+the stream publishes them as they are.
+
+The assembly wires the owners' readers behind `CompletionSections` and passes the verified sleep spans of the plan the
+pause is sliced by. Until a reader is wired, its section is reported as not built — an empty section is never written for
+a missing reader, and an empty list from a wired reader is a measurement of "none".
+
+== Invariants and failure modes
+
+* The journal's marking act owns the semantics: once per machine, only the reports still unread, and never one that
+  arrived since. The service adds no rule to it; a marking of an empty list is refused as a programming error.
+* Every read of the service folds the journal as it is at the moment of the read. A page is ordered newest first by
+  `created_at` and, where two reports share it, by the identity, so two reads of one journal page identically.
+* `markAllShown` names the unread reports of the journal at the moment of the call — the set the unread list shows.
+* A pause is never a zero: with no `wait` row the section is `NotBuilt`, and the figure is the sum of the slices
+  `PauseSlices.derive` forms for the `paused` reason, so a deliberate pause is counted and a CI wait is not.
+* An unended plan is `NotEnded`, a plan in neither location is `Refused(ABSENT)`, and a plan the cleanup deleted is
+  `DeletedReport`; none of the three is an empty report.
+* The Tokens section carries usage only: no cost, no limit, no budget line and no projection, and a total over a
+  population with an unmeasured row is a floor.
+* Sums are formed only between figures of one population; the section derives each population from its own rows.
+
+== Where the rest lives
+
+The journal, its codec and its fold are `pm-core` (`core.store`, ADR `core-store/110`); the plan's archive and location
+are `core.store` (ADR `core-store/098`); the metrics rows and their aggregation are `core.store` (`MetricsCodec`,
+`UsageAggregate`, `PauseSlices`); `PlanTokens` is `workflow.plan`. The placement of the read side here rather than in
+`pm-runtime` is ADR `001`.
