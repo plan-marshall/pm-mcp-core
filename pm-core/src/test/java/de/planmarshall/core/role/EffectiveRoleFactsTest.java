@@ -212,7 +212,7 @@ class EffectiveRoleFactsTest {
                 Map.of(RoleFixtures.MODEL, List.of("medium", "high")),
                 Map.of("frontier", "x" + Generators.letterStrings(3, 10).next(), "standard", RoleFixtures.MODEL,
                         "fast", "y" + Generators.letterStrings(3, 10).next()),
-                contextBudget, idleWakeups, resumability, "ask_user");
+                contextBudget, idleWakeups, resumability, "ask_user", RoleFixtures.PROFILE_DIGEST);
     }
 
     private static Map<String, Object> map(Object... entries) {

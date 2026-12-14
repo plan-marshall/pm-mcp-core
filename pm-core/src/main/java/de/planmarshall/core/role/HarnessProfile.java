@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -31,6 +32,8 @@ import de.planmarshall.core.profile.ProfileValidator;
  * <p>
  * The projection keeps {@code core.role} independent of the shape of the profile document: the port of the effective
  * configuration supplies it, and the production wiring projects a {@link LoadedProfile} through {@link #of(LoadedProfile)}.
+ * The {@code profileDigest} it carries is the digest of that document, so the role's qualification digest binds the
+ * profile its workers load (PM-WORK-6).
  *
  * @param harnessId                the harness id of the harness
  * @param eligible                whether the harness may host workers
@@ -43,13 +46,16 @@ import de.planmarshall.core.profile.ProfileValidator;
  * @param idleWakeups             the host's idle wakeups; {@code null} when absent
  * @param resumability            whether a worker can continue after a question
  * @param askUserTool             the harness tool that asks the user, which no role may name
+ * @param profileDigest           the {@code sha256:} digest of the profile document the projection was made from, the
+ *                                value a verification record binds; the job record's {@code profile_digest} is to carry
+ *                                the same value ({@code PM-WATCH-JOB-46})
  * @since 0.1
  */
 @Builder
 public record HarnessProfile(String harnessId, boolean eligible, boolean restrictedModelsDeclared,
 Set<String> restrictedModels, Map<RoleClass, ToolSet> classes, Map<String, List<String>> modelEfforts,
 Map<String, String> modelTiers, @Nullable Integer contextBudgetTokens, @Nullable Integer idleWakeups,
-Resumability resumability, String askUserTool) {
+Resumability resumability, String askUserTool, String profileDigest) {
 
     /** Copies the collections. */
     public HarnessProfile {
@@ -59,6 +65,7 @@ Resumability resumability, String askUserTool) {
         modelEfforts.forEach((model, values) -> efforts.put(model, List.copyOf(values)));
         modelEfforts = Collections.unmodifiableMap(efforts);
         modelTiers = Collections.unmodifiableMap(new LinkedHashMap<>(modelTiers));
+        Objects.requireNonNull(profileDigest, "profileDigest");
     }
 
     /** How far the harness holds a worker to the tools of its role. */
@@ -162,7 +169,8 @@ Resumability resumability, String askUserTool) {
                 worker.member("idle_wakeups").filter(JsonNode::isInteger).map(value -> (int) value
                         .integerValue().orElse(0)).orElse(null),
                 resumability(headless),
-                document.member("tools").flatMap(tools -> tools.member("ask_user")).flatMap(JsonNode::text).orElse(""));
+                document.member("tools").flatMap(tools -> tools.member("ask_user")).flatMap(JsonNode::text).orElse(""),
+                profile.digest());
     }
 
     /**
@@ -180,7 +188,7 @@ Resumability resumability, String askUserTool) {
                 Map.of(RoleClass.ZERO_TOOL, ToolSet.ENFORCED), Map.of(), endpoint.modelTiers(),
                 endpoint.endpoint().contextBudgetTokens(), null,
                 Resumability.builder().hold(false).maxHoldSeconds(null).resume(false).maxResumeAgeSeconds(null).build(),
-                "");
+                "", profile.digest());
     }
 
     private static Map<RoleClass, ToolSet> classes(JsonNode headless) {

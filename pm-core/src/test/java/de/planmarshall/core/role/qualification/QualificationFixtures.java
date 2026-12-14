@@ -54,6 +54,7 @@ final class QualificationFixtures {
     static String JUDGE_MODEL;
     static String VERSION = "1.4";
     static String DIGEST;
+    static String PROFILE_DIGEST;
     static String CORPUS_REVISION;
     static URI REPOSITORY;
     static URI DATASET;
@@ -80,6 +81,7 @@ final class QualificationFixtures {
         MODEL = "m" + Generators.letterStrings(3, 12).next();
         JUDGE_MODEL = "j" + Generators.letterStrings(3, 12).next();
         DIGEST = "%064x".formatted(Generators.longs().next());
+        PROFILE_DIGEST = "sha256:%064x".formatted(Generators.longs().next());
         CORPUS_REVISION = "corpus-" + Generators.integers(1, 99).next();
         REPOSITORY = URI.create("https://example.org/" + CoreGenerators.lowerCaseWords(3, 10).next());
         DATASET = URI.create("https://example.org/datasets/" + CoreGenerators.lowerCaseWords(3, 10).next());
@@ -104,6 +106,7 @@ final class QualificationFixtures {
         MODEL = null;
         JUDGE_MODEL = null;
         DIGEST = null;
+        PROFILE_DIGEST = null;
         CORPUS_REVISION = null;
         REPOSITORY = null;
         DATASET = null;
@@ -315,7 +318,7 @@ final class QualificationFixtures {
         requireSeeded();
         return new GradedConfiguration(HARNESS, VERSION, MODEL, null,
                 List.of("pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file"), RoleClass.READ_ONLY,
-                Map.of("skill://pm/role/review-code/SKILL.md", DIGEST));
+                Map.of("skill://pm/role/review-code/SKILL.md", DIGEST), PROFILE_DIGEST);
     }
 
     /** @return the topic set of an own-and-generic role */
@@ -377,7 +380,7 @@ final class QualificationFixtures {
                 classes, Map.of(MODEL, List.of("medium", "high"), JUDGE_MODEL, List.of("medium", "high")),
                 Map.of("frontier", FRONTIER_MODEL, "standard", MODEL, "fast", FAST_MODEL), CONTEXT_BUDGET,
                 IDLE_WAKEUPS, new HarnessProfile.Resumability(true, MAX_HOLD_SECONDS, true, MAX_RESUME_SECONDS),
-                "ask_user");
+                "ask_user", PROFILE_DIGEST);
         return EffectiveRole.of(artifact, HARNESS, MODEL,
                 new EffortValue(null),
                 List.of(new RoleSkill("skill://pm/role/" + name + "/SKILL.md", DIGEST)),

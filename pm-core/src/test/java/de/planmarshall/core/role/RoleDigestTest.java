@@ -31,6 +31,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.planmarshall.core.profile.ProfileSetKind;
+
 /**
  * The two digests of a role follow the graded members only (PM-WORK-1; the hazard is that a record bound to too many or too
  * few members either falls to the conservative fallback for an edit the grading never measured, or stays valid after the
@@ -38,7 +40,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * {@code recycling}, {@code budget_floor_seconds}, {@code context_budget_tokens}, {@code questions}, {@code off_track} or
  * {@code form} changes the configuration digest and keeps the qualification digest; a change of {@code description}
  * changes neither; a change of {@code harness}, {@code model}, {@code effort}, {@code tools}, {@code class}, a skill
- * digest or the harness major.minor changes both; the weights identity changes only the qualification digest.
+ * digest or the harness major.minor changes both; a change of the harness profile document changes only the
+ * qualification digest; the weights identity changes only the qualification digest.
  */
 @EnableGeneratorController
 @DisplayName("Role digests")
@@ -187,6 +190,24 @@ class RoleDigestTest {
     }
 
     @Test
+    @DisplayName("a changed profile document changes only the qualification digest")
+    void profileChangesQualificationOnly() {
+        RoleFixtures.reseed();
+        var base = role(RoleFixtures.valid().artifact(), RoleFixtures.HARNESS, RoleFixtures.MODEL,
+                new EffortValue(null), skills(), "1.4", Optional.empty(),
+                HarnessProfile.of(RoleFixtures.loaded(ProfileSetKind.SHIPPED)));
+        var edited = role(RoleFixtures.valid().artifact(), RoleFixtures.HARNESS, RoleFixtures.MODEL,
+                new EffortValue(null), skills(), "1.4", Optional.empty(),
+                HarnessProfile.of(RoleFixtures.loaded(ProfileSetKind.PROJECT)));
+
+        assertAll(
+                () -> assertEquals(base.configurationDigest(), edited.configurationDigest(),
+                        "the profile digest keeps the configuration digest"),
+                () -> assertNotEquals(base.qualificationDigest(), edited.qualificationDigest(),
+                        "the profile digest changes the qualification digest"));
+    }
+
+    @Test
     @DisplayName("a recycling edit alone changes only the configuration digest")
     void recyclingChangesConfigurationOnly() {
         RoleFixtures.reseed();
@@ -232,8 +253,12 @@ class RoleDigestTest {
 
     private static EffectiveRole role(RoleArtifact artifact, String harness, String model, EffortValue effort,
             List<RoleSkill> skills, String version, Optional<String> weights) {
-        return EffectiveRole.of(artifact, harness, model, effort, skills, version, weights.orElse(null),
-                RoleFixtures.harness());
+        return role(artifact, harness, model, effort, skills, version, weights, RoleFixtures.harness());
+    }
+
+    private static EffectiveRole role(RoleArtifact artifact, String harness, String model, EffortValue effort,
+            List<RoleSkill> skills, String version, Optional<String> weights, HarnessProfile profile) {
+        return EffectiveRole.of(artifact, harness, model, effort, skills, version, weights.orElse(null), profile);
     }
 
     private static List<RoleSkill> skills() {

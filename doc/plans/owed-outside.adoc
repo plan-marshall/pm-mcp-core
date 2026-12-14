@@ -906,6 +906,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The assembly reads the draft's `headless.resumability.resume.argv` into `StageHarness.resumeArguments` (exactly one `{{session_id}}` token), its `hold` and `resume` declarations and the chosen resume delay into `ResumabilityStage.Setup(holdDeclared, resumeDeclared, resumeDelaySeconds)`, and fills `StageFacts.sessionId` from the job's structured result at `session_id`; without the session id the resume stays unmeasured. The stage resumes the session the first job obtained after `delay`, and once more after a further `delay + 1` plus the two jobs that run between them — an age of about `2·delay`. The stale check therefore passes only for a harness whose own session limit `L` satisfies `delay <= L < about 2·delay`: the operator picks the delay above half of that limit and below it, and the run takes about twice the delay. A harness with a limit of hours or days is not measured by a normal run; that is the live measurement below.
 |`plan-marshall-mcp` (the assembly, the profile verification's composition)
 |none
+
+|The qualification digest's profile binding in the assembly's `RoleEnvironment`
+|staged plan `PLAN-CL-35` (D1(b): "a caller outside the repository is listed as owed")
+|`HarnessProfile` gained the `profileDigest` component. An implementation of `RoleEnvironment` that projects a loaded profile through `HarnessProfile.of(LoadedProfile)` carries the digest with no change — that projection is what `pm-runtime`'s `ProfileWorkerEligibility` makes, though it implements the supervisor's eligibility gate, not the role port. One that builds `HarnessProfile` itself must supply the digest: the canonical constructor stops such a caller at compile time, the builder throws when the component is omitted, and a caller that supplies an arbitrary value binds it, because the record checks only that the digest is present (`of(LoadedProfile)` is the one populated source). The launched worker's job record is not part of this item: its worker block is this repository's (`LaunchComposer`), tracked by `PM-WATCH-JOB-46`.
+|`plan-marshall-mcp` (the assembly's `RoleEnvironment`)
+|none
 |===
 
 == To `pm-mcp-clients`

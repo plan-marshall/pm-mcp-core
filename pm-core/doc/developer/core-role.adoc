@@ -106,7 +106,10 @@ there, also when a composed unit names it, so no caller reads its artifact's val
 resolved skills with their digests, the harness major.minor, the weights identity where the harness reports one, the
 continuation bounds cut to the harness's `headless.resumability`, one effective off-track setting per signal (a signal
 the artifact does not name takes the compiled threshold and the action `show`), the context budget (artifact, then
-harness fallback, then the compiled `400000`) and the effective idle wakeups.
+harness fallback, then the compiled `400000`), the effective idle wakeups and the `profile_digest` of the harness profile
+the role's workers load. `HarnessProfile` carries that digest as one component, filled by
+`HarnessProfile.of(LoadedProfile)` from `LoadedProfile.digest()`, so `RoleCatalog` reads it through the same
+`RoleEnvironment.profile(...)` call that supplies the other profile facts and needs no second input.
 
 `LongContextThresholds` is the other reading of the harness profile the envelope budget needs: the per-model
 long-context price thresholds of `headless.long_context_thresholds`. It sits beside `HarnessProfile` rather than in it,
@@ -132,12 +135,21 @@ outdated digest is offered no task.
 
 ----
 {"configuration": {"harness": ..., "harness_version": ..., "model": ..., "effort": ...,
-                   "tools": [...], "class": ..., "skill_digests": {...}},
+                   "tools": [...], "class": ..., "skill_digests": {...},
+                   "profile_digest": "sha256:..."},
  "weights_identity": "..."}
 ----
 
-The `configuration` object is the shape of the qualification record's `configuration` member. The weights identity is
-added beside it only where the harness reports one, so an enrolment that starts reporting it invalidates the record.
+The `configuration` object is the shape of the qualification record's `configuration` member. The profile digest is the
+digest of the harness profile document the project's effective profile set resolves for the role's harness — compiled,
+machine or project — as the loader produced it; the connection overrides of `machine-config.json` are a separate store and
+never enter it. A profile changed by a release or installed by the operator therefore makes every role on that harness
+unqualified. The weights identity is added beside the configuration only where the harness reports one, so an enrolment
+that starts reporting it invalidates the record.
+
+A record the strict codec refuses — one written before `profile_digest` joined the configuration, for example — is no
+valid record: `RecordedQualification` answers an unqualified role, so the project setup grades it again (ADR
+core-role/002).
 
 Both digests are 64 lower-case hexadecimal digits, because the configuration digest and the record's
 `qualification_digest` carry that pattern.
@@ -147,7 +159,10 @@ its conservative fallback for an edit the grading never measured; one bound to t
 skill changed. The rule: a change of `count`, `recycling`, `budget_floor_seconds`, `context_budget_tokens`, `questions`,
 `off_track` or `form` changes the configuration digest and keeps the qualification digest; a change of `description`
 changes neither; a change of `harness`, `model`, `effort`, `tools`, `class`, a skill digest or the harness major.minor
-changes both; the weights identity changes only the qualification digest. `RoleDigestTest` is the table.
+changes both; a change of the harness profile document, and so of its `profile_digest`, changes only the qualification
+digest; the weights identity changes only the qualification digest. `RoleDigestTest` is the table, and
+`RoleProfileDigestGuardTest` is the guard of the profile binding (the three set resolutions, each against its document's
+digest, and another harness's profile as the matched control).
 
 == Validation
 

@@ -22,7 +22,10 @@ import java.util.Set;
 
 import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.EnrolledHarness;
+import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.profile.LoadedProfile;
+import de.planmarshall.core.profile.ProfileSetKind;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -47,6 +50,8 @@ final class RoleFixtures {
     static String MODEL;
     /** The digest of a resolved skill the fixture environment reports unless a test changes it. */
     static String SKILL_DIGEST;
+    /** The digest of the fixture harness profile, in the {@code sha256:} form a verification record binds. */
+    static String PROFILE_DIGEST;
     /** The frontier tier: the "f" prefix keeps it apart from MODEL, so the profile maps never collide. */
     static String FRONTIER_MODEL;
     /** The fast tier: the "s" prefix keeps it apart from MODEL, so the profile maps never collide. */
@@ -64,6 +69,7 @@ final class RoleFixtures {
         HARNESS = "c" + CoreGenerators.lowerCaseWords(3, 12).next();
         MODEL = "m" + CoreGenerators.lowerCaseWords(3, 12).next();
         SKILL_DIGEST = "%064x".formatted(Generators.longs().next());
+        PROFILE_DIGEST = "sha256:%064x".formatted(Generators.longs().next());
         FRONTIER_MODEL = "f" + CoreGenerators.lowerCaseWords(3, 12).next();
         FAST_MODEL = "s" + CoreGenerators.lowerCaseWords(3, 12).next();
         CONTEXT_BUDGET = Generators.integers(200_000, 900_000).next();
@@ -77,6 +83,7 @@ final class RoleFixtures {
         HARNESS = null;
         MODEL = null;
         SKILL_DIGEST = null;
+        PROFILE_DIGEST = null;
         FRONTIER_MODEL = null;
         FAST_MODEL = null;
         CONTEXT_BUDGET = 0;
@@ -139,7 +146,50 @@ final class RoleFixtures {
                         FAST_MODEL, List.of()),
                 Map.of("frontier", FRONTIER_MODEL, "standard", MODEL, "fast", FAST_MODEL),
                 CONTEXT_BUDGET, IDLE_WAKEUPS,
-                new HarnessProfile.Resumability(true, MAX_HOLD_SECONDS, true, MAX_RESUME_SECONDS), "ask_user");
+                new HarnessProfile.Resumability(true, MAX_HOLD_SECONDS, true, MAX_RESUME_SECONDS), "ask_user",
+                PROFILE_DIGEST);
+    }
+
+    /**
+     * @param kind the set the profile was read from
+     * @return a loaded profile of the base harness whose document differs from the next draw's only in its launch
+     */
+    static LoadedProfile loaded(ProfileSetKind kind) {
+        return loaded(HARNESS, kind);
+    }
+
+    /**
+     * The profile document the digest tests read: it names every member the projection reads, with the seeded bounds the
+     * fixture harness carries, so the same role resolves under it; the launch is the drawn member a document is told
+     * apart by, because the projection ignores it.
+     *
+     * @param harnessId the harness id the document names
+     * @param kind      the set the profile was read from
+     * @return the profile value with the digest of that document; the verification record is elided, because the digest
+     *         tests read the document's digest alone
+     */
+    static LoadedProfile loaded(String harnessId, ProfileSetKind kind) {
+        requireSeeded();
+        var document = """
+                {"harness_id":"%s",
+                 "launch":{"argv":["%s"]},
+                 "tools":{"ask_user":"ask_user"},
+                 "worker":{"eligible":true,"restricted_models":["*"],"idle_wakeups":%d},
+                 "headless":{
+                   "classes":{"writer":{"args":[],"tool_set":"enforced"},
+                              "read_only":{"args":[],"tool_set":"advisory"},
+                              "zero_tool":{"args":[]}},
+                   "model_efforts":{"*":["medium","high"]},
+                   "model_tiers":{"frontier":"%s","standard":"%s","fast":"%s"},
+                   "context_budget_tokens":%d,
+                   "resumability":{"hold":true,"max_hold_seconds":%d,
+                     "resume":{"argv":["--resume","{{session_id}}"],"session_id":"/session",
+                       "max_age_seconds":%d}}}}
+                """.formatted(harnessId, "l" + CoreGenerators.lowerCaseWords(3, 10).next(), IDLE_WAKEUPS,
+                FRONTIER_MODEL, MODEL, FAST_MODEL, CONTEXT_BUDGET, MAX_HOLD_SECONDS, MAX_RESUME_SECONDS);
+        var bytes = document.getBytes(StandardCharsets.UTF_8);
+        return new LoadedProfile(harnessId, kind, JsonDocument.parse(bytes, harnessId + ".json"), bytes,
+                LoadedProfile.State.VERIFIED, null);
     }
 
     /**

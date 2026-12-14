@@ -85,6 +85,7 @@ public class QualificationRecordCodec {
     private static final String TOOLS = "tools";
     private static final String CLASS = "class";
     private static final String SKILL_DIGESTS = "skill_digests";
+    private static final String PROFILE_DIGEST = "profile_digest";
 
     private static final String TOPICS = "topics";
     private static final String FORM_ITEMS = "items";
@@ -111,7 +112,7 @@ public class QualificationRecordCodec {
 
     /** The members of the configuration block, in the order of its schema. */
     static final List<String> CONFIGURATION_MEMBERS = List.of(HARNESS, HARNESS_VERSION, MODEL, EFFORT, TOOLS, CLASS,
-            SKILL_DIGESTS);
+            SKILL_DIGESTS, PROFILE_DIGEST);
 
     /** The members of a form result, in the order of its schema. */
     static final List<String> FORM_MEMBERS = List.of(TOPICS, FORM_ITEMS, TOTAL_TOKENS, DURATION_MS);
@@ -199,6 +200,7 @@ public class QualificationRecordCodec {
         @Nullable List<String> tools = null;
         @Nullable RoleClass roleClass = null;
         @Nullable Map<String, String> skillDigests = null;
+        @Nullable String profileDigest = null;
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
             switch (field) {
@@ -209,12 +211,14 @@ public class QualificationRecordCodec {
                 case TOOLS -> tools = stringList(parser, field);
                 case CLASS -> roleClass = closed(parser, field, RoleClass::fromWireName);
                 case SKILL_DIGESTS -> skillDigests = StrictJson.map(parser, field, StrictJson::string);
+                case PROFILE_DIGEST -> profileDigest = string(parser, field);
                 default -> throw undeclared(field);
             }
         }
         requireFields(seen, CONFIGURATION, CONFIGURATION_MEMBERS.toArray(String[]::new));
         try {
-            return new GradedConfiguration(harness, harnessVersion, model, effort, tools, roleClass, skillDigests);
+            return new GradedConfiguration(harness, harnessVersion, model, effort, tools, roleClass, skillDigests,
+                    profileDigest);
         } catch (IllegalArgumentException e) {
             throw unreadable(e.getMessage(), e);
         }
@@ -484,6 +488,7 @@ public class QualificationRecordCodec {
         var digests = new LinkedHashMap<String, JsonNode>();
         configuration.skillDigests().forEach((uri, digest) -> digests.put(uri, JsonNode.string(digest)));
         members.put(SKILL_DIGESTS, JsonNode.object(digests));
+        members.put(PROFILE_DIGEST, JsonNode.string(configuration.profileDigest()));
         return JsonNode.object(members);
     }
 

@@ -447,7 +447,7 @@ class LaunchComposerTest {
                 .orElseThrow().digest()));
         return new EffectiveRole(LaunchFixtures.artifact(roleClass, "frontier", "max", RoleForm.FRESH, List.of(
                         LaunchFixtures.ROLE_SKILL)), "claude", "frontier", new EffortValue("max"), roleSkills, "1.5", null,
-                new RoleArtifact.Questions(0, 0), Map.of(), 400_000, 3);
+                new RoleArtifact.Questions(0, 0), Map.of(), 400_000, 3, LaunchFixtures.PROFILE_DIGEST);
     }
 
     private static ContractEnvelope envelope(String planId) {
