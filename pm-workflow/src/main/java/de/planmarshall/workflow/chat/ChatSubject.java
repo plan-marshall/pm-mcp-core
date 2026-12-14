@@ -14,6 +14,8 @@ import java.util.Objects;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.store.ChatRecord;
+
 /**
  * The closed set of subjects a chat can be about (state-catalogue.adoc § Chatting with the Planning Role).
  * <p>
@@ -37,6 +39,46 @@ public sealed interface ChatSubject
      * @return the subject's own identifier
      */
     String id();
+
+    /**
+     * @return the record view of the subject, for the chat record store
+     */
+    default ChatRecord.Subject recordSubject() {
+        var recordKind = ChatRecord.SubjectKind.fromWireName(kind().wireName()).orElseThrow();
+        return new ChatRecord.Subject(recordKind, id());
+    }
+
+    /**
+     * @return the record view of the subject's scope, which locates its chat directory
+     */
+    default ChatRecord.Scope recordScope() {
+        return switch (this) {
+            case Plan plan -> new ChatRecord.Scope(ChatRecord.ScopeType.PLAN, plan.planId());
+            case Epic epic -> new ChatRecord.Scope(ChatRecord.ScopeType.EPIC, epic.epicId());
+            case DecompositionDraft draft -> new ChatRecord.Scope(ChatRecord.ScopeType.EPIC, draft.epicId());
+            case Register register -> new ChatRecord.Scope(ChatRecord.ScopeType.EPIC, register.epicId());
+            case RegisterItem item -> new ChatRecord.Scope(ChatRecord.ScopeType.EPIC, item.epicId());
+            case Decision decision -> decisionScope(decision.subject());
+            case StartPlan _, StartEpic _, EndedPlan _, EndedEpic _ ->
+                new ChatRecord.Scope(ChatRecord.ScopeType.WORKSPACE, null);
+        };
+    }
+
+    private static ChatRecord.Scope decisionScope(@Nullable ChatSubject subject) {
+        if (subject == null) {
+            return new ChatRecord.Scope(ChatRecord.ScopeType.WORKSPACE, null);
+        }
+        return switch (subject) {
+            case Plan plan -> new ChatRecord.Scope(ChatRecord.ScopeType.PLAN, plan.planId());
+            case Epic epic -> new ChatRecord.Scope(ChatRecord.ScopeType.EPIC, epic.epicId());
+            case DecompositionDraft draft -> new ChatRecord.Scope(ChatRecord.ScopeType.EPIC, draft.epicId());
+            case Register register -> new ChatRecord.Scope(ChatRecord.ScopeType.EPIC, register.epicId());
+            case RegisterItem item -> new ChatRecord.Scope(ChatRecord.ScopeType.EPIC, item.epicId());
+            case EndedEpic epic -> new ChatRecord.Scope(ChatRecord.ScopeType.EPIC, epic.epicId());
+            case Decision _, StartPlan _, StartEpic _, EndedPlan _ ->
+                new ChatRecord.Scope(ChatRecord.ScopeType.WORKSPACE, null);
+        };
+    }
 
     /**
      * The closed kind of a chat subject.
