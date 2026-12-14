@@ -25,7 +25,9 @@ import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.id.RoleName;
+import de.planmarshall.core.id.TurnId;
 
 /**
  * One line of the question log {@code questions.jsonl} of a scope (PM-WF-12, PM-IMPL-2): one event of one question,
@@ -369,20 +371,16 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
      */
     public record ChatReference(String chatId, @Nullable String turnId) {
 
-        private static final Pattern CHAT_ID = Pattern.compile("chat-[\\da-f]{16}");
-        private static final Pattern TURN_ID = Pattern.compile("t-\\d{4,}");
-        private static final int MAX_TURN_ID = 32;
-
         /**
          * @throws NullPointerException     if the chat id is {@code null}
          * @throws IllegalArgumentException if the id breaks its form or the turn id its form
          */
         public ChatReference {
             Objects.requireNonNull(chatId, "chatId");
-            if (!CHAT_ID.matcher(chatId).matches()) {
+            if (ChatId.parse(chatId).isEmpty()) {
                 throw new IllegalArgumentException("Not a chat id: " + chatId);
             }
-            if (turnId != null && (!TURN_ID.matcher(turnId).matches() || turnId.length() > MAX_TURN_ID)) {
+            if (turnId != null && TurnId.parse(turnId).isEmpty()) {
                 throw new IllegalArgumentException("Not a turn id: " + turnId);
             }
         }
