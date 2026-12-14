@@ -184,8 +184,8 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     }
 
     private void daemonCandidates(String projectId, List<Candidate> candidates) {
-        var root = base.resolve("projects").resolve(projectId);
-        var directory = root.resolve(DAEMONS);
+        var root = base;
+        var directory = root.resolve("projects").resolve(projectId).resolve(DAEMONS);
         if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
@@ -205,9 +205,9 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     }
 
     private void addJobCandidates(JobRecordStore store, List<Candidate> candidates) {
-        var root = base.resolve(RUN_JOBS);
+        var root = base;
         for (var job : store.records()) {
-            var directory = root.resolve(job.jobId().value());
+            var directory = root.resolve(RUN_JOBS).resolve(job.jobId().value());
             if (job.status().isSettled() && job.endedAt() != null
                     && (job.scope().type() == JobRecord.Scope.Type.WORKSPACE
                     || job.scope().type() == JobRecord.Scope.Type.MACHINE)
@@ -225,7 +225,7 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
         }
         var root = Path.of(present.projectRoot());
         var temp = root.resolve(TEMP);
-        if (!Files.isDirectory(temp, LinkOption.NOFOLLOW_LINKS)) {
+        if (linkBelow(root, temp).isPresent() || !Files.isDirectory(temp, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
         for (var entry : entries(temp)) {
@@ -259,8 +259,8 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     }
 
     private void daemonStores(String projectId, List<String> swept, List<String> skipped) {
-        var root = base.resolve("projects").resolve(projectId);
-        var directory = root.resolve(DAEMONS);
+        var root = base;
+        var directory = root.resolve("projects").resolve(projectId).resolve(DAEMONS);
         if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
@@ -288,11 +288,11 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     }
 
     private void sweepJobDirectories(JobRecordStore store, List<String> swept, List<String> skipped) {
-        var root = base.resolve(RUN_JOBS);
+        var root = base;
         for (var job : store.records()) {
             if (job.status().isSettled() && (job.scope().type() == JobRecord.Scope.Type.WORKSPACE
                     || job.scope().type() == JobRecord.Scope.Type.MACHINE)) {
-                var directory = root.resolve(job.jobId().value());
+                var directory = root.resolve(RUN_JOBS).resolve(job.jobId().value());
                 if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
                     if (job.endedAt() == null) {
                         skipped.add(job.jobId().value() + " (no recorded instant)");
@@ -312,7 +312,9 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
         if (identity instanceof ProjectStore.Present(var present)) {
             var root = Path.of(present.projectRoot());
             var temp = root.resolve(TEMP);
-            if (Files.isDirectory(temp, LinkOption.NOFOLLOW_LINKS)) {
+            if (linkBelow(root, temp).isPresent()) {
+                skipped.add(TEMP + LINKED_PATH);
+            } else if (Files.isDirectory(temp, LinkOption.NOFOLLOW_LINKS)) {
                 for (var entry : entries(temp)) {
                     if (linkBelow(root, entry).isPresent()) {
                         skipped.add(entry.getFileName() + LINKED_PATH);
@@ -339,7 +341,7 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
         for (var file : entries(logs)) {
             var fileName = file.getFileName().toString();
             if (fileName.startsWith(AUDIT_PREFIX) && fileName.endsWith(AUDIT_SUFFIX)) {
-                if (linkBelow(logs, file).isPresent()) {
+                if (linkBelow(base, file).isPresent()) {
                     skipped.add(fileName + LINKED_PATH);
                 } else {
                     var checkpoint = checkpoint(file);
@@ -385,6 +387,9 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
      *         component is a real directory or file. A removal never follows such a link out of the root.
      */
     private static Optional<Path> linkBelow(Path root, Path target) {
+        if (Files.isSymbolicLink(root)) {
+            return Optional.of(root);
+        }
         var relative = root.relativize(target);
         var current = root;
         for (var component : relative) {

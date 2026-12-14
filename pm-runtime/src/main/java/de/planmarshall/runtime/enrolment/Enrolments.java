@@ -151,8 +151,10 @@ public final class Enrolments {
      * resolved, a record is owed or anything is written. The project's workspace lock is acquired first, then the
      * credentials lock ({@link EnrolmentKey#creationLock}) and the project's enrolment lock, in the total lock order, so
      * two runtime instances never create two keys. The store's identity record is cleared of its unenrolment instant
-     * under the workspace lock before the enrolment is written (Timeouts &amp; Budgets § One Cleanup, Unenrolment): a
-     * store known to the cleanup as an unenrolled project's is an enrolled project's again from this act on. The file
+     * under the workspace lock after the audit record is owed and before the enrolment is written (Timeouts &amp;
+     * Budgets § One Cleanup, Unenrolment): a
+     * store known to the cleanup as an unenrolled project's is an enrolled project's again from this act on, and a
+     * refused audit preparation leaves the instant as it was. The file
      * and its sidecar are
      * staged completely before the first rename; a stopped write is settled by the project's recovery
      * ({@code EnrolmentIntegrityStep}) or by the next write of the project, and the check refuses a mismatched pair.
@@ -182,9 +184,13 @@ public final class Enrolments {
             transaction.acquire(EnrolmentKey.creationLock(store.base()));
             transaction.acquire(store.lockKey(projectId));
             var sidecar = EnrolmentHmac.sidecar(enrolmentKey(), EnrolmentCodec.write(written));
-            projectStore.writeUnenrolledAt(transaction, null);
             var event = AuditEvent.enrolmentWritten(projectId, newTransactionId());
-            writeOwing(transaction, projectId, event, () -> store.write(transaction, written, sidecar));
+            store.oweAudit(transaction, projectId, event.notConfirmed());
+            projectStore.writeUnenrolledAt(transaction, null);
+            store.write(transaction, written, sidecar);
+            store.confirmAudit(transaction, projectId, event);
+            handOverOwed(transaction, projectId,
+                    (String) event.details().get(AuditEvent.DETAIL_TRANSACTION_ID));
         }
         LOGGER.info(INFO.ENROLMENT_WRITTEN, projectId, pilot);
         return written;

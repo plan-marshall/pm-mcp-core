@@ -172,8 +172,12 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         var findings = jsonl(workspace, FINDINGS, skipped, (fields, storePath, index, bytes) -> {
             var id = fields.string("finding_id");
             var resolution = fields.string("resolution");
-            var closed = id != null && resolution != null && Resolution.fromWireName(resolution)
+            var known = resolution != null && Resolution.fromWireName(resolution).isPresent();
+            var closed = id != null && known && Resolution.fromWireName(resolution)
                     .filter(value -> value != Resolution.PENDING).isPresent();
+            if (id != null && !known) {
+                skipped.add(id + " (unknown resolution)");
+            }
             return new Row(id, closed, fields.instant("updated_at"), closed ? "resolution " + resolution : null,
                     null, storePath, bytes);
         });
@@ -404,8 +408,12 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         var rows = jsonl(workspace, FINDINGS, skipped, (fields, storePath, index, bytes) -> {
             var id = fields.string("finding_id");
             var resolution = fields.string("resolution");
-            var closed = id != null && resolution != null && Resolution.fromWireName(resolution)
+            var known = resolution != null && Resolution.fromWireName(resolution).isPresent();
+            var closed = id != null && known && Resolution.fromWireName(resolution)
                     .filter(value -> value != Resolution.PENDING).isPresent();
+            if (id != null && !known) {
+                skipped.add(id + " (unknown resolution)");
+            }
             return new Row(id, closed, fields.instant("updated_at"), closed ? "resolution " + resolution : null,
                     null, storePath, bytes);
         });

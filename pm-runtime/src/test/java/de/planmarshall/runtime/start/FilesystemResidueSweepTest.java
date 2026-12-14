@@ -33,6 +33,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditEvent;
@@ -139,6 +141,40 @@ class FilesystemResidueSweepTest {
     class JobDirectories {
 
         @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("keeps a job directory when the cleanup root is a symbolic link")
+        void keepsALinkedCleanupRoot() throws Exception {
+            var outside = Files.createDirectories(base.resolve("outside"));
+            Files.createDirectories(base);
+            Files.createSymbolicLink(base.resolve("run"), outside);
+            var jobId = JobId.random(JobId.Kind.BUILD);
+            var target = Files.createDirectories(outside.resolve("jobs").resolve(jobId.value()));
+            var job = JobRecord.builder().jobId(jobId).execution(JobRecord.Execution.IN_PROCESS)
+                    .scope(new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null))
+                    .status(JobRecord.Status.ENDED).fate(JobRecord.Fate.SUCCEEDED)
+                    .confinement(JobRecord.Confinement.NOT_APPLICABLE)
+                    .budgetKey("build:maven").budgetSeconds(60)
+                    .budgetDerivation(new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT,
+                            null))
+                    .createdAt(NOW.minusSeconds(60)).endedAt(NOW.minusSeconds(30)).outcomeRow(1)
+                    .clampedValues(List.of()).build();
+            var store = JobRecordStore.ofMachine(base);
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(store.lockKey(job.scope()));
+                store.writeFate(transaction, job);
+            }
+
+            var outcome = assertInstanceOf(RecoveryStep.Outcome.Done.class,
+                    sweep(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of()).run(projectId, NOW),
+                    "the filesystem step should be done");
+
+            assertAll(
+                    () -> assertTrue(Files.exists(target), "the linked root's target is untouched"),
+                    () -> assertTrue(outcome.report().contains("symbolic link"),
+                            "the linked cleanup root is reported as kept"));
+        }
+
+        @Test
         @DisplayName("removes the directory of an ended job")
         void removesEndedJobDirectory() throws Exception {
             var jobId = JobId.random(JobId.Kind.BUILD);
@@ -192,6 +228,7 @@ class FilesystemResidueSweepTest {
         }
 
         @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("keeps a temporary file below a symbolic-linked parent and leaves its target untouched")
         void keepsALinkedParent() throws Exception {
             var root = projectStore();
@@ -279,6 +316,7 @@ class FilesystemResidueSweepTest {
         }
 
         @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("keeps a symbolic-linked rotated file and reads nothing through it")
         void keepsALinkedFile() throws Exception {
             var outside = Files.createDirectories(base.resolve("outside"));

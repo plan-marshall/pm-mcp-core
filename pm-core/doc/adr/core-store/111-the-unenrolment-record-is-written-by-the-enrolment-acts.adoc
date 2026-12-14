@@ -22,7 +22,7 @@ which the caller acquires first in the total lock order. `Enrolments.unenrol` re
 unenrolment keeps it) before it removes the enrolment; `Enrolments.enrol` clears it before it writes the enrolment. A
 project whose store was never created has nothing to mark, and a store whose identity record is unreadable is left as
 it is: the enrolment is removed all the same, because the store's identity is no part of the enrolment and a broken
-one is the operator's to repair (logged `PM_RUNTIME-129`).
+one is the operator's to repair (logged `PM_RUNTIME-166`).
 
 Writing the mark before the removal means a stop between the two leaves an enrolled project marked unenrolled; the
 cleanup's due check reads the enrolment and skips such a store, and the next enrol clears the mark. The reverse order

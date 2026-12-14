@@ -173,7 +173,9 @@ class StoreResidueSweepTest {
                     () -> assertTrue(Files.readString(file).contains("\"F-1\""),
                             "an unknown resolution is no end evidence"),
                     () -> assertTrue(Files.readString(file).contains("\"resolution\":\"fixed\""),
-                            "a row without an identifier is no end evidence"));
+                            "a row without an identifier is no end evidence"),
+                    () -> assertTrue(((RecoveryStep.Outcome.Done) outcome).report().contains("skipped no evidence"),
+                            "the unknown resolution is reported as skipped"));
         }
 
         @Test

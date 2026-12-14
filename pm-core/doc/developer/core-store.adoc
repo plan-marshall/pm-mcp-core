@@ -1539,7 +1539,7 @@ every row of the table above, beside its resolving counterpart),
 which the caller acquires first in the total lock order. `Enrolments.unenrol` records the first instant — a repeated
 unenrolment keeps it — before it removes the enrolment, and `Enrolments.enrol` clears it before it writes the
 enrolment. A project whose store was never created has nothing to mark; a store whose identity record is unreadable is
-left as it is and the enrolment is removed all the same, logged `PM_RUNTIME-129`, because the store's identity is no
+left as it is and the enrolment is removed all the same, logged `PM_RUNTIME-166`, because the store's identity is no
 part of the enrolment. The store is a cleanup item from the unenrolment on, never residue.
 link:../adr/core-store/111-the-unenrolment-record-is-written-by-the-enrolment-acts.adoc[ADR core-store/111] records the
 order and the crash window.
