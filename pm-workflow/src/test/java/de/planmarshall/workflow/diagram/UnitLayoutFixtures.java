@@ -44,6 +44,9 @@ final class UnitLayoutFixtures {
     /** A state a caller prunes, so that the tests can ask for a graph without it. */
     static final String PRUNED = "build.judge";
 
+    /** The engine-owned abort terminal a verifier-accepted unit may name as a target without declaring it. */
+    static final String ABORT_TERMINAL = "epic.aborted";
+
     /** A state targeted by an incoming transition of {@link #PRUNED}, which the pruned graph has no edge of. */
     static final String PRUNED_PREDECESSOR = "build.implement";
 
@@ -57,6 +60,32 @@ final class UnitLayoutFixtures {
     /** The states of {@link #startNotFirst()}, the start state declared after another state. */
     static final List<String> UNORDERED_IDS = List.of("review.prepare", "review.entry", "build.compile", "build.compose",
             "build.implement", "build.judge", "build.commit", "review.ask", "diagram.done", "diagram.failed");
+
+    /**
+     * A unit whose only transition targets the engine-owned abort terminal {@link #ABORT_TERMINAL}, which the unit does
+     * not declare: the static verifier accepts such a unit, because the engine enters that terminal. Written for the
+     * adapter's refusal path — {@code DiagramFixtures} keeps its validator private, so the test cannot run it here.
+     */
+    private static final String ABORT_TERMINAL_UNIT = """
+            ---
+            name: epic.next-work
+            description: A unit whose abort link targets the engine abort terminal.
+            type: task
+            icon: unit.task
+            exit: done
+            modification_date: 2026-01-15
+            version: 0.1.0
+            author: plan-marshall
+            ---
+            workflow epic.next-work version 1 format 1
+            scope subworkflow
+            start epic.source
+
+            state epic.source
+                link abort abort_landed ()
+                    do diagram.proceed
+                        done -> epic.aborted
+            """;
 
     /** The kind of every state of the fixture unit, as the diagrams name it. */
     static final Map<String, String> KINDS = Map.ofEntries(
@@ -135,6 +164,11 @@ final class UnitLayoutFixtures {
     /** @return the pruned state set of a caller that leaves {@link #PRUNED} out */
     static Set<String> prunedStates() {
         return Set.of(PRUNED);
+    }
+
+    /** @return a unit whose transition targets the engine abort terminal it does not declare */
+    static WorkflowDefinition abortTerminal() {
+        return DiagramFixtures.parse("layout-abort.pmwf", ABORT_TERMINAL_UNIT);
     }
 
     /**

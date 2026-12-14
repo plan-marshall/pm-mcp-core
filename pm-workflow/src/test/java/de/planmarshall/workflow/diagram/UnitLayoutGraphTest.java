@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.diagram;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -107,6 +108,23 @@ class UnitLayoutGraphTest {
                     () -> assertFalse(UnitLayoutFixtures.edgeKeys(graph).stream()
                             .anyMatch(key -> key.startsWith(UnitLayoutFixtures.PRUNED + "->"
                                     + UnitLayoutFixtures.PRUNED_SUCCESSOR)), "no edge leaves the pruned state"));
+        }
+
+        @Test
+        @DisplayName("leaves an edge to an undeclared abort terminal out")
+        void leavesAnUndeclaredAbortTerminalOut() {
+            var unit = UnitLayoutFixtures.abortTerminal();
+
+            var graph = UnitLayoutGraph.of(unit, UnitLayoutFixtures.IDENTITY);
+
+            assertAll("The graph of a unit that ends aborted",
+                    () -> assertFalse(graph.nodes().stream()
+                                    .anyMatch(node -> UnitLayoutFixtures.ABORT_TERMINAL.equals(node.id())),
+                            "the undeclared terminal is no node"),
+                    () -> assertTrue(graph.edges().isEmpty(), "the edge to the undeclared terminal is absent"),
+                    () -> assertDoesNotThrow(
+                            () -> WorkflowDiagramGenerator.renderLayout(unit, UnitLayoutFixtures.IDENTITY, Set.of()),
+                            "the facade lays a verifier-accepted unit out"));
         }
 
         @Test

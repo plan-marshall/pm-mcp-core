@@ -226,6 +226,8 @@ adapter never derives an identity from the state identifier.
 
 What is absent, and why. A pruned state is absent from the graph, not hidden, and every transition that leaves or reaches
 it is absent too, because the layout addresses its nodes by the endpoints of its edges and a dangling edge is an error.
+The same holds for a transition into an abort terminal the unit does not declare — the engine enters that terminal, so
+the verifier accepts the unit — which keeps `renderLayout` total over every unit the verifier accepts.
 An edge carries its outcome text as its kind and as its label text; neither the adapter nor the layout computes a label
 position — the client places the text (operator decision 2026-12-11, grilling G8). Nothing of the environment enters the
 graph: equal inputs give equal graphs, and the adapter reads no file, no clock and no store.

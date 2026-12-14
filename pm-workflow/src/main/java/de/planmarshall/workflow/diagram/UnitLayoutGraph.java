@@ -30,9 +30,11 @@ import lombok.experimental.UtilityClass;
  * because the layout breaks every barycentre tie by that order and starts its depth-first search at the first node.
  * <p>
  * A pruned state is absent from the graph, not hidden: neither it nor any transition that leaves or reaches it is an
- * element of the layout. Every other edge carries the outcome as its kind and as the label text the client draws; no
- * position of that text is computed here or by the layout (the client places it). The adapter is pure: equal inputs
- * give equal graphs, it reads no file, no clock and no store.
+ * element of the layout. The same holds for a transition into an abort terminal the unit does not declare: the static
+ * verifier accepts it because the engine enters that terminal, so it is no state of the unit and its edge is absent too,
+ * which keeps {@code renderLayout} total over every unit the verifier accepts. Every other edge carries the outcome as
+ * its kind and as the label text the client draws; no position of that text is computed here or by the layout (the
+ * client places it). The adapter is pure: equal inputs give equal graphs, it reads no file, no clock and no store.
  *
  * @since 0.1
  */
@@ -71,7 +73,8 @@ final class UnitLayoutGraph {
             nodes.add(new LayoutGraph.Node(identity, StateKind.of(state.behavior()).label(),
                     StateTransitions.description(state)));
             for (var transition : transitions.outgoing(state.id())) {
-                if (!prunedStates.contains(transition.target())) {
+                if (definition.states().containsKey(transition.target())
+                        && !prunedStates.contains(transition.target())) {
                     edges.add(new LayoutGraph.Edge(identity, identity(nodeId, transition.target()),
                             transition.outcome(), transition.outcome()));
                 }
