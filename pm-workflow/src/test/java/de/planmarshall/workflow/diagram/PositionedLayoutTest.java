@@ -194,7 +194,7 @@ class PositionedLayoutTest {
             var form = form(LayoutFixtures.graph(LayoutFixtures.SELF_LOOP));
 
             var loop = form.edges().get(0);
-            var box = form.nodes().stream().filter(node -> node.nodeId().equals("loop")).findFirst().orElseThrow();
+            var box = form.nodes().stream().filter(node -> "loop".equals(node.nodeId())).findFirst().orElseThrow();
 
             assertAll("The self-loop of the first node",
                     () -> assertEquals("loop", loop.from(), "the self-loop leaves the node"),
@@ -365,7 +365,7 @@ class PositionedLayoutTest {
         if (deltaX == 0.0 && deltaY == 0.0) {
             return false;
         }
-        var bounds = new double[][] {
+        var bounds = new double[][]{
                 {-deltaX, startX - (box.x() + margin)}, {deltaX, box.x() + box.w() - margin - startX},
                 {-deltaY, startY - (box.y() + margin)}, {deltaY, box.y() + box.h() - margin - startY}};
         var lower = 0.0;

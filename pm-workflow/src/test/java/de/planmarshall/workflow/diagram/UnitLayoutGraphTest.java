@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -76,7 +77,7 @@ class UnitLayoutGraphTest {
         void namesTheCallNode() {
             var graph = UnitLayoutGraph.of(UnitLayoutFixtures.unit(), UnitLayoutFixtures.IDENTITY);
 
-            var call = graph.nodes().stream().filter(node -> node.id().equals("build.commit")).findFirst();
+            var call = graph.nodes().stream().filter(node -> "build.commit".equals(node.id())).findFirst();
 
             assertAll("The node of the call state",
                     () -> assertTrue(call.isPresent(), "the call state has a node"),
@@ -129,7 +130,7 @@ class UnitLayoutGraphTest {
 
             assertAll("The identities of the prefixed graph",
                     () -> assertEquals(UnitLayoutFixtures.STATE_IDS.stream()
-                            .map(UnitLayoutFixtures.PREFIX::concat).toList(), ids,
+                                    .map(UnitLayoutFixtures.PREFIX::concat).toList(), ids,
                             "every node id is the function's result"),
                     () -> assertTrue(ids.stream().noneMatch(UnitLayoutFixtures.STATE_IDS::contains),
                             "no node id is a bare state identifier"),
@@ -185,7 +186,7 @@ class UnitLayoutGraphTest {
 
             assertAll("The visibility of the layout types",
                     () -> assertEquals(List.of(), layoutTypes.stream()
-                            .filter(type -> Modifier.isPublic(type.getModifiers())).map(Class::getSimpleName).toList(),
+                                    .filter(type -> Modifier.isPublic(type.getModifiers())).map(Class::getSimpleName).toList(),
                             "no layout type became public"),
                     () -> assertTrue(Modifier.isPublic(WorkflowDiagramGenerator.class.getModifiers()),
                             "the facade stays the public type"));
