@@ -13,7 +13,10 @@
  * <p>
  * The routing follows state-catalogue.adoc § Chatting with the Planning Role, Routing: every subject routes to its
  * planning role, and the chat is offered disabled with a reason while the role does not qualify or no role exists.
- * The developer guide is {@code pm-workflow/doc/developer/workflow-chat.adoc}.
+ * {@link de.planmarshall.workflow.chat.ChatUnitContract} states the contract of the compiled unit {@code chat}: compiled
+ * only and never designable, a called chat carries its caller's phase with the exits {@code ended} and {@code proposed},
+ * and a hosted chat is an instance with its own state that never moves its subject's state or call stack. The developer
+ * guide is {@code pm-workflow/doc/developer/workflow-chat.adoc}.
  * <p>
  * Specification: {@code doc/specification/state-catalogue.adoc} § Chatting with the Planning Role.
  */

@@ -1,0 +1,55 @@
+---
+name: chat
+description: A compiled chat unit written for the contract tests, never copied from product content.
+type: subworkflow
+icon: workflow.default
+entry: open
+exit: ended
+exit: proposed
+modification_date: 2026-01-15
+version: 0.1.0
+author: plan-marshall
+---
+# A fixture copy of the compiled chat unit for the contract test of PLAN-CL-75.
+workflow chat version 1 format 1
+scope subworkflow
+entry open -> chat.open
+
+state chat.open
+    auto chat.open
+        opened -> chat.turn
+        refused -> chat.end
+
+state chat.turn
+    link next message (message: text[1..8000])
+        do chat.route
+            proposal_open -> chat.read-back
+            no_proposal -> chat.reply
+    link abort end [noop] ()
+        do chat.end
+            ended -> chat.end
+
+state chat.reply
+    job llm chat-reply role replan
+        answered -> chat.route
+        proposed -> chat.read-back
+        lost -> chat.route
+
+state chat.route
+    auto chat.route
+        proposal_open -> chat.read-back
+        no_proposal -> chat.turn
+
+state chat.read-back
+    link submit accept ()
+        do chat.apply
+            queued -> chat.turn
+            applied -> chat.turn
+            refused -> chat.turn
+    link abort end [noop] ()
+        do chat.carried
+            proposed -> chat.carried
+
+state chat.end terminal ended success
+
+state chat.carried terminal proposed success

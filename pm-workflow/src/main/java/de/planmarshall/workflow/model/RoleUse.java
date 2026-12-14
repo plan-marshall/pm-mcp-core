@@ -68,6 +68,9 @@ public record RoleUse(String stateId, String role, Set<RoleClass> acceptedClasse
             .filter(roleClass -> roleClass != RoleClass.ZERO_TOOL)
             .collect(Collectors.toUnmodifiableSet());
 
+    /** The chat reply kind, declared of class {@code read_only} by this module. */
+    public static final String CHAT_REPLY = "chat-reply";
+
     /**
      * @param entityKind a registered entity kind
      * @return the classes the kind's tasks require
@@ -77,6 +80,7 @@ public record RoleUse(String stateId, String role, Set<RoleClass> acceptedClasse
             case "screen", "zero_tool" -> Set.of(RoleClass.ZERO_TOOL);
             case "envelope", "task", "remediation-fix", "commit-fix", "simplify-apply", "conflict" ->
                 Set.of(RoleClass.WRITER);
+            case CHAT_REPLY -> Set.of(RoleClass.READ_ONLY);
             default -> Set.of(RoleClass.READ_ONLY);
         };
     }
