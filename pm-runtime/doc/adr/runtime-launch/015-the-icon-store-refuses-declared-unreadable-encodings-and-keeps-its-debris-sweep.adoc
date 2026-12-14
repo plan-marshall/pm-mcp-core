@@ -23,8 +23,9 @@ the index does not name was questioned, although the icon directory belongs to t
 
 * **The declaration is judged too.** A document with a readable byte order mark is decoded by it. A
   document without one is refused as `icon_not_svg_or_png` when its first four bytes contain a NUL, a
-  UTF-32 mark is present, or its ASCII start carries an XML declaration whose `encoding` names `UTF-16`
-  or `UTF-32` (`SvgSanitiser.requireDecodable`, `declaresUnreadableEncoding`). The DOCTYPE scan
+  UTF-32 mark is present, or its ASCII start carries an XML declaration whose `encoding` attribute names
+  `UTF-16` or `UTF-32` (`SvgSanitiser.requireDecodable`, `declaresUnreadableEncoding`, which reads the
+  whole candidate up to its closing `?>`). The DOCTYPE scan
   therefore never misses a document the reader would decode in an encoding the scan cannot read. A
   document that starts with ASCII and names another encoding (`Cp037`, `ISO-8859-1`) still reaches the
   reader, whose DTD event refuses a DOCTYPE.

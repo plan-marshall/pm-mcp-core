@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import javax.xml.stream.XMLEventReader;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
@@ -63,6 +64,9 @@ public class SvgSanitiser {
             "script", IconRefusal.SVG_SCRIPT,
             "foreignObject", IconRefusal.SVG_FOREIGN_OBJECT,
             "use", IconRefusal.SVG_USE);
+
+    private static final Pattern UNREADABLE_ENCODING = Pattern.compile(
+            "(?i)\\bencoding\\s*=\\s*([\"'])\\s*utf-(?:16|32)(?:le|be)?\\s*\\1");
 
     static final Set<String> ALLOWED_ELEMENTS = Set.of("svg", "g", "title", "desc", "defs", "clipPath",
             "mask", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "linearGradient",
@@ -174,18 +178,12 @@ public class SvgSanitiser {
         if (!startsWith(document, '<', '?', 'x', 'm', 'l')) {
             return false;
         }
-        var prefix = new String(document, 0, Math.min(document.length, 256), StandardCharsets.ISO_8859_1);
-        var end = prefix.indexOf("?>");
+        var text = new String(document, StandardCharsets.ISO_8859_1);
+        var end = text.indexOf("?>");
         if (end < 0) {
             return false;
         }
-        var declaration = prefix.substring(0, end).toLowerCase(Locale.ROOT);
-        var encoding = declaration.indexOf("encoding");
-        if (encoding < 0) {
-            return false;
-        }
-        var value = declaration.substring(encoding);
-        return value.contains("utf-16") || value.contains("utf-32");
+        return UNREADABLE_ENCODING.matcher(text.substring(0, end)).find();
     }
 
     private static boolean leadingNul(byte[] document) {
