@@ -353,15 +353,16 @@ class ProjectStoreTest {
             Files.writeString(other.identityFile(), ProjectStoreIdentityCodecTest.ENROLLED, UTF_8);
             var before = Files.readAllBytes(other.identityFile());
 
-            assertThrows(StoreRefusal.class,
-                    () -> {
-                        try (var transaction = locks.openTransaction()) {
-                            transaction.acquire(other.lockKey());
-                            other.writeUnenrolledAt(transaction, Instant.parse("2026-12-10T09:30:00Z"));
-                        }
-                    }, "a foreign identity should be refused");
+            assertThrows(StoreRefusal.class, () -> writeForeign(other), "a foreign identity is refused");
 
             assertArrayEquals(before, Files.readAllBytes(other.identityFile()), "the foreign identity should stay");
+        }
+
+        private void writeForeign(ProjectStore other) {
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(other.lockKey());
+                other.writeUnenrolledAt(transaction, Instant.parse("2026-12-10T09:30:00Z"));
+            }
         }
     }
 }
