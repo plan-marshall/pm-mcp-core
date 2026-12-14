@@ -12,6 +12,7 @@ package de.planmarshall.workflow.model;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -149,7 +150,7 @@ class RecordedQualificationTest {
                 RecordedQualificationTest::corpus, this::topics, GraderFixtures.CORPUS_REVISION);
 
         assertAll(
-                () -> assertTrue(!document.contains("\"profile_digest\""),
+                () -> assertFalse(document.contains("\"profile_digest\""),
                         "the record on disk holds no profile digest"),
                 () -> assertEquals(Optional.empty(),
                         lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),

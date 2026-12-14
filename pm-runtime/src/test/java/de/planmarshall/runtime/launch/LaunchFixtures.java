@@ -220,7 +220,7 @@ final class LaunchFixtures {
         var resolved = skillUris.stream().map(uri -> new RoleSkill(uri, skills.resolve(uri).orElseThrow().digest()))
                 .toList();
         return new EffectiveRole(artifact(roleClass, model, effort, form, skillUris), "claude", model, new EffortValue(
-                effort), resolved, "1.5", null, new RoleArtifact.Questions(0, 3600), Map.of(), 400_000,
+                        effort), resolved, "1.5", null, new RoleArtifact.Questions(0, 3600), Map.of(), 400_000,
                 idleWakeups, PROFILE_DIGEST);
     }
 
