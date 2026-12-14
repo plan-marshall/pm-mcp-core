@@ -360,6 +360,20 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
     }
 
     /**
+     * @param base      the base directory of the runtime
+     * @param projectId the project
+     * @param planId    the plan
+     * @return the leaf key of the plan's evidence failure ledger {@code evidence/failures.jsonl}; its OS lock is taken
+     *         on the sidecar beside the append-only ledger
+     * @throws IllegalArgumentException if the project or plan id is not an identifier, or the plan id is the entry form
+     */
+    public static LockKey evidenceFailures(Path base, String projectId, String planId) {
+        var failures = projectStore(base, projectId).resolve("plans").resolve(scopeIdentifier(planId, "planId"))
+                .resolve("evidence").resolve("failures.jsonl");
+        return new LockKey(LockLevel.LEAF, failures, "evidence-failures/" + planId);
+    }
+
+    /**
      * Compares in the total lock order: the level first, then the id, then the lock path.
      */
     @Override

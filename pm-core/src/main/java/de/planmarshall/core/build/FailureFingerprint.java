@@ -114,7 +114,7 @@ public class FailureFingerprint {
      * @param message the message
      * @return the message, or its first {@value #MESSAGE_BOUND} code points
      */
-    private static String bounded(String message) {
+    static String bounded(String message) {
         return message.codePointCount(0, message.length()) <= MESSAGE_BOUND ? message
                 : message.substring(0, message.offsetByCodePoints(0, MESSAGE_BOUND));
     }

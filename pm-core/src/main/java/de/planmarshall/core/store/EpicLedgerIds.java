@@ -44,11 +44,17 @@ public class EpicLedgerIds {
     /** The pattern of an item id in the raw text of a line a codec cannot read; the number is its first group. */
     private static final Pattern ITEM_NUMBER = Pattern.compile("\"item_id\"\\s*:\\s*\"EI-(\\d+)\"");
 
+    /** The pattern of a failure id in the raw text of a line a codec cannot read; the number is its first group. */
+    private static final Pattern FAILURE_NUMBER = Pattern.compile("\"failure_id\"\\s*:\\s*\"FL-(\\d+)\"");
+
     /** The prefix of a message id. */
     public static final String MESSAGE_PREFIX = "msg-";
 
     /** The prefix of a register item id. */
     public static final String ITEM_PREFIX = "EI-";
+
+    /** The prefix of a failure envelope id. */
+    public static final String FAILURE_PREFIX = "FL-";
 
     /**
      * @param store a message log
@@ -68,6 +74,17 @@ public class EpicLedgerIds {
     public static String nextItemId(JsonlStoreFile store) {
         var highest = highest(store, EpicRegisterItemCodec::read, EpicRegisterItem::itemId, "item_id", ITEM_NUMBER);
         return ITEM_PREFIX + next(highest);
+    }
+
+    /**
+     * @param store a failure ledger store
+     * @return the next numeric suffix above the highest failure id ever written in the store
+     * @throws IllegalStateException if a line holds a number too large for the next identity
+     */
+    static long nextFailureSequence(JsonlStoreFile store) {
+        var highest = highest(store, FailureEnvelopeCodec::read, FailureEnvelope::failureId, "failure_id",
+                FAILURE_NUMBER);
+        return next(highest);
     }
 
     private static <T> long highest(JsonlStoreFile store, Reader<T> reader, Function<T, String> identity,
