@@ -1598,6 +1598,49 @@ link:../pm-core/doc/developer/core-store.adoc#_the_plan_outcome[Scope Stores Dev
 link:../pm-workflow/doc/adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR workflow-task/008],
 link:../pm-workflow/doc/adr/workflow-engine/030-the-pause-drains-only-the-non-waiting-merge-states.adoc[ADR workflow-engine/030]
 
+[#PM-WF-24]
+=== PM-WF-24: Chatting with the Planning Role
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-24[PM-WF-24]
+
+Implementation (the engine core of the chat as far as `pm-core` and `pm-workflow` carry it: the closed set of chat
+subjects and their routing to the planning role with the disabled reasons, the typed `chat_id` and `turn_id` with
+`QuestionRecord.ChatReference` validating through them, the chat record and its store with the one
+subject-to-directory mapping the transcripts reuse, the chat primitives `chat.open`, `chat.route`, `chat.apply`,
+`chat.end` and `chat.carried`, and the contract of the compiled unit `chat` called or hosted with the task kind
+`chat-reply` of class `read_only`; the `chat.pmwf` unit text, the routes and operator endpoints, the chat skill's
+content and the clients' chat views are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`):
+link:../pm-core/src/main/java/de/planmarshall/core/id/ChatId.java[ChatId],
+link:../pm-core/src/main/java/de/planmarshall/core/id/TurnId.java[TurnId],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChatRecord.java[ChatRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChatRecordCodec.java[ChatRecordCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChatRecordStore.java[ChatRecordStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionRecord.java[QuestionRecord],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatSubject.java[ChatSubject],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatRouting.java[ChatRouting],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatUnitContract.java[ChatUnitContract],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatOpenPrimitive.java[ChatOpenPrimitive],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatRoutePrimitive.java[ChatRoutePrimitive],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatApplyPrimitive.java[ChatApplyPrimitive],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatEndPrimitive.java[ChatEndPrimitive],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/RoleUse.java[RoleUse]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/id/ChatIdTest.java[ChatIdTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ChatRecordStoreTest.java[ChatRecordStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ChatRecordSchemaParityTest.java[ChatRecordSchemaParityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatRoutingTest.java[ChatRoutingTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/ChatPrimitivesTest.java[ChatPrimitivesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatUnitContractTest.java[ChatUnitContractTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-chat.adoc[The Chat Engine Developer Guide],
+link:../pm-workflow/doc/developer/workflow-model.adoc[The One Model Caller Developer Guide],
+link:../pm-core/doc/developer/core-id.adoc[Identifier Types Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc#_chat_records[Scope Stores Developer Guide § Chat Records],
+link:../pm-workflow/doc/adr/workflow-chat/001-the-chat-subjects-and-their-routing-table.adoc[ADR workflow-chat/001],
+link:../pm-workflow/doc/adr/workflow-chat/002-the-hosted-chat-is-one-instance-per-subject.adoc[ADR workflow-chat/002],
+link:../pm-core/doc/adr/core-id/002-chat-and-turn-identifiers.adoc[ADR core-id/002],
+link:../pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112]
+
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides
 
