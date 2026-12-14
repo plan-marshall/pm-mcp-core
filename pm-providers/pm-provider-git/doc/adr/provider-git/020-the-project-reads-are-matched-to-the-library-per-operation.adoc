@@ -93,7 +93,8 @@ Two facts follow and are part of the decision:
 * *Adopt `diff` on `RepositoryReader.changes`.* Refused: the changed-path list is a strict sub-set of a `ChangedFile`;
   the hunks and line counts would be re-implemented beside it, which is the double implementation this plan removes.
 * *Adopt `logRange` on `RepositoryReader.history`.* Refused: the history takes one path and reports no changed paths,
-  and the contract's range log is defined by the first-parent diff selection.
+  and the contract's range log takes path prefixes, applies git's default history simplification for merges, and reports
+  the changed paths differing from every parent (ADR provider-git/015, ADR provider-git/023).
 * *Adopt `captureRefWrite` on `ReferenceUpdater`.* Refused: the create-if-absent semantics with the id the ref holds
   are what the capture recovery reads, and the library's compare-and-swap reports a different outcome.
 * *Keep the local reads and say nothing upstream.* Refused: the shared foundation is the point of the switch-over, and

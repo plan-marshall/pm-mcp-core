@@ -395,11 +395,13 @@ module keeps only the tests of its facade and of what it still carries.
 
 [horizontal]
 link:{test}/GitCoreMappingTest.java[`GitCoreMappingTest`]:: the naming detail of every mapped outcome the library does
-not name itself (eight rows), capability refusal class mapping (`capability refused:` for `RefusingFS` reason tokens,
-passing transport and library limit details through un-prefixed), and the credential mapping onto JGit's
-`CredentialsProvider`, absent credential included. Refused remotes, capabilities, `AMBIGUOUS`, `IDENTITY_MISMATCH`,
-`REJECTED` and `LEASE_REFUSED` are asserted at the facade (`JGitOperationsTransportTest`,
-`JGitOperationsCapabilityTest`, `GitIdentityTest`).
+not name itself (eight rows: `UNKNOWN_REVISION`, `ABBREVIATED`, `PATH_NOT_FOUND`, `NO_COMMON_ANCESTOR`, `BINARY_FILE`,
+`RANGE_REFUSED`, `UNBORN_HEAD`, `UNAVAILABLE`), and the credential mapping onto JGit's `CredentialsProvider`, absent
+credential included. Capability refusals (`capability refused:` for `RefusingFS` reason tokens), un-prefixed
+transport and 16 MiB limit pass-through details, `REJECTED` and `LEASE_REFUSED` are asserted at the facade
+(`JGitOperationsCapabilityTest`, `JGitOperationsMockCapabilityTest`, `JGitOperationsTransportTest`,
+`JGitOperationsTreeTest`), and `AMBIGUOUS` and `IDENTITY_MISMATCH` directly on `GitIdentity.resolveCommit`
+(`GitIdentityTest`).
 link:{test}/SingleOpeningPointTest.java[`SingleOpeningPointTest`]:: every construct that opens a repository — the two
 builders, a built repository, `Git.open`, `Git.init`, `Git.cloneRepository`, `new Git`, `RepositoryCache`, `FileKey` and
 `SubmoduleWalk` — is refused outside `CommitPathRefusals`, with a matched control per construct, a whitespace-spelled
