@@ -31,7 +31,8 @@ import lombok.experimental.UtilityClass;
  * The document is parsed with the JDK's StAX reader configured without a DTD and without external entities, and a
  * document that declares a DOCTYPE is refused before the reader sees it, so no entity expansion and no external DTD is
  * ever reached for the encodings the scan decodes; a document in an encoding the scan cannot decode is refused before
- * the reader as well. A document that opens with ASCII bytes and names another encoding in its XML declaration passes
+ * the reader as well, including an ASCII start whose XML declaration names UTF-16 or UTF-32 without a byte order mark.
+ * A document that opens with ASCII bytes and names another encoding in its XML declaration passes
  * both checks and is decoded by the reader in that encoding when the bytes agree with it; a declaration that contradicts
  * the bytes does not parse, and a document whose declaration is honoured is refused as a document that does not parse
  * ({@code icon_svg_malformed}) when it carries a DOCTYPE, which the reader does not support — the render keeps its own
@@ -151,9 +152,10 @@ public class SvgSanitiser {
 
     /**
      * The DOCTYPE scan reads UTF-8 and UTF-16 by their byte order mark and everything else as ISO-8859-1, so it holds
-     * only for what it can decode. A UTF-32 mark, or a NUL in the first four bytes without a UTF-8 or UTF-16 mark (a
-     * UTF-16 or UTF-32 document without a mark, an XML declaration included), shows an encoding the reader may decode
-     * and the scan cannot, so such a document is refused before the reader sees it.
+     * only for what it can decode. A UTF-32 mark, a NUL in the first four bytes without a UTF-8 or UTF-16 mark (a
+     * UTF-16 or UTF-32 document without a mark, an XML declaration included), or an ASCII start whose XML declaration
+     * names UTF-16 or UTF-32 without a byte order mark shows an encoding the reader may decode and the scan cannot, so
+     * such a document is refused before the reader sees it.
      *
      * @param document the candidate's bytes
      * @throws IconRefusal if the first bytes show an encoding the scan cannot decode
@@ -162,10 +164,28 @@ public class SvgSanitiser {
         var utf32Mark = startsWith(document, 0x00, 0x00, 0xFE, 0xFF) || startsWith(document, 0xFF, 0xFE, 0x00, 0x00);
         var readableMark = startsWith(document, 0xFF, 0xFE) || startsWith(document, 0xFE, 0xFF)
                 || startsWith(document, 0xEF, 0xBB, 0xBF);
-        if (utf32Mark || !readableMark && leadingNul(document)) {
+        if (utf32Mark || !readableMark && (leadingNul(document) || declaresUnreadableEncoding(document))) {
             throw new IconRefusal(IconRefusal.NOT_SVG_OR_PNG,
                     "The SVG is in an encoding the DOCTYPE scan cannot decode");
         }
+    }
+
+    private static boolean declaresUnreadableEncoding(byte[] document) {
+        if (!startsWith(document, '<', '?', 'x', 'm', 'l')) {
+            return false;
+        }
+        var prefix = new String(document, 0, Math.min(document.length, 256), StandardCharsets.ISO_8859_1);
+        var end = prefix.indexOf("?>");
+        if (end < 0) {
+            return false;
+        }
+        var declaration = prefix.substring(0, end).toLowerCase(Locale.ROOT);
+        var encoding = declaration.indexOf("encoding");
+        if (encoding < 0) {
+            return false;
+        }
+        var value = declaration.substring(encoding);
+        return value.contains("utf-16") || value.contains("utf-32");
     }
 
     private static boolean leadingNul(byte[] document) {
