@@ -13,7 +13,10 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockTransaction;
@@ -268,5 +271,44 @@ public final class ProjectStore {
         } catch (IOException e) {
             throw new UncheckedIOException("Store directory cannot be created: " + directory, e);
         }
+    }
+
+    /**
+     * Records or clears the store identity's unenrolment instant (Timeouts &amp; Budgets § One Cleanup,
+     * Unenrolment): the unenrol act records it once, so a further unenrolment keeps the first instant and the store
+     * is a cleanup item from then on; the enrol act clears it. The rest of the identity is written back unchanged.
+     * <p>
+     * The write replaces the identity record under the project's workspace lock, like its creation. A store whose
+     * identity record does not exist has nothing to mark: an unenrolment of a project whose store was never created
+     * writes nothing and answers empty, and the enrol act of such a project writes nothing either.
+     *
+     * @param transaction    the caller's transaction; it must hold the project's workspace lock
+     * @param unenrolledAt   the instant the project was unenrolled, or {@code null} to clear it
+     * @return the identity as written; empty when the store's identity record does not exist
+     * @throws InternalFaultException if the transaction does not hold the workspace lock; nothing was written then
+     * @throws StoreRefusal           if the record exists but is unreadable or names another project
+     * @throws UncheckedIOException   if the record cannot be read or written
+     */
+    public Optional<ProjectStoreIdentity> writeUnenrolledAt(LockTransaction transaction, @Nullable Instant unenrolledAt) {
+        Objects.requireNonNull(transaction, "transaction");
+        var content = identityFile.read(transaction);
+        if (content.isEmpty()) {
+            return Optional.empty();
+        }
+        var file = identityFile();
+        var identity = ProjectStoreIdentityCodec.read(file, content.get());
+        if (!identity.projectId().equals(projectId)) {
+            throw StoreRefusal.unreadable(file, ProjectStoreIdentity.FORMAT_VERSION,
+                    "project_id %s is not the project %s of the store directory".formatted(identity.projectId(),
+                            projectId),
+                    null);
+        }
+        if (Objects.equals(identity.unenrolledAt(), unenrolledAt)) {
+            return Optional.of(identity);
+        }
+        var updated = new ProjectStoreIdentity(identity.projectId(), identity.projectRoot(), identity.displayName(),
+                identity.createdAt(), unenrolledAt);
+        identityFile.write(transaction, ProjectStoreIdentityCodec.write(updated));
+        return Optional.of(updated);
     }
 }

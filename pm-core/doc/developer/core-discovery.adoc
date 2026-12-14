@@ -12,7 +12,9 @@ link:../../../doc/specification/store-schemas/09-derived-facts-and-build-timings
 link:../adr/core-discovery/002-the-toml-reader-is-a-strict-subset-with-no-library.adoc[ADR core-discovery/002],
 link:../adr/core-discovery/003-a-malformed-descriptor-is-a-diagnostic-not-an-abort.adoc[ADR core-discovery/003],
 link:../adr/core-discovery/004-the-snapshot-returns-the-schema-members-and-the-store-writes-it.adoc[ADR core-discovery/004],
-link:../adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[ADR core-discovery/005]
+link:../adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[ADR core-discovery/005],
+link:../adr/core-discovery/007-the-build-map-is-read-fail-closed.adoc[ADR core-discovery/007],
+link:../adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]
 |===
 
 == Purpose
@@ -164,16 +166,19 @@ carry this package's share of that contract, and the start of the job is owed ou
   `RUN` otherwise. A file outside the set leaves the key unchanged, and a listed path that escapes the listing or is
   absolute is no descriptor.
 * `MavenDiscoveryOutputParser` and `GradleDiscoveryOutputParser` parse the job's text into one
-  `core.domain.DiscoveryJobOutput` per module, keyed by the identifier the build system uses (the Maven artifact id, the
-  Gradle project path with `:` for the root project). Both record a module's direct dependencies only, classify a direct
+  `core.domain.DiscoveryJobOutput` per module, keyed by the identifier the build system uses (the Maven
+  `groupId:artifactId`, never the bare artifact id, and the Gradle project path with `:` for the root project). Both
+  record a module's direct dependencies only, classify a direct
   dependency whose coordinate names another module as a module dependency, and report a section they cannot read — a
   truncated tree included — as a diagnostic of that module. The Gradle source sets come from the configurations' own
   descriptions (`for source set 'main'`), and its applied plugins from a `plugins: [<id>]` property: Gradle 9 renders
   `plugins: Plugin collection` and names no id, so a compiled-template run states no plugin for either build system.
 * `DiscoveryJobFacts` merges one job result into the `module_discovery` fact as
   `job_facts[<build system>.<template>] = {job_id, value}` of every module of that build system and is the job's write
-  path (`write(DerivedFactStore, ModuleDiscoverySnapshot, JobOutcome, Instant)`). A Maven job and a Gradle job keep
-  separate entries, and a module of another build system is left untouched. The value carries `cache_key` and `outcome`
+  path (`write(DerivedFactStore, ModuleDiscoverySnapshot, JobOutcome, Instant)`). The recorded key names the build
+  system's wire name and the template name together — `maven.modules`, `gradle.modules` — so a Maven job and a Gradle job
+  keep separate entries and no entry carries the bare template name. A module of another build system is left untouched.
+  The value carries `cache_key` and `outcome`
   and, for a job that ran, `reported` and the parsed facts; a module of the job's build system that the output does not
   report carries `reported: false` and no dependency key, so a resolver reads its edges as unknown instead of as an
   empty set, exactly as a job that could not run carries its outcome and the statement why. A module the output names
@@ -188,6 +193,56 @@ digest, and the call of `DiscoveryJobFacts.write` with the job's recorded output
 `plan-marshall/plan-marshall-mcp` (R24): this package holds no child process of its own
 (`DiscoveryProcessGuardTest`). The value's shape, the outcome record and the cache key are decided in ADR
 core-discovery/006.
+
+The compiled Gradle template reports the project it is invoked on and no other: run once from the root it reports the
+root project alone, so the `dependencies` and `properties` reports of a multi-project build name no subproject. The
+assembly (`plan-marshall/plan-marshall-mcp`, R24) therefore runs the template once per project and joins the parsed
+outputs into ONE `JobOutcome` for the build system and template — one allocated job id, its one cache key, and the union
+of the per-project outputs as the `modules` map. Every module's `job_facts` entry then carries that key and that id, which
+is what the one recorded key means. A write per project instead would replace the earlier projects' facts with
+`reported: false`, because a write states the entry of every module of the build system.
+
+The merge reads the previous value before the store's lock, so two writes that overlap can lose one writer's entry (a
+concurrent job's, or the other write path's); the next run repairs it, and the input digest keeps the lost write
+retryable. Serially written jobs — the assembly writes one job at a time — never drop each other's entries.
+
+== The Build Map, Its Route Precedence and `derive-verification`
+
+The build map is the team file `.marshall/config/build-map.json`: a domain-keyed inventory `{"<domain>": [{"glob",
+"role", "build_class"}]}` with the roles `production`, `test` and `config` and the closed build classes `compile`,
+`module-tests`, `verify` and `none` (Domain Extensions § Build Map & Deterministic `derive-verification`).
+
+* `BuildMapReader.read(projectRoot, file)` reads the file through `ConfinedFiles.readBounded` (at most 1 MiB) and the
+  bounded `JsonTreeReader`, and validates it against `config-build-map.schema.json` by hand: the two document members,
+  `format_version` const `1`, the domain-key pattern, the three entry members and both closed vocabularies. It answers a
+  `Reading`: a `BuildMap`, or a `BuildMapRefusal` whose code is `build_map_unseeded` for an absent file and
+  `build_map_invalid` for a document that breaks the schema (ADR core-discovery/007). The refusal is a value, and this
+  package never degrades an absent map to an empty one.
+* `BuildMap` holds the entries per domain in the document's order, and `BuildMapEntry` is one `BuildMapRoute` stamped
+  with its `BuildClass`, so the glob dialect and the class vocabulary are not restated.
+* `RoutePrecedence(map).classify(path)` applies one rule across every domain: the longest glob string wins, equal lengths
+  break by the glob string's alphabetical order, and two entries of the identical glob break by the role's wire name, then
+  the build class's, then the domain key's order, so a hand-edited duplicate decides nothing either.
+  The longest-then-alphabetical half is `RoutePrecedenceRule` of `core.domain`, the same rule Axis B applies within one
+  build system; this package never copies it. A path no route claims is unclaimed, and the outline gate then classifies
+  it `unknown` (ADR core-discovery/008).
+* `OwningModule.of(moduleRoots, attribution).owner(path)` is one longest-prefix lookup over the union of the module roots
+  the crawl found and the surviving claims of `PathAttributionMerge`, a module root winning a tie of equal prefixes and
+  the shared `PathAttributionMerge.bounds` segment test applying; a root module of the project (path `.`) carries the
+  empty prefix and owns every path no deeper source claims. It answers an owner or nothing, never a guess.
+* `DeriveVerification.derive(reading, owningModule, paths, widenedDomains, validatingVerbs)` turns a list of worktree
+  paths — a task's declared paths plus its `target_files`, as one list — into a `VerificationPlan`: the canonical build
+  verbs of the claiming entry's build class (`compile`; `test-compile` and `module-tests`; `verify`), and for a `none`
+  entry the validating verbs of its domain as whole-tree commands. Each `Command` carries its `Kind`, so
+  `buildCommands()` counts a build verb and never a domain verb that happens to be named `verify`. A Failsafe path routes
+  to `verify` through its own entry's build class, so neither this class nor Axis B holds a Failsafe rule. A path no route
+  claims, and a `none` path whose domain declares no validating verb, is listed in `unverified`, never passed. The plan is
+  a returned value, never a stored record.
+
+A domain named in `widenedDomains` — one whose discovery job could not run — has its paths scoped to the whole tree, and a
+path with no owning module widens the same way. The command list is deduplicated over the union of the paths, ordered by
+domain, scope, module, verb and kind, and an empty list is no error. The reading's refusal is returned unchanged, so an
+unseeded or invalid map refuses the derivation instead of returning an empty verification set.
 
 == Invariants and Failure Modes
 
@@ -205,6 +260,15 @@ core-discovery/006.
   `ProcessBuilder`, `Process` or `ProcessHandle`.
 * A descriptor the crawl cannot read (an unreadable tree, an oversized JSON document) surfaces as a diagnostic or a
   refusal; it is never silently skipped.
+* A module entry of a reactor that resolves to the filesystem root (`/`, `/..`) is a diagnostic of the reactor descriptor
+  and no member: the crawl continues with the reactor's healthy members and the rest of the tree, instead of a
+  `NullPointerException` aborting it.
+* The build map is read fail-closed: an absent or invalid file is a `BuildMapRefusal`, never an empty verification set,
+  and a valid map with an empty `routes` object stays distinguishable from the refusal.
+* `RoutePrecedenceRule` is the one precedence rule: Axis B and `RoutePrecedence` call it, and no class of this package or
+  of `core.domain` restates its comparison.
+* `derive-verification` reports a path it cannot verify as unverified, never as passed; a build system whose discovery
+  job could not run widens its paths to the whole tree instead of deriving a module-scoped command that cannot run.
 
 == Extending the Crawl
 
@@ -212,6 +276,20 @@ A new build system is one parser that returns its declared facts and one branch 
 them under its build-system value. The build-system values are the closed `build_systems` enumeration of the schema. A
 new file-tree module is a scan class beside `DocumentationScan`; it issues no child process and reports its own
 diagnostics through the crawl.
+
+== Testing
+
+* `BuildMapReaderTest` — a valid map and each refusal: an absent file, malformed JSON, another format version, an
+  unknown document or entry member, an inadmissible domain key, an unknown role or class, a recursive, blank or overlong
+  glob, an oversized document and a directory in the file's place, each with its closed code.
+* `RoutePrecedenceTest` — the longest glob across domains, the alphabetical tie of equal lengths, the role break and the
+  build-class break of an identical glob, a bare basename against the longer path-bearing route it matches, the invariance
+  under every permutation of domains and entries, and an unclaimed path; plus the shared `RoutePrecedenceRule` as Axis B
+  applies it.
+* `DeriveVerificationTest` — a production, a test, a configuration, a Failsafe and a `none` path, an unverifiable `none`
+  path, an unclaimed path, a domain verb named like a canonical verb, the owning-module union with its tie, its segment
+  boundary and the root module, the widening of a build system
+  whose job could not run, the union of two path lists, an empty list, and an absent map as the reader's own refusal.
 
 == Related Documentation
 

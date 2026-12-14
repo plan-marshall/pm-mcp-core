@@ -290,7 +290,7 @@ public final class ModuleDiscovery {
             var descriptor = descriptors.get(entry.getKey());
             try {
                 switch (buildSystem(descriptor.name())) {
-                    case MAVEN -> mavenMembers(root, descriptor, entry.getValue(), members);
+                    case MAVEN -> mavenMembers(root, descriptor, entry.getValue(), members, diagnostics);
                     case GRADLE -> gradleMembers(root, descriptor, entry.getValue(), members);
                     case NPM -> npmMembers(root, descriptor, entry.getValue(), members, descriptors.values(), diagnostics);
                     case PYPROJECT_SYSTEM -> pyprojectMembers(root, descriptor, entry.getValue(), members,
@@ -309,12 +309,20 @@ public final class ModuleDiscovery {
         return new Reactor(members, unusable, failures);
     }
 
-    private static void mavenMembers(Path root, Descriptor descriptor, byte[] content, Map<String, Set<String>> members) {
+    private static void mavenMembers(Path root, Descriptor descriptor, byte[] content, Map<String, Set<String>> members,
+            List<DiscoveryDiagnostic> diagnostics) {
         var pom = PomDescriptorParser.parse(content, descriptor.path());
         var base = descriptor.file().getParent();
         for (var module : pom.modules()) {
             var declared = base.resolve(module).normalize();
-            var pomPath = POM.equals(declared.getFileName().toString()) ? declared : declared.resolve(POM);
+            var fileName = declared.getFileName();
+            if (fileName == null) {
+                // A name of '/' or '/..' resolves to the filesystem root, which has no file name and no module below it.
+                diagnostics.add(new DiscoveryDiagnostic(descriptor.path(),
+                        "<modules> names '" + module + "', which resolves to the filesystem root, not a module"));
+                continue;
+            }
+            var pomPath = POM.equals(fileName.toString()) ? declared : declared.resolve(POM);
             if (pomPath.startsWith(root) && Files.exists(pomPath, LinkOption.NOFOLLOW_LINKS)) {
                 addMember(root, members, MAVEN, pomPath.getParent());
             }
@@ -663,8 +671,9 @@ public final class ModuleDiscovery {
                 @Override
                 public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
                     if (!directory.equals(root)) {
-                        var name = directory.getFileName().toString();
-                        if (SKIPPED_DIRECTORIES.contains(name) || ThirdPartyTrees.contains(root, directory)) {
+                        var name = directory.getFileName();
+                        if (name == null || SKIPPED_DIRECTORIES.contains(name.toString())
+                                || ThirdPartyTrees.contains(root, directory)) {
                             return FileVisitResult.SKIP_SUBTREE;
                         }
                     }

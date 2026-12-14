@@ -21,8 +21,10 @@ import org.jspecify.annotations.Nullable;
  * of the commit. A credential the forge refuses for the Checks API (a fine-grained personal access token, for example)
  * gets the commit statuses and the check suites the credential can see, and the answer is
  * {@link Completeness#INCOMPLETE} with the {@link #cause() cause}: the read is then never a green one, however green
- * the statuses it did see. {@link #green()} is the only accessor a consumer reads to decide whether the checks pass,
- * and it answers {@code false} for every incomplete read (module ADR {@code provider-ci/020}).
+ * the statuses it did see. {@link #green()} is the only accessor a consumer reads to decide whether the checks pass:
+ * it answers {@code false} for every incomplete read and when no check was seen (module ADR {@code provider-ci/020}).
+ * {@link #hasChecks()} reports separately whether any check was seen, leaving the consumer to decide what an absent
+ * check means.
  * <p>
  * {@link Completeness} is the completeness of every read of this contract, not only of the check read: the four
  * granted reads ({@code ci.org-repos}, {@code ci.code-search}, {@code ci.repo-file} and {@code ci.labels}) answer it
@@ -162,13 +164,24 @@ public record CheckRuns(List<Check> checks, Completeness completeness, @Nullable
     }
 
     /**
-     * Whether the checks pass. An incomplete read is never green, however green the checks it did see: the checks the
-     * credential could not read are exactly the ones this answer cannot speak for (module ADR {@code provider-ci/020}).
+     * Whether at least one check was seen and all seen checks pass. An incomplete read is never green, however green
+     * the checks it did see, and a complete empty check list is never green: the caller decides via {@link #hasChecks()}
+     * what an absent check means (module ADR {@code provider-ci/020}).
      *
-     * @return {@code true} only for a complete read whose every check finished with a passing conclusion
+     * @return {@code true} only for a complete read with at least one check whose every check finished with a passing
+     *         conclusion
      */
     public boolean green() {
-        return completeness == Completeness.COMPLETE && checks.stream().allMatch(CheckRuns::passes);
+        return completeness == Completeness.COMPLETE && !checks.isEmpty() && checks.stream().allMatch(CheckRuns::passes);
+    }
+
+    /**
+     * Whether the read saw at least one check.
+     *
+     * @return {@code true} when {@link #checks()} is non-empty
+     */
+    public boolean hasChecks() {
+        return !checks.isEmpty();
     }
 
     private static boolean passes(Check check) {

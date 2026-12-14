@@ -15,7 +15,7 @@ Accepted
 when it has them, and `null` where the forge reports nothing (module ADR
 link:../../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[provider-ci/014]). The GitHub and
 GitLab adapters derive it from their own wire formats: GitHub's GraphQL merge state (`BEHIND`, `CLEAN`, `UNKNOWN`) and
-GitLab's `detailed_merge_status` (`need_rebase`, `mergeable`, every other status `null`). Forgejo reports neither.
+GitLab's `detailed_merge_status` (`need_rebase` is `true`, every other status `null`). Forgejo reports neither.
 
 Forgejo's pull-request answer (`GET /api/v1/repos/{owner}/{repo}/pulls/{index}`) carries `merge_base`, `mergeable`,
 `merged`, `merge_commit_sha`, `base.sha`, `base.ref` and `head.sha`. Forgejo computes `mergeable` and `merge_base`

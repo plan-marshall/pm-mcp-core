@@ -931,6 +931,20 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
+         * Logged when an unenrolment cannot record its instant in the project store's identity record because that
+         * record is unreadable; names the refusal. The enrolment is removed all the same, because the store's identity
+         * is no part of the enrolment and a broken one is the operator's to repair; the store is then not yet a
+         * cleanup item of the unenrolment, and the next successful unenrolment records it.
+         * <p>
+         * The component is {@code Enrolments}.
+         */
+        public static final LogRecord UNENROL_STORE_NOT_MARKED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(166)
+                .template("Unenrolment could not mark the project store, its identity record is unreadable: %s")
+                .build();
+
+        /**
          * Logged when a move between the credential stores fails before the switch: a copy, a read-back or the
          * verification of a sidecar under the moved integrity key failed. The copies are deleted from the target while
          * the old store is recorded, so the clean-up never deletes from the recorded store, and the old store is

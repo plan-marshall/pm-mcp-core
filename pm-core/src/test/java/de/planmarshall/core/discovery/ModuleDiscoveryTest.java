@@ -250,6 +250,42 @@ class ModuleDiscoveryTest {
         }
 
         @Test
+        @DisplayName("reports a module entry that resolves to the filesystem root and continues")
+        void reportsAHostileModuleEntryAndContinues(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", reactor("/", "/..", "one"));
+            DiscoveryFixtures.file(root, "one/pom.xml", mavenPom("one", "jar"));
+            DiscoveryFixtures.file(root, "npm/second/package.json", "{ \"name\": \"second\" }");
+
+            var snapshot = discover(root);
+
+            assertAll("A hostile module entry is a diagnostic",
+                    () -> assertTrue(snapshot.diagnostics().stream()
+                                    .anyMatch(diagnostic -> diagnostic.path().endsWith("pom.xml")),
+                            "The reactor descriptor is reported"),
+                    () -> assertTrue(snapshot.module("reactor").isPresent(),
+                            "The reactor itself is still discovered"),
+                    () -> assertTrue(snapshot.module("one").isPresent(),
+                            "The healthy module of the same reactor is discovered"),
+                    () -> assertTrue(snapshot.module("second").isPresent(),
+                            "The crawl discovers its other modules"));
+        }
+
+        @Test
+        @DisplayName("yields an ordinary module entry as the matched control")
+        void yieldsAnOrdinaryModuleEntry(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", reactor("one"));
+            DiscoveryFixtures.file(root, "one/pom.xml", mavenPom("one", "jar"));
+
+            var snapshot = discover(root);
+
+            assertAll("An ordinary module entry yields its module",
+                    () -> assertTrue(snapshot.module("one").isPresent(),
+                            "The named module is discovered"),
+                    () -> assertTrue(snapshot.diagnostics().isEmpty(),
+                            "An ordinary entry yields no diagnostic"));
+        }
+
+        @Test
         @DisplayName("discovers a descriptor added after the first crawl")
         void discoversAnUncommittedDescriptor(@TempDir Path root) throws Exception {
             DiscoveryFixtures.file(root, "pom.xml", mavenPom("reactor", "pom"));

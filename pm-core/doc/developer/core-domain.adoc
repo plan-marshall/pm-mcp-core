@@ -132,7 +132,8 @@ domain: `servedDomainKey()` names the domain key its routes are filed under in t
   `ClassifiedPathRoute` per claimed path: the route's role and build class, the glob that claimed it, and the glob's
   length as its specificity for the build map's single longest-glob precedence. The longest claiming glob of one build
   system wins; equal lengths break by the glob string's order. A path no route claims is omitted, never classified as
-  `none`.
+  `none`. The comparison is `RoutePrecedenceRule.claiming`, the one rule the build map's cross-domain precedence of
+  `core.discovery` calls as well, so the rule exists once.
 * `CanonicalBuildVerb` is the lifecycle `clean` through `package` plus `test-compile`, `module-tests`, `quality-gate` and
   `verify`; `ArgumentTemplate` renders `{module}` and refuses any other placeholder, so a placeholder the engine does not
   substitute never reaches an argument vector. A literal argument such as `-Pintegration-tests` stays literal.
@@ -279,6 +280,8 @@ the package.
 * `MavenDiscoveryOutputParserTest` and `GradleDiscoveryOutputParserTest` — the recorded job outputs of the two build
   systems: one output per module, the inter-module and external dependencies with their scope, the profiles, plugin and
   source-set facts, and a truncated output as a diagnostic rather than an empty list.
+* `DiscoveryJobOutputTest` — a job that did not run refuses facts, a job that ran keeps them, and an absent list is the
+  empty one.
 * `SkillLoadingAxisTest` — one fixture tree per predicate, the AND/OR composition, the empty `when`, the `core` merge,
   the promotion, the minimal and unlisted profiles, the verification profile, and the additive pair `java-cui` over
   `java`.
@@ -323,3 +326,6 @@ the package.
 * link:../adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR
   core-discovery/006]: the build tool's discovery job output is parsed once into `DiscoveryJobOutput` here, because the
   resolvers of this package read it, and recorded in the `module_discovery` fact with its outcome and cache key.
+* link:../adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]:
+  `RoutePrecedenceRule` states the longest-then-alphabetical route rule once, and Axis B calls it instead of holding a
+  copy of its own.

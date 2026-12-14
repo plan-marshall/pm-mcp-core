@@ -181,8 +181,8 @@ a project on a bot token has no operator identity, and a consumer that needs one
 |`merge_commit_sha`; `null` unless the merge request is merged
 
 |`behind`
-|`detailed_merge_status`: `need_rebase` is `true`, `mergeable` is `false`, and every other status — and an answer
-without the member — is `null`, because the status says nothing about ancestry; the adapter keeps the table of every
+|`detailed_merge_status`: `need_rebase` is `true`, and every other status (`mergeable` included) — and an answer
+without the member — is `null`, because no other status proves ancestry; the adapter keeps the table of every
 documented status and its answer in one catalogue
 (link:../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[`provider.ci` ADR 014])
 
@@ -258,17 +258,23 @@ is GitLab's `409`, mapped to `REJECTED`. The `glab` vector (`createMergeRequest`
 === The Find
 
 `findPullRequests` reads `GET /projects/{id}/merge_requests?source_branch={branch}&state=all&per_page=100`, paged to
-`MAX_PAGES`. GitLab's filter matches the branch name only, so each entry is narrowed by the source-project owner its
-`web_url` names: the requested head owner, or the repository's own owner when none is named. Each entry's `iid` and
-`state` (`opened`, `closed`, `merged`; `locked` reads `closed`) become a `PullRequestLookup.Entry`; none found is an
-empty complete list and a page cap is `complete` `false`.
+`MAX_PAGES`. GitLab's filter matches the branch name only and a fork merge request's `web_url` names the target
+project, so each entry resolves its source project namespace from `source_project_id` (`GET /projects/{id}`, cached per
+distinct project and bounded) and compares it against the requested head owner or the repository's own owner when
+none is named (module ADR `provider-gitlab/001`). A row without an attributable source owner is never admitted and marks the lookup
+incomplete; each entry's `iid` and `state` (`opened`, `closed`, `merged`; `locked` reads `closed`) become a
+`PullRequestLookup.Entry`, none found is an empty complete list when every row was attributed, and a page cap is
+`complete` `false`.
 
 === The Close and the Run Cancel
 
 `closePullRequest` reads the merge request's state first (`GET .../merge_requests/{iid}`): a merged one is `REJECTED`, an
-already-closed one is `ALREADY_CLOSED`, and an open one gets the reason note (`POST .../merge_requests/{iid}/notes`) and
-is then closed (`PUT .../merge_requests/{iid}` with `state_event: close`). A retry after a close that took effect reads the state first, so it
-posts no second note (module ADR `provider-ci/021`). `cancelRun` reads `GET .../pipelines?sha={sha}`, filters the pipelines of
+already-closed one is `ALREADY_CLOSED`, and an open one reads bounded existing notes (`GET .../merge_requests/{iid}/notes`),
+posts the marked reason note (`POST .../merge_requests/{iid}/notes`) if absent, and is then closed
+(`PUT .../merge_requests/{iid}` with `state_event: close`). Both a closed state on retry and an existing marker note
+avoid posting a second note, while a cut notes read without finding a matching marker posts nothing new and answers
+`COMMENT_POSTED_CLOSE_FAILED` with `null` comment id (if the cut read already found a matching marker, its id is reused
+and the close proceeds; module ADR `provider-ci/021`). `cancelRun` reads `GET .../pipelines?sha={sha}`, filters the pipelines of
 the named head and cancels each still running or pending (`POST .../pipelines/{id}/cancel`); a finished pipeline
 (`success`, `failed`, `canceled`, `skipped`) is reported as finished and a pipeline of another head is filtered out.
 

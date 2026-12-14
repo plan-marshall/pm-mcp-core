@@ -41,7 +41,20 @@ class CheckRunsTest {
         assertAll("the complete read",
                 () -> assertEquals(CheckRuns.Completeness.COMPLETE, runs.completeness(), "the read is complete"),
                 () -> assertNull(runs.cause(), "a complete read carries no cause"),
+                () -> assertTrue(runs.hasChecks(), "the passing read saw checks"),
                 () -> assertTrue(runs.green(), "a complete passing read is green"));
+    }
+
+    @Test
+    @DisplayName("a complete read with no checks is never green")
+    void completeEmptyReadIsNeverGreen() {
+        CheckRuns runs = CheckRuns.complete(List.of());
+
+        assertAll("the complete empty check read",
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, runs.completeness(),
+                        "a complete empty check read is complete"),
+                () -> assertFalse(runs.hasChecks(), "an empty check list reports no checks"),
+                () -> assertFalse(runs.green(), "a complete empty check read is never green"));
     }
 
     @Test
