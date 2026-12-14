@@ -148,22 +148,22 @@ class QualificationValueTest {
         var profileDigest = QualificationFixtures.PROFILE_DIGEST;
 
         assertThrows(IllegalArgumentException.class, () -> new GradedConfiguration("Bad Harness", "1.4", "m", null,
-                noTools, RoleClass.WRITER, noDigests, profileDigest),
+                        noTools, RoleClass.WRITER, noDigests, profileDigest),
                 "a harness name outside the grammar is refused");
         assertThrows(IllegalArgumentException.class, () -> new GradedConfiguration("acme", "1.4.2", "m", null,
-                noTools, RoleClass.WRITER, noDigests, profileDigest),
+                        noTools, RoleClass.WRITER, noDigests, profileDigest),
                 "a three part version is refused");
         assertThrows(IllegalArgumentException.class, () -> new GradedConfiguration("acme", "1.4", "", null,
-                noTools, RoleClass.WRITER, noDigests, profileDigest),
+                        noTools, RoleClass.WRITER, noDigests, profileDigest),
                 "an empty model name is refused");
         assertThrows(IllegalArgumentException.class, () -> new GradedConfiguration("acme", "1.4", "m", null,
-                noTools, RoleClass.WRITER, notADigest, profileDigest),
+                        noTools, RoleClass.WRITER, notADigest, profileDigest),
                 "a skill digest that is not hex is refused");
         assertThrows(IllegalArgumentException.class, () -> new GradedConfiguration("acme", "1.4", "m", null,
-                noTools, RoleClass.WRITER, otherSkill, profileDigest),
+                        noTools, RoleClass.WRITER, otherSkill, profileDigest),
                 "a digest for a foreign skill path is refused");
         assertThrows(IllegalArgumentException.class, () -> new GradedConfiguration("acme", "1.4", "m", null,
-                noTools, RoleClass.WRITER, noDigests, "%064x".formatted(Generators.longs().next())),
+                        noTools, RoleClass.WRITER, noDigests, "%064x".formatted(Generators.longs().next())),
                 "a profile digest without the marker is refused");
     }
 

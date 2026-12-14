@@ -70,10 +70,10 @@ class QualificationRecordCodecTest {
 
         assertAll(
                 () -> assertTrue(new String(document, StandardCharsets.UTF_8)
-                                .contains("\"profile_digest\":\"" + QualificationFixtures.PROFILE_DIGEST + "\""),
+                        .contains("\"profile_digest\":\"" + QualificationFixtures.PROFILE_DIGEST + "\""),
                         "the record writes the graded profile digest"),
                 () -> assertTrue(new String(QualificationRecordCodec.write(read), StandardCharsets.UTF_8)
-                                .contains("\"profile_digest\":\"" + QualificationFixtures.PROFILE_DIGEST + "\""),
+                        .contains("\"profile_digest\":\"" + QualificationFixtures.PROFILE_DIGEST + "\""),
                         "the profile digest survives the round trip"));
     }
 
