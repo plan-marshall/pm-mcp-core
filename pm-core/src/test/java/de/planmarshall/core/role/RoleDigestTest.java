@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+
+import de.planmarshall.core.profile.JsonDocument;
+import de.planmarshall.core.profile.LoadedProfile;
+import de.planmarshall.core.profile.ProfileSetKind;
 
 /**
  * The two digests of a role follow the graded members only (PM-WORK-1; the hazard is that a record bound to too many or too
@@ -187,6 +192,39 @@ class RoleDigestTest {
     }
 
     @Test
+    @DisplayName("a changed profile document changes only the qualification digest")
+    void profileChangesQualificationOnly() {
+        RoleFixtures.reseed();
+        var base = role(RoleFixtures.valid().artifact(), RoleFixtures.HARNESS, RoleFixtures.MODEL,
+                new EffortValue(null), skills(), "1.4", Optional.empty(), profile("compiled-launch"));
+        var edited = role(RoleFixtures.valid().artifact(), RoleFixtures.HARNESS, RoleFixtures.MODEL,
+                new EffortValue(null), skills(), "1.4", Optional.empty(), profile("project-launch"));
+
+        assertAll(
+                () -> assertEquals(base.configurationDigest(), edited.configurationDigest(),
+                        "the profile digest keeps the configuration digest"),
+                () -> assertNotEquals(base.qualificationDigest(), edited.qualificationDigest(),
+                        "the profile digest changes the qualification digest"));
+    }
+
+    /**
+     * @param launch the launch argv of the profile document, the one member the two documents of the test differ in
+     * @return the harness profile the projection reads from that document
+     */
+    private static HarnessProfile profile(String launch) {
+        var document = """
+                {"harness_id":"%s","launch":{"argv":["%s"]},
+                 "tools":{"ask_user":"ask_user"},
+                 "worker":{"eligible":true,"restricted_models":null,"idle_wakeups":null},
+                 "headless":null}
+                """.formatted(RoleFixtures.HARNESS, launch);
+        var bytes = document.getBytes(StandardCharsets.UTF_8);
+        return HarnessProfile.of(new LoadedProfile(RoleFixtures.HARNESS, ProfileSetKind.SHIPPED,
+                JsonDocument.parse(bytes, RoleFixtures.HARNESS + ".json"), bytes, LoadedProfile.State.VERIFIED,
+                null));
+    }
+
+    @Test
     @DisplayName("a recycling edit alone changes only the configuration digest")
     void recyclingChangesConfigurationOnly() {
         RoleFixtures.reseed();
@@ -232,8 +270,12 @@ class RoleDigestTest {
 
     private static EffectiveRole role(RoleArtifact artifact, String harness, String model, EffortValue effort,
             List<RoleSkill> skills, String version, Optional<String> weights) {
-        return EffectiveRole.of(artifact, harness, model, effort, skills, version, weights.orElse(null),
-                RoleFixtures.harness());
+        return role(artifact, harness, model, effort, skills, version, weights, RoleFixtures.harness());
+    }
+
+    private static EffectiveRole role(RoleArtifact artifact, String harness, String model, EffortValue effort,
+            List<RoleSkill> skills, String version, Optional<String> weights, HarnessProfile profile) {
+        return EffectiveRole.of(artifact, harness, model, effort, skills, version, weights.orElse(null), profile);
     }
 
     private static List<RoleSkill> skills() {

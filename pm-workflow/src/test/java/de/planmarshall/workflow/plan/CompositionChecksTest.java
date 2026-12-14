@@ -58,7 +58,7 @@ class CompositionChecksTest {
                 Map.of());
         return new EffectiveRole(artifact, harness, model, new EffortValue("high"), List.of(),
                 "1.0", weightsIdentity, new RoleArtifact.Questions(0, 0),
-                Map.of(), 400_000, null);
+                Map.of(), 400_000, null, "sha256:" + "0".repeat(64));
     }
 
     /** @return a resolver that defines the given roles and refuses every other */

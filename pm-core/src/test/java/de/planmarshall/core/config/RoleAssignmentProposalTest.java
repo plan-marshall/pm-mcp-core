@@ -59,6 +59,8 @@ class RoleAssignmentProposalTest {
     private static final String ROLE_DESCRIPTION = Generators.letterStrings(10, 40).next();
     // static: an arbitrary budget floor the proposal never compares, so the seed cannot matter
     private static final int BUDGET_FLOOR = Generators.integers(1, 1_000_000).next();
+    // Contract: the profile digest's wire form, sha256: and 64 lower-case hexadecimal digits
+    private static final String PROFILE_DIGEST = "sha256:" + "a".repeat(64);
 
     private static final String DOCUMENT = """
             {"format_version":1,"roles":{
@@ -103,7 +105,8 @@ class RoleAssignmentProposalTest {
                 Map.of(STANDARD_MODEL, List.of("low", "medium", "high"), FRONTIER_MODEL, List.of(),
                         FAST_MODEL, List.of()),
                 Map.of("frontier", FRONTIER_MODEL, "standard", STANDARD_MODEL, "fast", FAST_MODEL),
-                BUDGET_FLOOR, null, new HarnessProfile.Resumability(false, null, false, null), "ask_user");
+                BUDGET_FLOOR, null, new HarnessProfile.Resumability(false, null, false, null), "ask_user",
+                PROFILE_DIGEST);
     }
 
     private static Optional<ModelCatalogue> catalogue() {

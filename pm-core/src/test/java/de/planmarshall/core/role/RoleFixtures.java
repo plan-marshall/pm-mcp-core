@@ -47,6 +47,8 @@ final class RoleFixtures {
     static String MODEL;
     /** The digest of a resolved skill the fixture environment reports unless a test changes it. */
     static String SKILL_DIGEST;
+    /** The digest of the fixture harness profile, in the {@code sha256:} form a verification record binds. */
+    static String PROFILE_DIGEST;
     /** The frontier tier: the "f" prefix keeps it apart from MODEL, so the profile maps never collide. */
     static String FRONTIER_MODEL;
     /** The fast tier: the "s" prefix keeps it apart from MODEL, so the profile maps never collide. */
@@ -64,6 +66,7 @@ final class RoleFixtures {
         HARNESS = "c" + CoreGenerators.lowerCaseWords(3, 12).next();
         MODEL = "m" + CoreGenerators.lowerCaseWords(3, 12).next();
         SKILL_DIGEST = "%064x".formatted(Generators.longs().next());
+        PROFILE_DIGEST = "sha256:%064x".formatted(Generators.longs().next());
         FRONTIER_MODEL = "f" + CoreGenerators.lowerCaseWords(3, 12).next();
         FAST_MODEL = "s" + CoreGenerators.lowerCaseWords(3, 12).next();
         CONTEXT_BUDGET = Generators.integers(200_000, 900_000).next();
@@ -77,6 +80,7 @@ final class RoleFixtures {
         HARNESS = null;
         MODEL = null;
         SKILL_DIGEST = null;
+        PROFILE_DIGEST = null;
         FRONTIER_MODEL = null;
         FAST_MODEL = null;
         CONTEXT_BUDGET = 0;
@@ -139,7 +143,8 @@ final class RoleFixtures {
                         FAST_MODEL, List.of()),
                 Map.of("frontier", FRONTIER_MODEL, "standard", MODEL, "fast", FAST_MODEL),
                 CONTEXT_BUDGET, IDLE_WAKEUPS,
-                new HarnessProfile.Resumability(true, MAX_HOLD_SECONDS, true, MAX_RESUME_SECONDS), "ask_user");
+                new HarnessProfile.Resumability(true, MAX_HOLD_SECONDS, true, MAX_RESUME_SECONDS), "ask_user",
+                PROFILE_DIGEST);
     }
 
     /**

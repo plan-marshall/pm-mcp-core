@@ -70,6 +70,8 @@ class RoleAssignmentValidationTest {
     private static final String EXECUTABLE_SHA = "sha256:" + "%064x".formatted(Generators.longs().next());
     // static: an arbitrary budget floor validation never compares, so the seed cannot matter
     private static final int BUDGET_FLOOR = Generators.integers(1, 1_000_000).next();
+    // Contract: the profile digest's wire form, sha256: and 64 lower-case hexadecimal digits
+    private static final String PROFILE_DIGEST = "sha256:" + "a".repeat(64);
 
     private static RoleArtifact artifact(RoleClass roleClass) {
         return new RoleArtifact(1, ROLE, ARTIFACT_DESCRIPTION, roleClass,
@@ -86,7 +88,7 @@ class RoleAssignmentValidationTest {
         return new HarnessProfile(harnessId, true, false, Set.of(), Map.of(RoleClass.WRITER,
                         HarnessProfile.ToolSet.ENFORCED, RoleClass.READ_ONLY, HarnessProfile.ToolSet.ADVISORY),
                 Map.of(MODEL, List.of("low", "medium", "high")), Map.of("standard", MODEL), BUDGET_FLOOR, null,
-                new HarnessProfile.Resumability(false, null, false, null), "ask_user");
+                new HarnessProfile.Resumability(false, null, false, null), "ask_user", PROFILE_DIGEST);
     }
 
     private static EnrolledHarness enrolled() {
@@ -170,10 +172,11 @@ class RoleAssignmentValidationTest {
     void refusals() {
         var base = profile();
         var ineligible = new HarnessProfile(HARNESS, false, false, Set.of(), base.classes(),
-                base.modelEfforts(), base.modelTiers(), BUDGET_FLOOR, null, base.resumability(), "ask_user");
+                base.modelEfforts(), base.modelTiers(), BUDGET_FLOOR, null, base.resumability(), "ask_user",
+                PROFILE_DIGEST);
         var noReadOnly = new HarnessProfile(HARNESS, true, false, Set.of(),
                 Map.of(RoleClass.WRITER, HarnessProfile.ToolSet.ENFORCED), base.modelEfforts(),
-                base.modelTiers(), BUDGET_FLOOR, null, base.resumability(), "ask_user");
+                base.modelTiers(), BUDGET_FLOOR, null, base.resumability(), "ask_user", PROFILE_DIGEST);
         var value = RoleAssignmentValue.of(HARNESS, MODEL, "high");
         var artifact = artifact(RoleClass.READ_ONLY);
         var machineCatalogue = catalogue();

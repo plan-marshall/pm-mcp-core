@@ -45,6 +45,9 @@ final class ModelFixtures {
     static final String QUEUE_TASK = "qt-0123456789abcdef";
     static final String DIGEST = "a".repeat(64);
 
+    /** The digest of the fixture harness profile, in the {@code sha256:} form a verification record binds. */
+    static final String PROFILE_DIGEST = "sha256:" + "b".repeat(64);
+
     private ModelFixtures() {
     }
 
@@ -75,7 +78,7 @@ final class ModelFixtures {
         return new HarnessProfile(HARNESS, true, true, Set.of("*"), classes,
                 Map.of(MODEL, List.of("medium", "high")),
                 Map.of("frontier", "acme-frontier", "standard", MODEL, "fast", "acme-fast"),
-                400_000, 3, new HarnessProfile.Resumability(true, 600, true, 604_800), "ask_user");
+                400_000, 3, new HarnessProfile.Resumability(true, 600, true, 604_800), "ask_user", PROFILE_DIGEST);
     }
 
     static RoleArtifact artifact(String name, RoleClass roleClass, RoleForm form) {
