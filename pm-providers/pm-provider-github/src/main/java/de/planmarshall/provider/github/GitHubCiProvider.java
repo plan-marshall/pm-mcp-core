@@ -101,6 +101,7 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
 
     /** The message of a required pull-request repository, the parameter name the null contract names. */
     private static final String REPOSITORY = "repository";
+    private static final String ORGANISATION = "organisation";
     /** The reason of a {@code 404} of the files read after the pull request was read. */
     private static final String FILES_UNAVAILABLE =
             "the changed-files read of the pull request answered not found";
@@ -765,7 +766,7 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
             return Result.ok(id);
         }
         if (lookup.outcome() == Result.Outcome.NOT_FOUND) {
-            String scope = target.repository() == null ? "organisation" : "repository";
+            String scope = target.repository() == null ? ORGANISATION : REPOSITORY;
             return Result.of(Result.Outcome.REJECTED, "the App has no installation for the " + scope);
         }
         return lookup.asFailure();

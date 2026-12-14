@@ -65,6 +65,7 @@ public final class GitLabClient {
     private static final String STATUS = "status";
     private static final String DESCRIPTION = "description";
     private static final String WEB_URL = "web_url";
+    private static final String PATH_WITH_NAMESPACE = "path_with_namespace";
     private static final String NOTES = "/notes";
     private static final String NOTE_WITHOUT_ID = "note response without id";
     private static final String TITLE = "title";
@@ -628,7 +629,7 @@ public final class GitLabClient {
             return Result.failed(response);
         }
         Object json = Json.parseOrNull(response.body()).orElse(null);
-        Optional<String> path = text(json, "path_with_namespace");
+        Optional<String> path = text(json, PATH_WITH_NAMESPACE);
         if (path.isEmpty()) {
             return Result.of(Result.Outcome.FAILED, "the project response carries no path");
         }
@@ -954,7 +955,7 @@ public final class GitLabClient {
             }
             return Result.failed(response);
         }
-        Optional<String> owner = text(Json.parseOrNull(response.body()).orElse(null), "path_with_namespace")
+        Optional<String> owner = text(Json.parseOrNull(response.body()).orElse(null), PATH_WITH_NAMESPACE)
                 .flatMap(GitLabClient::namespaceOf);
         cache.put(id, owner);
         return Result.ok(owner);
@@ -1096,7 +1097,7 @@ public final class GitLabClient {
                 return Result.of(Result.Outcome.FAILED, "a group project page is not a JSON array");
             }
             for (Object entry : entries) {
-                Optional<String> path = text(entry, "path_with_namespace");
+                Optional<String> path = text(entry, PATH_WITH_NAMESPACE);
                 if (path.isEmpty()) {
                     return Result.of(Result.Outcome.FAILED, "a group project carries no path");
                 }
