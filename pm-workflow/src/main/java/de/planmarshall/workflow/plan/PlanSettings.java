@@ -140,9 +140,12 @@ public class PlanSettings {
 
     private static void roleValues(List<Value> values, String role, PlanOverrides.@Nullable Role own,
             @Nullable RoleAssignmentValue project, @Nullable RoleAssignmentValue machine) {
-        roleValue(values, role, HARNESS_FIELD, own(own, HARNESS_FIELD), harness(project), harness(machine));
-        roleValue(values, role, MODEL_FIELD, own(own, MODEL_FIELD), model(project), model(machine));
-        roleValue(values, role, EFFORT_FIELD, own(own, EFFORT_FIELD), effort(project), effort(machine));
+        roleValue(values, role, HARNESS_FIELD, own(own, HARNESS_FIELD).orElse(null), harness(project).orElse(null),
+                harness(machine).orElse(null));
+        roleValue(values, role, MODEL_FIELD, own(own, MODEL_FIELD).orElse(null), model(project).orElse(null),
+                model(machine).orElse(null));
+        roleValue(values, role, EFFORT_FIELD, own(own, EFFORT_FIELD).orElse(null), effort(project).orElse(null),
+                effort(machine).orElse(null));
     }
 
     /** A plan role configuration without a current qualification record is unqualified, an effort-only one included. */
@@ -174,15 +177,15 @@ public class PlanSettings {
         return value == null ? Optional.empty() : Optional.ofNullable(value.model());
     }
 
-    private static void roleValue(List<Value> values, String role, String field, Optional<String> own,
-            Optional<String> project, Optional<String> machine) {
+    private static void roleValue(List<Value> values, String role, String field, @Nullable String own,
+            @Nullable String project, @Nullable String machine) {
         var key = "role." + role + "." + field;
-        if (own.isPresent()) {
-            values.add(new Value(key, own.get(), Source.PLAN));
-        } else if (project.isPresent()) {
-            values.add(new Value(key, project.get(), Source.PROJECT));
-        } else if (machine.isPresent()) {
-            values.add(new Value(key, machine.get(), Source.MACHINE));
+        if (own != null) {
+            values.add(new Value(key, own, Source.PLAN));
+        } else if (project != null) {
+            values.add(new Value(key, project, Source.PROJECT));
+        } else if (machine != null) {
+            values.add(new Value(key, machine, Source.MACHINE));
         }
     }
 

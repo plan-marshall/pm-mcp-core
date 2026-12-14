@@ -256,8 +256,7 @@ public class PlanSettingsChange {
         if (current.revision() != revision) {
             throw new SettingsConflict(store.file(), revision, current.revision(), current);
         }
-        if (validation.worktreeExists() && values.baseBranch() != null
-                && !values.baseBranch().equals(current.baseBranch())) {
+        if (validation.worktreeExists() && !Objects.equals(values.baseBranch(), current.baseBranch())) {
             return new Result.Refused(Refusal.BASE_BRANCH_FIXED, values.baseBranch());
         }
         final int version;

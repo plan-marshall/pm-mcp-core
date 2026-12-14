@@ -24,7 +24,9 @@ its pull request while the operator saw it paused.
 * *The section is the explicit non-waiting set.* `MergeSection.STATES` names `finalize.merge-sync`,
   `finalize.merge-barrier`, `finalize.merge-dispatch` and `finalize.merge-gate`; the engine and the act read that one
   set. The engine drains these states and holds when the plan leaves the section; the waits hold at once as any
-  other state does.
+  other state does. The set is the section's non-waiting part — the states a pause at `now` drains — not the states
+  that hold the merge mutex: `finalize.merge-gate` runs its checks and sanity run before it requests the lease, and a
+  failed sync re-enters it after the lease is released.
 * *The pause act reads the same set.* A pause at `now` in one of the four states writes the record `pausing`
   (`reached_at` open), withdraws no task and cancels no job: the running rebase or merge drains, and the engine stamps
   `reached_at` at the hold that leaves the section.
@@ -42,8 +44,10 @@ its pull request while the operator saw it paused.
 
 == Consequences
 
-* A plan paused at `now` inside a merge wait stops immediately and routes no event; the merge is not completed from a
-  paused plan.
+* A plan paused at `now` inside a merge wait stops the engine's routing at once: the wait routes no event and no job
+  starts. A merge request the plan already put into a provider's queue is the provider's, not the engine's; withdrawing
+  it is the assembly's operation and is listed as owed, so the statement is about the engine's routing and not a claim
+  about the provider's queue.
 * A unit that names its merge states otherwise declares no section, and a pause holds at once as at any other state.
 * The pause act and the engine read one set, `MergeSection.STATES`.
 

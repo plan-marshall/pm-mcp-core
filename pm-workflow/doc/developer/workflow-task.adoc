@@ -125,7 +125,10 @@ PM-WF-23's pause and start of a plan (Runtime Lifecycle § Pausing and Starting 
 `after_task` or `after_phase`, with `reached_at` stamped at once only for `now` — and audits the act with its channel
 and device in one `ScopeTransaction` under the plan's lock, so a crash between the status write and the audit leaves the
 old status readable. At the point `now` it additionally withdraws the plan's running tasks through
-`TaskProtocol.pausePlan` and issues one `WorkerEndPort` request of the kind `pause_at_once` after the record is durable.
+`TaskProtocol.pausePlan` and issues one `WorkerEndPort` request of the kind `pause_at_once` after the record is durable —
+except in the merge path's non-waiting states (`MergeSection.STATES`), where the record stays `pausing` and nothing is
+withdrawn or cancelled; the engine holds and stamps `reached_at` when the plan leaves the section, and a worker end the
+port refuses is answered as `WorkersNotEnded`.
 `start(planId, channel, deviceId, at)` clears the record, so a withdrawn task is offered again and a job the pause
 cancelled enters its job again.
 
