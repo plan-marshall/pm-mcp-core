@@ -1,0 +1,63 @@
+= ADR 112: A Repeated Message Id Is a Fault of the Log
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-14
+
+== Context
+
+`MessageLog` folds the epic inbox and each plan mailbox, and `EpicLedgerIds` allocates a `message_id` as the next number
+above the highest ever written in that file. Two ledger branches can each allocate `msg-0005`; when the branches merge,
+the merged log holds two `message` events of one id. The fold kept a `HashSet` of the ids it had seen, ignored the result
+of `add` and put every event of one id into one list, so the second message was silently folded into the first and one
+`processed` event closed both (landing of PLAN-CL-06, L3-2; Store Schemas § Epic Inbox &amp; Plan Mailbox Records).
+
+The operator was asked at the start of PLAN-CL-91 (R07) between two readings:
+
+* (A) the duplicate makes the log's state `unreadable` with the failing line, exactly as an out-of-order transition
+  does today, so no `processed` event can close two messages and the repair is the operator's (ADR core-store/019, and
+  the fold already has this arm); or
+* (B) the duplicate is quarantined: both messages fold to `unknown` and the rest of the log stays readable, with the
+  duplicate named in the fold's result.
+
+The operator selected (A) on 2026-12-14.
+
+== Decision
+
+`MessageLog.fold` refuses a second `message` event whose `message_id` is already known: the log answers `unreadable`
+with the duplicate event's line as `failingLine`, and the message folds to `unknown`, so a `processed` event after the
+duplicate closes neither message. The inbox and each plan mailbox are one fold apart, so the same id in two logs is not a
+duplicate. The guard sentence is restored in `PM-WATCH-STORE-32`.
+
+== Alternatives Considered
+
+1. *Quarantine both messages and keep the rest of the log readable (option B).*
+_Rejected_ by the operator's selection: a silent duplicate is the failure that made the fold lose a message without
+saying so, and the fold already answers a fault of the log with `unreadable` and the failing line.
+2. *Refuse a duplicate only at append time.*
+_Rejected_: a single writer never sees the duplicate; two branches that allocated the same id each appended a valid
+line, and the read side is where the merged log becomes one. The append side already allocates above the highest
+written id of its own file.
+
+== Consequences
+
+* A log holding two `message` events of one id answers `unreadable` with the duplicate line as the failing line, and
+  the message folds to `unknown`; no `processed` event closes either message.
+* The log of distinct ids stays readable, and the same id in the epic inbox and a plan mailbox is not a duplicate,
+  because each log is folded on its own.
+* `MessageLogTest` pins the duplicate, the distinct-id control, a `processed` event after the duplicate and the
+  inbox/mailbox control; `PM-WATCH-STORE-32` carries the guard sentence again.
+
+== Source
+
+* PLAN-CL-91 deliverable 1
+* landing of PLAN-CL-06, L3-2
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-inbox-record[Store Schemas § Epic
+  Inbox &amp; Plan Mailbox Records]
+* link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-32[PM-WATCH-STORE-32]
+* `pm-core/src/main/java/de/planmarshall/core/store/MessageLog.java`, `MessageLogTest.java`

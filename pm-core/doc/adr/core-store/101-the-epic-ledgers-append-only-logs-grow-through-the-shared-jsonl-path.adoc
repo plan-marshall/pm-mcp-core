@@ -43,6 +43,9 @@ transaction to the log.
   `Locale.ROOT`, and a number too large for the next identity is refused rather than wrapped. The caller supplies no id.
 * A payload is parsed and written compactly at the log boundary, so a pretty-printed object never splits a record into
   several JSONL lines; the codec keeps its raw-text contract.
+* The fold refuses a second `message` event whose `message_id` is already known: the log answers `unreadable` with the
+  duplicate's line and the message folds to `unknown`, so a `processed` event never closes two messages (ADR
+  link:112-a-repeated-message-id-is-a-fault-of-the-log.adoc[core-store/112]).
 * The writes take the shape of `EpicQueueStore` and `EpicHeaderStore`: no journal, no digest sidecar and no git, because
   the ledger's integrity is its git history.
 
@@ -53,7 +56,7 @@ _Rejected_: the tail repair, the id allocation and the fold would be copied thre
 the others; `JsonlStoreFile` is already the one append path of the store substrate.
 2. *Allocating the identity from the last codec-readable line only.*
 _Rejected_: a malformed line that holds `msg-0007` would let the next append take `msg-0007` again, which is the hazard
-the deleted watch item named.
+link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-32[PM-WATCH-STORE-32] names.
 3. *Allocating the identity from a counter file beside the log.*
 _Rejected_: the counter would be a second durable state that a crash between the counter and the append could desync, and
 the git-tracked ledger would carry it; the highest written line is the counter the log already holds.

@@ -14,6 +14,7 @@ import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -246,6 +247,86 @@ class MessageLogTest {
         }
     }
 
+    @Nested
+    @DisplayName("Repeated message ids")
+    class RepeatedMessageIds {
+
+        @Test
+        @DisplayName("a second message event of a known id makes the log unreadable with the failing line")
+        void duplicateMessageIdMakesLogUnreadable() {
+            var first = append("The first message");
+            appendRawEvent(MessageEvent.builder().formatVersion(1).event(Event.MESSAGE).messageId(first.messageId())
+                    .at(AT).sender(PLAN).kind(Kind.ADVISORY).summary("The second message").build());
+
+            var fold = log.fold();
+
+            assertAll("the duplicate message id",
+                    () -> assertEquals(LogState.UNREADABLE, fold.state(), "the log reports itself unreadable"),
+                    () -> assertEquals(2L, fold.failingLine(), "the failing line is the duplicate"),
+                    () -> assertEquals(1, fold.messages().size(), "the two events fold to one message id"),
+                    () -> assertEquals(MessageState.UNKNOWN,
+                            fold.message(first.messageId()).orElseThrow().state(),
+                            "the duplicated message folds to unknown"));
+        }
+
+        @Test
+        @DisplayName("distinct message ids stay readable")
+        void distinctMessageIdsStayReadable() {
+            var first = append("The first message");
+            var second = append("The second message");
+
+            var fold = log.fold();
+
+            assertAll("the distinct message ids",
+                    () -> assertEquals(LogState.MESSAGES, fold.state(), "the log stays readable"),
+                    () -> assertNull(fold.failingLine(), "no failing line is reported"),
+                    () -> assertEquals(2, fold.messages().size(), "two messages are folded"),
+                    () -> assertEquals(MessageState.PENDING,
+                            fold.message(first.messageId()).orElseThrow().state(), "the first stays pending"),
+                    () -> assertEquals(MessageState.PENDING,
+                            fold.message(second.messageId()).orElseThrow().state(), "the second stays pending"));
+        }
+
+        @Test
+        @DisplayName("a processed event after a duplicate closes neither message")
+        void processedAfterDuplicateClosesNeither() {
+            var first = append("The first message");
+            appendRawEvent(MessageEvent.builder().formatVersion(1).event(Event.MESSAGE).messageId(first.messageId())
+                    .at(AT).sender(PLAN).kind(Kind.ADVISORY).summary("The second message").build());
+            appendRawEvent(processed(first.messageId()));
+
+            var fold = log.fold();
+
+            assertAll("the processed event after the duplicate",
+                    () -> assertEquals(LogState.UNREADABLE, fold.state(), "the log stays unreadable"),
+                    () -> assertEquals(MessageState.UNKNOWN,
+                            fold.message(first.messageId()).orElseThrow().state(),
+                            "the processed event closes no duplicated message"),
+                    () -> assertEquals(3, fold.message(first.messageId()).orElseThrow().events().size(),
+                            "the processed event stays in the fold"));
+        }
+
+        @Test
+        @DisplayName("the same message id in the inbox and a mailbox is not a duplicate")
+        void sameIdAcrossLogsIsNotDuplicate() {
+            append("An inbox message");
+            var mailbox = new MessageLog(new JsonlStoreFile(base.resolve("mailbox.jsonl"), epicLock),
+                    Direction.MAILBOX);
+            writeMessage(mailbox.store());
+
+            var inboxFold = log.fold();
+            var mailboxFold = mailbox.fold();
+
+            assertAll("the two logs",
+                    () -> assertEquals(LogState.MESSAGES, inboxFold.state(), "the inbox folds its own message"),
+                    () -> assertEquals(LogState.MESSAGES, mailboxFold.state(), "the mailbox folds its own message"),
+                    () -> assertEquals(MessageState.PENDING,
+                            inboxFold.message("msg-0001").orElseThrow().state(), "the inbox message is pending"),
+                    () -> assertEquals(MessageState.UNCONSUMED,
+                            mailboxFold.message("msg-0001").orElseThrow().state(), "the mailbox message is unconsumed"));
+        }
+    }
+
     @Test
     @DisplayName("a second append never reuses an id, an unparseable line's id included")
     void idsAreNeverReused() {
@@ -411,6 +492,10 @@ class MessageLogTest {
 
     private void appendRaw(String line) {
         appendRaw(file, line);
+    }
+
+    private void appendRawEvent(MessageEvent event) {
+        appendRaw(new String(MessageEventCodec.write(event), UTF_8));
     }
 
     private static void appendRaw(Path target, String line) {
