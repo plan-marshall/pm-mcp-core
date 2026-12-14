@@ -10,6 +10,8 @@ changes; the digest, the comparison points, the refusal and the operator's act s
 reader is amended by
 link:027-the-advance-takes-only-what-the-job-derives.adoc[ADR 027] (PLAN-V2-278): it takes the `include.path` rows git
 lists instead of a hand-written reader of the grammar, so nothing is hand-written but the resolution and its bound.
+Amended 2026-12-14 by `PLAN-CL-04`: a `~user` include value is unresolvable and fail-closed
+(link:029-a-tilde-user-include-is-unresolvable.adoc[ADR 029]).
 
 == Date
 
@@ -35,7 +37,8 @@ worker is seen before the next `git` job while a legitimate server `git` job rai
 == Decision
 
 `GitMetadataDigest.of(root)` digests, as named parts and never their contents: the bytes of `<git directory>/config` and of
-every file it includes (`include.path` and `includeIf.*.path`, resolved against the including file, followed to
+every file it includes (`include.path` and `includeIf.*.path`, resolved against the including file, except a `~user`
+value which is unresolvable and fail-closed, followed to
 `MAX_INCLUDE_DEPTH`), every regular file of `<git directory>/hooks/` with its mode, and the bytes of the `.git` link file
 and of `gitdir`, `commondir` and `config.worktree` of every linked worktree's administration directory. `HEAD`, the index,
 refs, logs, objects and the tracked source stay out, because a server `git` job changes them legitimately. An existing
