@@ -50,14 +50,15 @@ outline had to reuse it for the examined population or record here why the popul
 * *Each parser reads the module labels its own log prints, and nothing more.*
 ** Maven: the lifecycle lines (`[INFO] Building <name> <version>`, with Maven's `[i/n]` reactor index) and the reactor
    summary rows; a row whose outcome is `SKIPPED` is no examined module, because a resumed reactor (`-rf`) lists the
-   modules it did not build that way, while a `FAILURE` row was built. Maven's packaging lines are recognised by their own
-   word (`Building jar: /…`, `war:`, `pom:` and the like) and are no module, while a project name may carry punctuation
-   (`Example: Core`) and is kept as Maven printed it. The label is Maven's project name, the name the reactor itself
-   reports.
-** Gradle: a `> Task :<project>:<task>` line whose task compiles or tests code (`compile…`, `test…`), module = the last
-   segment of the project path; the root project's tasks (`:test`) are `root`. The task's outcome suffix (`FAILED`,
-   `UP-TO-DATE`) is irrelevant to the label, and a task that neither compiles nor tests (`:app:clean`, `:app:jar`)
-   examines no module and names none, so a log of only such tasks stays `Unknown`.
+   modules it did not build that way, while a `FAILURE` row was built. Maven's packaging lines are recognised by the
+   path their remainder carries (`Building jar: /…`, `tar: …`), so no archiver's output vocabulary is mirrored, while a
+   project name may carry punctuation (`Example: Core`) and is kept as Maven printed it. The label is Maven's project
+   name, the name the reactor itself reports.
+** Gradle: a `> Task :<project>:<task>` line whose task compiles or tests code — `compile…`, or a test task (`test` and
+   the `…Test` tasks such as `integrationTest`) — module = the last segment of the project path; the root project's tasks
+   (`:test`) are `root`. The task's outcome suffix (`FAILED`, `UP-TO-DATE`) is irrelevant to the label, and a task that
+   neither compiles nor tests (`:app:clean`, `:app:jar`) examines no module and names none, so a log of only such tasks
+   stays `Unknown`. The skipped-test context reads the same test-task predicate, so the two derivations cannot disagree.
 ** Jest: every `PASS`/`FAIL` suite header, module = the first non-empty segment of the suite path.
 ** pyproject: every path a detected tool prints (a mypy or ruff finding, a pytest failure, error or skip), module = the
    same first non-empty segment.
@@ -81,7 +82,8 @@ outline had to reuse it for the examined population or record here why the popul
   fixed: extending it is a decision this ADR must record, and an entry that would hide a worker-created file is rejected,
   not added.
 * *`SideStateFilter.filter(ignoredPaths)` is the pure record builder.* A null or blank element names no path and is
-  dropped, and a path that matches the table, lies under `.marshall/` (the runtime's own store) is dropped. The exclusion
+  dropped, and one that normalises to blank — a separator-only path — is dropped too; a path that matches the table or
+  lies under `.marshall/` (the runtime's own store) is dropped. The exclusion
   and the de-duplication read the COMPLETE normalised path, so a truncation can never turn a kept path into a cache
   lookalike or merge two distinct paths; only the recorded value is cut at the schema's 1024 characters (never splitting a
   surrogate pair), and the listing's order is kept up to `GateFacts.SideState.MAX_PATHS` (100, the schema's bound and the

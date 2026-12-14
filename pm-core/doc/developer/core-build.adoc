@@ -635,12 +635,13 @@ five- and six-member constructors and a builder that omits it record `Unknown`.
 
 Each parser reads the labels its own log prints: Maven's lifecycle lines and reactor summary rows (its project names,
 which may carry punctuation; a row whose outcome is `SKIPPED` is no examined module, because a resumed reactor lists the
-modules it did not build that way; the packaging lines `Building jar:`, `war:` and the like are no module), Gradle's
-compiling and testing tasks (`compile…` and `test…`; the last path segment, the root project as `root`; a cleaning or
-packaging task names no module), Jest's suite headers and pyproject's mypy, ruff and pytest paths (the first non-empty
-segment, the derivation the skipped tests use, ADR `core-build/018`; a skip-only pytest log names its module too). The
-population is module-level only: the logs carry no compiled-source inventory, so none is recorded and none is faked, and
-the four parsers that carry no module at all (npm errors, TypeScript, ESLint and TAP) record `Unknown` by design.
+modules it did not build that way; a packaging line, whose remainder carries a path, is no module, so no archiver
+vocabulary is mirrored), Gradle's compiling and test tasks (`compile…`, `test` and the `…Test` tasks such as
+`integrationTest`; the last path segment, the root project as `root`; a cleaning or packaging task names no module),
+Jest's suite headers and pyproject's mypy, ruff and pytest paths (the first non-empty segment, the derivation the skipped
+tests use, ADR `core-build/018`; a skip-only pytest log names its module too). The population is module-level only: the
+logs carry no compiled-source inventory, so none is recorded and none is faked, and the four parsers that carry no module
+at all (npm errors, TypeScript, ESLint and TAP) record `Unknown` by design.
 
 `PopulationCheck.evaluate(population, footprintModules)` is pure; the footprint-to-module mapping arrives as an input
 value (the caller computes it through the module roots and the build map), and a blank label of that mapping is refused
@@ -768,8 +769,9 @@ truncation can never turn a kept path into a cache lookalike or merge two distin
 at the schema's 1024 characters, without splitting a surrogate pair. The remainder is recorded in the listing's order, at
 most `GateFacts.SideState.MAX_PATHS` (100, the schema's bound and the fixed constant of Timeouts & Budgets) with the total
 count of the distinct complete paths, so the count still names the paths beyond the bound. A null or blank element names
-nothing, and a deep path is a legal ignored path, so the filter records or drops it rather than failing the gate. A
-collapsed ignored directory costs one entry, and a cache with ten thousand files never fills the record. The record
+nothing, and neither does one that normalises to blank; a deep path is a legal ignored path, so the filter records or
+drops it rather than failing the gate. A collapsed ignored directory costs one entry, and a cache with ten thousand files
+never fills the record. The record
 blocks nothing, changes no `gate_coverage` and is never rendered to the model; the settlement attaches it through
 `GateFacts.withSideState`, and the completion report that lists it for a plan landing without CI is the closure epic's.
 

@@ -55,7 +55,7 @@ public class SideStateFilter {
                 continue;
             }
             String normalized = normalize(path);
-            if (!normalized.isEmpty() && !underMarshall(normalized)
+            if (!normalized.isBlank() && !underMarshall(normalized)
                     && !ArtifactPatternTable.matches(normalized)) {
                 kept.add(normalized);
             }

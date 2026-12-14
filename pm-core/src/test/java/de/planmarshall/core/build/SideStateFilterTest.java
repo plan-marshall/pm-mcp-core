@@ -139,6 +139,15 @@ class SideStateFilterTest {
     }
 
     @Test
+    @DisplayName("a path that normalises to blank is dropped, never thrown")
+    void normalisedBlankIsDropped() {
+        var state = SideStateFilter.filter(List.of(" /", "conf/application.yaml"));
+
+        assertEquals(List.of("conf/application.yaml"), state.paths(),
+                "the separator-only path names nothing after normalisation");
+    }
+
+    @Test
     @DisplayName("a path that begins with a space keeps it")
     void leadingWhitespaceIsPreserved() {
         var state = SideStateFilter.filter(List.of(" .marshall/"));

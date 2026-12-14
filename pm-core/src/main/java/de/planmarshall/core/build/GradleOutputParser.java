@@ -65,10 +65,13 @@ public class GradleOutputParser {
 
     private static final String TASK_PREFIX = ">";
 
-    /** The task-name prefixes Gradle gives its compilation and test tasks: only those examine a module. */
+    /** The task-name prefix Gradle gives its compilation tasks: those examine a module. */
     private static final String COMPILE_TASK_PREFIX = "compile";
 
-    private static final String TEST_TASK_PREFIX = "test";
+    /** The name of Gradle's own test task, and the suffix its integration-test tasks carry. */
+    private static final String TEST_TASK = "test";
+
+    private static final String TEST_TASK_SUFFIX = "Test";
 
     /**
      * A task line with its optional outcome, {@code > Task :<project>:<task> [FAILED|UP-TO-DATE|…]}: the project path
@@ -164,13 +167,25 @@ public class GradleOutputParser {
 
     /**
      * Whether a task compiles or tests code: Gradle names its compilation tasks {@code compile…} and its test tasks
-     * {@code test…}, while a cleaning or packaging task examines no module.
+     * {@code test} and {@code …Test} ({@code integrationTest}), while a cleaning or packaging task examines no module. The
+     * skipped-test context reads the same predicate, so the two derivations cannot disagree about what a test task is.
      *
      * @param taskName the last segment of a task path
      * @return whether the task examines code
      */
     private static boolean examines(String taskName) {
-        return taskName.startsWith(COMPILE_TASK_PREFIX) || taskName.startsWith(TEST_TASK_PREFIX);
+        return taskName.startsWith(COMPILE_TASK_PREFIX) || isTestTask(taskName);
+    }
+
+    /**
+     * Whether a task is a test task: Gradle's {@code test} or one of the {@code …Test} tasks such as
+     * {@code integrationTest}.
+     *
+     * @param taskName the last segment of a task path
+     * @return whether the task runs tests
+     */
+    private static boolean isTestTask(String taskName) {
+        return TEST_TASK.equals(taskName) || taskName.endsWith(TEST_TASK_SUFFIX);
     }
 
     /**
@@ -197,7 +212,7 @@ public class GradleOutputParser {
                 module = projectPath.isEmpty()
                         ? "root"
                         : projectPath.substring(projectPath.lastIndexOf(':') + 1);
-                testTask = "test".equals(name) || name.endsWith("Test");
+                testTask = isTestTask(name);
                 continue;
             }
             Matcher test = SKIPPED_TEST.matcher(stripped);

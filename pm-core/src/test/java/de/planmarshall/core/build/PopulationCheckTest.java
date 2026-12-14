@@ -219,13 +219,14 @@ class PopulationCheckTest {
             var log = """
                     [INFO] Building Example: Core 1.0
                     [INFO] Building jar: /w/core/target/core-1.0.jar
+                    [INFO] Building tar: /tmp/release bundle.tar
                     [INFO] BUILD SUCCESS
                     """;
 
             var build = MavenOutputParser.parse(log);
 
             assertEquals(List.of("Example: Core"), modules(build),
-                    "the name keeps its punctuation, the packaging line no module");
+                    "the name keeps its punctuation, packaging lines no module");
         }
 
         @Test
@@ -256,6 +257,19 @@ class PopulationCheckTest {
 
             assertEquals(List.of("pm-core", "pm-provider-git", "root"), modules(build),
                     "the task paths name the modules, the root project as root");
+        }
+
+        @Test
+        @DisplayName("a Gradle integration-test task names its module")
+        void gradleIntegrationTestTaskNamesItsModule() {
+            var log = """
+                    > Task :a:test
+                    > Task :b:integrationTest
+                    BUILD SUCCESSFUL
+                    """;
+
+            assertEquals(List.of("a", "b"), modules(GradleOutputParser.parse(log)),
+                    "the integration-test task is a test task and names b");
         }
 
         @Test

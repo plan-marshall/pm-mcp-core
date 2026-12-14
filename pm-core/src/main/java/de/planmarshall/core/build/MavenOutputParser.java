@@ -93,9 +93,6 @@ public class MavenOutputParser {
     /** The outcome of a reactor row Maven did not build: a resumed reactor ({@code -rf}) lists it. */
     private static final String SKIPPED_OUTCOME = "SKIPPED";
 
-    /** Maven's packaging lines, {@code [INFO] Building jar: …}: a packaging word and its separator, no project name. */
-    private static final Pattern PACKAGING = Pattern.compile("^(?:jar|war|ear|rar|zip|pom|jpi|hpi):\\s");
-
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern TESTS_RUN = Pattern.compile(
             "Tests run:\\s*(\\d+),\\s*Failures:\\s*(\\d+),\\s*Errors:\\s*(\\d+),\\s*Skipped:\\s*(\\d+)");
@@ -300,8 +297,9 @@ public class MavenOutputParser {
      * The project name of a lifecycle line, or {@code null} for every other line.
      * <p>
      * The name is the text between {@code [INFO] Building } and the line's last token, the version. Maven's packaging
-     * lines are separated by their own word ({@code Building jar: /…/x.jar}, {@code war:}, {@code pom:}) and are no
-     * module; a project name may carry punctuation such as {@code Example: Core} and is kept as Maven printed it.
+     * lines are separated by the path their remainder carries ({@code Building jar: /…/x.jar}, {@code tar: …}), which a
+     * project name never does, so no archiver's output vocabulary is mirrored here; a project name may carry punctuation
+     * such as {@code Example: Core} and is kept as Maven printed it.
      *
      * @param line the stripped line to inspect
      * @return the project name, or {@code null}
@@ -311,7 +309,7 @@ public class MavenOutputParser {
             return null;
         }
         String rest = REACTOR_INDEX.matcher(line.substring(BUILDING_PREFIX.length()).strip()).replaceFirst("");
-        if (PACKAGING.matcher(rest).find()) {
+        if (rest.contains("/")) {
             return null;
         }
         int versionStart = rest.lastIndexOf(' ');
