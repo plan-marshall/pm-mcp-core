@@ -162,7 +162,7 @@ class ChatRoutingTest {
         for (var name : List.of(REPLAN, DECOMPOSE, REFINE, ASKING)) {
             var resolution = definedRoles.contains(name)
                     ? new RoleResolution.Defined(ChatFixtures.effectiveRole(name))
-                    : new RoleResolution.Undefined(name, null, "the role is absent from the fixture set");
+                    : new RoleResolution.Undefined(name, null, CoreGenerators.lowerCaseWords(2, 8).next());
             expect(resolver.resolve(name)).andReturn(resolution).anyTimes();
         }
         replay(resolver);

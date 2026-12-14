@@ -11,6 +11,7 @@ package de.planmarshall.core.store;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -58,11 +59,13 @@ class ChatRecordStoreTest {
     private ChatRecordStore store;
 
     @BeforeEach
-    void createIds() {
+    void createIds() throws Exception {
         planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
         epicId = "epic-" + CoreGenerators.lowerCaseWords(2, 8).next();
         decisionId = "D-%04d".formatted(Generators.integers(1, 9999).next());
         role = CoreGenerators.lowerCaseWords(2, 8).next();
+        Files.createDirectories(root.resolve("plans").resolve(planId));
+        Files.createDirectories(root.resolve("epics").resolve(epicId));
         store = new ChatRecordStore(root);
     }
 
@@ -149,14 +152,15 @@ class ChatRecordStoreTest {
 
         var document = Files.readAllBytes(expectedPath);
         var read = ChatRecordCodec.read(expectedPath, document);
-        List<String> members;
+        List<String> records;
         try (var entries = Files.list(expectedPath.getParent())) {
-            members = entries.map(path -> path.getFileName().toString()).toList();
+            records = entries.map(path -> path.getFileName().toString())
+                    .filter(name -> name.endsWith(".json")).toList();
         }
 
         assertAll(
                 () -> assertTrue(Files.isRegularFile(expectedPath), "the record should be at the stated location"),
-                () -> assertEquals(List.of("chat-plan-" + planId + ".json"), members,
+                () -> assertEquals(List.of("chat-plan-" + planId + ".json"), records,
                         "the subject should hold exactly one chat record"),
                 () -> assertEquals(opened, read, "the record should round-trip through its codec"),
                 () -> assertEquals(State.OPEN, read.state(), "the record should keep its open state"));
@@ -248,6 +252,9 @@ class ChatRecordStoreTest {
         var decision = new Subject(SubjectKind.DECISION, decisionId);
         var planScope = new Scope(ScopeType.PLAN, planId);
         var otherPlanId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        while (otherPlanId.equals(planId)) {
+            otherPlanId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        }
         var otherPlanScope = new Scope(ScopeType.PLAN, otherPlanId);
         var path = store.recordPath(decision, planScope);
         var otherScopeRecord = ChatRecord.builder().chatId(CoreGenerators.chatIds().next())
@@ -268,7 +275,7 @@ class ChatRecordStoreTest {
     }
 
     @Test
-    @DisplayName("closing refuses an absent chat and the open state")
+    @DisplayName("closing refuses an absent chat and the open state, and a close retry is idempotent")
     void closeRefusesAbsentAndOpen() {
         var subject = new Subject(SubjectKind.PLAN, planId);
         var scope = new Scope(ScopeType.PLAN, planId);
@@ -278,6 +285,25 @@ class ChatRecordStoreTest {
                         "closing an unopened chat should be refused"),
                 () -> assertThrows(IllegalArgumentException.class, () -> store.close(subject, scope, State.OPEN),
                         "closing to the open state should be refused"));
+        store.open(subject, scope, role);
+        var closed = store.close(subject, scope, State.ENDED);
+        var retried = store.close(subject, scope, State.ENDED);
+
+        assertEquals(closed, retried, "a repeated close should answer the same terminal record");
+    }
+
+    @Test
+    @DisplayName("opening a chat for an archived plan creates no live plan directory")
+    void archivedPlanCreatesNoDirectory() {
+        var archivedPlanId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        var subject = new Subject(SubjectKind.PLAN, archivedPlanId);
+        var scope = new Scope(ScopeType.PLAN, archivedPlanId);
+
+        assertAll(
+                () -> assertThrows(IllegalStateException.class, () -> store.open(subject, scope, role),
+                        "an archived plan should have no chat scope to open"),
+                () -> assertFalse(Files.exists(root.resolve("plans").resolve(archivedPlanId)),
+                        "opening should not recreate an archived plan directory"));
     }
 
     static Stream<Arguments> directoryRows() {

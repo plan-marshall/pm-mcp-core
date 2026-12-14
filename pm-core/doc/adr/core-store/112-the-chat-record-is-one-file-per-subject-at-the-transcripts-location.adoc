@@ -33,10 +33,13 @@ item) in `epics/<epic_id>/chat`, a decision in its scope's chat directory (`plan
 `workspace/chat`), an entry in `pending/<entry_id>/chat`, an ended plan in `archive/<plan_id>/chat` and an ended epic
 in `epics/<epic_id>/chat`. `open` answers an existing open chat for the subject and mints a new `ChatId` only when none
 is open; `close` replaces an open record as `ended` or `proposed`; `write` replaces the record. The read-check-write of
-`open`, `close` and `write` is serialized per record by a lock shared by every store instance addressing it. `current`
-reads the record through `StoreSnapshot`, so a dangling link is unreadable rather than absent, and refuses a record
-whose subject or scope differs from the requested pair. The schema carries the conditionals that pair a named scope
-with an id and the workspace scope with `null`.
+`open`, `close` and `write` is serialized per record by an in-process lock shared by every store instance addressing it
+and by the record's sibling `.lock` file. A write creates the chat directory only below an existing scope directory, so
+a chat for an archived plan recreates no live plan directory. A repeated close answers the terminal record; a directory
+force that fails after the replacement keeps that terminal record for the next close, so the caller can complete the
+same close instead of closing an unrelated replacement chat. `current` reads the record through `StoreSnapshot`, so a
+dangling link is unreadable rather than absent, and refuses a record whose subject or scope differs from the requested
+pair. The schema carries the conditionals that pair a named scope with an id and the workspace scope with `null`.
 
 The chat-record section of the new store-schemas part `store-schemas/19-chat-records.adoc` is written with the code
 that reads it; the turn-record section is the later turn plan's.

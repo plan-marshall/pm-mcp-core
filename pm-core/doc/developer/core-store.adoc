@@ -3911,9 +3911,12 @@ plan in `plans/<plan_id>/chat`, an epic (and its decomposition, its register and
 entry in `pending/<entry_id>/chat`, an ended plan in `archive/<plan_id>/chat` and an ended epic in
 `epics/<epic_id>/chat`. `open` answers an existing open chat for the subject and mints a new `ChatId` only when none
 is open; `close` replaces an open record as `ended` or `proposed`; `write` replaces the record. The read-check-write of
-all three is serialized per record by a lock shared by every store instance addressing it. `write` writes a synced
-temporary file, renames it atomically and forces the directory; `current` reads through `StoreSnapshot` and refuses a
-record naming another subject or scope.
+all three is serialized per record by an in-process lock shared by every store instance addressing it and by the
+record's sibling `.lock` file. A write creates the chat directory only below an existing scope directory, so a chat for
+an archived plan recreates no live plan directory; a repeated close answers the terminal record, and a directory force
+that fails after the replacement keeps that record for the next close. `write` writes a synced temporary file, renames
+it atomically and forces the directory; `current` reads through `StoreSnapshot` and refuses a record naming another
+subject or scope.
 
 Tested by `ChatRecordStoreTest` (each subject's location, the one-open-chat rule under concurrent store instances, a
 closed chat minting a new id, one record per subject and round trip, scope mismatch and dangling-link refusals),

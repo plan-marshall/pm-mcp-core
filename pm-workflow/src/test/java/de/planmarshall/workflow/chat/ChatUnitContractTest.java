@@ -101,6 +101,17 @@ class ChatUnitContractTest {
     }
 
     @Test
+    @DisplayName("a chat unit whose frontmatter names another exit is refused")
+    void frontmatterExitMismatchIsRefused() throws Exception {
+        var mismatched = parse(readFixture().replace("exit: ended", "exit: bogus"), UnitOrigin.DEFAULT);
+
+        var violations = ChatUnitContract.validateUnit(mismatched);
+
+        assertTrue(violations.contains(ChatUnitContract.EXIT_CONTRACT_MISMATCH),
+                "a frontmatter exit outside the contract should be refused");
+    }
+
+    @Test
     @DisplayName("a called chat reports the phase it is called in")
     void calledChatReportsCallerPhase() throws Exception {
         var chat = parseFixture(UnitOrigin.DEFAULT);
@@ -141,8 +152,7 @@ class ChatUnitContractTest {
     @DisplayName("a hosted chat keeps its own state and leaves the subject's state and call stack untouched")
     void hostedChatLeavesSubjectUntouched() {
         var hosts = new ChatUnitContract.HostedChats();
-        var position = new ChatUnitContract.SubjectPosition("phase-5-execute.state",
-                List.of("plan", "phase-5-execute"));
+        var position = generatedPosition();
         var chatId = CoreGenerators.chatIds().next();
 
         var opened = hosts.open(subject, chatId, position);
@@ -152,9 +162,9 @@ class ChatUnitContractTest {
                 () -> assertEquals("chat.open", opened.state(), "the hosted chat starts in its own state"),
                 () -> assertEquals("chat.turn", advanced.state(), "the hosted chat advances its own state"),
                 () -> assertEquals(chatId, advanced.chatId(), "the hosted chat keeps its id"),
-                () -> assertEquals("phase-5-execute.state", advanced.subjectPosition().currentState(),
+                () -> assertEquals(position.currentState(), advanced.subjectPosition().currentState(),
                         "the subject's current state should be untouched"),
-                () -> assertEquals(List.of("plan", "phase-5-execute"), advanced.subjectPosition().callStack(),
+                () -> assertEquals(position.callStack(), advanced.subjectPosition().callStack(),
                         "the subject's call stack should be untouched"),
                 () -> assertEquals(position, advanced.subjectPosition(),
                         "the subject's position should be the opened one"),
@@ -166,7 +176,7 @@ class ChatUnitContractTest {
     @DisplayName("a second hosted chat on one subject is refused")
     void secondHostedChatOnOneSubjectIsRefused() {
         var hosts = new ChatUnitContract.HostedChats();
-        var position = new ChatUnitContract.SubjectPosition("phase-5-execute.state", List.of("plan"));
+        var position = generatedPosition();
         hosts.open(subject, CoreGenerators.chatIds().next(), position);
         var secondId = CoreGenerators.chatIds().next();
 
@@ -197,6 +207,13 @@ class ChatUnitContractTest {
                         "the role use should name the chat-reply constant"),
                 () -> assertEquals(Set.of(RoleClass.READ_ONLY), use.acceptedClasses(),
                         "a chat-reply model job should accept read_only"));
+    }
+
+    private static ChatUnitContract.SubjectPosition generatedPosition() {
+        var state = CoreGenerators.lowerCaseWords(2, 8).next() + ".state";
+        var callStack = List.of(CoreGenerators.lowerCaseWords(2, 8).next(),
+                CoreGenerators.lowerCaseWords(2, 8).next());
+        return new ChatUnitContract.SubjectPosition(state, callStack);
     }
 
     private static WorkflowDefinition parseFixture(UnitOrigin origin) throws IOException {

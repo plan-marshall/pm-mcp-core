@@ -127,8 +127,10 @@ five.
 
 * A subject with no planning role, with an undefined routed role or with an unqualified routed role never opens a chat
   record; the refusal carries the closed reason code.
-* A subject has one open chat at a time; open, close and write serialize per record across store instances, and the
-  record is replaced as a whole by a synced atomic rename at the subject's location.
+* A subject has one open chat at a time; open, close and write serialize per record across store instances and
+  processes through the record's sibling lock file, and the record is replaced as a whole by a synced atomic rename at
+  the subject's location. A close is idempotent for its terminal state, and a chat is opened only below an existing
+  scope directory.
 * The chat record's `format_version` stays 1, and the codec refuses another version, an undeclared member, a member
   twice and every closed value outside its schema.
 * No primitive starts a worker; the server never starts a chat, a chat is the operator's act.

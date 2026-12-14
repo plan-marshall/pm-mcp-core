@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
@@ -68,8 +69,9 @@ class ChatPrimitivesTest {
     private ChatSubject subject;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        Files.createDirectories(root.resolve("plans").resolve(planId));
         store = new ChatRecordStore(root);
         subject = new ChatSubject.Plan(planId);
     }

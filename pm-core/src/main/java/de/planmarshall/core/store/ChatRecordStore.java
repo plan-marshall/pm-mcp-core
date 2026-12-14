@@ -11,14 +11,17 @@ package de.planmarshall.core.store;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.store.ChatRecord.Scope;
@@ -37,8 +40,9 @@ import de.planmarshall.core.store.ChatRecord.Subject;
  * <p>
  * A subject has one open chat at a time: opening a subject that already has an open chat answers that chat, and only a
  * closed chat lets the next open mint a new id. The read-check-write of open, close and write is serialized per record
- * through a lock shared by every store instance that addresses the same record, and the record is written to a synced
- * temporary file, atomically renamed and its directory forced to disk.
+ * through an in-process lock shared by every store instance that addresses the same record and the record's sibling
+ * {@code .lock} file, and the record is written to a synced temporary file, atomically renamed and its directory
+ * forced to disk.
  *
  * @since 0.1
  */
@@ -58,6 +62,7 @@ public final class ChatRecordStore {
     private static final String EPICS = "epics/";
 
     private static final ConcurrentHashMap<Path, ReentrantLock> LOCKS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Path, ChatRecord> UNFORCED_CLOSES = new ConcurrentHashMap<>();
 
     private final Path root;
 
@@ -170,9 +175,8 @@ public final class ChatRecordStore {
         Objects.requireNonNull(subject, SUBJECT);
         Objects.requireNonNull(scope, SCOPE);
         Objects.requireNonNull(role, "role");
-        var lock = lock(recordPath(subject, scope));
-        lock.lock();
-        try {
+        var path = recordPath(subject, scope);
+        return locked(path, () -> {
             var existing = current(subject, scope);
             if (existing.isPresent() && existing.get().isOpen()) {
                 return existing.get();
@@ -184,11 +188,9 @@ public final class ChatRecordStore {
                     .scope(scope)
                     .state(State.OPEN)
                     .build();
-            write(opened);
+            writeLocked(path, opened, false);
             return opened;
-        } finally {
-            lock.unlock();
-        }
+        });
     }
 
     /**
@@ -209,18 +211,25 @@ public final class ChatRecordStore {
         if (state == State.OPEN) {
             throw new IllegalArgumentException("A chat closes as ended or proposed, not open");
         }
-        var lock = lock(recordPath(subject, scope));
-        lock.lock();
-        try {
+        var path = recordPath(subject, scope);
+        return locked(path, () -> {
             var current = current(subject, scope)
-                    .filter(ChatRecord::isOpen)
                     .orElseThrow(() -> new IllegalStateException("the chat is not open: " + subject.id()));
+            if (current.state() == state) {
+                UNFORCED_CLOSES.remove(path);
+                return current;
+            }
+            var unforced = UNFORCED_CLOSES.remove(path);
+            if (unforced != null) {
+                return unforced;
+            }
+            if (!current.isOpen()) {
+                throw new IllegalStateException("the chat is not open: " + subject.id());
+            }
             var closed = current.toBuilder().state(state).build();
-            write(closed);
+            writeLocked(path, closed, true);
             return closed;
-        } finally {
-            lock.unlock();
-        }
+        });
     }
 
     /**
@@ -232,16 +241,13 @@ public final class ChatRecordStore {
     public void write(ChatRecord chatRecord) {
         Objects.requireNonNull(chatRecord, "chatRecord");
         var path = recordPath(chatRecord.subject(), chatRecord.scope());
-        var lock = lock(path);
-        lock.lock();
-        try {
-            writeLocked(path, chatRecord);
-        } finally {
-            lock.unlock();
-        }
+        locked(path, () -> {
+            writeLocked(path, chatRecord, false);
+            return null;
+        });
     }
 
-    private static void writeLocked(Path path, ChatRecord chatRecord) {
+    private static void writeLocked(Path path, ChatRecord chatRecord, boolean trackUnforcedClose) {
         var directory = path.getParent();
         var temporary = directory.resolve(path.getFileName() + ".tmp." + UUID.randomUUID());
         try {
@@ -258,9 +264,40 @@ public final class ChatRecordStore {
         try {
             SyncedFiles.forceDirectory(directory);
         } catch (IOException e) {
+            if (trackUnforcedClose) {
+                UNFORCED_CLOSES.put(path, chatRecord);
+            }
             throw new UncheckedIOException(
                     "Chat record was replaced, but its directory cannot be forced to disk: " + path, e);
         }
+    }
+
+    private static <T> T locked(Path path, Supplier<T> action) {
+        var inProcess = lock(path);
+        inProcess.lock();
+        try {
+            requireScopeDirectory(path);
+            Files.createDirectories(path.getParent());
+            try (var channel = FileChannel.open(lockFile(path), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                 var fileLock = channel.lock()) {
+                return action.get();
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("Chat record cannot be locked: " + path, e);
+        } finally {
+            inProcess.unlock();
+        }
+    }
+
+    private static void requireScopeDirectory(Path path) {
+        var scopeDirectory = path.getParent().getParent();
+        if (!Files.isDirectory(scopeDirectory)) {
+            throw new IllegalStateException("the chat scope directory does not exist: " + scopeDirectory);
+        }
+    }
+
+    private static Path lockFile(Path path) {
+        return path.resolveSibling(path.getFileName() + ".lock");
     }
 
     private static ReentrantLock lock(Path path) {

@@ -111,7 +111,7 @@ public class ChatUnitContract {
         if (unit.frontmatter().type() != UnitType.SUBWORKFLOW) {
             violations.add(UNIT_TYPE_MISMATCH);
         }
-        if (!declaredExits(unit).equals(EXITS)) {
+        if (!declaredExits(unit).equals(EXITS) || !frontmatterExits(unit).equals(EXITS)) {
             violations.add(EXIT_CONTRACT_MISMATCH);
         }
         return List.copyOf(violations);
@@ -163,6 +163,12 @@ public class ChatUnitContract {
                 exits.add(outcome.id());
             }
         }
+        return exits;
+    }
+
+    private static Set<String> frontmatterExits(WorkflowDefinition unit) {
+        var exits = new LinkedHashSet<String>();
+        unit.frontmatter().exits().forEach(element -> exits.add(element.name()));
         return exits;
     }
 
