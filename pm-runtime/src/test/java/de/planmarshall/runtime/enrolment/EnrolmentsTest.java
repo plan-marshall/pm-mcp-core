@@ -31,7 +31,9 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -63,6 +65,8 @@ import de.planmarshall.core.store.ProjectEnrolment.Interpreter;
 import de.planmarshall.core.store.ProjectEnrolment.ProjectScript;
 import de.planmarshall.core.store.ProjectEnrolment.SchemaType;
 import de.planmarshall.core.store.ProjectEnrolment.WorkerKind;
+import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.ProjectStoreIdentity;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
@@ -94,12 +98,14 @@ class EnrolmentsTest {
     private static final String AUDIT_LOG_FULL = "audit log full";
     private static final String OWNER_ONLY = "rw-------";
     private static final String STAGED_SEGMENT = ".tmp.";
+    private static final Instant UNENROLLED_AT = Instant.parse("2026-12-10T09:30:00Z");
 
     @TempDir
     Path base;
 
     private final List<AuditEvent> events = new ArrayList<>();
     private final Map<String, List<Item>> liveWork = new HashMap<>();
+    private final Clock clock = Clock.fixed(UNENROLLED_AT, ZoneOffset.UTC);
     private Path state;
     private AuditSink sink;
     private EnrolmentStore store;
@@ -129,7 +135,7 @@ class EnrolmentsTest {
 
     private Enrolments enrolmentsWith(EnrolmentKey integrityKey, AuditSink auditSink) {
         return new Enrolments(store, integrityKey, new EnrolmentFileCheck(USER), locks,
-                projectId -> liveWork.getOrDefault(projectId, List.of()), auditSink);
+                projectId -> liveWork.getOrDefault(projectId, List.of()), auditSink, clock);
     }
 
     private static ProjectEnrolment enrolment(boolean pilot, Instant releasedAt) {
@@ -576,6 +582,16 @@ class EnrolmentsTest {
     @DisplayName("unenrol")
     class Unenrol {
 
+        private ProjectStore createProjectStore() {
+            var projectStore = new ProjectStore(base, PROJECT);
+            try (var transaction = locks.openTransaction()) {
+                projectStore.create(transaction, ProjectStoreIdentity.builder()
+                        .projectId(PROJECT).projectRoot("/home/dev/git/" + PROJECT).displayName("pm mcp core")
+                        .createdAt(Instant.parse("2026-10-11T08:00:00Z")).build());
+            }
+            return projectStore;
+        }
+
         @Test
         @DisplayName("is refused with scope_active while the project has a live plan, epic and job, naming each")
         void refusedForLiveWork() {
@@ -632,13 +648,11 @@ class EnrolmentsTest {
         }
 
         @Test
-        @DisplayName("without live work removes file and sidecar and leaves the project store byte-identical")
+        @DisplayName("without live work removes file and sidecar and records the store's unenrolment")
         void removesOnlyThePair() throws Exception {
             enrolments.enrol(enrolment(false, null), false);
             events.clear();
-            var projectStore = Files.createDirectories(base.resolve("projects").resolve(PROJECT));
-            var storeFile = Files.writeString(projectStore.resolve("store.json"), "{\"project_root\":\"/r\"}");
-            var before = Files.readAllBytes(storeFile);
+            var projectStore = createProjectStore();
 
             var removed = enrolments.unenrol(PROJECT);
 
@@ -646,14 +660,59 @@ class EnrolmentsTest {
                     () -> assertTrue(removed, "the unenrol reports a removal"),
                     () -> assertFalse(Files.exists(store.file(PROJECT)), "the enrolment file is removed"),
                     () -> assertFalse(Files.exists(store.sidecar(PROJECT)), "the sidecar file is not left behind"),
-                    () -> assertArrayEquals(before, Files.readAllBytes(storeFile), "the project store is unchanged"),
-                    () -> assertEquals(List.of(storeFile), listing(projectStore),
-                            "only the project store file is listed"),
+                    () -> assertEquals(UNENROLLED_AT, ((ProjectStore.Present) projectStore.readIdentity()).identity()
+                            .unenrolledAt(), "the store records the unenrolment instant"),
+                    () -> assertTrue(Files.exists(projectStore.identityFile()), "the identity record is kept"),
                     () -> assertEquals(List.of(succeeded(AuditEvent.ENROLMENT_REMOVED, PROJECT)),
                             withoutTransactionIds(events), "one removed event is audited"),
                     () -> assertValidTransactionIds(events),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
                             INFO.ENROLMENT_REMOVED.resolveIdentifierString()));
+        }
+
+        @Test
+        @DisplayName("a repeated unenrolment keeps the first instant, so the cleanup window does not move")
+        void repeatedUnenrolmentKeepsTheFirst() {
+            enrolments.enrol(enrolment(false, null), false);
+            var projectStore = createProjectStore();
+            enrolments.unenrol(PROJECT);
+            var second = new Enrolments(store, key, new EnrolmentFileCheck(USER), locks,
+                    projectId -> List.of(), sink, Clock.offset(clock, Duration.ofDays(3)));
+
+            second.unenrol(PROJECT);
+
+            assertEquals(UNENROLLED_AT, ((ProjectStore.Present) projectStore.readIdentity()).identity().unenrolledAt(),
+                    "the first unenrolment instant is kept");
+        }
+
+        @Test
+        @DisplayName("enrolling again removes the unenrolment instant of the store")
+        void enrolClearsTheUnenrolment() {
+            var projectStore = createProjectStore();
+            enrolments.unenrol(PROJECT);
+            assertTrue(((ProjectStore.Present) projectStore.readIdentity()).identity().unenrolledAt() != null,
+                    "the store is marked as unenrolled first");
+
+            enrolments.enrol(enrolment(false, null), false);
+
+            assertNull(((ProjectStore.Present) projectStore.readIdentity()).identity().unenrolledAt(),
+                    "the re-enrolment clears the unenrolment");
+        }
+
+        @Test
+        @DisplayName("removes the enrolment and warns when the store's identity is unreadable")
+        void removesDespiteAnUnreadableStoreIdentity() throws Exception {
+            enrolments.enrol(enrolment(false, null), false);
+            var root = Files.createDirectories(base.resolve("projects").resolve(PROJECT));
+            Files.writeString(root.resolve(ProjectStore.IDENTITY_FILE), "{\"project_root\":\"/r\"}");
+
+            var removed = enrolments.unenrol(PROJECT);
+
+            assertAll(
+                    () -> assertTrue(removed, "the unenrol reports a removal"),
+                    () -> assertFalse(Files.exists(store.file(PROJECT)), "the enrolment file is removed"),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                            WARN.UNENROL_STORE_NOT_MARKED.resolveIdentifierString()));
         }
 
         @Test

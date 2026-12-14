@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -22,7 +23,9 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -278,6 +281,88 @@ class ProjectStoreTest {
                     () -> assertEquals(outcome, read.refusal().outcome(), "the refusal should carry its outcome"),
                     () -> assertEquals(store.identityFile(), read.refusal().file(),
                             "the refusal should name the file"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the write of its unenrolment record")
+    class WritingUnenrolment {
+
+        @Test
+        @DisplayName("records the instant and the identity round-trips with it")
+        void recordsTheInstant() {
+            create(identity);
+            var unenrolledAt = Instant.parse("2026-12-10T09:30:00Z");
+
+            Optional<ProjectStoreIdentity> written;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(store.lockKey());
+                written = store.writeUnenrolledAt(transaction, unenrolledAt);
+            }
+
+            assertAll(
+                    () -> assertEquals(unenrolledAt, written.orElseThrow().unenrolledAt(),
+                            "the answer should carry the instant"),
+                    () -> assertEquals(unenrolledAt, ((ProjectStore.Present) store.readIdentity()).identity()
+                            .unenrolledAt(), "the identity should round-trip with its unenrolment"),
+                    () -> assertEquals(identity.projectRoot(), ((ProjectStore.Present) store.readIdentity()).identity()
+                            .projectRoot(), "the rest of the identity should be kept"));
+        }
+
+        @Test
+        @DisplayName("clears the instant again, so the identity round-trips without it")
+        void clearsTheInstant() throws Exception {
+            create(identity);
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(store.lockKey());
+                store.writeUnenrolledAt(transaction, Instant.parse("2026-12-10T09:30:00Z"));
+            }
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(store.lockKey());
+                store.writeUnenrolledAt(transaction, null);
+            }
+
+            assertAll(
+                    () -> assertNull(((ProjectStore.Present) store.readIdentity()).identity().unenrolledAt(),
+                            "the identity should carry no unenrolment"),
+                    () -> assertEquals(identity, ((ProjectStore.Present) store.readIdentity()).identity(),
+                            "the identity should be the created one"));
+        }
+
+        @Test
+        @DisplayName("writes nothing for a store whose identity record does not exist")
+        void absentStore() {
+            Optional<ProjectStoreIdentity> written;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(store.lockKey());
+                written = store.writeUnenrolledAt(transaction, Instant.parse("2026-12-10T09:30:00Z"));
+            }
+
+            assertAll(
+                    () -> assertTrue(written.isEmpty(), "a missing store has nothing to mark"),
+                    () -> assertFalse(Files.exists(store.identityFile()), "no identity record should be created"));
+        }
+
+        @Test
+        @DisplayName("refuses the identity of another project and writes nothing")
+        void foreignIdentity() throws Exception {
+            var otherId = name("project-");
+            var other = new ProjectStore(base, otherId);
+            Files.createDirectories(other.root());
+            Files.writeString(other.identityFile(), ProjectStoreIdentityCodecTest.ENROLLED, UTF_8);
+            var before = Files.readAllBytes(other.identityFile());
+
+            assertAll(
+                    () -> assertThrows(StoreRefusal.class,
+                            () -> {
+                                try (var transaction = locks.openTransaction()) {
+                                    transaction.acquire(other.lockKey());
+                                    other.writeUnenrolledAt(transaction, Instant.parse("2026-12-10T09:30:00Z"));
+                                }
+                            }, "a foreign identity should be refused"),
+                    () -> assertArrayEquals(before, Files.readAllBytes(other.identityFile()),
+                            "the foreign identity should stay"));
         }
     }
 }
