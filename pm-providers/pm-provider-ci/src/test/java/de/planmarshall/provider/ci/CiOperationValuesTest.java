@@ -100,7 +100,7 @@ class CiOperationValuesTest {
                         PullRequestClosure.commentPostedCloseFailedUnknown().outcome(),
                         "unknown close-failed outcome is kept"),
                 () -> assertTrue(PullRequestClosure.matchesCloseReason(
-                        PullRequestClosure.markedReason("plan cancelled"), "plan cancelled"),
+                                PullRequestClosure.markedReason("plan cancelled"), "plan cancelled"),
                         "marked reason matches its own text"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new PullRequestClosure(PullRequestClosure.Outcome.CLOSED, null),

@@ -257,7 +257,7 @@ class GitLabCiOperationsTest {
                         result.value().pullRequests().stream().map(PullRequestLookup.Entry::state).toList(),
                         "the three states are read"),
                 () -> assertEquals(1L, routing.requests().stream()
-                        .filter(request -> ("/projects/" + sourceProject).equals(request.getTarget())).count(),
+                                .filter(request -> ("/projects/" + sourceProject).equals(request.getTarget())).count(),
                         "distinct source projects are read once"));
     }
 
@@ -295,7 +295,7 @@ class GitLabCiOperationsTest {
 
         assertAll("the subgroup head owner",
                 () -> assertEquals(List.of(1), result.value().pullRequests().stream()
-                        .map(entry -> entry.reference().number()).toList(),
+                                .map(entry -> entry.reference().number()).toList(),
                         "the subgroup head owner matches its entry"),
                 () -> assertTrue(result.value().complete(), "an attributed subgroup read is complete"));
     }

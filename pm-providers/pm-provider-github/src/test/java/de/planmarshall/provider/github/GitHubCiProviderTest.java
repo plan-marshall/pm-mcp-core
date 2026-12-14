@@ -78,8 +78,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -259,7 +257,8 @@ class GitHubCiProviderTest {
         GitHubClient appClient = new GitHubClient(http(server, () -> Optional.of(APP_JWT)),
                 GitHubClient.GRAPHQL_PATH);
         var minter = new InstallationTokens(endpoint, "Iv23" + Generators.letterStrings(8, 12).next(),
-                () -> TestKeys.PKCS8_PEM, _ -> {}, Clock.fixed(now, ZoneOffset.UTC));
+                () -> TestKeys.PKCS8_PEM, _ -> {
+                }, Clock.fixed(now, ZoneOffset.UTC));
         tokenMinters.add(minter);
         return GitHubCiProvider.forApp(WEB_ORIGIN, readHttp, appClient, userHttp, minter);
     }
@@ -2409,7 +2408,7 @@ class GitHubCiProviderTest {
                 Routing.json(200, "{\"type\":\"file\",\"encoding\":\"base64\",\"sha\":\"target123\","
                         + "\"content\":\"aGVsbG8=\\n\"}"));
         granted.on("GET", REPOSITORIES_PATH + "/" + GRANT_ORGANISATION + "/" + GRANT_REPOSITORY
-                        + "/git/trees/main%3Adocs",
+                + "/git/trees/main%3Adocs",
                 Routing.json(200, "{\"sha\":\"tree123\",\"tree\":[{\"path\":\"link.txt\",\"mode\":\"120000\","
                         + "\"type\":\"blob\",\"sha\":\"linkblob\"}],\"truncated\":false}"));
         var provider = tokenProvider(server, INSTALLATION_TOKEN);
