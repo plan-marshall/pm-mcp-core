@@ -1,0 +1,44 @@
+= ADR runtime-config/009: Cleanup Settings Resolve Each Value with Its Source
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-14.
+
+== Context
+
+The cleanup durations and the retention periods live at three levels: the project's own `local-config.json`, the
+machine's `machine-config.json`, and the compiled default. The specification names the source in the runtime status
+(`project`, `machine`, `default`), and ADR `core-config/010` gives the one rule that decides a project value over the
+machine's. Three of the five cleanup durations belong to the machine alone.
+
+== Decision
+
+`CleanupSettings` resolves the five durations, the reminder and the four retention periods, each with its source. It
+uses `ProjectValueProposal` for the one rule, `CleanupDuration` and `CleanupDurations` for the cleanup values, and the
+compiled table `EffectiveConfigKeys` for the domain of each key: a cleanup duration is 7 days or more or `never`, a
+retention period 0 or more, the reminder at least 1. A value outside its domain and a project value of a
+machine-only key (`reports_after_days`, `unenrolled_after_days`, `remind_after_days`) are refused.
+
+== Alternatives Considered
+
+* *A per-key fallback*: dropped. It repeats the rule the ADR `core-config/010` states once.
+* *Silently clamping an out-of-domain value*: dropped for the resolver. The runtime status can report a clamped value
+  of another key, but a cleanup duration below the floor would shorten a window of the system view, so it is refused
+  rather than used.
+
+== Consequences
+
+* Every caller receives the value and the level in one type; the runtime status renders the source without a second
+  read.
+* The compiled defaults of the four retention periods are the specification's; until PLAN-CL-86 lands they are named
+  in this resolver and nowhere else.
+
+== Source
+
+PLAN-CL-29 deliverable 4; `doc/specification/timeouts/03-retention-harness-config.adoc` § One Cleanup and § Retention
+& Rotation; ADR `core-config/010`.

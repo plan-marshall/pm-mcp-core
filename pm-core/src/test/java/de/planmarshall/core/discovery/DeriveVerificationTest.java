@@ -1,0 +1,388 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.discovery;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.architecture.PathAttributionMerge;
+import de.planmarshall.core.domain.BuildClass;
+import de.planmarshall.core.domain.BuildMapRole;
+import de.planmarshall.core.domain.BuildMapRoute;
+import de.planmarshall.core.domain.CanonicalBuildVerb;
+
+/**
+ * {@code derive-verification} over the build map (Domain Extensions § Canonical Command Resolution Rules): a production,
+ * a test, a configuration and a Failsafe path resolve the canonical command set, a {@code none} path routes only to the
+ * validating verbs of its domain and is otherwise returned unverified, the owning module is the union of the module roots
+ * and the attribution claims, a build system whose discovery job could not run widens its paths to the whole tree, and an
+ * absent map refuses. The globs, the canonical verbs and the domain verbs are the specification's contract, so the
+ * fixtures write them literally; the module names are generated, because a module identity is no contract value.
+ */
+@EnableGeneratorController
+@DisplayName("The verification derivation")
+class DeriveVerificationTest {
+
+    private static final String MAVEN = "maven";
+
+    private static final String DOCUMENTATION = "documentation";
+
+    /** An arbitrary module name: the module identity is no contract value, the globs and verbs are. */
+    private static final String APP = Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+
+    /** An arbitrary module name for the attribution claim of the ownership fixtures. */
+    private static final String CLAIMED =
+            Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+
+    /** An arbitrary module name of the root-module fixture. */
+    private static final String ROOT = Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+
+    private static BuildMapEntry entry(String glob, BuildMapRole role, BuildClass buildClass) {
+        return new BuildMapEntry(new BuildMapRoute(glob, role), buildClass);
+    }
+
+    private static BuildMap buildMap() {
+        var routes = new LinkedHashMap<String, List<BuildMapEntry>>();
+        routes.put(MAVEN, List.of(
+                entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY),
+                entry("services/*/src/main/*", BuildMapRole.PRODUCTION, BuildClass.COMPILE),
+                entry("services/*/src/test/*", BuildMapRole.TEST, BuildClass.MODULE_TESTS),
+                entry("services/*/src/test/*IT.java", BuildMapRole.TEST, BuildClass.VERIFY),
+                entry("notes.txt", BuildMapRole.PRODUCTION, BuildClass.NONE)));
+        routes.put(DOCUMENTATION, List.of(entry("doc/*", BuildMapRole.PRODUCTION, BuildClass.NONE)));
+        return new BuildMap(routes);
+    }
+
+    private static BuildMapReader.Reading reading() {
+        return new BuildMapReader.Reading.Read(buildMap());
+    }
+
+    private static PathAttributionMerge.AttributionTable claims() {
+        return new PathAttributionMerge.AttributionTable(List.of(), List.of(), List.of());
+    }
+
+    private static OwningModule owningModule() {
+        return OwningModule.of(Map.of("services/" + APP + "", APP, "services", "services"), claims());
+    }
+
+    private static Map<String, List<String>> validatingVerbs() {
+        return Map.of(DOCUMENTATION, List.of("asciidoc.validate", "asciidoc.verify-links"), MAVEN, List.of());
+    }
+
+    private static VerificationPlan planOf(DeriveVerification.Outcome outcome) {
+        return assertInstanceOf(DeriveVerification.Outcome.Derived.class, outcome,
+                "A read map is derived to its plan").plan();
+    }
+
+    private static VerificationPlan derive(List<String> paths, Set<String> widened) {
+        return planOf(DeriveVerification.derive(reading(), owningModule(), paths, widened, validatingVerbs()));
+    }
+
+    private static VerificationPlan derive(List<String> paths) {
+        return derive(paths, Set.of());
+    }
+
+    private static VerificationPlan.Command command(List<VerificationPlan.Command> commands, String verb) {
+        return commands.stream().filter(command -> verb.equals(command.verb())).findFirst()
+                .orElseThrow(() -> new IllegalStateException("The plan carries no " + verb + " command"));
+    }
+
+    @Nested
+    @DisplayName("of the canonical command set")
+    class CanonicalCommands {
+
+        @Test
+        @DisplayName("resolves a production path to compile on the owning module")
+        void resolvesAProductionPath() {
+            var plan = derive(List.of("services/" + APP + "/src/main/java/X.java"));
+
+            var command = command(plan.commands(), "compile");
+
+            assertAll("A production path compiles its module",
+                    () -> assertEquals(CanonicalBuildVerb.COMPILE.wire(), command.verb(),
+                            "The production path resolves compile"),
+                    () -> assertEquals(APP, command.module(), "The owning module is named"),
+                    () -> assertEquals(VerificationPlan.Scope.MODULE, command.scope(),
+                            "The command is scoped to the module"),
+                    () -> assertEquals(Set.of(CanonicalBuildVerb.COMPILE), plan.buildCommands(),
+                            "The build command set is compile alone"));
+        }
+
+        @Test
+        @DisplayName("resolves a test path to test-compile and module-tests")
+        void resolvesATestPath() {
+            var plan = derive(List.of("services/" + APP + "/src/test/java/XTest.java"));
+
+            assertAll("A test path compiles and runs its tests",
+                    () -> assertEquals(CanonicalBuildVerb.TEST_COMPILE.wire(),
+                            command(plan.commands(), "test-compile").verb(),
+                            "The test path resolves test-compile"),
+                    () -> assertEquals(CanonicalBuildVerb.MODULE_TESTS.wire(),
+                            command(plan.commands(), "module-tests").verb(),
+                            "The test path resolves module-tests"),
+                    () -> assertEquals(Set.of(CanonicalBuildVerb.TEST_COMPILE, CanonicalBuildVerb.MODULE_TESTS),
+                            plan.buildCommands(), "The build command set is the two-rung ladder"));
+        }
+
+        @Test
+        @DisplayName("resolves a configuration path to verify")
+        void resolvesAConfigurationPath() {
+            var plan = derive(List.of("services/" + APP + "/pom.xml"));
+
+            assertAll("A configuration path verifies its module",
+                    () -> assertEquals(CanonicalBuildVerb.VERIFY.wire(),
+                            command(plan.commands(), "verify").verb(),
+                            "The configuration path resolves verify"),
+                    () -> assertEquals(Set.of(CanonicalBuildVerb.VERIFY), plan.buildCommands(),
+                            "The build command set is verify alone"));
+        }
+
+        @Test
+        @DisplayName("resolves a Failsafe path by its own entry's build class")
+        void resolvesAFailsafePath() {
+            var plan = derive(List.of("services/" + APP + "/src/test/java/XIT.java"));
+
+            assertAll("A Failsafe path routes through its entry",
+                    () -> assertEquals(Set.of(CanonicalBuildVerb.VERIFY), plan.buildCommands(),
+                            "The Failsafe path resolves verify, not the test ladder"),
+                    () -> assertTrue(plan.commands().stream()
+                                    .noneMatch(command -> "module-tests".equals(command.verb())),
+                            "The deriver holds no Failsafe rule of its own"));
+        }
+
+        @Test
+        @DisplayName("routes a none path to the validating verbs of its domain")
+        void routesANonePath() {
+            var plan = derive(List.of("doc/guide.adoc"));
+
+            assertAll("A none path runs no build job",
+                    () -> assertTrue(plan.buildCommands().isEmpty(), "The none path derives no build job"),
+                    () -> assertEquals(List.of("asciidoc.validate", "asciidoc.verify-links"),
+                            plan.commands().stream().map(VerificationPlan.Command::verb).sorted().toList(),
+                            "The none path routes to its domain's validating verbs"),
+                    () -> assertTrue(plan.unverified().isEmpty(), "The none path of a verb is verified"));
+        }
+    }
+
+    @Nested
+    @DisplayName("of an unverifiable path")
+    class Unverifiable {
+
+        @Test
+        @DisplayName("reports a none path of a verbless domain as unverified")
+        void reportsAVerblessNonePath() {
+            var plan = derive(List.of("notes.txt"));
+
+            assertAll("A none path of no validating verb is unverified",
+                    () -> assertTrue(plan.buildCommands().isEmpty(), "No build job is derived"),
+                    () -> assertTrue(plan.commands().isEmpty(), "No domain verb is derived"),
+                    () -> assertEquals(List.of("notes.txt"), plan.unverified(),
+                            "The path is reported unverified, never as passed"));
+        }
+
+        @Test
+        @DisplayName("counts no domain verb as a build command, even one named like a canonical verb")
+        void countsNoDomainVerbAsABuildCommand() {
+            var routes = new LinkedHashMap<String, List<BuildMapEntry>>();
+            routes.put(DOCUMENTATION, List.of(
+                    entry("doc/*", BuildMapRole.PRODUCTION, BuildClass.NONE)));
+            var reading = new BuildMapReader.Reading.Read(new BuildMap(routes));
+
+            var plan = planOf(DeriveVerification.derive(reading, owningModule(), List.of("doc/guide.adoc"),
+                    Set.of(), Map.of(DOCUMENTATION, List.of("verify"))));
+
+            assertAll("A domain verb named 'verify' is no build command",
+                    () -> assertTrue(plan.buildCommands().isEmpty(),
+                            "The build command set stays empty for a none path"),
+                    () -> assertEquals(List.of("verify"),
+                            plan.commands().stream().map(VerificationPlan.Command::verb).toList(),
+                            "The domain verb itself is derived"));
+        }
+
+        @Test
+        @DisplayName("reports a path no route claims as unverified")
+        void reportsAnUnclaimedPath() {
+            var plan = derive(List.of("unknown/file.bin"));
+
+            assertEquals(List.of("unknown/file.bin"), plan.unverified(),
+                    "An unclaimed path derives no verification");
+        }
+    }
+
+    @Nested
+    @DisplayName("of the owning module")
+    class OwningModuleLookup {
+
+        @Test
+        @DisplayName("takes the longer of a module root and a claim prefix")
+        void takesTheLongerPrefix() {
+            var table = new PathAttributionMerge.AttributionTable(
+                    List.of(new PathAttributionMerge.ActivePathClaim("services/" + APP + "", CLAIMED,
+                            List.of("docs"))),
+                    List.of(), List.of());
+            var owner = OwningModule.of(Map.of("services", "services"), table);
+
+            assertEquals(Optional.of(CLAIMED), owner.owner("services/" + APP + "/src/main/X.java"),
+                    "The longer claim prefix owns the path");
+        }
+
+        @Test
+        @DisplayName("takes the module root on an equal prefix")
+        void takesTheModuleRootOnATie() {
+            var table = new PathAttributionMerge.AttributionTable(
+                    List.of(new PathAttributionMerge.ActivePathClaim("core", CLAIMED,
+                            List.of("docs"))),
+                    List.of(), List.of());
+            var owner = OwningModule.of(Map.of("core", "core"), table);
+
+            assertEquals(Optional.of("core"), owner.owner("core/src/main/X.java"),
+                    "The module root wins an equal prefix");
+        }
+
+        @Test
+        @DisplayName("respects the segment boundary of a prefix")
+        void respectsTheSegmentBoundary() {
+            var owner = OwningModule.of(Map.of("core", "core"), claims());
+
+            assertAll("A prefix bounds whole segments only",
+                    () -> assertTrue(owner.owner("core/src/X.java").isPresent(), "A path below the root is owned"),
+                    () -> assertTrue(owner.owner("corex/src/X.java").isEmpty(),
+                            "A sibling whose name starts alike is not owned"));
+        }
+
+        @Test
+        @DisplayName("lets the root module of the project own every path below it")
+        void letsTheRootModuleOwnEveryPath() {
+            var owner = OwningModule.of(Map.of(".", ROOT), claims());
+
+            assertAll("The project root owns what no deeper source claims",
+                    () -> assertEquals(Optional.of(ROOT), owner.owner("doc/guide.adoc"),
+                            "A root module owns a top-level path"),
+                    () -> assertEquals(Optional.of(ROOT), owner.owner("pm-core/src/main/X.java"),
+                            "A root module owns a nested path"));
+        }
+
+        @Test
+        @DisplayName("reports a path of no source as unowned")
+        void reportsAnUnownedPath() {
+            assertTrue(owningModule().owner("outside/file.java").isEmpty(),
+                    "A path outside every source has no owner");
+        }
+    }
+
+    @Nested
+    @DisplayName("of a build system whose discovery job could not run")
+    class Widening {
+
+        @Test
+        @DisplayName("widens the paths it claims to the whole tree")
+        void widensToTheWholeTree() {
+            var plan = derive(List.of("services/" + APP + "/src/main/java/X.java"), Set.of(MAVEN));
+
+            var command = command(plan.commands(), "compile");
+
+            assertAll("A widened build system builds the whole tree",
+                    () -> assertEquals(VerificationPlan.Scope.WHOLE_TREE, command.scope(),
+                            "The command is scoped to the whole tree"),
+                    () -> assertNull(command.module(), "A whole-tree command names no module"),
+                    () -> assertEquals(Set.of(CanonicalBuildVerb.COMPILE), plan.buildCommands(),
+                            "The widened path still derives its build class"));
+        }
+
+        @Test
+        @DisplayName("leaves a build system whose job ran scoped to its module")
+        void leavesARunningBuildSystemScoped() {
+            var plan = derive(List.of("services/" + APP + "/src/main/java/X.java"), Set.of(DOCUMENTATION));
+
+            assertEquals(VerificationPlan.Scope.MODULE, command(plan.commands(), "compile").scope(),
+                    "Only the widened build system's paths widen");
+        }
+    }
+
+    @Nested
+    @DisplayName("over any list of paths")
+    class PathLists {
+
+        @Test
+        @DisplayName("gives one result over the union of declared paths and target files")
+        void givesOneResultOverTheUnion() {
+            var declared = List.of("services/" + APP + "/src/main/java/X.java", "services/" + APP + "/pom.xml");
+            var targetFiles = List.of("services/" + APP + "/src/test/java/XTest.java", "services/" + APP + "/pom.xml");
+
+            var plan = derive(concat(declared, targetFiles));
+
+            assertAll("The union derives one command set",
+                    () -> assertEquals(List.of(), plan.unverified(), "Every path of the union is verified"),
+                    () -> assertEquals(4, plan.commands().size(), "Each command occurs once over the union"),
+                    () -> assertEquals(Set.of("compile", "verify", "test-compile", "module-tests"),
+                            plan.commands().stream().map(VerificationPlan.Command::verb)
+                                    .collect(Collectors.toSet()),
+                            "The union carries every build class's verbs"));
+        }
+
+        @Test
+        @DisplayName("does not fail on an empty list")
+        void doesNotFailOnAnEmptyList() {
+            var plan = derive(List.of());
+
+            assertAll("An empty list is no error",
+                    () -> assertTrue(plan.commands().isEmpty(), "An empty list derives no command"),
+                    () -> assertTrue(plan.unverified().isEmpty(), "An empty list verifies every path it has"),
+                    () -> assertTrue(plan.buildCommands().isEmpty(), "An empty list derives no build"));
+        }
+
+        private static List<String> concat(List<String> first, List<String> second) {
+            var all = new ArrayList<>(first);
+            all.addAll(second);
+            return all;
+        }
+    }
+
+    @Nested
+    @DisplayName("of an absent map")
+    class AbsentMap {
+
+        @Test
+        @DisplayName("refuses instead of returning an empty set")
+        void refusesAnAbsentMap() {
+            var refusal = new BuildMapRefusal(BuildMapRefusal.Code.UNSEEDED, ".marshall/config/build-map.json",
+                    Generators.nonBlankStrings().next());
+
+            var outcome = DeriveVerification.derive(new BuildMapReader.Reading.Refused(refusal), owningModule(),
+                    List.of("services/" + APP + "/src/main/java/X.java"), Set.of(), validatingVerbs());
+
+            var refused = assertInstanceOf(DeriveVerification.Outcome.Refused.class, outcome,
+                    "An absent map refuses the derivation");
+            assertAll("The refusal is the reader's own",
+                    () -> assertEquals(BuildMapRefusal.Code.UNSEEDED, refused.refusal().code(),
+                            "The refusal keeps the reader's code"),
+                    () -> assertFalse(refused.refusal().diagnostic().isEmpty(),
+                            "The refusal keeps its diagnostic"));
+        }
+    }
+}

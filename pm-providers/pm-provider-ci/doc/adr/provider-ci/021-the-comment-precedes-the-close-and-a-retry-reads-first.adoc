@@ -26,10 +26,13 @@ not post the reason twice. A cancel over a head must not touch a run of another 
 == Decision
 
 `ci.pr-close` reads the pull request's state first. A merged pull request is `REJECTED` and is not touched; an
-already-closed one is `ALREADY_CLOSED` and changes nothing; an open one gets the reason comment and is closed
-afterwards, with the comment posted first. A comment that was posted and a close that failed is
-`COMMENT_POSTED_CLOSE_FAILED`. Because the state is read first, a retry after a close that took effect posts no second
-comment. `ci.cancel-run` lists the runs of the named head and cancels only those still in progress or queued; a finished
+already-closed one is `ALREADY_CLOSED` and changes nothing; an open one checks bounded existing comments/notes first
+for a marker carrying the operation and reason (`<!-- plan-marshall:ci.pr-close -->`), posts the marked reason comment if
+absent, and closes afterwards. A comment that was posted and a close that failed is `COMMENT_POSTED_CLOSE_FAILED`.
+Because a retry reads both the state and the bounded comment list first, a retry after a failed close that took effect
+finds the closed state and a retry while the pull request remained open finds the marker comment and closes without
+posting a second comment; if the comment read is cut before finding the marker, the retry posts nothing new and answers
+`COMMENT_POSTED_CLOSE_FAILED` with a `null` comment id (`Result.complete()` `false`). `ci.cancel-run` lists the runs of the named head and cancels only those still in progress or queued; a finished
 run is reported as finished and is never touched, a run of another head is not listed at all, and a run the forge refuses
 to cancel is reported with its cause. Both are write operations.
 
@@ -43,8 +46,11 @@ to cancel is reported with its cause. Both are write operations.
 
 == Consequences
 
-A retry is safe for the close in the failure the rule names (a close that took effect while the client saw a failure),
-and it costs one state read on every call. A forge that words a cancel refusal differently reports it as a cause rather
+A retry is safe both when a prior close took effect (detected by reading state) and when a prior close failed leaving
+the pull request open (detected by reading bounded comments/notes for the operation marker before posting); on a cut comment
+read without a matching marker, nothing is posted and the comment remains unknown (`COMMENT_POSTED_CLOSE_FAILED` with
+`null` comment id; if a match was already found before the cut, its id is reused and the close proceeds). It costs
+one state read and, while open, a bounded comment/note read. A forge that words a cancel refusal differently reports it as a cause rather
 than a failure of the operation. GitHub needs `actions: write` for the cancel, the one member the specification's App
 permission list lacks (it names `actions: read`); the operator's answer of 2026-12-13 was to implement the cancel with
 `actions: write` and to report the list's gap in the owed-outside register.

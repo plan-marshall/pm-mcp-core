@@ -54,7 +54,9 @@ The periodic sweep runs over the enrolled projects and the machine at the derive
 . *Disk use*: the size of the machine store, recorded with when it was measured for the metric `runtime.disk.machine_store` (link:03-runtime-metrics.adoc#runtime-metrics[The Runtime's Metrics]).
 . *The cleanup's check*: the first pass after the start and the first pass of each new UTC day compute the work history due and open a cleanup job where its rules say so (link:../timeouts/03-retention-harness-config.adoc#cleanup[One Cleanup]).
 
-The quiet-window retirement of `arch-constraint` lessons is a verdict on a lesson, not residue: it stays an act of `pm-operator sweep --apply` and never runs by itself. A stale lease is not a sweep step: its release is the per-project recovery's leases step (<<per-project-recovery>>), and the sweep's only step today is the pending-entry re-judgement above.
+The quiet-window retirement of `arch-constraint` lessons is a verdict on a lesson, not residue: it stays an act of `pm-operator sweep --apply` and never runs by itself. A stale lease is not a sweep step: its release is the per-project recovery's leases step (<<per-project-recovery>>). The steps and the run surface are described in
+link:../../../pm-runtime/doc/developer/runtime-start.adoc#_the_residue_sweeps_and_the_sweep_run[the Runtime Start Developer Guide]; each step selects either from the end of the item itself or, where it removes by a retention period, from a positively evidenced end with a recorded instant older than that period
+(link:../../../pm-runtime/doc/adr/runtime-start/027-a-retention-step-selects-by-end-evidence-and-age.adoc[ADR runtime-start/027]).
 
 [#runtime-self-watch]
 === Runtime Self-Watch

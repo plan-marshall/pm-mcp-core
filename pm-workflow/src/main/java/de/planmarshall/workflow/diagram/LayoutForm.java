@@ -68,8 +68,10 @@ record LayoutForm(int width, int height, LayoutDirection direction, List<Node> n
      * @param back   whether the edge closes a cycle: it is the edge the depth-first search found into a node of its own
      *               stack, so the layering leaves it out and the edge is drawn against the direction of its layers
      *               and marked; a self-loop closes a cycle over its own node and is drawn as a loop beside its box
-     * @param points the corners of the polyline, from the source border to the target border: two points for an edge
-     *               between adjacent layers, one more point per crossed layer
+     * @param points the corners of the axis-aligned polyline, from the source border to the target border: two points
+     *               for the run out of the source layer, two for the run into the target layer and two per crossed
+     *               layer's free corridor, adjacent equal points dropped and a point that lies on the line of its
+     *               neighbours kept; a self-loop's corners replace this shape
      */
     @Builder
     record Edge(String from, String to, String kind, String label, boolean back, List<Point> points) {

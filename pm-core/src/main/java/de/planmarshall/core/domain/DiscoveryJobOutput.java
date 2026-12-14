@@ -106,8 +106,9 @@ List<ExternalDependency> externalDependencies, List<String> diagnostics) {
     }
 
     /**
-     * @throws NullPointerException if the outcome is {@code null}; a list the caller states neither way is the empty
-     *                              one, because an absent entry and an empty one are the same fact here
+     * @throws NullPointerException     if the outcome is {@code null}; a list the caller states neither way is the empty
+     *                                  one, because an absent entry and an empty one are the same fact here
+     * @throws IllegalArgumentException if a job that did not run states facts
      */
     public DiscoveryJobOutput {
         Objects.requireNonNull(outcome, "outcome");
@@ -118,6 +119,11 @@ List<ExternalDependency> externalDependencies, List<String> diagnostics) {
         moduleDependencies = copy(moduleDependencies);
         externalDependencies = copy(externalDependencies);
         diagnostics = copy(diagnostics);
+        if (outcome != Outcome.RAN && (!activeProfiles.isEmpty() || !optionalProfiles.isEmpty()
+                || !plugins.isEmpty() || !sourceSets.isEmpty() || !moduleDependencies.isEmpty()
+                || !externalDependencies.isEmpty() || !diagnostics.isEmpty())) {
+            throw new IllegalArgumentException("A job that did not run states no facts: " + outcome.wireName());
+        }
     }
 
     /** @return whether the job ran, so that the facts of this value are the parsed output */

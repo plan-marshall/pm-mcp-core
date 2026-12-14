@@ -256,6 +256,15 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      */
     public static final String PENDING_ENTRY_REMOVED = "pending_entry_removed";
 
+    /** The event of one removal of technical residue by the periodic sweep. */
+    public static final String TECHNICAL_RESIDUE_REMOVED = "technical_residue_removed";
+
+    /** The detail that names the identifier of a removed residue item. */
+    public static final String DETAIL_ID = "id";
+
+    /** The detail that names the positive evidence a residue removal rested on. */
+    public static final String DETAIL_EVIDENCE = "evidence";
+
     /** The detail of a removed pending entry that names the entry by its id. */
     public static final String DETAIL_ENTRY_ID = "entry_id";
 
@@ -398,6 +407,28 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
         return new AuditEvent(PENDING_ENTRY_REMOVED, CATEGORY_STORE, OUTCOME_SUCCEEDED,
                 Map.of(DETAIL_ENTRY_ID, Objects.requireNonNull(entryId, "entryId"), DETAIL_STORE,
                         Objects.requireNonNull(directory, DETAIL_STORE), DETAIL_REMOVED_AT,
+                        Objects.requireNonNull(removedAt, "removedAt").toString(), DETAIL_TRANSACTION_ID,
+                        Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT)));
+    }
+
+    /**
+     * The record of one removal of technical residue by the periodic sweep (Timeouts &amp; Budgets § Retention &amp;
+     * Rotation, Store Schemas § Evidence-Based Removal Sweeps): the kind of the removed item, its identifier, the
+     * positive evidence the selection rested on, and the instant of the run. Each removed item carries one record.
+     *
+     * @param kind          the closed kind of the removed item, for example {@code workspace_rows.closed_finding}
+     * @param id            the identifier of the removed item
+     * @param evidence      the positive end evidence the removal rested on
+     * @param removedAt     the instant of the sweep's run
+     * @param transactionId the id of this one record, by which a record handed over again is recognised as the same
+     * @return the record of the removal
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static AuditEvent technicalResidueRemoved(String kind, String id, String evidence, Instant removedAt,
+            String transactionId) {
+        return new AuditEvent(TECHNICAL_RESIDUE_REMOVED, CATEGORY_STORE, OUTCOME_SUCCEEDED,
+                Map.of(DETAIL_KIND, Objects.requireNonNull(kind, "kind"), DETAIL_ID, Objects.requireNonNull(id, "id"),
+                        DETAIL_EVIDENCE, Objects.requireNonNull(evidence, DETAIL_EVIDENCE), DETAIL_REMOVED_AT,
                         Objects.requireNonNull(removedAt, "removedAt").toString(), DETAIL_TRANSACTION_ID,
                         Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT)));
     }

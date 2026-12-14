@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -41,6 +42,7 @@ import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Result;
 import de.planmarshall.provider.http.testing.generators.HttpGenerators;
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.mockwebserver.EnableMockWebServer;
 import de.cuioss.test.mockwebserver.URIBuilder;
@@ -54,6 +56,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The GitHub CI provider's new operations against a mock GitHub API: the check read with its completeness, the
@@ -134,17 +137,32 @@ class GitHubCiOperationsTest {
         };
     }
 
+    private URI baseUri;
+    private GitHubCiProvider provider;
+
     @BeforeEach
     void start(URIBuilder uriBuilder) {
         URI root = uriBuilder.build();
-        var base = URI.create(root.getScheme() + "://" + root.getHost() + ":" + root.getPort() + "/");
-        var http = new HttpClient(HttpGenerators.endpointAt(base).next(), () -> Optional.of("ghs_" + NAME),
+        baseUri = URI.create(root.getScheme() + "://" + root.getHost() + ":" + root.getPort() + "/");
+        var http = new HttpClient(HttpGenerators.endpointAt(baseUri).next(), () -> Optional.of("ghs_" + NAME),
                 InstallationTokens.HEADERS);
         clients.add(http);
         provider = GitHubCiProvider.forToken(WEB_ORIGIN, http, () -> Optional.of("ghs_" + NAME));
     }
 
-    private GitHubCiProvider provider;
+    private GitHubCiProvider appProvider(String userToken, String installToken) {
+        var installHttp = new HttpClient(HttpGenerators.endpointAt(baseUri).next(), () -> Optional.of(installToken),
+                InstallationTokens.HEADERS);
+        var userHttp = new HttpClient(HttpGenerators.endpointAt(baseUri).next(), () -> Optional.of(userToken),
+                InstallationTokens.HEADERS);
+        var appHttp = new HttpClient(HttpGenerators.endpointAt(baseUri).next(), () -> Optional.of("jwt_" + NAME),
+                InstallationTokens.HEADERS);
+        clients.add(installHttp);
+        clients.add(userHttp);
+        clients.add(appHttp);
+        return GitHubCiProvider.forApp(WEB_ORIGIN, installHttp, new GitHubClient(appHttp, GitHubClient.GRAPHQL_PATH),
+                userHttp);
+    }
 
     @AfterEach
     void closeClients() {
@@ -203,9 +221,28 @@ class GitHubCiOperationsTest {
         CheckRuns runs = result.value();
         assertAll("the complete check read",
                 () -> assertTrue(result.isOk(), "the check read is an OK result"),
+                () -> assertTrue(result.complete(), "a complete check result is complete"),
                 () -> assertEquals(CheckRuns.Completeness.COMPLETE, runs.completeness(), "the read is complete"),
+                () -> assertTrue(runs.hasChecks(), "the passing read saw checks"),
                 () -> assertTrue(runs.green(), "a complete passing read is green"),
                 () -> assertEquals(2, runs.checks().size(), "every check of the commit is read"));
+    }
+
+    @Test
+    @DisplayName("checks reports a complete empty check-run list as not green")
+    void checksEmptyIsNotGreen() {
+        on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100", json(checksBody()));
+
+        Result<CheckRuns> result = provider.checks(REPOSITORY, SHA);
+
+        CheckRuns runs = result.value();
+        assertAll("the empty check read",
+                () -> assertTrue(result.isOk(), "an empty check read is an OK result"),
+                () -> assertTrue(result.complete(), "an empty check result is complete"),
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, runs.completeness(),
+                        "the empty check read is complete"),
+                () -> assertFalse(runs.hasChecks(), "an empty check read saw no checks"),
+                () -> assertFalse(runs.green(), "an empty check read is never green"));
     }
 
     @Test
@@ -223,6 +260,7 @@ class GitHubCiOperationsTest {
         CheckRuns runs = result.value();
         assertAll("the refused check-run read",
                 () -> assertTrue(result.isOk(), "the fallback read answers OK"),
+                () -> assertFalse(result.complete(), "an incomplete check result is false"),
                 () -> assertEquals(CheckRuns.Completeness.INCOMPLETE, runs.completeness(), "the read is incomplete"),
                 () -> assertFalse(runs.green(), "an all-green incomplete read is never green"),
                 () -> assertEquals("ci/build", runs.checks().getFirst().name(), "the commit status is a check"));
@@ -239,6 +277,7 @@ class GitHubCiOperationsTest {
         Result<CheckRuns> result = provider.checks(REPOSITORY, SHA);
 
         assertAll("the cut check read",
+                () -> assertFalse(result.complete(), "a cut check result is incomplete"),
                 () -> assertEquals(CheckRuns.Completeness.INCOMPLETE, result.value().completeness(),
                         "a page cap is incomplete"),
                 () -> assertFalse(result.value().green(), "a cut read is never green"));
@@ -371,7 +410,9 @@ class GitHubCiOperationsTest {
 
         Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", null);
 
-        assertFalse(result.value().complete(), "a cut list is reported incomplete");
+        assertAll("the cut pull-request list",
+                () -> assertFalse(result.value().complete(), "a cut list is reported incomplete"),
+                () -> assertFalse(result.complete(), "a cut lookup mirrors Result.complete"));
     }
 
     @Test
@@ -387,18 +428,25 @@ class GitHubCiOperationsTest {
     }
 
     @Test
-    @DisplayName("closePullRequest posts the reason comment and closes the pull request")
+    @DisplayName("closePullRequest posts the marked reason comment and closes the pull request")
     void closePostsCommentThenCloses() {
+        String reason = Generators.nonBlankStrings().next();
         on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100", json("[]"));
         on("POST", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments", json("{\"id\":991}"));
         patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
 
-        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, "closing the plan");
+        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, reason);
 
+        var postedBody = (Map<?, ?>) bodyOf(routing.requests().stream()
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
+                .findFirst().orElseThrow());
         assertAll("the closed pull request",
                 () -> assertTrue(result.isOk(), "the close is an OK result"),
                 () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(), "the pull request is closed"),
-                () -> assertEquals("991", result.value().commentId(), "the comment id is carried"));
+                () -> assertEquals("991", result.value().commentId(), "the comment id is carried"),
+                () -> assertEquals("<!-- plan-marshall:ci.pr-close -->\n" + reason, postedBody.get("body"),
+                        "the comment carries the operation marker"));
     }
 
     @Test
@@ -428,10 +476,11 @@ class GitHubCiOperationsTest {
     }
 
     @Test
-    @DisplayName("a retry after a failed close posts no second comment")
+    @DisplayName("a retry after a failed close that closed stops without posting a second comment")
     void retryAfterFailedClosePostsNoSecondComment() {
         on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
         on("GET", PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100", json("[]"));
         on("POST", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments", json("{\"id\":991}"));
         patches.put(PULL_PATH, httpError(500, "{\"message\":\"boom\"}"));
 
@@ -439,13 +488,71 @@ class GitHubCiOperationsTest {
         Result<PullRequestClosure> retried = provider.closePullRequest(PULL_REQUEST, "closing the plan");
 
         long comments = routing.requests().stream()
-                .filter(request -> request.getTarget().endsWith("/comments")).count();
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
+                .count();
         assertAll("the retried close",
                 () -> assertSame(PullRequestClosure.Outcome.COMMENT_POSTED_CLOSE_FAILED, failed.value().outcome(),
                         "a posted comment whose close failed is reported"),
                 () -> assertSame(PullRequestClosure.Outcome.ALREADY_CLOSED, retried.value().outcome(),
                         "the retry reads the closed state"),
                 () -> assertEquals(1, comments, "the retry posts no second comment"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {422, 429, 500})
+    @DisplayName("a retry while still open after close failure reuses the marked comment and closes")
+    void retryWhileStillOpenReusesMarkedComment(int closeFailureStatus) {
+        String reason = "closing the plan";
+        String existingComments = "[{\"id\":991,\"body\":"
+                + Json.write(PullRequestClosure.markedReason(reason)) + "}]";
+        on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100", json("[]"));
+        on("POST", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments", json("{\"id\":991}"));
+        patches.put(PULL_PATH, Routing.response(closeFailureStatus, "{\"message\":\"close failed\"}",
+                closeFailureStatus == 429 ? Map.of("Retry-After", "5") : Map.of()));
+
+        Result<PullRequestClosure> first = provider.closePullRequest(PULL_REQUEST, reason);
+
+        on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100", json(existingComments));
+        patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
+
+        Result<PullRequestClosure> retry = provider.closePullRequest(PULL_REQUEST, reason);
+
+        long commentPosts = routing.requests().stream()
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
+                .count();
+        assertAll("the open-PR close retry after " + closeFailureStatus,
+                () -> assertSame(PullRequestClosure.Outcome.COMMENT_POSTED_CLOSE_FAILED, first.value().outcome(),
+                        "first failed close reports comment posted"),
+                () -> assertSame(PullRequestClosure.Outcome.CLOSED, retry.value().outcome(),
+                        "retry closes using the existing comment"),
+                () -> assertEquals("991", retry.value().commentId(), "retry preserves the first comment id"),
+                () -> assertEquals(1, commentPosts, "retry never posts a duplicate comment"));
+    }
+
+    @Test
+    @DisplayName("a retry whose comment read is cut posts nothing new and returns unknown comment")
+    void retryWithCutCommentsPostsNothingNew() {
+        on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100",
+                Routing.response(200, "[{\"id\":100,\"body\":\"unrelated comment\"}]",
+                        Map.of("Content-Type", "application/json",
+                                "Link", "<https://other.example/next>; rel=\"next\"")));
+
+        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, "closing the plan");
+
+        long commentPosts = routing.requests().stream()
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
+                .count();
+        assertAll("the cut comment read on close",
+                () -> assertTrue(result.isOk(), "cut read answers with closure value"),
+                () -> assertSame(PullRequestClosure.Outcome.COMMENT_POSTED_CLOSE_FAILED, result.value().outcome(),
+                        "cut read refuses posting a second comment"),
+                () -> assertNull(result.value().commentId(), "unknown comment leaves commentId null"),
+                () -> assertFalse(result.complete(), "cut close retry reports incomplete Result"),
+                () -> assertEquals(0, commentPosts, "cut read posts no new reason comment"),
+                () -> assertTrue(patchRequests.isEmpty(), "cut read does not close on a guess"));
     }
 
     @Test
@@ -694,6 +801,7 @@ class GitHubCiOperationsTest {
     @DisplayName("closePullRequest propagates a failed reason comment")
     void closeCommentFailurePropagates() {
         on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100", json("[]"));
         on("POST", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments", httpError(500, "{}"));
 
         assertAll("the failed comment",
@@ -714,5 +822,64 @@ class GitHubCiOperationsTest {
                         provider.closePullRequest(PULL_REQUEST, " ").outcome(), "a blank reason is refused"),
                 () -> assertEquals(Result.Outcome.REJECTED, provider.cancelRun(REPOSITORY, " ").outcome(),
                         "a blank commit is refused by the cancel"));
+    }
+
+    @Test
+    @DisplayName("forApp sends the user token for createPullRequest, editPullRequestBody, closePullRequest and cancelRun")
+    void appWritesUseUserToken() {
+        String userToken = "gho_" + Generators.letterStrings(10, 16).next();
+        String installToken = "ghs_" + Generators.letterStrings(10, 16).next();
+        String expectedAuth = "Bearer " + userToken;
+        GitHubCiProvider app = appProvider(userToken, installToken);
+        String branch = Generators.letterStrings(4, 12).next();
+        String title = Generators.nonBlankStrings().next();
+        String body = Generators.nonBlankStrings().next();
+        String updatedBody = Generators.nonBlankStrings().next();
+        String reason = Generators.nonBlankStrings().next();
+
+        on("POST", REPOSITORY_PATH + "/pulls",
+                json("{\"number\":" + NUMBER + ",\"html_url\":\"" + WEB_ORIGIN + "/" + OWNER + "/" + NAME
+                        + "/pull/" + NUMBER + "\"}"));
+        app.createPullRequest(new PullRequestCreation(REPOSITORY, branch, "main", title, body, false));
+
+        patches.put(PULL_PATH, json("{\"number\":" + NUMBER + ",\"html_url\":\"" + WEB_ORIGIN + "/pull/" + NUMBER
+                + "\"}"));
+        app.editPullRequestBody(PULL_REQUEST, updatedBody);
+
+        on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100", json("[]"));
+        on("POST", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments", json("{\"id\":991}"));
+        patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
+        app.closePullRequest(PULL_REQUEST, reason);
+
+        on("GET", runsTarget(), json("{\"workflow_runs\":[" + run("1", "in_progress", SHA) + "]}"));
+        on("POST", REPOSITORY_PATH + "/actions/runs/1/cancel", json("{}"));
+        app.cancelRun(REPOSITORY, SHA);
+
+        assertAll("the App write credentials carry user token",
+                () -> assertEquals(expectedAuth,
+                        routing.requests().get(0).getHeaders().get("Authorization"),
+                        "App createPullRequest sends user token"),
+                () -> assertEquals(expectedAuth,
+                        patchRequests.get(0).getHeaders().get("Authorization"),
+                        "App editPullRequestBody sends user token"),
+                () -> assertEquals(expectedAuth,
+                        routing.requests().get(1).getHeaders().get("Authorization"),
+                        "App closePullRequest state read sends user token"),
+                () -> assertEquals(expectedAuth,
+                        routing.requests().get(2).getHeaders().get("Authorization"),
+                        "App closePullRequest notes read sends user token"),
+                () -> assertEquals(expectedAuth,
+                        routing.requests().get(3).getHeaders().get("Authorization"),
+                        "App closePullRequest comment post sends user token"),
+                () -> assertEquals(expectedAuth,
+                        patchRequests.get(1).getHeaders().get("Authorization"),
+                        "App closePullRequest patch close sends user token"),
+                () -> assertEquals(expectedAuth,
+                        routing.requests().get(4).getHeaders().get("Authorization"),
+                        "App cancelRun list read sends user token"),
+                () -> assertEquals(expectedAuth,
+                        routing.requests().get(5).getHeaders().get("Authorization"),
+                        "App cancelRun post cancel sends user token"));
     }
 }

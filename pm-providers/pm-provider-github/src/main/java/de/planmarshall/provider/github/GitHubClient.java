@@ -70,6 +70,7 @@ public final class GitHubClient {
     /** Page cap of the merge-queue read (100 entries per page). */
     static final int MAX_QUEUE_PAGES = 10;
     private static final String REPOS = "repos/";
+    private static final String ORGS = "orgs/";
     private static final String PULLS = "/pulls/";
     private static final String STATE = "state";
     private static final String STATUS = "status";
@@ -506,14 +507,15 @@ public final class GitHubClient {
                             .flatMap(GitHubClient::count).filter(held -> held == number).isPresent());
             if (member) {
                 // the entry is found, but a page that has a successor was not read to the queue's end
-                return Result.ok(QueueMembership.queued(!Json.bool(connection, PAGE_INFO, HAS_NEXT_PAGE)));
+                boolean complete = !Json.bool(connection, PAGE_INFO, HAS_NEXT_PAGE);
+                return Result.ok(QueueMembership.queued(complete), complete);
             }
             if (!Json.bool(connection, PAGE_INFO, HAS_NEXT_PAGE)) {
                 return Result.ok(QueueMembership.absent(true));
             }
             cursor = Json.string(connection, PAGE_INFO, "endCursor").orElse(null);
         }
-        return Result.ok(QueueMembership.absent(false));
+        return Result.ok(QueueMembership.absent(false), false);
     }
 
     /** The provider's own reason in an error body: {@code message} (GitHub) or {@code error}. */
@@ -632,6 +634,46 @@ public final class GitHubClient {
     }
 
     /**
+     * One existing comment on a pull request or issue, as the close retry checks.
+     *
+     * @param id   the comment id
+     * @param body the comment body
+     */
+    public record CommentRow(String id, String body) {
+    }
+
+    /**
+     * Lists comments on an issue or pull request ({@code GET /repos/{owner}/{repo}/issues/{number}/comments}),
+     * bounded by {@value #MAX_RUN_PAGES} pages.
+     *
+     * @param owner  the repository owner
+     * @param name   the repository name
+     * @param number the issue or pull request number
+     * @return the comments, with {@link Result#complete()} {@code false} if the page cap cut the read
+     */
+    public Result<List<CommentRow>> issueComments(String owner, String name, int number) {
+        PagedResult pages = http.getAll(REPOS + owner + "/" + name + ISSUES + number + "/comments?per_page=100",
+                MAX_RUN_PAGES);
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
+            return Result.failed(pages.last());
+        }
+        var rows = new ArrayList<CommentRow>();
+        for (String page : pages.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> comments)) {
+                return Result.of(Result.Outcome.FAILED, "a comment list page is not a JSON array");
+            }
+            for (Object comment : comments) {
+                Optional<String> id = text(comment, "id");
+                if (id.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED, "a comment entry carries no id");
+                }
+                rows.add(new CommentRow(id.get(), Json.string(comment, "body").orElse("")));
+            }
+        }
+        return Result.ok(List.copyOf(rows), pages.complete());
+    }
+
+    /**
      * Reads the App's own identity; the client must be authenticated with the App JWT.
      *
      * @return the App's slug and id; {@code AUTH_FAILED} for a refused App JWT
@@ -648,6 +690,50 @@ public final class GitHubClient {
             return Result.of(Result.Outcome.FAILED, "the app response carries no slug or id");
         }
         return Result.ok(new AppIdentity(slug.get(), id.get()));
+    }
+
+    /**
+     * Reads the installation id of the App on an organisation ({@code GET /orgs/{org}/installation}); the client must
+     * be authenticated with the App JWT.
+     *
+     * @param organisation the organisation login
+     * @return the installation id, or {@code NOT_FOUND} when the App has no installation for that organisation
+     */
+    public Result<Long> organisationInstallationId(String organisation) {
+        return installationId(ORGS + URLEncoder.encode(organisation, StandardCharsets.UTF_8) + "/installation");
+    }
+
+    /**
+     * Reads the installation id of the App covering one repository ({@code GET /repos/{owner}/{repo}/installation});
+     * the client must be authenticated with the App JWT.
+     *
+     * @param owner the repository owner
+     * @param name  the repository name
+     * @return the installation id, or {@code NOT_FOUND} when the App has no installation covering that repository
+     */
+    public Result<Long> repositoryInstallationId(String owner, String name) {
+        return installationId(REPOS + owner + "/" + name + "/installation");
+    }
+
+    private Result<Long> installationId(String path) {
+        Response response = http.get(path);
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        Optional<String> id = Json.string(Json.parseOrNull(response.body()).orElse(null), "id")
+                .filter(value -> !value.isBlank());
+        if (id.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the installation response carries no id");
+        }
+        try {
+            long parsed = Long.parseLong(id.get());
+            if (parsed <= 0) {
+                return Result.of(Result.Outcome.FAILED, "the installation response carries an invalid id");
+            }
+            return Result.ok(parsed);
+        } catch (NumberFormatException _) {
+            return Result.of(Result.Outcome.FAILED, "the installation response carries no numeric id");
+        }
     }
 
     /**
@@ -827,8 +913,9 @@ public final class GitHubClient {
             }
             checks.addAll(Objects.requireNonNull(pageChecks.value()));
         }
-        return Result.ok(pages.complete() ? CheckRuns.complete(checks)
-                : CheckRuns.incomplete(checks, "the check-run read reached its page cap"));
+        CheckRuns runs = pages.complete() ? CheckRuns.complete(checks)
+                : CheckRuns.incomplete(checks, "the check-run read reached its page cap");
+        return Result.ok(runs, runs.completeness().complete());
     }
 
     private static Result<List<CheckRuns.Check>> checkRunPage(String page) {
@@ -877,8 +964,9 @@ public final class GitHubClient {
                 || (suites.status() != 403 && suites.status() != 404)) {
             return Result.failed(suites);
         }
-        return Result.ok(CheckRuns.incomplete(checks,
-                "the credential cannot read the check runs of the commit; read the commit statuses and check suites"));
+        CheckRuns runs = CheckRuns.incomplete(checks,
+                "the credential cannot read the check runs of the commit; read the commit statuses and check suites");
+        return Result.ok(runs, runs.completeness().complete());
     }
 
     private static Result<List<CheckRuns.Check>> commitStatusChecks(Object json) {
@@ -1148,12 +1236,12 @@ public final class GitHubClient {
      * @return the repositories with the completeness of the read
      */
     public Result<OrganisationRead> organisationRepositories(String organisation) {
-        PagedResult pages = http.getAll("orgs/" + URLEncoder.encode(organisation, StandardCharsets.UTF_8)
+        PagedResult pages = http.getAll(ORGS + URLEncoder.encode(organisation, StandardCharsets.UTF_8)
                 + "/repos?type=all&per_page=100", MAX_ORGANISATION_PAGES);
         if (pages.pages().isEmpty()) {
             Response failed = pages.last();
             return failed.outcome() == Response.Outcome.HTTP_ERROR && (failed.status() == 404 || failed.status() == 403)
-                    ? Result.ok(new OrganisationRead(List.of(), CheckRuns.Completeness.NOT_VISIBLE))
+                    ? Result.ok(new OrganisationRead(List.of(), CheckRuns.Completeness.NOT_VISIBLE), false)
                     : Result.failed(failed);
         }
         if (!pages.last().isOk()) {
@@ -1166,9 +1254,11 @@ public final class GitHubClient {
         List<RepositorySlug> repositories = Objects.requireNonNull(read.value());
         Result<CheckRuns.Completeness> completeness = organisationCompleteness(organisation, pages.complete(),
                 repositories.size());
-        return completeness.isOk()
-                ? Result.ok(new OrganisationRead(repositories, completeness.value()))
-                : completeness.asFailure();
+        if (!completeness.isOk()) {
+            return completeness.asFailure();
+        }
+        CheckRuns.Completeness value = Objects.requireNonNull(completeness.value());
+        return Result.ok(new OrganisationRead(repositories, value), value.complete());
     }
 
     /**
@@ -1215,25 +1305,26 @@ public final class GitHubClient {
     }
 
     /**
-     * Reads the number of repositories GitHub reports for the organisation ({@code GET /orgs/{org}}). Its
-     * {@code total_private_repos} member is the owner's field and an installation token may not receive it; the
-     * comparison then covers the public population, which is the assumption this read rests on.
+     * Reads the number of repositories GitHub reports for the organisation ({@code GET /orgs/{org}}). Both
+     * {@code public_repos} and {@code total_private_repos} must be present: GitHub omits {@code total_private_repos}
+     * from an installation-token answer, in which case the read cannot show that no private repository sits outside
+     * the installation and fails closed as {@code NOT_VISIBLE}.
      *
      * @param organisation the organisation login
-     * @return the reported total, or the failed read
+     * @return the reported total, or a failed read when either count is absent
      */
     private Result<Integer> reportedRepositoryCount(String organisation) {
-        Response response = http.get("orgs/" + URLEncoder.encode(organisation, StandardCharsets.UTF_8));
+        Response response = http.get(ORGS + URLEncoder.encode(organisation, StandardCharsets.UTF_8));
         if (!response.isOk()) {
             return Result.failed(response);
         }
         Object json = Json.parseOrNull(response.body()).orElse(null);
         Optional<Integer> publicRepos = Json.string(json, "public_repos").flatMap(GitHubClient::count);
-        if (publicRepos.isEmpty()) {
-            return Result.of(Result.Outcome.FAILED, "the organisation answer carries no repository count");
+        Optional<Integer> privateRepos = Json.string(json, "total_private_repos").flatMap(GitHubClient::count);
+        if (publicRepos.isEmpty() || privateRepos.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the organisation answer carries no full repository count");
         }
-        int privateRepos = Json.string(json, "total_private_repos").flatMap(GitHubClient::count).orElse(0);
-        return Result.ok(publicRepos.get() + privateRepos);
+        return Result.ok(publicRepos.get() + privateRepos.get());
     }
 
     /**
@@ -1278,11 +1369,13 @@ public final class GitHubClient {
             hits.addAll(answer.hits());
             Optional<URI> next = Optional.ofNullable(response.next());
             if (next.isEmpty()) {
-                return Result.ok(new SearchAnswer(hits, searchCompleteness(flagged, capped, totalCount, hits.size())));
+                CheckRuns.Completeness completeness = searchCompleteness(flagged, capped, totalCount, hits.size());
+                return Result.ok(new SearchAnswer(hits, completeness), completeness.complete());
             }
             if (page >= MAX_SEARCH_PAGES || !http.endpoint().sameOrigin(next.get())) {
                 capped = true;
-                return Result.ok(new SearchAnswer(hits, searchCompleteness(flagged, capped, totalCount, hits.size())));
+                CheckRuns.Completeness completeness = searchCompleteness(flagged, capped, totalCount, hits.size());
+                return Result.ok(new SearchAnswer(hits, completeness), completeness.complete());
             }
             response = http.getWithHeaders(next.get().toString(), TEXT_MATCH_HEADERS).response();
         }
@@ -1359,10 +1452,15 @@ public final class GitHubClient {
     }
 
     /**
-     * Reads one file of a repository at a ref ({@code GET /repos/{owner}/{repo}/contents/{path}?ref=}). A directory, a
-     * symbolic link and a submodule are the closed {@link RepositoryFile.Refusal refusals} and are never followed; a
-     * file above GitHub's one-megabyte inline limit is answered with an empty content and
-     * {@link CheckRuns.Completeness#PROVIDER_RESULT_CAP}.
+     * Reads one file of a repository at a ref, first pinning {@code ref} to its commit id
+     * ({@code GET /repos/{owner}/{repo}/commits/{ref}}), then reading the content
+     * ({@code GET /repos/{owner}/{repo}/contents/{path}?ref={sha}}) and verifying the parent tree entry at that same
+     * commit ({@code GET /repos/{owner}/{repo}/git/trees/{tree}}) so a symlink resolved by the Contents endpoint as
+     * {@code type: file} is still refused via its Git mode {@code 120000} and branch movement between requests cannot
+     * mix entries across revisions. A directory, a symbolic link and a submodule are the closed
+     * {@link RepositoryFile.Refusal refusals} and are never followed; a file above GitHub's one-megabyte inline limit is
+     * answered with an empty content and {@link CheckRuns.Completeness#PROVIDER_RESULT_CAP}. The caller's {@code ref}
+     * is preserved on the returned value.
      *
      * @param owner the repository owner
      * @param name  the repository name
@@ -1372,8 +1470,13 @@ public final class GitHubClient {
      *         that is no file
      */
     public Result<RepositoryFile> repositoryFile(String owner, String name, String path, String ref) {
+        Result<String> resolved = commitShaOf(owner, name, ref);
+        if (!resolved.isOk()) {
+            return resolved.asFailure();
+        }
+        String commitSha = Objects.requireNonNull(resolved.value());
         Response response = http.get(REPOS + owner + "/" + name + "/contents/" + encodedPath(path) + "?ref="
-                + URLEncoder.encode(ref, StandardCharsets.UTF_8));
+                + URLEncoder.encode(commitSha, StandardCharsets.UTF_8));
         if (!response.isOk()) {
             return Result.failed(response);
         }
@@ -1386,12 +1489,79 @@ public final class GitHubClient {
             return Result.of(Result.Outcome.FAILED, "the contents answer names no entry type");
         }
         return switch (type.get()) {
-            case "file" -> fileOf(json, path, ref);
+            case "file" -> verifyTreeEntryAndReadFile(owner, name, path, ref, commitSha, json);
             case "dir" -> Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.DIRECTORY.detail());
             case "symlink" -> Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SYMBOLIC_LINK.detail());
             case "submodule" -> Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SUBMODULE.detail());
             default -> Result.of(Result.Outcome.FAILED, "the contents answer names no file entry");
         };
+    }
+
+    private Result<String> commitShaOf(String owner, String name, String ref) {
+        String encodedRef = URLEncoder.encode(ref, StandardCharsets.UTF_8).replace("+", "%20");
+        Response response = http.get(REPOS + owner + "/" + name + COMMITS + encodedRef);
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        return text(Json.parseOrNull(response.body()).orElse(null), "sha")
+                .map(Result::ok)
+                .orElseGet(() -> Result.of(Result.Outcome.FAILED, "the commit answer carries no commit id"));
+    }
+
+    private Result<RepositoryFile> verifyTreeEntryAndReadFile(String owner, String name, String path, String ref,
+            String commitSha, @Nullable Object contentsJson) {
+        int slash = path.lastIndexOf('/');
+        String treeSpec = slash < 0 ? commitSha : commitSha + ":" + path.substring(0, slash);
+        String entryName = slash < 0 ? path : path.substring(slash + 1);
+        String encodedSpec = URLEncoder.encode(treeSpec, StandardCharsets.UTF_8).replace("+", "%20");
+        Response treeResponse = http.get(REPOS + owner + "/" + name + "/git/trees/" + encodedSpec);
+        if (!treeResponse.isOk()) {
+            return Result.failed(treeResponse);
+        }
+        Object treeJson = Json.parseOrNull(treeResponse.body()).orElse(null);
+        if (treeJson == null || !(Json.at(treeJson, "tree").orElse(null) instanceof List<?> entries)) {
+            return Result.of(Result.Outcome.FAILED, "the tree answer carries no entries");
+        }
+        for (Object entry : entries) {
+            if (entryName.equals(text(entry, "path").orElse(null))) {
+                return verifyTreeModeAndSha(entry, contentsJson, path, ref);
+            }
+        }
+        if (Json.bool(treeJson, "truncated")) {
+            return Result.of(Result.Outcome.FAILED, "the parent tree answer was truncated");
+        }
+        return Result.of(Result.Outcome.FAILED, "the parent tree answer names no file entry");
+    }
+
+    private static Result<RepositoryFile> verifyTreeModeAndSha(Object matched, @Nullable Object contentsJson,
+            String path, String ref) {
+        Optional<String> modeValue = text(matched, "mode");
+        Optional<String> treeSha = text(matched, "sha");
+        if (modeValue.isEmpty() || treeSha.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the tree entry carries no mode or identity");
+        }
+        Optional<RepositoryFile.Refusal> refused = treeEntryRefusal(modeValue.get(), text(matched, "type").orElse(""));
+        if (refused.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refused.get().detail());
+        }
+        Optional<String> contentsSha = text(contentsJson, "sha");
+        if (contentsSha.isPresent() && !contentsSha.get().equals(treeSha.get())) {
+            return Result.of(Result.Outcome.REJECTED, "the entry changed while it was read");
+        }
+        return fileOf(contentsJson, path, ref);
+    }
+
+    private static Optional<RepositoryFile.Refusal> treeEntryRefusal(String mode, String entryType) {
+        if ("120000".equals(mode)) {
+            return Optional.of(RepositoryFile.Refusal.SYMBOLIC_LINK);
+        }
+        if ("040000".equals(mode) || "tree".equals(entryType)) {
+            return Optional.of(RepositoryFile.Refusal.DIRECTORY);
+        }
+        if ("160000".equals(mode) || "commit".equals(entryType)) {
+            return Optional.of(RepositoryFile.Refusal.SUBMODULE);
+        }
+        return Optional.empty();
     }
 
     /**
