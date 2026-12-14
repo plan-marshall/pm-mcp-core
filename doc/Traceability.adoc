@@ -788,7 +788,8 @@ link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-closed-un
 Answer],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/020-an-incomplete-check-read-is-never-green.adoc[ADR provider-ci/020],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/021-the-comment-precedes-the-close-and-a-retry-reads-first.adoc[ADR provider-ci/021],
-link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/022-the-closed-unsupported-answer-is-its-own-outcome.adoc[ADR provider-ci/022]
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/022-the-closed-unsupported-answer-is-its-own-outcome.adoc[ADR provider-ci/022],
+link:../pm-providers/pm-provider-gitlab/doc/adr/provider-gitlab/001-the-head-owner-is-read-from-the-source-project.adoc[ADR provider-gitlab/001]
 
 Implementation (Forgejo as a CI provider: the issue source and the pull-request reads of the contract over the Forgejo
 REST API (`/api/v1`) with the native variant only — `ci.whoami` on `GET /user` with the token kind
@@ -2279,7 +2280,8 @@ link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/g
 Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[CI Provider Contract Developer Guide § The Granted Reads Beyond the Project],
 link:../pm-providers/pm-provider-github/doc/developer/provider-github.adoc[`provider-github` Developer Guide § The Granted Reads Beyond the Project],
 link:../pm-providers/pm-provider-gitlab/doc/developer/provider-gitlab.adoc[`provider-gitlab` Developer Guide § The Granted Reads Beyond the Project],
-link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023]
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/001-a-granted-query-holds-no-scope-of-its-own.adoc[ADR provider-github/001]
 
 Implementation (Forgejo, the provider module of Codeberg and every Forgejo or Gitea forge, on the native variant only:
 `ci.whoami` on `GET /user` with the token kind `forgejo_access_token`, the issue source `ci.issue-view` and
@@ -2701,7 +2703,8 @@ link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/g
 link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiOperationValuesTest.java[CiOperationValuesTest]
 
 Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[CI Provider Contract Developer Guide § The Granted Reads Beyond the Project],
-link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023]
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/001-a-granted-query-holds-no-scope-of-its-own.adoc[ADR provider-github/001]
 
 [#PM-SEC-3]
 === PM-SEC-3: Operator Channel Isolation (Operator CLI & Paired Web Devices)
