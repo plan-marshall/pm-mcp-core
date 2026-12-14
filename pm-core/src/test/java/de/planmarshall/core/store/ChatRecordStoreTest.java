@@ -17,16 +17,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
-import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.store.ChatRecord.Scope;
 import de.planmarshall.core.store.ChatRecord.ScopeType;
 import de.planmarshall.core.store.ChatRecord.State;
@@ -62,41 +68,16 @@ class ChatRecordStoreTest {
         store = new ChatRecordStore(root);
     }
 
-    @Test
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("directoryRows")
     @DisplayName("each subject maps to its stated chat directory")
-    void eachSubjectMapsToItsStatedDirectory() {
-        var rows = List.of(
-                new DirectoryRow(new Subject(SubjectKind.PLAN, planId), new Scope(ScopeType.PLAN, planId),
-                        "plans/" + planId + "/chat"),
-                new DirectoryRow(new Subject(SubjectKind.EPIC, epicId), new Scope(ScopeType.EPIC, epicId),
-                        "epics/" + epicId + "/chat"),
-                new DirectoryRow(new Subject(SubjectKind.DECOMPOSITION_DRAFT, epicId),
-                        new Scope(ScopeType.EPIC, epicId), "epics/" + epicId + "/chat"),
-                new DirectoryRow(new Subject(SubjectKind.REGISTER, epicId), new Scope(ScopeType.EPIC, epicId),
-                        "epics/" + epicId + "/chat"),
-                new DirectoryRow(new Subject(SubjectKind.REGISTER_ITEM, "EI-1"), new Scope(ScopeType.EPIC, epicId),
-                        "epics/" + epicId + "/chat"),
-                new DirectoryRow(new Subject(SubjectKind.DECISION, decisionId), new Scope(ScopeType.PLAN, planId),
-                        "plans/" + planId + "/chat"),
-                new DirectoryRow(new Subject(SubjectKind.DECISION, decisionId), new Scope(ScopeType.EPIC, epicId),
-                        "epics/" + epicId + "/chat"),
-                new DirectoryRow(new Subject(SubjectKind.DECISION, decisionId), new Scope(ScopeType.WORKSPACE, null),
-                        "workspace/chat"),
-                new DirectoryRow(new Subject(SubjectKind.START_PLAN, entryId), new Scope(ScopeType.WORKSPACE, null),
-                        "pending/" + entryId + "/chat"),
-                new DirectoryRow(new Subject(SubjectKind.START_EPIC, entryId), new Scope(ScopeType.WORKSPACE, null),
-                        "pending/" + entryId + "/chat"),
-                new DirectoryRow(new Subject(SubjectKind.ENDED_PLAN, planId), new Scope(ScopeType.WORKSPACE, null),
-                        "archive/" + planId + "/chat"),
-                new DirectoryRow(new Subject(SubjectKind.ENDED_EPIC, epicId), new Scope(ScopeType.WORKSPACE, null),
-                        "epics/" + epicId + "/chat"));
+    void eachSubjectMapsToItsStatedDirectory(String description, Subject subject, Scope scope, String expected) {
+        var relative = ChatRecordStore.relativeDirectory(subject, scope);
 
-        assertAll("Every subject resolves to its stated location", rows.stream().map(row -> () -> {
-            var relative = ChatRecordStore.relativeDirectory(row.subject(), row.scope());
-            assertEquals(row.expected(), relative, "the location should be the stated chat directory");
-            assertEquals(root.resolve(row.expected()).normalize(), store.chatDirectory(row.subject(), row.scope()),
-                    "the store should resolve the chat directory under its root");
-        }));
+        assertAll(
+                () -> assertEquals(expected, relative, "the location should be the stated chat directory"),
+                () -> assertEquals(root.resolve(expected).normalize(), store.chatDirectory(subject, scope),
+                        "the store should resolve the directory under its root"));
     }
 
     @Test
@@ -112,6 +93,35 @@ class ChatRecordStoreTest {
                 () -> assertEquals(first, second, "the second open should answer the open chat"),
                 () -> assertEquals(State.OPEN, second.state(), "the answered chat should still be open"),
                 () -> assertEquals(first.chatId(), second.chatId(), "the chat id should not change"));
+    }
+
+    @Test
+    @DisplayName("two store instances open one chat for the same subject concurrently")
+    void twoStoreInstancesOpenOneChatConcurrently() throws Exception {
+        var subject = new Subject(SubjectKind.PLAN, planId);
+        var scope = new Scope(ScopeType.PLAN, planId);
+        var secondStore = new ChatRecordStore(root);
+        var executor = Executors.newFixedThreadPool(8);
+        try {
+            var opened = IntStream.range(0, 16)
+                    .mapToObj(index -> executor.submit(() -> (index % 2 == 0 ? store : secondStore)
+                            .open(subject, scope, role)))
+                    .toList()
+                    .stream()
+                    .map(future -> {
+                        try {
+                            return future.get();
+                        } catch (Exception e) {
+                            throw new AssertionError("the concurrent open should complete", e);
+                        }
+                    })
+                    .toList();
+
+            assertTrue(opened.stream().allMatch(record -> record.chatId().equals(opened.getFirst().chatId())),
+                    "every concurrent open should answer the same chat");
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     @Test
@@ -156,7 +166,6 @@ class ChatRecordStoreTest {
     @Test
     @DisplayName("two subjects sharing one chat directory keep one record each")
     void coLocatedSubjectsKeepTheirOwnRecords() {
-        var planRole = "replan";
         var plan = new Subject(SubjectKind.PLAN, planId);
         var planScope = new Scope(ScopeType.PLAN, planId);
         var decision = new Subject(SubjectKind.DECISION, decisionId);
@@ -164,10 +173,10 @@ class ChatRecordStoreTest {
         var draft = new Subject(SubjectKind.DECOMPOSITION_DRAFT, epicId);
         var epicScope = new Scope(ScopeType.EPIC, epicId);
 
-        var planChat = store.open(plan, planScope, planRole);
-        var decisionChat = store.open(decision, planScope, planRole);
-        var epicChat = store.open(epic, epicScope, planRole);
-        var draftChat = store.open(draft, epicScope, planRole);
+        var planChat = store.open(plan, planScope, role);
+        var decisionChat = store.open(decision, planScope, role);
+        var epicChat = store.open(epic, epicScope, role);
+        var draftChat = store.open(draft, epicScope, role);
 
         assertAll(
                 () -> assertNotEquals(planChat.chatId(), decisionChat.chatId(),
@@ -187,8 +196,9 @@ class ChatRecordStoreTest {
     @Test
     @DisplayName("the codec refuses another version, an unknown or duplicate field and a bad closed value")
     void codecRefusesMalformedDocuments() {
-        var chatRecord = ChatRecord.builder().chatId(ChatId.random()).subject(new Subject(SubjectKind.PLAN, planId))
-                .role(role).scope(new Scope(ScopeType.PLAN, planId)).state(State.OPEN).build();
+        var chatRecord = ChatRecord.builder().chatId(CoreGenerators.chatIds().next())
+                .subject(new Subject(SubjectKind.PLAN, planId)).role(role)
+                .scope(new Scope(ScopeType.PLAN, planId)).state(State.OPEN).build();
         var valid = new String(ChatRecordCodec.write(chatRecord), StandardCharsets.UTF_8);
         var path = root.resolve("bad-chat.json");
         var otherVersion = valid.replace("\"format_version\":1", "\"format_version\":2")
@@ -217,7 +227,7 @@ class ChatRecordStoreTest {
     void invalidMappingIsRefused() {
         var plan = new Subject(SubjectKind.PLAN, planId);
         var workspace = new Scope(ScopeType.WORKSPACE, null);
-        var chatId = ChatId.random();
+        var chatId = CoreGenerators.chatIds().next();
         var planScope = new Scope(ScopeType.PLAN, planId);
         var invalidRole = "Bad Role";
 
@@ -233,6 +243,74 @@ class ChatRecordStoreTest {
                         "a plan scope without an id should be refused"));
     }
 
-    private record DirectoryRow(Subject subject, Scope scope, String expected) {
+    @Test
+    @DisplayName("a record naming another scope is refused and a dangling link is unreadable")
+    void mismatchedScopeAndDanglingLink() throws Exception {
+        var decision = new Subject(SubjectKind.DECISION, decisionId);
+        var planScope = new Scope(ScopeType.PLAN, planId);
+        var otherPlanId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        var otherPlanScope = new Scope(ScopeType.PLAN, otherPlanId);
+        var path = store.recordPath(decision, planScope);
+        var otherScopeRecord = ChatRecord.builder().chatId(CoreGenerators.chatIds().next())
+                .subject(decision).role(role).scope(otherPlanScope).state(State.OPEN).build();
+        Files.createDirectories(path.getParent());
+        Files.write(path, ChatRecordCodec.write(otherScopeRecord));
+        var linkSubject = new Subject(SubjectKind.EPIC, epicId);
+        var linkScope = new Scope(ScopeType.EPIC, epicId);
+        var linkPath = store.recordPath(linkSubject, linkScope);
+        Files.createDirectories(linkPath.getParent());
+        Files.createSymbolicLink(linkPath, root.resolve("missing-chat-target"));
+
+        assertAll(
+                () -> assertThrows(StoreRefusal.class, () -> store.current(decision, planScope),
+                        "a record of another scope should be refused"),
+                () -> assertThrows(UncheckedIOException.class, () -> store.current(linkSubject, linkScope),
+                        "a dangling link should read as unreadable"));
+    }
+
+    @Test
+    @DisplayName("closing refuses an absent chat and the open state")
+    void closeRefusesAbsentAndOpen() {
+        var subject = new Subject(SubjectKind.PLAN, planId);
+        var scope = new Scope(ScopeType.PLAN, planId);
+
+        assertAll(
+                () -> assertThrows(IllegalStateException.class, () -> store.close(subject, scope, State.ENDED),
+                        "closing an unopened chat should be refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> store.close(subject, scope, State.OPEN),
+                        "closing to the open state should be refused"));
+    }
+
+    static Stream<Arguments> directoryRows() {
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        var epicId = "epic-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        var entryId = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
+        var decisionId = "D-%04d".formatted(Generators.integers(1, 9999).next());
+        var itemId = CoreGenerators.epicRegisterItems().next().itemId();
+        return Stream.of(
+                Arguments.of("plan", new Subject(SubjectKind.PLAN, planId), new Scope(ScopeType.PLAN, planId),
+                        "plans/" + planId + "/chat"),
+                Arguments.of("epic", new Subject(SubjectKind.EPIC, epicId), new Scope(ScopeType.EPIC, epicId),
+                        "epics/" + epicId + "/chat"),
+                Arguments.of("decomposition draft", new Subject(SubjectKind.DECOMPOSITION_DRAFT, epicId),
+                        new Scope(ScopeType.EPIC, epicId), "epics/" + epicId + "/chat"),
+                Arguments.of("register", new Subject(SubjectKind.REGISTER, epicId),
+                        new Scope(ScopeType.EPIC, epicId), "epics/" + epicId + "/chat"),
+                Arguments.of("register item", new Subject(SubjectKind.REGISTER_ITEM, itemId),
+                        new Scope(ScopeType.EPIC, epicId), "epics/" + epicId + "/chat"),
+                Arguments.of("decision in a plan", new Subject(SubjectKind.DECISION, decisionId),
+                        new Scope(ScopeType.PLAN, planId), "plans/" + planId + "/chat"),
+                Arguments.of("decision in an epic", new Subject(SubjectKind.DECISION, decisionId),
+                        new Scope(ScopeType.EPIC, epicId), "epics/" + epicId + "/chat"),
+                Arguments.of("workspace decision", new Subject(SubjectKind.DECISION, decisionId),
+                        new Scope(ScopeType.WORKSPACE, null), "workspace/chat"),
+                Arguments.of("plan entry", new Subject(SubjectKind.START_PLAN, entryId),
+                        new Scope(ScopeType.WORKSPACE, null), "pending/" + entryId + "/chat"),
+                Arguments.of("epic entry", new Subject(SubjectKind.START_EPIC, entryId),
+                        new Scope(ScopeType.WORKSPACE, null), "pending/" + entryId + "/chat"),
+                Arguments.of("ended plan", new Subject(SubjectKind.ENDED_PLAN, planId),
+                        new Scope(ScopeType.WORKSPACE, null), "archive/" + planId + "/chat"),
+                Arguments.of("ended epic", new Subject(SubjectKind.ENDED_EPIC, epicId),
+                        new Scope(ScopeType.WORKSPACE, null), "epics/" + epicId + "/chat"));
     }
 }

@@ -70,7 +70,8 @@ subject's stated chat directory: a plan's in `plans/<plan_id>/chat/`, an epic's 
 register's) in `epics/<epic_id>/chat/`, a decision's with the decision's scope, an entry's in
 `pending/<entry_id>/chat/`, an ended plan's in `archive/<plan_id>/chat/` and an ended epic's in
 `epics/<epic_id>/chat/`. Two subjects sharing one chat directory therefore keep one record each. Opening a subject
-that already has an open chat answers the open chat; a closed chat lets the next open mint a new id. The
+that already has an open chat answers the open chat; a closed chat lets the next open mint a new id; closing an open
+chat and opening it are serialized per record through the store, whose write is synced and atomic. The
 subject-to-directory mapping is stated once in `ChatRecordStore` and is reused by the transcript location resolver of
 the later chat plans (link:../../../pm-core/doc/developer/core-store.adoc#_chat_records[`core.store` Developer Guide §
 Chat Records]). The record schema is link:{spec}/store-schemas/19-chat-records.adoc[Store Schemas § Chat Records].
@@ -95,10 +96,10 @@ core.
 finding as the `finding` fact. Nothing changes without an accepted proposal and no operator message is interpreted.
 |`chat.end`
 |`ended`
-|`ChatEndPrimitive` closes an open chat record as `ended`.
+|`ChatEndPrimitive` closes an open chat record as `ended` through the store's atomic close.
 |`chat.carried`
 |`proposed`
-|`ChatEndPrimitive.Carried` closes a called chat as `proposed`, returning its accepted proposal to the caller.
+|`ChatEndPrimitive.Carried` closes a called chat as `proposed` through the store's atomic close.
 |===
 
 Every primitive is stateless and declares its outcome enumeration; `PrimitiveRegistry` checks the declarations of all
@@ -126,7 +127,8 @@ five.
 
 * A subject with no planning role, with an undefined routed role or with an unqualified routed role never opens a chat
   record; the refusal carries the closed reason code.
-* A subject has one open chat at a time; the record is replaced as a whole by atomic rename at the subject's location.
+* A subject has one open chat at a time; open, close and write serialize per record across store instances, and the
+  record is replaced as a whole by a synced atomic rename at the subject's location.
 * The chat record's `format_version` stays 1, and the codec refuses another version, an undeclared member, a member
   twice and every closed value outside its schema.
 * No primitive starts a worker; the server never starts a chat, a chat is the operator's act.

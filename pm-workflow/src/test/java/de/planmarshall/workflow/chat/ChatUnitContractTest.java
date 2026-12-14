@@ -19,13 +19,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -34,9 +32,8 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.role.RoleClass;
-import de.planmarshall.core.store.ChatRecord;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
@@ -78,15 +75,18 @@ class ChatUnitContractTest {
                         "the chat unit should never be designable"),
                 () -> assertTrue(ChatUnitContract.isDesignable("remediation.qgate-findings"),
                         "a remediation unit should be designable"),
+                () -> assertTrue(ChatUnitContract.isDesignable("landing.main"),
+                        "a listed landing variant should be designable"),
+                () -> assertAll("unknown axis variants",
+                        () -> assertFalse(ChatUnitContract.isDesignable("landing.unknown"),
+                                "an unknown landing variant should not be designable"),
+                        () -> assertFalse(ChatUnitContract.isDesignable("method.unknown"),
+                                "an unknown method variant should not be designable"),
+                        () -> assertFalse(ChatUnitContract.isDesignable("ask.unknown"),
+                                "an unknown ask variant should not be designable")),
                 () -> assertEquals(ChatUnitContract.CALL_SITES, Set.of("decision.chat", "start.chat",
                                 "start-epic.chat", "decomposition.chat", "review.chat"),
-                        "the contract should name the five calling states"),
-                () -> assertEquals(
-                        Arrays.stream(ChatRecord.SubjectKind.values()).map(ChatRecord.SubjectKind::wireName)
-                                .collect(Collectors.toUnmodifiableSet()),
-                        Arrays.stream(ChatSubject.Kind.values()).map(ChatSubject.Kind::wireName)
-                                .collect(Collectors.toUnmodifiableSet()),
-                        "the subject kinds should match the chat record kinds"));
+                        "the contract should name the five calling states"));
     }
 
     @Test
@@ -143,7 +143,7 @@ class ChatUnitContractTest {
         var hosts = new ChatUnitContract.HostedChats();
         var position = new ChatUnitContract.SubjectPosition("phase-5-execute.state",
                 List.of("plan", "phase-5-execute"));
-        var chatId = ChatId.random();
+        var chatId = CoreGenerators.chatIds().next();
 
         var opened = hosts.open(subject, chatId, position);
         var advanced = hosts.advance(subject, "chat.turn");
@@ -167,8 +167,8 @@ class ChatUnitContractTest {
     void secondHostedChatOnOneSubjectIsRefused() {
         var hosts = new ChatUnitContract.HostedChats();
         var position = new ChatUnitContract.SubjectPosition("phase-5-execute.state", List.of("plan"));
-        hosts.open(subject, ChatId.random(), position);
-        var secondId = ChatId.random();
+        hosts.open(subject, CoreGenerators.chatIds().next(), position);
+        var secondId = CoreGenerators.chatIds().next();
 
         var refusal = assertThrows(IllegalStateException.class,
                 () -> hosts.open(subject, secondId, position),

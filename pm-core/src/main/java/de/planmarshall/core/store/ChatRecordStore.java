@@ -17,6 +17,8 @@ import java.nio.file.StandardCopyOption;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 
 import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.store.ChatRecord.Scope;
@@ -34,7 +36,9 @@ import de.planmarshall.core.store.ChatRecord.Subject;
  * an ended plan's {@code archive/<plan_id>/chat/} and an ended epic's {@code epics/<epic_id>/chat/}.
  * <p>
  * A subject has one open chat at a time: opening a subject that already has an open chat answers that chat, and only a
- * closed chat lets the next open mint a new id. The record is replaced by atomic rename.
+ * closed chat lets the next open mint a new id. The read-check-write of open, close and write is serialized per record
+ * through a lock shared by every store instance that addresses the same record, and the record is written to a synced
+ * temporary file, atomically renamed and its directory forced to disk.
  *
  * @since 0.1
  */
@@ -52,6 +56,8 @@ public final class ChatRecordStore {
     private static final String SUBJECT = "subject";
     private static final String SCOPE = "scope";
     private static final String EPICS = "epics/";
+
+    private static final ConcurrentHashMap<Path, ReentrantLock> LOCKS = new ConcurrentHashMap<>();
 
     private final Path root;
 
@@ -132,25 +138,23 @@ public final class ChatRecordStore {
      * @param subject a chat subject
      * @param scope   the subject's scope
      * @return the current record of the subject; empty when none was written
-     * @throws StoreRefusal if the record exists and cannot be read or names another subject
+     * @throws StoreRefusal     if the record exists and cannot be read or names another subject or scope
+     * @throws UncheckedIOException if the record exists and cannot be read, including a link whose target is missing
      */
     public Optional<ChatRecord> current(Subject subject, Scope scope) {
         Objects.requireNonNull(subject, SUBJECT);
         Objects.requireNonNull(scope, SCOPE);
         var path = recordPath(subject, scope);
-        if (!Files.exists(path)) {
+        var content = StoreSnapshot.read(path).content();
+        if (content.isEmpty()) {
             return Optional.empty();
         }
-        try {
-            var stored = ChatRecordCodec.read(path, Files.readAllBytes(path));
-            if (!stored.subject().equals(subject)) {
-                throw StoreRefusal.unreadable(path, ChatRecord.FORMAT_VERSION,
-                        "the chat record names another subject: " + subject.id(), null);
-            }
-            return Optional.of(stored);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Chat record cannot be read: " + path, e);
+        var stored = ChatRecordCodec.read(path, content.get());
+        if (!stored.subject().equals(subject) || !stored.scope().equals(scope)) {
+            throw StoreRefusal.unreadable(path, ChatRecord.FORMAT_VERSION,
+                    "the chat record names another subject or scope: " + subject.id(), null);
         }
+        return Optional.of(stored);
     }
 
     /**
@@ -162,49 +166,104 @@ public final class ChatRecordStore {
      * @param role    the routed planning role
      * @return the open chat record
      */
-    public synchronized ChatRecord open(Subject subject, Scope scope, String role) {
+    public ChatRecord open(Subject subject, Scope scope, String role) {
         Objects.requireNonNull(subject, SUBJECT);
         Objects.requireNonNull(scope, SCOPE);
         Objects.requireNonNull(role, "role");
-        relativeDirectory(subject, scope);
-        var existing = current(subject, scope);
-        if (existing.isPresent() && existing.get().isOpen()) {
-            return existing.get();
+        var lock = lock(recordPath(subject, scope));
+        lock.lock();
+        try {
+            var existing = current(subject, scope);
+            if (existing.isPresent() && existing.get().isOpen()) {
+                return existing.get();
+            }
+            var opened = ChatRecord.builder()
+                    .chatId(ChatId.random())
+                    .subject(subject)
+                    .role(role)
+                    .scope(scope)
+                    .state(State.OPEN)
+                    .build();
+            write(opened);
+            return opened;
+        } finally {
+            lock.unlock();
         }
-        var opened = ChatRecord.builder()
-                .chatId(ChatId.random())
-                .subject(subject)
-                .role(role)
-                .scope(scope)
-                .state(State.OPEN)
-                .build();
-        write(opened);
-        return opened;
     }
 
     /**
-     * Replaces the record at its subject's location by an atomic rename.
+     * Closes the subject's open chat as ended or proposed under the same lock as {@link #open}, so a concurrent open
+     * never races the read-check-write of the close.
+     *
+     * @param subject the subject the chat is about
+     * @param scope   the subject's scope
+     * @param state   the closed state, {@code ended} or {@code proposed}
+     * @return the closed chat record
+     * @throws IllegalArgumentException if the state is {@code open}
+     * @throws IllegalStateException    if the subject has no open chat
+     */
+    public ChatRecord close(Subject subject, Scope scope, State state) {
+        Objects.requireNonNull(subject, SUBJECT);
+        Objects.requireNonNull(scope, SCOPE);
+        Objects.requireNonNull(state, "state");
+        if (state == State.OPEN) {
+            throw new IllegalArgumentException("A chat closes as ended or proposed, not open");
+        }
+        var lock = lock(recordPath(subject, scope));
+        lock.lock();
+        try {
+            var current = current(subject, scope)
+                    .filter(ChatRecord::isOpen)
+                    .orElseThrow(() -> new IllegalStateException("the chat is not open: " + subject.id()));
+            var closed = current.toBuilder().state(state).build();
+            write(closed);
+            return closed;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Replaces the record at its subject's location by a synced temporary file and an atomic rename, then forces the
+     * directory to disk.
      *
      * @param chatRecord the record to write
      */
     public void write(ChatRecord chatRecord) {
         Objects.requireNonNull(chatRecord, "chatRecord");
         var path = recordPath(chatRecord.subject(), chatRecord.scope());
+        var lock = lock(path);
+        lock.lock();
+        try {
+            writeLocked(path, chatRecord);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private static void writeLocked(Path path, ChatRecord chatRecord) {
         var directory = path.getParent();
         var temporary = directory.resolve(path.getFileName() + ".tmp." + UUID.randomUUID());
         try {
             Files.createDirectories(directory);
-            Files.write(temporary, ChatRecordCodec.write(chatRecord));
-            Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING);
+            try {
+                SyncedFiles.writeNew(temporary, ChatRecordCodec.write(chatRecord));
+                Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
         } catch (IOException e) {
             throw new UncheckedIOException("Chat record cannot be written: " + path, e);
-        } finally {
-            try {
-                Files.deleteIfExists(temporary);
-            } catch (IOException _) {
-                // The temporary file is beside the record and never read as the record; cleanup is best effort.
-            }
         }
+        try {
+            SyncedFiles.forceDirectory(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException(
+                    "Chat record was replaced, but its directory cannot be forced to disk: " + path, e);
+        }
+    }
+
+    private static ReentrantLock lock(Path path) {
+        return LOCKS.computeIfAbsent(path, key -> new ReentrantLock());
     }
 }

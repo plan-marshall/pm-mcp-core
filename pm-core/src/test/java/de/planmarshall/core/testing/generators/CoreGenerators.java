@@ -12,6 +12,7 @@ package de.planmarshall.core.testing.generators;
 import de.cuioss.test.generator.TypedGenerator;
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.profile.EndpointProfile;
 import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.role.qualification.DecisionCalibrationRecord;
@@ -41,6 +42,11 @@ public class CoreGenerators {
     /** @return a generator of valid role skills */
     public static TypedGenerator<RoleSkill> roleSkills() {
         return new RoleSkillGenerator();
+    }
+
+    /** @return a generator of valid chat ids */
+    public static TypedGenerator<ChatId> chatIds() {
+        return new ChatIdGenerator();
     }
 
     /** @return a generator of valid project enrolments */

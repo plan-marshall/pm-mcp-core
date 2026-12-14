@@ -25,7 +25,11 @@
       "properties": {
         "type": { "type": "string", "enum": ["plan", "epic", "workspace"] },
         "id": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$", "description": "plan_id or epic_id; null for the workspace scope." }
-      }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "enum": ["plan", "epic"] } }, "required": ["type"] }, "then": { "properties": { "id": { "type": "string" } } } },
+        { "if": { "properties": { "type": { "const": "workspace" } }, "required": ["type"] }, "then": { "properties": { "id": { "const": null } } } }
+      ]
     },
     "state": { "type": "string", "enum": ["open", "ended", "proposed"] }
   }

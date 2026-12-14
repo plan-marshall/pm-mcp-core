@@ -53,14 +53,7 @@ public final class ChatEndPrimitive
     }
 
     private static ChatRecord close(ChatRecordStore store, ChatSubject subject, ChatRecord.State state) {
-        var current = store.current(subject.recordSubject(), subject.recordScope())
-                .orElseThrow(() -> new IllegalStateException("the chat is not open: " + subject.id()));
-        if (!current.isOpen()) {
-            throw new IllegalStateException("the chat is not open: " + subject.id());
-        }
-        var closed = current.toBuilder().state(state).build();
-        store.write(closed);
-        return closed;
+        return store.close(subject.recordSubject(), subject.recordScope(), state);
     }
 
     /**

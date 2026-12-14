@@ -23,6 +23,6 @@ include::../../../pm-core/src/main/resources/de/planmarshall/core/store/chat-rec
 
 * *Identifier*: `chat_id` is minted at `chat.open`, random and never reused (link:../identifiers/02-registry-stores-to-web.adoc#id-chat-id[Identifier Registry, `chat_id`]).
 * *Subject*: the closed kind `plan`, `epic`, `decomposition_draft`, `register`, `register_item`, `decision`, `start_plan`, `start_epic`, `ended_plan` or `ended_epic`, with the subject's path-safe id.
-* *Scope*: `plan`, `epic` or `workspace`, with the plan or epic id for a named scope and `null` for the workspace scope.
+* *Scope*: `plan`, `epic` or `workspace`, with the plan or epic id for a named scope and `null` for the workspace scope; the schema's conditionals enforce that pairing.
 * *State*: `open` while the chat is open, `ended` when `chat.end` closes it, and `proposed` when `chat.carried` returns an accepted proposal to the called chat's caller.
 * *Location*: the subject-to-directory mapping of the record is the one location mapping the transcript resolver reuses (link:../state-catalogue.adoc#chat[State Catalogue Specification, Transcript]).

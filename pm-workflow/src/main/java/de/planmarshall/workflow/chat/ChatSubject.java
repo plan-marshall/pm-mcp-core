@@ -32,7 +32,7 @@ public sealed interface ChatSubject
     /**
      * @return the kind of the subject
      */
-    Kind kind();
+    ChatRecord.SubjectKind kind();
 
     /**
      * @return the subject's own identifier
@@ -43,8 +43,7 @@ public sealed interface ChatSubject
      * @return the record view of the subject, for the chat record store
      */
     default ChatRecord.Subject recordSubject() {
-        var recordKind = ChatRecord.SubjectKind.fromWireName(kind().wireName()).orElseThrow();
-        return new ChatRecord.Subject(recordKind, id());
+        return new ChatRecord.Subject(kind(), id());
     }
 
     /**
@@ -77,45 +76,6 @@ public sealed interface ChatSubject
             case Decision _, StartPlan _, StartEpic _, EndedPlan _ ->
                 new ChatRecord.Scope(ChatRecord.ScopeType.WORKSPACE, null);
         };
-    }
-
-    /**
-     * The closed kind of a chat subject.
-     *
-     * @since 0.1
-     */
-    enum Kind {
-        /** A live plan. */
-        PLAN("plan"),
-        /** A live epic. */
-        EPIC("epic"),
-        /** An epic's decomposition draft. */
-        DECOMPOSITION_DRAFT("decomposition_draft"),
-        /** An epic's register. */
-        REGISTER("register"),
-        /** One item of an epic's register. */
-        REGISTER_ITEM("register_item"),
-        /** A decision. */
-        DECISION("decision"),
-        /** A plan's start entry. */
-        START_PLAN("start_plan"),
-        /** An epic's start entry. */
-        START_EPIC("start_epic"),
-        /** An ended plan. */
-        ENDED_PLAN("ended_plan"),
-        /** An ended epic. */
-        ENDED_EPIC("ended_epic");
-
-        private final String wireName;
-
-        Kind(String wireName) {
-            this.wireName = wireName;
-        }
-
-        /** @return the name of the kind in the chat record */
-        public String wireName() {
-            return wireName;
-        }
     }
 
     /**
@@ -159,8 +119,8 @@ public sealed interface ChatSubject
         }
 
         @Override
-        public Kind kind() {
-            return Kind.PLAN;
+        public ChatRecord.SubjectKind kind() {
+            return ChatRecord.SubjectKind.PLAN;
         }
 
         @Override
@@ -183,8 +143,8 @@ public sealed interface ChatSubject
         }
 
         @Override
-        public Kind kind() {
-            return Kind.EPIC;
+        public ChatRecord.SubjectKind kind() {
+            return ChatRecord.SubjectKind.EPIC;
         }
 
         @Override
@@ -207,8 +167,8 @@ public sealed interface ChatSubject
         }
 
         @Override
-        public Kind kind() {
-            return Kind.DECOMPOSITION_DRAFT;
+        public ChatRecord.SubjectKind kind() {
+            return ChatRecord.SubjectKind.DECOMPOSITION_DRAFT;
         }
 
         @Override
@@ -231,8 +191,8 @@ public sealed interface ChatSubject
         }
 
         @Override
-        public Kind kind() {
-            return Kind.REGISTER;
+        public ChatRecord.SubjectKind kind() {
+            return ChatRecord.SubjectKind.REGISTER;
         }
 
         @Override
@@ -259,8 +219,8 @@ public sealed interface ChatSubject
         }
 
         @Override
-        public Kind kind() {
-            return Kind.REGISTER_ITEM;
+        public ChatRecord.SubjectKind kind() {
+            return ChatRecord.SubjectKind.REGISTER_ITEM;
         }
 
         @Override
@@ -297,8 +257,8 @@ public sealed interface ChatSubject
         }
 
         @Override
-        public Kind kind() {
-            return Kind.DECISION;
+        public ChatRecord.SubjectKind kind() {
+            return ChatRecord.SubjectKind.DECISION;
         }
 
         @Override
@@ -321,8 +281,8 @@ public sealed interface ChatSubject
         }
 
         @Override
-        public Kind kind() {
-            return Kind.START_PLAN;
+        public ChatRecord.SubjectKind kind() {
+            return ChatRecord.SubjectKind.START_PLAN;
         }
 
         @Override
@@ -345,8 +305,8 @@ public sealed interface ChatSubject
         }
 
         @Override
-        public Kind kind() {
-            return Kind.START_EPIC;
+        public ChatRecord.SubjectKind kind() {
+            return ChatRecord.SubjectKind.START_EPIC;
         }
 
         @Override
@@ -369,8 +329,8 @@ public sealed interface ChatSubject
         }
 
         @Override
-        public Kind kind() {
-            return Kind.ENDED_PLAN;
+        public ChatRecord.SubjectKind kind() {
+            return ChatRecord.SubjectKind.ENDED_PLAN;
         }
 
         @Override
@@ -393,8 +353,8 @@ public sealed interface ChatSubject
         }
 
         @Override
-        public Kind kind() {
-            return Kind.ENDED_EPIC;
+        public ChatRecord.SubjectKind kind() {
+            return ChatRecord.SubjectKind.ENDED_EPIC;
         }
 
         @Override

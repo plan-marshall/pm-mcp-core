@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -32,12 +33,14 @@ import de.planmarshall.core.id.RoleName;
 import de.planmarshall.core.store.ChatRecord.ScopeType;
 import de.planmarshall.core.store.ChatRecord.State;
 import de.planmarshall.core.store.ChatRecord.SubjectKind;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The codec of the chat record keeps parity with the schema of Store Schemas § Chat Records: the members of the record,
  * its subject and scope in schema order, every member required, the closed enumerations, the identifier patterns and
  * the format version.
  */
+@EnableGeneratorController
 @DisplayName("Chat record schema parity")
 // Every datum in this class is the schema contract: member names, enums and patterns.
 class ChatRecordSchemaParityTest {
@@ -137,15 +140,41 @@ class ChatRecordSchemaParityTest {
     @Test
     @DisplayName("a written chat record validates against the schema")
     void writtenDocumentValidates() {
-        var chatRecord = ChatRecord.builder().chatId(ChatId.random())
-                .subject(new ChatRecord.Subject(SubjectKind.PLAN, "plan-alpha")).role("replan")
-                .scope(new ChatRecord.Scope(ScopeType.PLAN, "plan-alpha")).state(State.OPEN).build();
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        var role = CoreGenerators.lowerCaseWords(2, 8).next();
+        var chatRecord = ChatRecord.builder().chatId(CoreGenerators.chatIds().next())
+                .subject(new ChatRecord.Subject(SubjectKind.PLAN, planId)).role(role)
+                .scope(new ChatRecord.Scope(ScopeType.PLAN, planId)).state(State.OPEN).build();
         var written = new String(ChatRecordCodec.write(chatRecord), UTF_8);
         var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
         List<String> violations = SchemaValidation.validate(validator, written).stream()
                 .map(violation -> violation + " in " + written).toList();
 
         assertEquals(List.of(), violations, "the written document should have no schema violation");
+    }
+
+    @Test
+    @DisplayName("the schema enforces the scope type and id relationship")
+    void scopeTypeAndIdRelationshipIsEnforced() {
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        var role = CoreGenerators.lowerCaseWords(2, 8).next();
+        var chatRecord = ChatRecord.builder().chatId(CoreGenerators.chatIds().next())
+                .subject(new ChatRecord.Subject(SubjectKind.PLAN, planId)).role(role)
+                .scope(new ChatRecord.Scope(ScopeType.PLAN, planId)).state(State.OPEN).build();
+        var valid = new String(ChatRecordCodec.write(chatRecord), UTF_8);
+        var planScope = "\"scope\":{\"type\":\"plan\",\"id\":\"" + planId + "\"}";
+        var planWithoutId = valid.replace(planScope, "\"scope\":{\"type\":\"plan\",\"id\":null}");
+        var workspaceWithId = valid.replace(planScope, "\"scope\":{\"type\":\"workspace\",\"id\":\"" + planId + "\"}");
+        var workspaceWithoutId = valid.replace(planScope, "\"scope\":{\"type\":\"workspace\",\"id\":null}");
+        var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+
+        assertAll(
+                () -> assertEquals(List.of(), SchemaValidation.validate(validator, workspaceWithoutId),
+                        "a workspace scope without an id should be accepted"),
+                () -> assertFalse(SchemaValidation.validate(validator, planWithoutId).isEmpty(),
+                        "a named scope without an id should be refused"),
+                () -> assertFalse(SchemaValidation.validate(validator, workspaceWithId).isEmpty(),
+                        "a workspace scope with an id should be refused"));
     }
 
     private static List<String> names(Collection<?> values) {

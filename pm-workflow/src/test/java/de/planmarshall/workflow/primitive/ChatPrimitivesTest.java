@@ -23,13 +23,18 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
@@ -43,6 +48,7 @@ import de.planmarshall.workflow.chat.ChatFixtures;
 import de.planmarshall.workflow.chat.ChatRouting;
 import de.planmarshall.workflow.chat.ChatSubject;
 import de.planmarshall.workflow.model.QualificationLookup;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The chat primitives {@code chat.open}, {@code chat.route}, {@code chat.apply}, {@code chat.end} and
@@ -71,10 +77,12 @@ class ChatPrimitivesTest {
     @Test
     @DisplayName("all chat primitives are registered with their closed outcomes")
     void allPrimitivesAreRegistered() {
+        ChatApplyPrimitive.ApplyPort port = createMock(ChatApplyPrimitive.ApplyPort.class);
+        replay(port);
         var registry = new PrimitiveRegistry(List.of(
-                new ChatOpenPrimitive(routing(Optional.of(RoleForm.FRESH)), store),
+                new ChatOpenPrimitive(routing(RoleForm.FRESH), store),
                 new ChatRoutePrimitive(),
-                new ChatApplyPrimitive((subject, proposalId, change) -> ChatApplyPrimitive.ApplyResult.applied()),
+                new ChatApplyPrimitive(port),
                 new ChatEndPrimitive(store),
                 new ChatEndPrimitive.Carried(store)));
 
@@ -96,9 +104,9 @@ class ChatPrimitivesTest {
     @Test
     @DisplayName("chat.open produces opened with a minted chat and refused with its reason")
     void openProducesBothOutcomes() {
-        var qualified = new ChatOpenPrimitive(routing(Optional.of(RoleForm.FRESH)), store);
+        var qualified = new ChatOpenPrimitive(routing(RoleForm.FRESH), store);
         var opened = qualified.execute(null, new ChatOpenPrimitive.Params(subject));
-        var refused = new ChatOpenPrimitive(routing(Optional.empty()), store)
+        var refused = new ChatOpenPrimitive(routing(null), store)
                 .execute(null, new ChatOpenPrimitive.Params(subject));
         var stored = store.current(subject.recordSubject(), subject.recordScope());
 
@@ -108,7 +116,7 @@ class ChatPrimitivesTest {
                 () -> assertTrue(stored.isPresent(), "the opened chat should have a record"),
                 () -> assertEquals(stored.orElseThrow().chatId().value(), opened.updatedFacts().get("chat_id"),
                         "the opened result should carry the chat id"),
-                () -> assertEquals("replan", opened.updatedFacts().get("role"),
+                () -> assertEquals(REPLAN, opened.updatedFacts().get("role"),
                         "the opened result should carry the routed role"),
                 () -> assertEquals(ChatOpenPrimitive.Outcome.REFUSED, refused.outcome(),
                         "an unqualified route should refuse the chat"),
@@ -131,39 +139,26 @@ class ChatPrimitivesTest {
                         "no open proposal should answer no_proposal"));
     }
 
-    @Test
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("applyCases")
     @DisplayName("chat.apply produces queued, applied and refused with the finding")
-    void applyProducesAllOutcomes() {
-        ChatApplyPrimitive.ApplyPort queuedPort = createMock(ChatApplyPrimitive.ApplyPort.class);
-        expect(queuedPort.apply(subject, "P-1", "change-1"))
-                .andReturn(ChatApplyPrimitive.ApplyResult.queued());
-        replay(queuedPort);
-        ChatApplyPrimitive.ApplyPort appliedPort = createMock(ChatApplyPrimitive.ApplyPort.class);
-        expect(appliedPort.apply(subject, "P-2", "change-2"))
-                .andReturn(ChatApplyPrimitive.ApplyResult.applied());
-        replay(appliedPort);
-        ChatApplyPrimitive.ApplyPort refusedPort = createMock(ChatApplyPrimitive.ApplyPort.class);
-        expect(refusedPort.apply(subject, "P-3", "change-3"))
-                .andReturn(ChatApplyPrimitive.ApplyResult.refused("the check failed"));
-        replay(refusedPort);
+    void applyProducesAllOutcomes(String description, ChatApplyPrimitive.ApplyResult result,
+            ChatApplyPrimitive.Outcome expected) {
+        var proposalId = CoreGenerators.lowerCaseWords(2, 8).next();
+        var change = CoreGenerators.lowerCaseWords(2, 8).next();
+        ChatApplyPrimitive.ApplyPort port = createMock(ChatApplyPrimitive.ApplyPort.class);
+        expect(port.apply(subject, proposalId, change)).andReturn(result);
+        replay(port);
 
-        var queued = new ChatApplyPrimitive(queuedPort)
-                .execute(null, new ChatApplyPrimitive.Params(subject, "P-1", "change-1"));
-        var applied = new ChatApplyPrimitive(appliedPort)
-                .execute(null, new ChatApplyPrimitive.Params(subject, "P-2", "change-2"));
-        var refused = new ChatApplyPrimitive(refusedPort)
-                .execute(null, new ChatApplyPrimitive.Params(subject, "P-3", "change-3"));
+        var executed = new ChatApplyPrimitive(port)
+                .execute(null, new ChatApplyPrimitive.Params(subject, proposalId, change));
 
         assertAll(
-                () -> assertEquals(ChatApplyPrimitive.Outcome.QUEUED, queued.outcome(),
-                        "the port should answer queued"),
-                () -> assertEquals(ChatApplyPrimitive.Outcome.APPLIED, applied.outcome(),
-                        "the port should answer applied"),
-                () -> assertEquals(ChatApplyPrimitive.Outcome.REFUSED, refused.outcome(),
-                        "the port should answer refused"),
-                () -> assertEquals("the check failed", refused.updatedFacts().get("finding"),
-                        "the refusal should carry the finding"));
-        verify(queuedPort, appliedPort, refusedPort);
+                () -> assertEquals(expected, executed.outcome(),
+                        "the port result should map to its primitive outcome"),
+                () -> assertEquals(result.finding(), executed.updatedFacts().get(ChatApplyPrimitive.FINDING_FACT),
+                        "the refusal should carry the finding of the result"));
+        verify(port);
     }
 
     @Test
@@ -192,6 +187,15 @@ class ChatPrimitivesTest {
                         "the carried chat should keep its own id"));
     }
 
+    static Stream<Arguments> applyCases() {
+        var finding = Generators.nonBlankStrings().next();
+        return Stream.of(
+                Arguments.of("queued", ChatApplyPrimitive.ApplyResult.queued(), ChatApplyPrimitive.Outcome.QUEUED),
+                Arguments.of("applied", ChatApplyPrimitive.ApplyResult.applied(), ChatApplyPrimitive.Outcome.APPLIED),
+                Arguments.of("refused", ChatApplyPrimitive.ApplyResult.refused(finding),
+                        ChatApplyPrimitive.Outcome.REFUSED));
+    }
+
     private static Set<String> wireNames(PrimitiveRegistry registry, String id) {
         var primitive = registry.find(id).orElseThrow();
         return Arrays.stream(primitive.outcomeType().getEnumConstants())
@@ -199,12 +203,13 @@ class ChatPrimitivesTest {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    private static ChatRouting routing(Optional<RoleForm> qualification) {
+    private static ChatRouting routing(@Nullable RoleForm qualification) {
         var role = ChatFixtures.effectiveRole(REPLAN);
         RoleResolver resolver = createMock(RoleResolver.class);
         expect(resolver.resolve(REPLAN)).andReturn(new RoleResolution.Defined(role));
         QualificationLookup lookup = createMock(QualificationLookup.class);
-        expect(lookup.qualifiedForm(REPLAN, role.qualificationDigest(), role.form())).andReturn(qualification);
+        expect(lookup.qualifiedForm(REPLAN, role.qualificationDigest(), role.form()))
+                .andReturn(Optional.ofNullable(qualification));
         replay(resolver, lookup);
         return new ChatRouting(resolver, lookup);
     }

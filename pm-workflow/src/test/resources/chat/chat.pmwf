@@ -46,9 +46,12 @@ state chat.read-back
             queued -> chat.turn
             applied -> chat.turn
             refused -> chat.turn
-    link abort end [noop] ()
+    link next accept-carried ()
         do chat.carried
             proposed -> chat.carried
+    link abort end [noop] ()
+        do chat.end
+            ended -> chat.end
 
 state chat.end terminal ended success
 
