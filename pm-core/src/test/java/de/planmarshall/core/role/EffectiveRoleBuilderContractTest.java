@@ -45,12 +45,13 @@ class EffectiveRoleBuilderContractTest {
         var skill = new RoleSkill("skill://pm/role/implement/SKILL.md", RoleFixtures.SKILL_DIGEST);
         var canonical = new EffectiveRole(RoleFixtures.valid().artifact(), HARNESS, MODEL, new EffortValue("high"),
                 List.of(skill), "1.4", "weights-identity", new RoleArtifact.Questions(300, 600), Map.of(), 200_000,
-                3);
+                3, RoleFixtures.PROFILE_DIGEST);
         var built = EffectiveRole.builder().artifact(canonical.artifact()).harness(canonical.harness())
                 .model(canonical.model()).effort(canonical.effort()).skills(canonical.skills())
                 .harnessVersion(canonical.harnessVersion()).weightsIdentity(canonical.weightsIdentity())
                 .questions(canonical.questions()).offTrack(canonical.offTrack())
-                .contextBudgetTokens(canonical.contextBudgetTokens()).idleWakeups(canonical.idleWakeups()).build();
+                .contextBudgetTokens(canonical.contextBudgetTokens()).idleWakeups(canonical.idleWakeups())
+                .profileDigest(canonical.profileDigest()).build();
 
         assertAll(
                 () -> assertEquals(canonical, built, "the builder builds the constructor's value"),
@@ -58,7 +59,8 @@ class EffectiveRoleBuilderContractTest {
                     Map<RoleArtifact.OffTrackSignal, RoleArtifact.OffTrackSetting> offTrack = Map.of();
                     var fromConstructor = assertThrows(NullPointerException.class,
                             () -> new EffectiveRole(null, HARNESS, MODEL, canonical.effort(), canonical.skills(),
-                                    "1.4", null, canonical.questions(), offTrack, 200_000, null),
+                                    "1.4", null, canonical.questions(), offTrack, 200_000, null,
+                                    canonical.profileDigest()),
                             "the constructor refuses a null artifact");
                     var incomplete = EffectiveRole.builder().harness(HARNESS).model(MODEL)
                             .effort(canonical.effort()).skills(canonical.skills()).harnessVersion("1.4")
@@ -68,6 +70,17 @@ class EffectiveRoleBuilderContractTest {
                             "the builder refuses a missing artifact");
                     assertEquals(fromConstructor.getMessage(), fromBuilder.getMessage(),
                             "both refuse an absent artifact with the same message");
+                },
+                () -> {
+                    var artifact = canonical.artifact();
+                    var effort = canonical.effort();
+                    var skills = canonical.skills();
+                    var questions = canonical.questions();
+                    Map<RoleArtifact.OffTrackSignal, RoleArtifact.OffTrackSetting> offTrack = Map.of();
+                    assertThrows(NullPointerException.class,
+                            () -> new EffectiveRole(artifact, HARNESS, MODEL, effort, skills, "1.4", null, questions,
+                                    offTrack, 200_000, null, null),
+                            "the constructor refuses an absent profile digest");
                 });
     }
 }

@@ -129,7 +129,9 @@ run closes its harness when its forms are graded, so the last warm worker and it
 the project set first and then from the set of the artifact, reads the project's qualification settings at every call,
 and returns the form the record qualifies — `warm` when both forms meet the levels, `fresh` for a warm artifact whose
 warm form does not (`form_downgraded`), and empty when it qualifies no form, which closes the task `role_unqualified` and
-lets its state take the conservative fallback.
+lets its state take the conservative fallback. A record the strict codec refuses — one written before `profile_digest`
+joined the record's `configuration`, for example — counts as no valid record, so the role is re-qualified rather than the
+lookup failing (ADR `core-role/002`).
 
 == Invariants and Failure Modes
 
@@ -154,8 +156,8 @@ class mismatch, the unavailable role), `RoleCompositionTest` (`role_undefined`, 
 the shipped kinds and a consultation), `CompositionChecksTest` (`PM-WATCH-DISP-67`'s identity table and its matched
 control, over `ModelIdentity.shared`, beside Rules 13 and 14 through the composer), `RoleGraderTest` (the record and its tokens, the consent, the import verdicts, the
 judge check and its reuse, the scorer independence, the requested runs of every role, the checkout, the lost items and the re-grading
-of only the ungraded ones), `RecordedQualificationTest` (the levels at every check, the warm downgrade and the stale
-record).
+of only the ungraded ones), `RecordedQualificationTest` (the levels at every check, the warm downgrade, the stale record,
+and a record its codec refuses counted as no valid record beside the record that stays valid).
 
 == Related
 

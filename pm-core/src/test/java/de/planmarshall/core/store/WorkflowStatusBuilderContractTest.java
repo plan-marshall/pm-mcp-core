@@ -41,7 +41,7 @@ class WorkflowStatusBuilderContractTest {
     void builderBuildsWorkflowStatus() {
         var canonical = new WorkflowStatus(JournalScopeType.PLAN, "plan-core", "A status title", "phase-5-execute",
                 "execute.step", List.of(), 3, 0, 0, Map.of(), List.of(), RetryCounters.empty(), null, null, Map.of(),
-                Map.of(), null, Map.of(), null, null, AT, AT, null, AT, Map.of());
+                Map.of(), null, Map.of(), null, null, null, AT, AT, null, AT, Map.of());
 
         var built = WorkflowStatus.builder().scopeType(canonical.scopeType()).scopeId(canonical.scopeId())
                 .title(canonical.title())
@@ -55,6 +55,7 @@ class WorkflowStatusBuilderContractTest {
                 .activeJob(canonical.activeJob()).activeJobs(canonical.activeJobs())
                 .activeTasks(canonical.activeTasks()).pendingCondition(canonical.pendingCondition())
                 .slots(canonical.slots())
+                .outcome(canonical.outcome())
                 .terminalReason(canonical.terminalReason()).setupAspect(canonical.setupAspect())
                 .createdAt(canonical.createdAt()).phaseEnteredAt(canonical.phaseEnteredAt())
                 .pause(canonical.pause())
@@ -68,7 +69,8 @@ class WorkflowStatusBuilderContractTest {
                         canonical.waiverRequests(), canonical.retryCounters(), canonical.commitAttemptCaps(),
                         canonical.activeJob(),
                         canonical.activeJobs(), canonical.activeTasks(), canonical.pendingCondition(),
-                        canonical.slots(), canonical.terminalReason(), canonical.setupAspect(), canonical.createdAt(),
+                        canonical.slots(), canonical.outcome(), canonical.terminalReason(), canonical.setupAspect(),
+                        canonical.createdAt(),
                         canonical.phaseEnteredAt(), canonical.pause(), canonical.updatedAt(), canonical.retained()),
                 "the constructor refuses an absent scope type");
         var incomplete = WorkflowStatus.builder().scopeId(canonical.scopeId()).phase(canonical.phase())

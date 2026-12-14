@@ -32,6 +32,9 @@ public interface WorkerEndPort {
     /** The kind of a request that ends the workers of a plan at once, as the operator's pause with the point now. */
     String PAUSE_AT_ONCE = "pause_at_once";
 
+    /** The kind of a request that ends the workers and jobs of a plan because the plan itself ends. */
+    String PLAN_ENDED = "plan_ended";
+
     /**
      * Ends and fences the workers of the plan and cancels its running jobs.
      *

@@ -35,6 +35,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -97,10 +98,11 @@ class PlanArchiveRecoveryStepTest {
                 .retryCounters(RetryCounters.empty())
                 .activeJobs(Map.of())
                 .activeTasks(Map.of())
+                .outcome(PlanOutcome.MERGED)
                 .createdAt(at)
                 .phaseEnteredAt(at)
                 .updatedAt(at)
-                .retained(Map.of("outcome", "\"merged\""))
+                .retained(Map.of())
                 .build();
         var file = new WorkflowStatusStore(store.planScope(planId)).store();
         Files.createDirectories(file.getParent());

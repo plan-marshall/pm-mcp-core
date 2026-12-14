@@ -35,7 +35,8 @@ public final class PlanWorkerEnding implements WorkerEndPort {
     /** The reason of a request kind the port maps onto no end cause. */
     public static final String UNMAPPED_KIND = "kind_unmapped";
 
-    private static final Map<String, EndCause> CAUSES = Map.of(PAUSE_AT_ONCE, EndCause.PAUSE_AT_ONCE);
+    private static final Map<String, EndCause> CAUSES = Map.of(PAUSE_AT_ONCE, EndCause.PAUSE_AT_ONCE,
+            PLAN_ENDED, EndCause.PLAN_ENDED);
 
     private final WorkerEnds workers;
     private final JobCancels jobs;

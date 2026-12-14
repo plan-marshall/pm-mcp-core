@@ -63,6 +63,24 @@ class PlanWorkerEndingTest {
     }
 
     @Test
+    @DisplayName("plan_ended maps onto the plan-end cause and the supervisor's job cancel cause")
+    void planEndedMaps() {
+        PlanWorkerEnding.WorkerEnds workers = createMock(PlanWorkerEnding.WorkerEnds.class);
+        PlanWorkerEnding.JobCancels jobs = createMock(PlanWorkerEnding.JobCancels.class);
+        workers.end(PLAN, EndCause.PLAN_ENDED);
+        expectLastCall();
+        expect(jobs.cancel(PLAN, JobRunner.CancelCause.SUPERVISOR_END)).andReturn(2);
+        replay(workers, jobs);
+
+        var result = new PlanWorkerEnding(workers, jobs)
+                .end(new EndRequest(PLAN, WorkerEndPort.PLAN_ENDED, at()));
+
+        assertEquals(new EndResult.Ended(2), result, "the plan end maps and cancels the plan's jobs");
+        verify(workers);
+        verify(jobs);
+    }
+
+    @Test
     @DisplayName("a kind no end cause is mapped to is refused kind_unmapped")
     void unmappedKindRefused() {
         PlanWorkerEnding.WorkerEnds workers = createMock(PlanWorkerEnding.WorkerEnds.class);

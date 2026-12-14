@@ -1404,6 +1404,9 @@ form (barrier passed while the plan's asking variant leaves the merge to the ope
 the reason `merge_by_operator`): the open pull request is not a draft and archives with
 `merge_outcome: awaiting_human_merge`, and `default:branch-cleanup` completes `done`; matched control: with an
 asking variant that lets the plan merge itself the same plan merges.
+Remaining: none of these fixtures is built. No test carries `merge_outcome: enqueued_not_landed`, `awaiting_human_merge`,
+the owed item `post_merge_cleanup` or `capture_ref_retained`, and no test drives `finalize.archive-plan` after a
+`finalize.hand-back`; the guard is kept as the remainder.
 Source:: design review.
 
 [#PM-WATCH-PHASE-83]

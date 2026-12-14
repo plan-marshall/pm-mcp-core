@@ -196,9 +196,10 @@ class EgressJobTest {
                 List.of("read_file"), "claude", "frontier", new EffortValue("high"), RoleForm.FRESH, 1,
                 List.of("skill://pm/role/" + role + "/SKILL.md"), null, 60, null, new RoleArtifact.Questions(0, 0),
                 Map.of());
+        // Contract: the profile digest's wire form, sha256: and 64 lower-case hexadecimal digits
         return new EffectiveRole(artifact, "claude", "frontier", new EffortValue("high"), List.of(),
                 Generators.integers(0, 99).next() + "." + Generators.integers(0, 99).next(), null,
-                new RoleArtifact.Questions(0, 0), Map.of(), 400_000, 3);
+                new RoleArtifact.Questions(0, 0), Map.of(), 400_000, 3, "sha256:" + "0".repeat(64));
     }
 
     /** @return a generated version of the form major.minor.patch */

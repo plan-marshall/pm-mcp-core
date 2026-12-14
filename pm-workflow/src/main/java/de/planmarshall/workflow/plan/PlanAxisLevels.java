@@ -99,6 +99,18 @@ public final class PlanAxisLevels {
     }
 
     /**
+     * @return the nearest level that sets the posture; empty where no level sets one, which makes a plan ask it
+     */
+    public Optional<PlanFacts.Level> postureLevel() {
+        for (var level : LEVELS) {
+            if (levelValues(level).containsKey(POSTURE_KEY)) {
+                return Optional.of(level);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
      * Adds the axes and the resolved posture to the facts of a composition.
      *
      * @param facts the builder of the facts

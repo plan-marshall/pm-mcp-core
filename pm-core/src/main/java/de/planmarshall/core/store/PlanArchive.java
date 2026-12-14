@@ -156,22 +156,15 @@ public class PlanArchive {
 
     /**
      * Whether a plan's status is the status of an ended plan: the phase {@code completed} or {@code aborted}, and an
-     * {@code outcome} that is set. The outcome is a retained member of the status schema, so it is read as the raw JSON
-     * text it was read with, and its shape is the schema's: a JSON string with content. A number, {@code true}, an
-     * empty string and the literal {@code null} are no outcome; the closed list of outcomes belongs to the engine and
-     * is not restated here.
+     * outcome that is set. The outcome is the typed member of the status, so a document that names a value outside the
+     * closed list was refused when it was read.
      *
      * @param status the status of a plan
      * @return whether the plan ended
      */
     static boolean isEnded(WorkflowStatus status) {
         Objects.requireNonNull(status, "status");
-        if (!"completed".equals(status.phase()) && !"aborted".equals(status.phase())) {
-            return false;
-        }
-        var outcome = status.retained().get("outcome");
-        return outcome != null && outcome.length() > 2 && outcome.startsWith("\"") && outcome.endsWith("\"")
-                && !outcome.substring(1, outcome.length() - 1).isBlank();
+        return WorkflowStatus.TERMINAL_PHASES.contains(status.phase()) && status.outcome() != null;
     }
 
     /**
