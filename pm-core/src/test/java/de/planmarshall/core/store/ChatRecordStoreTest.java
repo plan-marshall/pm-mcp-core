@@ -53,7 +53,6 @@ class ChatRecordStoreTest {
 
     private String planId;
     private String epicId;
-    private String entryId;
     private String decisionId;
     private String role;
     private ChatRecordStore store;
@@ -62,7 +61,6 @@ class ChatRecordStoreTest {
     void createIds() {
         planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
         epicId = "epic-" + CoreGenerators.lowerCaseWords(2, 8).next();
-        entryId = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
         decisionId = "D-%04d".formatted(Generators.integers(1, 9999).next());
         role = CoreGenerators.lowerCaseWords(2, 8).next();
         store = new ChatRecordStore(root);
@@ -97,7 +95,7 @@ class ChatRecordStoreTest {
 
     @Test
     @DisplayName("two store instances open one chat for the same subject concurrently")
-    void twoStoreInstancesOpenOneChatConcurrently() throws Exception {
+    void twoStoreInstancesOpenOneChatConcurrently() {
         var subject = new Subject(SubjectKind.PLAN, planId);
         var scope = new Scope(ScopeType.PLAN, planId);
         var secondStore = new ChatRecordStore(root);
@@ -117,7 +115,8 @@ class ChatRecordStoreTest {
                     })
                     .toList();
 
-            assertTrue(opened.stream().allMatch(record -> record.chatId().equals(opened.getFirst().chatId())),
+            assertTrue(opened.stream().allMatch(chatRecord -> chatRecord.chatId()
+                            .equals(opened.getFirst().chatId())),
                     "every concurrent open should answer the same chat");
         } finally {
             executor.shutdownNow();
