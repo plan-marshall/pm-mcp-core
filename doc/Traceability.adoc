@@ -4134,7 +4134,7 @@ link:../pm-core/doc/adr/core-architecture/002-the-merges-report-every-drop-and-n
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-3[PM-EXT-3]
 
-Implementation (the server-owned module discovery: the live crawl of a confined project root, the module-set rule of the reactor plus independent roots, the confined and size-bounded read of every descriptor and document, the compiled-in descriptor parsers of Maven, Gradle, npm and pyproject, and the file-tree scans of the documentation and marshall-plugin modules, producing the module facts Axis A evaluates keyed by the live descriptor tree hash; the snapshot written as the `module_discovery` derived fact through `DerivedFactStore`, with the coordinates, the reactor parent, the component references and the per-module descriptor hash; the build map, `derive-verification`, the enrolled discovery jobs and the `pm://architecture/*` resources are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java[ModuleDiscovery],
+Implementation (the server-owned module discovery: the live crawl of a confined project root, the module-set rule of the reactor plus independent roots, the confined and size-bounded read of every descriptor and document, the compiled-in descriptor parsers of Maven, Gradle, npm and pyproject, and the file-tree scans of the documentation and marshall-plugin modules, producing the module facts Axis A evaluates keyed by the live descriptor tree hash; the snapshot written as the `module_discovery` derived fact through `DerivedFactStore`, with the coordinates, the reactor parent, the component references and the per-module descriptor hash; the build map, `derive-verification`, the start of the enrolled discovery jobs and the `pm://architecture/*` resources are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java[ModuleDiscovery],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoverySnapshot.java[ModuleDiscoverySnapshot],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoveryFact.java[ModuleDiscoveryFact],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ConfinedFiles.java[ConfinedFiles],
@@ -4146,6 +4146,18 @@ link:../pm-core/src/main/java/de/planmarshall/core/discovery/PyprojectParser.jav
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/DocumentationScan.java[DocumentationScan],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/MarshallPluginScan.java[MarshallPluginScan],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java[DiscoveredModuleFacts]
+
+Implementation (the in-repository share of the enrolled discovery jobs: the compiled default templates of Maven and
+Gradle and their resolution against the enrolment's overrides, the cache key over the build system's descriptor set, the
+template, the captured build environment and the user settings file, the parse of both job outputs into
+`DiscoveryJobOutput` and the write of a job's facts — the outcome of a job that could not run included — into the
+`module_discovery` fact; the registration and lazy start of the jobs under the job runtime, their confinement and egress,
+and the call of this write path are owed to `plan-marshall/plan-marshall-mcp`): link:../pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryTemplates.java[DiscoveryTemplates],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryJobKey.java[DiscoveryJobKey],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/MavenDiscoveryOutputParser.java[MavenDiscoveryOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/GradleDiscoveryOutputParser.java[GradleDiscoveryOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryJobFacts.java[DiscoveryJobFacts],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveryJobOutput.java[DiscoveryJobOutput]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryTest.java[ModuleDiscoveryTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryFactTest.java[ModuleDiscoveryFactTest],
@@ -4159,7 +4171,12 @@ link:../pm-core/src/test/java/de/planmarshall/core/discovery/PackageJsonParserTe
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/TomlSubsetReaderTest.java[TomlSubsetReaderTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/PyprojectParserTest.java[PyprojectParserTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/DocumentationScanTest.java[DocumentationScanTest],
-link:../pm-core/src/test/java/de/planmarshall/core/discovery/MarshallPluginScanTest.java[MarshallPluginScanTest]
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/MarshallPluginScanTest.java[MarshallPluginScanTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/DiscoveryTemplatesTest.java[DiscoveryTemplatesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/DiscoveryJobKeyTest.java[DiscoveryJobKeyTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/MavenDiscoveryOutputParserTest.java[MavenDiscoveryOutputParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/GradleDiscoveryOutputParserTest.java[GradleDiscoveryOutputParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/DiscoveryJobFactsTest.java[DiscoveryJobFactsTest]
 
 Documentation: link:../pm-core/doc/developer/core-discovery.adoc[Core Discovery Developer Guide],
 link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide],
@@ -4167,7 +4184,8 @@ link:../pm-core/doc/adr/core-discovery/001-the-crawl-reads-the-live-tree-and-key
 link:../pm-core/doc/adr/core-discovery/002-the-toml-reader-is-a-strict-subset-with-no-library.adoc[ADR core-discovery/002],
 link:../pm-core/doc/adr/core-discovery/003-a-malformed-descriptor-is-a-diagnostic-not-an-abort.adoc[ADR core-discovery/003],
 link:../pm-core/doc/adr/core-discovery/004-the-snapshot-returns-the-schema-members-and-the-store-writes-it.adoc[ADR core-discovery/004],
-link:../pm-core/doc/adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[ADR core-discovery/005]
+link:../pm-core/doc/adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[ADR core-discovery/005],
+link:../pm-core/doc/adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR core-discovery/006]
 
 [#PM-EXT-6]
 === PM-EXT-6: Configuration Split by Owner Class (Team, Operator, Server State)

@@ -1,0 +1,153 @@
+= ADR core-discovery/006: The discovery job's output is parsed once and recorded with its outcome
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-13.
+
+== Context
+
+The specification separates what a build file declares from what the build tool computes: the compiled-in parsers read
+the module list and the declarative fields, and the build tool's own discovery job states profiles, source sets,
+applied plugins and the resolved dependencies (Domain Extensions § Server-Owned Module Discovery, *What a File Declares,
+What the Build Tool Computes*). The same section names the cache key that decides whether a recorded output is reused —
+the descriptor set of the build system, the resolved template, the captured build environment and the build tool's user
+settings file — and states that a build system whose job cannot run has its edges `unknown`, so its resolver reports
+`NOT_RUN` and `derive-verification` widens to the whole tree.
+
+The fact schema already declares where the job's facts live: `fact-module-discovery.schema.json` stores per module a
+`job_facts` object keyed by discovery template name, each entry `{job_id, value}` with `job_id` of the pattern
+`^[bcgp]-[0-9a-f]{16}$` and `value` an untyped object. No code read or wrote it before this decision. A job id is drawn
+only when a job writes its first record (`JobRecordStore.allocate` under the scope's lock), so a job that never started
+— a project that enrolled no wrapper — carries no id of that form.
+
+== Decision
+
+**The value type lives in `core.domain`.** `DiscoveryJobOutput` carries the closed `outcome` (`ran`, `failed_to_start`,
+`timeout`, `refused`), for a job that ran the module's active and optional profiles, its applied plugins, its source
+sets, its inter-module dependencies as coordinates and its external dependencies with the scope or configuration they
+are resolved in, and the diagnostics of the sections the parse could not read. It lives in `core.domain` because the
+`maven` and `gradle` resolvers of PLAN-AR-06 read it; a rule that a value of `core.discovery` is read by `core.domain`
+would reverse the package direction. The shape is stated once, in the specification section above and in this ADR.
+
+**The parse is one class per build system, beside the descriptor parsers.** `MavenDiscoveryOutputParser` reads the
+`help:all-profiles` headings and the `dependency:tree` banners of the same run, `GradleDiscoveryOutputParser` the
+`properties`, `dependencies` and `tasks` reports with `--console=plain`. Both are keyed by the identifier the build
+system itself uses — the Maven `groupId:artifactId` and the Gradle project path (`:` for the root project) — and both
+record a module's *direct* dependencies only: a transitive dependency is no edge of the module graph, and inventing one
+would state a dependency the module never declared. A Gradle dependency constraint (`(c)`) is no dependency and is
+skipped. A section the parse cannot read is a diagnostic of its module, never an empty dependency list posing as a
+parsed one; an output that ends inside a dependency tree, a tree whose module coordinate never arrived, and a module the
+output names without a dependency section all yield that diagnostic. The Maven template prints no list of the project's
+build plugins, so `plugins` stays empty for Maven and is filled from the Gradle `properties` report, which states the
+applied plugins as class names.
+
+**The templates are compiled defaults the enrolment overrides.** `DiscoveryTemplates` carries the two argument vectors
+of the specification table keyed by build system and the template name `modules`, and resolves them against
+`ProjectEnrolment.Build.discoveryTemplates()`: an absent entry means the compiled default, an enrolled one replaces it,
+and the answer is never an empty vector (`Argv` admits none). npm and `pyproject` own no discovery job and resolve to no
+template.
+
+**The cache key is a pure value over its four inputs.** `DiscoveryJobKey` holds the four digests, computes the key as the
+SHA-256 over them in their declared order and decides `reuse` against the recorded key and `run` otherwise. The
+descriptor set is selected from the crawl's confined file listing by the build system's own rule: Maven every `pom.xml`,
+`.mvn/maven.config` and `.mvn/jvm.config`; Gradle `settings.gradle(.kts)`, every `build.gradle(.kts)` (the build files
+under `buildSrc/` carry those names), `gradle.properties`, `gradle/libs.versions.toml` and every version catalog a
+settings file names. A file outside the set leaves the key unchanged. The bytes and the two environment digests arrive
+as input values; the class reads no file of the user's home and no path outside the project root, and the digest of an
+absent user settings file is the digest of no bytes.
+
+**The record is the schema's, with the outcome inside the value.** `DiscoveryJobFacts` merges one job result into the
+fact under `job_facts[<build system>.<template>] = {job_id, value}` of every module that discovery attributes the job's
+build system — so a Maven job and a Gradle job never overwrite a module's entry of the other, and a module of another
+build system keeps its entry untouched. The value carries `cache_key` and `outcome` and, for a job that ran, `reported`
+and the parsed facts and diagnostics. `reported` is `false` for a module of the job's build system that the job's output
+does not name at all — the reporting tasks of Gradle report the project they are invoked on, so an output can run cleanly
+and still say nothing about a crawled module — and such a module carries no dependency key, so `unknown` is never read as
+an empty edge set; a module the output names without a dependency section carries a diagnostic of its own, and so does a
+Maven module whose tree never arrived (a diagnostic on a `reported: true` value is the resolver's signal that the list is
+incomplete). For a job that could not run the value carries the outcome and the statement why, and no dependency key at
+all, so `NOT_RUN` is never read as an empty edge set either. A job that never started has no allocated id, so it is
+recorded under the reserved id `b-0000000000000000`: it matches the schema's pattern, no allocation of
+`JobRecordStore.allocate` produces it, and no schema change is needed; an allocation could in principle draw that value
+(2^-64) and the exclusion in the allocator is owed to that class's owner rather than taken here.
+
+**Identity, and the merge across the crawl.** A module's facts are matched to the job's output by the identifier the
+build system's parser uses — the Maven `groupId:artifactId`, the Gradle project path — and the crawl's module id is only
+the last fallback, because the crawl shortens a long module id while the parser keys by the artifact id it read. The
+Maven parser keys its own facts by `groupId:artifactId`, so two reactor modules that share an artifact id stay apart. The
+merge is pure: the module records come from the crawl and the other templates' entries from the value the store held
+before, keyed by the module's path — the identity that survives a reassignment of module ids as the module set changes —
+so a second template keeps the first one's facts and a module the crawl no longer finds drops its job facts on the next
+write. The crawl's own write path carries the previous value's job facts by the same path, so the two writers never drop
+each other's entries.
+
+**One write path through the store's lock, keyed by the job.** `DiscoveryJobFacts.write` stores the merged value through
+`DerivedFactStore.refresh` with an `input_digest` over the crawl's descriptor tree hash, the build system, the template,
+the job's cache key and its outcome. A second write of the same key with the same outcome is the store's no-op — that is
+what a reused key means — while a later attempt with the same key replaces a recorded timeout or refusal; a changed key
+or crawl derives the value again. The entry therefore refreshes on a changed job key although no descriptor byte moved,
+which is what the fact's `inputs` state.
+
+**A version catalog the settings build from an expression.** The Gradle descriptor set names the catalogs a settings file
+imports as literal paths (`from(files("catalog/deps.toml"))`). When the settings build the import from an expression the
+parser cannot resolve, every catalog file of the listing enters the set, so a catalog the parser cannot name still
+changes the key; the conservative direction is the only one that never reuses stale dependencies.
+
+**What the compiled templates state, and what they do not.** The Maven template prints no list of the project's build
+plugins; the Gradle `properties` report of Gradle 9 renders `plugins: Plugin collection` and `sourceSets: SourceSet
+container`, so it names neither a plugin id nor a source-set name. The parser reads the source-set names from the
+`dependencies` report's own configuration descriptions (`for source set 'main'`), and a `plugins:` value that is a list
+of plugin class names is read as the kebab-cased simple class name of each plugin (`JavaPlugin` → `java`, which is the id
+of a Gradle core plugin) — but only a generated rendering that carries the class name with its `@<hash>` is decoded, so an
+explicit id, `com.diffplug.spotless` and `com.example.myPlugin` alike, is recorded exactly as the report states it.
+With the compiled templates `plugins` is therefore empty for both build systems, and the field is the one a template that
+prints a plugin list fills.
+
+**Two writes, one value, two digests.** The crawl's write keys the entry by the descriptor tree hash and the job's write
+by the tree hash, the template and the job key, so a caller that alternates the two writes derives the value on every
+switch even when nothing changed — the store derives whenever the digest differs, and the two digests always differ. The
+assembly writes the crawl and then the job's result, which costs one derivation per write; a later write of the same kind
+with unchanged inputs is the store's no-op.
+
+== Alternatives Considered
+
+* Parse the job's output in the resolvers of PLAN-AR-06: rejected — the text would be parsed once per resolver and again
+  by every reader, and the specification states one parse beside the descriptor parsers.
+* Add an `outcome` member to the module record of the schema: rejected — the schema's `value` is deliberately untyped and
+  the format version stays 1 (R13); the outcome belongs to the job, not to the crawl's module facts.
+* Record the outcome of a job that never started without a `job_id`, or with `null`: rejected — the schema requires the
+  pattern, and a value outside it would make the fact unreadable for every consumer.
+* Record a module the job's output does not name as a `ran` value with empty dependency lists: rejected — the reporting
+  tasks of Gradle report only the project they are invoked on, so an empty list there is not a measurement, and the
+  `reported` flag is what keeps `unknown` distinguishable from an empty edge set.
+* Key the job by the build tool's version and the template alone: rejected — the specification names four inputs, and a
+  key that omits the descriptor set reuses an output the build tool would compute differently.
+* Record transitively resolved dependencies as facts: rejected — the module graph is a graph of declared dependencies, and
+  a transitive edge would claim a dependency no build file of the module states.
+* Read the stored value inside the derivation lambda to merge concurrent writes: rejected as no better — the store runs
+  the derivation outside its lock, so the read has the same window either way; the assembly writes one job at a time, and
+  the input digest keeps a lost write retryable.
+
+== Consequences
+
+One parse per job feeds every reader; the resolvers of `core.domain` and the architecture resources read a value and never
+a log. The reserved job id is a sentinel every consumer of `job_facts` must know: an entry carrying it names a job that
+never started, and the value's `outcome` states why. A job's facts are keyed by the build system's own identifier, so a
+module is joined to its job facts by its module id, its Maven `groupId:artifactId` or its Gradle project path — the
+sources the crawl already carries. The merge reads the previous value before the store's lock, so two jobs written
+concurrently into one store could lose one entry; the assembly writes them serially, and a lost write leaves a
+`job_facts` entry whose key no longer matches the job's key, which is retryable. Starting and confining the job,
+capturing the build environment and the user settings digest, and calling this write path are owed to
+`plan-marshall/plan-marshall-mcp` (R24).
+
+== Source
+
+PLAN-AR-13 of the epic `pm-mcp-core-architecture`; work package
+link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]; specification
+link:../../../../doc/specification/domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain Extensions § Server-Owned Module Discovery & Enrolled Discovery Jobs];
+store schema link:../../../../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#derived-fact-kinds-discovery-calibration[Store Schemas § Derived Fact Kinds].
