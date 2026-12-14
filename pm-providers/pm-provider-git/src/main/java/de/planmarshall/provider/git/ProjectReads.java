@@ -171,7 +171,7 @@ final class ProjectReads {
     static GitResult<List<TreeEntry>> readTreeAt(Repository repository, ReadTreeAtInput input) throws IOException {
         String path = input.path();
         if (path != null && GitPathRule.isRefused(path)) {
-            return GitResult.of(GitOutcome.PATH_REFUSED, path);
+            return CommitPathRefusals.refusedPath(path);
         }
         var revision = GitIdentity.resolveCommit(repository, input.revision());
         if (!revision.isOk()) {
@@ -223,7 +223,7 @@ final class ProjectReads {
     static GitResult<List<BlameLine>> blame(Repository repository, BlameInput input)
             throws IOException, GitAPIException {
         if (GitPathRule.isRefused(input.path())) {
-            return GitResult.of(GitOutcome.PATH_REFUSED, input.path());
+            return CommitPathRefusals.refusedPath(input.path());
         }
         var revision = GitIdentity.resolveCommit(repository, input.revision());
         if (!revision.isOk()) {
@@ -436,7 +436,7 @@ final class ProjectReads {
     static GitResult<List<ChangedFile>> diff(Repository repository, DiffInput input) throws IOException {
         for (var path : input.paths()) {
             if (GitPathRule.isRefused(path)) {
-                return GitResult.of(GitOutcome.PATH_REFUSED, path);
+                return CommitPathRefusals.refusedPath(path);
             }
         }
         var oldSide = GitIdentity.resolveCommit(repository, input.oldRevision());
@@ -526,7 +526,7 @@ final class ProjectReads {
             // the directory spelling of the same prefix: the guard names .marshall/epics/ for .marshall/epics/**
             var normalized = prefix.endsWith("/") ? prefix.substring(0, prefix.length() - 1) : prefix;
             if (GitPathRule.isRefused(normalized)) {
-                return GitResult.of(GitOutcome.PATH_REFUSED, prefix);
+                return CommitPathRefusals.refusedPath(prefix);
             }
             prefixes.add(normalized);
         }

@@ -79,8 +79,8 @@ idempotent, and reports `ALREADY_EXISTS` with the id the ref holds
 Two facts follow and are part of the decision:
 
 * *The single opening point holds.* Every kept operation obtains its `Repository` through
-  `CommitPathRefusals.open(Path, FS)`, which builds it on the library's `RefusingFS`; `SingleOpeningPointTest` reads the
-  production sources and fails if any other class names `FileRepositoryBuilder` or `RepositoryBuilder`.
+  `CommitPathRefusals.open(Path)`, which gives the builder the library's `RefusingFS` itself; `SingleOpeningPointTest`
+  reads the production sources and fails if any other class names a construct that opens a repository.
 * *The gaps are contributed, not patched locally.* A merge-base read, a blame, an ignored-path status (with the
   conflicting paths as their own set), a commit with an explicit path set, a tree listing with entry kinds and
   prefixes, a cache read of any git directory, and a create-if-absent reference write are filed as change requests in

@@ -62,6 +62,10 @@ public interface GitOperations {
 
     /**
      * {@code git.worktree-add}: creates a linked worktree.
+     * <p>
+     * The start point is checked whatever the branch is: a branch that already exists is checked out at its own commit,
+     * and an unknown start point answers {@code NOT_FOUND} before the attempt — the library resolves the start point even
+     * when the branch exists (ADR provider-git/022).
      *
      * @param input the input
      * @return {@code OK}, {@code ALREADY_EXISTS}, {@code BRANCH_CHECKED_OUT}, {@code NOT_FOUND},
@@ -433,7 +437,8 @@ public interface GitOperations {
      * @param path         the new worktree root; must lie inside {@code root} and not exist or be empty
      * @param branch       the branch to check out; {@code null} for a detached worktree
      * @param createBranch whether to create {@code branch} at {@code startPoint}
-     * @param startPoint   the commit-ish to start from (ignored for an existing branch)
+     * @param startPoint   the commit-ish to start from; it is resolved even when {@code branch} already exists, so an
+     *                     unknown start point answers {@code NOT_FOUND} for an existing branch too
      */
     @Builder
     record WorktreeAddInput(Path root, Path path, @Nullable String branch, boolean createBranch, String startPoint) {

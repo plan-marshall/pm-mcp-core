@@ -229,7 +229,7 @@ final class CaptureSnapshots {
     static GitResult<String> writeRef(Repository repository, CaptureRefWriteInput input) throws IOException {
         String ref = CAPTURE_REFS + input.planId();
         if (!Repository.isValidRefName(ref)) {
-            return GitResult.of(GitOutcome.PATH_REFUSED, input.planId());
+            return CommitPathRefusals.refusedPath(input.planId());
         }
         if (!ObjectId.isId(input.commit())) {
             return GitCoreMapping.unknownRevision("not a full commit id: " + input.commit());
