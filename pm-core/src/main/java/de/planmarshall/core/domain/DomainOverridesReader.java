@@ -10,7 +10,9 @@
 package de.planmarshall.core.domain;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,11 +35,12 @@ import de.planmarshall.core.profile.JsonNode;
  * against the closed schema by hand, member by member, before any value is used: the root carries {@code format_version}
  * and {@code domains} and nothing else, a domain entry carries {@code enabled}, {@code always_on}, {@code file_globs} and
  * {@code disabled_profiles} and nothing else, and every value has the kind the schema declares. A domain id is the
- * schema's property-name grammar, which is the one short-name definition of {@code RoleName}. An absent file is
+ * schema's property-name grammar, which is the one short-name definition of {@code RoleName}. The file is read under
+ * the reader's byte bound, and an entry that is no regular file is refused: an absent file alone is
  * {@link DomainOverrides#none()} — the project says nothing and the derivation stands — while every other refusal is a
- * {@link DomainOverrides.Refusal} naming the file and the key: a malformed document, another format version, a member
- * outside the schema, a detection glob that does not parse in the detection dialect, and an override of a domain the
- * catalogue does not hold are refused, never read as "no overrides".
+ * {@link DomainOverrides.Refusal} naming the file and the key: a document above the bound, a malformed document, another
+ * format version, a member outside the schema, a detection glob that does not parse in the detection dialect, and an
+ * override of a domain the catalogue does not hold are refused, never read as "no overrides".
  *
  * @since 0.1
  */
@@ -65,42 +68,34 @@ public final class DomainOverridesReader {
      * @param catalogue   the domains the deployment offers
      * @return the overrides; {@link DomainOverrides#none()} where the project holds no file
      * @throws NullPointerException             if an argument is {@code null}
-     * @throws DomainOverrides.Refusal if the file cannot be read or is outside its schema
+     * @throws DomainOverrides.Refusal if the file cannot be read, its entry is no regular file, it exceeds the
+     *                                 reader's byte bound, or it is outside its schema
      */
     public static DomainOverrides read(Path projectRoot, DomainCatalog catalogue) {
         Objects.requireNonNull(projectRoot, "projectRoot");
         Objects.requireNonNull(catalogue, "catalogue");
         var document = projectRoot.resolve(RELATIVE_PATH);
-        if (!Files.exists(document)) {
+        if (!Files.exists(document, LinkOption.NOFOLLOW_LINKS)) {
             return DomainOverrides.none();
         }
-        var size = size(document);
-        if (size > DescriptorReader.MAX_BYTES) {
-            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, oversized(size));
+        if (!Files.isRegularFile(document)) {
+            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, "the entry is no regular file");
         }
-        byte[] content;
-        try {
-            content = Files.readAllBytes(document);
+        return read(parse(read(document)), catalogue);
+    }
+
+    private static byte[] read(Path document) {
+        try (InputStream stream = Files.newInputStream(document)) {
+            var content = stream.readNBytes(DescriptorReader.MAX_BYTES + 1);
+            if (content.length > DescriptorReader.MAX_BYTES) {
+                throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH,
+                        "the document is larger than the %d bytes of the override file"
+                                .formatted(DescriptorReader.MAX_BYTES));
+            }
+            return content;
         } catch (IOException e) {
             throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, "not readable: %s".formatted(e.getMessage()));
         }
-        if (content.length > DescriptorReader.MAX_BYTES) {
-            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, oversized(content.length));
-        }
-        return read(parse(content), catalogue);
-    }
-
-    private static long size(Path document) {
-        try {
-            return Files.size(document);
-        } catch (IOException e) {
-            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, "not readable: %s".formatted(e.getMessage()));
-        }
-    }
-
-    private static String oversized(long bytes) {
-        return "the document has %d bytes, more than the %d of the override file".formatted(bytes,
-                DescriptorReader.MAX_BYTES);
     }
 
     private static JsonNode parse(byte[] content) {

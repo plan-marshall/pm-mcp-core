@@ -277,7 +277,7 @@ class DomainOverridesReaderTest {
 
         @Test
         @DisplayName("a document above the reader's byte bound")
-        void oversizedDocumentIsRefused() throws IOException {
+        void oversizedDocumentIsRefused() throws Exception {
             write("{ \"format_version\": 1, \"padding\": \"%s\" }".formatted("a".repeat(DescriptorReader.MAX_BYTES)));
 
             var refusal = refused(catalog(domainId()));
@@ -286,6 +286,19 @@ class DomainOverridesReaderTest {
                     () -> assertEquals(Reason.UNREADABLE, refusal.outcome(), "An oversized file is unreadable"),
                     () -> assertTrue(refusal.detail().contains("override file"),
                             "The refusal names the override file"));
+        }
+
+        @Test
+        @DisplayName("an entry that is no regular file")
+        void nonRegularEntryIsRefused() throws IOException {
+            Files.createDirectories(projectRoot.resolve(RELATIVE_PATH));
+
+            var refusal = refused(catalog(domainId()));
+
+            assertAll("The non-regular override entry",
+                    () -> assertEquals(Reason.UNREADABLE, refusal.outcome(), "A directory is unreadable"),
+                    () -> assertTrue(refusal.detail().contains("regular file"),
+                            "The refusal names the entry's kind"));
         }
 
         @Test

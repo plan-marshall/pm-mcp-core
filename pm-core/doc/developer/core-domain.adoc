@@ -211,8 +211,9 @@ tree reader and the closed schema `config-domains.schema.json`: `enabled` (force
 `always_on`, `file_globs` and `disabled_profiles`, per domain id. An absent file is `DomainOverrides.none()`; a malformed
 document, another format version, a member outside the schema, a detection glob that parses to nothing and a domain id no
 catalogue holds are refused with `DomainOverrides.Refusal` and its closed reason — never read as "no overrides". The file
-is bounded before it is read: a document above 64 KiB is refused as oversized, and the token, depth and string bounds of
-the shared tree reader apply to it as to every document of the package.
+is bounded before it is read: a document above 64 KiB is refused as oversized, an entry that is no regular file is
+refused, and the byte, depth, string and number bounds of the shared tree reader apply to it as to every document of
+the package.
 
 == Invariants and Failure Modes
 
@@ -289,9 +290,10 @@ the shared tree reader apply to it as to every document of the package.
   work: the domain-only rule is silent on an architecture class, while the same condition, widened to the architecture
   package, fails on it.
 * `DomainOverridesReaderTest` — each member of the override file read to its value, the absent file as no overrides, the
-  empty `domains` object, and one refusal per rule (malformed document, another format version, unknown member, unknown
-  domain, blank glob, wrong kind); the reader's member set, format version, domain-id grammar, glob bounds and profile
-  enumeration against `config-domains.schema.json`, and the closed reason codes.
+  empty `domains` object, and one refusal per rule (oversized document, non-regular entry, malformed document, another
+  format version, unknown member, unknown domain, blank glob, wrong kind); the reader's member set, format version,
+  domain-id grammar, glob bounds and profile enumeration against `config-domains.schema.json`, and the closed reason
+  codes.
 * `DomainDetectorTest` — the reported fixture footprint (seven of ten files are `.py`, one always-on domain) with
   its per-domain `source` and `matches`, the zero-match result with every offerable domain under
   `over_provisioned_resolve`, the `floor_only` mark, the disabled domain and the disabled parent beside their matched

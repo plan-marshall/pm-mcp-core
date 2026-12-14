@@ -22,10 +22,11 @@ import lombok.experimental.UtilityClass;
 import de.planmarshall.core.profile.JsonNode;
 
 /**
- * Reads a domain descriptor as the bounded tree of a {@link JsonNode} (Domain Extensions § Declarative Domain Descriptor
- * Schema).
+ * Reads an untrusted JSON document of this package — a domain descriptor ({@link DomainDescriptorValidator}) or the team
+ * file {@code domains.json} ({@link DomainOverridesReader}) — as the bounded tree of a {@link JsonNode} (Domain Extensions
+ * § Declarative Domain Descriptor Schema).
  * <p>
- * A descriptor is untrusted content of a deployment, so the reader is bounded before any value of it is used: a
+ * A document is untrusted content of a deployment, so the reader is bounded before any value of it is used: a
  * document of at most {@value #MAX_BYTES} bytes, values nested at most {@value #MAX_DEPTH} deep, strings of at most
  * {@value #MAX_STRING} characters, and no member twice. Whatever it refuses, it refuses as a
  * {@link DomainDescriptorRefusal} naming the file and the JSON Pointer of the value that broke the bound. The tree type
