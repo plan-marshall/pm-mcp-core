@@ -1,0 +1,57 @@
+= ADR 111: The chat record is one file per subject at the transcript's location
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-14
+
+== Context
+
+State Catalogue § Transcript gives each chat subject's directory in the per-project machine store: a plan's in
+`plans/<plan_id>/chat/`, an epic's in `epics/<epic_id>/chat/`, a decision's with the decision, an entry's in
+`pending/<entry_id>/chat/`, ended work's beside the archived record. No store schema defined a chat record. The chat
+record must keep the chat's identity and lifecycle for its subject, let a subject have one open chat at a time, and
+give the later transcript resolver one subject-to-directory mapping to reuse rather than repeat.
+
+== Decision
+
+`ChatRecord` is a typed record in `core.store` with the closed schema `chat-record.schema.json`: `format_version`
+1, `chat_id` (`ChatId`), `subject` (`kind` and `id`), `role`, `scope` (`type` and `id`, where the workspace scope
+carries no id) and `state` (`open`, `ended` or `proposed`). `ChatRecordCodec` reads and writes it strictly over
+`StrictJson`, and `ChatRecordSchemaParityTest` pins the codec members, enums and pattern to the schema.
+
+`ChatRecordStore` takes the per-project machine store root and keeps one record `chat.json` per subject at the
+subject's stated `chat/` directory, written by atomic rename. Its static `relativeDirectory(Subject, Scope)` is the
+one subject-to-directory mapping: a plan in `plans/<plan_id>/chat`, an epic (its decomposition, its register and a
+register item) in `epics/<epic_id>/chat`, a decision in its scope's chat directory (`plans/...`, `epics/...` or
+`workspace/chat`), an entry in `pending/<entry_id>/chat`, an ended plan in `archive/<plan_id>/chat` and an ended epic
+in `epics/<epic_id>/chat`. `open` answers an existing open chat for the subject and mints a new `ChatId` only when
+none is open; `write` replaces the record.
+
+The chat-record section of the new store-schemas part `store-schemas/19-chat-records.adoc` is written with the code
+that reads it; the turn-record section is the later turn plan's.
+
+== Alternatives Considered
+
+* *A second subject-to-directory mapping in the transcript resolver.* Rejected: two mappings could drift; the
+  transcript resolver reuses `ChatRecordStore.relativeDirectory`.
+* *A chat record per chat id instead of per subject.* Rejected: one subject has one open chat at a time and one record
+  keyed by its subject states that rule directly.
+* *Storing the chat directory paths in the record.* Rejected: the record carries subject kind/id and scope, from which
+  the one mapping derives the location; a path in a stored record couples the store to its checkout path.
+
+== Consequences
+
+* The record stays at version 1; an unreadable or invalid record is a `StoreRefusal` naming the file.
+* The chat record is display/state data beside the transcript; the transcript resolver of PLAN-CL-78 reuses the
+  mapping without a second implementation.
+* A later plan adding a subject kind extends the enum, schema and mapping together.
+
+== Source
+
+Plan `PLAN-CL-75-chat-engine` deliverable 2; state-catalogue.adoc § Transcript (`state-catalogue.adoc:173`);
+store-schemas/19-chat-records.adoc.

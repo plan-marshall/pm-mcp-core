@@ -1,0 +1,53 @@
+= ADR 002: A hosted chat is an instance with its own state, locked one per subject
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-14
+
+== Context
+
+A chat runs in one of two ways (State Catalogue § Chatting with the Planning Role): called by a state that offers it,
+on the call stack with the caller's subject and scope and the caller's phase, or hosted by its subject scope when the
+operator opens a chat on a plan or an epic in every state, and on an ended plan or epic. A hosted chat is an instance
+with its own state, like a task entity, that never moves the subject's current state and never stands on its call
+stack; one chat at a time per subject. The engine has no instance model for the chat unit yet, and the contract has to
+state the lock and the isolation from the subject.
+
+== Decision
+
+`ChatUnitContract` states the contract of the compiled unit `chat`. A hosted chat is a `HostedChat` record holding its
+subject, its `ChatId` and its own state, held by `ChatUnitContract.HostedChats` keyed by the subject's kind and id.
+`HostedChats.open` refuses a second hosted chat for a subject that already holds one; `advance` changes only the
+hosted chat's own state and `close` releases the subject. The host holds no reference to the subject's current state
+or call stack and never writes them.
+
+A called chat stands on the call stack of the caller and carries the phase of the enclosing phase sub-workflow;
+`ChatUnitContract.calledChatPhase` states that contract over a parsed unit and mirrors the phase carry of
+`CallGraphExpansion`. `ChatUnitContract.validateUnit` refuses a project-owned or designable unit and any unit that is
+not the sub-workflow `chat` with the exits `ended` and `proposed`.
+
+== Alternatives Considered
+
+* *Reusing the plan's current state slot for the hosted chat.* Rejected: the specification says the hosted chat never
+  moves the subject's current state or stands on its call stack.
+* *Storing the hosted chat as a call frame of the subject.* Rejected: a hosted chat is an instance of its own; a call
+  frame would put it on the subject's call stack and change the phase of the subject.
+* *Allowing a queue of hosted chats per subject.* Rejected: the specification states one chat at a time per subject;
+  the refusal names the open chat.
+
+== Consequences
+
+* The hosted chat's state is independent of the subject's FSM state and call stack; the chat record's state in
+  `core.store` (`open`, `ended`, `proposed`) records the persisted lifecycle separately.
+* A second open for a subject is an explicit refusal, never a second concurrent instance.
+* The compiled unit `chat` remains non-designable; the project and machine levels never replace it.
+
+== Source
+
+Plan `PLAN-CL-75-chat-engine` deliverable 4; state-catalogue.adoc § Chatting with the Planning Role; workflow-dsl
+§ Workflow Definition Units and § Reusable Sub-Workflows.

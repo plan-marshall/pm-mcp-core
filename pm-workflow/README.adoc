@@ -12,6 +12,7 @@ All packages lie below `de.planmarshall.workflow`. Each line is the first senten
 `package-info.java`.
 
 * `ast`: the immutable tree the parser of the workflow language produces.
+* `chat`: the chat engine: the closed set of chat subjects, their routing to the planning role, the unit contract of the compiled unit `chat`, and the builders of the chat primitives.
 * `classification`: the classification of a plan and its deliverables by the intent of the change.
 * `consult`: the consultation of one role by another.
 * `decision`: the decision quorum and the decision records.
@@ -62,6 +63,7 @@ artifact.
 == Developer Documentation
 
 * link:doc/developer/workflow-ast.adoc[Workflow AST (`workflow.ast`)]
+* link:doc/developer/workflow-chat.adoc[The Chat Engine (`workflow.chat`, `workflow.primitive`)]
 * link:doc/developer/workflow-classification.adoc[Change Classification (`workflow.classification`)]
 * link:doc/developer/workflow-consult.adoc[Consultation (`workflow.consult`)]
 * link:doc/developer/workflow-diagram.adoc[Workflow Diagrams (`workflow.diagram`)]
@@ -87,6 +89,7 @@ artifact.
 == ADRs
 
 * link:doc/adr/workflow-ast/[`doc/adr/workflow-ast/`]: the tree of the workflow language.
+* link:doc/adr/workflow-chat/[`doc/adr/workflow-chat/`]: the chat subjects and their routing table, and the hosted chat's one-per-subject lock.
 * link:doc/adr/workflow-consult/[`doc/adr/workflow-consult/`]: the consultation: its delivery, its link rules, its record
   in the asking task and the links its task refuses.
 * link:doc/adr/workflow-diagram/[`doc/adr/workflow-diagram/`]: the documentation generator of a workflow unit.
