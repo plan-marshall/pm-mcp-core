@@ -63,11 +63,17 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 ## Claim Labels
 
 - OBSERVED: `WorkflowDiagramGenerator.java` has six public static methods (`:57,69,83,99,113,127`); `workflow-diagram.adoc:21` says "six" at `origin/main` (the count correction is done; re-read 2026-12-11, grilling pass 3).
+  - verdict: corroborated | checked_at: 9b78d1727 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: six public static methods at :57,69,83,99,113,127
 - OBSERVED: `DiagramFormWriter` is package-private with `static String write(LayoutResult)` (`DiagramFormWriter.java:39,73`).
-- OBSERVED (re-read at `5e1cef34`, grilling pass 4, D-11): the `workflow/diagram` main package holds 18 files, the layout types of #852 among them (`LayoutGraph`, `LayoutResult`, `LayoutForm`, `LayoutDirection`, `PositionedLayout`, `TextWidth`, `DiagramFormWriter`) beside the generators, renderers, `StateKind`, `StateTransitions` and `InstanceAnnotations`, and no unit adapter; `DiagramFormWriter` has no production caller (its callers are `PositionedLayoutTest` and `LayoutFixtures`); `PlanInstanceComposer.java` reads `pruned.states()` at `:237,244,266,430` and `InstancePruner.java:396` declares `record Pruned`.
+  - verdict: corroborated | checked_at: 9b78d1727 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: DiagramFormWriter package-private, write at :73
+- OBSERVED (re-read at `5e1cef34`, grilling pass 4, D-11): the `workflow/diagram` main package holds 18 files, the layout types of #852 among them (`LayoutGraph`, `LayoutResult`, `LayoutForm`, `LayoutDirection`, `PositionedLayout`, `TextWidth`, `DiagramFormWriter`) beside the generators, renderers, `StateKind`, `StateTransitions` and `InstanceAnnotations`, and no unit adapter; `DiagramFormWriter` has no production caller (its callers are `PositionedLayoutTest` and `LayoutFixtures`); `PlanInstanceComposer.java` reads `pruned.states()` at `:237,244,266,430` and `InstancePruner.java:436` declares `record Pruned`.
+  - verdict: contradicted | checked_at: 9b78d1727 | by: pm-mcp-core-closure/cleanup | rescoped: no | evidence: InstancePruner.Pruned record at :436 not :396; the rest holds (18 files, no unit adapter); corrected in place
 - OBSERVED: PLAN-V2-44 landed in #852 (merge `502e754f`, landing record `.plan/archived-orchestrators/pm-mcp-core-m2-m4-v2/landings/PLAN-V2-44.md`); its layout types (`PositionedLayout`, `TextWidth` and the positioned-graph types) are in `main` after `820d9a5c`.
+  - verdict: corroborated | checked_at: 9b78d1727 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: 502e754f4 is an ancestor of 9b78d1727; layout files exist
 - HYPOTHESIS: the layout's input graph type, its node and edge constructors and the facade's name are the ones #852 landed — verify-first: read them at the head of `main`.
+  - verdict: corroborated | checked_at: 9b78d1727 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: LayoutGraph :49, Node :77, Edge :96, facade WorkflowDiagramGenerator
 - Verify-first clause: the outline reads the landed layout types before it scopes; a refutation loops back to re-scope.
+  - verdict: unverifiable | checked_at: 9b78d1727 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: a procedural instruction, its premise holds: no diagram change since 502e754f
 
 ## Expected Surface
 

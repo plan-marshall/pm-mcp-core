@@ -85,13 +85,20 @@ Four deliverables, one pull request, one commit per concern, in this order. Each
 
 Read at `d9f4aa11` (`820d9a5c` plus #847, which touches only the epic-header files of `core.store`); every file cited here is identical at `820d9a5c`.
 
-- OBSERVED: `status.schema.json:66` lists the outcomes `merged`, `handed_back`, `returned`, `no_change`, `cancelled`, `abandoned`, `released`, `aborted`; the codec keeps `outcome` as retained text (`WorkflowStatusCodec.MEMBERS`, `:166`) and no typed outcome exists in `pm-*/src/main`.
+- OBSERVED: `status.schema.json:68` lists the outcomes `merged`, `handed_back`, `returned`, `no_change`, `cancelled`, `abandoned`, `released`, `aborted`; the codec keeps `outcome` as retained text (`WorkflowStatusCodec.MEMBERS`, `:178`; not in `TYPED_MEMBERS`, `:191`). A typed `Outcome` of four of the eight values exists in `pm-core/spi/ScopeEnd.java:131`; deliverable 1 reconciles the closed type with it (re-grounded 2026-12-14 at `9b78d1727`).
+  - verdict: contradicted | checked_at: 9b78d1727 | by: pm-mcp-core-closure/cleanup | rescoped: no | evidence: line drift (:68, :178) and a typed Outcome of 4 values exists in ScopeEnd.java:131; claim corrected in place
 - OBSERVED: `PlanOverridesStore.write` takes the revision the operator read and throws `SettingsConflict` carrying the current revision and document (`PlanOverridesStore.java:98-114`).
+  - verdict: corroborated | checked_at: 9b78d1727 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanOverridesStore.java:98-114
 - OBSERVED: `CompositionEvent.OVERRIDE` exists with the trigger `OPERATOR` (`CompositionEvent.java:53`) and `PlanInstanceComposer` refuses `position_not_contained` (`PlanInstanceComposer.java:248`).
+  - verdict: corroborated | checked_at: 9b78d1727 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: CompositionEvent.java:53, PlanInstanceComposer.java:248
 - OBSERVED: `LessonStore.release` clears the claim of the named plan only (`LessonStore.java:506`); `LessonStore.claims` lists the claimed lessons (`:345`).
-- OBSERVED: `CiProvider` has `whoami`, `issueView`, `issueComment` and `prView` only (`CiProvider.java:55-107`): no operation closes a pull request.
+  - verdict: corroborated | checked_at: 9b78d1727 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: LessonStore.java:506, :345
+- OBSERVED: `CiProvider` now has `closePullRequest(PullRequestRef, String reason)` (`CiProvider.java:294`) and `cancelRun` (`:307`) beside `prObserve`, `merge`, `enqueue` and `createPullRequest` (re-grounded 2026-12-14 at `9b78d1727`); this plan still calls no provider operation, so the call on the operator's pull-request choice stays owed to the assembly.
+  - verdict: contradicted | checked_at: 9b78d1727 | by: pm-mcp-core-closure/cleanup | rescoped: no | evidence: CiProvider now has closePullRequest :294 and cancelRun :307; claim corrected in place
 - OBSERVED: no `plan.aborted` primitive or act exists outside the workflow grammar and its tests.
+  - verdict: corroborated | checked_at: 9b78d1727 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no act enters plan.aborted; ScopeEnd port has no implementor in src/main
 - HYPOTHESIS: the roles' qualification state can be read at the act through the existing qualification store without a new port; verify first (deliverable 3).
+  - verdict: corroborated | checked_at: 9b78d1727 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: QualificationRecordStore, QualificationRecords, QualificationLookup exist
 
 ## Expected Surface
 
