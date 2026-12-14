@@ -1,0 +1,111 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.diagram;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+
+import de.planmarshall.workflow.ast.WorkflowDefinition;
+
+/**
+ * The fixtures of the unit-adapter tests: the verified fixture unit {@code diagram/diagram-fixture.pmwf}, the identity
+ * functions the caller supplies, and what the tests expect of the graph the adapter builds from it.
+ * <p>
+ * Every identifier, kind and edge below is contract, not sampled test data: the fixture unit is the contract the three
+ * existing diagram forms already render, and the lists restate its declared states, their kinds and their outcome
+ * transitions in declaration order, so a change of the adapter shows as a difference here.
+ *
+ * @since 0.1
+ */
+final class UnitLayoutFixtures {
+
+    /** A caller's identity function that keeps every state identifier as it is. */
+    static final Function<String, String> IDENTITY = id -> id;
+
+    /** A caller's identity function that prefixes every state identifier. */
+    static final Function<String, String> PREFIXED = id -> "node:" + id;
+
+    /** The prefix {@link #PREFIXED} puts in front of every identifier. */
+    static final String PREFIX = "node:";
+
+    /** A state a caller prunes, so that the tests can ask for a graph without it. */
+    static final String PRUNED = "build.judge";
+
+    /** A state targeted by an incoming transition of {@link #PRUNED}, which the pruned graph has no edge of. */
+    static final String PRUNED_PREDECESSOR = "build.implement";
+
+    /** A state the pruned state used to reach, which the pruned graph has no edge of. */
+    static final String PRUNED_SUCCESSOR = "build.commit";
+
+    /** The states of the fixture unit, the start state first and the rest in declaration order. */
+    static final List<String> STATE_IDS = List.of("review.entry", "review.prepare", "build.compile", "build.compose",
+            "build.implement", "build.judge", "build.commit", "review.ask", "diagram.done", "diagram.failed");
+
+    /** The kind of every state of the fixture unit, as the diagrams name it. */
+    static final Map<String, String> KINDS = Map.ofEntries(
+            Map.entry("review.entry", "link"),
+            Map.entry("review.prepare", "auto"),
+            Map.entry("build.compile", "job"),
+            Map.entry("build.compose", "composite_job"),
+            Map.entry("build.implement", "job"),
+            Map.entry("build.judge", "job"),
+            Map.entry("build.commit", "call"),
+            Map.entry("review.ask", "awaiting_user"),
+            Map.entry("diagram.done", "terminal"),
+            Map.entry("diagram.failed", "terminal"));
+
+    /** The outcome transitions of the fixture unit in declaration order, as {@code from->to:outcome}. */
+    static final List<String> EDGES = List.of(
+            "review.entry->review.prepare:done",
+            "review.entry->build.compile:chosen",
+            "review.entry->review.entry:declined",
+            "review.entry->review.ask:done",
+            "review.prepare->build.compile:done",
+            "review.prepare->build.compose:skipped",
+            "build.compile->build.compose:succeeded",
+            "build.compile->diagram.failed:failed",
+            "build.compile->diagram.failed:cancelled",
+            "build.compose->build.implement:succeeded",
+            "build.compose->diagram.failed:failed",
+            "build.compose->diagram.failed:cancelled",
+            "build.implement->build.judge:approved",
+            "build.implement->diagram.failed:lost",
+            "build.judge->build.commit:approved",
+            "build.judge->diagram.failed:lost",
+            "build.commit->diagram.done:done",
+            "build.commit->review.ask:done",
+            "build.commit->diagram.failed:stepped_out",
+            "review.ask->review.entry:answered");
+
+    private UnitLayoutFixtures() {
+    }
+
+    /** @return the verified fixture unit the adapter reads */
+    static WorkflowDefinition unit() {
+        return DiagramFixtures.fixture();
+    }
+
+    /** @return the pruned state set of a caller that leaves {@link #PRUNED} out */
+    static Set<String> prunedStates() {
+        return Set.of(PRUNED);
+    }
+
+    /**
+     * @param graph the graph the adapter built
+     * @return its edges in declaration order, as {@code from->to:outcome}
+     */
+    static List<String> edgeKeys(LayoutGraph graph) {
+        return graph.edges().stream()
+                .map(edge -> "%s->%s:%s".formatted(edge.from(), edge.to(), edge.kind()))
+                .toList();
+    }
+}
