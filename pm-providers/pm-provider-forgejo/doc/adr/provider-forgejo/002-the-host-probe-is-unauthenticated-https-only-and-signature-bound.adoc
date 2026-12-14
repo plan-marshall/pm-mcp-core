@@ -50,8 +50,10 @@ same-origin redirects and refuse a cross-origin one. `TokenSource.NONE` is its u
 * The `401` signature is the Forgejo/Gitea lineage's own: the `X-Forgejo-Version` or `X-Gitea-Version` header, or a body
   carrying the forge's `url` member (ending in `/api/swagger`) or its `token is required` message. A bare `401` is not
   evidence of the forge.
-* The version document's signature is its `version` value containing `forgejo` or `gitea`; a `version` member without
-  either is another software's document.
+* The version document's signature is the lineage's own route and its shape: the probe asks
+  `GET /api/v1/version`, and a `200` whose body is a JSON object whose `version` is a version string — a release number
+  with its optional suffix, as `1.22.0` or `17.0.0-166-9de2751+gitea-1.22.0` — is the lineage's document. A `version`
+  member that is no string, or no version shape, is another software's answer.
 
 == Alternatives Considered
 

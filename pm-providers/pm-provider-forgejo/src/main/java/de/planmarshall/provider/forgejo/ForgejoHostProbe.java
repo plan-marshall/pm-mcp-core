@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 import de.planmarshall.provider.ci.ForgeUrl;
 import de.planmarshall.provider.http.Endpoint;
@@ -62,10 +63,11 @@ public final class ForgejoHostProbe {
     private static final int NOT_FOUND = 404;
     /** The first status of the server-error range, whose answer says nothing about the forge. */
     private static final int SERVER_ERROR = 500;
-    /** The marker of a Gitea-lineage version, in lower case. */
-    private static final String GITEA = "gitea";
-    /** The markers of the version-document signature, in lower case. */
-    private static final List<String> VERSION_MARKERS = List.of(FORGEJO, GITEA);
+    /** The highest port number a URL may name. */
+    private static final int MAX_PORT = 65535;
+    /** The shape of a version string: a release number with its optional pre-release and build suffix. */
+    private static final Pattern VERSION_SHAPE =
+            Pattern.compile("\\d+(\\.\\d+)*(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?");
     /** The `url` member of a refusal body, whose value ends in the forge's API documentation. */
     private static final String URL = "url";
     /** The `message` member of a refusal body. */
@@ -172,13 +174,14 @@ public final class ForgejoHostProbe {
 
     /**
      * @param body the answer's body
-     * @return whether the body is a version document naming Forgejo or Gitea
+     * @return whether the body is a version document of the Gitea lineage: a JSON object whose {@code version} is a
+     *         version string. The probe asked the lineage's own {@code /api/v1/version} route, so a version document
+     *         served there is the forge's; a version member that is no string, or no version shape, is not
      */
     private static boolean versionDocument(String body) {
         Object json = Json.parseOrNull(body).orElse(null);
         return Json.at(json, VERSION).filter(String.class::isInstance).map(String.class::cast)
-                .map(value -> value.toLowerCase(Locale.ROOT))
-                .filter(value -> VERSION_MARKERS.stream().anyMatch(value::contains))
+                .filter(value -> VERSION_SHAPE.matcher(value).matches())
                 .isPresent();
     }
 
@@ -211,7 +214,8 @@ public final class ForgejoHostProbe {
 
     /**
      * @param remoteUrl the git remote's URL
-     * @return the parsed URL; empty when it is not an https URL with a host and without user information
+     * @return the parsed URL; empty when it is not an https URL with a host, without user information and with a port
+     *         in the valid range
      */
     private static Optional<URI> httpsUrl(@Nullable String remoteUrl) {
         if (remoteUrl == null || remoteUrl.isBlank()) {
@@ -219,8 +223,10 @@ public final class ForgejoHostProbe {
         }
         try {
             URI uri = new URI(remoteUrl.strip());
+            int port = uri.getPort();
             return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null
-                    && uri.getUserInfo() == null ? Optional.of(uri) : Optional.empty();
+                    && uri.getUserInfo() == null && (port == -1 || port > 0 && port <= MAX_PORT)
+                    ? Optional.of(uri) : Optional.empty();
         } catch (URISyntaxException _) {
             return Optional.empty();
         }

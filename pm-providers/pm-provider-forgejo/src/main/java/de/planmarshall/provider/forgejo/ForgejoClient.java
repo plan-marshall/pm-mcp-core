@@ -462,7 +462,7 @@ public final class ForgejoClient {
      *         full name
      */
     public Result<RepositoryView> repository() {
-        Response response = http.get(repository);
+        Response response = http.get(repositoryOrFail());
         if (!response.isOk()) {
             return Result.failed(response);
         }

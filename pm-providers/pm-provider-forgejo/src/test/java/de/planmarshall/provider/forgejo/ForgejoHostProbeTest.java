@@ -132,14 +132,20 @@ class ForgejoHostProbeTest {
     }
 
     @Test
-    @DisplayName("reports a version document of another software as another provider")
+    @DisplayName("detects a marker-free Gitea release by its version")
+    void detectsAMarkerFreeGitea() {
+        routing.on("GET", VERSION, json(200, "{\"version\":\"1.22.0\"}"));
+
+        assertTrue(probe.probe(remote()).detected(), "a standard Gitea version document is detected");
+    }
+
+    @Test
+    @DisplayName("reports a version member that is no version as another provider")
     void reportsAnotherVersionDocument() {
-        routing.on("GET", VERSION, json(200, "{\"version\":\"16.0.0\",\"revision\":\"abc\"}"));
+        routing.on("GET", VERSION, json(200, "{\"version\":\"main\",\"revision\":\"abc\"}"));
 
-        HostProbeResult result = probe.probe(remote());
-
-        assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, result.kind(),
-                "another version document is another provider");
+        assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, probe.probe(remote()).kind(),
+                "a version member that is no version is another provider");
     }
 
     @Test
@@ -264,6 +270,17 @@ class ForgejoHostProbeTest {
 
         assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, probe.probe(remote()).kind(),
                 "a 4xx other than 401 is another provider");
+    }
+
+    @Test
+    @DisplayName("refuses a remote with a port outside the valid range")
+    void refusesAnOutOfRangePort() {
+        HostProbeResult result = probe.probe("https://" + host + ":99999/owner/repository.git");
+
+        assertAll("the out-of-range port",
+                () -> assertEquals(HostProbeResult.Kind.UNDETERMINED, result.kind(),
+                        "a port outside the range is undetermined"),
+                () -> assertEquals(0, routing.requests().size(), "the refusal sends no request"));
     }
 
     @Test

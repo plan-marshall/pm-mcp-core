@@ -133,10 +133,11 @@ stated as fact:
   `X-Forgejo-Version`/`X-Gitea-Version` headers are the lineage's documented shapes, reported for a private Forgejo
   instance; no such response is recorded in this repository. The probe's tests prime them, and whether every private
   instance answers exactly so is the assumption.
-* **The version-document marker.** Codeberg's live answer is recorded in
+* **The version document.** Codeberg's live answer is recorded in
   link:../adr/provider-forgejo/002-the-host-probe-is-unauthenticated-https-only-and-signature-bound.adoc[ADR
-  provider-forgejo/002]; a self-hosted Forgejo's exact `version` string is not recorded, so the rule that it names
-  `forgejo` or `gitea` is the assumption.
+  provider-forgejo/002]; a self-hosted release's exact `version` string is not recorded, so the rule that a version
+  string at the lineage's own `/api/v1/version` route is the forge is the assumption. Another service that served a
+  plain version document at that route would read as the lineage.
 * **The fork's head.** `head.repo.full_name` and `allow_maintainer_edit` are read as the mock shapes this module's tests
   construct; `head.repo.permissions` is read the same way, and a forge that reports the requesting user's push permission
   on the fork is assumed to name the credential's own right there. No response of a real fork is recorded here, and a
@@ -156,11 +157,14 @@ Every other host is asked for its version document, `GET https://<host>/api/v1/v
 * **no redirect out of the origin** — a cross-origin redirect is refused by the base and is `UNDETERMINED`, not followed
   and not retried (link:../adr/provider-forgejo/002-the-host-probe-is-unauthenticated-https-only-and-signature-bound.adoc[ADR provider-forgejo/002]).
 
-`DETECTED` is a `200` whose body is a version document naming Forgejo or Gitea, or a `401` that carries a Forgejo/Gitea
-signature (the `X-Forgejo-Version`/`X-Gitea-Version` header, or a body with the forge's `/api/swagger` URL or its
-`token is required` message). `NOT_THIS_PROVIDER` is a host-table entry of another forge, a `200` that is no such
-document, a `404`, another `4xx`, or a bare `401`. `UNDETERMINED` is everything that cannot be decided: a malformed or
-non-https remote, a transport failure, a rate limit, a redirect out of the origin and a server error.
+`DETECTED` is the host table's own answer, a `200` whose body is a version document — a version string at the lineage's
+own `/api/v1/version` route, as `1.22.0` on a standard Gitea or Codeberg's
+`17.0.0-166-9de2751+gitea-1.22.0` — or a `401` that carries a Forgejo/Gitea signature (the
+`X-Forgejo-Version`/`X-Gitea-Version` header, or a body with the forge's `/api/swagger` URL or its `token is required`
+message). `NOT_THIS_PROVIDER` is a host-table entry of another forge, a `200` whose version member is no string or no
+version shape, a `404`, another `4xx`, or a bare `401`. `UNDETERMINED` is everything that cannot be decided: a malformed
+or non-https remote, a port outside the valid range, a transport failure, a rate limit, a redirect out of the origin and
+a server error.
 
 The registration of the fact kind, the shared probe interface of `pm-provider-ci`, the calls of the other two forges'
 probes and the closed-list row of this outbound call are PLAN-PV-08's. The probe's request shape for that row is one

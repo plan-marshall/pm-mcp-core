@@ -584,8 +584,11 @@ class ForgejoClientTest {
         var thrown = assertThrows(IllegalStateException.class, () -> identityOnly.issue(1),
                 "an identity-only client addresses no repository");
 
-        assertEquals("the client addresses no repository", thrown.getMessage(),
-                "the refusal names the absent repository");
+        assertAll("the absent repository",
+                () -> assertEquals("the client addresses no repository", thrown.getMessage(),
+                        "the refusal names the absent repository"),
+                () -> assertThrows(IllegalStateException.class, identityOnly::repository,
+                        "the repository read refuses the identity-only client too"));
     }
 
     @Test
