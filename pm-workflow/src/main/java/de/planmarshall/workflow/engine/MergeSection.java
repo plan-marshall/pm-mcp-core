@@ -15,9 +15,11 @@ import lombok.experimental.UtilityClass;
 
 /**
  * The rebase-to-merge critical section of the finalize phase (Phase Workflows § Merge Path; Runtime Lifecycle § Pausing
- * and Starting a Plan): the states that hold the merge mutex and run a rebase or a merge to its end. A pause at
- * {@code now} never leaves a merge half done, so the engine drains these states and holds when the plan leaves the
- * section, and the operator's pause act neither withdraws a task nor cancels a job while the plan stands in one of them.
+ * and Starting a Plan): the section's non-waiting states, which a pause at {@code now} drains. A pause never leaves a
+ * merge half done, so the engine drains these states and holds when the plan leaves the section, and the operator's pause
+ * act neither withdraws a task nor cancels a job while the plan stands in one of them. The set is the section's
+ * non-waiting part and not the states that hold the merge mutex: {@code finalize.merge-gate} runs its checks and sanity
+ * run before it requests the lease, and a failed sync re-enters it after the lease is released.
  * <p>
  * The set is the explicit, non-waiting part of the section — {@code merge-sync}, {@code merge-barrier},
  * {@code merge-dispatch} and {@code merge-gate} — and not a naming prefix: the section's waits
