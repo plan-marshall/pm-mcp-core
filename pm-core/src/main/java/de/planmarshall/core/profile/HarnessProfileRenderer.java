@@ -48,9 +48,9 @@ import de.planmarshall.core.log.CoreLogMessages.ERROR;
  * <p>
  * A tool idiom is written between {@code {{#idiom:<name>}}} and {@code {{/idiom}}} and rendered from the profile's
  * {@code tools.idioms.<name>}, where {@code <name>} is a non-blank key of that map (the schema constrains no key
- * grammar, and a key that carries the closing marker cannot be written in a template): {@code rewrite} renders the
- * member's replacement, {@code preserve} renders the span's canonical text as it stands and {@code omit} renders
- * nothing. An idiom name the profile does not declare renders the
+ * grammar, and a key that carries the opening or closing marker cannot be written in a template): {@code rewrite}
+ * renders the member's replacement, {@code preserve} renders the span's canonical text as it stands and {@code omit}
+ * renders nothing. An idiom name the profile does not declare renders the
  * canonical text as {@code preserve} does, and {@code idioms} stays optional. The markers are recognised before the
  * placeholder table as the technique markers are, a span never nests (in itself or in a technique section), a
  * {@code rewrite} without a replacement is refused {@code member_absent}, and a malformed span is a template defect

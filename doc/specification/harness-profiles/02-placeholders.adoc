@@ -114,10 +114,11 @@ token reaches the model (<<_rendering_invariants>>, item 1), and the rendered by
 so a technique result is part of the digest.
 
 A tool idiom is written as the span `{{#idiom:<name>}}canonical text{{/idiom}}` and rendered from the profile's
-`tools.idioms.<name>`: `rewrite` renders the member's replacement, `preserve` renders the span's canonical text as it
-stands and `omit` renders nothing. An idiom name the profile does not declare renders the span's canonical text as
-`preserve` does, and `tools.idioms` stays optional. A span never nests, and a stray, unclosed or malformed idiom marker
-is a template defect refused as a value, with no raw token reaching the model (<<_rendering_invariants>>, items 1 and 4;
+`tools.idioms.<name>`, where `<name>` is a non-blank key of that map: `rewrite` renders the member's replacement,
+`preserve` renders the span's canonical text as it stands and `omit` renders nothing. An idiom name the profile does
+not declare renders the span's canonical text as `preserve` does, and `tools.idioms` stays optional. A span never
+nests, and a stray, unclosed or malformed idiom marker is a template defect refused as a value, with no raw token
+reaching the model (<<_rendering_invariants>>, items 1 and 4;
 link:../../../pm-core/doc/adr/core-profile/026-a-tool-idiom-is-delimited-by-idiom-markers.adoc[ADR core-profile/026]).
 
 === Rendering Invariants

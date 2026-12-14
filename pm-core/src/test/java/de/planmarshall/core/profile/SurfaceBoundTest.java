@@ -135,6 +135,16 @@ class SurfaceBoundTest {
     }
 
     @Test
+    @DisplayName("a trailing line terminator exceeds a one-line bound")
+    void refusesATrailingLineTerminator() {
+        var bound = SurfaceBound.derive(MEASURED);
+        var trailing = "a".repeat(MEASURED_MINIMUM) + "\n";
+
+        assertEquals(SurfaceBound.DescriptionVerdict.Reason.MULTIPLE_LINES, refused(bound, trailing).reason(),
+                "a trailing terminator is a second line");
+    }
+
+    @Test
     @DisplayName("a two-line description is accepted where the measured shape admits two lines")
     void acceptsTwoLinesWithinTheMeasuredShape() {
         var bound = SurfaceBound.derive(new SurfaceBound.SurfaceDistribution(157, 174, 119, 721, 0.184, 2, 0));

@@ -317,7 +317,8 @@ files in a binary. Residency follows the injection mechanism: a `TOOL_SCHEMA` co
 `false`, and a `LAUNCH_PROMPT` and a `DELIVERED_SKILL` never count, because they are measured with the task.
 
 `SurfaceBound.derive(SurfaceDistribution)` computes the length and shape bounds of a description from the measured
-distribution (`count`, `mean`, `median`, `maximum` and the share of the bytes held by the largest components). The length
+distribution (`count`, `mean`, `median`, `maximum`, the share of the bytes held by the largest components, the measured
+`maximumLines` and `controlCharacters`). The length
 bound is four times the median rounded up to the next multiple of sixteen, and the minimum is a quarter of the median;
 the median is used because the measured distribution is right-skewed. The shape bound comes from the measured shape of
 the set: the most lines a description was measured to have, and whether any measured description carried a control

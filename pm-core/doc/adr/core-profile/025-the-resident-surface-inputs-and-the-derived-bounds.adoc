@@ -30,7 +30,8 @@ skills never count. The population is recorded as the served set's count under t
 `served_set_after_domain_filtering`.
 
 `SurfaceBound.derive(SurfaceDistribution)` computes the bounds from the distribution's `count`, `mean`, `median`,
-`maximum` and the share of the bytes held by the largest components. The length bound is four times the median rounded up
+`maximum`, the share of the bytes held by the largest components, its measured `maximumLines` and its
+`controlCharacters`. The length bound is four times the median rounded up
 to the next multiple of sixteen, and the minimum is a quarter of the median; the median is the robust centre of a
 right-skewed distribution. The shape bound comes from the measured shape of the set: the most lines a description was
 measured to have, and whether any measured description carried a control character. The bound carries

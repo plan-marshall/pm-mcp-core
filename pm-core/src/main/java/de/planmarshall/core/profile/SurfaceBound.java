@@ -73,8 +73,7 @@ public record SurfaceBound(int minimumBytes, int maximumBytes, ShapeBound shape,
         var median = distribution.median();
         var minimum = Math.max(1, median / LENGTH_FACTOR);
         var maximum = roundUpToSixteen((long) LENGTH_FACTOR * median);
-        var shape = new ShapeBound(Math.max(1, distribution.maximumLines()),
-                distribution.controlCharacters() == 0);
+        var shape = new ShapeBound(distribution.maximumLines(), distribution.controlCharacters() == 0);
         return new SurfaceBound(minimum, maximum, shape,
                 new Derivation(distribution, LENGTH_RULE, SHAPE_RULE));
     }
@@ -99,7 +98,7 @@ public record SurfaceBound(int minimumBytes, int maximumBytes, ShapeBound shape,
         if (bytes > maximumBytes) {
             return new DescriptionVerdict.Refused(DescriptionVerdict.Reason.TOO_LONG);
         }
-        if (description.lines().count() > shape.maximumLines()) {
+        if (lineCount(description) > shape.maximumLines()) {
             return new DescriptionVerdict.Refused(DescriptionVerdict.Reason.MULTIPLE_LINES);
         }
         if (shape.printable() && description.chars()
@@ -107,6 +106,23 @@ public record SurfaceBound(int minimumBytes, int maximumBytes, ShapeBound shape,
             return new DescriptionVerdict.Refused(DescriptionVerdict.Reason.CONTROL_CHARACTER);
         }
         return new DescriptionVerdict.Accepted();
+    }
+
+    /** @return the lines of a description, counting every terminator, a trailing one included */
+    private static int lineCount(String description) {
+        var lines = 1;
+        for (var index = 0; index < description.length(); index++) {
+            var character = description.charAt(index);
+            if (character == '\n') {
+                lines++;
+            } else if (character == '\r') {
+                lines++;
+                if (index + 1 < description.length() && description.charAt(index + 1) == '\n') {
+                    index++;
+                }
+            }
+        }
+        return lines;
     }
 
     /**
