@@ -264,6 +264,18 @@ class PopulationCheckTest {
         }
 
         @Test
+        @DisplayName("a lifecycle line whose name carries a dot run records one label")
+        void lifecycleLineWithDotRunRecordsOneLabel() {
+            var log = """
+                    [INFO] Building Example ... Core 1.0
+                    [INFO] BUILD SUCCESS
+                    """;
+
+            assertEquals(List.of("Example ... Core"), modules(MavenOutputParser.parse(log)),
+                    "the lifecycle line is not read again as a reactor row");
+        }
+
+        @Test
         @DisplayName("a project name with a dot run keeps its row")
         void mavenDottedNameKeepsItsRow() {
             var log = """

@@ -282,7 +282,11 @@ public class MavenOutputParser {
         Set<String> modules = new LinkedHashSet<>();
         for (String line : lines) {
             String stripped = line.strip();
-            builtProject(stripped).ifPresent(modules::add);
+            Optional<String> built = builtProject(stripped);
+            if (built.isPresent()) {
+                modules.add(built.get());
+                continue;
+            }
             reactorModule(stripped).ifPresent(modules::add);
         }
         return List.copyOf(modules);
