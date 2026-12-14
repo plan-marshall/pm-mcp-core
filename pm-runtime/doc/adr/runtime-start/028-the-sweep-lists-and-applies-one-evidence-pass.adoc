@@ -19,13 +19,20 @@ residue, so it must never run in a periodic pass.
 == Decision
 
 A step that takes part in the operator's listing implements `ResidueLister`, and its `list` and its `run` share one
-selection: the same rows, the same evidence, the same window. `SweepRun` lists by asking those steps and applies by
-running the same steps; it calls the `QuietWindowRetirement` port once on `--apply` and never on a listing, and it
-measures the machine store through the `MachineStoreSize` port on `--apply`, recording the size with the instant it
-was measured.
+selection function: the same rows, the same evidence, the same window. Every lister step does so:
+`PendingEntryRecordsSweep` implements `SweepStep` and `ResidueLister` with one `selectResidue` function;
+`StoreResidueSweep` derives both its workspace-row selection (findings, questions, decisions, verdicts and metrics) and
+its ended-record selection (project and machine queue tasks, project and machine job records) from one selection per
+step; `FilesystemResidueSweep` builds the candidates and their removal actions in one selection. `SweepRun` lists by
+asking those steps and applies by running the same steps; it calls the `QuietWindowRetirement` port once on `--apply`
+and never on a listing, and it measures the machine store through the `MachineStoreSize` port on `--apply`, recording
+the size with the instant it was measured. The port's `last()` answers that last measurement without walking the store
+again; `DiskUse` measures `0` only for an absent store and answers `unavailable` for an unreadable parent or a
+symlinked machine directory.
 
-A candidate whose evidence changed between the listing and the removal is re-judged by the removal and kept; the
-listing is a measurement of what the pass would do, not a reservation.
+A candidate whose evidence changed between the listing and the removal is re-judged by the removal and kept, and the
+kept candidate is counted in the run's report; the listing is a measurement of what the pass would do, not a
+reservation.
 
 == Alternatives Considered
 
@@ -36,9 +43,12 @@ listing is a measurement of what the pass would do, not a reservation.
 
 == Consequences
 
-* Every residue step has one selection used twice, so a new kind is added once.
+* Every residue step has one selection used twice, so a new kind is added once; `SweepRun.list` includes the
+  pending-entry step now that it implements `ResidueLister`.
 * The listing can be stale by the time `--apply` runs; the re-judgement under the store's lock is the guard, and the
-  kept candidate is counted in the run's report.
+  kept candidate is counted in the run's report. `SweepRunTest` fills the stores and the filesystem, including a job
+  record whose private directory exists and a pending-entry directory, and pins that `--apply` removes exactly the ids
+  the listing names.
 
 == Source
 

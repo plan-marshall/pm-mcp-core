@@ -1031,26 +1031,44 @@ amendment.
 
 `StoreResidueSweep` implements `WORKSPACE_ROWS` and `ENDED_TASK_AND_JOB_RECORDS`. The workspace rows are the closed
 findings, the answered questions, the closed decisions, the cached screen verdicts and the task rows of
-`workspace/metrics.json`; one store is replaced without the swept rows in one transaction of the workspace scope, and
-every removed row owes one `technical_residue_removed` record. A removed decision's facts snapshot is deleted with it
-when no remaining decision references the digest. The workspace holds no row of a plan, and a plan's metrics store is
-never touched. The ended records are the closed queue task records of the project and the settled job records of the
-workspace and machine scopes; a job record of a plan or epic stays with its archived plan or epic.
+`workspace/metrics.json`; each store is rewritten without the swept rows in one transaction of the workspace scope, and
+every removed row owes one `technical_residue_removed` record. The sweep reads the questions file (`workspace/questions.jsonl`)
+and the metrics document (`workspace/metrics.json`) directly and rewrites them directly, because `QuestionLog` has no
+removal operation and `MetricsStore` has no removal method; the findings, the decision log and the screen verdicts are
+read and rewritten directly in the same way. A row without readable end evidence — including a decision-log line without
+a `decision_id` — is kept and counted `skipped_no_evidence`, never throwing. A removed decision's facts snapshot is
+deleted with it when no remaining decision references the digest. The workspace holds no row of a plan, and a plan's
+metrics store is never touched. The ended records are the closed queue task records of the project queue and the machine
+queue, and the settled job records of the workspace, the project's workers and the machine. Two guards keep what a
+scope still lists: a closed queue task its scope's `active_tasks` still lists is kept, and a job record of a plan or
+epic is kept with its archived plan or epic. A job record whose job-private directory still exists is kept as well,
+counted in the report, and the filesystem step removes the directory. Every removal hands its audit record over before
+the record file is deleted, so a failing audit sink leaves the record in place.
 
 `FilesystemResidueSweep` implements `FILESYSTEM_RESIDUE` (daemon store directories of a write-set digest no longer the
-project's and with no recorded live daemon, the job-private directories of ended jobs, the disposable temporary files
-of `.marshall/local/temp/`, each by the end evidence the item itself carries, with no age window) and
+project's and with no recorded live daemon, the job-private directories of ended jobs, and the disposable temporary
+files of `.marshall/local/temp/`, each by the end evidence the item itself carries, with no age window) and
 `ROTATED_AUDIT_FILES` (the whole rotated audit files older than `audit_rotation.retain_days`, their index entries kept,
-`0` keeping them). A removal never follows a link: no component of the path from the trusted root to the removed entry
-may be a symbolic link, and a link inside a removed directory is unlinked with its target untouched. The daemon-process
-check is the port `DaemonProcesses`; this runtime records no daemon process yet, so `DaemonProcesses.NONE` answers that
-none is recorded, and the caller wires the port when a registry exists.
+`0` keeping them). The cache kinds the specification names are not built here; they are owed to a follow-up plan of the
+closure epic. `logs/audit-index.jsonl` is excluded by name: it is never listed, removed or reported as skipped. A removal
+never follows a link: no component of the path from the trusted root to the removed entry may be a symbolic link, and a
+link inside a removed directory is unlinked with its target untouched. The daemon-process check is the port
+`DaemonProcesses`; this runtime records no daemon process yet, so `DaemonProcesses.NONE` answers that none is recorded,
+and the caller wires the port when a registry exists.
 
-`SweepRun` is the run surface: `list` asks every `ResidueLister` step what it would remove, and `apply` runs the same
-steps, calls the `QuietWindowRetirement` port once (`arch-constraint` lessons are a verdict, not residue) and measures
-the machine store through `MachineStoreSize` (`DiskUse` answers `unavailable`, never `0`, when the store cannot be
-read). link:../adr/runtime-start/028-the-sweep-lists-and-applies-one-evidence-pass.adoc[ADR runtime-start/028] records
-the one-pass decision.
+`PendingEntryRecordsSweep` implements both `SweepStep` and `ResidueLister`, so `SweepRun.list` includes its residue
+directories too. Every lister step derives its listing and its removal from one selection function: the four
+`StoreResidueSweep` selections (workspace rows, decisions, ended queue tasks, ended jobs), the one filesystem selection
+(daemon stores, job directories, temporary files, rotated audit files) and the pending-entry selection. `SweepRun` is
+the run surface: `list` asks every `ResidueLister` step what it would remove, and `apply` runs the same steps, so
+`--apply` removes exactly the ids `list` names while the evidence stays as it was read; a candidate whose evidence
+changed is re-judged and counted in the report. `apply` calls the `QuietWindowRetirement` port once (`arch-constraint`
+lessons are a verdict, not residue) and measures the machine store through `MachineStoreSize`. `DiskUse` measures once
+per sweep pass and records the size with its instant; the port's `last()` answers that measurement without walking the
+store again. An absent machine store measures `0`, while an unreadable parent or a symlinked machine directory answers
+`unavailable`, never `0`. link:../adr/runtime-start/027-a-retention-step-selects-by-end-evidence-and-age.adoc[ADR
+runtime-start/027] and link:../adr/runtime-start/028-the-sweep-lists-and-applies-one-evidence-pass.adoc[ADR
+runtime-start/028] record the retention and one-pass decisions.
 
 == Specification Tracing
 
