@@ -17,13 +17,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.domain.BuildClass;
 import de.planmarshall.core.domain.BuildMapRole;
 import de.planmarshall.core.domain.BuildMapRoute;
+import de.planmarshall.core.id.RoleName;
 
 /**
  * The fail-closed reader of a project's build map (Domain Extensions § Fail-Closed Read Invariant; {@code
@@ -57,9 +57,6 @@ public final class BuildMapReader {
     private static final String ROLE_MEMBER = "role";
     private static final String BUILD_CLASS_MEMBER = "build_class";
     private static final int MAX_GLOB_LENGTH = 256;
-
-    /** The closed domain-key pattern of the schema. */
-    private static final Pattern DOMAIN = Pattern.compile("[a-z][a-z0-9-]{1,31}");
 
     private static final Set<String> DOCUMENT_MEMBERS = Set.of(FORMAT_VERSION_MEMBER, ROUTES_MEMBER);
     private static final Set<String> ENTRY_MEMBERS = Set.of(GLOB_MEMBER, ROLE_MEMBER, BUILD_CLASS_MEMBER);
@@ -165,7 +162,7 @@ public final class BuildMapReader {
      */
     private static @Nullable String readDomain(@Nullable Object rawKey, @Nullable Object value,
             Map<String, List<BuildMapEntry>> byDomain) {
-        if (!(rawKey instanceof String domain) || !DOMAIN.matcher(domain).matches()) {
+        if (!(rawKey instanceof String domain) || !RoleName.matches(domain)) {
             return "the domain key '" + rawKey + "' breaks the schema's pattern";
         }
         if (!(value instanceof List<?> entries)) {

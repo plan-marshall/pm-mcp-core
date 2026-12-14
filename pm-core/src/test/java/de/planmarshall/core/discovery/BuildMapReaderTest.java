@@ -81,7 +81,7 @@ class BuildMapReaderTest {
             assertAll("The valid map reads to its routes",
                     () -> assertEquals(List.of("maven", "documentation"), List.copyOf(map.routes().keySet()),
                             "The domains keep the document's order"),
-                    () -> assertEquals(3, map.entries().size(), "Every entry is read"),
+                    () -> assertEquals(3, map.entries().size(), "Every entry of the map is read"),
                     () -> assertEquals("src/main/java/*", map.routes().get("maven").get(1).glob(),
                             "An entry carries its glob"),
                     () -> assertEquals(BuildMapRole.PRODUCTION, map.routes().get("maven").get(1).role(),

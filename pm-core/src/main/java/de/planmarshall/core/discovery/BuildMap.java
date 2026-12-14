@@ -23,7 +23,7 @@ import java.util.Set;
  * <p>
  * The map keeps the order of the document, but no reader of it may depend on that order: the route precedence of
  * {@link RoutePrecedence} compares the globs themselves across every domain, so two maps holding the same entries answer
- * the same whatever order they were written in (PM-WATCH-EXT-35). An empty map routes nothing to a build, which is a
+ * the same whatever order they were written in. An empty map routes nothing to a build, which is a
  * measured answer of a seeded map; an absent or invalid file is {@link BuildMapRefusal}, never this empty map.
  *
  * @param routes the entries per build-map domain key, in the document's order; unmodifiable

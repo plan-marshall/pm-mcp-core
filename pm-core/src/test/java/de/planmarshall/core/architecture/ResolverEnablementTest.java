@@ -183,7 +183,7 @@ class ResolverEnablementTest {
             assertAll("The project-script resolver carries no entry",
                     () -> assertTrue(diagnostic.contains("project-script"), "The refusal names the resolver"),
                     () -> assertTrue(enablementOf(ResolverEnablement.read(null)).isEnabled("project-script"),
-                            "Its enrolment is its enablement, so the binding never disables it"));
+                            "Its enrolment is its enablement"));
         }
 
         @Test
