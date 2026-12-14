@@ -69,6 +69,13 @@
  * the entry's stores as targets of the caller's workspace {@link de.planmarshall.core.store.ScopeTransaction}, lists
  * only the directories whose name parses as an entry id, and {@link de.planmarshall.core.store.PendingEntryCreation}
  * moves the entry's stores into the scope it creates.</li>
+ * <li><em>The cleanup journal</em> (PM-ARCH-10): {@code state/cleanup.jsonl} of the machine scope
+ * ({@link de.planmarshall.core.store.CleanupEvent}, read and written by
+ * {@link de.planmarshall.core.store.CleanupEventCodec}), its identity
+ * ({@link de.planmarshall.core.store.CleanupJobId}), its fold and kept list
+ * ({@link de.planmarshall.core.store.CleanupJournal}), the operator's decisions
+ * ({@link de.planmarshall.core.store.CleanupDecisions}) and the recurring-waiver count over the audit log
+ * ({@link de.planmarshall.core.store.RecurringWaivers}).</li>
  * <li><em>The job records</em> (PM-EXEC-4, PM-ARCH-7): {@code jobs/<job_id>.json} of a project, of the machine scope
  * and of an onboarding entry ({@link de.planmarshall.core.store.JobRecord}, read and written by
  * {@link de.planmarshall.core.store.JobRecordCodec}), the write-ahead journal of one job named by its

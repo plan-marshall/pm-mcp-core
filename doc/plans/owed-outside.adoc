@@ -29,6 +29,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`initial-lane-router`; `re-planning`
 
+|The cleanup endpoints, verbs and clients' views
+|PLAN-CL-30 (the cleanup journal and the decisions)
+|`GET /api/v1/system/cleanup`, `POST .../{job_id}/delete`, `.../remind`, `.../ignore`, `GET` and `PUT .../cleanup/kept` in `pm-mcp-server`, the privilege check of each write, the `pm-operator` cleanup verbs and the clients' views; the framework-free journal, decisions and kept list are in `pm-core` `core.store`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`cleanup`
+
+|The waiver audit mirror beside each `waivers.jsonl` line
+|PLAN-CL-30 deliverable 3 (grilling pass 5, M6 follow-up)
+|The append of the `waiver_waived`/`waiver_revoked` `operator` audit record beside each `waivers.jsonl` line on the waiver act's route; `AuditEvent.waiverWaived`/`waiverRevoked` type the records in `pm-core`, no production code of this repository appends a waiver.
+|`plan-marshall-mcp` (the waiver act's route)
+|`cleanup`
+
 |`credentials.store` has no production writer
 |`owner-register.md` E4 (Op20)
 |Nothing in production records `credentials.store`, so a fresh install refuses every credential. The machine onboarding unit must record it; the engine side is PR #233.
