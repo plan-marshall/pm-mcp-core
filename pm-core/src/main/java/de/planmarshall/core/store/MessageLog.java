@@ -25,8 +25,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -55,14 +53,14 @@ import de.planmarshall.core.store.MessageEvent.Sender;
  * other. An event of {@code claimed}, {@code processed}, {@code consumed} or {@code annotation} for an unknown message,
  * for one whose fold is unreadable, or for one whose fold is terminal is refused and writes nothing; the one exception
  * is the operator's narrowest reading of 2026-10-29, that an {@code annotation} corrects a {@code processed} inbox
- * message, so an annotation on a processed message is allowed (ADR {@code doc/adr/core-store/102}).
+ * message, so an annotation on a processed message is allowed (ADR {@code doc/adr/core-store/102}). A second
+ * {@code message} event whose {@code message_id} is already known makes the log {@code unreadable} with the duplicate's
+ * line as the failing line, and the message folds to {@code unknown}, so a {@code processed} event never closes two
+ * messages (ADR {@code doc/adr/core-store/113}).
  *
  * @since 0.1
  */
 public final class MessageLog {
-
-    /** The pattern of a message id inside a line, whatever else the line says. */
-    private static final Pattern MESSAGE_ID = Pattern.compile("\"message_id\"\\s*:\\s*\"(msg-\\d{4,})\"");
 
     private final JsonlStoreFile store;
     private final Direction direction;
@@ -209,7 +207,10 @@ public final class MessageLog {
             }
             var event = ((Accepted<MessageEvent>) entry).value();
             if (event.beginsMessage()) {
-                known.add(event.messageId());
+                if (!known.add(event.messageId())) {
+                    firstFailing = firstFailing < 0 ? entry.line() : firstFailing;
+                    refusedIds.add(event.messageId());
+                }
             } else {
                 if (!belongsToVocabulary(event.event())) {
                     firstFailing = firstFailing < 0 ? entry.line() : firstFailing;
@@ -272,10 +273,7 @@ public final class MessageLog {
     }
 
     private static Optional<String> messageIdOf(byte[] line) {
-        return EpicLedgerIds.topLevelId(line, "message_id").or(() -> {
-            Matcher matcher = MESSAGE_ID.matcher(new String(line, StandardCharsets.UTF_8));
-            return matcher.find() ? Optional.of(matcher.group(1)) : Optional.empty();
-        });
+        return EpicLedgerIds.messageIdOf(line);
     }
 
     /**
