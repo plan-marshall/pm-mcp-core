@@ -642,8 +642,9 @@ class ForgejoCiProviderTest {
     @DisplayName("ci.pr-view reports a head repository that is no repository path")
     void reportsAHeadRepositoryThatIsNoPath() {
         int index = number();
-        on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), commit(),
-                commit(), true, owner, "noslash")));
+        String body = pullRequestBody(index, "open", false, "main", commit(), commit(), commit(), true, owner,
+                "noslash").replace("\"allow_maintainer_edit\":false", "\"allow_maintainer_edit\":true");
+        on("GET", pullRequestPath(index), json(200, body));
         on("GET", filesPath(index), noFiles());
         on("GET", repositoryPath(owner, name), json(200, repositoryBody(true)));
 
@@ -660,8 +661,9 @@ class ForgejoCiProviderTest {
     @DisplayName("ci.pr-view reports a head repository with a refused name")
     void reportsAHeadRepositoryWithARefusedName() {
         int index = number();
-        on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), commit(),
-                commit(), true, owner, "owner/..")));
+        String body = pullRequestBody(index, "open", false, "main", commit(), commit(), commit(), true, owner,
+                "owner/..").replace("\"allow_maintainer_edit\":false", "\"allow_maintainer_edit\":true");
+        on("GET", pullRequestPath(index), json(200, body));
         on("GET", filesPath(index), noFiles());
         on("GET", repositoryPath(owner, name), json(200, repositoryBody(true)));
 

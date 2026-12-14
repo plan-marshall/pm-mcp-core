@@ -123,16 +123,16 @@ stated as fact:
   member, so a scheduled auto-merge is unobservable through `ci.pr-observe` and changes neither `queue_state` nor
   `merge_queue_required`.
 * **The `401` signature.** The body `{"message":"token is required","url":"…/api/swagger"}` and the
-  `X-Forgejo-Version`/`X-Gitea-Version` headers are the lineage's documented shapes, taken from a reported private-instance
-  answer, not from a response recorded here. The probe's tests prime them; whether every private instance answers
-  exactly so is the assumption.
+  `X-Forgejo-Version`/`X-Gitea-Version` headers are the lineage's documented shapes, reported for a private Forgejo
+  instance; no such response is recorded in this repository. The probe's tests prime them, and whether every private
+  instance answers exactly so is the assumption.
 * **The version-document marker.** Codeberg's live answer is recorded in
   link:../adr/provider-forgejo/002-the-host-probe-is-unauthenticated-https-only-and-signature-bound.adoc[ADR
   provider-forgejo/002]; a self-hosted Forgejo's exact `version` string is not recorded, so the rule that it names
   `forgejo` or `gitea` is the assumption.
-* **The fork's head.** `head.repo.full_name` and `allow_maintainer_edit` are read as recorded mock shapes only; a fork
-  whose head repository is hidden by the instance's visibility rules is assumed to answer as a deleted fork (no head
-  repository, not writable).
+* **The fork's head.** `head.repo.full_name` and `allow_maintainer_edit` are read as the mock shapes this module's tests
+  construct; no response of a real fork is recorded here, and a fork whose head repository is hidden by the instance's
+  visibility rules is assumed to answer as a deleted fork (no head repository, not writable).
 * **The changed-file paging.** The listing is read with `limit`/`page` and ends at the first short page. Forgejo's
   documented query carries both parameters; no recorded response in this repository shows a second page.
 

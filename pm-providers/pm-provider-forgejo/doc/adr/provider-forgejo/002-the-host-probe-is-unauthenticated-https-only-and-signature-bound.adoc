@@ -15,12 +15,19 @@ The derived fact `ci_provider` decides from the remote host, and asks a host the
 version document (Store Schemas § Derived Facts Store,
 link:../../../../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#derived-facts[Store Schemas §
 Derived Facts Store]). The row names `codeberg.org` as `forgejo` from the host alone and another host as probed by
-`GET https://<host>/api/v1/version`; it also says the probe "carries the credential whose `url` origin is that host".
+`GET https://<host>/api/v1/version`. For the Forgejo and Gitea probe the row also says the probe "carries the credential
+whose `url` origin is that host"; the row keeps that clause for the GitHub Enterprise and GitLab probes, and this
+decision covers the Forgejo probe alone.
 
-That last clause is wrong for the derivation's own moment: the fact is derived at a plan's start and at the project
+That credential clause is wrong for this probe's own moment: the fact is derived at a plan's start and at the project
 setup, which is where an operator first meets a repository — before any credential for the host is enrolled. A probe
 that required one could not answer the question it exists for, and a probe that sent one would put a secret on the wire
 to a host nobody has yet decided to trust.
+
+Codeberg's live answer to `GET /api/v1/version` was read on 2026-12-14 and is recorded here as the evidence of the
+version-document shape:
+`{"version":"17.0.0-166-9de2751+gitea-1.22.0"}` — a JSON object with a `version` member whose value names the Gitea
+lineage.
 
 The shared HTTP base (`pm-provider-http`) can hold an endpoint pinned to one origin, send a token only there, follow
 same-origin redirects and refuse a cross-origin one. `TokenSource.NONE` is its unauthenticated source.
@@ -73,6 +80,9 @@ same-origin redirects and refuse a cross-origin one. `TokenSource.NONE` is its u
 
 * Staged plan PLAN-PV-05, deliverable 3, and its grilling of 2026-12-11 (item 6)
 * link:../../../../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#derived-facts[Store Schemas §
-  Derived Facts Store] (the `ci_provider` row, corrected by this plan)
-* Forgejo API definition `ServerVersion` of `https://codeberg.org/swagger.v1.json`, and the `401` body
-  `{"message":"token is required","url":"…/api/swagger"}` of the Gitea lineage
+  Derived Facts Store] (the `ci_provider` row, corrected for the Forgejo probe by this plan)
+* Codeberg's live `GET https://codeberg.org/api/v1/version` answer of 2026-12-14,
+  `{"version":"17.0.0-166-9de2751+gitea-1.22.0"}`, and Forgejo's API definition `ServerVersion` of
+  `https://codeberg.org/swagger.v1.json`
+* The `401` body `{"message":"token is required","url":"…/api/swagger"}` of the Gitea lineage, reported for a private
+  Forgejo instance and taken as the refusal shape, not from a response recorded in this repository
