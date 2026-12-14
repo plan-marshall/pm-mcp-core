@@ -253,8 +253,10 @@ public interface GitOperations {
      * that does not exist is {@code NOT_FOUND}, never an empty list, because the caller decides what an absent
      * upstream means. The prefixes follow the shared path rule of {@link GitPathRule}: a literal path or a
      * segment-bounded directory prefix, never a glob; the directory spelling with a trailing separator names the same
-     * prefix. Each commit carries its {@link CommitInfo} and the changed paths under the prefixes, read against its first
-     * parent.
+     * prefix. Each commit carries its {@link CommitInfo} and the changed paths under the prefixes. Merges follow
+     * {@code git log &lt;head&gt; ^&lt;base&gt; -- &lt;prefixes&gt;} history simplification: a merge that is
+     * {@code TREESAME} to any parent under the prefixes is not listed; a merge that differs from every parent under a
+     * prefix is listed with only the paths under the prefixes in which it differs from every parent.
      *
      * @param input the input
      * @return {@code OK} with the commits, {@code NOT_FOUND}, {@code AMBIGUOUS},

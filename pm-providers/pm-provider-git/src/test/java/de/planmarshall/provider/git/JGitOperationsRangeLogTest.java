@@ -75,20 +75,81 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
     }
 
     @Test
-    @DisplayName("a merge commit that brings a change under the prefix is listed")
+    @DisplayName("a merge commit that is treesame to a parent is not listed")
     void mergeCommit() throws Exception {
         var base = commited(Map.of("seed.txt", text()));
         var touching = commitOn(base, Map.of(PREFIX + "epic.md", text()));
         var merged = merge(base, touching);
 
         var result = range(merged, base, List.of(PREFIX), 10);
+        // Expected [touching]: merged is TREESAME to its second parent (touching) under PREFIX, so only touching
+        // brings a change under PREFIX relative to base.
 
         assertAll(
                 () -> assertEquals(GitOutcome.OK, result.outcome(), "the merge range log is read"),
-                () -> assertEquals(List.of(merged, touching), ids(result.value()),
-                        "the merge commit and its side commit are listed"),
-                () -> assertTrue(result.value().getFirst().changedPaths().contains(PREFIX + "epic.md"),
-                        "the merge names the path it brings"));
+                () -> assertEquals(List.of(touching), ids(result.value()),
+                        "only the side commit is listed, not the merge"),
+                () -> assertEquals(List.of(PREFIX + "epic.md"), result.value().getFirst().changedPaths(),
+                        "the side commit names the path it changed"));
+    }
+
+    @Test
+    @DisplayName("merging a moving base into a head without prefix changes answers empty")
+    void mergeOfBaseIntoHeadWithOriginChangeIsNotListed() throws Exception {
+        var seed = commited(Map.of("seed.txt", text()));
+        var originTip = commitOn(seed, Map.of(PREFIX + "epic.md", text()));
+        var localTip = commitOn(seed, Map.of("src/a.txt", text()));
+        var merged = merge(localTip, originTip);
+
+        var result = range(merged, originTip, List.of(PREFIX), 10);
+        // Expected []: merged has parents (localTip, originTip). Under PREFIX it is TREESAME to originTip (base),
+        // and localTip touched only src/a.txt outside PREFIX.
+
+        assertAll(
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "the merged head range is read"),
+                () -> assertTrue(result.value().isEmpty(), "merging base into untouched head lists nothing"));
+    }
+
+    @Test
+    @DisplayName("clean merge of disjoint prefix changes lists only the local commit")
+    void mergeOfCleanLocalAndOriginChangesListsOnlyLocalCommit() throws Exception {
+        var seed = commited(Map.of("seed.txt", text()));
+        var originTip = commitOn(seed, Map.of(PREFIX + "origin.md", text()));
+        var localCommit = commitOn(seed, Map.of(PREFIX + "local.md", text()));
+        var merged = merge(localCommit, originTip);
+
+        var result = range(merged, originTip, List.of(PREFIX), 10);
+        // Expected [localCommit]: merged differs from localCommit only on origin.md (which came from originTip)
+        // and from originTip only on local.md (which came from localCommit), so merged differs from every parent
+        // on nothing; only localCommit authored a change ahead of originTip under PREFIX.
+
+        assertAll(
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "the clean merge range is read"),
+                () -> assertEquals(List.of(localCommit), ids(result.value()),
+                        "only the local commit is listed, not the merge"),
+                () -> assertEquals(List.of(PREFIX + "local.md"), result.value().getFirst().changedPaths(),
+                        "only the locally authored path is reported"));
+    }
+
+    @Test
+    @DisplayName("merge resolving a prefix conflict lists only the resolved path")
+    void mergeWithResolvedConflictListsOnlyResolvedPath() throws Exception {
+        var seed = commited(Map.of(PREFIX + "epic.md", text()));
+        var theirs = commitOn(seed, Map.of(PREFIX + "epic.md", text(), PREFIX + "theirs.md", text()));
+        var ours = commitOn(seed, Map.of(PREFIX + "epic.md", text()));
+        var resolvedMerge = mergeWithConflictResolution(ours, theirs, PREFIX + "epic.md", text());
+
+        var result = range(resolvedMerge, ours, List.of(PREFIX), 10);
+        // Expected [resolvedMerge, theirs]: resolvedMerge differs from both ours and theirs on epic.md (resolved),
+        // while theirs.md equals theirs' version, so resolvedMerge carries only [epic.md] ahead of ours, followed
+        // by theirs with [epic.md, theirs.md].
+
+        assertAll(
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "the conflict merge range is read"),
+                () -> assertEquals(List.of(resolvedMerge, theirs), ids(result.value()),
+                        "both the merge resolution and side commit appear"),
+                () -> assertEquals(List.of(PREFIX + "epic.md"), result.value().getFirst().changedPaths(),
+                        "only the conflict-resolved path is on the merge"));
     }
 
     @Test
@@ -159,11 +220,12 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
         var merged = merge(base, touching);
 
         var result = range(merged, touching, List.of(PREFIX), 10);
+        // Expected []: merged is TREESAME to touching (the named base) under PREFIX, so no commit ahead of
+        // touching changed a path under PREFIX.
 
         assertAll(
                 () -> assertEquals(GitOutcome.OK, result.outcome(), "the range from the side commit is read"),
-                () -> assertEquals(List.of(merged), ids(result.value()),
-                        "only the commit ahead of the named base is listed"));
+                () -> assertTrue(result.value().isEmpty(), "a merge treesame to the base is not listed"));
     }
 
     @Test
@@ -246,6 +308,22 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
             write(entry.getKey(), entry.getValue());
         }
         return commit(text()).id();
+    }
+
+    /** Merges {@code other} into a branch cut at {@code start}, resolving {@code conflictPath} with {@code content}. */
+    private String mergeWithConflictResolution(String start, String other, String conflictPath, String content)
+            throws Exception {
+        var target = names.next();
+        try (var jgit = Git.open(repo.toFile())) {
+            jgit.branchCreate().setName(target).setStartPoint(start).call();
+            jgit.checkout().setName(target).call();
+            jgit.merge().include(jgit.getRepository().resolve(other))
+                    .setFastForward(MergeCommand.FastForwardMode.NO_FF).call();
+            write(conflictPath, content);
+            jgit.add().addFilepattern(conflictPath).call();
+            jgit.commit().setMessage(text()).call();
+        }
+        return git.open(repo).value().head();
     }
 
     /** Merges {@code other} into a branch cut at {@code start}, without a fast-forward. */
