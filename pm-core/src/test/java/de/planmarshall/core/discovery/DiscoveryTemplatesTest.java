@@ -118,6 +118,7 @@ class DiscoveryTemplatesTest {
                     () -> assertEquals(List.of("run", "discover"), arguments(resolved.orElseThrow()),
                             "The enrolled npm vector replaces no compiled default"));
         }
+
         @Test
         @DisplayName("an entry under another name belongs to no job")
         void anEntryUnderAnotherNameBelongsToNoJob() {

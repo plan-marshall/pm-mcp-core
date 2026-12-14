@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -297,7 +298,7 @@ class DeriveVerificationTest {
                     () -> assertEquals(4, plan.commands().size(), "Each command occurs once over the union"),
                     () -> assertEquals(Set.of("compile", "verify", "test-compile", "module-tests"),
                             plan.commands().stream().map(VerificationPlan.Command::verb)
-                                    .collect(java.util.stream.Collectors.toSet()),
+                                    .collect(Collectors.toSet()),
                             "The union carries every build class's verbs"));
         }
 
