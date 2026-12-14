@@ -73,7 +73,7 @@ class DomainDetectorTest {
 
     private static List<String> reportedFootprint() {
         var paths = new ArrayList<String>(IntStream.rangeClosed(1, 7)
-                .mapToObj(index -> "tools/script%d.py".formatted(index)).toList());
+                .mapToObj("tools/script%d.py"::formatted).toList());
         paths.addAll(List.of("doc/guide.md", "doc/notes.txt", "README.md"));
         return List.copyOf(paths);
     }
@@ -300,9 +300,9 @@ class DomainDetectorTest {
         @DisplayName("a null path, even where no domain declares detection globs")
         void nullPath() {
             var floorOnly = detector(of(List.of(descriptor(PYTHON, true, List.of()))), DomainOverrides.none());
+            var paths = Arrays.asList((String) null);
 
-            assertThrows(NullPointerException.class,
-                    () -> floorOnly.detect(Arrays.asList((String) null), List.of()),
+            assertThrows(NullPointerException.class, () -> floorOnly.detect(paths, List.of()),
                     "A path is never null, whatever the globs are");
         }
 

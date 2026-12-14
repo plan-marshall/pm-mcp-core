@@ -41,31 +41,18 @@ import java.util.Objects;
  * the tied top candidates, marked over-provisioned exactly like a zero-match result, and the one narrowing after the
  * deliverables resolves it (Phase Workflows § Widen-Only Domain Re-Merge; ADR core-domain/005).
  *
+ * @param catalogue the domains the deployment offers
+ * @param overrides the project's overrides of the derivation
  * @since 0.1
  */
-public final class DomainDetector {
-
-    private final DomainCatalog catalogue;
-    private final DomainOverrides overrides;
+public record DomainDetector(DomainCatalog catalogue, DomainOverrides overrides) {
 
     /**
-     * @param catalogue the domains the deployment offers
-     * @param overrides the project's overrides of the derivation
      * @throws NullPointerException if an argument is {@code null}
      */
-    public DomainDetector(DomainCatalog catalogue, DomainOverrides overrides) {
-        this.catalogue = Objects.requireNonNull(catalogue, "catalogue");
-        this.overrides = Objects.requireNonNull(overrides, "overrides");
-    }
-
-    /** @return the catalogue the detector reads */
-    public DomainCatalog catalogue() {
-        return catalogue;
-    }
-
-    /** @return the project's overrides of the derivation */
-    public DomainOverrides overrides() {
-        return overrides;
+    public DomainDetector {
+        Objects.requireNonNull(catalogue, "catalogue");
+        Objects.requireNonNull(overrides, "overrides");
     }
 
     /**
