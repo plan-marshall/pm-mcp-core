@@ -27,7 +27,7 @@ import de.planmarshall.core.profile.JsonNode;
 /**
  * Reads the sparse team file {@code .marshall/config/domains.json} into its {@link DomainOverrides} over the schema
  * {@code config-domains.schema.json} (Store Schemas § Team File {@code domains.json}; Core Domain Developer Guide, The
- * Domains Override Reader).
+ * Domain Detection).
  * <p>
  * The file is untrusted project content, so it is read through the package's bounded tree reader and validated
  * against the closed schema by hand, member by member, before any value is used: the root carries {@code format_version}

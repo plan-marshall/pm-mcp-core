@@ -11,6 +11,7 @@ package de.planmarshall.core.domain;
 
 import java.io.Serial;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -140,7 +141,8 @@ public record DomainOverrides(int formatVersion, Map<String, DomainOverrides.Ove
         /** @throws NullPointerException if the disabled profiles are {@code null} */
         public Override {
             fileGlobs = fileGlobs == null ? null : List.copyOf(fileGlobs);
-            disabledProfiles = Set.copyOf(Objects.requireNonNull(disabledProfiles, "disabledProfiles"));
+            var profiles = Objects.requireNonNull(disabledProfiles, "disabledProfiles");
+            disabledProfiles = profiles.isEmpty() ? Set.of() : Collections.unmodifiableSet(EnumSet.copyOf(profiles));
         }
 
         /** @return the forced activation; empty where the file declares none */
@@ -161,7 +163,7 @@ public record DomainOverrides(int formatVersion, Map<String, DomainOverrides.Ove
 
     /**
      * A {@code domains.json} refused as a whole (Domain Extensions § Core Architectural Invariants; Core Domain
-     * Developer Guide, The Domains Override Reader).
+     * Developer Guide, The Domain Detection).
      * <p>
      * The file carries project overrides, so a document that breaks a rule is refused with the file, the closed reason
      * and the JSON Pointer of the member that broke it, and none of its overrides is applied. The codes are the closed

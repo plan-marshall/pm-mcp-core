@@ -78,6 +78,9 @@ public final class DomainDetector {
      */
     public DomainDetection detect(Collection<String> filePaths, Collection<DomainMatch> narrative) {
         Objects.requireNonNull(filePaths, "filePaths");
+        for (var path : filePaths) {
+            Objects.requireNonNull(path, "path");
+        }
         var supplied = narrative(narrative);
         var candidates = new ArrayList<Candidate>();
         for (var axis : catalogue.domains()) {
@@ -160,7 +163,7 @@ public final class DomainDetector {
         var matched = 0;
         for (var path : filePaths) {
             for (var glob : globs) {
-                if (GlobPattern.detection(glob, Objects.requireNonNull(path, "path"))) {
+                if (GlobPattern.detection(glob, path)) {
                     matched++;
                     break;
                 }

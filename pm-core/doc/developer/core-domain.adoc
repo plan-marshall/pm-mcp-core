@@ -190,17 +190,21 @@ tied top candidates where several share the top score, beside the floor domains.
 every offerable domain. An offerable domain is one the project does not disable, and a domain is never offered where any
 link of its additive chain is disabled, so a project switches a whole chain off with one entry.
 
-`DomainDetection` carries the offered set, one `DomainMatch(domainId, source, matches)` per contributing leg — `always_on`
-always with `0`, because it is a flag and not a count, and `recorded` only on a widened result — and the reasons of the
+`DomainDetection` carries the offered set, one `DomainMatch(domainId, source, matches)` per leg the detection evaluated —
+`always_on` always with `0`, because it is a flag and not a count, a `glob` leg with the count it measured (which is
+`0` where the offered domain's globs matched nothing), and `recorded` only on a widened result — and the reasons of the
 set. `over_provisioned_resolve` marks a set the footprint does not support (every offerable domain, or the tied
 candidates), and `floor_only` marks a set that rests on the floor alone with zero matches: neither is ever a confident
 single-domain answer.
 
 `DomainDetection.widenedWith(recordedDomains)` is the monotonic widening of Phase 2: the plan's recorded domains join the
-set and keep a `recorded` row beside their legs. `DomainNarrowing.narrow(detected, detector, deliverablePaths)` is the one
+set — in domain-id order, so the union is ordered like a pure detection — and keep a `recorded` row beside their legs.
+`DomainNarrowing.narrow(detected, detector, deliverablePaths)` is the one
 narrowing of Phase 3: it removes a domain only where the detection offered it without evidence and the deliverables' own
 detection does not offer it, so a recorded domain, the floor and a matched domain always survive; the result's provenance
-is the deliverables' detection beside the recorded rows, and the `over_provisioned_resolve` reason is consumed.
+is the deliverables' detection beside the recorded rows, and it carries `over_provisioned_resolve` exactly where the
+deliverables' footprint supports no selection — so a deliverables' footprint that matches nothing leaves the set marked,
+never looking like a selection.
 
 `DomainOverridesReader.read(projectRoot, catalogue)` reads `.marshall/config/domains.json` through the package's bounded
 tree reader and the closed schema `config-domains.schema.json`: `enabled` (forced activation, and `false` disables),
@@ -224,7 +228,9 @@ catalogue holds are refused with `DomainOverrides.Refusal` and its closed reason
 * *One direction between the packages*: nothing of `core.domain` imports `core.architecture`; the guard
   `DomainArchitectureDirectionArchTest` fails the build when a class of this package does.
 * *An override is applied whole or not at all*: a `domains.json` outside its schema is refused with its key, and the
-  reader never falls back to "no overrides"; the detector then runs over the derivation's values alone.
+  reader never falls back to "no overrides" — a project that holds a file holding a refusal stops the read, so the
+  derivation's values alone are used only where the project holds no file at all. A refused document is never read as
+  "the project says nothing".
 * *A detection states why it offers a set*: a set no footprint supports carries `over_provisioned_resolve`, a set that
   rests on the floor alone carries `floor_only`, and the plan's recorded domains carry a `recorded` row, so no result is
   read as a selection it is not.
@@ -284,7 +290,7 @@ catalogue holds are refused with `DomainOverrides.Refusal` and its closed reason
   empty `domains` object, and one refusal per rule (malformed document, another format version, unknown member, unknown
   domain, blank glob, wrong kind); the reader's member set, format version, domain-id grammar, glob bounds and profile
   enumeration against `config-domains.schema.json`, and the closed reason codes.
-* `DomainDetectorTest` — the reported fixture footprint (seven of ten `.py` files, one always-on domain) with
+* `DomainDetectorTest` — the reported fixture footprint (seven of ten files are `.py`, one always-on domain) with
   its per-domain `source` and `matches`, the zero-match result with every offerable domain under
   `over_provisioned_resolve`, the `floor_only` mark, the disabled domain and the disabled parent beside their matched
   controls, the narrative leg beside the glob leg, and the refused narrative inputs.

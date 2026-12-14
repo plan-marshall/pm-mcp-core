@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -35,8 +36,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * {@code narrative} leg whose matches the caller supplies, each carried as its own {@link DomainMatch} with its
  * {@code source} and its {@code matches: N} (Phase Workflows § Widen-Only Domain Re-Merge, Match Provenance).
  * <p>
- * The fixture footprint is the reported one: seven of ten {@code .py} files with one always-on domain that matches
- * nothing, so the result carries the {@code python} domain by its glob matches beside the floor domain — never
+ * The fixture footprint is the reported one: ten files, seven of them {@code .py}, with one always-on domain that
+ * matches nothing, so the result carries the {@code python} domain by its glob matches beside the floor domain — never
  * the floor alone as a confident single-domain answer. The domain ids and the file names are declared where they are
  * the fixture's contract and generated otherwise.
  */
@@ -69,8 +70,11 @@ class DomainDetectorTest {
         return DomainCatalog.of(descriptors);
     }
 
-    private static List<String> pythonFootprint() {
-        return IntStream.rangeClosed(1, 7).mapToObj(index -> "tools/script%d.py".formatted(index)).toList();
+    private static List<String> reportedFootprint() {
+        var paths = new ArrayList<String>(IntStream.rangeClosed(1, 7)
+                .mapToObj(index -> "tools/script%d.py".formatted(index)).toList());
+        paths.addAll(List.of("doc/guide.md", "doc/notes.txt", "README.md"));
+        return List.copyOf(paths);
     }
 
     private static List<String> documentationFootprint() {
@@ -97,7 +101,7 @@ class DomainDetectorTest {
     }
 
     @Nested
-    @DisplayName("over the fixture footprint of PM-WATCH-PHASE-67")
+    @DisplayName("over the reported fixture footprint")
     class FixtureFootprint {
 
         private final DomainCatalog catalogue = of(List.of(
@@ -107,7 +111,7 @@ class DomainDetectorTest {
         @Test
         @DisplayName("offers the glob domain beside the always-on floor, each with its provenance")
         void offersGlobDomainBesideFloor() {
-            var detection = detector(catalogue, DomainOverrides.none()).detect(pythonFootprint(), List.of());
+            var detection = detector(catalogue, DomainOverrides.none()).detect(reportedFootprint(), List.of());
 
             assertAll("The detection of the fixture footprint",
                     () -> assertEquals(List.of(MARSHALL_PLUGIN, PYTHON), detection.domains(),
@@ -141,7 +145,7 @@ class DomainDetectorTest {
         void countsEachPathOnce() {
             var overlapping = of(List.of(
                     descriptor(PYTHON, false, List.of("**/*.py", "tools/script1.py"))));
-            var detection = detector(overlapping, DomainOverrides.none()).detect(pythonFootprint(), List.of());
+            var detection = detector(overlapping, DomainOverrides.none()).detect(reportedFootprint(), List.of());
 
             assertEquals(7, matches(detection, PYTHON).getFirst().matches(),
                     "The match count is the number of paths");
@@ -223,8 +227,8 @@ class DomainDetectorTest {
         @Test
         @DisplayName("a domain the overrides disable")
         void disabledDomain() {
-            var disabled = detector(catalogue, disabling(PYTHON)).detect(pythonFootprint(), List.of());
-            var control = detector(catalogue, DomainOverrides.none()).detect(pythonFootprint(), List.of());
+            var disabled = detector(catalogue, disabling(PYTHON)).detect(reportedFootprint(), List.of());
+            var control = detector(catalogue, DomainOverrides.none()).detect(reportedFootprint(), List.of());
 
             assertAll("The disabled domain",
                     () -> assertFalse(disabled.domains().contains(PYTHON),
@@ -238,7 +242,7 @@ class DomainDetectorTest {
         @Test
         @DisplayName("an additive domain whose parent the overrides disable")
         void childOfADisabledParent() {
-            var detection = detector(catalogue, disabling(PYTHON)).detect(pythonFootprint(), List.of());
+            var detection = detector(catalogue, disabling(PYTHON)).detect(reportedFootprint(), List.of());
 
             assertFalse(detection.domains().contains("python-cui"),
                     "A child of a disabled parent is never offered");
@@ -302,7 +306,7 @@ class DomainDetectorTest {
             var catalogue = of(List.of(
                     descriptor(PYTHON, false, List.of("**/*.py")),
                     descriptor(DOCUMENTATION, true, List.of("**/*.adoc"))));
-            var detection = detector(catalogue, DomainOverrides.none()).detect(pythonFootprint(), List.of());
+            var detection = detector(catalogue, DomainOverrides.none()).detect(reportedFootprint(), List.of());
 
             assertAll("The ordered detection",
                     () -> assertEquals(List.of(DOCUMENTATION, PYTHON), detection.domains(),

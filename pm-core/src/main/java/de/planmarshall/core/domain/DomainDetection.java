@@ -15,7 +15,6 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -25,8 +24,9 @@ import java.util.TreeSet;
  * The domain set a detection offers, with the provenance of every leg that produced it (Phase Workflows § Widen-Only
  * Domain Re-Merge).
  * <p>
- * The record answers three questions at once, and keeps them apart: {@link #domains()} is the offered set in catalogue
- * order; {@link #matches()} is one {@link DomainMatch} per contributing leg, ordered by domain id and leg; and
+ * The record answers three questions at once, and keeps them apart: {@link #domains()} is the offered set in domain-id
+ * order; {@link #matches()} is one {@link DomainMatch} per leg the detection evaluated, ordered by domain id and leg, so
+ * an offered domain's `glob` row carries the `0` of a leg that matched nothing rather than disappearing; and
  * {@link #reasons()} names why the set is the one it is. A set that the footprint does not support carries
  * {@link Reason#OVER_PROVISIONED_RESOLVE} — every offerable domain for a zero-match footprint, and the tied top
  * candidates for an ambiguous one — so a caller never reads it as a selection. A set that rests on the floor alone
@@ -115,7 +115,7 @@ public record DomainDetection(List<String> domains, List<DomainMatch> matches, S
      * @throws IllegalArgumentException if a recorded domain id is blank
      */
     public DomainDetection widenedWith(Collection<String> recordedDomains) {
-        var union = new LinkedHashSet<>(domains);
+        var union = new TreeSet<>(domains);
         var rows = new ArrayList<>(matches);
         for (var domainId : new TreeSet<>(Objects.requireNonNull(recordedDomains, "recordedDomains"))) {
             if (Objects.requireNonNull(domainId, "domainId").isBlank()) {

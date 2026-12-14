@@ -17,16 +17,17 @@ import java.util.Objects;
 import lombok.experimental.UtilityClass;
 
 /**
- * The one narrowing of a plan's domain set, after the deliverables are declared (Phase 3 § The Single Narrowing Pass;
- * Phase Workflows § Widen-Only Domain Re-Merge).
+ * The one narrowing of a plan's domain set, after the deliverables are declared (Phase 3 § 3 Single Domain Narrowing
+ * Pass; Phase Workflows § Widen-Only Domain Re-Merge).
  * <p>
  * The narrowing is a pure function over a detection, the detector that produced it and the deliverables' declared
  * footprints: it removes a domain the detection offered only because it was over-provisioned, and keeps it where the
  * deliverables need it. What it may never remove is a domain with evidence — a {@code glob} or {@code narrative} match —
  * the always-on floor, whose inclusion is the descriptor's or the project's decision, and a domain the plan already
  * recorded, whose own row says so. The result is a plain {@link DomainDetection} whose provenance is the deliverables'
- * own detection beside the plan's recorded rows, and whose {@code over_provisioned_resolve} reason is consumed, because
- * the pass is what resolves it; a result that still rests on the floor alone keeps that mark.
+ * own detection beside the plan's recorded rows; it carries {@code over_provisioned_resolve} exactly where the
+ * deliverables' footprint supports no selection, so a pass that could remove nothing because nothing was supported
+ * leaves the set marked, and a result that rests on the floor alone keeps the {@code floor_only} mark.
  *
  * @since 0.1
  */
@@ -60,6 +61,9 @@ public final class DomainNarrowing {
                     .filter(match -> match.source() == DomainMatch.Source.RECORDED).toList());
         }
         var reasons = EnumSet.noneOf(DomainDetection.Reason.class);
+        if (evidence.overProvisioned()) {
+            reasons.add(DomainDetection.Reason.OVER_PROVISIONED_RESOLVE);
+        }
         if (rows.stream().noneMatch(DomainMatch::matched)
                 && rows.stream().anyMatch(match -> match.source() == DomainMatch.Source.ALWAYS_ON)) {
             reasons.add(DomainDetection.Reason.FLOOR_ONLY);

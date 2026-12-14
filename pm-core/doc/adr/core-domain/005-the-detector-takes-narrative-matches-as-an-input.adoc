@@ -32,7 +32,7 @@ second rule for one thing — the phase that reads the prose already has the mod
 `DomainDetector.detect(filePaths, narrative)` takes the narrative leg's matches as an input value: one `DomainMatch` per
 domain, with source `narrative` and the match count the caller measured. The detector decides nothing about what
 matches; it scores a domain by its `glob` and `narrative` counts, offers the top-scoring domains, and reports every leg
-that contributed beside the floor. The rule that turns narrative text into matches is the caller's — `init.classify` and
+it evaluated beside the floor. The rule that turns narrative text into matches is the caller's — `init.classify` and
 `refine.analyze` of `plan-marshall-mcp` (PLAN-CL-42, and PLAN-CL-44 deliverable 5 for the tie rule's caller side) — and
 the specification now states so.
 
@@ -47,7 +47,8 @@ domains join the set and each carries a `recorded` row, beside the legs it contr
 narrowing is the pure function `DomainNarrowing.narrow(detected, detector, deliverablePaths)`: it removes a domain only
 where the detection offered it without evidence — no `glob` or `narrative` match, no `always_on` floor, no `recorded`
 row — and the deliverables' own detection does not offer it. It never removes a recorded domain, the floor, or a domain
-with evidence, and it consumes `over_provisioned_resolve` because it is the pass that resolves it.
+with evidence, and it carries `over_provisioned_resolve` exactly where the deliverables' footprint supports no
+selection, so a pass that could remove nothing because nothing was supported leaves the set marked.
 
 The values are `DomainMatch(domainId, source, matches)` (`always_on`, `glob`, `narrative` and `recorded`, the last only
 on a widened result), `DomainDetection(domains, matches, reasons)` and `DomainNarrowing`. The project's overrides are
@@ -74,8 +75,9 @@ disables: such a domain is never offered, and neither is a domain any link of wh
   lives.
 * A domain the project disables is invisible to the detector, its additive children included, so the project's
   `domains.json` can switch a whole chain off without editing a descriptor.
-* A zero-match or tied detection cannot be read as a selection: it is marked, it carries every offerable domain, and
-  the narrowing is what turns it into the plan's set once the deliverables exist.
+* A zero-match detection cannot be read as a selection: it is marked, it carries every offerable domain, and the
+  narrowing is what turns it into the plan's set once the deliverables exist. A tied detection carries the tied top
+  candidates under the same mark, so it is no selection either.
 * A recorded domain survives every later detection and narrowing, so the plan's domain set is monotonic within Phase 2
   and is narrowed exactly once, in Phase 3.
 

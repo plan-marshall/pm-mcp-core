@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,14 +27,16 @@ import de.planmarshall.core.domain.DomainMatch.Source;
 
 /**
  * The tie rule, the widen-only union and the one narrowing of the domain detection (Phase Workflows § Widen-Only Domain
- * Re-Merge; Phase 3 § The Single Narrowing Pass; Core Domain Developer Guide, The Domain Detection).
+ * Re-Merge; Phase 3 § 3 Single Domain Narrowing Pass; Core Domain Developer Guide, The Domain Detection).
  * <p>
  * An ambiguous detection — several candidates sharing the top score — asks no question: the detector offers the union of
  * the tied top candidates, marked over-provisioned like a zero-match result. The detector's result is unioned with the
  * plan's recorded domains and never narrows them (the monotonic widening invariant), and the one narrowing after the
  * deliverables are declared is a pure function that removes only over-provisioned domains.
+ * <p>
+ * The domain ids, the detection globs and the fixture paths are declared rather than generated: they are the fixture's
+ * contract, because each test names a leg of the footprint it exercises.
  */
-@EnableGeneratorController
 @DisplayName("Domain narrowing and the widen-only union")
 class DomainNarrowingTest {
 
@@ -119,8 +120,8 @@ class DomainNarrowingTest {
             var widened = detected.widenedWith(List.of(DOCUMENTATION));
 
             assertAll("The widened detection",
-                    () -> assertEquals(List.of(PYTHON, DOCUMENTATION), widened.domains(),
-                            "The recorded domain joins the offered set"),
+                    () -> assertEquals(List.of(DOCUMENTATION, PYTHON), widened.domains(),
+                            "The recorded domain joins in domain-id order"),
                     () -> assertEquals(List.of(new DomainMatch(DOCUMENTATION, Source.RECORDED, 0)),
                             widened.matchesOf(DOCUMENTATION), "The recorded domain carries its own row"),
                     () -> assertEquals(List.of(new DomainMatch(PYTHON, Source.GLOB, 1)),
@@ -216,8 +217,8 @@ class DomainNarrowingTest {
             var narrowed = DomainNarrowing.narrow(detected, detector, List.of());
 
             assertAll("The narrowed detection without deliverables",
-                    () -> assertEquals(Set.of(Reason.FLOOR_ONLY), narrowed.reasons(),
-                            "The floor-only mark is the surviving reason"),
+                    () -> assertEquals(Set.of(Reason.OVER_PROVISIONED_RESOLVE, Reason.FLOOR_ONLY), narrowed.reasons(),
+                            "An unsupported set stays marked after the pass"),
                     () -> assertTrue(narrowed.floorOnly(), "The result still rests on the floor"));
         }
 
