@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-75",
+  "slug": "chat-engine",
+  "workstream": "WS-12",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-75-chat-engine",
+  "pr": "930",
+  "landing": "landings/PLAN-CL-75.md",
+  "seq": 75
+}
