@@ -48,6 +48,7 @@ question state ──► QuestionLogRecordReader.read(ReadRequest(scopeId, quest
                      confine the log path against the runtime base ──► WorkspaceConfinement (PM-SEC-2)
                      QuestionLog(scope).read()  (no lock, no write, no repair)
                      refused line? torn tail? store unreadable? ──► Unreadable
+                     ScopeIntegrity.snapshot(scope, log.storePath()) ──► digest_unverified? Unreadable
                      Lines.current(questionId) ──► Open | Resolved(closing event)
 ----
 
@@ -76,8 +77,10 @@ link:../../../pm-core/doc/adr/core-store/039-question-append-refused-while-the-l
 * `Resolved(outcome)` — the question's current line is a closing line; the outcome is that event's wire name,
   `answered`, `withdrawn` or `cancelled`. The closed set is `QuestionEvent.values()` filtered by `closes()`.
 * `Unreadable(reason)` — the scope has no store, the question has no readable line in the log, the log holds a refused
-  line (unparseable, of another class, of another `format_version`), the log ends in a torn tail, or the store cannot
-  be read. The reason names the refused line's number or the torn tail's byte offset.
+  line (unparseable, of another class, of another `format_version`), the log ends in a torn tail, the log differs from
+  the scope's digest sidecar (`ScopeIntegrity.snapshot` reported `digest_unverified`) or its snapshot cannot be
+  verified, or the store cannot be read. The reason names the refused line's number, the torn tail's byte offset or
+  the unverified digest.
 
 A refused closing line may have closed the question, so the whole log is `Unreadable` and never `Open`: the property
 is tested by `QuestionLogRecordReaderBoundaryTest` and `QuestionLogRecordReaderTest`.
@@ -95,6 +98,13 @@ only the package-private test seam takes another. A refusal is the value `Unread
 store refuses on its write side, the confined canonical path must equal the resolved store path; a scope reached through
 a symbolic link is `Unreadable` as well
 (link:../adr/runtime-question/003-the-read-is-lock-free-confined-and-writes-nothing.adoc[ADR 003]).
+
+The reader also consults the scope's digest sidecar through `ScopeIntegrity.snapshot`: a `digest_unverified` snapshot
+(the file differs from its recorded size or digest, or the scope's journal exists) answers `Unreadable` with
+`the question log questions.jsonl has an unverified digest`; it never reports a breach and never repairs. A malformed
+line or a torn tail is still reported first. The confinement check, the digest snapshot and the log read are separate
+opens of the path, so a same-user process can still swap a path component between the check and the open; ADR 003
+states that residual.
 
 The base the constructor is given is canonicalized where it exists, so a symlinked ancestor of the runtime base does
 not turn every read into a refusal.
@@ -177,13 +187,15 @@ absent, ambiguous and invalid scope; the agreement with `QuestionLog` on every r
 per question.
 link:{test}/QuestionLogRecordReaderReadTest.java[`QuestionLogRecordReaderReadTest`]:: the file tree (names, sizes,
 modification times) is identical before and after a read; a read returns within a bounded wait while another thread
-holds the append lock and does not block the append that follows; a path outside the confinement, an uncanonicalizable
+holds the append lock and does not block the append that follows; a valid out-of-band edit that differs from the digest
+sidecar is `Unreadable` with the unverified-digest reason; a path outside the confinement, an uncanonicalizable
 root and a scope reached through a symbolic link are `Unreadable` values.
 link:{test}/QuestionLogRecordReaderBoundaryTest.java[`QuestionLogRecordReaderBoundaryTest`]:: the question id at both
 grammar bounds, the scope id at both valid bounds and one below, a log of one record and of two hundred, revisions and
 deliveries before the closing line, and the refused closing line that must never read open.
 link:{test}/QuestionFixtures.java[`QuestionFixtures`]:: the shared record builders, the appending fixtures and the two
-line endings.
+line endings; a CRLF fixture is re-baselined through the scope transaction so its digest sidecar matches the rewritten
+bytes.
 link:{test}/DecisionAnswerEndpointTest.java[`DecisionAnswerEndpointTest`]:: one accepted answer with a line per part and
 the recorded channel; the `conflict` with the current revision; the second answer as `already_answered`; an unknown
 option, a value outside the schema, own words where they are not allowed and an interpretation of an unoffered option as
