@@ -105,6 +105,7 @@ public class EpicRowSourceRead {
      * @param entryId         the entry
      * @return bound, or the refusal
      */
+    @SuppressWarnings("java:S107") // the read's caller holds the transaction and supplies the store, facts and source content
     public static Result read(EpicQueueStore store, String planId, String fromEpic, EpicLaunchability.Facts facts,
             String sectionContent, Instant at, PendingEntryStore pending, ScopeTransaction transaction,
             EntryId entryId) {
@@ -170,7 +171,8 @@ public class EpicRowSourceRead {
         if (row.held() != null) {
             return row.held().reason();
         }
-        return waiting.detail() != null ? waiting.detail() : waiting.reason().wireName();
+        var detail = waiting.detail();
+        return detail == null ? waiting.reason().wireName() : detail;
     }
 
     private static String sha256(byte[] content) {

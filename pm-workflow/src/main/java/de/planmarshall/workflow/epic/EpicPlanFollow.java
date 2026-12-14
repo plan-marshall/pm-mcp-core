@@ -38,6 +38,13 @@ import org.jspecify.annotations.Nullable;
  */
 public final class EpicPlanFollow implements PlanFollow {
 
+    private static final String PLAN_ID_ARGUMENT = "planId";
+    private static final String OUTCOME_ARGUMENT = "outcome";
+    private static final String ACTIVITY_ARGUMENT = "activity";
+    private static final String REASON_ARGUMENT = "reason";
+    private static final String CHANNEL_ARGUMENT = "channel";
+    private static final String AT_ARGUMENT = "at";
+
     private final EpicQueueStore rows;
     private final EpicToldPort port;
 
@@ -57,7 +64,7 @@ public final class EpicPlanFollow implements PlanFollow {
      * @return the row status, or empty for {@code released}
      */
     public static Optional<EpicQueueRow.Status> statusFor(PlanOutcome outcome) {
-        Objects.requireNonNull(outcome, "outcome");
+        Objects.requireNonNull(outcome, OUTCOME_ARGUMENT);
         return switch (outcome) {
             case MERGED -> Optional.of(EpicQueueRow.Status.MERGED);
             case HANDED_BACK -> Optional.of(EpicQueueRow.Status.HANDED_BACK);
@@ -76,7 +83,7 @@ public final class EpicPlanFollow implements PlanFollow {
      * @return the row status
      */
     public static EpicQueueRow.Status statusFor(WorkflowStatus.Activity activity) {
-        Objects.requireNonNull(activity, "activity");
+        Objects.requireNonNull(activity, ACTIVITY_ARGUMENT);
         return switch (activity) {
             case RUNNING -> EpicQueueRow.Status.RUNNING;
             case PAUSING -> EpicQueueRow.Status.PAUSING;
@@ -91,7 +98,7 @@ public final class EpicPlanFollow implements PlanFollow {
      * @return the message kind, or empty when the outcome tells no epic
      */
     public static Optional<MessageEvent.Kind> inboxKindFor(PlanOutcome outcome) {
-        Objects.requireNonNull(outcome, "outcome");
+        Objects.requireNonNull(outcome, OUTCOME_ARGUMENT);
         return switch (outcome) {
             case CANCELLED -> Optional.of(MessageEvent.Kind.CANCELLED);
             case ABANDONED, ABORTED -> Optional.of(MessageEvent.Kind.ABANDONED);
@@ -102,10 +109,10 @@ public final class EpicPlanFollow implements PlanFollow {
     @Override
     public void onActivity(String planId, WorkflowStatus.Activity activity, String channel,
             @Nullable String deviceId, Instant at) {
-        Objects.requireNonNull(planId, "planId");
-        Objects.requireNonNull(activity, "activity");
-        Objects.requireNonNull(channel, "channel");
-        Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
+        Objects.requireNonNull(activity, ACTIVITY_ARGUMENT);
+        Objects.requireNonNull(channel, CHANNEL_ARGUMENT);
+        Objects.requireNonNull(at, AT_ARGUMENT);
         var status = statusFor(activity);
         rows.read(planId).ifPresent(row -> rows.replace(row.withStatus(status, at)));
         var kind = activity == WorkflowStatus.Activity.RUNNING
@@ -117,11 +124,11 @@ public final class EpicPlanFollow implements PlanFollow {
     @Override
     public void onOutcome(String planId, PlanOutcome outcome, String reason, String channel,
             @Nullable String deviceId, Instant at) {
-        Objects.requireNonNull(planId, "planId");
-        Objects.requireNonNull(outcome, "outcome");
-        Objects.requireNonNull(reason, "reason");
-        Objects.requireNonNull(channel, "channel");
-        Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
+        Objects.requireNonNull(outcome, OUTCOME_ARGUMENT);
+        Objects.requireNonNull(reason, REASON_ARGUMENT);
+        Objects.requireNonNull(channel, CHANNEL_ARGUMENT);
+        Objects.requireNonNull(at, AT_ARGUMENT);
         var status = statusFor(outcome);
         if (status.isPresent()) {
             rows.read(planId).ifPresent(row -> rows.replace(row.withStatus(status.get(), at)));
@@ -134,20 +141,20 @@ public final class EpicPlanFollow implements PlanFollow {
 
     @Override
     public void onRevision(String planId, String reason, String channel, @Nullable String deviceId, Instant at) {
-        Objects.requireNonNull(planId, "planId");
-        Objects.requireNonNull(reason, "reason");
-        Objects.requireNonNull(channel, "channel");
-        Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
+        Objects.requireNonNull(reason, REASON_ARGUMENT);
+        Objects.requireNonNull(channel, CHANNEL_ARGUMENT);
+        Objects.requireNonNull(at, AT_ARGUMENT);
         appendIfOrchestrated(planId, MessageEvent.Kind.REVISED, reason, channel, deviceId, at);
     }
 
     @Override
     public void onSettingsChanged(String planId, String reason, String channel, @Nullable String deviceId,
             Instant at) {
-        Objects.requireNonNull(planId, "planId");
-        Objects.requireNonNull(reason, "reason");
-        Objects.requireNonNull(channel, "channel");
-        Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
+        Objects.requireNonNull(reason, REASON_ARGUMENT);
+        Objects.requireNonNull(channel, CHANNEL_ARGUMENT);
+        Objects.requireNonNull(at, AT_ARGUMENT);
         appendIfOrchestrated(planId, MessageEvent.Kind.SETTINGS_CHANGED, reason, channel, deviceId, at);
     }
 

@@ -91,7 +91,7 @@ class EpicRowSourceReadTest {
         Files.createDirectories(workspace.resolve(PendingEntryStore.DIRECTORY));
         pending = new PendingEntryStore(workspace);
         entryId = new EntryId("ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE - 1).next()));
-        var record = PendingEntryRecord.builder()
+        PendingEntryRecord record = PendingEntryRecord.builder()
                 .entryId(entryId)
                 .kind(PendingEntryRecord.Kind.PLAN)
                 .createdAt(AT)

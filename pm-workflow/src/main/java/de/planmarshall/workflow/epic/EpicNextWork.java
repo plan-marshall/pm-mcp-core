@@ -55,6 +55,19 @@ public final class EpicNextWork {
     /** The audit event name of a next-plan start. */
     public static final String AUDIT_EVENT = "epic_next_plan";
 
+    private static final String EPIC_ID_ARGUMENT = "epic_id";
+    private static final String PLAN_ID_ARGUMENT = "plan_id";
+    private static final String RUNNING_PLAN_ID_ARGUMENT = "running_plan_id";
+    private static final String CHANNEL_ARGUMENT = "channel";
+    private static final String HEADER_ARGUMENT = "header";
+    private static final String SETTINGS_ARGUMENT = "settings";
+    private static final String ROWS_ARGUMENT = "rows";
+    private static final String DUPLICATES_ARGUMENT = "duplicatePositions";
+    private static final String LAUNCH_FACTS_ARGUMENT = "launchFacts";
+    private static final String SURFACES_ARGUMENT = "declaredSurfaces";
+    private static final String FOOTPRINTS_ARGUMENT = "footprints";
+    private static final String AT_ARGUMENT = "at";
+
     private final String projectId;
     private final String epicId;
     private final ReportSink reports;
@@ -164,15 +177,15 @@ public final class EpicNextWork {
 
         /** Validates the non-null components and copies the collections. */
         public RunRequest {
-            Objects.requireNonNull(header, "header");
-            Objects.requireNonNull(settings, "settings");
-            rows = List.copyOf(Objects.requireNonNull(rows, "rows"));
-            duplicatePositions = List.copyOf(Objects.requireNonNull(duplicatePositions, "duplicatePositions"));
-            Objects.requireNonNull(launchFacts, "launchFacts");
-            declaredSurfaces = Map.copyOf(Objects.requireNonNull(declaredSurfaces, "declaredSurfaces"));
-            footprints = Map.copyOf(Objects.requireNonNull(footprints, "footprints"));
-            Objects.requireNonNull(at, "at");
-            Objects.requireNonNull(channel, "channel");
+            Objects.requireNonNull(header, HEADER_ARGUMENT);
+            Objects.requireNonNull(settings, SETTINGS_ARGUMENT);
+            rows = List.copyOf(Objects.requireNonNull(rows, ROWS_ARGUMENT));
+            duplicatePositions = List.copyOf(Objects.requireNonNull(duplicatePositions, DUPLICATES_ARGUMENT));
+            Objects.requireNonNull(launchFacts, LAUNCH_FACTS_ARGUMENT);
+            declaredSurfaces = Map.copyOf(Objects.requireNonNull(declaredSurfaces, SURFACES_ARGUMENT));
+            footprints = Map.copyOf(Objects.requireNonNull(footprints, FOOTPRINTS_ARGUMENT));
+            Objects.requireNonNull(at, AT_ARGUMENT);
+            Objects.requireNonNull(channel, CHANNEL_ARGUMENT);
         }
     }
 
@@ -200,15 +213,15 @@ public final class EpicNextWork {
 
         /** Validates the non-null components and copies the collections. */
         public NextPlanRequest {
-            Objects.requireNonNull(header, "header");
-            Objects.requireNonNull(settings, "settings");
-            rows = List.copyOf(Objects.requireNonNull(rows, "rows"));
-            duplicatePositions = List.copyOf(Objects.requireNonNull(duplicatePositions, "duplicatePositions"));
-            Objects.requireNonNull(launchFacts, "launchFacts");
-            declaredSurfaces = Map.copyOf(Objects.requireNonNull(declaredSurfaces, "declaredSurfaces"));
-            footprints = Map.copyOf(Objects.requireNonNull(footprints, "footprints"));
-            Objects.requireNonNull(at, "at");
-            Objects.requireNonNull(channel, "channel");
+            Objects.requireNonNull(header, HEADER_ARGUMENT);
+            Objects.requireNonNull(settings, SETTINGS_ARGUMENT);
+            rows = List.copyOf(Objects.requireNonNull(rows, ROWS_ARGUMENT));
+            duplicatePositions = List.copyOf(Objects.requireNonNull(duplicatePositions, DUPLICATES_ARGUMENT));
+            Objects.requireNonNull(launchFacts, LAUNCH_FACTS_ARGUMENT);
+            declaredSurfaces = Map.copyOf(Objects.requireNonNull(declaredSurfaces, SURFACES_ARGUMENT));
+            footprints = Map.copyOf(Objects.requireNonNull(footprints, FOOTPRINTS_ARGUMENT));
+            Objects.requireNonNull(at, AT_ARGUMENT);
+            Objects.requireNonNull(channel, CHANNEL_ARGUMENT);
         }
     }
 
@@ -290,37 +303,46 @@ public final class EpicNextWork {
         var outcome = selectOutcome();
         var decision = EpicAdmission.admit(admissionRequest(request.rows(), request.duplicatePositions(),
                 request.settings(), request.launchFacts(), request.declaredSurfaces(), request.footprints()));
-        var overlapReportedNow = reportOverlaps(decision, request.at(), request.channel(), request.deviceId());
-        var started = List.<EpicAdmission.Admitted>of();
-        var launchableNow = List.<String>of();
+        var overlapReportedNow = reportOverlaps(decision);
+        var starting = startOrReport(request, decision);
+        return new Decision(outcome, false, starting.started(), decision.waiting(), starting.launchableReported(),
+                overlapReportedNow);
+    }
+
+    private Starting startOrReport(RunRequest request, EpicAdmission.Decision decision) {
         if (request.settings().autoStart()) {
-            started = decision.admitted();
-            for (var admitted : started) {
+            for (var admitted : decision.admitted()) {
                 plannedStarts.add(admitted.planId());
             }
-        } else {
-            var launchable = new ArrayList<String>();
-            for (var admitted : decision.admitted()) {
-                launchable.add(admitted.planId());
-            }
-            for (var waiting : decision.waiting()) {
-                if (waiting.reason() == EpicLaunchability.WaitReason.SCOPE
-                        || waiting.reason() == EpicLaunchability.WaitReason.OVERLAP) {
-                    launchable.add(waiting.planId());
-                }
-            }
-            var reported = new ArrayList<String>();
-            for (var planId : launchable) {
-                if (reportedLaunchable.add(planId)) {
-                    reported.add(planId);
-                    reports.report(ReportKind.EPIC_LAUNCHABLE, ReportFrom.epic(projectId, epicId),
-                            Map.of("epic_id", epicId), Map.of("plan_id", planId),
-                            ReportKind.EPIC_LAUNCHABLE.detailPath("/api/v1/epics/" + epicId));
-                }
-            }
-            launchableNow = List.copyOf(reported);
+            return new Starting(decision.admitted(), List.of());
         }
-        return new Decision(outcome, false, started, decision.waiting(), launchableNow, overlapReportedNow);
+        var launchable = new ArrayList<String>();
+        for (var admitted : decision.admitted()) {
+            launchable.add(admitted.planId());
+        }
+        for (var waiting : decision.waiting()) {
+            if (waiting.reason() == EpicLaunchability.WaitReason.SCOPE
+                    || waiting.reason() == EpicLaunchability.WaitReason.OVERLAP) {
+                launchable.add(waiting.planId());
+            }
+        }
+        return new Starting(List.of(), reportLaunchable(launchable));
+    }
+
+    private List<String> reportLaunchable(List<String> launchable) {
+        var reported = new ArrayList<String>();
+        for (var planId : launchable) {
+            if (reportedLaunchable.add(planId)) {
+                reported.add(planId);
+                reports.report(ReportKind.EPIC_LAUNCHABLE, ReportFrom.epic(projectId, epicId),
+                        Map.of(EPIC_ID_ARGUMENT, epicId), Map.of(PLAN_ID_ARGUMENT, planId),
+                        ReportKind.EPIC_LAUNCHABLE.detailPath("/api/v1/epics/" + epicId));
+            }
+        }
+        return List.copyOf(reported);
+    }
+
+    private record Starting(List<EpicAdmission.Admitted> started, List<String> launchableReported) {
     }
 
     private Outcome selectArchiveOutcome() {
@@ -339,39 +361,42 @@ public final class EpicNextWork {
             return pendingRequests.pollFirst();
         }
         for (var outcome : Outcome.values()) {
-            if (isOperatorRequest(outcome)) {
-                continue;
-            }
             if (outcome == Outcome.IDLE) {
                 return Outcome.IDLE;
             }
-            if (outcome == Outcome.SETTINGS_CHANGED) {
-                if (settingsChanged) {
-                    settingsChanged = false;
-                    return Outcome.SETTINGS_CHANGED;
-                }
-                continue;
-            }
-            var predicate = predicates.get(outcome);
-            if (predicate != null && predicate.getAsBoolean()) {
+            if (holds(outcome)) {
                 return outcome;
             }
         }
         return Outcome.IDLE;
     }
 
-    private List<String> reportOverlaps(EpicAdmission.Decision decision, Instant at, String channel,
-            @Nullable String deviceId) {
+    private boolean holds(Outcome outcome) {
+        if (isOperatorRequest(outcome)) {
+            return false;
+        }
+        if (outcome == Outcome.SETTINGS_CHANGED) {
+            if (!settingsChanged) {
+                return false;
+            }
+            settingsChanged = false;
+            return true;
+        }
+        var predicate = predicates.get(outcome);
+        return predicate != null && predicate.getAsBoolean();
+    }
+
+    private List<String> reportOverlaps(EpicAdmission.Decision decision) {
         var reported = new ArrayList<String>();
         for (var waiting : decision.waiting()) {
             if (waiting.reason() == EpicLaunchability.WaitReason.OVERLAP
                     && reportedOverlap.add(waiting.planId())) {
                 reported.add(waiting.planId());
                 var body = new LinkedHashMap<String, String>();
-                body.put("plan_id", waiting.planId());
-                body.put("running_plan_id", waiting.namedPlanId() == null ? "" : waiting.namedPlanId());
+                body.put(PLAN_ID_ARGUMENT, waiting.planId());
+                body.put(RUNNING_PLAN_ID_ARGUMENT, waiting.namedPlanId() == null ? "" : waiting.namedPlanId());
                 reports.report(ReportKind.EPIC_WAITS_OVERLAP, ReportFrom.epic(projectId, epicId),
-                        Map.of("epic_id", epicId), Map.copyOf(body),
+                        Map.of(EPIC_ID_ARGUMENT, epicId), Map.copyOf(body),
                         ReportKind.EPIC_WAITS_OVERLAP.detailPath("/api/v1/epics/" + epicId));
             }
         }
@@ -438,10 +463,10 @@ public final class EpicNextWork {
     private AuditEvent audit(String planId, boolean overScope, String channel, @Nullable String deviceId,
             Instant at) {
         var details = new LinkedHashMap<String, Object>();
-        details.put("epic_id", epicId);
-        details.put("plan_id", planId);
+        details.put(EPIC_ID_ARGUMENT, epicId);
+        details.put(PLAN_ID_ARGUMENT, planId);
         details.put("over_scope_start", overScope);
-        details.put("channel", channel);
+        details.put(CHANNEL_ARGUMENT, channel);
         if (deviceId != null) {
             details.put("device_id", deviceId);
         }

@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -150,7 +150,7 @@ class EpicNextWorkTest {
                         || outcome == Outcome.SETTINGS_CHANGED) {
                     continue;
                 }
-                var predicates = new HashMap<Outcome, BooleanSupplier>();
+                var predicates = new EnumMap<Outcome, BooleanSupplier>(Outcome.class);
                 for (var candidate : Outcome.values()) {
                     if (!EpicNextWork.isOperatorRequest(candidate) && candidate != Outcome.IDLE
                             && candidate != Outcome.SETTINGS_CHANGED) {

@@ -150,10 +150,10 @@ public class EpicAdmission {
                 continue;
             }
             var verdict = EpicLaunchability.evaluate(row, rowsById, request.launchFacts());
-            if (verdict instanceof EpicLaunchability.Waiting pending) {
-                waiting.add(new Waiting(row.planId(), pending.reason(), pending.namedPlanId(), pending.detail()));
-            } else {
-                candidates.add(row);
+            switch (verdict) {
+                case EpicLaunchability.Waiting pending -> waiting.add(new Waiting(row.planId(), pending.reason(),
+                        pending.namedPlanId(), pending.detail()));
+                case EpicLaunchability.Launchable _ -> candidates.add(row);
             }
         }
         candidates.sort(Comparator.comparingInt(EpicQueueRow::position).thenComparing(EpicQueueRow::planId));
@@ -164,23 +164,19 @@ public class EpicAdmission {
             }
         }
         var admitted = new ArrayList<Admitted>();
-        var admittedPlanIds = new ArrayList<String>();
         var scopeCount = running.size();
         for (var candidate : candidates) {
             var overlapWith = overlapViolation(candidate, request, rowsById, running);
             if (overlapWith != null) {
                 waiting.add(new Waiting(candidate.planId(), EpicLaunchability.WaitReason.OVERLAP, overlapWith,
                         "overlap_over_limit"));
-                continue;
-            }
-            if (scopeCount >= request.settings().parallelizationScope()) {
+            } else if (scopeCount >= request.settings().parallelizationScope()) {
                 waiting.add(new Waiting(candidate.planId(), EpicLaunchability.WaitReason.SCOPE, null,
                         "scope_full"));
-                continue;
+            } else {
+                admitted.add(new Admitted(candidate.planId(), candidate.position()));
+                scopeCount++;
             }
-            admitted.add(new Admitted(candidate.planId(), candidate.position()));
-            admittedPlanIds.add(candidate.planId());
-            scopeCount++;
         }
         return new Decision(admitted, waiting, request.duplicatePositions());
     }

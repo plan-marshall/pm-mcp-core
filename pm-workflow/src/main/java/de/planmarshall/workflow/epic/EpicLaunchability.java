@@ -160,6 +160,23 @@ public class EpicLaunchability {
         Objects.requireNonNull(row, "row");
         Objects.requireNonNull(rows, "rows");
         Objects.requireNonNull(facts, "facts");
+        var ownWait = ownWait(row, facts);
+        if (ownWait != null) {
+            return ownWait;
+        }
+        for (var prerequisiteId : row.prerequisites()) {
+            var prerequisiteWait = prerequisiteWait(prerequisiteId, rows, facts);
+            if (prerequisiteWait != null) {
+                return prerequisiteWait;
+            }
+        }
+        if (facts.lockedPlanIds().contains(row.planId())) {
+            return new Waiting(WaitReason.LOCK, row.planId(), "lock_held");
+        }
+        return new Launchable();
+    }
+
+    private static @Nullable Waiting ownWait(EpicQueueRow row, Facts facts) {
         if (row.status() != EpicQueueRow.Status.STAGED) {
             return new Waiting(WaitReason.HELD, null, "not_staged:" + row.status().wireName());
         }
@@ -172,26 +189,26 @@ public class EpicLaunchability {
         if (facts.claimSections().get(row.planId()) == ClaimSectionState.UNREADABLE) {
             return new Waiting(WaitReason.HELD, null, CLAIM_SECTION_UNREADABLE);
         }
-        for (var prerequisiteId : row.prerequisites()) {
-            var prerequisite = rows.get(prerequisiteId);
-            if (prerequisite == null
-                    || prerequisite.status().partition() != EpicQueueRow.Partition.TERMINAL_SHIPPED) {
-                return new Waiting(WaitReason.DEPENDENCY, prerequisiteId, "prerequisite_not_shipped");
-            }
-            var landing = facts.landings().get(prerequisiteId);
-            if (landing == null || !landing.recorded()) {
-                return new Waiting(WaitReason.DEPENDENCY, prerequisiteId, "landing_unrecorded");
-            }
-            if (!landing.analysed()) {
-                return new Waiting(WaitReason.DEPENDENCY, prerequisiteId, "landing_unanalyzed");
-            }
-            if (!landing.recutApplied()) {
-                return new Waiting(WaitReason.DEPENDENCY, prerequisiteId, "recut_pending");
-            }
+        return null;
+    }
+
+    private static @Nullable Waiting prerequisiteWait(String prerequisiteId, Map<String, EpicQueueRow> rows,
+            Facts facts) {
+        var prerequisite = rows.get(prerequisiteId);
+        if (prerequisite == null
+                || prerequisite.status().partition() != EpicQueueRow.Partition.TERMINAL_SHIPPED) {
+            return new Waiting(WaitReason.DEPENDENCY, prerequisiteId, "prerequisite_not_shipped");
         }
-        if (facts.lockedPlanIds().contains(row.planId())) {
-            return new Waiting(WaitReason.LOCK, row.planId(), "lock_held");
+        var landing = facts.landings().get(prerequisiteId);
+        if (landing == null || !landing.recorded()) {
+            return new Waiting(WaitReason.DEPENDENCY, prerequisiteId, "landing_unrecorded");
         }
-        return new Launchable();
+        if (!landing.analysed()) {
+            return new Waiting(WaitReason.DEPENDENCY, prerequisiteId, "landing_unanalyzed");
+        }
+        if (!landing.recutApplied()) {
+            return new Waiting(WaitReason.DEPENDENCY, prerequisiteId, "recut_pending");
+        }
+        return null;
     }
 }
