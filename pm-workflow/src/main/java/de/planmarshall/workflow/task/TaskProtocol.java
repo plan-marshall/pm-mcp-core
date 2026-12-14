@@ -880,17 +880,8 @@ public final class TaskProtocol {
             var count = 0;
             var after = new ArrayList<QueueTaskRecord>(records.size());
             for (var task : records) {
-                if (task.status() != Status.CLOSED && task.scope().type() == ScopeType.PLAN
-                        && planId.equals(task.scope().id())) {
-                    var closedAt = at.isBefore(task.createdAt()) ? task.createdAt() : at;
-                    var lastOffer = task.currentAttempt().map(attempt -> attempt.offeredAt()).orElse(at);
-                    var endedAt = at.isBefore(lastOffer) ? lastOffer : at;
-                    var closedTask = task.withLease(null).withContinuation(null).withStatus(Status.CLOSED)
-                            .withOutcome(QueueTaskRecord.Outcome.LOST)
-                            .withReason(QueueTaskRecord.LostReason.WITHDRAWN).withClosedAt(closedAt);
-                    after.add(task.lease() == null
-                            ? closedTask
-                            : closedTask.withAttempts(ended(task.attempts(), AttemptEnd.WITHDRAWN, endedAt)));
+                if (isOpenTaskOfPlan(task, planId)) {
+                    after.add(withdrawn(task, at));
                     count++;
                 } else {
                     after.add(task);
@@ -901,6 +892,24 @@ public final class TaskProtocol {
             return after;
         });
         return closed.get();
+    }
+
+    private static boolean isOpenTaskOfPlan(QueueTaskRecord task, String planId) {
+        return task.status() != Status.CLOSED && task.scope().type() == ScopeType.PLAN
+                && planId.equals(task.scope().id());
+    }
+
+    /** The task as the end leaves it: no lease or continuation, closed `lost`/`withdrawn` at or after its offer. */
+    private static QueueTaskRecord withdrawn(QueueTaskRecord task, Instant at) {
+        var closedAt = at.isBefore(task.createdAt()) ? task.createdAt() : at;
+        var lastOffer = task.currentAttempt().map(QueueTaskRecord.Attempt::offeredAt).orElse(at);
+        var endedAt = at.isBefore(lastOffer) ? lastOffer : at;
+        var closedTask = task.withLease(null).withContinuation(null).withStatus(Status.CLOSED)
+                .withOutcome(QueueTaskRecord.Outcome.LOST)
+                .withReason(QueueTaskRecord.LostReason.WITHDRAWN).withClosedAt(closedAt);
+        return task.lease() == null
+                ? closedTask
+                : closedTask.withAttempts(ended(task.attempts(), AttemptEnd.WITHDRAWN, endedAt));
     }
 
     /**
