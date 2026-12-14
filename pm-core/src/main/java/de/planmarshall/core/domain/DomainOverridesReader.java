@@ -18,10 +18,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.id.RoleName;
 import de.planmarshall.core.profile.JsonNode;
 
 /**
@@ -29,10 +29,11 @@ import de.planmarshall.core.profile.JsonNode;
  * {@code config-domains.schema.json} (Store Schemas § Team File {@code domains.json}; Core Domain Developer Guide, The
  * Domains Override Reader).
  * <p>
- * The file is untrusted project content, so it is read through the package's bounded tree reader and validated against
- * the closed schema by hand, member by member, before any value is used: the root carries {@code format_version} and
- * {@code domains} and nothing else, a domain entry carries {@code enabled}, {@code always_on}, {@code file_globs} and
- * {@code disabled_profiles} and nothing else, and every value has the kind the schema declares. An absent file is
+ * The file is untrusted project content, so it is read through the package's bounded tree reader and validated
+ * against the closed schema by hand, member by member, before any value is used: the root carries {@code format_version}
+ * and {@code domains} and nothing else, a domain entry carries {@code enabled}, {@code always_on}, {@code file_globs} and
+ * {@code disabled_profiles} and nothing else, and every value has the kind the schema declares. A domain id is the
+ * schema's property-name grammar, which is the one short-name definition of {@code RoleName}. An absent file is
  * {@link DomainOverrides#none()} — the project says nothing and the derivation stands — while every other refusal is a
  * {@link DomainOverrides.Refusal} naming the file and the key: a malformed document, another format version, a member
  * outside the schema, a detection glob that does not parse in the detection dialect, and an override of a domain the
@@ -45,10 +46,6 @@ public final class DomainOverridesReader {
 
     /** The override file, relative to the project root. */
     public static final String RELATIVE_PATH = ".marshall/config/domains.json";
-
-    /** The grammar of a domain id, the schema's {@code propertyNames} pattern. */
-    @SuppressWarnings("java:S6353") // the schema file's pattern character for character; the parity test pins it
-    static final Pattern DOMAIN_ID = Pattern.compile("^[a-z][a-z0-9-]{1,31}$");
 
     /** The longest detection glob, the schema's {@code maxLength}. */
     static final int MAX_GLOB_LENGTH = 256;
@@ -130,7 +127,7 @@ public final class DomainOverridesReader {
         for (var entry : node.members().entrySet()) {
             var domainId = entry.getKey();
             var pointer = pointer(pointer("", DOMAINS), domainId);
-            if (!DOMAIN_ID.matcher(domainId).matches()) {
+            if (!RoleName.matches(domainId)) {
                 throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, pointer,
                         "the domain id '%s' is outside its grammar".formatted(domainId));
             }

@@ -33,6 +33,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.domain.DomainOverrides.Refusal;
 import de.planmarshall.core.domain.DomainOverrides.Refusal.Reason;
+import de.planmarshall.core.id.RoleName;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -119,7 +120,7 @@ class DomainOverridesReaderTest {
 
         @Test
         @DisplayName("every member of an override entry to its value")
-        void everyMemberIsRead() throws IOException {
+        void everyMemberIsRead() throws Exception {
             var held = domainId();
             var first = glob();
             var second = glob();
@@ -152,7 +153,7 @@ class DomainOverridesReaderTest {
 
         @Test
         @DisplayName("the override as the detection's values")
-        void overrideSuppliesTheDetectionValues() throws IOException {
+        void overrideSuppliesTheDetectionValues() throws Exception {
             var held = domainId();
             var replacement = glob();
             write("""
@@ -182,7 +183,7 @@ class DomainOverridesReaderTest {
 
         @Test
         @DisplayName("a file that declares no domain entry")
-        void emptyDomainsObjectIsNoOverride() throws IOException {
+        void emptyDomainsObjectIsNoOverride() throws Exception {
             write("""
                     { "format_version": 1, "domains": {} }
                     """);
@@ -199,7 +200,7 @@ class DomainOverridesReaderTest {
 
         @Test
         @DisplayName("a malformed document, never as no overrides")
-        void malformedDocumentIsRefused() throws IOException {
+        void malformedDocumentIsRefused() throws Exception {
             write("""
                     { "format_version": 1, "domains": {
                     """);
@@ -213,7 +214,7 @@ class DomainOverridesReaderTest {
 
         @Test
         @DisplayName("another format version")
-        void otherFormatVersionIsRefused() throws IOException {
+        void otherFormatVersionIsRefused() throws Exception {
             write("""
                     { "format_version": 2, "domains": {} }
                     """);
@@ -228,7 +229,7 @@ class DomainOverridesReaderTest {
 
         @Test
         @DisplayName("a member the schema does not declare")
-        void unknownMemberIsRefused() throws IOException {
+        void unknownMemberIsRefused() throws Exception {
             var held = domainId();
             write("""
                     { "format_version": 1, "domains": { "%s": { "enabledd": true } } }
@@ -243,7 +244,7 @@ class DomainOverridesReaderTest {
 
         @Test
         @DisplayName("a domain id no catalogue holds")
-        void unknownDomainIsRefused() throws IOException {
+        void unknownDomainIsRefused() throws Exception {
             var held = domainId();
             var absent = held + "x";
             write("""
@@ -260,7 +261,7 @@ class DomainOverridesReaderTest {
 
         @Test
         @DisplayName("a detection glob that does not parse")
-        void blankGlobIsRefused() throws IOException {
+        void blankGlobIsRefused() throws Exception {
             var held = domainId();
             write("""
                     { "format_version": 1, "domains": { "%s": { "file_globs": ["  "] } } }
@@ -276,7 +277,7 @@ class DomainOverridesReaderTest {
 
         @Test
         @DisplayName("a member of the wrong JSON kind")
-        void wrongKindIsRefused() throws IOException {
+        void wrongKindIsRefused() throws Exception {
             var held = domainId();
             write("""
                     { "format_version": 1, "domains": { "%s": { "enabled": "true" } } }
@@ -313,9 +314,9 @@ class DomainOverridesReaderTest {
                             "The schema's format version is the compiled one"),
                     () -> assertEquals(List.of("enabled", "always_on", "file_globs", "disabled_profiles"),
                             List.copyOf(domainEntry.keySet()), "The override carries the schema's members"),
-                    () -> assertEquals("^[a-z][a-z0-9-]{1,31}$",
+                    () -> assertEquals(RoleName.PATTERN.pattern(),
                             object(object(properties.get("domains")).get("propertyNames")).get("pattern"),
-                            "The domain id grammar is the schema's"));
+                            "The domain id grammar is the one definition"));
         }
 
         @Test
@@ -341,7 +342,7 @@ class DomainOverridesReaderTest {
         @Test
         @DisplayName("each refusal outcome carries its closed code")
         void outcomesCarryTheirCodes() {
-            assertAll("The closed refusal vocabulary", Arrays.stream(new Executable[] {
+            assertAll("The closed refusal vocabulary", Arrays.stream(new Executable[]{
                     () -> assertEquals("overrides_unreadable", Reason.UNREADABLE.code(),
                             "The unreadable code is the closed one"),
                     () -> assertEquals("overrides_invalid", Reason.INVALID.code(),

@@ -9,13 +9,17 @@
  */
 package de.planmarshall.core.domain;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * The domain set a detection offers, with the provenance of every leg that produced it (Phase Workflows § Widen-Only
@@ -96,5 +100,32 @@ public record DomainDetection(List<String> domains, List<DomainMatch> matches, S
      */
     public List<DomainMatch> matchesOf(String domainId) {
         return matches.stream().filter(match -> match.domainId().equals(domainId)).toList();
+    }
+
+    /**
+     * Unions the detection with the domains the plan already recorded, which the phase may widen but never narrow (the
+     * monotonic widening invariant of Phase Workflows § Widen-Only Domain Re-Merge). A recorded domain carries a
+     * {@link DomainMatch.Source#RECORDED} row beside the legs it contributed, and a single one where no leg produced it,
+     * so a later narrowing always knows that the plan, and not a footprint, holds the domain.
+     *
+     * @param recordedDomains the domains the plan has recorded
+     * @return the widened detection; the reasons of this detection are kept, because a union makes no set less
+     *         over-provisioned
+     * @throws NullPointerException     if the collection or a domain id is {@code null}
+     * @throws IllegalArgumentException if a recorded domain id is blank
+     */
+    public DomainDetection widenedWith(Collection<String> recordedDomains) {
+        var union = new LinkedHashSet<>(domains);
+        var rows = new ArrayList<>(matches);
+        for (var domainId : new TreeSet<>(Objects.requireNonNull(recordedDomains, "recordedDomains"))) {
+            if (Objects.requireNonNull(domainId, "domainId").isBlank()) {
+                throw new IllegalArgumentException("A recorded domain names its id");
+            }
+            union.add(domainId);
+            if (matchesOf(domainId).stream().noneMatch(match -> match.source() == DomainMatch.Source.RECORDED)) {
+                rows.add(new DomainMatch(domainId, DomainMatch.Source.RECORDED, 0));
+            }
+        }
+        return new DomainDetection(List.copyOf(union), rows, reasons);
     }
 }

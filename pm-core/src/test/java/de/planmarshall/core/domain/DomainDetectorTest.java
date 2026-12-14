@@ -33,11 +33,10 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * {@link DomainDetector} detects the domains of a plan over the catalogue's descriptors and the project's
  * {@code domains.json} overrides: the {@code always_on} floor, the {@code glob} leg over the plan's file paths and the
  * {@code narrative} leg whose matches the caller supplies, each carried as its own {@link DomainMatch} with its
- * {@code source} and its {@code matches: N} (Phase Workflows § Widen-Only Domain Re-Merge, Match Provenance;
- * PM-WATCH-PHASE-67).
+ * {@code source} and its {@code matches: N} (Phase Workflows § Widen-Only Domain Re-Merge, Match Provenance).
  * <p>
- * The fixture footprint is the one of PM-WATCH-PHASE-67: seven of ten {@code .py} files with one always-on domain that
- * matches nothing, so the result carries the {@code python} domain by its glob matches beside the floor domain — never
+ * The fixture footprint is the reported one: seven of ten {@code .py} files with one always-on domain that matches
+ * nothing, so the result carries the {@code python} domain by its glob matches beside the floor domain — never
  * the floor alone as a confident single-domain answer. The domain ids and the file names are declared where they are
  * the fixture's contract and generated otherwise.
  */
@@ -180,7 +179,7 @@ class DomainDetectorTest {
                     () -> assertEquals(List.of(PYTHON), detection.domains(),
                             "The narrative match carries the domain"),
                     () -> assertEquals(List.of(new DomainMatch(PYTHON, Source.GLOB, 1),
-                            new DomainMatch(PYTHON, Source.NARRATIVE, 3)), matches(detection, PYTHON),
+                                    new DomainMatch(PYTHON, Source.NARRATIVE, 3)), matches(detection, PYTHON),
                             "Each contributing leg has its own row"));
         }
 

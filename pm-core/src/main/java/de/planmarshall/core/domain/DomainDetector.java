@@ -36,6 +36,10 @@ import java.util.Objects;
  * a child the project switched off. Every offer is reported with its provenance, and a set with no evidence is marked
  * {@link DomainDetection.Reason#OVER_PROVISIONED_RESOLVE} and, where it rests on the floor alone,
  * {@link DomainDetection.Reason#FLOOR_ONLY} as well, never as a confident single-domain answer.
+ * <p>
+ * An ambiguous detection — several candidates sharing the top score — asks no question: the offered set is the union of
+ * the tied top candidates, marked over-provisioned exactly like a zero-match result, and the one narrowing after the
+ * deliverables resolves it (Phase Workflows § Widen-Only Domain Re-Merge; ADR core-domain/005).
  *
  * @since 0.1
  */
@@ -81,10 +85,7 @@ public final class DomainDetector {
             if (overrides.isDisabled(domainId) || !chainOfferable(axis)) {
                 continue;
             }
-            var globs = overrides.detectionGlobs(domainId, axis.providesFileGlobs());
-            candidates.add(new Candidate(domainId, overrides.alwaysOn(domainId, axis.alwaysOn()), globs,
-                    globMatches(globs, filePaths), supplied.containsKey(domainId),
-                    supplied.getOrDefault(domainId, 0)));
+            candidates.add(candidate(axis, filePaths, supplied));
         }
         var top = candidates.stream().mapToInt(Candidate::score).max().orElse(0);
         var offered = top == 0
@@ -96,8 +97,30 @@ public final class DomainDetector {
             if (offered.stream().anyMatch(Candidate::alwaysOn)) {
                 reasons.add(DomainDetection.Reason.FLOOR_ONLY);
             }
+        } else if (candidates.stream().filter(candidate -> candidate.score() == top).count() > 1) {
+            reasons.add(DomainDetection.Reason.OVER_PROVISIONED_RESOLVE);
         }
-        return new DomainDetection(offered.stream().map(Candidate::domainId).toList(), matches(offered), reasons);
+        return new DomainDetection(offered.stream().map(Candidate::domainId).toList(),
+                offered.stream().flatMap(candidate -> candidate.rows().stream()).toList(), reasons);
+    }
+
+    private Candidate candidate(DeclarativeDomainAxisA axis, Collection<String> filePaths,
+            Map<String, Integer> supplied) {
+        var domainId = axis.domainId();
+        var globs = overrides.detectionGlobs(domainId, axis.providesFileGlobs());
+        var rows = new ArrayList<DomainMatch>();
+        if (overrides.alwaysOn(domainId, axis.alwaysOn())) {
+            rows.add(new DomainMatch(domainId, DomainMatch.Source.ALWAYS_ON, 0));
+        }
+        if (!globs.isEmpty()) {
+            rows.add(new DomainMatch(domainId, DomainMatch.Source.GLOB, globMatches(globs, filePaths)));
+        }
+        if (supplied.containsKey(domainId)) {
+            rows.add(new DomainMatch(domainId, DomainMatch.Source.NARRATIVE, supplied.get(domainId)));
+        }
+        var score = rows.stream().filter(row -> row.source() != DomainMatch.Source.ALWAYS_ON)
+                .mapToInt(DomainMatch::matches).sum();
+        return new Candidate(domainId, rows, score);
     }
 
     private Map<String, Integer> narrative(Collection<DomainMatch> narrative) {
@@ -146,29 +169,15 @@ public final class DomainDetector {
         return matched;
     }
 
-    private static List<DomainMatch> matches(List<Candidate> offered) {
-        var rows = new ArrayList<DomainMatch>();
-        for (var candidate : offered) {
-            if (candidate.alwaysOn()) {
-                rows.add(new DomainMatch(candidate.domainId(), DomainMatch.Source.ALWAYS_ON, 0));
-            }
-            if (!candidate.globs().isEmpty()) {
-                rows.add(new DomainMatch(candidate.domainId(), DomainMatch.Source.GLOB, candidate.globMatches()));
-            }
-            if (candidate.narrativeSupplied()) {
-                rows.add(new DomainMatch(candidate.domainId(), DomainMatch.Source.NARRATIVE,
-                        candidate.narrativeMatches()));
-            }
+    /** One offerable domain with the rows of its legs and the score of its evidence. */
+    private record Candidate(String domainId, List<DomainMatch> rows, int score) {
+
+        private Candidate {
+            rows = List.copyOf(rows);
         }
-        return rows;
-    }
 
-    /** One offerable domain with the counts of its legs. */
-    private record Candidate(String domainId, boolean alwaysOn, List<String> globs, int globMatches,
-            boolean narrativeSupplied, int narrativeMatches) {
-
-        private int score() {
-            return globMatches + narrativeMatches;
+        private boolean alwaysOn() {
+            return rows.stream().anyMatch(row -> row.source() == DomainMatch.Source.ALWAYS_ON);
         }
     }
 }

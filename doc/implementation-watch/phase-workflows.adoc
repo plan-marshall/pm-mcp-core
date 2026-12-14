@@ -28,18 +28,6 @@ is unreachable on a healthy plan.
 Fixture:: API-Sheriff PLAN-07 and PLAN-10, whose scope-creep guard could not evaluate for want of a baseline SHA.
 Source:: plan-marshall defect truthful-signals PLAN-TRUTH-145 item -012.
 
-[#PM-WATCH-PHASE-67]
-=== PM-WATCH-PHASE-67: Domain detection states its match provenance
-
-Anchor:: link:../specification/phase-workflows/01-planning-phases-1-2.adoc#_widen_only_domain_re_merge[Phase Workflows § Widen-Only Domain Re-Merge] (Match Provenance)
-Hazard:: A zero-match floor result looked like a confident single-domain answer, so a domain the footprint plainly
-needed was missing from the skill-governing set.
-Guard:: A test over the fixture footprint asserts per-domain `source` and `matches` in `facts` and that a result
-resting only on `always_on` legs is marked as such, never rendered as a narrative match.
-Fixture:: `domain-detect` returned only `plan-marshall-plugin-dev` with 0 narrative matches on a footprint of 7 of 10
-`.py` files; `python` was missing from the skill-governing set.
-Source:: plan-marshall defect truthful-signals PLAN-TRUTH-151 D1 (carrying PLAN-TRUTH-119 D1).
-
 [#PM-WATCH-PHASE-68]
 === PM-WATCH-PHASE-68: A refine confidence names its evidence class
 

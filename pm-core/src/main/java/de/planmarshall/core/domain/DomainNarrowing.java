@@ -1,0 +1,75 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.domain;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Objects;
+import lombok.experimental.UtilityClass;
+
+/**
+ * The one narrowing of a plan's domain set, after the deliverables are declared (Phase 3 § The Single Narrowing Pass;
+ * Phase Workflows § Widen-Only Domain Re-Merge).
+ * <p>
+ * The narrowing is a pure function over a detection, the detector that produced it and the deliverables' declared
+ * footprints: it removes a domain the detection offered only because it was over-provisioned, and keeps it where the
+ * deliverables need it. What it may never remove is a domain with evidence — a {@code glob} or {@code narrative} match —
+ * the always-on floor, whose inclusion is the descriptor's or the project's decision, and a domain the plan already
+ * recorded, whose own row says so. The result is a plain {@link DomainDetection} whose provenance is the deliverables'
+ * own detection beside the plan's recorded rows, and whose {@code over_provisioned_resolve} reason is consumed, because
+ * the pass is what resolves it; a result that still rests on the floor alone keeps that mark.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public final class DomainNarrowing {
+
+    /**
+     * @param detected          the detection to narrow, usually the widened re-merge of Phase 2
+     * @param detector          the detector that produced it, which the narrowing asks for the deliverables' own
+     *                          detection
+     * @param deliverablePaths  the deliverables' declared repository-relative file paths; empty where no deliverable
+     *                          declares one yet, in which case nothing is removed
+     * @return the narrowed detection
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static DomainDetection narrow(DomainDetection detected, DomainDetector detector,
+            Collection<String> deliverablePaths) {
+        Objects.requireNonNull(detected, "detected");
+        Objects.requireNonNull(detector, "detector");
+        var evidence = detector.detect(Objects.requireNonNull(deliverablePaths, "deliverablePaths"), List.of());
+        var surviving = new ArrayList<String>();
+        for (var domainId : detected.domains()) {
+            if (!overProvisioned(detected, domainId) || evidence.domains().contains(domainId)) {
+                surviving.add(domainId);
+            }
+        }
+        var rows = new ArrayList<DomainMatch>();
+        for (var domainId : surviving) {
+            rows.addAll(evidence.matchesOf(domainId));
+            rows.addAll(detected.matchesOf(domainId).stream()
+                    .filter(match -> match.source() == DomainMatch.Source.RECORDED).toList());
+        }
+        var reasons = EnumSet.noneOf(DomainDetection.Reason.class);
+        if (rows.stream().noneMatch(DomainMatch::matched)
+                && rows.stream().anyMatch(match -> match.source() == DomainMatch.Source.ALWAYS_ON)) {
+            reasons.add(DomainDetection.Reason.FLOOR_ONLY);
+        }
+        return new DomainDetection(surviving, rows, reasons);
+    }
+
+    private static boolean overProvisioned(DomainDetection detected, String domainId) {
+        return detected.matchesOf(domainId).stream().noneMatch(match -> match.matched()
+                || match.source() == DomainMatch.Source.ALWAYS_ON
+                || match.source() == DomainMatch.Source.RECORDED);
+    }
+}

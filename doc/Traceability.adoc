@@ -594,6 +594,22 @@ link:../pm-core/doc/adr/core-store/084-the-move-carries-the-manifests-files-and-
 link:../pm-core/doc/adr/core-store/085-the-pending-entry-record-keeps-format-version-1.adoc[ADR core-store/085],
 link:../pm-core/doc/adr/core-store/086-the-cross-commit-window-belongs-to-the-assembly.adoc[ADR core-store/086]
 
+Implementation (the widen-only domain re-merge of Phase 2 and the single narrowing pass of Phase 3, as far as `pm-core`
+carries them as values and pure functions: the tied top candidates under the over-provisioning reason, the `floor_only`
+mark of a result that rests on the always-on floor alone, the union with the plan's recorded domains that never narrows
+them, and the one narrowing that removes over-provisioned domains alone; the phase units' calls and the narrative
+leg's matching rule are `plan-marshall-mcp`'s, owed to that repository):
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDetector.java[DomainDetector],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDetection.java[DomainDetection],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainNarrowing.java[DomainNarrowing]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDetectorTest.java[DomainDetectorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainNarrowingTest.java[DomainNarrowingTest]
+
+Documentation: link:../pm-core/doc/developer/core-domain.adoc#_the_domain_detection[Core Domain Developer Guide § The
+Domain Detection], link:../pm-core/doc/adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc[ADR
+core-domain/005]
+
 [#PM-WF-11]
 === PM-WF-11: Q-Gate Validation Loop, Change-Type & Unplanned-Change Recording
 
@@ -4248,6 +4264,25 @@ link:../pm-core/doc/adr/core-domain/001-the-module-record-carries-a-build-system
 link:../pm-core/doc/adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
 link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003],
 link:../pm-core/doc/adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004]
+
+Implementation (the domain detection of a plan's footprint: the three inclusion legs with the per-domain match
+provenance, the project's `domains.json` overrides of the derivation read fail-closed, the union of the tied top
+candidates under the over-provisioning reason, the widen-only union with the plan's recorded domains and the one
+narrowing after the deliverables; the narrative leg's matching rule and the phase calls are `plan-marshall-mcp`'s, owed
+to that repository): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDetector.java[DomainDetector],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDetection.java[DomainDetection],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainMatch.java[DomainMatch],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainNarrowing.java[DomainNarrowing],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainOverrides.java[DomainOverrides],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainOverridesReader.java[DomainOverridesReader]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDetectorTest.java[DomainDetectorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainNarrowingTest.java[DomainNarrowingTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainOverridesReaderTest.java[DomainOverridesReaderTest]
+
+Documentation: link:../pm-core/doc/developer/core-domain.adoc#_the_domain_detection[Core Domain Developer Guide § The
+Domain Detection], link:../pm-core/doc/adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc[ADR
+core-domain/005]
 
 [#PM-EXT-2]
 === PM-EXT-2: Provenance-Preserving Edge Derivation & Path Attribution Merges
