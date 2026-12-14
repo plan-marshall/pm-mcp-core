@@ -1,0 +1,48 @@
+= 001 — A Granted Query Holds No Scope of Its Own, and a File Read Checks Its Tree Mode
+
+Status:: Accepted
+Date:: 2026-12-14
+Layout:: workstream PV-14
+
+== Context
+
+Two granted-read guards on GitHub rested on properties of GitHub's endpoints rather than fail-closed verification:
+
+. `ci.code-search` appended `+org:<organisation>` to the caller's query after checking a regular expression for
+  `org:`, `repo:` or `user:` at start or whitespace boundaries. GitHub's search syntax evaluates grouping parentheses
+  `(...)` highest and boolean `OR` lowest (lower than implicit `AND`): a query such as `a OR b` becomes
+  `a OR (b AND org:X)`, letting `a` match outside the granted organisation, and `(org:other` or an unclosed quote can
+  swallow or split the appended qualifier.
+. `ci.repo-file` trusted `"type": "file"` from `GET /repos/{owner}/{repo}/contents/{path}?ref=`. According to GitHub's
+  Contents API documentation, when a symbolic link points to a file inside the same repository, the endpoint resolves the
+  symlink and answers `"type": "file"` with the target file's base64 content rather than `"type": "symlink"`.
+
+== Decision
+
+. *Allow-list over denylist for granted code search.* `GitHubCiProvider.codeSearch` rejects any query before sending a
+  request unless it consists solely of plain terms and balanced double-quoted phrases, with no grouping parentheses
+  `(` or `)`, no boolean `OR` or `NOT` operators, no backslash escapes, and no `org:`, `repo:` or `user:` qualifiers.
+  Search scope never depends on GitHub's operator precedence or unclosed-quote recovery.
+. *Parent Git tree verification for file reads.* Whenever `GET .../contents/{path}` answers `"type": "file"`,
+  `GitHubClient.repositoryFile` performs one bounded read of the parent tree via
+  `GET /repos/{owner}/{repo}/git/trees/{ref}` (or `{ref}:{parent}` for nested paths) and verifies both that the
+  entry exists (without silent truncation), carries blob mode (`100644`/`100755`, refusing `120000` as
+  `SYMBOLIC_LINK`, `040000` as `DIRECTORY`, and `160000` as `SUBMODULE`), and matches the content SHA before decoding
+  and returning the file.
+
+== Recorded Assumption
+
+No live GitHub Enterprise/GitHub.com capture is stored in this repository for `a OR b org:X`, unclosed quotes in code
+search, or internal symlink resolution under `/contents/`; both rules rest on GitHub's published search syntax and
+Contents/Git Trees REST API documentation, pinned by hand-written mock fixtures.
+
+== Consequences
+
+* Any query outside plain terms and balanced quoted phrases is `REJECTED` locally without sending an HTTP request.
+* Every successful `ci.repo-file` read adds one `git/trees` request to verify the entry's raw Git mode before trusting
+  the content.
+
+== Source
+
+PLAN-PV-14 (epic `pm-mcp-core-providers`), deliverable 8; `GitHubCiProvider.codeSearch`,
+`GitHubClient.repositoryFile`.

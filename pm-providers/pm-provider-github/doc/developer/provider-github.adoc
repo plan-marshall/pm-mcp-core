@@ -338,13 +338,15 @@ of the read (contract guide § The Granted Reads Beyond the Project; module ADR 
   one name.
 * *`ci.code-search`* reads `GET /search/code?q=<query>+org:<organisation>&per_page=100` in the
   `application/vnd.github.text-match+json` media type, because the matched excerpt of a hit travels only there
-  (`GitHubClient`'s text-match headers). The provider appends the organisation qualifier itself, so the search cannot
-  leave the granted target, and a query that carries its own `org:`, `repo:` or `user:` qualifier is refused before
-  anything is sent. The read follows the `Link` pagination at most 10 pages and reports GitHub's `incomplete_results`
+  (`GitHubClient`'s text-match headers). The provider enforces an allow-list before appending `org:<organisation>`:
+  only plain terms and balanced double-quoted phrases are permitted, with no parentheses, no `OR` or `NOT` operators,
+  no backslash escapes and no `org:`, `repo:` or `user:` qualifiers (module ADR `provider-github/001`). The read follows the `Link` pagination at most 10 pages and reports GitHub's `incomplete_results`
   flag first (`provider_result_cap`), the page bound next (`page_cap`) and a `total_count` above the matches it listed
   last (`provider_result_cap`, GitHub's own 1000-result cap).
-* *`ci.repo-file`* reads `GET /repos/{owner}/{repo}/contents/{path}?ref=`; GitHub names the entry type itself, so a
-  `dir`, `symlink` and `submodule` answer is the closed refusal without a second read. `encoding: none` is the file
+* *`ci.repo-file`* reads `GET /repos/{owner}/{repo}/contents/{path}?ref=` and cross-checks the entry mode via
+  `GET /repos/{owner}/{repo}/git/trees/{tree}` of the parent: GitHub resolves internal file symlinks transparently as
+  `type: file` on the Contents endpoint, so mode `120000` in the parent tree ensures a symlink is still refused with
+  `SYMBOLIC_LINK` beside direct `dir`, `symlink` and `submodule` answers. `encoding: none` is the file
   above the one-megabyte inline limit: `provider_result_cap` with an empty content, never a cut file.
 * *`ci.labels`* reads `GET /repos/{owner}/{repo}/labels?per_page=100`, at most 10 pages.
 

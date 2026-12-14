@@ -78,6 +78,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -2204,6 +2206,9 @@ class GitHubCiProviderTest {
         granted.on("GET", CONTENTS_PATH + "/README.md?ref=main",
                 Routing.json(200, "{\"type\":\"file\",\"encoding\":\"base64\",\"sha\":\"abc123\","
                         + "\"content\":\"aGVsbG8=\\n\"}"));
+        granted.on("GET", REPOSITORIES_PATH + "/" + GRANT_ORGANISATION + "/" + GRANT_REPOSITORY + "/git/trees/main",
+                Routing.json(200, "{\"sha\":\"root\",\"tree\":[{\"path\":\"README.md\",\"mode\":\"100644\","
+                        + "\"type\":\"blob\",\"sha\":\"abc123\"}],\"truncated\":false}"));
         var provider = tokenProvider(server, INSTALLATION_TOKEN);
 
         Result<RepositoryFile> result = provider.repoFile(GrantedTarget.repository(
@@ -2239,6 +2244,9 @@ class GitHubCiProviderTest {
     void repoFileOversized(MockWebServer server) {
         granted.on("GET", CONTENTS_PATH + "/big.bin?ref=main",
                 Routing.json(200, "{\"type\":\"file\",\"encoding\":\"none\",\"sha\":\"def456\",\"content\":\"\"}"));
+        granted.on("GET", REPOSITORIES_PATH + "/" + GRANT_ORGANISATION + "/" + GRANT_REPOSITORY + "/git/trees/main",
+                Routing.json(200, "{\"sha\":\"root\",\"tree\":[{\"path\":\"big.bin\",\"mode\":\"100644\","
+                        + "\"type\":\"blob\",\"sha\":\"def456\"}],\"truncated\":false}"));
         var provider = tokenProvider(server, INSTALLATION_TOKEN);
 
         Result<RepositoryFile> result = provider.repoFile(GrantedTarget.repository(
@@ -2363,6 +2371,57 @@ class GitHubCiProviderTest {
                 () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
                         "a query naming another organisation is refused"),
                 () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"(org:other", "\"unclosed phrase", "needle OR other", "NOT needle", "(needle)",
+            "\"foo\"bar", "-org:other", "user:octocat", "\"\""})
+    @DisplayName("codeSearch refuses grouping, boolean operators and unbalanced quotes before sending")
+    void codeSearchRefusesScopeBypassForms(String query, MockWebServer server) {
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<CodeSearch> result = provider.codeSearch(GRANT, query);
+
+        assertAll("the refused search syntax",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "unsafe search syntax is refused locally"),
+                () -> assertTrue(granted.requests().isEmpty(), "unsafe search syntax sends no request"));
+    }
+
+    @Test
+    @DisplayName("codeSearch accepts balanced quoted phrases alongside plain terms")
+    void codeSearchAcceptsBalancedQuotedPhrases(MockWebServer server) {
+        granted.on("GET", "/search/code?q=%22exact+phrase%22+needle+org%3A" + GRANT_ORGANISATION + "&per_page=100",
+                Routing.json(200, searchPage(0, false)));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<CodeSearch> result = provider.codeSearch(GRANT, "\"exact phrase\" needle");
+
+        assertAll("the balanced quoted search",
+                () -> assertTrue(result.isOk(), "a balanced quoted phrase search succeeds"),
+                () -> assertEquals(1, granted.requests().size(), "the search reaches the forge once"));
+    }
+
+    @Test
+    @DisplayName("repoFile refuses an internal symlink resolved as type file via its Git tree mode 120000")
+    void repoFileRefusesSymlinkTypedAsFileByTreeMode(MockWebServer server) {
+        granted.on("GET", CONTENTS_PATH + "/docs/link.txt?ref=main",
+                Routing.json(200, "{\"type\":\"file\",\"encoding\":\"base64\",\"sha\":\"target123\","
+                        + "\"content\":\"aGVsbG8=\\n\"}"));
+        granted.on("GET", REPOSITORIES_PATH + "/" + GRANT_ORGANISATION + "/" + GRANT_REPOSITORY
+                        + "/git/trees/main%3Adocs",
+                Routing.json(200, "{\"sha\":\"tree123\",\"tree\":[{\"path\":\"link.txt\",\"mode\":\"120000\","
+                        + "\"type\":\"blob\",\"sha\":\"linkblob\"}],\"truncated\":false}"));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<RepositoryFile> result = provider.repoFile(GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)), "docs/link.txt", "main");
+
+        assertAll("the file-typed symlink refusal",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "a tree-mode 120000 symlink is refused"),
+                () -> assertEquals(RepositoryFile.Refusal.SYMBOLIC_LINK.detail(), result.detail(),
+                        "a tree-mode 120000 answers symbolic link"));
     }
 
     @Test
@@ -2561,6 +2620,9 @@ class GitHubCiProviderTest {
         granted.on("GET", CONTENTS_PATH + "/README.md?ref=main",
                 Routing.json(200, "{\"type\":\"file\",\"encoding\":\"base64\",\"sha\":\"abc123\","
                         + "\"content\":\"aGVsbG8=\\n\"}"));
+        granted.on("GET", REPOSITORIES_PATH + "/" + GRANT_ORGANISATION + "/" + GRANT_REPOSITORY + "/git/trees/main",
+                Routing.json(200, "{\"sha\":\"root\",\"tree\":[{\"path\":\"README.md\",\"mode\":\"100644\","
+                        + "\"type\":\"blob\",\"sha\":\"abc123\"}],\"truncated\":false}"));
 
         Result<RepositoryFile> result = appProviderWithOrgTokens(server, now).repoFile(
                 GrantedTarget.repository(new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)),

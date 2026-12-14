@@ -27,7 +27,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.provider.ci.CheckRuns;
@@ -106,11 +105,8 @@ public final class GitHubCiProvider implements CiProvider {
             "the changed-files read of the pull request answered not found";
     /** The statuses with which GitHub refuses a merge or an enqueue and whose body the follow-up read decides. */
     private static final Set<Integer> AMBIGUOUS_REFUSAL_STATUSES = Set.of(405, 422);
-    /**
-     * The qualifiers a granted code search must not carry: the provider adds the granted organisation's own, and a
-     * second organisation, repository or user qualifier would widen or divert the search.
-     */
-    private static final Pattern FOREIGN_QUALIFIER = Pattern.compile("(?is)(?:^|\\s)(?:org|repo|user):");
+    private static final Set<String> DISALLOWED_OPERATORS = Set.of("OR", "NOT");
+    private static final Set<String> DISALLOWED_QUALIFIERS = Set.of("org", "repo", "user");
     /** The refusal texts with which GitHub answers that the head moved since the barrier evaluated it. */
     private static final List<String> HEAD_MOVED_MARKERS =
             List.of("head branch was modified", "expected head oid");
@@ -626,7 +622,7 @@ public final class GitHubCiProvider implements CiProvider {
         if (query.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the search text is never blank");
         }
-        Optional<String> qualifier = qualifierRefusal(query);
+        Optional<String> qualifier = queryRefusal(query);
         if (qualifier.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, qualifier.get());
         }
@@ -743,17 +739,64 @@ public final class GitHubCiProvider implements CiProvider {
     }
 
     /**
-     * The qualifiers a caller's own query must not carry: the provider adds the granted organisation's qualifier, and
-     * a second organisation, repository or user qualifier would let the search leave the grant's target. The match is
-     * on a qualifier boundary, so a search text that merely contains the letters is no refusal.
+     * Allow-lists a caller's granted search query: only plain terms and balanced double-quoted phrases are permitted,
+     * with no parentheses, no {@code OR} or {@code NOT} boolean operators, no backslash escapes and no {@code org:},
+     * {@code repo:} or {@code user:} qualifiers, so GitHub's query precedence cannot escape or swallow the appended
+     * organisation qualifier (module ADR {@code provider-github/001}).
      *
      * @param query the search text
-     * @return the reason the query is refused; empty when the provider's qualifier is the only one
+     * @return the reason the query is refused; empty when the query fits the allow-list
      */
-    private static Optional<String> qualifierRefusal(String query) {
-        return FOREIGN_QUALIFIER.matcher(query).find()
-                ? Optional.of("the query carries no search qualifier of its own")
-                : Optional.empty();
+    private static Optional<String> queryRefusal(String query) {
+        int index = 0;
+        int length = query.length();
+        while (index < length) {
+            while (index < length && Character.isWhitespace(query.charAt(index))) {
+                index++;
+            }
+            if (index >= length) {
+                break;
+            }
+            if (query.charAt(index) == '"') {
+                int close = query.indexOf('"', index + 1);
+                if (close < 0 || close == index + 1
+                        || (close + 1 < length && !Character.isWhitespace(query.charAt(close + 1)))
+                        || query.substring(index + 1, close).indexOf('\\') >= 0) {
+                    return Optional.of("the query carries an unclosed or malformed quote");
+                }
+                index = close + 1;
+            } else {
+                int end = index;
+                while (end < length && !Character.isWhitespace(query.charAt(end))) {
+                    end++;
+                }
+                if (!isAllowedPlainTerm(query.substring(index, end))) {
+                    return Optional.of("the query carries no grouping, operator or scope qualifier of its own");
+                }
+                index = end;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static boolean isAllowedPlainTerm(String token) {
+        if (token.indexOf('"') >= 0 || token.indexOf('(') >= 0 || token.indexOf(')') >= 0
+                || token.indexOf('\\') >= 0) {
+            return false;
+        }
+        if (DISALLOWED_OPERATORS.contains(token.toUpperCase(Locale.ROOT))) {
+            return false;
+        }
+        int colon = token.indexOf(':');
+        if (colon > 0) {
+            String prefix = token.substring(0, colon).toLowerCase(Locale.ROOT);
+            while (!prefix.isEmpty()
+                    && (prefix.charAt(0) == '-' || prefix.charAt(0) == '+' || prefix.charAt(0) == '!')) {
+                prefix = prefix.substring(1);
+            }
+            return !DISALLOWED_QUALIFIERS.contains(prefix);
+        }
+        return true;
     }
 
     /**

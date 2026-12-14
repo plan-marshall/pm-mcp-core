@@ -1436,9 +1436,11 @@ public final class GitHubClient {
     }
 
     /**
-     * Reads one file of a repository at a ref ({@code GET /repos/{owner}/{repo}/contents/{path}?ref=}). A directory, a
-     * symbolic link and a submodule are the closed {@link RepositoryFile.Refusal refusals} and are never followed; a
-     * file above GitHub's one-megabyte inline limit is answered with an empty content and
+     * Reads one file of a repository at a ref ({@code GET /repos/{owner}/{repo}/contents/{path}?ref=}) and verifies
+     * the parent tree entry ({@code GET /repos/{owner}/{repo}/git/trees/{tree}}) so a symlink resolved by the
+     * Contents endpoint as {@code type: file} is still refused via its Git mode {@code 120000}. A directory, a symbolic
+     * link and a submodule are the closed {@link RepositoryFile.Refusal refusals} and are never followed; a file above
+     * GitHub's one-megabyte inline limit is answered with an empty content and
      * {@link CheckRuns.Completeness#PROVIDER_RESULT_CAP}.
      *
      * @param owner the repository owner
@@ -1463,12 +1465,53 @@ public final class GitHubClient {
             return Result.of(Result.Outcome.FAILED, "the contents answer names no entry type");
         }
         return switch (type.get()) {
-            case "file" -> fileOf(json, path, ref);
+            case "file" -> verifyTreeEntryAndReadFile(owner, name, path, ref, json);
             case "dir" -> Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.DIRECTORY.detail());
             case "symlink" -> Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SYMBOLIC_LINK.detail());
             case "submodule" -> Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SUBMODULE.detail());
             default -> Result.of(Result.Outcome.FAILED, "the contents answer names no file entry");
         };
+    }
+
+    private Result<RepositoryFile> verifyTreeEntryAndReadFile(String owner, String name, String path, String ref,
+            @Nullable Object contentsJson) {
+        int slash = path.lastIndexOf('/');
+        String treeSpec = slash < 0 ? ref : ref + ":" + path.substring(0, slash);
+        String entryName = slash < 0 ? path : path.substring(slash + 1);
+        String encodedSpec = URLEncoder.encode(treeSpec, StandardCharsets.UTF_8).replace("+", "%20");
+        Response treeResponse = http.get(REPOS + owner + "/" + name + "/git/trees/" + encodedSpec);
+        if (!treeResponse.isOk()) {
+            return Result.failed(treeResponse);
+        }
+        Object treeJson = Json.parseOrNull(treeResponse.body()).orElse(null);
+        if (treeJson == null || !(Json.at(treeJson, "tree").orElse(null) instanceof List<?> entries)) {
+            return Result.of(Result.Outcome.FAILED, "the tree answer carries no entries");
+        }
+        Object matched = entries.stream()
+                .filter(entry -> entryName.equals(text(entry, "path").orElse(null)))
+                .findFirst().orElse(null);
+        if (matched == null) {
+            return Json.bool(treeJson, "truncated")
+                    ? Result.of(Result.Outcome.FAILED, "the parent tree answer was truncated")
+                    : Result.of(Result.Outcome.FAILED, "the parent tree answer names no file entry");
+        }
+        String mode = text(matched, "mode").orElse("");
+        String entryType = text(matched, "type").orElse("");
+        if ("120000".equals(mode)) {
+            return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SYMBOLIC_LINK.detail());
+        }
+        if ("040000".equals(mode) || "tree".equals(entryType)) {
+            return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.DIRECTORY.detail());
+        }
+        if ("160000".equals(mode) || "commit".equals(entryType)) {
+            return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SUBMODULE.detail());
+        }
+        Optional<String> contentsSha = text(contentsJson, "sha");
+        Optional<String> treeSha = text(matched, "sha");
+        if (contentsSha.isPresent() && treeSha.isPresent() && !contentsSha.get().equals(treeSha.get())) {
+            return Result.of(Result.Outcome.REJECTED, "the entry changed while it was read");
+        }
+        return fileOf(contentsJson, path, ref);
     }
 
     /**
