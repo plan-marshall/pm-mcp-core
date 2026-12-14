@@ -22,10 +22,11 @@ import lombok.experimental.UtilityClass;
 import de.planmarshall.core.profile.JsonNode;
 
 /**
- * Reads a domain descriptor as the bounded tree of a {@link JsonNode} (Domain Extensions § Declarative Domain Descriptor
- * Schema).
+ * Reads an untrusted JSON document of this package — a domain descriptor ({@link DomainDescriptorValidator}) or the team
+ * file {@code domains.json} ({@link DomainOverridesReader}) — as the bounded tree of a {@link JsonNode} (Domain Extensions
+ * § Declarative Domain Descriptor Schema).
  * <p>
- * A descriptor is untrusted content of a deployment, so the reader is bounded before any value of it is used: a
+ * A document is untrusted content of a deployment, so the reader is bounded before any value of it is used: a
  * document of at most {@value #MAX_BYTES} bytes, values nested at most {@value #MAX_DEPTH} deep, strings of at most
  * {@value #MAX_STRING} characters, and no member twice. Whatever it refuses, it refuses as a
  * {@link DomainDescriptorRefusal} naming the file and the JSON Pointer of the value that broke the bound. The tree type
@@ -36,7 +37,7 @@ import de.planmarshall.core.profile.JsonNode;
 @UtilityClass
 final class DescriptorReader {
 
-    /** The largest descriptor document, in bytes. */
+    /** The largest document the reader accepts, in bytes. */
     static final int MAX_BYTES = 64 * 1024;
 
     /** The largest nesting depth of a value. */
@@ -56,7 +57,7 @@ final class DescriptorReader {
     static JsonNode parse(byte[] document, String fileName) {
         if (document.length > MAX_BYTES) {
             throw DomainDescriptorRefusal.unreadable(fileName,
-                    "the document has %d bytes, more than the %d of a descriptor".formatted(document.length,
+                    "the document has %d bytes, more than the %d the reader allows".formatted(document.length,
                             MAX_BYTES));
         }
         try (var parser = JSON.createParser(document)) {
@@ -81,7 +82,7 @@ final class DescriptorReader {
     private static JsonNode readValue(JsonParser parser, String pointer, int depth, String fileName) throws IOException {
         if (depth > MAX_DEPTH) {
             throw DomainDescriptorRefusal.unreadable(fileName, pointer,
-                    "nested deeper than the %d of a descriptor".formatted(MAX_DEPTH));
+                    "nested deeper than the %d levels the reader allows".formatted(MAX_DEPTH));
         }
         return switch (parser.currentToken()) {
             case START_OBJECT -> readObject(parser, pointer, depth, fileName);
@@ -124,7 +125,8 @@ final class DescriptorReader {
         var text = parser.getText();
         if (text.length() > MAX_STRING) {
             throw DomainDescriptorRefusal.unreadable(fileName, pointer,
-                    "a string of %d characters, longer than the %d of a descriptor".formatted(text.length(), MAX_STRING));
+                    "a string of %d characters, longer than the %d the reader allows".formatted(text.length(),
+                            MAX_STRING));
         }
         return text;
     }
@@ -141,7 +143,8 @@ final class DescriptorReader {
         try {
             var value = parser.getDecimalValue();
             if (value.precision() > 1000 || Math.abs((long) value.scale()) > 1000) {
-                throw DomainDescriptorRefusal.unreadable(fileName, pointer, "a number outside the range of a descriptor");
+                throw DomainDescriptorRefusal.unreadable(fileName, pointer,
+                        "a number outside the range the reader allows");
             }
             return value;
         } catch (JsonProcessingException e) {
