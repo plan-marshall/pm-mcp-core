@@ -1495,7 +1495,12 @@ public final class GitHubClient {
                     ? Result.of(Result.Outcome.FAILED, "the parent tree answer was truncated")
                     : Result.of(Result.Outcome.FAILED, "the parent tree answer names no file entry");
         }
-        String mode = text(matched, "mode").orElse("");
+        Optional<String> modeValue = text(matched, "mode");
+        Optional<String> treeSha = text(matched, "sha");
+        if (modeValue.isEmpty() || treeSha.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the tree entry carries no mode or identity");
+        }
+        String mode = modeValue.get();
         String entryType = text(matched, "type").orElse("");
         if ("120000".equals(mode)) {
             return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SYMBOLIC_LINK.detail());
@@ -1507,8 +1512,7 @@ public final class GitHubClient {
             return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SUBMODULE.detail());
         }
         Optional<String> contentsSha = text(contentsJson, "sha");
-        Optional<String> treeSha = text(matched, "sha");
-        if (contentsSha.isPresent() && treeSha.isPresent() && !contentsSha.get().equals(treeSha.get())) {
+        if (contentsSha.isPresent() && !contentsSha.get().equals(treeSha.get())) {
             return Result.of(Result.Outcome.REJECTED, "the entry changed while it was read");
         }
         return fileOf(contentsJson, path, ref);

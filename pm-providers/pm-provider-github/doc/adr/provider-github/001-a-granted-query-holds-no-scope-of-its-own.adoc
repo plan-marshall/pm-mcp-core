@@ -36,6 +36,13 @@ No live GitHub Enterprise/GitHub.com capture is stored in this repository for `a
 search, or internal symlink resolution under `/contents/`; both rules rest on GitHub's published search syntax and
 Contents/Git Trees REST API documentation, pinned by hand-written mock fixtures.
 
+== Alternatives Considered
+
+* **Extending the qualifier regex denylist.** Rejected: a denylist against GitHub's search parser remains fragile to
+  parentheses, boolean operator precedence (`OR`), and unbalanced quotes that swallow the appended `org:` qualifier.
+* **Relying solely on `/contents/{path}` `type`.** Rejected: GitHub resolves in-repo file symlinks transparently to
+  `type: file`, so the entry's raw Git mode (`120000`) from the parent Git tree is required to detect them.
+
 == Consequences
 
 * Any query outside plain terms and balanced quoted phrases is `REJECTED` locally without sending an HTTP request.

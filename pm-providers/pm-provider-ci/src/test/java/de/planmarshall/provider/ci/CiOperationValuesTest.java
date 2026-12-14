@@ -102,6 +102,9 @@ class CiOperationValuesTest {
                 () -> assertTrue(PullRequestClosure.matchesCloseReason(
                                 PullRequestClosure.markedReason("plan cancelled"), "plan cancelled"),
                         "marked reason matches its own text"),
+                () -> assertFalse(PullRequestClosure.matchesCloseReason(
+                                PullRequestClosure.CLOSE_MARKER + "\nother text mentioning plan", "plan"),
+                        "unrelated marked comment does not match substring"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new PullRequestClosure(PullRequestClosure.Outcome.CLOSED, null),
                         "a posted comment carries its id"),

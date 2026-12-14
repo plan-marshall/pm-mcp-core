@@ -73,11 +73,12 @@ public record PullRequestClosure(Outcome outcome, @Nullable String commentId) {
     /**
      * @param body   an existing comment body
      * @param reason the requested close reason
-     * @return {@code true} when {@code body} carries the close marker for {@code reason}
+     * @return {@code true} when {@code body} matches the marked close reason comment
      */
     public static boolean matchesCloseReason(String body, String reason) {
-        String expected = markedReason(reason);
-        return expected.equals(body) || (body.contains(CLOSE_MARKER) && body.contains(reason.strip()));
+        String expected = markedReason(reason).replace("\r\n", "\n").strip();
+        String normalised = body.replace("\r\n", "\n").strip();
+        return expected.equals(normalised);
     }
 
     /**

@@ -142,6 +142,7 @@ class GitHubCiProviderTest {
 
     private final List<HttpClient> clients = new CopyOnWriteArrayList<>();
     private final List<InstallationTokens> tokenMinters = new CopyOnWriteArrayList<>();
+    private final List<GitHubCiProvider> closeableProviders = new CopyOnWriteArrayList<>();
     /** The answers of the granted reads a test primes, keyed by method and request target. */
     private final Routing granted = new Routing();
     private final ModuleDispatcherElement grantedElement =
@@ -214,6 +215,7 @@ class GitHubCiProviderTest {
 
     @AfterEach
     void closeClients() {
+        closeableProviders.forEach(GitHubCiProvider::close);
         clients.forEach(HttpClient::close);
         tokenMinters.forEach(InstallationTokens::close);
     }
@@ -260,7 +262,9 @@ class GitHubCiProviderTest {
                 () -> TestKeys.PKCS8_PEM, _ -> {
                 }, Clock.fixed(now, ZoneOffset.UTC));
         tokenMinters.add(minter);
-        return GitHubCiProvider.forApp(WEB_ORIGIN, readHttp, appClient, userHttp, minter);
+        var created = GitHubCiProvider.forApp(WEB_ORIGIN, readHttp, appClient, userHttp, minter);
+        closeableProviders.add(created);
+        return created;
     }
 
     private static RecordedRequest firstRequest(List<RecordedRequest> requests, String method, String targetPrefix) {
@@ -2253,6 +2257,7 @@ class GitHubCiProviderTest {
 
         assertAll("the oversized file",
                 () -> assertTrue(result.isOk(), "an oversized file is a value, not a cut file"),
+                () -> assertFalse(result.complete(), "an oversized file result is incomplete"),
                 () -> assertEquals(CheckRuns.Completeness.PROVIDER_RESULT_CAP, result.value().completeness(),
                         "a file beyond the inline limit is provider_result_cap"),
                 () -> assertTrue(result.value().content().isEmpty(), "no content is claimed for it"));
@@ -2271,12 +2276,12 @@ class GitHubCiProviderTest {
                 () -> assertTrue(granted.requests().isEmpty(), "a traversal path sends no request"));
     }
 
-    /** @return the organisation read's own body (contract: GitHub's wire members for the repository totals) */
+    /** @return hand-written installation-token org fixture without total_private_repos (no live response captured) */
     private static String organisationBody(int publicRepos) {
         return "{\"login\":\"" + GRANT_ORGANISATION + "\",\"public_repos\":" + publicRepos + "}";
     }
 
-    /** @return the organisation body when both public and private repository totals are returned */
+    /** @return hand-written user-token org fixture carrying both public_repos and total_private_repos */
     private static String organisationBody(int publicRepos, int privateRepos) {
         return "{\"login\":\"" + GRANT_ORGANISATION + "\",\"public_repos\":" + publicRepos
                 + ",\"total_private_repos\":" + privateRepos + "}";
@@ -2299,7 +2304,7 @@ class GitHubCiProviderTest {
     }
 
     @Test
-    @DisplayName("orgRepos answers an installation read without total_private_repos as not_visible")
+    @DisplayName("orgRepos answers a hand-written installation fixture without total_private_repos as not_visible")
     void orgReposOutsideTheInstallation(MockWebServer server) {
         granted.on("GET", ORGANISATION_PATH, Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
         granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(1)));
@@ -2315,7 +2320,7 @@ class GitHubCiProviderTest {
     }
 
     @Test
-    @DisplayName("orgRepos answers an empty list without total_private_repos as not_visible")
+    @DisplayName("orgRepos answers an empty hand-written fixture without total_private_repos as not_visible")
     void orgReposEmptyWithoutPrivateTotal(MockWebServer server) {
         granted.on("GET", ORGANISATION_PATH, Routing.json(200, "[]"));
         granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(0)));

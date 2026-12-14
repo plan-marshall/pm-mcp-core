@@ -261,8 +261,9 @@ class GitLabCiOperationsTest {
                         "distinct source projects are read once"));
     }
 
+    // contract: hand-written GitLab merge-request fixtures (target web_url + source_project_id; no live fork capture)
     @Test
-    @DisplayName("findPullRequests narrows a fork merge request by source_project_id even when web_url names the target")
+    @DisplayName("findPullRequests narrows a hand-written fork MR fixture by source_project_id when web_url names target")
     void findFiltersByHeadOwner() {
         String aliceProject = Generators.integers(100, 499_999).next().toString();
         String bobProject = Generators.integers(500_000, 999_999).next().toString();

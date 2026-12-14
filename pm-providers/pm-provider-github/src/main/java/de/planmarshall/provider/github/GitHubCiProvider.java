@@ -93,7 +93,7 @@ import de.planmarshall.provider.http.TokenSource;
  *
  * @since 0.1
  */
-public final class GitHubCiProvider implements CiProvider {
+public final class GitHubCiProvider implements CiProvider, AutoCloseable {
 
     /** The provider id, equal to the derived fact {@code ci_provider} and the credential key. */
     public static final String PROVIDER_ID = "github";
@@ -130,7 +130,7 @@ public final class GitHubCiProvider implements CiProvider {
     private record GrantedClientKey(String organisation, GitHubOperation operation) {
     }
 
-    private record GrantedTokenClient(TokenSource tokens, GitHubClient client) {
+    private record GrantedTokenClient(TokenSource tokens, HttpClient http, GitHubClient client) {
     }
 
     private final String origin;
@@ -700,13 +700,20 @@ public final class GitHubCiProvider implements CiProvider {
             cached = grantedClients.computeIfAbsent(new GrantedClientKey(organisation, operation), _ -> {
                 TokenSource orgTokens = installationTokens.organisationTokenSource(id, operation);
                 var scopedHttp = new HttpClient(http.endpoint(), orgTokens, InstallationTokens.HEADERS);
-                return new GrantedTokenClient(orgTokens, new GitHubClient(scopedHttp, GitHubClient.GRAPHQL_PATH));
+                return new GrantedTokenClient(orgTokens, scopedHttp,
+                        new GitHubClient(scopedHttp, GitHubClient.GRAPHQL_PATH));
             });
         }
         if (cached.tokens().token().isEmpty()) {
             return Result.of(Result.Outcome.AUTH_FAILED, "no organisation installation token could be minted");
         }
         return Result.ok(cached.client());
+    }
+
+    @Override
+    public void close() {
+        grantedClients.values().forEach(entry -> entry.http().close());
+        grantedClients.clear();
     }
 
     private Result<Long> organisationInstallationId(String organisation) {

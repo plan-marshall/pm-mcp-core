@@ -1779,6 +1779,24 @@ class GitLabCiProviderTest {
     }
 
     @Test
+    @DisplayName("orgRepos reports a group list beyond the page bound as page_cap and incomplete Result")
+    void orgReposPageCap(MockWebServer server) {
+        granted.on("GET", GROUP_PROJECTS_PATH,
+                Routing.response(200, "[" + projectRow("acme/one") + "]",
+                        Map.of("Content-Type", "application/json",
+                                "Link", "<https://other.example/next>; rel=\"next\"")));
+        var provider = provider(server);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
+
+        assertAll("the cut group list",
+                () -> assertTrue(result.isOk(), "a cut group read answers with a value"),
+                () -> assertFalse(result.complete(), "a cut group result is incomplete"),
+                () -> assertEquals(CheckRuns.Completeness.PAGE_CAP, result.value().completeness(),
+                        "a list cut by the page bound is page_cap"));
+    }
+
+    @Test
     @DisplayName("labels reads the label list of the repository")
     void labelsReadsTheList(MockWebServer server) {
         String first = Generators.letterStrings(3, 8).next();
@@ -1876,6 +1894,7 @@ class GitLabCiProviderTest {
 
         assertAll("the oversized file",
                 () -> assertTrue(result.isOk(), "an oversized file is a value, not a cut file"),
+                () -> assertFalse(result.complete(), "an oversized file result is incomplete"),
                 () -> assertEquals(CheckRuns.Completeness.PROVIDER_RESULT_CAP, result.value().completeness(),
                         "a file without inline content is provider_result_cap"),
                 () -> assertTrue(result.value().content().isEmpty(), "no content is claimed for it"));

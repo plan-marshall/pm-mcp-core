@@ -60,8 +60,10 @@ proves `COMPLETE`.
 
 === A path that is no file is a closed refusal
 `ci.repo-file` answers a directory, a symbolic link and a submodule as `REJECTED` with one of the closed
-`RepositoryFile.Refusal` details, and follows none of them. GitHub's contents read names the entry type directly;
-GitLab's file read hands out a symbolic link's target as content, so the entry is classified from its directory's tree
+`RepositoryFile.Refusal` details, and follows none of them. GitHub's contents read names `dir`, `symlink`, and `submodule`
+directly when a link is classified explicitly, and when `/contents/` returns `type: file` (which resolves internal
+symlinks on GitHub), `GitHubClient` also reads the parent Git tree (`120000` -> `SYMBOLIC_LINK`; module ADR
+`provider-github/001`). GitLab's file read hands out a symbolic link's target as content, so the entry is classified from its directory's tree
 entry (its mode `040000`, `120000` or `160000`) before the file is read. A path with a segment outside the repository
 is refused before anything is sent.
 
@@ -75,11 +77,11 @@ organisation's repository counts, so a partly visible organisation is `NOT_VISIB
 is an owner's field that an installation token does not receive, so whenever `total_private_repos` is absent the read
 cannot prove the installation covers private repositories and fails closed as `NOT_VISIBLE`. GitLab reports no group-wide project total, so a project
 the credential cannot see inside a visible group is not detectable: the read is `COMPLETE` over the projects the
-credential sees, and the limitation is recorded here rather than claimed away. The entry type of a file read is the
-forge's own answer too — GitHub types a symbolic link as `symlink`, GitLab hands out its mode in the tree entry — and a
-forge that returned a link's target under another type could not be told apart by any field of the response; GitLab's
-classified blob identity therefore travels to the file read, so an entry that changes between the two reads is refused
-instead of handed out.
+credential sees, and the limitation is recorded here rather than claimed away. On both forges, the file read cross-checks
+the raw tree entry mode and blob identity before serving content: GitHub resolves internal file symlinks as `type: file`,
+so `GitHubClient` verifies the parent Git tree entry mode (`120000` for symbolic links) and blob identity (module ADR
+`provider-github/001`), and GitLab classifies from its directory listing's tree mode and blob identity, refusing any
+entry that changes between the two reads.
 
 `ci.labels` mints `issues: read` beside `metadata: read` (`GitHubOperation.LABELS_READ`), because GitHub answers the
 labels of a private repository only for a token that carries the Issues permission; the App's permission list already
