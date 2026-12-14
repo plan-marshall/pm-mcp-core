@@ -26,7 +26,7 @@
           "facts": { "type": "object", "description": "Extracted module facts of the build system's descriptor parser (Domain Extensions, Server-Owned Module Discovery)." },
           "job_facts": {
             "type": "object",
-            "description": "Facts from lazy enrolled discovery jobs, keyed by discovery template name (enrolment build.discovery_templates).",
+            "description": "Facts from lazy enrolled discovery jobs, keyed by the build system's wire name and the template name together, <build system>.<template>, for example maven.modules (enrolment build.discovery_templates).",
             "additionalProperties": {
               "type": "object",
               "required": ["job_id", "value"],
