@@ -13,7 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
@@ -33,10 +33,10 @@ import lombok.experimental.UtilityClass;
 final class UnitLayoutFixtures {
 
     /** A caller's identity function that keeps every state identifier as it is. */
-    static final Function<String, String> IDENTITY = id -> id;
+    static final UnaryOperator<String> IDENTITY = id -> id;
 
     /** A caller's identity function that prefixes every state identifier. */
-    static final Function<String, String> PREFIXED = id -> "node:" + id;
+    static final UnaryOperator<String> PREFIXED = id -> "node:" + id;
 
     /** The prefix {@link #PREFIXED} puts in front of every identifier. */
     static final String PREFIX = "node:";

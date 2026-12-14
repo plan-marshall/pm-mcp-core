@@ -11,7 +11,7 @@ package de.planmarshall.workflow.diagram;
 
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.plan.PlanInstance;
@@ -53,6 +53,9 @@ import org.jspecify.annotations.Nullable;
 @UtilityClass
 public final class WorkflowDiagramGenerator {
 
+    /** The name the null check of a unit names. */
+    private static final String DEFINITION = "definition";
+
     /**
      * Renders a unit as a Mermaid {@code stateDiagram-v2}, its states grouped into one composite state per phase
      * value, the active state styled {@code active}.
@@ -75,7 +78,7 @@ public final class WorkflowDiagramGenerator {
      * @return the tables, every line ended by a line feed
      */
     public static String renderAsciiDocTables(WorkflowDefinition definition) {
-        Objects.requireNonNull(definition, "definition");
+        Objects.requireNonNull(definition, DEFINITION);
         return AsciiDocTableRenderer.render(definition);
     }
 
@@ -147,9 +150,9 @@ public final class WorkflowDiagramGenerator {
      * @param prunedStates the states an instance pruned; empty for a unit whose every state is laid out
      * @return the JSON document of the positioned form, as UTF-8 text
      */
-    public static String renderLayout(WorkflowDefinition definition, Function<String, String> nodeId,
+    public static String renderLayout(WorkflowDefinition definition, UnaryOperator<String> nodeId,
             Set<String> prunedStates) {
-        Objects.requireNonNull(definition, "definition");
+        Objects.requireNonNull(definition, DEFINITION);
         return DiagramFormWriter.write(PositionedLayout.layout(UnitLayoutGraph.of(definition, nodeId, prunedStates)));
     }
 
@@ -160,7 +163,7 @@ public final class WorkflowDiagramGenerator {
     }
 
     private static void requireKnownState(WorkflowDefinition definition, @Nullable String activeState) {
-        Objects.requireNonNull(definition, "definition");
+        Objects.requireNonNull(definition, DEFINITION);
         if (activeState != null && !definition.states().containsKey(activeState)) {
             throw new IllegalArgumentException("the active state '%s' is no state of the unit '%s'"
                     .formatted(activeState, definition.id()));

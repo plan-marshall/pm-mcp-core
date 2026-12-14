@@ -199,7 +199,7 @@ link:../adr/workflow-diagram/013-positioned-layout.adoc[ADR 013]).
 
 [horizontal]
 `LayoutGraph`:: The neutral input: nodes of `{id, kind, label}` and edges of `{from, to, kind, label}`, in declaration order, and a `LayoutDirection` (`DOWN` for a unit, `RIGHT` for the change map). It is the seam to the two graphs of the specification — the states of a unit, addressed by the `node_id` of the process tree, and the modules of a plan's change map — so the layout knows neither. The first node is the start of the search that finds the back edges.
-`UnitLayoutGraph`:: The adapter of a verified unit: `of(WorkflowDefinition, Function<String, String>)` reads a unit whose every state is laid out, `of(WorkflowDefinition, Function<String, String>, Set<String>)` takes the instance's pruned state set as well. The caller's function is the only source of a node's identity.
+`UnitLayoutGraph`:: The adapter of a verified unit: `of(WorkflowDefinition, UnaryOperator<String>)` reads a unit whose every state is laid out, `of(WorkflowDefinition, UnaryOperator<String>, Set<String>)` takes the instance's pruned state set as well. The caller's function is the only source of a node's identity.
 `PositionedLayout`:: The layered layout: assigns the nodes to layers along the edge direction, breaks every cycle by reversing each back edge the depth-first search from the first node finds in declaration order, orders each layer by a fixed number of barycentre sweeps, and routes each edge as a polyline from the border of its source box to the border of its target box through one free corridor of every crossed layer, so no segment crosses a box. Its answer is a `LayoutResult`, either the `LayoutForm` or the refusal `TooLarge` with the node count.
 `LayoutForm`:: The positioned form: the extent of the diagram, the direction, the boxes and the routed edges, every coordinate an integer in pixels at a font size of 14 px.
 `TextWidth`:: The advance-width table of the diagram font and the wrapping: Arial (metrically identical to Liberation Sans), regular and bold, the printable ASCII characters in thousandths of an em, a fixed width for any other character — the ellipsis `…` at its real advance of one em — and one em for a wide East Asian character.
@@ -215,9 +215,9 @@ form as JSON text.
 facade entry:
 
 [horizontal]
-`UnitLayoutGraph.of(WorkflowDefinition, Function<String, String>)`:: The graph of a unit whose every state is laid out.
-`UnitLayoutGraph.of(WorkflowDefinition, Function<String, String>, Set<String>)`:: The same graph without the states an instance pruned, named by their state identifiers.
-`WorkflowDiagramGenerator.renderLayout(WorkflowDefinition, Function<String, String>, Set<String>)`:: Returns the JSON text of `DiagramFormWriter` for that graph, so a caller outside the package reads the positioned form and never a layout type.
+`UnitLayoutGraph.of(WorkflowDefinition, UnaryOperator<String>)`:: The graph of a unit whose every state is laid out.
+`UnitLayoutGraph.of(WorkflowDefinition, UnaryOperator<String>, Set<String>)`:: The same graph without the states an instance pruned, named by their state identifiers.
+`WorkflowDiagramGenerator.renderLayout(WorkflowDefinition, UnaryOperator<String>, Set<String>)`:: Returns the JSON text of `DiagramFormWriter` for that graph, so a caller outside the package reads the positioned form and never a layout type.
 
 The caller supplies three things and nothing else: the verified unit, the identity function and, optionally, the pruned
 state set (empty for a unit whose every state is laid out). The function is the only source of a node's identity — it

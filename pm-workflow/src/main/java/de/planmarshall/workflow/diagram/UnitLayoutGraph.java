@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
@@ -46,7 +46,7 @@ final class UnitLayoutGraph {
      * @param nodeId     the caller's identity: it gives each state the {@code node_id} of the process tree
      * @return the input graph of the layout
      */
-    static LayoutGraph of(WorkflowDefinition definition, Function<String, String> nodeId) {
+    static LayoutGraph of(WorkflowDefinition definition, UnaryOperator<String> nodeId) {
         return of(definition, nodeId, Set.of());
     }
 
@@ -58,7 +58,7 @@ final class UnitLayoutGraph {
      * @param prunedStates the states an instance pruned; empty for a unit whose every state is laid out
      * @return the input graph of the layout
      */
-    static LayoutGraph of(WorkflowDefinition definition, Function<String, String> nodeId, Set<String> prunedStates) {
+    static LayoutGraph of(WorkflowDefinition definition, UnaryOperator<String> nodeId, Set<String> prunedStates) {
         Objects.requireNonNull(definition, "definition");
         Objects.requireNonNull(nodeId, "nodeId");
         Objects.requireNonNull(prunedStates, "prunedStates");
@@ -107,7 +107,7 @@ final class UnitLayoutGraph {
      * @param stateId the identifier of a state
      * @return the identity the caller gives the state
      */
-    private static String identity(Function<String, String> nodeId, String stateId) {
+    private static String identity(UnaryOperator<String> nodeId, String stateId) {
         return Objects.requireNonNull(nodeId.apply(stateId),
                 () -> "the node_id function gave no identity for '%s'".formatted(stateId));
     }
