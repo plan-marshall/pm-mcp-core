@@ -191,7 +191,7 @@ class CleanupEventSchemaParityTest {
                 () -> assertEquals(SchemaParity.member(schema(), "device_id").get("pattern"),
                         CleanupEvent.DEVICE_ID.pattern(), "the device id pattern is the file's"),
                 () -> assertEquals(SchemaParity.member(schema(), "reason").get("pattern"),
-                        CleanupEvent.REASON.pattern(), "the reason pattern is the file's"));
+                        CleanupEvent.REASON_FORM.pattern(), "the reason pattern is the file's"));
     }
 
     @Test

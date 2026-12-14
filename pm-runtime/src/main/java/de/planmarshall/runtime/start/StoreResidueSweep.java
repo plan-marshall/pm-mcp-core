@@ -170,49 +170,69 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
 
     private WorkspaceRowsSelection selectWorkspaceRows(JournalScope workspace, Instant cutoff, List<String> skipped) {
         var candidates = new ArrayList<Candidate>();
-        var findings = jsonl(workspace, FINDINGS, skipped, (fields, storePath, index, bytes) -> {
-            var id = fields.string("finding_id");
-            var resolution = fields.string("resolution");
-            var known = resolution != null && Resolution.fromWireName(resolution).isPresent();
-            var closed = id != null && known && Resolution.fromWireName(resolution)
-                    .filter(value -> value != Resolution.PENDING).isPresent();
-            if (id != null && !known) {
-                skipped.add(id + " (unknown resolution)");
-            }
-            return new Row(id, closed, fields.instant("updated_at"), closed ? "resolution " + resolution : null,
-                    null, storePath, bytes);
-        });
-        var findingsRemovable = findings == null ? Set.<String>of() : removable(findings, cutoff);
+        var findings = selectFindingsRows(workspace, skipped);
+        var findingsRemovable = removableOrEmpty(findings, cutoff);
         addCandidates(findings, FINDING_CLOSED, findingsRemovable, candidates);
+        var questions = selectQuestionsRows(workspace, skipped);
+        var questionsRemovable = removableOrEmpty(questions, cutoff);
+        addCandidates(questions, QUESTION_ANSWERED, questionsRemovable, candidates);
+        var decisions = selectDecisionRows(workspace, cutoff, skipped);
+        if (decisions != null) {
+            addCandidates(decisions.rows(), DECISION_CLOSED, decisions.removable(), candidates);
+        }
+        var verdicts = selectVerdictRows(workspace, skipped);
+        var verdictsRemovable = removableOrEmpty(verdicts, cutoff);
+        addCandidates(verdicts, SCREEN_VERDICT, verdictsRemovable, candidates);
+        var metrics = selectMetrics(workspace, cutoff, skipped, candidates);
+        return new WorkspaceRowsSelection(List.copyOf(candidates), findings, findingsRemovable, questions,
+                questionsRemovable, decisions, verdicts, verdictsRemovable, metrics);
+    }
 
-        var questions = jsonl(workspace, QUESTIONS, skipped, (fields, storePath, index, bytes) -> {
+    private static Set<String> removableOrEmpty(@Nullable List<Row> rows, Instant cutoff) {
+        return rows == null ? Set.of() : removable(rows, cutoff);
+    }
+
+    private @Nullable List<Row> selectFindingsRows(JournalScope workspace, List<String> skipped) {
+        return jsonl(workspace, FINDINGS, skipped,
+                (fields, storePath, index, bytes) -> findingRow(skipped, fields, storePath, bytes));
+    }
+
+    private Row findingRow(List<String> skipped, Fields fields, String storePath, String bytes) {
+        var id = fields.string("finding_id");
+        var resolution = fields.string("resolution");
+        var known = resolution != null && Resolution.fromWireName(resolution).isPresent();
+        var closed = id != null && known && Resolution.fromWireName(resolution)
+                .filter(value -> value != Resolution.PENDING).isPresent();
+        if (id != null && !known) {
+            skipped.add(id + " (unknown resolution)");
+        }
+        return new Row(id, closed, fields.instant("updated_at"), closed ? "resolution " + resolution : null, null,
+                storePath, bytes);
+    }
+
+    private @Nullable List<Row> selectQuestionsRows(JournalScope workspace, List<String> skipped) {
+        return jsonl(workspace, QUESTIONS, skipped, (fields, storePath, index, bytes) -> {
             var id = fields.string("question_id");
             var answered = id != null && ANSWERED.equals(fields.string(EVENT));
             return new Row(id, answered, fields.instant("at"), answered ? ANSWERED : null, null, storePath, bytes);
         });
-        var questionsRemovable = questions == null ? Set.<String>of() : removable(questions, cutoff);
-        addCandidates(questions, QUESTION_ANSWERED, questionsRemovable, candidates);
+    }
 
-        var decisionRows = jsonl(workspace, DECISION_LOG, skipped, (fields, storePath, index, bytes) -> {
+    private @Nullable DecisionsSelection selectDecisionRows(JournalScope workspace, Instant cutoff,
+            List<String> skipped) {
+        var rows = jsonl(workspace, DECISION_LOG, skipped, (fields, storePath, index, bytes) -> {
             var row = decisionRow(fields, storePath, bytes);
             if (row != null && row.id() == null) {
                 skipped.add("decision-log line " + (index + 1) + " (missing decision_id)");
             }
             return row;
         });
-        var decisions = decisionRows == null ? null : decisionSelection(decisionRows, cutoff);
-        if (decisions != null) {
-            addCandidates(decisions.rows(), DECISION_CLOSED, decisions.removable(), candidates);
-        }
+        return rows == null ? null : decisionSelection(rows, cutoff);
+    }
 
-        var verdicts = jsonl(workspace, SCREEN_VERDICTS, skipped, (fields, storePath, index, bytes) -> screenRow(
-                fields, storePath, bytes));
-        var verdictsRemovable = verdicts == null ? Set.<String>of() : removable(verdicts, cutoff);
-        addCandidates(verdicts, SCREEN_VERDICT, verdictsRemovable, candidates);
-
-        var metrics = selectMetrics(workspace, cutoff, skipped, candidates);
-        return new WorkspaceRowsSelection(List.copyOf(candidates), findings, findingsRemovable, questions,
-                questionsRemovable, decisions, verdicts, verdictsRemovable, metrics);
+    private @Nullable List<Row> selectVerdictRows(JournalScope workspace, List<String> skipped) {
+        return jsonl(workspace, SCREEN_VERDICTS, skipped, (fields, storePath, index, bytes) -> screenRow(fields,
+                storePath, bytes));
     }
 
     @Builder
@@ -428,21 +448,26 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private void selectJobs(JobRecordStore store, Instant cutoff, List<String> skipped, List<JobCandidate> out) {
         for (var jobId : store.jobIds()) {
             var read = readJob(store, jobId, skipped);
-            if (read.isEmpty() || !read.get().status().isSettled() || read.get().endedAt() == null
-                    || !read.get().endedAt().isBefore(cutoff)) {
-                continue;
+            if (read.isPresent()) {
+                addJobCandidate(store, read.get(), cutoff, skipped, out);
             }
-            var job = read.get();
-            if (job.scope().type() == JobRecord.Scope.Type.PLAN || job.scope().type() == JobRecord.Scope.Type.EPIC) {
-                continue;
-            }
-            var jobDirectory = base.resolve("run/jobs").resolve(job.jobId().value());
-            if (Files.isDirectory(jobDirectory, LinkOption.NOFOLLOW_LINKS)) {
-                skipped.add(job.jobId().value() + " (its job-private directory remains)");
-                continue;
-            }
-            out.add(new JobCandidate(store, job));
         }
+    }
+
+    private void addJobCandidate(JobRecordStore store, JobRecord job, Instant cutoff, List<String> skipped,
+            List<JobCandidate> out) {
+        if (!job.status().isSettled() || job.endedAt() == null || !job.endedAt().isBefore(cutoff)) {
+            return;
+        }
+        if (job.scope().type() == JobRecord.Scope.Type.PLAN || job.scope().type() == JobRecord.Scope.Type.EPIC) {
+            return;
+        }
+        var jobDirectory = base.resolve("run/jobs").resolve(job.jobId().value());
+        if (Files.isDirectory(jobDirectory, LinkOption.NOFOLLOW_LINKS)) {
+            skipped.add(job.jobId().value() + " (its job-private directory remains)");
+            return;
+        }
+        out.add(new JobCandidate(store, job));
     }
 
     private RecoveryStep.Outcome endedRecords(String projectId, Instant at) {

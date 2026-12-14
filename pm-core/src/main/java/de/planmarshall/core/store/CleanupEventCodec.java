@@ -304,7 +304,7 @@ public class CleanupEventCodec {
     }
 
     private static List<ItemRef> readRefs(JsonParser parser, String field) throws IOException {
-        return StrictJson.array(parser, field, (values, name) -> readRef(values, name));
+        return StrictJson.array(parser, field, CleanupEventCodec::readRef);
     }
 
     private static ItemRef readRef(JsonParser parser, String field) throws IOException {

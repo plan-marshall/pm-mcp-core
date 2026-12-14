@@ -518,7 +518,7 @@ class StoreResidueSweepTest {
             writeJob(store, epicJob);
 
             var candidates = sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).list(projectId, NOW);
-            var outcome = sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).run(projectId, NOW);
+            sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).run(projectId, NOW);
 
             assertAll("the plan and epic job records",
                     () -> assertTrue(candidates.stream().noneMatch(candidate -> candidate.id().equals(planJob.jobId().value())),

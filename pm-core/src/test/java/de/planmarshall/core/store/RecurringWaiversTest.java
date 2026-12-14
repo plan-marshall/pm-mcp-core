@@ -62,7 +62,7 @@ class RecurringWaiversTest {
     }
 
     private static String waiverRecord(int number, String plan, String gate, Instant at) {
-        var record = AuditRecord.builder()
+        var auditRecord = AuditRecord.builder()
                 .eventId(eventId(number))
                 .prevHash(AuditCodec.GENESIS_HASH)
                 .timestamp(at)
@@ -74,7 +74,7 @@ class RecurringWaiversTest {
                         AuditEvent.DETAIL_GATE, gate, AuditEvent.DETAIL_MODE, "once",
                         AuditEvent.DETAIL_REASON_CLASS, "timeout"))
                 .build();
-        return new String(AuditCodec.writeRecord(record), UTF_8);
+        return new String(AuditCodec.writeRecord(auditRecord), UTF_8);
     }
 
     private void writeLines(Path file, String... lines) throws IOException {

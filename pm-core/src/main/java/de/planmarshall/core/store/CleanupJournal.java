@@ -58,6 +58,10 @@ import de.planmarshall.core.store.JsonlStoreFile.Refused;
 public final class CleanupJournal {
 
     private static final String JOB_ID = "jobId";
+    private static final String ARG_TRANSACTION = "transaction";
+    private static final String ARG_AUDIT_SINK = "auditSink";
+    private static final String ARG_ITEMS = "items";
+    private static final String ARG_EVENTS = "events";
 
     private final JsonlStoreFile store;
     private final Clock clock;
@@ -140,9 +144,9 @@ public final class CleanupJournal {
      * @throws IllegalStateException    if the journal holds a line it cannot read
      */
     public CleanupEvent openJob(LockTransaction transaction, AuditSink auditSink, List<Item> items) {
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(auditSink, "auditSink");
-        Objects.requireNonNull(items, "items");
+        Objects.requireNonNull(transaction, ARG_TRANSACTION);
+        Objects.requireNonNull(auditSink, ARG_AUDIT_SINK);
+        Objects.requireNonNull(items, ARG_ITEMS);
         var content = store.read(transaction);
         requireReadable(fold(content));
         var at = clock.instant();
@@ -168,8 +172,8 @@ public final class CleanupJournal {
      * @throws IllegalStateException    if the journal holds a line it cannot read
      */
     public CleanupEvent append(LockTransaction transaction, AuditSink auditSink, CleanupEvent event) {
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(auditSink, "auditSink");
+        Objects.requireNonNull(transaction, ARG_TRANSACTION);
+        Objects.requireNonNull(auditSink, ARG_AUDIT_SINK);
         Objects.requireNonNull(event, "event");
         requireReadable(fold(store.read(transaction)));
         appendBlock(transaction, auditSink, List.of(event));
@@ -237,9 +241,9 @@ public final class CleanupJournal {
      * @throws IllegalArgumentException if the block is empty
      */
     public void appendAll(LockTransaction transaction, AuditSink auditSink, List<CleanupEvent> events) {
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(auditSink, "auditSink");
-        if (Objects.requireNonNull(events, "events").isEmpty()) {
+        Objects.requireNonNull(transaction, ARG_TRANSACTION);
+        Objects.requireNonNull(auditSink, ARG_AUDIT_SINK);
+        if (Objects.requireNonNull(events, ARG_EVENTS).isEmpty()) {
             throw new IllegalArgumentException("A block of cleanup events is not empty");
         }
         requireReadable(fold(store.read(transaction)));
@@ -411,26 +415,14 @@ public final class CleanupJournal {
         }
 
         private void apply(CleanupEvent event) {
-            switch (event.event()) {
-                case JOB -> {
-                    if (!opened) {
-                        items = List.copyOf(Objects.requireNonNull(event.items()));
-                        opened = true;
-                    }
-                }
-                case DECIDED -> {
-                    if (decided == null) {
-                        decided = event;
-                    }
-                }
-                case DELETED, DELETE_FAILED -> {
-                    if (event.ref() != null) {
-                        terminal.add(event.ref());
-                    }
-                }
-                default -> {
-                    // kept and released feed the journal's kept list
-                }
+            var kind = event.event();
+            if (kind == Event.JOB && !opened) {
+                items = List.copyOf(Objects.requireNonNull(event.items()));
+                opened = true;
+            } else if (kind == Event.DECIDED && decided == null) {
+                decided = event;
+            } else if ((kind == Event.DELETED || kind == Event.DELETE_FAILED) && event.ref() != null) {
+                terminal.add(event.ref());
             }
         }
 

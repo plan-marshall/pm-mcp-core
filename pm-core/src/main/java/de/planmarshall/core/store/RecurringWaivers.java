@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditEvent;
 
@@ -125,24 +126,25 @@ public final class RecurringWaivers {
         return lines;
     }
 
-    private void accept(AuditRecord record, Instant start, Instant now, Map<String, Set<String>> plansByGate) {
-        if (!AuditEvent.WAIVER_WAIVED.equals(record.event())) {
+    private void accept(AuditRecord auditRecord, Instant start, Instant now,
+            Map<String, Set<String>> plansByGate) {
+        if (!AuditEvent.WAIVER_WAIVED.equals(auditRecord.event())) {
             return;
         }
-        var timestamp = record.timestamp();
+        var timestamp = auditRecord.timestamp();
         if (timestamp.isBefore(start) || timestamp.isAfter(now)) {
             return;
         }
-        var planId = stringDetail(record, AuditEvent.DETAIL_PLAN_ID);
-        var gate = stringDetail(record, AuditEvent.DETAIL_GATE);
+        var planId = stringDetail(auditRecord, AuditEvent.DETAIL_PLAN_ID);
+        var gate = stringDetail(auditRecord, AuditEvent.DETAIL_GATE);
         if (planId == null || gate == null) {
             return;
         }
         plansByGate.computeIfAbsent(gate, ignored -> new LinkedHashSet<>()).add(planId);
     }
 
-    private static String stringDetail(AuditRecord record, String key) {
-        return record.details().get(key) instanceof String text ? text : null;
+    private static @Nullable String stringDetail(AuditRecord auditRecord, String key) {
+        return auditRecord.details().get(key) instanceof String text ? text : null;
     }
 
     private List<Path> rotatedFiles() {

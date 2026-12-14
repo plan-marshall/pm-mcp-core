@@ -250,7 +250,7 @@ class CleanupDecisionsTest {
         @DisplayName("writing the kept list whole adds an item left out before")
         void writeKeptAddsAnItem() {
             var keptRef = itemRef("plan-alpha");
-            var jobEvent = openJob(item(keptRef));
+            openJob(item(keptRef));
 
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(journal.lockKey());

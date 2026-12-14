@@ -45,6 +45,13 @@ import de.planmarshall.core.store.CleanupEvent.ItemRef;
  */
 public final class CleanupDecisions {
 
+    private static final String ARG_TRANSACTION = "transaction";
+    private static final String ARG_AUDIT_SINK = "auditSink";
+    private static final String ARG_JOB_ID = "jobId";
+    private static final String ARG_UNCHECKED = "unchecked";
+    private static final String ARG_CHANNEL = "channel";
+    private static final String ARG_DECISION = "decision";
+
     private final CleanupJournal journal;
     private final Clock clock;
 
@@ -82,15 +89,15 @@ public final class CleanupDecisions {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public Decided {
-            Objects.requireNonNull(decision, "decision");
-            unchecked = List.copyOf(Objects.requireNonNull(unchecked, "unchecked"));
-            Objects.requireNonNull(channel, "channel");
+            Objects.requireNonNull(decision, ARG_DECISION);
+            unchecked = List.copyOf(Objects.requireNonNull(unchecked, ARG_UNCHECKED));
+            Objects.requireNonNull(channel, ARG_CHANNEL);
             Objects.requireNonNull(at, "at");
         }
 
         static Decided of(CleanupJournal.Job job) {
-            return new Decided(Objects.requireNonNull(job.decision(), "decision"), job.unchecked(), job.remindAt(),
-                    Objects.requireNonNull(job.channel(), "channel"), job.deviceId(),
+            return new Decided(Objects.requireNonNull(job.decision(), ARG_DECISION), job.unchecked(), job.remindAt(),
+                    Objects.requireNonNull(job.channel(), ARG_CHANNEL), job.deviceId(),
                     Objects.requireNonNull(job.at(), "at"));
         }
     }
@@ -150,13 +157,16 @@ public final class CleanupDecisions {
         return decide(transaction, auditSink, jobId, Decision.IGNORE, List.of(), null, channel, deviceId);
     }
 
+    // java:S107 does not apply: the method writes one member of the decision per argument, a grouping type would hide
+    // which member a caller sets.
+    @SuppressWarnings("java:S107")
     private Decided decide(LockTransaction transaction, AuditSink auditSink, CleanupJobId jobId, Decision decision,
             List<ItemRef> unchecked, @Nullable Instant remindAt, Channel channel, @Nullable String deviceId) {
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(auditSink, "auditSink");
-        Objects.requireNonNull(jobId, "jobId");
-        Objects.requireNonNull(unchecked, "unchecked");
-        Objects.requireNonNull(channel, "channel");
+        Objects.requireNonNull(transaction, ARG_TRANSACTION);
+        Objects.requireNonNull(auditSink, ARG_AUDIT_SINK);
+        Objects.requireNonNull(jobId, ARG_JOB_ID);
+        Objects.requireNonNull(unchecked, ARG_UNCHECKED);
+        Objects.requireNonNull(channel, ARG_CHANNEL);
         var fold = journal.fold(transaction);
         var job = requireJob(fold, jobId);
         if (job.decision() != null) {
@@ -203,10 +213,10 @@ public final class CleanupDecisions {
      */
     public List<CleanupEvent> writeKept(LockTransaction transaction, AuditSink auditSink, List<ItemRef> kept,
             Channel channel, @Nullable String deviceId) {
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(auditSink, "auditSink");
+        Objects.requireNonNull(transaction, ARG_TRANSACTION);
+        Objects.requireNonNull(auditSink, ARG_AUDIT_SINK);
         Objects.requireNonNull(kept, "kept");
-        Objects.requireNonNull(channel, "channel");
+        Objects.requireNonNull(channel, ARG_CHANNEL);
         var fold = journal.fold(transaction);
         var current = fold.kept();
         var wanted = new LinkedHashSet<>(kept);

@@ -180,7 +180,7 @@ class SweepRunTest {
 
         var listing = sweepRun.list(projectId, NOW, true);
         var listedIds = listing.steps().stream().flatMap(step -> step.candidates().stream())
-                .map(candidate -> candidate.id()).collect(Collectors.toSet());
+                .map(ResidueLister.Candidate::id).collect(Collectors.toSet());
         var before = events.size();
         var applied = sweepRun.apply(projectId, NOW, true);
         var removedIds = events.subList(before, events.size()).stream()

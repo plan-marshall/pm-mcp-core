@@ -75,7 +75,7 @@ public record CleanupEvent(int formatVersion, Event event, CleanupJobId jobId, I
 
     /** The grammar of a reason, the schema file's pattern character for character. */
     @SuppressWarnings("java:S6353") // the schema file's pattern character for character; the parity test pins it
-    static final Pattern REASON = Pattern.compile("^[a-z][a-z0-9_]*$");
+    static final Pattern REASON_FORM = Pattern.compile("^[a-z][a-z0-9_]*$");
 
     private static final Set<Event> JOB = Set.of(Event.JOB);
     private static final Set<Event> DECIDED = Set.of(Event.DECIDED);
@@ -91,43 +91,69 @@ public record CleanupEvent(int formatVersion, Event event, CleanupJobId jobId, I
      *                                  its grammar, or an item breaks its own rules
      */
     public CleanupEvent {
+        requireBase(formatVersion, event, jobId, at);
+        items = checkedItems(event, items);
+        requireDecision(event, decision, remindAt);
+        unchecked = checkedUnchecked(event, decision, unchecked);
+        requireAct(event, channel, deviceId);
+        requireItemEvent(event, ref, reason);
+    }
+
+    private static void requireBase(int formatVersion, @Nullable Event event, @Nullable CleanupJobId jobId,
+            @Nullable Instant at) {
         if (formatVersion != FORMAT_VERSION) {
             throw new IllegalArgumentException("'format_version' is %d: %d".formatted(FORMAT_VERSION, formatVersion));
         }
         Objects.requireNonNull(event, "event");
         Objects.requireNonNull(jobId, "jobId");
         Objects.requireNonNull(at, "at");
+    }
+
+    private static @Nullable List<Item> checkedItems(Event event, @Nullable List<Item> items) {
         requiredOn(event, JOB, items, "items");
         onlyOn(event, JOB, items, "items");
-        if (items != null) {
-            var copied = List.copyOf(items);
-            if (copied.isEmpty()) {
-                throw new IllegalArgumentException("'items' names at least one item");
-            }
-            items = copied;
+        if (items == null) {
+            return null;
         }
+        var copied = List.copyOf(items);
+        if (copied.isEmpty()) {
+            throw new IllegalArgumentException("'items' names at least one item");
+        }
+        return copied;
+    }
+
+    private static void requireDecision(Event event, @Nullable Decision decision, @Nullable Instant remindAt) {
         requiredOn(event, DECIDED, decision, "decision");
         onlyOn(event, DECIDED, decision, "decision");
-        onlyOn(event, DECIDED, unchecked, "unchecked");
         onlyOn(event, DECIDED, remindAt, "remind_at");
-        if (unchecked != null) {
-            if (decision != Decision.DELETE) {
-                throw new IllegalArgumentException("'unchecked' belongs to a delete decision");
-            }
-            unchecked = List.copyOf(unchecked);
-            if (unchecked.stream().anyMatch(Objects::isNull)) {
-                throw new IllegalArgumentException("'unchecked' holds no null item");
-            }
-            if (new LinkedHashSet<>(unchecked).size() != unchecked.size()) {
-                throw new IllegalArgumentException("'unchecked' names an item once");
-            }
-        }
         if (remindAt != null && decision != Decision.REMIND) {
             throw new IllegalArgumentException("'remind_at' belongs to a remind decision");
         }
         if (decision == Decision.REMIND && remindAt == null) {
             throw new IllegalArgumentException("A remind decision carries 'remind_at'");
         }
+    }
+
+    private static @Nullable List<ItemRef> checkedUnchecked(Event event, @Nullable Decision decision,
+            @Nullable List<ItemRef> unchecked) {
+        onlyOn(event, DECIDED, unchecked, "unchecked");
+        if (unchecked == null) {
+            return null;
+        }
+        if (decision != Decision.DELETE) {
+            throw new IllegalArgumentException("'unchecked' belongs to a delete decision");
+        }
+        var copied = List.copyOf(unchecked);
+        if (copied.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("'unchecked' holds no null item");
+        }
+        if (new LinkedHashSet<>(copied).size() != copied.size()) {
+            throw new IllegalArgumentException("'unchecked' names an item once");
+        }
+        return copied;
+    }
+
+    private static void requireAct(Event event, @Nullable Channel channel, @Nullable String deviceId) {
         onlyOn(event, DECIDED_KEPT_RELEASED, channel, "channel");
         if (event == Event.DECIDED && channel == null) {
             throw new IllegalArgumentException("A decided event has 'channel'");
@@ -136,13 +162,16 @@ public record CleanupEvent(int formatVersion, Event event, CleanupJobId jobId, I
         if (deviceId != null && (channel != Channel.WEB || !DEVICE_ID.matcher(deviceId).matches())) {
             throw new IllegalArgumentException("A device id belongs to a web act and carries its grammar: " + deviceId);
         }
+    }
+
+    private static void requireItemEvent(Event event, @Nullable ItemRef ref, @Nullable String reason) {
         requiredOn(event, ITEM_EVENTS, ref, "ref");
         onlyOn(event, ITEM_EVENTS, ref, "ref");
         onlyOn(event, DELETED_DELETE_FAILED, reason, "reason");
         if (event == Event.DELETE_FAILED && reason == null) {
             throw new IllegalArgumentException("A delete_failed event has 'reason'");
         }
-        if (reason != null && !REASON.matcher(reason).matches()) {
+        if (reason != null && !REASON_FORM.matcher(reason).matches()) {
             throw new IllegalArgumentException("Not a reason: " + reason);
         }
     }
