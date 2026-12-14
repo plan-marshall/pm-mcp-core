@@ -2244,31 +2244,73 @@ class GitHubCiProviderTest {
         return "{\"login\":\"" + GRANT_ORGANISATION + "\",\"public_repos\":" + publicRepos + "}";
     }
 
+    /** @return the organisation body when both public and private repository totals are returned */
+    private static String organisationBody(int publicRepos, int privateRepos) {
+        return "{\"login\":\"" + GRANT_ORGANISATION + "\",\"public_repos\":" + publicRepos
+                + ",\"total_private_repos\":" + privateRepos + "}";
+    }
+
     @Test
     @DisplayName("orgRepos answers a whole organisation as complete")
     void orgReposComplete(MockWebServer server) {
+        granted.on("GET", ORGANISATION_PATH, Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + ","
+                + repositoryRow(GRANT_ORGANISATION, "two") + "]"));
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(1, 1)));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
+
+        assertAll("the complete organisation",
+                () -> assertTrue(result.complete(), "a full org result is complete"),
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
+                        "a list that reaches the reported total is complete"));
+    }
+
+    @Test
+    @DisplayName("orgRepos answers an installation read without total_private_repos as not_visible")
+    void orgReposOutsideTheInstallation(MockWebServer server) {
         granted.on("GET", ORGANISATION_PATH, Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
         granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(1)));
         var provider = tokenProvider(server, INSTALLATION_TOKEN);
 
         Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
 
-        assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
-                "a list that reaches the reported total is complete");
+        assertAll("the installation answer without total_private_repos",
+                () -> assertFalse(result.complete(), "an unprovable org result is false"),
+                () -> assertEquals(CheckRuns.Completeness.NOT_VISIBLE, result.value().completeness(),
+                        "absent total_private_repos is not_visible"),
+                () -> assertEquals(1, result.value().repositories().size(), "the visible repository is returned"));
     }
 
     @Test
-    @DisplayName("orgRepos answers repositories outside the installation as not_visible")
-    void orgReposOutsideTheInstallation(MockWebServer server) {
+    @DisplayName("orgRepos answers an empty list without total_private_repos as not_visible")
+    void orgReposEmptyWithoutPrivateTotal(MockWebServer server) {
+        granted.on("GET", ORGANISATION_PATH, Routing.json(200, "[]"));
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(0)));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
+
+        assertAll("the empty list without private repository count",
+                () -> assertFalse(result.complete(), "an empty list without private count is false"),
+                () -> assertEquals(CheckRuns.Completeness.NOT_VISIBLE, result.value().completeness(),
+                        "zero public repos cannot prove no private repo"),
+                () -> assertTrue(result.value().repositories().isEmpty(), "no repository is claimed for it"));
+    }
+
+    @Test
+    @DisplayName("orgRepos answers fewer listed repositories than public plus private total as not_visible")
+    void orgReposBelowPublicPlusPrivateTotal(MockWebServer server) {
         granted.on("GET", ORGANISATION_PATH, Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
-        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(3)));
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(1, 2)));
         var provider = tokenProvider(server, INSTALLATION_TOKEN);
 
         Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
 
         assertAll("the partly visible organisation",
+                () -> assertFalse(result.complete(), "a partial org result is incomplete"),
                 () -> assertEquals(CheckRuns.Completeness.NOT_VISIBLE, result.value().completeness(),
-                        "repositories outside the installation are not_visible"),
+                        "hidden private repos are not_visible"),
                 () -> assertEquals(1, result.value().repositories().size(), "the visible repository is returned"));
     }
 

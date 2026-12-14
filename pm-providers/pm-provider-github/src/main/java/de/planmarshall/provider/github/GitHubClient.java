@@ -1220,12 +1220,13 @@ public final class GitHubClient {
     }
 
     /**
-     * Reads the number of repositories GitHub reports for the organisation ({@code GET /orgs/{org}}). Its
-     * {@code total_private_repos} member is the owner's field and an installation token may not receive it; the
-     * comparison then covers the public population, which is the assumption this read rests on.
+     * Reads the number of repositories GitHub reports for the organisation ({@code GET /orgs/{org}}). Both
+     * {@code public_repos} and {@code total_private_repos} must be present: GitHub omits {@code total_private_repos}
+     * from an installation-token answer, in which case the read cannot show that no private repository sits outside
+     * the installation and fails closed as {@code NOT_VISIBLE}.
      *
      * @param organisation the organisation login
-     * @return the reported total, or the failed read
+     * @return the reported total, or a failed read when either count is absent
      */
     private Result<Integer> reportedRepositoryCount(String organisation) {
         Response response = http.get("orgs/" + URLEncoder.encode(organisation, StandardCharsets.UTF_8));
@@ -1234,11 +1235,11 @@ public final class GitHubClient {
         }
         Object json = Json.parseOrNull(response.body()).orElse(null);
         Optional<Integer> publicRepos = Json.string(json, "public_repos").flatMap(GitHubClient::count);
-        if (publicRepos.isEmpty()) {
-            return Result.of(Result.Outcome.FAILED, "the organisation answer carries no repository count");
+        Optional<Integer> privateRepos = Json.string(json, "total_private_repos").flatMap(GitHubClient::count);
+        if (publicRepos.isEmpty() || privateRepos.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the organisation answer carries no full repository count");
         }
-        int privateRepos = Json.string(json, "total_private_repos").flatMap(GitHubClient::count).orElse(0);
-        return Result.ok(publicRepos.get() + privateRepos);
+        return Result.ok(publicRepos.get() + privateRepos.get());
     }
 
     /**

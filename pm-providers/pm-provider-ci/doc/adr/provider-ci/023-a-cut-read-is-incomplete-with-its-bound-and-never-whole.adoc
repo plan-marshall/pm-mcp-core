@@ -52,9 +52,11 @@ provider reads it as the visibility answer it is. GitHub reports the organisatio
 below the reported total is exactly the repositories the credential cannot see, and a totals read the credential cannot
 make is `NOT_VISIBLE` as well, because the read then cannot show the list to be whole. A rate limit is the exception:
 it is its own outcome and keeps the forge's reset instant, so a rate-limited probe fails the read instead of answering
-`not_visible`. GitHub returns `total_private_repos` to an owner only, so the comparison covers the population the answer
-names; that premise is the one assumption this check rests on, and it fails in the safe direction (the read never
-answers `COMPLETE` on a population it could not compare).
+`not_visible`. GitHub returns `total_private_repos` to an owner only and omits it for an installation token; where
+`total_private_repos` is absent, the read cannot show that no private repository sits outside the installation and
+therefore answers `NOT_VISIBLE` rather than `COMPLETE` (even for an empty list matching `public_repos == 0`). Only an
+answer carrying both `public_repos` and `total_private_repos` with `listed >= public_repos + total_private_repos`
+proves `COMPLETE`.
 
 === A path that is no file is a closed refusal
 `ci.repo-file` answers a directory, a symbolic link and a submodule as `REJECTED` with one of the closed
@@ -69,9 +71,9 @@ A file the forge returns no content for — GitHub above its one-megabyte inline
 === What each forge reports of its own coverage
 
 The guard compares a list with the total the forge reports, and only with what it reports. GitHub reports the
-organisation's repository counts, so a partly visible organisation is `NOT_VISIBLE`; its private count is an owner's
-field and may be absent, so the comparison then covers the public population, and a private repository outside the
-installation is reported by no field the credential can read. GitLab reports no group-wide project total, so a project
+organisation's repository counts, so a partly visible organisation is `NOT_VISIBLE`; its private count (`total_private_repos`)
+is an owner's field that an installation token does not receive, so whenever `total_private_repos` is absent the read
+cannot prove the installation covers private repositories and fails closed as `NOT_VISIBLE`. GitLab reports no group-wide project total, so a project
 the credential cannot see inside a visible group is not detectable: the read is `COMPLETE` over the projects the
 credential sees, and the limitation is recorded here rather than claimed away. The entry type of a file read is the
 forge's own answer too — GitHub types a symbolic link as `symlink`, GitLab hands out its mode in the tree entry — and a

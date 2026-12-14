@@ -330,9 +330,9 @@ of the read (contract guide § The Granted Reads Beyond the Project; module ADR 
   an invisible one; a cut read is `page_cap`. GitHub reports the organisation's own repository totals at
   `GET /orgs/{org}`, so a listed count below them is `not_visible` too, and so is a totals read the credential cannot
   make (a failed or rate-limited probe): repositories outside the installation are invisible, and the read never
-  presents the part it sees as the whole population. `total_private_repos` is an owner's field that an installation
-  token may not receive, so the comparison covers the public population — the read's one assumption, and it fails in
-  the safe direction. A target name with a path segment is refused before anything is sent: a GitHub organisation is
+  presents the part it sees as the whole population. GitHub omits `total_private_repos` for an installation token; where
+  `total_private_repos` is absent, the read cannot prove no private repository sits outside the installation and answers
+  `not_visible`, so `complete` requires both `public_repos` and `total_private_repos`. A target name with a path segment is refused before anything is sent: a GitHub organisation is
   one name.
 * *`ci.code-search`* reads `GET /search/code?q=<query>+org:<organisation>&per_page=100` in the
   `application/vnd.github.text-match+json` media type, because the matched excerpt of a hit travels only there
