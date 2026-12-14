@@ -26,7 +26,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Pattern;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.provider.ci.CheckRuns;
@@ -93,23 +94,21 @@ import de.planmarshall.provider.http.TokenSource;
  *
  * @since 0.1
  */
-public final class GitHubCiProvider implements CiProvider {
+public final class GitHubCiProvider implements CiProvider, AutoCloseable {
 
     /** The provider id, equal to the derived fact {@code ci_provider} and the credential key. */
     public static final String PROVIDER_ID = "github";
 
     /** The message of a required pull-request repository, the parameter name the null contract names. */
     private static final String REPOSITORY = "repository";
+    private static final String ORGANISATION = "organisation";
     /** The reason of a {@code 404} of the files read after the pull request was read. */
     private static final String FILES_UNAVAILABLE =
             "the changed-files read of the pull request answered not found";
     /** The statuses with which GitHub refuses a merge or an enqueue and whose body the follow-up read decides. */
     private static final Set<Integer> AMBIGUOUS_REFUSAL_STATUSES = Set.of(405, 422);
-    /**
-     * The qualifiers a granted code search must not carry: the provider adds the granted organisation's own, and a
-     * second organisation, repository or user qualifier would widen or divert the search.
-     */
-    private static final Pattern FOREIGN_QUALIFIER = Pattern.compile("(?is)(?:^|\\s)(?:org|repo|user):");
+    private static final Set<String> DISALLOWED_OPERATORS = Set.of("OR", "NOT");
+    private static final Set<String> DISALLOWED_QUALIFIERS = Set.of("org", "repo", "user");
     /** The refusal texts with which GitHub answers that the head moved since the barrier evaluated it. */
     private static final List<String> HEAD_MOVED_MARKERS =
             List.of("head branch was modified", "expected head oid");
@@ -130,6 +129,15 @@ public final class GitHubCiProvider implements CiProvider {
             DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ssxxx", Locale.ROOT)
                     .withResolverStyle(ResolverStyle.STRICT));
 
+    private record InstallationKey(String owner, @Nullable String repository) {
+    }
+
+    private record GrantedClientKey(String owner, @Nullable String repository, GitHubOperation operation) {
+    }
+
+    private record GrantedTokenClient(AtomicReference<String> bearerToken, HttpClient http, GitHubClient client) {
+    }
+
     private final String origin;
     private final HttpClient http;
     private final GitHubClient client;
@@ -139,15 +147,21 @@ public final class GitHubCiProvider implements CiProvider {
     private final GitHubClient appClient;
     @Nullable
     private final HttpClient userHttp;
+    @Nullable
+    private final InstallationTokens installationTokens;
+    private final Map<InstallationKey, Long> grantedInstallations = new ConcurrentHashMap<>();
+    private final Map<GrantedClientKey, GrantedTokenClient> grantedClients = new ConcurrentHashMap<>();
 
     private GitHubCiProvider(String origin, HttpClient http, GitHubClient client, @Nullable TokenSource tokens,
-            @Nullable GitHubClient appClient, @Nullable HttpClient userHttp) {
+            @Nullable GitHubClient appClient, @Nullable HttpClient userHttp,
+            @Nullable InstallationTokens installationTokens) {
         this.origin = RepositoryRef.normaliseOrigin(Objects.requireNonNull(origin, "origin"));
         this.http = Objects.requireNonNull(http, "http");
         this.client = Objects.requireNonNull(client, "client");
         this.tokens = tokens;
         this.appClient = appClient;
         this.userHttp = userHttp;
+        this.installationTokens = installationTokens;
     }
 
     /**
@@ -161,12 +175,13 @@ public final class GitHubCiProvider implements CiProvider {
      */
     public static GitHubCiProvider forToken(String origin, HttpClient http, TokenSource tokens) {
         return new GitHubCiProvider(origin, http, new GitHubClient(http, GitHubClient.GRAPHQL_PATH),
-                Objects.requireNonNull(tokens, "tokens"), null, null);
+                Objects.requireNonNull(tokens, "tokens"), null, null, null);
     }
 
     /**
      * A provider acting as a GitHub App: the App JWT for its own identity and the user access token for the
-     * operator's login and for every write.
+     * operator's login and for every write. Without {@link InstallationTokens}, granted reads are refused rather than
+     * served by the repository installation token.
      *
      * @param origin    the forge's web origin the provider is bound to
      * @param http      the HTTP base on the API origin, authenticated with an installation token for the reads
@@ -176,8 +191,25 @@ public final class GitHubCiProvider implements CiProvider {
      * @throws IllegalArgumentException if the origin is not an https origin without a path
      */
     public static GitHubCiProvider forApp(String origin, HttpClient http, GitHubClient appClient, HttpClient userHttp) {
+        return forApp(origin, http, appClient, userHttp, null);
+    }
+
+    /**
+     * A provider acting as a GitHub App with an {@link InstallationTokens} minter for organisation-scoped granted
+     * reads, the App JWT for installation lookups and its own identity, and the user access token for writes.
+     *
+     * @param origin             the forge's web origin the provider is bound to
+     * @param http               the HTTP base on the API origin, authenticated with a repository installation token
+     * @param appClient          the GitHub client on the App-JWT-authenticated API
+     * @param userHttp           the HTTP base authenticated with the user access token
+     * @param installationTokens minter for organisation-scoped tokens of granted reads, or {@code null} when none
+     * @return the provider
+     * @throws IllegalArgumentException if the origin is not an https origin without a path
+     */
+    public static GitHubCiProvider forApp(String origin, HttpClient http, GitHubClient appClient, HttpClient userHttp,
+            @Nullable InstallationTokens installationTokens) {
         return new GitHubCiProvider(origin, http, new GitHubClient(http, GitHubClient.GRAPHQL_PATH), null,
-                appClient, userHttp);
+                appClient, userHttp, installationTokens);
     }
 
     @Override
@@ -452,7 +484,8 @@ public final class GitHubCiProvider implements CiProvider {
         var entries = Objects.requireNonNull(rows.value()).stream()
                 .map(row -> new PullRequestLookup.Entry(new PullRequestRef(repository, row.number()), row.state()))
                 .toList();
-        return Result.ok(new PullRequestLookup(entries, rows.complete()));
+        var lookup = new PullRequestLookup(entries, rows.complete());
+        return Result.ok(lookup, lookup.complete());
     }
 
     @Override
@@ -468,7 +501,7 @@ public final class GitHubCiProvider implements CiProvider {
         String owner = repository.ownerOrPath();
         String name = repository.name();
         GitHubClient writer = userClient();
-        // a retry reads the state first, so it posts no second comment
+        // a retry reads the state first, so it posts no second comment when closed or when a marked comment exists
         Result<PullRequest.State> state = writer.pullRequestState(owner, name, pullRequest.number());
         if (!state.isOk()) {
             return state.asFailure();
@@ -482,11 +515,28 @@ public final class GitHubCiProvider implements CiProvider {
 
     private static Result<PullRequestClosure> commentThenClose(GitHubClient writer, String owner, String name,
             int number, String reason) {
-        Result<String> comment = writer.postComment(owner, name, number, reason);
-        if (!comment.isOk()) {
-            return comment.asFailure();
+        Result<List<GitHubClient.CommentRow>> existing = writer.issueComments(owner, name, number);
+        if (!existing.isOk()) {
+            return existing.asFailure();
         }
-        String commentId = Objects.requireNonNull(comment.value());
+        Optional<String> existingId = Objects.requireNonNull(existing.value()).stream()
+                .filter(row -> PullRequestClosure.matchesCloseReason(row.body(), reason))
+                .map(GitHubClient.CommentRow::id)
+                .findFirst();
+        if (existingId.isEmpty() && !existing.complete()) {
+            return Result.ok(PullRequestClosure.commentPostedCloseFailedUnknown(), false);
+        }
+        String commentId;
+        if (existingId.isPresent()) {
+            commentId = existingId.get();
+        } else {
+            Result<String> comment = writer.postComment(owner, name, number,
+                    PullRequestClosure.markedReason(reason));
+            if (!comment.isOk()) {
+                return comment.asFailure();
+            }
+            commentId = Objects.requireNonNull(comment.value());
+        }
         Result<Boolean> close = writer.closePullRequest(owner, name, number);
         return close.isOk() ? Result.ok(PullRequestClosure.closed(commentId))
                 : Result.ok(PullRequestClosure.commentPostedCloseFailed(commentId));
@@ -546,7 +596,12 @@ public final class GitHubCiProvider implements CiProvider {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
         String organisation = ((GrantedTarget.Organisation) target).name();
-        Result<GitHubClient.OrganisationRead> read = client.organisationRepositories(organisation);
+        Result<GitHubClient> readClient = grantedClient(organisation, null, GitHubOperation.GRANTED_READ);
+        if (!readClient.isOk()) {
+            return readClient.asFailure();
+        }
+        Result<GitHubClient.OrganisationRead> read = Objects.requireNonNull(readClient.value())
+                .organisationRepositories(organisation);
         if (!read.isOk()) {
             return read.asFailure();
         }
@@ -559,7 +614,8 @@ public final class GitHubCiProvider implements CiProvider {
             }
             repositories.add(Objects.requireNonNull(repository.value()));
         }
-        return Result.ok(new OrganisationRepositories(repositories, page.completeness()));
+        var result = new OrganisationRepositories(repositories, page.completeness());
+        return Result.ok(result, result.completeness().complete());
     }
 
     @Override
@@ -571,13 +627,18 @@ public final class GitHubCiProvider implements CiProvider {
         if (query.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the search text is never blank");
         }
-        Optional<String> qualifier = qualifierRefusal(query);
+        Optional<String> qualifier = queryRefusal(query);
         if (qualifier.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, qualifier.get());
         }
         // the organisation qualifier is the provider's, so the search cannot leave the granted target
         String organisation = ((GrantedTarget.Organisation) target).name();
-        Result<GitHubClient.SearchAnswer> read = client.codeSearch(query + " org:" + organisation);
+        Result<GitHubClient> readClient = grantedClient(organisation, null, GitHubOperation.GRANTED_READ);
+        if (!readClient.isOk()) {
+            return readClient.asFailure();
+        }
+        Result<GitHubClient.SearchAnswer> read = Objects.requireNonNull(readClient.value())
+                .codeSearch(query + " org:" + organisation);
         if (!read.isOk()) {
             return read.asFailure();
         }
@@ -590,7 +651,8 @@ public final class GitHubCiProvider implements CiProvider {
             }
             matches.add(new CodeSearchMatch(Objects.requireNonNull(repository.value()), hit.path(), hit.excerpt()));
         }
-        return Result.ok(new CodeSearch(matches, answer.completeness()));
+        var result = new CodeSearch(matches, answer.completeness());
+        return Result.ok(result, result.completeness().complete());
     }
 
     @Override
@@ -604,7 +666,13 @@ public final class GitHubCiProvider implements CiProvider {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
         RepositoryRef addressed = Objects.requireNonNull(repository.value());
-        return client.repositoryFile(addressed.ownerOrPath(), addressed.name(), path, ref);
+        Result<GitHubClient> readClient = grantedClient(addressed.ownerOrPath(), addressed.name(),
+                GitHubOperation.GRANTED_READ);
+        if (!readClient.isOk()) {
+            return readClient.asFailure();
+        }
+        return Objects.requireNonNull(readClient.value()).repositoryFile(addressed.ownerOrPath(), addressed.name(),
+                path, ref);
     }
 
     @Override
@@ -614,7 +682,94 @@ public final class GitHubCiProvider implements CiProvider {
             return repository.asFailure();
         }
         RepositoryRef addressed = Objects.requireNonNull(repository.value());
-        return client.labels(addressed.ownerOrPath(), addressed.name());
+        Result<GitHubClient> readClient = grantedClient(addressed.ownerOrPath(), addressed.name(),
+                GitHubOperation.LABELS_READ);
+        if (!readClient.isOk()) {
+            return readClient.asFailure();
+        }
+        return Objects.requireNonNull(readClient.value()).labels(addressed.ownerOrPath(), addressed.name());
+    }
+
+    private Result<GitHubClient> grantedClient(String owner, @Nullable String repository, GitHubOperation operation) {
+        if (appClient == null) {
+            return Result.ok(client);
+        }
+        if (installationTokens == null) {
+            return Result.of(Result.Outcome.REJECTED, "the App has no organisation installation");
+        }
+        var target = new InstallationKey(owner, repository);
+        Result<Long> installationId = installationIdFor(target);
+        if (!installationId.isOk()) {
+            return installationId.asFailure();
+        }
+        Result<InstallationTokens.InstallationToken> minted = mintGrantedTokenWithRetry(target,
+                Objects.requireNonNull(installationId.value()), repository, operation);
+        if (!minted.isOk()) {
+            return minted.asFailure();
+        }
+        String token = Objects.requireNonNull(minted.value()).token();
+        GrantedTokenClient cached = grantedClients.computeIfAbsent(new GrantedClientKey(owner, repository, operation),
+                _ -> newGrantedClient(token));
+        cached.bearerToken().set(token);
+        return Result.ok(cached.client());
+    }
+
+    private Result<InstallationTokens.InstallationToken> mintGrantedTokenWithRetry(InstallationKey target,
+            long initialInstallationId, @Nullable String repository, GitHubOperation operation) {
+        Result<InstallationTokens.InstallationToken> minted = mintGrantedToken(initialInstallationId, repository,
+                operation);
+        if (minted.outcome() != Result.Outcome.NOT_FOUND) {
+            return minted;
+        }
+        // Only invalidate when minting reports a retired installation; rate limits and transient errors keep the cache.
+        grantedInstallations.remove(target, initialInstallationId);
+        Result<Long> refreshed = installationIdFor(target);
+        if (!refreshed.isOk()) {
+            return refreshed.asFailure();
+        }
+        return mintGrantedToken(Objects.requireNonNull(refreshed.value()), repository, operation);
+    }
+
+    private Result<InstallationTokens.InstallationToken> mintGrantedToken(long installationId,
+            @Nullable String repository, GitHubOperation operation) {
+        InstallationTokens minter = Objects.requireNonNull(installationTokens);
+        return repository == null
+                ? minter.organisationToken(installationId, operation)
+                : minter.token(installationId, repository, operation);
+    }
+
+    private GrantedTokenClient newGrantedClient(String initialToken) {
+        var bearerToken = new AtomicReference<>(initialToken);
+        var scopedHttp = new HttpClient(http.endpoint(), () -> Optional.of(bearerToken.get()),
+                InstallationTokens.HEADERS);
+        return new GrantedTokenClient(bearerToken, scopedHttp, new GitHubClient(scopedHttp, GitHubClient.GRAPHQL_PATH));
+    }
+
+    @Override
+    public void close() {
+        grantedClients.values().forEach(entry -> entry.http().close());
+        grantedClients.clear();
+    }
+
+    private Result<Long> installationIdFor(InstallationKey target) {
+        Long cached = grantedInstallations.get(target);
+        if (cached != null) {
+            return Result.ok(cached);
+        }
+        GitHubClient lookupClient = Objects.requireNonNull(appClient);
+        Result<Long> lookup = target.repository() == null
+                ? lookupClient.organisationInstallationId(target.owner())
+                : lookupClient.repositoryInstallationId(target.owner(), target.repository());
+        if (lookup.isOk()) {
+            long id = Objects.requireNonNull(lookup.value());
+            grantedInstallations.putIfAbsent(target, id);
+            return Result.ok(id);
+        }
+        if (lookup.outcome() == Result.Outcome.NOT_FOUND) {
+            String scope = target.repository() == null ? ORGANISATION : REPOSITORY;
+            return Result.of(Result.Outcome.REJECTED, "the App has no installation for the " + scope);
+        }
+        return lookup.asFailure();
     }
 
     /**
@@ -630,17 +785,76 @@ public final class GitHubCiProvider implements CiProvider {
     }
 
     /**
-     * The qualifiers a caller's own query must not carry: the provider adds the granted organisation's qualifier, and
-     * a second organisation, repository or user qualifier would let the search leave the grant's target. The match is
-     * on a qualifier boundary, so a search text that merely contains the letters is no refusal.
+     * Allow-lists a caller's granted search query: only plain terms and balanced double-quoted phrases are permitted,
+     * with no parentheses, no {@code OR} or {@code NOT} boolean operators, no backslash escapes and no {@code org:},
+     * {@code repo:} or {@code user:} qualifiers, so GitHub's query precedence cannot escape or swallow the appended
+     * organisation qualifier (module ADR {@code provider-github/001}).
      *
      * @param query the search text
-     * @return the reason the query is refused; empty when the provider's qualifier is the only one
+     * @return the reason the query is refused; empty when the query fits the allow-list
      */
-    private static Optional<String> qualifierRefusal(String query) {
-        return FOREIGN_QUALIFIER.matcher(query).find()
-                ? Optional.of("the query carries no search qualifier of its own")
-                : Optional.empty();
+    private static Optional<String> queryRefusal(String query) {
+        int index = skipWhitespace(query, 0);
+        while (index < query.length()) {
+            int next = nextAllowedTokenEnd(query, index);
+            if (next < 0) {
+                return Optional.of(query.charAt(index) == '"'
+                        ? "the query carries an unclosed or malformed quote"
+                        : "the query carries no grouping, operator or scope qualifier of its own");
+            }
+            index = skipWhitespace(query, next);
+        }
+        return Optional.empty();
+    }
+
+    private static int skipWhitespace(String text, int start) {
+        int index = start;
+        while (index < text.length() && Character.isWhitespace(text.charAt(index))) {
+            index++;
+        }
+        return index;
+    }
+
+    private static int nextAllowedTokenEnd(String query, int index) {
+        if (query.charAt(index) == '"') {
+            return quotedPhraseEnd(query, index);
+        }
+        int end = index;
+        while (end < query.length() && !Character.isWhitespace(query.charAt(end))) {
+            end++;
+        }
+        return isAllowedPlainTerm(query.substring(index, end)) ? end : -1;
+    }
+
+    private static int quotedPhraseEnd(String query, int start) {
+        int close = query.indexOf('"', start + 1);
+        if (close <= start + 1) {
+            return -1;
+        }
+        if (close + 1 < query.length() && !Character.isWhitespace(query.charAt(close + 1))) {
+            return -1;
+        }
+        return query.substring(start + 1, close).indexOf('\\') >= 0 ? -1 : close + 1;
+    }
+
+    private static boolean isAllowedPlainTerm(String token) {
+        if (token.indexOf('"') >= 0 || token.indexOf('(') >= 0 || token.indexOf(')') >= 0
+                || token.indexOf('\\') >= 0) {
+            return false;
+        }
+        if (DISALLOWED_OPERATORS.contains(token.toUpperCase(Locale.ROOT))) {
+            return false;
+        }
+        int colon = token.indexOf(':');
+        if (colon > 0) {
+            String prefix = token.substring(0, colon).toLowerCase(Locale.ROOT);
+            while (!prefix.isEmpty()
+                    && (prefix.charAt(0) == '-' || prefix.charAt(0) == '+' || prefix.charAt(0) == '!')) {
+                prefix = prefix.substring(1);
+            }
+            return !DISALLOWED_QUALIFIERS.contains(prefix);
+        }
+        return true;
     }
 
     /**

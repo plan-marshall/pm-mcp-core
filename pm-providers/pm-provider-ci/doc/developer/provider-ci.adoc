@@ -99,7 +99,7 @@ read reached the end of the queue.
 |link:{src}/CheckRuns.java[`CheckRuns`]
 |The answer of `ci.checks`: the checks of one commit (`Check`: name, `State`, `Conclusion`) and the read's `Completeness`
 (`COMPLETE`, `INCOMPLETE` with its cause). `green()` is the only accessor a consumer reads, and it answers `false` for
-every incomplete read.
+every incomplete read and for a complete empty check list (`hasChecks()` tells separately whether any check was seen).
 
 |link:{src}/PullRequestCreation.java[`PullRequestCreation`]
 |The input of `ci.pr-create` (repository, head and base branch, title, body, draft) and its answer `Created` (the new
@@ -304,7 +304,8 @@ answers `CheckRuns`: each check's name, `State` and `Conclusion`, and the read's
 GitHub always attempts the check-run read first. A credential the forge refuses for the Checks API (a fine-grained
 personal access token cannot call it) gets the commit statuses and the check suites the credential can see, and the
 answer is `INCOMPLETE` with its cause. A page cap is `INCOMPLETE` too, never `COMPLETE`. An incomplete read is never
-green, however green the checks it did see: `CheckRuns.green()` answers `false` for it, so the result type itself
+green, however green the checks it did see, and a complete empty check list is never green either: `CheckRuns.green()`
+answers `false` for both while `CheckRuns.hasChecks()` reports whether any check was seen, so the result type itself
 carries the rule (module ADR `provider-ci/020`). A response that lacks a required member is `FAILED`, never a
 defaulted value. GitLab maps the commit's statuses and the jobs of the commit's pipelines.
 
@@ -334,10 +335,12 @@ the source branch. A fork's head is addressed by its owner. A list the page cap 
 == The Pull-Request Close and the Run Cancel (`ci.pr-close`, `ci.cancel-run`)
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13]_
 
-`closePullRequest(PullRequestRef, String reason)` closes one pull request with a comment that names the reason, never
-merges it and leaves its head branch alone. The comment is posted first and the pull request is closed afterwards; an
-already-closed pull request is `ALREADY_CLOSED`, a merged one is `REJECTED` and is not touched, and a retry after a close that took
-effect reads the state first, so it posts no second comment. A comment that was posted and a close that failed is
+`closePullRequest(PullRequestRef, String reason)` closes one pull request with a marked reason comment
+(`<!-- plan-marshall:ci.pr-close -->`), never merges it and leaves its head branch alone. The comment is posted first and
+the pull request is closed afterwards; an already-closed pull request is `ALREADY_CLOSED`, a merged one is `REJECTED`
+and is not touched, and when still open a retry reads bounded existing comments for the marker first so it reuses the
+existing comment and posts no second one (if that read is cut before finding the marker, it posts nothing new and answers
+`COMMENT_POSTED_CLOSE_FAILED` with `null` comment id). A comment that was posted and a close that failed is
 `COMMENT_POSTED_CLOSE_FAILED`. `cancelRun(RepositoryRef, String commitSha)` cancels the runs of one head commit that are
 still in progress or queued and answers the runs it cancelled, the runs that had already finished and the runs it could
 not cancel with their cause; a run of another head is not listed at all (module ADR `provider-ci/021`). GitHub closes
@@ -405,7 +408,8 @@ list unprovable — and a group the credential cannot see).
 |===
 
 A consumer that needs the whole population treats every value but `COMPLETE` as unknown — never as "the organisation
-has no other repository", "nothing else matches" or "the file is empty". Module ADR
+has no other repository", "nothing else matches" or "the file is empty" — and `Result.complete()` mirrors the value's
+completeness across every read that carries one. Module ADR
 link:../adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[provider-ci/023] records the
 decision.
 

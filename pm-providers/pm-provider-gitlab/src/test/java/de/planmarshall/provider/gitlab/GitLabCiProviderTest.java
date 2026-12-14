@@ -1495,7 +1495,7 @@ class GitLabCiProviderTest {
 
     @ParameterizedTest(name = "detailed_merge_status {0} is behind {1}")
     @DisplayName("prObserve walks every detailed_merge_status the adapter names")
-    @CsvSource({"need_rebase, true", "mergeable, false", "approvals_syncing, null", "blocked_status, null",
+    @CsvSource({"need_rebase, true", "mergeable, null", "approvals_syncing, null", "blocked_status, null",
             "checking, null", "ci_must_pass, null", "ci_still_running, null", "commits_status, null",
             "conflict, null", "discussions_not_resolved, null", "draft_status, null", "external_status_checks, null",
             "jira_association_missing, null", "locked_lfs_files, null", "locked_paths, null",
@@ -1555,11 +1555,13 @@ class GitLabCiProviderTest {
         var pullRequest = subject.prView(MERGE_REQUEST).value();
 
         Instant after = Instant.now();
+        // Fallback taken (ADR 014): GitLab maps only need_rebase -> true; mergeable does not assert behind == false
+        Boolean expectedBehind = Boolean.TRUE.equals(row.behind()) ? Boolean.TRUE : null;
         assertAll("the row " + row.name(),
                 () -> assertEquals(row.prState(), observation.prState(), "the row's state is observed"),
                 () -> assertEquals(row.baseBranch(), observation.baseBranch(), "the row's base is observed"),
                 () -> assertEquals(row.queueState(), observation.queueState(), "the row's queue state is observed"),
-                () -> assertEquals(row.behind(), observation.behind(), "the row's behind value is observed"),
+                () -> assertEquals(expectedBehind, observation.behind(), "the row's behind value is observed"),
                 () -> assertEquals(row.mergeQueueRequired(), observation.mergeQueueRequired(),
                         "the row's queue requirement is observed"),
                 () -> assertEquals(Optional.ofNullable(row.mergeCommitSha()), observation.mergeCommit(),
@@ -1752,6 +1754,7 @@ class GitLabCiProviderTest {
 
         assertAll("the group project list",
                 () -> assertTrue(result.isOk(), "the group read answers with a value"),
+                () -> assertTrue(result.complete(), "a whole group result is complete"),
                 () -> assertEquals(List.of(new RepositoryRef(FORGE, WEB_ORIGIN, "acme", "one"),
                                 new RepositoryRef(FORGE, WEB_ORIGIN, "acme/sub", "two")), result.value().repositories(),
                         "the group path is split into owner and name"),
@@ -1769,9 +1772,28 @@ class GitLabCiProviderTest {
 
         assertAll("the invisible group",
                 () -> assertTrue(result.isOk(), "an invisible group is no error"),
+                () -> assertFalse(result.complete(), "an invisible group result is false"),
                 () -> assertEquals(CheckRuns.Completeness.NOT_VISIBLE, result.value().completeness(),
                         "a group out of sight is not_visible"),
                 () -> assertTrue(result.value().repositories().isEmpty(), "no project is claimed for it"));
+    }
+
+    @Test
+    @DisplayName("orgRepos reports a group list beyond the page bound as page_cap and incomplete Result")
+    void orgReposPageCap(MockWebServer server) {
+        granted.on("GET", GROUP_PROJECTS_PATH,
+                Routing.response(200, "[" + projectRow("acme/one") + "]",
+                        Map.of("Content-Type", "application/json",
+                                "Link", "<https://other.example/next>; rel=\"next\"")));
+        var provider = provider(server);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
+
+        assertAll("the cut group list",
+                () -> assertTrue(result.isOk(), "a cut group read answers with a value"),
+                () -> assertFalse(result.complete(), "a cut group result is incomplete"),
+                () -> assertEquals(CheckRuns.Completeness.PAGE_CAP, result.value().completeness(),
+                        "a list cut by the page bound is page_cap"));
     }
 
     @Test
@@ -1872,6 +1894,7 @@ class GitLabCiProviderTest {
 
         assertAll("the oversized file",
                 () -> assertTrue(result.isOk(), "an oversized file is a value, not a cut file"),
+                () -> assertFalse(result.complete(), "an oversized file result is incomplete"),
                 () -> assertEquals(CheckRuns.Completeness.PROVIDER_RESULT_CAP, result.value().completeness(),
                         "a file without inline content is provider_result_cap"),
                 () -> assertTrue(result.value().content().isEmpty(), "no content is claimed for it"));
@@ -1901,6 +1924,7 @@ class GitLabCiProviderTest {
 
         assertAll("the group search",
                 () -> assertTrue(result.isOk(), "the search answers with a value"),
+                () -> assertTrue(result.complete(), "a whole search result is complete"),
                 () -> assertEquals(new RepositoryRef(FORGE, WEB_ORIGIN, "acme", "tool"),
                         result.value().matches().getFirst().repository(), "the match names its repository"),
                 () -> assertEquals(excerpt, result.value().matches().getFirst().excerpt(),
@@ -1947,8 +1971,10 @@ class GitLabCiProviderTest {
 
         Result<CodeSearch> result = provider(server).codeSearch(GRANT, "needle");
 
-        assertEquals(CheckRuns.Completeness.PAGE_CAP, result.value().completeness(),
-                "a search cut by the page bound is page_cap");
+        assertAll("the cut group search",
+                () -> assertEquals(CheckRuns.Completeness.PAGE_CAP, result.value().completeness(),
+                        "a search cut by the page bound is page_cap"),
+                () -> assertFalse(result.complete(), "a cut search result is incomplete"));
     }
 
     @Test

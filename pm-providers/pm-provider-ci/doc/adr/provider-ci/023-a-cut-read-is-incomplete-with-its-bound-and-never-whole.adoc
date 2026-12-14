@@ -30,7 +30,10 @@ bounds as values of the same closed type: `PAGE_CAP` (the server's compiled page
 provider's cap on results, its `incomplete_results` flag, or a file it returns no content for) and `NOT_VISIBLE`
 (repositories the credential cannot see). `INCOMPLETE` keeps its meaning for a read whose cause the type does not
 classify — the check read's credential refusal names its cause in the record. `Completeness.complete()` is the one
-accessor a consumer asks, and only `COMPLETE` answers `true`.
+accessor a consumer asks, and only `COMPLETE` answers `true`. Whenever an operation returns a value that carries its own
+completeness (whether `CheckRuns.Completeness` or a `complete()` flag), `Result.complete()` mirrors that value's
+completeness via `Result.ok(value, complete)`, so a cut read never carries `Result.complete() == true` beside a cut
+value.
 
 `PullRequest.PathCompleteness` stays untouched: it answers the changed-path list of one pull request, a fact of a
 different read, and the two are never converted into each other. No third completeness type is introduced.
@@ -49,14 +52,18 @@ provider reads it as the visibility answer it is. GitHub reports the organisatio
 below the reported total is exactly the repositories the credential cannot see, and a totals read the credential cannot
 make is `NOT_VISIBLE` as well, because the read then cannot show the list to be whole. A rate limit is the exception:
 it is its own outcome and keeps the forge's reset instant, so a rate-limited probe fails the read instead of answering
-`not_visible`. GitHub returns `total_private_repos` to an owner only, so the comparison covers the population the answer
-names; that premise is the one assumption this check rests on, and it fails in the safe direction (the read never
-answers `COMPLETE` on a population it could not compare).
+`not_visible`. GitHub returns `total_private_repos` to an owner only and omits it for an installation token; where
+`total_private_repos` is absent, the read cannot show that no private repository sits outside the installation and
+therefore answers `NOT_VISIBLE` rather than `COMPLETE` (even for an empty list matching `public_repos == 0`). Only an
+answer carrying both `public_repos` and `total_private_repos` with `listed >= public_repos + total_private_repos`
+proves `COMPLETE`.
 
 === A path that is no file is a closed refusal
 `ci.repo-file` answers a directory, a symbolic link and a submodule as `REJECTED` with one of the closed
-`RepositoryFile.Refusal` details, and follows none of them. GitHub's contents read names the entry type directly;
-GitLab's file read hands out a symbolic link's target as content, so the entry is classified from its directory's tree
+`RepositoryFile.Refusal` details, and follows none of them. GitHub's contents read names `dir`, `symlink`, and `submodule`
+directly when a link is classified explicitly, and when `/contents/` returns `type: file` (which resolves internal
+symlinks on GitHub), `GitHubClient` also reads the parent Git tree (`120000` -> `SYMBOLIC_LINK`; module ADR
+`provider-github/001`). GitLab's file read hands out a symbolic link's target as content, so the entry is classified from its directory's tree
 entry (its mode `040000`, `120000` or `160000`) before the file is read. A path with a segment outside the repository
 is refused before anything is sent.
 
@@ -66,15 +73,15 @@ A file the forge returns no content for — GitHub above its one-megabyte inline
 === What each forge reports of its own coverage
 
 The guard compares a list with the total the forge reports, and only with what it reports. GitHub reports the
-organisation's repository counts, so a partly visible organisation is `NOT_VISIBLE`; its private count is an owner's
-field and may be absent, so the comparison then covers the public population, and a private repository outside the
-installation is reported by no field the credential can read. GitLab reports no group-wide project total, so a project
+organisation's repository counts, so a partly visible organisation is `NOT_VISIBLE`; its private count (`total_private_repos`)
+is an owner's field that an installation token does not receive, so whenever `total_private_repos` is absent the read
+cannot prove the installation covers private repositories and fails closed as `NOT_VISIBLE`. GitLab reports no group-wide project total, so a project
 the credential cannot see inside a visible group is not detectable: the read is `COMPLETE` over the projects the
-credential sees, and the limitation is recorded here rather than claimed away. The entry type of a file read is the
-forge's own answer too — GitHub types a symbolic link as `symlink`, GitLab hands out its mode in the tree entry — and a
-forge that returned a link's target under another type could not be told apart by any field of the response; GitLab's
-classified blob identity therefore travels to the file read, so an entry that changes between the two reads is refused
-instead of handed out.
+credential sees, and the limitation is recorded here rather than claimed away. On both forges, the file read cross-checks
+the raw tree entry mode and blob identity before serving content: GitHub resolves internal file symlinks as `type: file`,
+so `GitHubClient` verifies the parent Git tree entry mode (`120000` for symbolic links) and blob identity (module ADR
+`provider-github/001`), and GitLab classifies from its directory listing's tree mode and blob identity, refusing any
+entry that changes between the two reads.
 
 `ci.labels` mints `issues: read` beside `metadata: read` (`GitHubOperation.LABELS_READ`), because GitHub answers the
 labels of a private repository only for a token that carries the Issues permission; the App's permission list already
