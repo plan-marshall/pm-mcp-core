@@ -11,7 +11,9 @@ text too, so no second grammar of the configuration syntax remains; every open o
 itself; the listing applies its row bound while it reads; and a lock that was not taken holds one operation instead of
 the project. Amended 2026-12-09 by PLAN-V2-286: the hold of a lock that was not taken ends at the next operation that
 obtains the lock and reads a consistent stored state, not only at one that writes, and an interrupt of the lock wait is
-such a lock not taken and is retried.
+such a lock not taken and is retried. Amended 2026-12-14 by PLAN-CL-04: a `~user` include value is unresolvable and
+fail-closed (link:029-a-tilde-user-include-is-unresolvable.adoc[ADR 029]), and a malformed `PATH` entry fails the
+listing's program resolution closed.
 
 == Date
 
