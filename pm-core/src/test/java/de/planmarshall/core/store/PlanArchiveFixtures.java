@@ -64,7 +64,7 @@ class PlanArchiveFixtures {
     }
 
     private static WorkflowStatus status(String planId, String phase, @Nullable String outcome) {
-        return statusWithRetained(planId, phase, outcome == null ? Map.of() : Map.of("outcome", "\"" + outcome + "\""));
+        return statusOf(planId, phase, outcome);
     }
 
     /**
@@ -74,21 +74,8 @@ class PlanArchiveFixtures {
      * @return the status document of a plan
      */
     static WorkflowStatus statusOf(String planId, String phase, @Nullable String outcome) {
-        return status(planId, phase, outcome);
-    }
-
-    /**
-     * A status whose retained {@code outcome} is the raw JSON text given, so a test can write a malformed member.
-     *
-     * @param planId     the plan
-     * @param rawOutcome the raw JSON text of the outcome member
-     * @return the status document of a plan
-     */
-    static WorkflowStatus statusWithRawOutcome(String planId, String rawOutcome) {
-        return statusWithRetained(planId, "completed", Map.of("outcome", rawOutcome));
-    }
-
-    private static WorkflowStatus statusWithRetained(String planId, String phase, Map<String, String> retained) {
+        var parsed = outcome == null ? null : PlanOutcome.of(outcome).orElseThrow(
+                () -> new IllegalArgumentException("not a plan outcome: " + outcome));
         var at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
         return WorkflowStatus.builder()
                 .scopeType(JournalScopeType.PLAN)
@@ -101,10 +88,11 @@ class PlanArchiveFixtures {
                 .retryCounters(RetryCounters.empty())
                 .activeJobs(Map.of())
                 .activeTasks(Map.of())
+                .outcome(parsed)
                 .createdAt(at)
                 .phaseEnteredAt(at)
                 .updatedAt(at)
-                .retained(retained)
+                .retained(Map.of())
                 .build();
     }
 

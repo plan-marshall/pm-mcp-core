@@ -3864,3 +3864,18 @@ reading and its bounds.
 link:../adr/core-store/090-served-models-is-the-distinct-models-or-unmeasured.adoc[ADR core-store/090]:
 `served_models` is the distinct models in order, or `unmeasured` — never an empty array and never a default.
 
+
+== The Plan Outcome
+
+`WorkflowStatus.outcome` is the closed `PlanOutcome`: `merged`, `handed_back`, `returned`, `no_change`, `cancelled`,
+`abandoned`, `released` or `aborted`. It is set exactly once the phase is `completed` or `aborted`, and its kind names
+that phase: the four ends of a plan that ran to its end are `completed`, the four of `plan.aborted` are `aborted`. The
+record refuses a non-null outcome before the terminal and an outcome that names another phase than the status holds, and
+the codec refuses a document whose `outcome` lies outside the closed list. `PlanArchive.isEnded` reads the typed
+outcome, so a completed plan without one is not archived.
+
+`PlanOutcome.classify(WorkflowStatus)` is the one classification of an end: a plan held by an integrity hold is
+`aborted`, a paused one is `abandoned`, and a running, pausing, waiting or held plan is `cancelled`. A terminal plan has
+no end to classify and is refused. The status carries no reason member for a plan: the operator's reason travels in the
+audit record and in the report `plan.ended`, and `terminal_reason` stays the epic's
+(link:../../../pm-workflow/doc/adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR workflow-task 008]).

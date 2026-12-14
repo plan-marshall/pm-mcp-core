@@ -21,7 +21,7 @@ import de.planmarshall.core.store.LockKey;
  * {@link LockTransaction#holds(LockKey)} for the keys a transaction acquired until it closes.
  */
 // Every datum in this class is a contract: the class is a lock-manager double and holds no test data.
-final class TestLocks implements LockManager {
+public final class TestLocks implements LockManager {
 
     @Override
     public LockTransaction openTransaction() {

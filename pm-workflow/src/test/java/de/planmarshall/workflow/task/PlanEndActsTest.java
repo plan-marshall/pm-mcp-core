@@ -1,0 +1,471 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.task;
+
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.Serial;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+
+import org.easymock.EasyMock;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.queue.QueueStore;
+import de.planmarshall.core.queue.QueueTaskRecord.Status;
+import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.spi.ScopeEnd;
+import de.planmarshall.core.spi.WorkerEndPort;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.LessonFrontMatter.Audience;
+import de.planmarshall.core.store.LessonFrontMatter.Category;
+import de.planmarshall.core.store.LessonFrontMatter.Provenance;
+import de.planmarshall.core.store.LessonFrontMatter.Remedy;
+import de.planmarshall.core.store.LessonFrontMatter.Source;
+import de.planmarshall.core.store.LessonId;
+import de.planmarshall.core.store.LessonResolution;
+import de.planmarshall.core.store.LessonStore;
+import de.planmarshall.core.store.LessonStore.NewLesson;
+import de.planmarshall.core.store.PlanArchiveRecovery;
+import de.planmarshall.core.store.PlanOutcome;
+import de.planmarshall.core.store.PlanPauseRecord;
+import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.core.store.RetryCounters;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.workflow.task.PlanEndActs.Decision;
+import de.planmarshall.workflow.task.PlanEndActs.Ended;
+import de.planmarshall.workflow.task.PlanEndActs.Prepared;
+import de.planmarshall.workflow.task.PlanEndActs.PullRequestDisposition;
+import de.planmarshall.workflow.task.PlanEndActs.Refused;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The operator's end of a plan and the end transaction behind it (PM-WF-23; State Catalogue § Cancelling and Abandoning
+ * Archive): the classification by the plan's activity and pending condition, the required reason, the refusal of an
+ * ended plan, the confirmation facts, the typed outcome archived with its reason, the crash between the status write and
+ * the move that the archive recovery finishes, the released lesson claim and the matched control of a plan that claimed
+ * none, and the release of a paused plan as {@code released}.
+ * <p>
+ * The plan and project ids, the channel, the device id, the lesson id and the instants are the fixture's contract.
+ */
+@EnableGeneratorController
+@DisplayName("Plan end acts")
+class PlanEndActsTest {
+
+    private static final String PROJECT = "project-a";
+    private static final String PLAN = TaskFixtures.PLAN;
+    private static final String OTHER_PLAN = "plan-other";
+    private static final String DEVICE = "dev-0123456789ab";
+    private static final String RUNNING_PHASE = "phase-5-execute";
+    private static final String ENDED_PHASE = "aborted";
+    private static final String STATE = "execute.first";
+    private static final String REASON = "the operator moved on";
+    private static final String QUEUE_TASK = "qt-0000000000000001";
+    private static final Instant AT = Instant.parse("2026-12-14T10:00:00Z");
+    private static final Clock CLOCK = Clock.fixed(AT, ZoneOffset.UTC);
+
+    @TempDir
+    Path base;
+
+    private TestLocks locks;
+    private List<AuditEvent> events;
+    private ReportSink reports;
+    private TaskProtocol protocol;
+    private QueueStore queue;
+    private PlanEndActs acts;
+    private int lessonSequence;
+
+    @BeforeEach
+    void setUp() {
+        TaskFixtures.reseed();
+        locks = new TestLocks();
+        events = new ArrayList<>();
+        reports = createMock(ReportSink.class);
+        queue = QueueStore.ofProject(base, PROJECT, locks);
+        protocol = TaskProtocol.builder(queue, locks).build();
+        acts = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports);
+    }
+
+    private static WorkerEndPort idlePort() {
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        var ended = new WorkerEndPort.EndResult.Ended(0);
+        // EasyMock's default for a non-void method is not used: the port answers an ended plan with no jobs.
+        expectEnded(workers, ended);
+        replay(workers);
+        return workers;
+    }
+
+    private static void expectEnded(WorkerEndPort workers, WorkerEndPort.EndResult.Ended ended) {
+        EasyMock.expect(workers.end(EasyMock.anyObject())).andReturn(ended).anyTimes();
+    }
+
+    private void expectReportOnce() {
+        EasyMock.expect(reports.report(EasyMock.eq(ReportKind.PLAN_ENDED),
+                EasyMock.anyObject(), EasyMock.anyObject(),
+                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null);
+    }
+
+    private void writeStatus(WorkflowStatus status) {
+        var store = new WorkflowStatusStore(scope());
+        try {
+            Files.createDirectories(store.store().getParent());
+            Files.write(store.store(), WorkflowStatusCodec.write(status));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private JournalScope scope() {
+        return JournalScope.plan(base, PROJECT, PLAN);
+    }
+
+    private WorkflowStatus readStatus() {
+        return new WorkflowStatusStore(scope()).read().orElseThrow();
+    }
+
+    private WorkflowStatus status(String phase, @Nullable PlanPauseRecord pause,
+            WorkflowStatus.@Nullable PendingCondition condition, @Nullable PlanOutcome outcome) {
+        return WorkflowStatus.builder()
+                .scopeType(JournalScopeType.PLAN)
+                .scopeId(PLAN)
+                .phase(phase)
+                .state(STATE)
+                .callStack(List.of())
+                .policyCounters(Map.of())
+                .waiverRequests(List.of())
+                .retryCounters(RetryCounters.empty())
+                .activeJobs(Map.of())
+                .activeTasks(Map.of())
+                .outcome(outcome)
+                .pause(pause)
+                .pendingCondition(condition)
+                .createdAt(AT)
+                .phaseEnteredAt(AT)
+                .updatedAt(AT)
+                .retained(Map.of())
+                .build();
+    }
+
+    private static PlanPauseRecord pause(@Nullable Instant reachedAt) {
+        return new PlanPauseRecord(PlanPauseRecord.AFTER_TASK, AT, reachedAt, PlanPauseRecord.CLI, null);
+    }
+
+    private static WorkflowStatus.PendingCondition integrityHold() {
+        return WorkflowStatus.PendingCondition.builder()
+                .kind("integrity_breach")
+                .remedyAttempts(0)
+                .integrity(WorkflowStatus.Integrity.builder()
+                        .kind("store_tampered")
+                        .store("mcp/status.json")
+                        .recordedDigest("0".repeat(64))
+                        .currentDigest("1".repeat(64))
+                        .build())
+                .facts("{}")
+                .raisedAt(AT)
+                .build();
+    }
+
+    private Decision prepare(String reason) {
+        return acts.prepare(PLAN, reason, ScopeEnd.Channel.CLI, null, PullRequestDisposition.LEAVE_OPEN, AT);
+    }
+
+    private Ended end() {
+        return acts.end(PLAN, REASON, ScopeEnd.Channel.CLI, null, PullRequestDisposition.CLOSE_WITH_COMMENT, AT);
+    }
+
+    @Test
+    @DisplayName("a blank reason is refused before any status is read")
+    void blankReasonIsRefused() {
+        var thrown = assertThrows(IllegalArgumentException.class, () -> prepare(" "),
+                "a blank reason is refused before the read");
+
+        assertFalse(thrown.getMessage().isBlank(), "the refusal states the missing reason");
+    }
+
+    @Test
+    @DisplayName("an ended plan is refused plan_ended")
+    void endedPlanIsRefused() {
+        writeStatus(status(ENDED_PHASE, null, null, PlanOutcome.CANCELLED));
+
+        var decision = prepare(REASON);
+
+        var refused = assertInstanceOf(Refused.class, decision, "an ended plan offers no end");
+        assertEquals(PlanActRefusal.PLAN_ENDED, refused.refusal(), "the refusal is plan_ended");
+    }
+
+    @Test
+    @DisplayName("a running plan is cancelled and the confirmation names what it stops")
+    void runningPlanIsCancelled() {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+
+        var decision = prepare(REASON);
+
+        var prepared = assertInstanceOf(Prepared.class, decision, "a running plan offers its end");
+        var confirmation = prepared.confirmation();
+        assertAll("the confirmation",
+                () -> assertEquals(PlanOutcome.CANCELLED, confirmation.outcome(),
+                        "a running plan's end is cancelled"),
+                () -> assertEquals(WorkflowStatus.Activity.RUNNING, confirmation.activity(),
+                        "the confirmation names the running activity"),
+                () -> assertEquals(STATE, confirmation.state(), "the confirmation names the state it stops"),
+                () -> assertEquals(REASON, confirmation.reason(),
+                        "the confirmation carries the operator's reason"),
+                () -> assertEquals(PLAN, confirmation.planId(), "the confirmation names the plan"),
+                () -> assertEquals(PullRequestDisposition.LEAVE_OPEN, confirmation.pullRequest(),
+                        "the confirmation carries the pull request's fate"));
+    }
+
+    @Test
+    @DisplayName("a paused plan is abandoned and the confirmation names the paused activity")
+    void pausedPlanIsAbandoned() {
+        writeStatus(status(RUNNING_PHASE, pause(AT), null, null));
+
+        var decision = prepare("the paused plan is given up");
+
+        var prepared = assertInstanceOf(Prepared.class, decision, "a paused plan offers its end");
+        assertAll("the paused end",
+                () -> assertEquals(PlanOutcome.ABANDONED, prepared.confirmation().outcome(),
+                        "a paused plan's end is abandoned"),
+                () -> assertEquals(WorkflowStatus.Activity.PAUSED, prepared.confirmation().activity(),
+                        "the confirmation names the paused activity"));
+    }
+
+    @Test
+    @DisplayName("a plan held by an integrity hold is aborted")
+    void integrityHoldIsAborted() {
+        writeStatus(status(RUNNING_PHASE, null, integrityHold(), null));
+
+        var decision = prepare("the store was tampered with");
+
+        var prepared = assertInstanceOf(Prepared.class, decision, "a held plan offers its end");
+        assertEquals(PlanOutcome.ABORTED, prepared.confirmation().outcome(), "an integrity hold's end aborts");
+    }
+
+    @Test
+    @DisplayName("a device on the cli channel is refused")
+    void cliChannelRejectsDevice() {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+
+        var thrown = assertThrows(IllegalArgumentException.class,
+                () -> acts.prepare(PLAN, REASON, ScopeEnd.Channel.CLI, DEVICE,
+                        PullRequestDisposition.CLOSE_WITH_COMMENT, AT),
+                "a device on the cli channel is refused");
+
+        assertFalse(thrown.getMessage().isBlank(), "a cli act carrying a device is refused");
+    }
+
+    @Test
+    @DisplayName("the end writes the outcome, archives the plan and reports it once")
+    void endArchivesWithItsOutcome() {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
+        expectReportOnce();
+        replay(reports);
+
+        var ended = assertInstanceOf(Ended.Done.class, end(), "the running plan ends");
+
+        var task = queue.read(QUEUE_TASK).orElseThrow();
+        var archive = ended.archiveDirectory();
+        var archived = WorkflowStatusCodec.read(archive.resolve("mcp/status.json"),
+                readBytes(archive.resolve("mcp/status.json")));
+        assertAll("the end",
+                () -> assertEquals(PlanOutcome.CANCELLED, ended.confirmation().outcome(), "the end is cancelled"),
+                () -> assertEquals("aborted", archived.phase(), "the plan's phase is aborted"),
+                () -> assertEquals("plan.aborted", archived.state(), "the plan rests in plan.aborted"),
+                () -> assertEquals(PlanOutcome.CANCELLED, archived.outcome(), "the outcome is written typed"),
+                () -> assertNull(archived.terminalReason(), "terminal_reason stays the epic's"),
+                () -> assertFalse(Files.exists(scope().pathBase()), "the live directory is gone"),
+                () -> assertTrue(Files.isDirectory(archive), "the archive holds the plan"),
+                () -> assertEquals(Status.CLOSED, task.status(),
+                        "the plan's open task is closed, never re-queued"),
+                () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.PLAN_ENDED.equals(event.event())
+                        && event.details().containsValue(REASON)), "the audit carries the reason"));
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("the end of an ended plan is refused already_ended")
+    void endOfEndedPlanIsRefused() {
+        writeStatus(status(ENDED_PHASE, null, null, PlanOutcome.CANCELLED));
+
+        var ended = end();
+
+        assertEquals(new Ended.Refused(ScopeEnd.Cause.ALREADY_ENDED), ended, "a second end is refused");
+    }
+
+    @Test
+    @DisplayName("a crash between the status write and the move is finished by the archive recovery")
+    void crashBeforeTheMoveIsRecovered() {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        var stop = new StopWrite();
+        PlanEndActs.AfterCommit afterCommit = createMock(PlanEndActs.AfterCommit.class);
+        afterCommit.afterCommit();
+        expectLastCall().andThrow(stop);
+        replay(afterCommit);
+
+        var thrown = assertThrows(StopWrite.class,
+                () -> acts.end(PLAN, REASON, ScopeEnd.Channel.CLI, null, PullRequestDisposition.LEAVE_OPEN, AT,
+                        ScopeTransaction.StepHook.NONE, afterCommit),
+                "the stop halts the move");
+
+        assertAll("the stopped end",
+                () -> assertEquals(stop, thrown, "the stop exception propagates"),
+                () -> assertEquals("aborted", readStatus().phase(), "the ended status was written"),
+                () -> assertTrue(Files.exists(scope().pathBase()), "the plan stays under plans/"));
+        verify(afterCommit);
+        var recovered = PlanArchiveRecovery.recover(locks, new ProjectStore(base, PROJECT));
+        assertAll("the recovery",
+                () -> assertEquals(new PlanArchiveRecovery.Done(List.of(PLAN)), recovered,
+                        "the recovery archives the ended plan"),
+                () -> assertFalse(Files.exists(scope().pathBase()), "the live directory is gone"));
+    }
+
+    @Test
+    @DisplayName("the plan's claimed lesson is released and another plan's claim is untouched")
+    void claimedLessonIsReleased() {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        createLesson(PLAN);
+        var theirs = createLesson(OTHER_PLAN);
+        expectReportOnce();
+        replay(reports);
+
+        var ended = assertInstanceOf(Ended.Done.class, end(), "the plan ends with its own outcome");
+
+        assertAll("the lesson claims",
+                () -> assertEquals(1, ended.lessonsReleased(), "the plan's own claim is released"),
+                () -> assertTrue(lessons().claimedBy(PLAN).isEmpty(), "the plan claims no lesson any more"),
+                () -> assertEquals(List.of(theirs), lessons().claimedBy(OTHER_PLAN).stream()
+                        .map(LessonResolution.Found::lessonId).toList(), "another plan's claim is untouched"));
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("a plan that claimed no lesson releases none")
+    void unclaimedPlanReleasesNothing() {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        expectReportOnce();
+        replay(reports);
+
+        var ended = assertInstanceOf(Ended.Done.class, end(), "the unclaimed plan ends");
+
+        assertAll("the matched control",
+                () -> assertEquals(0, ended.lessonsReleased(), "no lesson call is made"),
+                () -> assertEquals(PlanOutcome.CANCELLED, ended.confirmation().outcome(), "the end is cancelled"));
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("the release of a project ends a paused plan released, never abandoned")
+    void releaseEndsPausedPlanReleased() {
+        writeStatus(status(RUNNING_PHASE, pause(AT), null, null));
+        expectReportOnce();
+        replay(reports);
+
+        var result = acts.endPlan(new ScopeEnd.PlanEnd(PLAN, ScopeEnd.Outcome.RELEASED, "project released",
+                ScopeEnd.Channel.CLI, null));
+
+        var archivedFile = new ProjectStore(base, PROJECT).directory(ProjectStore.Directory.ARCHIVE)
+                .resolve(PLAN).resolve("mcp/status.json");
+        var archived = WorkflowStatusCodec.read(archivedFile, readBytes(archivedFile));
+        assertAll("the release",
+                () -> assertEquals(ScopeEnd.Result.ended(), result, "the port answers ended"),
+                () -> assertEquals(PlanOutcome.RELEASED, archived.outcome(), "the outcome is released"));
+        verify(reports);
+    }
+
+    private LessonStore lessons() {
+        return new LessonStore(JournalScope.lessons(base, PROJECT));
+    }
+
+    private LessonId createLesson(String claimPlan) {
+        var id = new LessonId("2026-12-14-10-%03d".formatted(++lessonSequence));
+        var scope = JournalScope.lessons(base, PROJECT);
+        try {
+            Files.createDirectories(scope.pathBase());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        var store = new LessonStore(scope);
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope.lockKey());
+            var transaction = ScopeTransaction.open(lock, scope, events::add, CLOCK);
+            store.create(transaction, id, newLesson(), CLOCK);
+            transaction.commit();
+        }
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope.lockKey());
+            var transaction = ScopeTransaction.open(lock, scope, events::add, CLOCK);
+            store.claim(transaction, id, claimPlan, AT);
+            transaction.commit();
+        }
+        return id;
+    }
+
+    private static NewLesson newLesson() {
+        var statement = "check " + CoreGenerators.lowerCaseWords(20, 50).next();
+        return NewLesson.builder()
+                .title(CoreGenerators.lowerCaseWords(5, 20).next())
+                .component(CoreGenerators.lowerCaseWords(3, 12).next())
+                .category(Category.BUG)
+                .remedy(new Remedy(Remedy.Kind.CHECK, statement, null))
+                .provenance(Provenance.RUN_ARTIFACT)
+                .audience(Audience.LOCAL)
+                .derivedFromUntrusted(false)
+                .toolVersion("0.1.0")
+                .sources(List.of(new Source(Source.Kind.PLAN, CoreGenerators.lowerCaseWords(3, 12).next(), null)))
+                .body("# Lesson\n\n" + CoreGenerators.lowerCaseWords(5, 20).next() + "\n")
+                .build();
+    }
+
+    private static byte[] readBytes(Path file) {
+        try {
+            return Files.readAllBytes(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** The stop a hook throws to leave the transaction at a boundary. */
+    private static final class StopWrite extends RuntimeException {
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+    }
+}
