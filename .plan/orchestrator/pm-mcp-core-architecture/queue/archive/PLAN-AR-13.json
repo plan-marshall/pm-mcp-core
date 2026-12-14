@@ -2,10 +2,10 @@
   "id": "PLAN-AR-13",
   "slug": "discovery-jobs-of-maven-and-gradle",
   "workstream": "WS-01",
-  "status": "running",
+  "status": "shipped",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
-  "pr": "",
-  "landing": "",
+  "pr": "896",
+  "landing": "landings/PLAN-AR-13.md",
   "seq": 13
 }

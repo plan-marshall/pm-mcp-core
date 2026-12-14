@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-PV-07",
+  "slug": "granted-provider-reads",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-pv-07-granted-provider-reads",
+  "pr": "911",
+  "landing": "landings/PLAN-PV-07.md",
+  "seq": 7
+}
