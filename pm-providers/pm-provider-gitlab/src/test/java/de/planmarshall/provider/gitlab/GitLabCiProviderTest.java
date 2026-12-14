@@ -1495,7 +1495,7 @@ class GitLabCiProviderTest {
 
     @ParameterizedTest(name = "detailed_merge_status {0} is behind {1}")
     @DisplayName("prObserve walks every detailed_merge_status the adapter names")
-    @CsvSource({"need_rebase, true", "mergeable, false", "approvals_syncing, null", "blocked_status, null",
+    @CsvSource({"need_rebase, true", "mergeable, null", "approvals_syncing, null", "blocked_status, null",
             "checking, null", "ci_must_pass, null", "ci_still_running, null", "commits_status, null",
             "conflict, null", "discussions_not_resolved, null", "draft_status, null", "external_status_checks, null",
             "jira_association_missing, null", "locked_lfs_files, null", "locked_paths, null",
@@ -1555,11 +1555,13 @@ class GitLabCiProviderTest {
         var pullRequest = subject.prView(MERGE_REQUEST).value();
 
         Instant after = Instant.now();
+        // Fallback taken (ADR 014): GitLab maps only need_rebase -> true; mergeable does not assert behind == false
+        Boolean expectedBehind = Boolean.TRUE.equals(row.behind()) ? Boolean.TRUE : null;
         assertAll("the row " + row.name(),
                 () -> assertEquals(row.prState(), observation.prState(), "the row's state is observed"),
                 () -> assertEquals(row.baseBranch(), observation.baseBranch(), "the row's base is observed"),
                 () -> assertEquals(row.queueState(), observation.queueState(), "the row's queue state is observed"),
-                () -> assertEquals(row.behind(), observation.behind(), "the row's behind value is observed"),
+                () -> assertEquals(expectedBehind, observation.behind(), "the row's behind value is observed"),
                 () -> assertEquals(row.mergeQueueRequired(), observation.mergeQueueRequired(),
                         "the row's queue requirement is observed"),
                 () -> assertEquals(Optional.ofNullable(row.mergeCommitSha()), observation.mergeCommit(),

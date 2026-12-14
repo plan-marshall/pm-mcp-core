@@ -42,7 +42,7 @@ class GitLabMergeStatusTest {
     private static Map<String, Expected> expected() {
         return Map.ofEntries(
                 Map.entry("need_rebase", new Expected(Boolean.TRUE, MergeRefusal.BEHIND)),
-                Map.entry("mergeable", new Expected(Boolean.FALSE, MergeRefusal.UNKNOWN)),
+                Map.entry("mergeable", new Expected(null, MergeRefusal.UNKNOWN)),
                 Map.entry("approvals_syncing", new Expected(null, MergeRefusal.UNKNOWN)),
                 // blocked_status is the name an older GitLab answers for a blocked merge request
                 Map.entry("blocked_status", new Expected(null, MergeRefusal.BLOCKED)),
