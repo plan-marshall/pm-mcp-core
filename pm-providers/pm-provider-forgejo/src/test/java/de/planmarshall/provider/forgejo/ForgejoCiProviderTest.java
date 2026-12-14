@@ -19,6 +19,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.net.URI;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -184,6 +185,18 @@ class ForgejoCiProviderTest {
     /** @return an empty changed-file page */
     private static MockResponse noFiles() {
         return json(200, "[]");
+    }
+
+    /** @return a changed-file page of the given names */
+    private static String fileEntries(List<String> names) {
+        var json = new StringBuilder("[");
+        for (int i = 0; i < names.size(); i++) {
+            if (i > 0) {
+                json.append(',');
+            }
+            json.append("{\"filename\":\"").append(names.get(i)).append("\"}");
+        }
+        return json.append(']').toString();
     }
 
     @Test
@@ -527,6 +540,189 @@ class ForgejoCiProviderTest {
                 () -> assertEquals(PullRequestObservation.QueueState.NOT_QUEUED, observation.queueState(),
                         "Forgejo has no merge queue, so no row is queued"),
                 () -> assertNull(observation.mergeQueueRequired(), "Forgejo requires no merge queue"));
+    }
+
+    @Test
+    @DisplayName("ci.pr-view refuses a pull request on another origin")
+    void refusesAPullRequestViewOnAnotherOrigin() {
+        var other = new RepositoryRef(FORGE, OTHER_ORIGIN, owner, name);
+
+        Result<PullRequest> result = provider.prView(new PullRequestRef(other, number()));
+
+        assertAll("the refusal",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "another origin is refused"),
+                () -> assertEquals(0, routing.requests().size(), "the refusal sends no request"));
+    }
+
+    @Test
+    @DisplayName("ci.pr-view reports a failed file listing as a failure")
+    void reportsAFileListingFailure() {
+        int index = number();
+        on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), commit(),
+                commit(), true, owner, owner + "/" + name)));
+        on("GET", filesPath(index), json(404, "{\"message\":\"Not Found\"}"));
+
+        Result<PullRequest> result = provider.prView(new PullRequestRef(repository, index));
+
+        assertAll("the file listing",
+                () -> assertEquals(Result.Outcome.FAILED, result.outcome(), "a 404 after the read is a failure"),
+                () -> assertTrue(result.detail().contains("file listing"), "the detail names the file listing"));
+    }
+
+    @Test
+    @DisplayName("ci.pr-view reports a failed repository read as a failure")
+    void reportsARepositoryFailure() {
+        int index = number();
+        on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), commit(),
+                commit(), true, owner, owner + "/" + name)));
+        on("GET", filesPath(index), noFiles());
+        on("GET", repositoryPath(owner, name), json(404, "{\"message\":\"Not Found\"}"));
+
+        Result<PullRequest> result = provider.prView(new PullRequestRef(repository, index));
+
+        assertAll("the repository read",
+                () -> assertEquals(Result.Outcome.FAILED, result.outcome(), "a 404 after the read is a failure"),
+                () -> assertTrue(result.detail().contains("repository"), "the detail names the repository"));
+    }
+
+    @Test
+    @DisplayName("ci.pr-view reports a pull request without a head repository")
+    void reportsAHeadlessPullRequest() {
+        int index = number();
+        String baseSha = commit();
+        on("GET", pullRequestPath(index), json(200, "{\"number\":" + index + ",\"title\":\"x\",\"state\":\"open\","
+                + "\"user\":{\"login\":\"" + owner + "\"},\"base\":{\"ref\":\"main\",\"sha\":\"" + baseSha
+                + "\"},\"head\":{\"ref\":\"f\",\"sha\":\"" + commit() + "\"},\"merged\":false}"));
+        on("GET", filesPath(index), noFiles());
+        on("GET", repositoryPath(owner, name), json(200, repositoryBody(true)));
+
+        Result<PullRequest> result = provider.prView(new PullRequestRef(repository, index));
+
+        assertAll("the absent head",
+                () -> assertTrue(result.isOk(), "the pull request read succeeds"),
+                () -> assertEquals(Optional.empty(), result.value().headRepository(),
+                        "an answer without a head repository reports none"),
+                () -> assertFalse(result.value().headWritable(), "an absent head is not writable"));
+    }
+
+    @Test
+    @DisplayName("ci.pr-view reports a fork with the maintainer edit as writable")
+    void reportsAForkWithTheMaintainerEdit() {
+        int index = number();
+        String fork = word() + "/" + word();
+        String body = pullRequestBody(index, "open", false, "main", commit(), commit(), commit(), true, owner, fork)
+                .replace("\"allow_maintainer_edit\":false", "\"allow_maintainer_edit\":true");
+        on("GET", pullRequestPath(index), json(200, body));
+        on("GET", filesPath(index), noFiles());
+        on("GET", repositoryPath(owner, name), json(200, repositoryBody(true)));
+
+        Result<PullRequest> result = provider.prView(new PullRequestRef(repository, index));
+
+        assertAll("the maintainer edit",
+                () -> assertEquals(Optional.of(fork), result.value().headRepository().map(
+                        ref -> ref.ownerOrPath() + "/" + ref.name()), "the fork is the head"),
+                () -> assertTrue(result.value().headWritable(), "the maintainer edit makes the fork writable"));
+    }
+
+    @Test
+    @DisplayName("ci.pr-view reports a same-repository head without push as not writable")
+    void reportsASameRepositoryWithoutPush() {
+        int index = number();
+        on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), commit(),
+                commit(), true, owner, owner + "/" + name)));
+        on("GET", filesPath(index), noFiles());
+        on("GET", repositoryPath(owner, name), json(200, repositoryBody(false)));
+
+        Result<PullRequest> result = provider.prView(new PullRequestRef(repository, index));
+
+        assertFalse(result.value().headWritable(), "a read-only credential cannot write the head");
+    }
+
+    @Test
+    @DisplayName("ci.pr-view reports a head repository that is no repository path")
+    void reportsAHeadRepositoryThatIsNoPath() {
+        int index = number();
+        on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), commit(),
+                commit(), true, owner, "noslash")));
+        on("GET", filesPath(index), noFiles());
+        on("GET", repositoryPath(owner, name), json(200, repositoryBody(true)));
+
+        Result<PullRequest> result = provider.prView(new PullRequestRef(repository, index));
+
+        assertAll("the invalid head",
+                () -> assertTrue(result.isOk(), "the pull request read succeeds"),
+                () -> assertEquals(Optional.empty(), result.value().headRepository(),
+                        "a value that is no owner/name pair is no repository"),
+                () -> assertFalse(result.value().headWritable(), "an unreadable head is not writable"));
+    }
+
+    @Test
+    @DisplayName("ci.pr-view reports a head repository with a refused name")
+    void reportsAHeadRepositoryWithARefusedName() {
+        int index = number();
+        on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), commit(),
+                commit(), true, owner, "owner/..")));
+        on("GET", filesPath(index), noFiles());
+        on("GET", repositoryPath(owner, name), json(200, repositoryBody(true)));
+
+        Result<PullRequest> result = provider.prView(new PullRequestRef(repository, index));
+
+        assertEquals(Optional.empty(), result.value().headRepository(),
+                "a refused repository name is no repository");
+    }
+
+    @Test
+    @DisplayName("ci.pr-view reports the page cap of the file listing")
+    void reportsTheFileListingPageCap() {
+        int index = number();
+        var full = new ArrayList<String>();
+        for (int i = 0; i < ForgejoClient.PAGE_SIZE; i++) {
+            full.add("a/" + i);
+        }
+        on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), commit(),
+                commit(), true, owner, owner + "/" + name).replace("\"changed_files\":0",
+                "\"changed_files\":" + (ForgejoClient.PAGE_SIZE * ForgejoClient.MAX_PAGES))));
+        for (int page = 1; page <= ForgejoClient.MAX_PAGES; page++) {
+            routing.on("GET", pullRequestPath(index) + "/files?limit=" + ForgejoClient.PAGE_SIZE + "&page=" + page,
+                    request -> json(200, fileEntries(full)));
+        }
+        on("GET", repositoryPath(owner, name), json(200, repositoryBody(true)));
+
+        Result<PullRequest> result = provider.prView(new PullRequestRef(repository, index));
+
+        assertEquals(PullRequest.PathCompleteness.PAGE_CAP, result.value().pathCompleteness(),
+                "a full page at the cap is a page cap");
+    }
+
+    @Test
+    @DisplayName("ci.issue-comment refuses a comment on another origin")
+    void refusesACommentOnAnotherOrigin() {
+        var other = new RepositoryRef(FORGE, OTHER_ORIGIN, owner, name);
+
+        Result<IssueComment> result = provider.issueComment(new IssueRef(other, number()), word());
+
+        assertAll("the refusal",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "another origin is refused"),
+                () -> assertEquals(0, routing.requests().size(), "the refusal sends no request"));
+    }
+
+    @Test
+    @DisplayName("ci.whoami reports a refused credential")
+    void reportsARefusedCredential() {
+        on("GET", "/api/v1/user", json(401, "{\"message\":\"token is required\"}"));
+
+        assertEquals(Result.Outcome.AUTH_FAILED, provider.whoami(repository).outcome(),
+                "a refused credential is auth failed");
+    }
+
+    @Test
+    @DisplayName("ci.whoami reports a refused repository read")
+    void reportsARefusedPermissionRead() {
+        on("GET", "/api/v1/user", json(200, user(String.valueOf(number()), word())));
+        on("GET", repositoryPath(owner, name), json(403, "{\"message\":\"forbidden\"}"));
+
+        assertEquals(Result.Outcome.PERMISSION_DENIED, provider.whoami(repository).outcome(),
+                "a refused repository read is a permission denial");
     }
 
     @Test

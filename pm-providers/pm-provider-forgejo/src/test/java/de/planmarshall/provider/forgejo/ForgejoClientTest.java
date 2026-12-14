@@ -431,6 +431,162 @@ class ForgejoClientTest {
                 "a path of three segments is refused");
     }
 
+    @Test
+    @DisplayName("refuses a failed identity read")
+    void refusesAFailedIdentityRead() {
+        on("GET", USER, json(401, "{\"message\":\"token is required\"}"));
+
+        assertEquals(Result.Outcome.AUTH_FAILED, client.user().outcome(), "a refused credential is auth failed");
+    }
+
+    @Test
+    @DisplayName("refuses an identity without an id or a login")
+    void refusesAnIdentityWithoutIdOrLogin() {
+        on("GET", USER, json(200, "{\"login\":\"someone\"}"));
+
+        assertEquals(Result.Outcome.FAILED, client.user().outcome(), "an answer without an id fails");
+    }
+
+    @Test
+    @DisplayName("reports a missing issue as not found")
+    void reportsAMissingIssueAsNotFound() {
+        int issue = number();
+        on("GET", repository() + "/issues/" + issue, json(404, "{\"message\":\"Not Found\"}"));
+
+        assertEquals(Result.Outcome.NOT_FOUND, client.issue(issue).outcome(), "a missing issue is not found");
+    }
+
+    @Test
+    @DisplayName("refuses an issue answer that is not JSON")
+    void refusesANonJsonIssue() {
+        int issue = number();
+        on("GET", repository() + "/issues/" + issue, json(200, "<html>maintenance</html>"));
+
+        assertEquals(Result.Outcome.FAILED, client.issue(issue).outcome(), "a body that is no JSON fails");
+    }
+
+    @Test
+    @DisplayName("refuses an issue answer without a URL")
+    void refusesAnIssueWithoutAnUrl() {
+        int issue = number();
+        on("GET", repository() + "/issues/" + issue,
+                json(200, "{\"title\":\"x\",\"state\":\"open\"}"));
+
+        assertEquals(Result.Outcome.FAILED, client.issue(issue).outcome(), "an answer without a URL fails");
+    }
+
+    @Test
+    @DisplayName("refuses a failed comment post")
+    void refusesAFailedCommentPost() {
+        int issue = number();
+        on("GET", repository() + "/issues/" + issue, json(200, "{\"number\":" + issue + ",\"title\":\"x\","
+                + "\"state\":\"open\",\"html_url\":\"https://forgejo.example/i/" + issue + "\"}"));
+        on("POST", repository() + "/issues/" + issue + "/comments",
+                json(403, "{\"message\":\"user is not permitted\"}"));
+
+        assertEquals(Result.Outcome.PERMISSION_DENIED, client.issueComment(issue, word()).outcome(),
+                "a refused post is a permission denial");
+    }
+
+    @Test
+    @DisplayName("reports a missing pull request as not found")
+    void reportsAMissingPullRequestAsNotFound() {
+        int index = number();
+        on("GET", repository() + "/pulls/" + index, json(404, "{\"message\":\"Not Found\"}"));
+
+        assertEquals(Result.Outcome.NOT_FOUND, client.pullRequest(index).outcome(),
+                "a missing pull request is not found");
+    }
+
+    @Test
+    @DisplayName("reads a pull request without a head repository")
+    void readsAPullRequestWithoutAHeadRepository() {
+        int index = number();
+        String baseSha = commit();
+        on("GET", repository() + "/pulls/" + index, json(200, "{\"number\":" + index + ",\"title\":\"x\","
+                + "\"state\":\"open\",\"user\":{\"login\":\"" + owner + "\"},\"base\":{\"ref\":\"main\",\"sha\":\""
+                + baseSha + "\"},\"head\":{\"ref\":\"f\",\"sha\":\"" + commit() + "\"},\"merged\":false}"));
+
+        Result<ForgejoClient.PullRequestPayload> result = client.pullRequest(index);
+
+        assertEquals(Optional.empty(), result.value().headRepositoryName(),
+                "an answer without a head repository reports none");
+    }
+
+    @Test
+    @DisplayName("refuses a pull request of an unknown state")
+    void refusesAnUnknownState() {
+        int index = number();
+        String baseSha = commit();
+        on("GET", repository() + "/pulls/" + index, json(200, "{\"number\":" + index + ",\"title\":\"x\","
+                + "\"state\":\"draft\",\"user\":{\"login\":\"x\"},\"base\":{\"ref\":\"main\",\"sha\":\"" + baseSha
+                + "\"},\"head\":{\"ref\":\"f\",\"sha\":\"" + commit() + "\"},\"merged\":false}"));
+
+        assertEquals(Result.Outcome.FAILED, client.pullRequest(index).outcome(),
+                "a state outside the contract fails");
+    }
+
+    @Test
+    @DisplayName("refuses a failed changed-file page")
+    void refusesAFailedChangedFilePage() {
+        int index = number();
+        on("GET", repository() + "/pulls/" + index + "/files?limit=" + PAGE_SIZE + "&page=1",
+                json(403, "{\"message\":\"forbidden\"}"));
+
+        assertEquals(Result.Outcome.PERMISSION_DENIED, client.pullRequestFiles(index).outcome(),
+                "a refused page is a permission denial");
+    }
+
+    @Test
+    @DisplayName("refuses a changed-file entry without a name")
+    void refusesAChangedFileEntryWithoutAName() {
+        int index = number();
+        on("GET", repository() + "/pulls/" + index + "/files?limit=" + PAGE_SIZE + "&page=1", json(200, "[{}]"));
+
+        assertEquals(Result.Outcome.FAILED, client.pullRequestFiles(index).outcome(),
+                "an entry without a file name fails");
+    }
+
+    @Test
+    @DisplayName("refuses a failed repository read")
+    void refusesAFailedRepositoryRead() {
+        on("GET", repository(), json(403, "{\"message\":\"forbidden\"}"));
+
+        assertEquals(Result.Outcome.PERMISSION_DENIED, client.repository().outcome(),
+                "a refused repository read is a permission denial");
+    }
+
+    @Test
+    @DisplayName("refuses a repository answer without a full name")
+    void refusesARepositoryWithoutAFullName() {
+        on("GET", repository(), json(200, "{\"name\":\"" + name + "\"}"));
+
+        assertEquals(Result.Outcome.FAILED, client.repository().outcome(),
+                "an answer without a full name fails");
+    }
+
+    @Test
+    @DisplayName("refuses a repository value without an owner or a name")
+    void refusesARepositoryWithoutBothSegments() {
+        assertAll("the malformed paths",
+                () -> assertThrows(IllegalArgumentException.class, () -> new ForgejoClient(http, "noslash"),
+                        "a path without a slash is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new ForgejoClient(http, "owner/"),
+                        "a path without a name is refused"));
+    }
+
+    @Test
+    @DisplayName("refuses a repository operation on the identity-only client")
+    void refusesARepositoryOperationWithoutARepository() {
+        var identityOnly = new ForgejoClient(http);
+
+        var thrown = assertThrows(IllegalStateException.class, () -> identityOnly.issue(1),
+                "an identity-only client addresses no repository");
+
+        assertEquals("the client addresses no repository", thrown.getMessage(),
+                "the refusal names the absent repository");
+    }
+
     /** @return the recorded pull-request answer of one state, of this test's repository and credential */
     private String pullRequestBody(int index, String state, boolean merged, String baseSha, String headSha,
             String mergeBase, boolean mergeable, int changedFiles) {

@@ -11,6 +11,7 @@ package de.planmarshall.provider.forgejo;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -232,6 +233,65 @@ class ForgejoHostProbeTest {
                 () -> assertEquals(HostProbeResult.Kind.UNDETERMINED, result.kind(),
                         "a cross-origin redirect is undetermined"),
                 () -> assertEquals(1, routing.requests().size(), "the redirect is not followed"));
+    }
+
+    @Test
+    @DisplayName("reports a host of another forge from the table as another provider")
+    void reportsAHostOfAnotherForgeFromTheTable() {
+        HostProbeResult result = probe.probe("https://gitlab.com/owner/repository.git");
+
+        assertAll("the other forge",
+                () -> assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, result.kind(),
+                        "a table entry of another forge is another provider"),
+                () -> assertFalse(result.detected(), "another forge is not detected"),
+                () -> assertEquals(0, routing.requests().size(), "the table answer sends no request"));
+    }
+
+    @Test
+    @DisplayName("probes a host with a non-default port")
+    void probesAHostWithAPort() {
+        routing.on("GET", VERSION, json(200, "{\"version\":\"9.0.3+forgejo\"}"));
+
+        HostProbeResult result = probe.probe("https://" + host + ":8443/owner/repository.git");
+
+        assertTrue(result.detected(), "a host on a non-default port is probed");
+    }
+
+    @Test
+    @DisplayName("reports a 403 as another provider")
+    void reportsA403() {
+        routing.on("GET", VERSION, json(403, "{\"message\":\"forbidden\"}"));
+
+        assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, probe.probe(remote()).kind(),
+                "a 4xx other than 401 is another provider");
+    }
+
+    @Test
+    @DisplayName("refuses a remote with user information")
+    void refusesARemoteWithUserInformation() {
+        HostProbeResult result = probe.probe("https://user@" + host + "/owner/repository.git");
+
+        assertEquals(HostProbeResult.Kind.UNDETERMINED, result.kind(),
+                "a remote with user information is undetermined");
+    }
+
+    @Test
+    @DisplayName("reads a blank version header as no signature")
+    void readsABlankVersionHeaderAsNoSignature() {
+        routing.on("GET", VERSION, json(401, "{\"message\":\"denied\"}", Map.of("X-Gitea-Version", "")));
+
+        assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, probe.probe(remote()).kind(),
+                "a blank signature header is no signature");
+    }
+
+    @Test
+    @DisplayName("carries an empty detail for an absent reason")
+    void carriesAnEmptyDetailForAnAbsentReason() {
+        var result = new HostProbeResult(HostProbeResult.Kind.UNDETERMINED, null);
+
+        assertAll("the absent reason",
+                () -> assertEquals("", result.detail(), "an absent reason is the empty detail"),
+                () -> assertFalse(result.detected(), "an undetermined answer is not detected"));
     }
 
     @Test
