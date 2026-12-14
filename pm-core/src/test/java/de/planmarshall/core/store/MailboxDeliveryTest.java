@@ -48,9 +48,10 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The mailbox's delivery: a write only into an existing queue row's child plan that exists and is not archived, only
- * from the epic the plan's {@code origin.epic_id} names, reporting liveness without withholding delivery; the plan's own
- * read as {@code facts.mailbox}, fail-open when the mailbox is unreadable; and the {@code consumed} acknowledgement under
- * the mailbox's leaf lock.
+ * from the epic the plan's {@code origin.epic_id} names, refusing an unreadable or absent target status as
+ * {@code target_undeliverable} and reporting liveness without withholding delivery to a deliverable target; the plan's
+ * own read as {@code facts.mailbox}, fail-open when the mailbox is unreadable; and the {@code consumed} acknowledgement
+ * under the mailbox's leaf lock.
  */
 @EnableGeneratorController
 @SuppressWarnings("java:S5778")

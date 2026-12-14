@@ -2475,15 +2475,15 @@ however often it was archived.
 
 `MailboxDelivery` holds the delivery rules of the epic → plan mailbox (Model Work Specification, Plan Mailbox). A write
 goes only into an existing queue row's child plan that exists and is not archived; a target that is absent, archived or
-deleted as `target_undeliverable` and the message is written nowhere else. The mailbox belongs to the epic the target
+deleted is refused as `target_undeliverable` and the message is written nowhere else. The mailbox belongs to the epic the target
 plan's `origin.epic_id` names: a readable origin that names another epic is refused as `epic_pointer_mismatch`, a
 readable one that names no epic as `target_undeliverable`, a queue row the epic's ledger does not hold is `row_unknown`,
 and a row that is not the addressed plan is `epic_pointer_mismatch` — never re-routed. An
 unreadable or absent status cannot prove the plan's epic, so the write is refused as `target_undeliverable`, matching the
 outbox link; the row, location and origin checks run before the delivery's lock transaction and the window before the
-append is accepted. The write reports the target's liveness (`running` or `not_running` on a readable status, while
-`liveness(planId)` answers `indeterminate` for an unreadable `mcp/status.json`), and none of the three withholds delivery
-to a deliverable target, because the plan reads its mailbox when it resumes.
+append is accepted. A readable target's liveness (`running` or `not_running`) never withholds delivery to a deliverable
+target, because the plan reads its mailbox when it resumes; `liveness(planId)` answers `indeterminate` for an unreadable
+`mcp/status.json`, and the write refuses that target above.
 
 The read is fail-open: `facts(planId)` answers the mailbox's state and delivery state — `never_delivered` for a mailbox
 that was never written, `delivered_unconsumed` with the unconsumed count for one that holds unconsumed messages,

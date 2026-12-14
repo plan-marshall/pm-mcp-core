@@ -27,9 +27,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The ledger identity allocation is one above the highest number ever written, taken from the raw text of every complete
- * line — a line the codec cannot read still holds its number — and refuses a number too large for the next identity
- * rather than wrapping it.
+ * The ledger identity allocation is one above the highest number ever written, taken from the decoded record or the
+ * top-level identity member of a refused line — the raw text only for a line that does not parse, so a line the codec
+ * cannot read still holds its number when it does not parse, while a parsed object without a top-level id holds none —
+ * and refuses a number too large for the next identity rather than wrapping it.
  */
 @EnableGeneratorController
 @SuppressWarnings("java:S5778")

@@ -42,9 +42,9 @@ import de.planmarshall.core.store.MessageLog.MessageState;
  * addressed plan is {@code epic_pointer_mismatch} — never re-routed. An unreadable or absent status cannot prove the
  * plan's epic, so the write is refused as {@code target_undeliverable}, as the outbox refuses an unreadable origin; the
  * row, location and origin checks run before the delivery's lock transaction, and the window between the checks and the
- * append is accepted. The write reports the target's liveness — {@code running} or {@code not_running} on a readable
- * status, while {@link #liveness(String)} answers {@code indeterminate} when {@code mcp/status.json} is unreadable — and
- * none of the three withholds delivery to a deliverable target, because the plan reads its mailbox when it resumes.
+ * append is accepted. A readable target's liveness — {@code running} or {@code not_running} — never withholds delivery,
+ * because the plan reads its mailbox when it resumes; {@link #liveness(String)} answers {@code indeterminate} when
+ * {@code mcp/status.json} is unreadable, and the write refuses that target above.
  * <p>
  * The read is fail-open: a plan whose mailbox cannot be read renders {@code mailbox_state: unreadable} with the delivery
  * state {@code unmeasured}, and never blocks the plan. A mailbox that was never written is {@code never_delivered}; one
@@ -375,8 +375,9 @@ public final class MailboxDelivery {
     }
 
     /**
-     * The target's liveness (Model Work Specification, Plan Mailbox): {@code not_running} and {@code indeterminate}
-     * never withhold delivery.
+     * The target's liveness (Model Work Specification, Plan Mailbox): {@code running} and {@code not_running} never
+     * withhold delivery to a deliverable target; an unreadable or absent status is refused as
+     * {@code target_undeliverable}, and {@link #liveness(String)} reports it as {@code indeterminate}.
      *
      * @since 0.1
      */
