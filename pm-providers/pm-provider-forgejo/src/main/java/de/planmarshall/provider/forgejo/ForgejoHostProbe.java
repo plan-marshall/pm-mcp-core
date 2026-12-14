@@ -65,9 +65,10 @@ public final class ForgejoHostProbe {
     private static final int SERVER_ERROR = 500;
     /** The highest port number a URL may name. */
     private static final int MAX_PORT = 65535;
-    /** The shape of a version string: a release number with its optional pre-release and build suffix. */
-    private static final Pattern VERSION_SHAPE =
-            Pattern.compile("\\d+(\\.\\d+)*(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?");
+    /** The shape of a version string: a digit first, then version characters only; linear, no nested quantifier. */
+    private static final Pattern VERSION_SHAPE = Pattern.compile("[0-9][0-9A-Za-z.+~_-]*");
+    /** The longest version string the probe reads. */
+    private static final int MAX_VERSION_LENGTH = 128;
     /** The `url` member of a refusal body, whose value ends in the forge's API documentation. */
     private static final String URL = "url";
     /** The `message` member of a refusal body. */
@@ -181,7 +182,7 @@ public final class ForgejoHostProbe {
     private static boolean versionDocument(String body) {
         Object json = Json.parseOrNull(body).orElse(null);
         return Json.at(json, VERSION).filter(String.class::isInstance).map(String.class::cast)
-                .filter(value -> VERSION_SHAPE.matcher(value).matches())
+                .filter(value -> value.length() <= MAX_VERSION_LENGTH && VERSION_SHAPE.matcher(value).matches())
                 .isPresent();
     }
 
