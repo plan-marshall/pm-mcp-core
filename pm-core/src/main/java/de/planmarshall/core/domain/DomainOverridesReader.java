@@ -1,0 +1,259 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.domain;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.regex.Pattern;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.profile.JsonNode;
+
+/**
+ * Reads the sparse team file {@code .marshall/config/domains.json} into its {@link DomainOverrides} over the schema
+ * {@code config-domains.schema.json} (Store Schemas § Team File {@code domains.json}; Core Domain Developer Guide, The
+ * Domains Override Reader).
+ * <p>
+ * The file is untrusted project content, so it is read through the package's bounded tree reader and validated against
+ * the closed schema by hand, member by member, before any value is used: the root carries {@code format_version} and
+ * {@code domains} and nothing else, a domain entry carries {@code enabled}, {@code always_on}, {@code file_globs} and
+ * {@code disabled_profiles} and nothing else, and every value has the kind the schema declares. An absent file is
+ * {@link DomainOverrides#none()} — the project says nothing and the derivation stands — while every other refusal is a
+ * {@link DomainOverrides.Refusal} naming the file and the key: a malformed document, another format version, a member
+ * outside the schema, a detection glob that does not parse in the detection dialect, and an override of a domain the
+ * catalogue does not hold are refused, never read as "no overrides".
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public final class DomainOverridesReader {
+
+    /** The override file, relative to the project root. */
+    public static final String RELATIVE_PATH = ".marshall/config/domains.json";
+
+    /** The grammar of a domain id, the schema's {@code propertyNames} pattern. */
+    @SuppressWarnings("java:S6353") // the schema file's pattern character for character; the parity test pins it
+    static final Pattern DOMAIN_ID = Pattern.compile("^[a-z][a-z0-9-]{1,31}$");
+
+    /** The longest detection glob, the schema's {@code maxLength}. */
+    static final int MAX_GLOB_LENGTH = 256;
+
+    private static final String FORMAT_VERSION = "format_version";
+    private static final String DOMAINS = "domains";
+    private static final String ENABLED = "enabled";
+    private static final String ALWAYS_ON = "always_on";
+    private static final String FILE_GLOBS = "file_globs";
+    private static final String DISABLED_PROFILES = "disabled_profiles";
+
+    private static final Set<String> ROOT_MEMBERS = Set.of(FORMAT_VERSION, DOMAINS);
+    private static final Set<String> ENTRY_MEMBERS = Set.of(ENABLED, ALWAYS_ON, FILE_GLOBS, DISABLED_PROFILES);
+
+    /**
+     * @param projectRoot the project root that holds the team file
+     * @param catalogue   the domains the deployment offers
+     * @return the overrides; {@link DomainOverrides#none()} where the project holds no file
+     * @throws NullPointerException             if an argument is {@code null}
+     * @throws DomainOverrides.Refusal if the file cannot be read or is outside its schema
+     */
+    public static DomainOverrides read(Path projectRoot, DomainCatalog catalogue) {
+        Objects.requireNonNull(projectRoot, "projectRoot");
+        Objects.requireNonNull(catalogue, "catalogue");
+        var document = projectRoot.resolve(RELATIVE_PATH);
+        if (!Files.exists(document)) {
+            return DomainOverrides.none();
+        }
+        byte[] content;
+        try {
+            content = Files.readAllBytes(document);
+        } catch (IOException e) {
+            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, "not readable: %s".formatted(e.getMessage()));
+        }
+        return read(parse(content), catalogue);
+    }
+
+    private static JsonNode parse(byte[] content) {
+        try {
+            return DescriptorReader.parse(content, RELATIVE_PATH);
+        } catch (DomainDescriptorRefusal refusal) {
+            throw refusal.outcome() == DomainDescriptorRefusal.Outcome.DESCRIPTOR_UNREADABLE
+                    ? DomainOverrides.Refusal.unreadable(RELATIVE_PATH, refusal.detail())
+                    : DomainOverrides.Refusal.invalid(RELATIVE_PATH, refusal.pointer(), refusal.detail());
+        }
+    }
+
+    private static DomainOverrides read(JsonNode root, DomainCatalog catalogue) {
+        if (!root.isObject()) {
+            throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, "", "the document is no object");
+        }
+        for (var member : root.members().keySet()) {
+            if (!ROOT_MEMBERS.contains(member)) {
+                throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, pointer("", member),
+                        "member '%s' is not of the schema".formatted(member));
+            }
+        }
+        var version = root.member(FORMAT_VERSION)
+                .orElseThrow(() -> DomainOverrides.Refusal.invalid(RELATIVE_PATH, "",
+                        "the document declares no format_version"));
+        if (!version.isInteger() || version.integerValue().orElseThrow() != DomainOverrides.FORMAT_VERSION) {
+            throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, pointer("", FORMAT_VERSION),
+                    "the format version is not %d".formatted(DomainOverrides.FORMAT_VERSION));
+        }
+        var domains = new TreeMap<String, DomainOverrides.Override>();
+        var declared = root.member(DOMAINS);
+        if (declared.isPresent()) {
+            readDomains(declared.get(), catalogue, domains);
+        }
+        return new DomainOverrides(DomainOverrides.FORMAT_VERSION, domains);
+    }
+
+    private static void readDomains(JsonNode node, DomainCatalog catalogue,
+            Map<String, DomainOverrides.Override> into) {
+        if (!node.isObject()) {
+            throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, pointer("", DOMAINS),
+                    "the domains member is no object");
+        }
+        for (var entry : node.members().entrySet()) {
+            var domainId = entry.getKey();
+            var pointer = pointer(pointer("", DOMAINS), domainId);
+            if (!DOMAIN_ID.matcher(domainId).matches()) {
+                throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, pointer,
+                        "the domain id '%s' is outside its grammar".formatted(domainId));
+            }
+            if (catalogue.domain(domainId).isEmpty()) {
+                throw DomainOverrides.Refusal.unknownDomain(RELATIVE_PATH, pointer,
+                        "the catalogue holds no domain '%s'".formatted(domainId));
+            }
+            into.put(domainId, readEntry(entry.getValue(), pointer));
+        }
+    }
+
+    private static DomainOverrides.Override readEntry(JsonNode node, String pointer) {
+        if (!node.isObject()) {
+            throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, pointer, "the override is no object");
+        }
+        for (var member : node.members().keySet()) {
+            if (!ENTRY_MEMBERS.contains(member)) {
+                throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, pointer(pointer, member),
+                        "member '%s' is not of the schema".formatted(member));
+            }
+        }
+        return DomainOverrides.Override.builder()
+                .enabled(flag(node, pointer, ENABLED))
+                .alwaysOn(flag(node, pointer, ALWAYS_ON))
+                .fileGlobs(globs(node, pointer))
+                .disabledProfiles(profiles(node, pointer))
+                .build();
+    }
+
+    private static @Nullable Boolean flag(JsonNode node, String pointer, String member) {
+        var declared = node.member(member);
+        if (declared.isEmpty()) {
+            return null;
+        }
+        if (!declared.get().isBoolean()) {
+            throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, pointer(pointer, member),
+                    "the member is no boolean");
+        }
+        return declared.get().booleanValue().orElseThrow();
+    }
+
+    private static @Nullable List<String> globs(JsonNode node, String pointer) {
+        var declared = node.member(FILE_GLOBS);
+        if (declared.isEmpty()) {
+            return null;
+        }
+        var memberPointer = pointer(pointer, FILE_GLOBS);
+        var elements = elements(declared.get(), memberPointer, "the detection globs", true);
+        var globs = new ArrayList<String>();
+        for (var index = 0; index < elements.size(); index++) {
+            var element = elements.get(index);
+            var elementPointer = pointer(memberPointer, Integer.toString(index));
+            if (!element.isString()) {
+                throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, elementPointer,
+                        "a detection glob is no string");
+            }
+            var glob = element.text().orElseThrow();
+            try {
+                GlobPattern.requireDetectionGlob(glob);
+            } catch (IllegalArgumentException e) {
+                throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, elementPointer, e.getMessage());
+            }
+            if (glob.length() > MAX_GLOB_LENGTH) {
+                throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, elementPointer,
+                        "the glob is longer than %d characters".formatted(MAX_GLOB_LENGTH));
+            }
+            if (!globs.add(glob)) {
+                throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, elementPointer, "the glob occurs twice");
+            }
+        }
+        return List.copyOf(globs);
+    }
+
+    private static Set<ActivatableProfile> profiles(JsonNode node, String pointer) {
+        var declared = node.member(DISABLED_PROFILES);
+        if (declared.isEmpty()) {
+            return Set.of();
+        }
+        var memberPointer = pointer(pointer, DISABLED_PROFILES);
+        var elements = elements(declared.get(), memberPointer, "the disabled profiles", false);
+        var profiles = new ArrayList<ActivatableProfile>();
+        for (var index = 0; index < elements.size(); index++) {
+            var element = elements.get(index);
+            var elementPointer = pointer(memberPointer, Integer.toString(index));
+            var wire = element.isString() ? element.text().orElseThrow() : null;
+            var profile = wire == null ? null : activatableProfile(wire);
+            if (profile == null) {
+                throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, elementPointer,
+                        "'%s' is no activatable profile".formatted(wire));
+            }
+            if (!profiles.add(profile)) {
+                throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, elementPointer,
+                        "the profile '%s' occurs twice".formatted(profile.wire()));
+            }
+        }
+        return Set.copyOf(profiles);
+    }
+
+    private static List<JsonNode> elements(JsonNode node, String pointer, String name, boolean atLeastOne) {
+        if (!node.isArray()) {
+            throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, pointer, "%s are no array".formatted(name));
+        }
+        if (atLeastOne && node.elements().isEmpty()) {
+            throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, pointer, "%s are empty".formatted(name));
+        }
+        return node.elements();
+    }
+
+    private static @Nullable ActivatableProfile activatableProfile(String wire) {
+        for (var profile : ActivatableProfile.values()) {
+            if (profile.wire().equals(wire)) {
+                return profile;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @param parent the pointer of an object
+     * @param member the member name
+     * @return the pointer of the member, RFC 6901 escaped
+     */
+    static String pointer(String parent, String member) {
+        return parent + "/" + member.replace("~", "~0").replace("/", "~1");
+    }
+}
