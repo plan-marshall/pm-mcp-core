@@ -20,6 +20,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * The examined population of a parsed build and the check of it (Job Runtime § Gate Honesty Verification, item 1): a
@@ -220,6 +221,7 @@ class PopulationCheckTest {
                     [INFO] Building Example: Core 1.0
                     [INFO] Building jar: /w/core/target/core-1.0.jar
                     [INFO] Building tar: /tmp/release bundle.tar
+                    [INFO] Building jar: C:\\work\\release bundle.jar
                     [INFO] BUILD SUCCESS
                     """;
 
@@ -227,6 +229,16 @@ class PopulationCheckTest {
 
             assertEquals(List.of("Example: Core"), modules(build),
                     "the name keeps its punctuation, packaging lines no module");
+        }
+
+        @Test
+        @Timeout(10)
+        @DisplayName("a long run of spaces after the prefix is rejected in time")
+        void longSpaceRunIsRejected() {
+            var build = MavenOutputParser.parse("[INFO]" + " ".repeat(4000) + "x\n");
+
+            assertSame(ExaminedPopulation.Unknown.INSTANCE, build.examinedPopulation(),
+                    "a prefix with a long space run names no module");
         }
 
         @Test
@@ -257,6 +269,15 @@ class PopulationCheckTest {
 
             assertEquals(List.of("pm-core", "pm-provider-git", "root"), modules(build),
                     "the task paths name the modules, the root project as root");
+        }
+
+        @Test
+        @DisplayName("a Gradle cleaning task with a Test suffix names no module")
+        void gradleCleanTestNamesNoModule() {
+            var build = GradleOutputParser.parse("> Task :app:cleanTest\nBUILD SUCCESSFUL\n");
+
+            assertSame(ExaminedPopulation.Unknown.INSTANCE, build.examinedPopulation(),
+                    "cleanTest deletes outputs and examines nothing");
         }
 
         @Test

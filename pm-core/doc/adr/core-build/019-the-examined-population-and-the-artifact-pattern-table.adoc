@@ -51,14 +51,19 @@ outline had to reuse it for the examined population or record here why the popul
 ** Maven: the lifecycle lines (`[INFO] Building <name> <version>`, with Maven's `[i/n]` reactor index) and the reactor
    summary rows; a row whose outcome is `SKIPPED` is no examined module, because a resumed reactor (`-rf`) lists the
    modules it did not build that way, while a `FAILURE` row was built. Maven's packaging lines are recognised by the
-   path their remainder carries (`Building jar: /…`, `tar: …`), so no archiver's output vocabulary is mirrored, while a
-   project name may carry punctuation (`Example: Core`) and is kept as Maven printed it. The label is Maven's project
-   name, the name the reactor itself reports.
+   path their remainder carries ({@code Building jar: /…}, {@code tar: /…}, also with Windows separators), so no
+   archiver's output vocabulary is mirrored, while a project name may carry punctuation ({@code Example: Core}) and is
+   kept as Maven printed it. The label is Maven's project name, the name the reactor itself reports.
 ** Gradle: a `> Task :<project>:<task>` line whose task compiles or tests code — `compile…`, or a test task (`test` and
-   the `…Test` tasks such as `integrationTest`) — module = the last segment of the project path; the root project's tasks
-   (`:test`) are `root`. The task's outcome suffix (`FAILED`, `UP-TO-DATE`) is irrelevant to the label, and a task that
-   neither compiles nor tests (`:app:clean`, `:app:jar`) examines no module and names none, so a log of only such tasks
-   stays `Unknown`. The skipped-test context reads the same test-task predicate, so the two derivations cannot disagree.
+   the `…Test` tasks such as `integrationTest`, never a cleaning task such as `cleanTest`) — module = the last segment of
+   the project path; the root project's tasks (`:test`) are `root`. The task's outcome suffix (`FAILED`, `UP-TO-DATE`) is
+   irrelevant to the label, and a task that neither compiles nor tests (`:app:clean`, `:app:jar`) examines no module and
+   names none, so a log of only such tasks stays `Unknown`. The skipped-test context reads the same test-task predicate, so
+   the two derivations cannot disagree.
+** Jest: every `PASS`/`FAIL` suite header, module = the first non-empty segment of the suite path, and `root` when the path
+   carries no directory segment (a root-level suite file names no module).
+** pyproject: every path a detected tool prints (a mypy or ruff finding, a pytest failure, error or skip), module = the
+   same first non-empty segment, `root` for a path without one.
 ** Jest: every `PASS`/`FAIL` suite header, module = the first non-empty segment of the suite path.
 ** pyproject: every path a detected tool prints (a mypy or ruff finding, a pytest failure, error or skip), module = the
    same first non-empty segment.
@@ -71,9 +76,9 @@ outline had to reuse it for the examined population or record here why the popul
   not an omission.
 * *The label-to-footprint mapping is the caller's, and its labels must agree with the parser's.* The settlement maps a
   parser label to the module of the realized footprint; the Jest and pyproject first-segment labels can only meet a
-  footprint module whose module root is that same top-level segment. Where the mapping yields a different spelling, the
-  check names the footprint modules missing — fail-closed, never a false pass — and the remedy is the mapping, not a
-  looser parser.
+  footprint module whose module root is that same top-level segment, and a suite or tool path with no directory segment
+  (a root-level file) is `root`. Where the mapping yields a different spelling, the check names the footprint modules
+  missing — fail-closed, never a false pass — and the remedy is the mapping, not a looser parser.
 * *The artifact pattern table is a compiled list of directory names*, one entry per known build output, dependency cache
   and tool cache: `target` (Maven), `build`, `.gradle` (Gradle), `dist` (bundled output), `node_modules` (npm),
   `__pycache__` (Python bytecode), `.pytest_cache`, `.mypy_cache` and `.ruff_cache` (the Python tools). A path matches a

@@ -73,6 +73,9 @@ public class GradleOutputParser {
 
     private static final String TEST_TASK_SUFFIX = "Test";
 
+    /** The task-name prefix of Gradle's cleaning tasks, which delete outputs and examine no module. */
+    private static final String CLEAN_TASK_PREFIX = "clean";
+
     /**
      * A task line with its optional outcome, {@code > Task :<project>:<task> [FAILED|UP-TO-DATE|…]}: the project path
      * names the module the task belongs to. One pattern serves the skipped-test context and the examined population, so
@@ -167,8 +170,10 @@ public class GradleOutputParser {
 
     /**
      * Whether a task compiles or tests code: Gradle names its compilation tasks {@code compile…} and its test tasks
-     * {@code test} and {@code …Test} ({@code integrationTest}), while a cleaning or packaging task examines no module. The
-     * skipped-test context reads the same predicate, so the two derivations cannot disagree about what a test task is.
+     * {@code test} and {@code …Test} ({@code integrationTest}), while a cleaning or packaging task examines no module. A
+     * cleaning task such as {@code cleanTest} carries the {@code Test} suffix but deletes outputs, so the clean prefix is
+     * excluded before the test suffix is read. The skipped-test context reads the same predicate, so the two derivations
+     * cannot disagree about what a test task is.
      *
      * @param taskName the last segment of a task path
      * @return whether the task examines code
@@ -179,13 +184,14 @@ public class GradleOutputParser {
 
     /**
      * Whether a task is a test task: Gradle's {@code test} or one of the {@code …Test} tasks such as
-     * {@code integrationTest}.
+     * {@code integrationTest}, never a cleaning task whose name ends the same way.
      *
      * @param taskName the last segment of a task path
      * @return whether the task runs tests
      */
     private static boolean isTestTask(String taskName) {
-        return TEST_TASK.equals(taskName) || taskName.endsWith(TEST_TASK_SUFFIX);
+        return !taskName.startsWith(CLEAN_TASK_PREFIX)
+                && (TEST_TASK.equals(taskName) || taskName.endsWith(TEST_TASK_SUFFIX));
     }
 
     /**

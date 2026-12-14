@@ -86,12 +86,14 @@ public class MavenOutputParser {
     /** The reactor index Maven 3 and 4 append to a lifecycle line, {@code [2/4]}. */
     private static final Pattern REACTOR_INDEX = Pattern.compile("\\s+\\[\\d+/\\d+]$");
 
-    /** A reactor summary row: {@code [INFO] <name> ........ SUCCESS [ 1.2 s]}, the second group the outcome. */
-    @SuppressWarnings("java:S8786") // the reactor row's shape is Maven's own; the population fixture pins its behaviour
-    private static final Pattern REACTOR_ROW = Pattern.compile("^\\[INFO\\]\\s+(.+?)\\s+\\.{3,}\\s+(\\S+).*$");
-
     /** The outcome of a reactor row Maven did not build: a resumed reactor ({@code -rf}) lists it. */
     private static final String SKIPPED_OUTCOME = "SKIPPED";
+
+    /** The prefix of every reactor summary row, {@code [INFO] <name> ........ SUCCESS [ 1.2 s]}. */
+    private static final String REACTOR_PREFIX = "[INFO] ";
+
+    /** The shortest run of dots that separates a reactor row's name from its outcome. */
+    private static final int REACTOR_DOTS = 3;
 
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern TESTS_RUN = Pattern.compile(
@@ -285,12 +287,69 @@ public class MavenOutputParser {
                 modules.add(built);
                 continue;
             }
-            Matcher row = REACTOR_ROW.matcher(stripped);
-            if (row.matches() && !SKIPPED_OUTCOME.equals(row.group(2)) && isModuleLabel(row.group(1))) {
-                modules.add(row.group(1).strip());
+            String row = reactorModule(stripped);
+            if (row != null) {
+                modules.add(row);
             }
         }
         return List.copyOf(modules);
+    }
+
+    /**
+     * The project name a reactor summary row names, or {@code null} for every other line.
+     * <p>
+     * The row is {@code [INFO] <name> ........ <OUTCOME> [ 1.2 s]}. The scan is linear in the line's length: the first run
+     * of three or more dots after the prefix separates the name, and the first token after it is the outcome. A row whose
+     * outcome is {@code SKIPPED} is no examined module, because a resumed reactor lists the modules it did not build that
+     * way.
+     *
+     * @param line the stripped line to inspect
+     * @return the project name, or {@code null}
+     */
+    private static @Nullable String reactorModule(String line) {
+        if (!line.startsWith(REACTOR_PREFIX)) {
+            return null;
+        }
+        int length = line.length();
+        int dots = firstDotRun(line);
+        if (dots < 0 || dots == REACTOR_PREFIX.length() || !Character.isWhitespace(line.charAt(dots - 1))) {
+            return null;
+        }
+        String name = line.substring(REACTOR_PREFIX.length(), dots).strip();
+        if (name.isEmpty()) {
+            return null;
+        }
+        int outcomeStart = dots;
+        while (outcomeStart < length && line.charAt(outcomeStart) == '.') {
+            outcomeStart++;
+        }
+        if (outcomeStart == dots || outcomeStart >= length
+                || !Character.isWhitespace(line.charAt(outcomeStart))) {
+            return null;
+        }
+        while (outcomeStart < length && Character.isWhitespace(line.charAt(outcomeStart))) {
+            outcomeStart++;
+        }
+        int outcomeEnd = outcomeStart;
+        while (outcomeEnd < length && !Character.isWhitespace(line.charAt(outcomeEnd))) {
+            outcomeEnd++;
+        }
+        return SKIPPED_OUTCOME.equals(line.substring(outcomeStart, outcomeEnd)) ? null : name;
+    }
+
+    /**
+     * The index of the first run of at least three dots after the reactor prefix, or {@code -1}.
+     *
+     * @param line the stripped line to inspect
+     * @return the index of the run's first dot, or {@code -1}
+     */
+    private static int firstDotRun(String line) {
+        for (int index = REACTOR_PREFIX.length(); index + REACTOR_DOTS <= line.length(); index++) {
+            if (line.charAt(index) == '.' && line.startsWith("...", index)) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     /**
@@ -309,7 +368,7 @@ public class MavenOutputParser {
             return null;
         }
         String rest = REACTOR_INDEX.matcher(line.substring(BUILDING_PREFIX.length()).strip()).replaceFirst("");
-        if (rest.contains("/")) {
+        if (rest.contains("/") || rest.contains("\\")) {
             return null;
         }
         int versionStart = rest.lastIndexOf(' ');
