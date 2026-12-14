@@ -57,6 +57,18 @@ final class LayoutFixtures {
     /** A graph whose edge across a layer must not reach the barycentre of the layer it crosses. */
     static final String LONG_EDGE = "long-edge";
 
+    /** A graph with an edge from a node to itself, which must be drawn as a loop beside its box. */
+    static final String SELF_LOOP = "self-loop";
+
+    /** A right-going graph whose cycle closes a back edge against the direction of its chain. */
+    static final String RIGHT_BACK_EDGE = "right-back-edge";
+
+    /** A graph whose layer holds boxes of two heights: the shorter box sits below the band top and its route clears it. */
+    static final String MIXED_HEIGHT = "mixed-height";
+
+    /** A right-going graph with an edge from a node to itself. */
+    static final String RIGHT_SELF_LOOP = "right-self-loop";
+
     /** The one registry of the fixtures: their names and the graph each of them builds. */
     private static final List<Fixture> FIXTURES = List.of(
             new Fixture(UNIT, LayoutFixtures::unit),
@@ -65,7 +77,11 @@ final class LayoutFixtures {
             new Fixture(RIGHT, LayoutFixtures::right),
             new Fixture(WIDE_LABEL, LayoutFixtures::wideLabel),
             new Fixture(LAYER_ORDER, LayoutFixtures::layerOrder),
-            new Fixture(LONG_EDGE, LayoutFixtures::longEdge));
+            new Fixture(LONG_EDGE, LayoutFixtures::longEdge),
+            new Fixture(SELF_LOOP, LayoutFixtures::selfLoop),
+            new Fixture(RIGHT_BACK_EDGE, LayoutFixtures::rightBackEdge),
+            new Fixture(MIXED_HEIGHT, LayoutFixtures::mixedHeight),
+            new Fixture(RIGHT_SELF_LOOP, LayoutFixtures::rightSelfLoop));
 
     /** The fixtures every golden file and the determinism guard cover, derived from {@link #FIXTURES}. */
     static final List<String> NAMES = FIXTURES.stream().map(Fixture::name).toList();
@@ -169,18 +185,7 @@ final class LayoutFixtures {
     }
 
     private static LayoutGraph unit() {
-        var definition = DiagramFixtures.fixture();
-        var transitions = StateTransitions.of(definition);
-        var nodes = new ArrayList<LayoutGraph.Node>();
-        var edges = new ArrayList<LayoutGraph.Edge>();
-        for (var state : definition.states().values()) {
-            nodes.add(new LayoutGraph.Node(state.id(), StateKind.of(state.behavior()).label(),
-                    StateTransitions.description(state)));
-            for (var transition : transitions.outgoing(state.id())) {
-                edges.add(new LayoutGraph.Edge(state.id(), transition.target(), transition.outcome(), null));
-            }
-        }
-        return new LayoutGraph(nodes, edges, LayoutDirection.DOWN);
+        return UnitLayoutGraph.of(DiagramFixtures.fixture(), id -> id);
     }
 
     private static LayoutGraph backEdge() {
@@ -261,5 +266,47 @@ final class LayoutFixtures {
                         new LayoutGraph.Edge("c", "d", "done", null),
                         new LayoutGraph.Edge("c", "e", "done", null)),
                 LayoutDirection.DOWN);
+    }
+
+    private static LayoutGraph selfLoop() {
+        return new LayoutGraph(
+                List.of(new LayoutGraph.Node("loop", "job", "the step that repeats"),
+                        new LayoutGraph.Node("after", "terminal", "the unit ends")),
+                List.of(new LayoutGraph.Edge("loop", "loop", "retry", null),
+                        new LayoutGraph.Edge("loop", "after", "done", null)),
+                LayoutDirection.DOWN);
+    }
+
+    private static LayoutGraph rightBackEdge() {
+        return new LayoutGraph(
+                List.of(new LayoutGraph.Node("r-one", "module", "pm-core"),
+                        new LayoutGraph.Node("r-two", "module", "pm-workflow"),
+                        new LayoutGraph.Node("r-three", "module", "pm-runtime"),
+                        new LayoutGraph.Node("r-four", "module", "pm-provider-git")),
+                List.of(new LayoutGraph.Edge("r-one", "r-two", "kept", null),
+                        new LayoutGraph.Edge("r-two", "r-three", "kept", null),
+                        new LayoutGraph.Edge("r-three", "r-four", "kept", null),
+                        new LayoutGraph.Edge("r-four", "r-two", "again", null)),
+                LayoutDirection.RIGHT);
+    }
+
+    private static LayoutGraph mixedHeight() {
+        return new LayoutGraph(
+                List.of(new LayoutGraph.Node("start", "entry", "the source"),
+                        new LayoutGraph.Node("tall", "job",
+                                "the quick brown fox jumps over the lazy dog and keeps on running"),
+                        new LayoutGraph.Node("short", "terminal", "pm-runtime")),
+                List.of(new LayoutGraph.Edge("start", "tall", "done", null),
+                        new LayoutGraph.Edge("start", "short", "done", null)),
+                LayoutDirection.DOWN);
+    }
+
+    private static LayoutGraph rightSelfLoop() {
+        return new LayoutGraph(
+                List.of(new LayoutGraph.Node("r-loop", "module", "pm-core"),
+                        new LayoutGraph.Node("r-after", "module", "pm-workflow")),
+                List.of(new LayoutGraph.Edge("r-loop", "r-loop", "repeated", null),
+                        new LayoutGraph.Edge("r-loop", "r-after", "kept", null)),
+                LayoutDirection.RIGHT);
     }
 }

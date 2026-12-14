@@ -309,7 +309,7 @@ public class PlanSettingsChange {
             }
             if (role.model() != null && role.harness() != null
                     && (validation.catalogue() == null
-                            || !validation.catalogue().allows(role.harness(), role.model()))) {
+                    || !validation.catalogue().allows(role.harness(), role.model()))) {
                 return Optional.of(new Result.Refused(Refusal.MODEL_NOT_ALLOWED, entry.getKey()));
             }
         }

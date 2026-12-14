@@ -21,8 +21,9 @@ import lombok.experimental.UtilityClass;
  * <p>
  * The widths are compiled into the generator: the printable ASCII characters of Arial (metrically identical to
  * Liberation Sans), regular and bold, in thousandths of an em, taken from the font's own advance-width metrics. A
- * character outside that table has the fixed width {@link #FALLBACK_UNITS}, and a wide East Asian character the width of
- * one em. No font file is read at run time and no renderer is asked, so the same label always measures the same.
+ * character outside that table has the fixed width {@link #FALLBACK_UNITS} — except the ellipsis {@code …} (U+2026) the
+ * table ends before, which keeps the font's real advance of one em — and a wide East Asian character the width of one em.
+ * No font file is read at run time and no renderer is asked, so the same label always measures the same.
  * <p>
  * A label longer than {@link #MAX_BOX_WIDTH_PX} wraps at word boundaries; a single word longer than that width is cut
  * and given an ellipsis. The box of a label is as wide as its widest line and as high as its number of lines times
@@ -46,13 +47,16 @@ final class TextWidth {
     static final int LINE_HEIGHT_PX = 20;
 
     /** The thousandths of an em that make one em. */
-    private static final int EM_UNITS = 1000;
+    static final int EM_UNITS = 1000;
 
     /** The width of a character the table does not name, in thousandths of an em. */
     private static final int FALLBACK_UNITS = 556;
 
     /** The marker a cut word ends with. */
     private static final String ELLIPSIS = "\u2026";
+
+    /** The advance width of the ellipsis, in thousandths of an em: the table's printable range ends before U+2026. */
+    private static final int ELLIPSIS_UNITS = 1000;
 
     /** The first code point of the table, the space. */
     private static final int FIRST_PRINTABLE = 0x20;
@@ -90,6 +94,18 @@ final class TextWidth {
      * @return the advance width of the text, in pixels
      */
     static int width(String text, boolean bold) {
+        return (int) (units(text, bold) * FONT_SIZE_PX / EM_UNITS);
+    }
+
+    /**
+     * Measures a text at the font size of the form in thousandths of an em, without the conversion to pixels and
+     * without wrapping.
+     *
+     * @param text the text to measure, which may be empty
+     * @param bold whether the text is drawn bold
+     * @return the advance of the text, in thousandths of an em
+     */
+    static long units(String text, boolean bold) {
         Objects.requireNonNull(text, "text");
         long units = 0;
         var index = 0;
@@ -98,7 +114,7 @@ final class TextWidth {
             units += advance(codePoint, bold);
             index += Character.charCount(codePoint);
         }
-        return (int) (units * FONT_SIZE_PX / EM_UNITS);
+        return units;
     }
 
     /**
@@ -165,6 +181,9 @@ final class TextWidth {
         if (codePoint >= FIRST_PRINTABLE && codePoint <= LAST_PRINTABLE) {
             return (bold ? BOLD : REGULAR)[codePoint - FIRST_PRINTABLE];
         }
+        if (codePoint == ELLIPSIS.codePointAt(0)) {
+            return ELLIPSIS_UNITS;
+        }
         return isWideEastAsian(codePoint) ? EM_UNITS : FALLBACK_UNITS;
     }
 
@@ -224,7 +243,7 @@ final class TextWidth {
         while (end < word.length()) {
             var codePoint = word.codePointAt(end);
             var candidate = units + advance(codePoint, bold);
-            if ((candidate + ellipsisUnits) * FONT_SIZE_PX > (long) (MAX_BOX_WIDTH_PX + 1) * EM_UNITS - 1) {
+            if ((candidate + ellipsisUnits) * FONT_SIZE_PX > (long) MAX_BOX_WIDTH_PX * EM_UNITS) {
                 break;
             }
             units = candidate;
