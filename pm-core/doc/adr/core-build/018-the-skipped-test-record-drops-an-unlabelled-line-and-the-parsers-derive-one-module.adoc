@@ -4,11 +4,20 @@
 == Status
 
 Accepted. Supersedes ADR `core-build/015` in the part that states the module derivation and the record's throw-on-blank
-behaviour.
+behaviour. Amended by PLAN-AR-10 (2026-12-13): a path whose only non-empty segment is a file name is `root`, never the
+file name.
 
 == Date
 
 2026-12-13
+
+== Amendment (PLAN-AR-10)
+
+The derivation above takes the first non-empty segment, which for a path of a leading separator and a file name alone
+(`/x.js`) is the file name: the record then carried a file name as a module. A file name is no module — the label
+`TestScopeDivergence.moduleForPath` reads from a footprint path never uses one — so the derivation now answers `root` for
+such a path, and a trailing separator still names a directory (`a/` is `a`). `SkippedTestTest` pins the boundary; the
+Jest and pytest labels, and through them the examined population's labels, inherit the correction.
 
 == Context
 

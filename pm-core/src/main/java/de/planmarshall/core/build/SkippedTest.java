@@ -89,12 +89,14 @@ public record SkippedTest(String module, String test, @Nullable String reason) {
     /**
      * Derives the module label of a skipped test from the path its log line names: the first non-empty segment, so an
      * absolute path whose first segment is empty names the segment after its separator ({@code /abs/x.py} is
-     * {@code abs}). A path without a separator, or one without another segment to name, is the root module {@code root}.
+     * {@code abs}). A path without a separator, or one whose only non-empty segment is a file name — a leading separator
+     * and a file name alone, {@code /x.js} — names no module and is the root module {@code root}: a file name is no
+     * module, which is the label {@code TestScopeDivergence.moduleForPath} uses to read a module from a footprint path.
      * An empty trailing segment names nothing, so {@code a/} answers {@code a} where the pre-ADR-018 code answered
      * {@code root}; a path of several segments is unaffected ({@code a/b/} is {@code a}).
      * <p>
-     * The Jest and pytest parsers share this derivation, so their labels cannot diverge again (ADR {@code core-build/018});
-     * {@code root} is the label the Gradle root-task fixture pins.
+     * The Jest and pytest parsers share this derivation, so their labels cannot diverge again (ADR {@code core-build/018},
+     * amended by PLAN-AR-10); {@code root} is the label the Gradle root-task fixture pins.
      *
      * @param path the path the log line names
      * @return the module label, never blank
@@ -103,10 +105,14 @@ public record SkippedTest(String module, String test, @Nullable String reason) {
         if (path.indexOf('/') < 0) {
             return ROOT_MODULE;
         }
-        for (String segment : path.split("/")) {
-            if (!segment.isBlank()) {
-                return segment;
+        String[] segments = path.split("/", -1);
+        boolean trailingSeparator = segments.length > 1 && segments[segments.length - 1].isEmpty();
+        for (int index = 0; index < segments.length; index++) {
+            if (segments[index].isBlank()) {
+                continue;
             }
+            boolean fileOnly = index == segments.length - 1 && !trailingSeparator;
+            return fileOnly ? ROOT_MODULE : segments[index];
         }
         return ROOT_MODULE;
     }
