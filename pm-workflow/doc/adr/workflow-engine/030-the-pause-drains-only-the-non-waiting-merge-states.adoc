@@ -22,8 +22,8 @@ its pull request while the operator saw it paused.
 == Decision
 
 * *The section is the explicit non-waiting set.* `MergeSection.STATES` names `finalize.merge-sync`,
-  `finalize.merge-barrier`, `finalize.merge-dispatch` and `finalize.merge-gate`; `MergeSection.drains` is the one
-  predicate. The engine drains these states and holds when the plan leaves the section; the waits hold at once as any
+  `finalize.merge-barrier`, `finalize.merge-dispatch` and `finalize.merge-gate`; the engine and the act read that one
+  set. The engine drains these states and holds when the plan leaves the section; the waits hold at once as any
   other state does.
 * *The pause act reads the same set.* A pause at `now` in one of the four states writes the record `pausing`
   (`reached_at` open), withdraws no task and cancels no job: the running rebase or merge drains, and the engine stamps

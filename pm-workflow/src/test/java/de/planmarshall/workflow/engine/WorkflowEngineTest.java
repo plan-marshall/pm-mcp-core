@@ -1377,6 +1377,32 @@ class WorkflowEngineTest {
                         cancelled -> handed_back
                 """;
 
+        /** The merge path's queue wait: the second mutex-less wait of the section. */
+        private static final String MERGE_QUEUE_WAIT = """
+                state finalize.merge-queue-wait
+                    job test.build
+                        succeeded -> completed
+                        failed -> handed_back
+                        cancelled -> handed_back
+                """;
+
+        @Test
+        @DisplayName("Should hold at once at the merge path's queue wait, a state without a merge mutex")
+        void shouldHoldAtOnceInTheMergeQueueWait() {
+            var engine = fixtures.engine(plan("finalize.merge-queue-wait", MERGE_QUEUE_WAIT));
+            var pausingNow = planStatus("phase-6-finalize", "finalize.merge-queue-wait").toBuilder()
+                    .pause(pausing(PlanPauseRecord.NOW)).build();
+
+            var held = assertInstanceOf(EngineStep.Resting.class, engine.advance(pausingNow),
+                    "the queue wait holds at once");
+
+            assertAll(
+                    () -> assertEquals("finalize.merge-queue-wait", held.stateId(),
+                            "the plan holds in the wait itself"),
+                    () -> assertTrue(fixtures.jobRequests.getValues().isEmpty(),
+                            "no job starts in the queue wait"));
+        }
+
         @Test
         @DisplayName("Should hold at once at the merge path's evidence wait, a state without a merge mutex")
         void shouldHoldAtOnceInTheMergeEvidenceWait() {

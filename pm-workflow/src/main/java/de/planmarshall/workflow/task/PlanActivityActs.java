@@ -45,7 +45,11 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * A pause at the point {@code now} additionally withdraws the plan's running tasks through
  * {@link TaskProtocol#pausePlan(String, Instant)} and issues one {@link WorkerEndPort} request of the kind
- * {@link WorkerEndPort#PAUSE_AT_ONCE} after the pause record is durable. The points {@code after_task} and
+ * {@link WorkerEndPort#PAUSE_AT_ONCE} after the pause record is durable — unless the plan stands in one of the merge
+ * path's non-waiting states ({@link MergeSection#drains(String)}): there the record stays {@code pausing}, nothing is
+ * withdrawn or cancelled, and the engine holds and stamps {@code reached_at} when the plan leaves the section. A worker
+ * end the runtime refuses is answered as {@link Result.WorkersNotEnded}, never as {@link Result.Done}. The points
+ * {@code after_task} and
  * {@code after_phase} leave {@code reached_at} open, so the engine holds the plan when its transition reaches the
  * point. The act announces nothing: the {@code activity.changed} event and the routes belong to the assembly.
  * <p>

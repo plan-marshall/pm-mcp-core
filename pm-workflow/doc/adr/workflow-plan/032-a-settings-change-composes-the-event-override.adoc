@@ -43,8 +43,9 @@ and the version. A settings writer that rebuilt that request would duplicate the
   process cannot hold.
 * *A second composition entry point for settings.* Refused: two callers of the composer with two request shapes would
   drift; the seam keeps one.
-* *Validate the model without the harness.* Refused: a model is checked against one harness's catalogue entry, so a
-  role that names only a model defers to the harness of the next level and is validated there.
+* *Validate the model without the harness.* Refused: a model is checked against one harness's catalogue entry. A role
+  that names only a model defers its harness to the next level, and this class validates the model only when the same
+  plan override also names a harness; a model-only role is validated where the effective assignment is assembled.
 
 == Consequences
 

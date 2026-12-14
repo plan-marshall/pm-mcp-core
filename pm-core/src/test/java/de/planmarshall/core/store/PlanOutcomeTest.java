@@ -10,7 +10,7 @@
 package de.planmarshall.core.store;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -114,7 +114,7 @@ class PlanOutcomeTest {
         var thrown = assertThrows(IllegalArgumentException.class, () -> PlanOutcome.classify(ended),
                 "an ended plan has no end to classify");
 
-        assertInstanceOf(String.class, thrown.getMessage(), "the refusal names why no end is classified");
+        assertFalse(thrown.getMessage().isBlank(), "the refusal names why no end is classified");
     }
 
     @Test
@@ -124,7 +124,7 @@ class PlanOutcomeTest {
                 () -> status("phase-5-execute", null, null).toBuilder().outcome(PlanOutcome.MERGED).build(),
                 "a non-null outcome before the terminal is refused");
 
-        assertInstanceOf(String.class, thrown.getMessage(), "a non-null outcome before the terminal is refused");
+        assertFalse(thrown.getMessage().isBlank(), "a non-null outcome before the terminal is refused");
     }
 
     @Test
@@ -140,7 +140,7 @@ class PlanOutcomeTest {
                         .build(),
                 "an outcome belongs to the plan scope alone");
 
-        assertInstanceOf(String.class, thrown.getMessage(), "an outcome belongs to the plan scope alone");
+        assertFalse(thrown.getMessage().isBlank(), "an outcome belongs to the plan scope alone");
     }
 
     private static PlanPauseRecord pause(@Nullable Instant reachedAt) {

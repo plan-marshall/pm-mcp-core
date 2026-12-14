@@ -203,4 +203,34 @@ class PlanSettingsTest {
 
         assertTrue(read.unqualified().isEmpty(), "a qualified role is no unqualified one");
     }
+
+    @Test
+    @DisplayName("the plan's providers and integration variants report the plan as their origin")
+    void providersAndIntegrationsReportThePlan() {
+        var values = PlanOverrides.builder()
+                .roles(Map.of())
+                .axes(Map.of())
+                .integrations(Map.of("ci", PlanOverrides.Integration.NATIVE))
+                .providers(new PlanOverrides.Providers(List.of("sonar"), List.of("coderabbit")))
+                .build();
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope.lockKey());
+            var transaction = ScopeTransaction.open(lock, scope, events::add, CLOCK);
+            store.write(transaction, values, PlanOverrides.NO_DOCUMENT,
+                    new PlanOverrides.UpdatedBy(PlanOverrides.Channel.CLI, null), AT);
+            transaction.commit();
+        }
+
+        var read = read(PlanAxisLevels.builder().build(), Map.of(), Map.of(), Set.of());
+
+        assertAll("the providers",
+                () -> assertEquals("sonar", read.value("providers.code_analysis").orElseThrow().value(),
+                        "the code-analysis provider is read"),
+                () -> assertEquals(PlanSettings.Source.PLAN, read.value("providers.code_analysis").orElseThrow()
+                        .source(), "the plan set the provider"),
+                () -> assertEquals("coderabbit", read.value("providers.review_bots").orElseThrow().value(),
+                        "the review bot is read"),
+                () -> assertEquals("native", read.value("integration.ci").orElseThrow().value(),
+                        "the integration's variant is read"));
+    }
 }

@@ -255,17 +255,22 @@ class PlanActivityActsTest {
     @DisplayName("pause now in the merge section leaves the plan pausing and cancels nothing")
     void pauseNowInMergeSectionKeepsPausing() {
         writeStatus(statusAt("phase-6-finalize", "finalize.merge-barrier"));
-        var workers = idlePort();
+        queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        replay(workers);
 
         var result = acts(workers).pause(PLAN, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, AT.plusSeconds(1));
 
         var stored = readStatus();
+        var task = queue.read(QUEUE_TASK).orElseThrow();
         assertAll(
                 () -> assertEquals(new PlanActivityActs.Result.Done(), result, "the pause is carried out"),
                 () -> assertEquals(WorkflowStatus.Activity.PAUSING, stored.activity().orElseThrow(),
                         "the merge section keeps the plan pausing"),
                 () -> assertEquals(AT.plusSeconds(1), stored.pauseRecord().orElseThrow().requestedAt(),
-                        "the request instant is the act's"));
+                        "the request instant is the act's"),
+                () -> assertEquals(Status.QUEUED, task.status(), "no task is withdrawn in the section"),
+                () -> assertTrue(task.currentAttempt().isEmpty(), "no attempt ends in the section"));
         verify(workers);
     }
 
@@ -284,6 +289,24 @@ class PlanActivityActsTest {
                 () -> assertEquals(new PlanActivityActs.Result.Done(), result, "the pause is carried out"),
                 () -> assertEquals(WorkflowStatus.Activity.PAUSED, stored.activity().orElseThrow(),
                         "a wait outside the mutex holds at once"));
+        verify(workers);
+    }
+
+    @Test
+    @DisplayName("pause now at the merge path's queue wait holds at once")
+    void pauseNowAtMergeQueueWaitHolds() {
+        writeStatus(statusAt("phase-6-finalize", "finalize.merge-queue-wait"));
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        expect(workers.end(anyObject())).andReturn(new WorkerEndPort.EndResult.Ended(0));
+        replay(workers);
+
+        var result = acts(workers).pause(PLAN, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, AT.plusSeconds(1));
+
+        var stored = readStatus();
+        assertAll(
+                () -> assertEquals(new PlanActivityActs.Result.Done(), result, "the pause is carried out"),
+                () -> assertEquals(WorkflowStatus.Activity.PAUSED, stored.activity().orElseThrow(),
+                        "the queue wait holds at once"));
         verify(workers);
     }
 

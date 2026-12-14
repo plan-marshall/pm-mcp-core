@@ -34,15 +34,15 @@ import java.util.List;
 import java.util.Map;
 
 
-import org.junit.jupiter.api.BeforeEach;
-
 import org.easymock.EasyMock;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueStore;
+import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.ScopeEnd;
@@ -96,6 +96,7 @@ class PlanEndActsTest {
     private static final String ENDED_PHASE = "aborted";
     private static final String STATE = "execute.first";
     private static final String REASON = "the operator moved on";
+    private static final String QUEUE_TASK = "qt-0000000000000001";
     private static final Instant AT = Instant.parse("2026-12-14T10:00:00Z");
     private static final Clock CLOCK = Clock.fixed(AT, ZoneOffset.UTC);
 
@@ -106,6 +107,7 @@ class PlanEndActsTest {
     private List<AuditEvent> events;
     private ReportSink reports;
     private TaskProtocol protocol;
+    private QueueStore queue;
     private PlanEndActs acts;
     private int lessonSequence;
 
@@ -115,7 +117,8 @@ class PlanEndActsTest {
         locks = new TestLocks();
         events = new ArrayList<>();
         reports = createMock(ReportSink.class);
-        protocol = TaskProtocol.builder(QueueStore.ofProject(base, PROJECT, locks), locks).build();
+        queue = QueueStore.ofProject(base, PROJECT, locks);
+        protocol = TaskProtocol.builder(queue, locks).build();
         acts = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports);
     }
 
@@ -212,7 +215,7 @@ class PlanEndActsTest {
         var thrown = assertThrows(IllegalArgumentException.class, () -> prepare(" "),
                 "a blank reason is refused before the read");
 
-        assertInstanceOf(String.class, thrown.getMessage(), "the refusal states the missing reason");
+        assertFalse(thrown.getMessage().isBlank(), "the refusal states the missing reason");
     }
 
     @Test
@@ -284,18 +287,20 @@ class PlanEndActsTest {
                         PullRequestDisposition.CLOSE_WITH_COMMENT, AT),
                 "a device on the cli channel is refused");
 
-        assertInstanceOf(String.class, thrown.getMessage(), "a cli act carrying a device is refused");
+        assertFalse(thrown.getMessage().isBlank(), "a cli act carrying a device is refused");
     }
 
     @Test
     @DisplayName("the end writes the outcome, archives the plan and reports it once")
     void endArchivesWithItsOutcome() {
         writeStatus(status(RUNNING_PHASE, null, null, null));
+        queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
         expectReportOnce();
         replay(reports);
 
         var ended = assertInstanceOf(Ended.Done.class, end(), "the running plan ends");
 
+        var task = queue.read(QUEUE_TASK).orElseThrow();
         var archive = ended.archiveDirectory();
         var archived = WorkflowStatusCodec.read(archive.resolve("mcp/status.json"),
                 readBytes(archive.resolve("mcp/status.json")));
@@ -307,6 +312,8 @@ class PlanEndActsTest {
                 () -> assertNull(archived.terminalReason(), "terminal_reason stays the epic's"),
                 () -> assertFalse(Files.exists(scope().pathBase()), "the live directory is gone"),
                 () -> assertTrue(Files.isDirectory(archive), "the archive holds the plan"),
+                () -> assertEquals(Status.CLOSED, task.status(),
+                        "the plan's open task is closed, never re-queued"),
                 () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.PLAN_ENDED.equals(event.event())
                         && event.details().containsValue(REASON)), "the audit carries the reason"));
         verify(reports);

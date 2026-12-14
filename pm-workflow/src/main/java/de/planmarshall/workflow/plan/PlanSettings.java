@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.plan;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -75,6 +76,16 @@ public class PlanSettings {
                 axes.posture().orElseThrow().wireName(), source(level))));
         if (overrides.baseBranch() != null) {
             values.add(new Value("base_branch", overrides.baseBranch(), Source.PLAN));
+        }
+        overrides.integrations().forEach((name, variant) ->
+                values.add(new Value("integration." + name, variant.wireName(), Source.PLAN)));
+        if (!overrides.providers().codeAnalysis().isEmpty()) {
+            values.add(new Value("providers.code_analysis", String.join(",", overrides.providers().codeAnalysis()),
+                    Source.PLAN));
+        }
+        if (!overrides.providers().reviewBots().isEmpty()) {
+            values.add(new Value("providers.review_bots", String.join(",", overrides.providers().reviewBots()),
+                    Source.PLAN));
         }
         var unqualified = roles(overrides, projectRoles, machineRoles, qualified, values);
         return new Read(overrides.revision(), List.copyOf(values), Set.copyOf(unqualified));
@@ -234,7 +245,7 @@ public class PlanSettings {
         public Map<String, Value> byKey() {
             var map = new LinkedHashMap<String, Value>();
             values.forEach(value -> map.put(value.key(), value));
-            return Map.copyOf(map);
+            return Collections.unmodifiableMap(map);
         }
     }
 }

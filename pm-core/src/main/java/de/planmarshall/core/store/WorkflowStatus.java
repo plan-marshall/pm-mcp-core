@@ -193,7 +193,8 @@ Map<String, String> retained) {
     private static final Set<String> TASK_OUTCOMES = Set.of("submitted", "asked", "infeasible", "lost");
     private static final Set<String> TASK_REASONS = Set.of("attempts_spent", "role_undefined", "class_mismatch",
             "role_unqualified", "role_unavailable", "deadline_expired", "withdrawn");
-    private static final String INTEGRITY_BREACH = "integrity_breach";
+    /** The condition kind of an integrity breach, the one hold whose end is the abort; shared with {@link PlanOutcome}. */
+    static final String INTEGRITY_BREACH = "integrity_breach";
     private static final Set<String> CONDITION_KINDS = Set.of(INTEGRITY_BREACH, "footprint_violation",
             "job_incomplete", "config_drift", "guard_indeterminate", "precondition_unmet");
     private static final Set<String> INTEGRITY_KINDS = Set.of("store_tampered", "enrolment_tampered");

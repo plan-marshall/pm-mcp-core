@@ -864,6 +864,42 @@ public final class TaskProtocol {
     }
 
     /**
+     * Ends a plan's tasks: every task of the plan that has not closed is withdrawn and closed, its open attempt ended
+     * {@code withdrawn} without spending a re-offer, and its lease and continuation released. A plan that ends never
+     * offers its tasks again, so nothing is queued for a scope that no longer exists.
+     *
+     * @param planId the plan
+     * @param at     the instant of the end
+     * @return the number of tasks the end closed
+     */
+    public int endPlan(String planId, Instant at) {
+        Objects.requireNonNull(planId, "planId");
+        Objects.requireNonNull(at, "at");
+        var closed = new AtomicReference<>(0);
+        queue.updateAll(records -> {
+            var count = 0;
+            var after = new ArrayList<QueueTaskRecord>(records.size());
+            for (var task : records) {
+                if (task.status() != Status.CLOSED && task.scope().type() == ScopeType.PLAN
+                        && planId.equals(task.scope().id())) {
+                    var closedTask = task.withLease(null).withContinuation(null).withStatus(Status.CLOSED)
+                            .withOutcome(QueueTaskRecord.Outcome.LOST)
+                            .withReason(QueueTaskRecord.LostReason.WITHDRAWN).withClosedAt(at);
+                    after.add(task.lease() == null
+                            ? closedTask
+                            : closedTask.withAttempts(ended(task.attempts(), AttemptEnd.WITHDRAWN, at)));
+                    count++;
+                } else {
+                    after.add(task);
+                }
+            }
+            closed.set(count);
+            return after;
+        });
+        return closed.get();
+    }
+
+    /**
      * Fences a generation: the fence is persisted, its lease is released and its task is queued again with
      * {@code end: restart}, which spends no re-offer.
      *

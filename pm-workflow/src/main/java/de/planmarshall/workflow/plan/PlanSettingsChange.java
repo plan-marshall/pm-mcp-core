@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Set;
 
+import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.role.ModelCatalogue;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.PlanOverrides;
@@ -229,6 +230,9 @@ public class PlanSettingsChange {
      * @throws de.planmarshall.core.config.SettingsConflict if the document holds another revision than {@code revision}
      * @throws de.planmarshall.core.store.StoreRefusal      if the document is unreadable
      */
+    @SuppressWarnings("java:S107") // the request is the act's own datum: store, transaction, plan, values, revision,
+    // channel, device, instant, composition and validation, each one the caller's answer; a wrapper record would only
+    // move the ten components elsewhere.
     public static Result change(PlanOverridesStore store, ScopeTransaction transaction, String planId,
             PlanOverrides values, long revision, String channel, @Nullable String deviceId, Instant at,
             InstanceComposition composition, Validation validation) {
@@ -243,6 +247,10 @@ public class PlanSettingsChange {
         var refused = validate(values, validation);
         if (refused != null) {
             return refused;
+        }
+        var current = store.read();
+        if (current.revision() != revision) {
+            throw new SettingsConflict(store.file(), revision, current.revision(), current);
         }
         var composed = composition.compose(values);
         if (composed instanceof Composed.PositionNotContained position) {

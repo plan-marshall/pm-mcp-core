@@ -86,6 +86,8 @@ public final class PlanEndActs implements ScopeEnd {
      * @param reports   where the report {@code plan.ended} is handed over after the commit
      * @throws NullPointerException if an argument is {@code null}
      */
+    @SuppressWarnings("java:S107") // the end act is built once by the assembly from its six runtime seams and its report
+    // sink; the seams stay explicit collaborators so no class of pm-workflow reaches into pm-runtime.
     public PlanEndActs(Path base, String projectId, LockManager locks, AuditSink audit, Clock clock,
             TaskProtocol protocol, WorkerEndPort workers, ReportSink reports) {
         this.base = Objects.requireNonNull(base, "base");
@@ -117,7 +119,7 @@ public final class PlanEndActs implements ScopeEnd {
             PullRequestDisposition pullRequest, Instant at) {
         Objects.requireNonNull(planId, "planId");
         Objects.requireNonNull(at, "at");
-        requireReason(reason);
+        requireReason(reason, null);
         requireChannel(channel, deviceId);
         var scope = JournalScope.plan(base, projectId, planId);
         var store = new WorkflowStatusStore(scope);
@@ -146,6 +148,9 @@ public final class PlanEndActs implements ScopeEnd {
      * @return the carried-out end with its confirmation and its archive, or the refusal
      * @throws NullPointerException     if a required argument is {@code null}
      * @throws IllegalArgumentException if the reason is blank, or the channel or the device lies outside the schema
+     * @throws IllegalStateException    if the ended status is committed but the archive refuses it (the plan's journal
+     *                                  is still open, or the archive target exists): the end is durable and the archive
+     *                                  is owed
      */
     public Ended end(String planId, String reason, ScopeEnd.Channel channel, @Nullable String deviceId,
             PullRequestDisposition pullRequest, Instant at) {
@@ -154,6 +159,7 @@ public final class PlanEndActs implements ScopeEnd {
     }
 
     /** The end with the crash-consistency seams of the transaction and of the move, which the crash test stops at. */
+    @SuppressWarnings("java:S107") // the private body of end() with its two test seams; the public call has seven.
     Ended end(String planId, String reason, ScopeEnd.Channel channel, @Nullable String deviceId,
             PullRequestDisposition pullRequest, Instant at, ScopeTransaction.StepHook hook, AfterCommit afterCommit) {
         return endWith(planId, null, reason, channel, deviceId, pullRequest, at, hook, afterCommit);
@@ -168,7 +174,7 @@ public final class PlanEndActs implements ScopeEnd {
             AfterCommit afterCommit) {
         Objects.requireNonNull(planId, "planId");
         Objects.requireNonNull(at, "at");
-        requireReason(reason);
+        requireReason(reason, explicit);
         requireChannel(channel, deviceId);
         var scope = JournalScope.plan(base, projectId, planId);
         var store = new WorkflowStatusStore(scope);
@@ -200,7 +206,7 @@ public final class PlanEndActs implements ScopeEnd {
             archive = moved.directory();
         }
         // Below the plan lock: each takes the lock of its own store, which the plan's lock precedes, never follows.
-        protocol.pausePlan(planId, at);
+        protocol.endPlan(planId, at);
         workers.end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PLAN_ENDED, at));
         var released = releaseLessons(planId);
         reports.report(ReportKind.PLAN_ENDED, ReportFrom.plan(projectId, planId),
@@ -307,12 +313,13 @@ public final class PlanEndActs implements ScopeEnd {
     }
 
     /**
-     * A blank reason is no reason: the operator's end states why. It is refused before any store is read, as the pause's
-     * own schema is.
+     * A blank reason is no reason: the operator's end states why. The integrity abort is the one end that takes no
+     * operator reason (its breach is recorded elsewhere), so a blank reason is refused for every other outcome, before
+     * any store is read, as the pause's own schema is.
      */
-    private static void requireReason(String reason) {
+    private static void requireReason(String reason, @Nullable PlanOutcome explicit) {
         Objects.requireNonNull(reason, "reason");
-        if (reason.isBlank()) {
+        if (reason.isBlank() && explicit != PlanOutcome.ABORTED) {
             throw new IllegalArgumentException("The operator's end needs a reason");
         }
     }

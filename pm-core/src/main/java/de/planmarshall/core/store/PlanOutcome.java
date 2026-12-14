@@ -60,8 +60,7 @@ public enum PlanOutcome {
     /** The integrity resolution aborted the plan. */
     ABORTED("aborted", Kind.ABORTED);
 
-    /** The condition kind of an integrity breach, the one hold whose end is the abort. */
-    static final String INTEGRITY_BREACH = "integrity_breach";
+    private static final String INTEGRITY_BREACH = "integrity_breach";
 
     private final String wireName;
     private final Kind kind;
@@ -104,7 +103,8 @@ public enum PlanOutcome {
      */
     public static PlanOutcome classify(WorkflowStatus status) {
         Objects.requireNonNull(status, "status");
-        if (status.condition().filter(condition -> INTEGRITY_BREACH.equals(condition.kind())).isPresent()) {
+        if (status.condition().filter(condition -> WorkflowStatus.INTEGRITY_BREACH.equals(condition.kind()))
+                .isPresent()) {
             return ABORTED;
         }
         var activity = status.activity().orElseThrow(() -> new IllegalArgumentException(
