@@ -278,9 +278,10 @@ public final class ChatRecordStore {
         try {
             requireScopeDirectory(path);
             Files.createDirectories(path.getParent());
-            try (var channel = FileChannel.open(lockFile(path), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                 var fileLock = channel.lock()) {
-                return action.get();
+            try (var channel = FileChannel.open(lockFile(path), StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+                try (var fileLock = channel.lock()) {
+                    return action.get();
+                }
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Chat record cannot be locked: " + path, e);
