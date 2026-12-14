@@ -318,7 +318,7 @@ final class QualificationFixtures {
         requireSeeded();
         return new GradedConfiguration(HARNESS, VERSION, MODEL, null,
                 List.of("pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file"), RoleClass.READ_ONLY,
-                Map.of("skill://pm/role/review-code/SKILL.md", DIGEST));
+                Map.of("skill://pm/role/review-code/SKILL.md", DIGEST), PROFILE_DIGEST);
     }
 
     /** @return the topic set of an own-and-generic role */

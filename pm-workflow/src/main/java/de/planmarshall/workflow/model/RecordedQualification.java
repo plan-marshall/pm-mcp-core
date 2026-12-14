@@ -18,6 +18,7 @@ import java.util.function.Supplier;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.qualification.QualificationCheck;
+import de.planmarshall.core.role.qualification.QualificationRecord;
 import de.planmarshall.core.role.qualification.QualificationRecords;
 import de.planmarshall.core.role.qualification.RoleTopics;
 import de.planmarshall.core.store.QualificationSettingsStore;
@@ -34,6 +35,10 @@ import de.planmarshall.core.store.StoreRefusal;
  * the shipped corpus revision binds the record. A record of another digest or revision, an ungraded record, a missing
  * topic and a topic below the level, the margin or the allowed gap all leave the role unqualified, and its tasks take
  * the conservative fallback.
+ * <p>
+ * A record the strict codec refuses — a record written before {@code profile_digest} joined its {@code configuration},
+ * for one — counts as no valid record, so the role is re-qualified rather than the lookup failing (ADR
+ * {@code core-role/002}; the operator's decision of 2026-12-11, J1).
  *
  * @since 0.1
  */
@@ -69,7 +74,7 @@ public final class RecordedQualification implements QualificationLookup {
         Objects.requireNonNull(roleName, "roleName");
         Objects.requireNonNull(qualificationDigest, "qualificationDigest");
         Objects.requireNonNull(artifactForm, "artifactForm");
-        var entry = records.lookup(roleName).orElse(null);
+        var entry = record(roleName);
         if (entry == null) {
             return Optional.empty();
         }
@@ -77,5 +82,18 @@ public final class RecordedQualification implements QualificationLookup {
         var check = new QualificationCheck(topics.apply(roleName), corpus.get(), level);
         return Optional.ofNullable(
                 check.check(roleName, entry, qualificationDigest, corpusRevision, artifactForm).qualifiedForm());
+    }
+
+    /**
+     * @param roleName a role name
+     * @return the role's record, or {@code null} where the sets hold none or the one they hold is refused
+     */
+    private QualificationRecord record(String roleName) {
+        try {
+            return records.lookup(roleName).orElse(null);
+        } catch (StoreRefusal refused) {
+            // A refused record is no valid record, so the role is re-qualified; ADR core-role/002, operator J1.
+            return null;
+        }
     }
 }

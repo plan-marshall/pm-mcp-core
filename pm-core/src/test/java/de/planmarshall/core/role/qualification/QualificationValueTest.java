@@ -139,21 +139,32 @@ class QualificationValueTest {
         assertEquals(RoleClass.WRITER, configuration.roleClass(),
                 "the configuration keeps the role class");
         assertEquals(1, configuration.skillDigests().size(), "one skill digest is covered");
+        assertEquals(QualificationFixtures.PROFILE_DIGEST, configuration.profileDigest(),
+                "the configuration keeps the profile digest");
         var noTools = List.<String>of();
         var noDigests = Map.<String, String>of();
         var notADigest = Map.of("skill://pm/role/x/SKILL.md", "not-a-digest");
         var otherSkill = Map.of("other/x", "%064x".formatted(Generators.longs().next()));
+        var profileDigest = QualificationFixtures.PROFILE_DIGEST;
 
         assertThrows(IllegalArgumentException.class, () -> new GradedConfiguration("Bad Harness", "1.4", "m", null,
-                noTools, RoleClass.WRITER, noDigests), "a harness name outside the grammar is refused");
+                noTools, RoleClass.WRITER, noDigests, profileDigest),
+                "a harness name outside the grammar is refused");
         assertThrows(IllegalArgumentException.class, () -> new GradedConfiguration("acme", "1.4.2", "m", null,
-                noTools, RoleClass.WRITER, noDigests), "a three part version is refused");
+                noTools, RoleClass.WRITER, noDigests, profileDigest),
+                "a three part version is refused");
         assertThrows(IllegalArgumentException.class, () -> new GradedConfiguration("acme", "1.4", "", null,
-                noTools, RoleClass.WRITER, noDigests), "an empty model name is refused");
+                noTools, RoleClass.WRITER, noDigests, profileDigest),
+                "an empty model name is refused");
         assertThrows(IllegalArgumentException.class, () -> new GradedConfiguration("acme", "1.4", "m", null,
-                noTools, RoleClass.WRITER, notADigest), "a skill digest that is not hex is refused");
+                noTools, RoleClass.WRITER, notADigest, profileDigest),
+                "a skill digest that is not hex is refused");
         assertThrows(IllegalArgumentException.class, () -> new GradedConfiguration("acme", "1.4", "m", null,
-                noTools, RoleClass.WRITER, otherSkill), "a digest for a foreign skill path is refused");
+                noTools, RoleClass.WRITER, otherSkill, profileDigest),
+                "a digest for a foreign skill path is refused");
+        assertThrows(IllegalArgumentException.class, () -> new GradedConfiguration("acme", "1.4", "m", null,
+                noTools, RoleClass.WRITER, noDigests, "%064x".formatted(Generators.longs().next())),
+                "a profile digest without the marker is refused");
     }
 
     private static JudgeConfiguration judge() {

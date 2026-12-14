@@ -91,6 +91,7 @@ class HarnessIdGrammarParityTest {
                 .tools(List.of())
                 .roleClass(RoleClass.WRITER)
                 .skillDigests(Map.of())
+                .profileDigest("sha256:" + "0".repeat(64))
                 .build();
     }
 }

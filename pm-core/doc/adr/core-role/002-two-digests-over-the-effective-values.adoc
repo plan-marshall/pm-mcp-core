@@ -4,7 +4,8 @@
 == Status
 
 Accepted, amended 2026-11-09 by PLAN-V2-97: "the level names nothing" is a `null` component of `RoleAssignment`, not
-an empty `Optional` (repository ADR 021).
+an empty `Optional` (repository ADR 021). Amended 2026-12-14 by PLAN-CL-35: the qualification digest and the record's
+`configuration` carry the harness profile's digest, and a record the codec refuses counts as no valid record.
 
 == Date
 
@@ -31,8 +32,25 @@ lower-case hexadecimal digits:
   and `effort` replaced by the effective values), `harness_version` (the enrolled harness's major.minor) and
   `skill_digests` (per skill URI the digest of its files as the project resolves them);
 * the qualification digest covers `configuration` — `harness`, `harness_version`, `model`, `effort`, `tools`, `class`,
-  `skill_digests`, exactly the members the qualification record records under `configuration` — and, only where the
-  harness reports one, `weights_identity` beside it.
+  `skill_digests`, `profile_digest`, exactly the members the qualification record records under `configuration` — and,
+  only where the harness reports one, `weights_identity` beside it.
+
+`profile_digest` is the `sha256:` digest of the profile document the project's effective profile set resolves for the
+role's harness — compiled, machine or project — the value `LoadedProfile.digest()` answers through
+`core.profile.CanonicalJson`, and the same value a verification record binds and a worker's job record carries. It is the
+digest of the document as the loader produced it: the connection overrides of `machine-config.json` are a separate store
+and never enter it, because they bound the server's waits and change nothing the model is given. `HarnessProfile`, the
+projection of that document into the facts role validation reads, carries the digest as one component (filled by
+`HarnessProfile.of(LoadedProfile)`), so `RoleCatalog` needs no second input, and `EffectiveRole` carries it into both
+digests. A profile changed by a release or installed by the operator therefore changes the qualification digest, and the
+record, of every role on that harness.
+
+A qualification record written before `profile_digest` joined `configuration` has no reader: the strict codec refuses the
+document, naming `profile_digest`, and the qualification lookup treats a refused record as no valid record, so the role
+is re-qualified instead of the lookup failing (operator decision 2026-12-11, J1; format version 1 stays, repository
+ADR 006 / R13). The alternative — answering such a record as stale and re-qualifying only where the grade still passes —
+was refused as the weaker reading: a record that no longer has the shape the code writes is not a measurement of the
+current configuration.
 
 `EffortValue` distinguishes "a level names no effort flag" (`value == null`, a value) from "the level names nothing"
 (a `null` component, since PLAN-V2-97), so the effective effort is rendered as JSON `null` only where the effective
@@ -59,7 +77,10 @@ floors (the values from `timeouts/01#off-track-thresholds`): a value above the c
 * The digest input is a versioned contract of this package. A new artifact member that the grading measures must be added
   to both the artifact rendering and the qualification `configuration`; a member outside the grading goes only into the
   configuration rendering.
-* A consumer that recomputes a qualification digest must reproduce the `weights_identity` rule exactly.
+* A consumer that recomputes a qualification digest must reproduce the `profile_digest` and the `weights_identity` rules
+  exactly: the profile digest is taken from the document the load produced, never recomputed over a merged document.
+* A record the codec refuses is no valid record (`RecordedQualification`), so an unreadable or older record re-qualifies
+  the role; the store itself keeps refusing it, so the refusal is never silent.
 * `RoleDigestTest` is the table: an edit of a member names which digests change.
 
 == Source

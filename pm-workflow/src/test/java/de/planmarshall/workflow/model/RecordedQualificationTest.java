@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.model;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,6 +34,7 @@ import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.qualification.GradedConfiguration;
 import de.planmarshall.core.role.qualification.QualificationRecord;
+import de.planmarshall.core.role.qualification.QualificationRecordCodec;
 import de.planmarshall.core.role.qualification.QualificationRecords;
 import de.planmarshall.core.role.qualification.RoleTopics;
 import de.planmarshall.core.role.qualification.TokenTotal;
@@ -129,6 +131,29 @@ class RecordedQualificationTest {
 
         assertTrue(lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH).isPresent(),
                 "the project set's record qualifies");
+    }
+
+    @Test
+    @DisplayName("a record without the profile digest counts as no valid record")
+    void recordWithoutProfileDigestCountsAsNoValidRecord() {
+        var store = GraderFixtures.store(directory());
+        var document = new String(QualificationRecordCodec.write(fresh(90, 90)), UTF_8)
+                .replace("\"profile_digest\":\"" + GraderFixtures.role().profileDigest() + "\",", "");
+        try {
+            Files.createDirectories(directory());
+            Files.writeString(store.file(GraderFixtures.ROLE), document, UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        var lookup = new RecordedQualification(QualificationRecords.firstOf(store), settings(80, 5),
+                RecordedQualificationTest::corpus, this::topics, GraderFixtures.CORPUS_REVISION);
+
+        assertAll(
+                () -> assertTrue(!document.contains("\"profile_digest\""),
+                        "the record on disk holds no profile digest"),
+                () -> assertEquals(Optional.empty(),
+                        lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                        "the refused record leaves the role unqualified"));
     }
 
     private RecordedQualification lookup(int level, int gap, QualificationRecord entry, List<ImportedItem> items) {
