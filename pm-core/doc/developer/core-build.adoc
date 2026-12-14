@@ -155,6 +155,33 @@ named none.
 
 |link:{src}/IgnoredPathSource.java[`IgnoredPathSource`]
 |The seam the ignored listing arrives through, implemented by the git contract's `git.status` operation.
+
+|link:{src}/FreshnessGate.java[`FreshnessGate`]
+|Pure build-neutral freshness derivation (`FRESH` with `same_head` or `allowlisted_dirty`, vs `STALE` with reason and disqualifying paths).
+
+|link:{src}/FreshnessVerdict.java[`FreshnessVerdict`]
+|Closed verdict value carrying freshness status, basis (`same_head`, `allowlisted_dirty`), reason, and modifying paths.
+
+|link:{src}/BuildRowMembers.java[`BuildRowMembers`]
+|Pure build-tool-neutral derivation of `head`, `dirty_paths`, `test_files`, and `failed_tests` for `change-ledger.jsonl` build rows.
+
+|link:{src}/ExcerptValidator.java[`ExcerptValidator`]
+|Port gating untrusted build-log tail excerpts against ingestion safety checks before storage or return.
+
+|link:{src}/TailParser.java[`TailParser`]
+|Unknown-tool fallback parser producing an `unparsed` failure summary, canonical log URI, and ingestion-gated tail excerpt.
+
+|link:{src}/FailureGathering.java[`FailureGathering`]
+|Converts parsed build diagnostics, arch-gate violations, and failed-unparsed tails into `build`-class `FailureEnvelope` records.
+
+|link:{src}/CoverageLineRecords.java[`CoverageLineRecords`]
+|Per-file covered and uncovered line records extracted from JaCoCo, Cobertura, and LCOV reports.
+
+|link:{src}/ChangedLineSet.java[`ChangedLineSet`]
+|Seam supplying changed 1-based line numbers by normalized path for uncovered-change calculation.
+
+|link:{src}/UncoveredChanges.java[`UncoveredChanges`]
+|Joins `CoverageLineRecords` with `ChangedLineSet` to emit merged `[start, end]` uncovered ranges or `not_derived` (`file_not_reported`, `no_line_data`, `stale_report`).
 |===
 
 `Severity`, `Category`, `BuildStatus`, `TestsPopulation`, `RewriteVerdict` and `RewriteClassification` are the closed
@@ -815,9 +842,39 @@ The table is deliberately narrow: an entry that would hide a worker-created file
 * *One failure has one fingerprint.* A diagnostic's kind is the envelope's closed build kind and its message is bounded at
   the envelope's bound, so the envelope's value and the diagnostic's value agree for one failure.
 
+== The Freshness Gate, Failure Gathering, and Uncovered Changed Lines
+
+=== Build-Neutral Freshness and Build Row Derivation
+
+`FreshnessGate` evaluates whether a recorded `change-ledger.jsonl` build row stays `FRESH` for the current worktree
+`head` and dirty paths (link:../adr/core-build/020-the-build-neutral-freshness-gate-and-build-row-members.adoc[ADR 020]).
+A build is fresh (`same_head` or `allowlisted_dirty`) only when the build row's outcome succeeded, its `head` matches,
+and every changed or dirty path difference satisfies the caller's build-neutral allowlist; any mismatch, missing row, or
+unallowlisted dirty/changed path returns `STALE` with the disqualifying paths. `BuildRowMembers` derives the build
+row's `head`, `dirty_paths`, `test_files`, and `failed_tests` in build-tool-neutral form.
+
+=== Failure Gathering and the Unknown Tail Parser
+
+`FailureGathering` converts parsed `ParsedBuild` diagnostics, architectural-boundary violations (`ArchViolation`), and
+failed-unparsed build logs into `FailureClass.BUILD` `FailureEnvelope` records across all five closed build kinds:
+`compile`, `test`, `quality_gate`, `arch_gate`, and `unparsed`
+(link:../adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc[ADR 021]). Each envelope
+normalizes line `0` to `null` (schema `minimum: 1`) and collapses line breaks into single spaces before bounding at 400
+Unicode code points, preserving identity with `FailureFingerprint.of(Diagnostic)`. For failed builds without parsed
+diagnostics or unknown tools, `TailParser` (`source = "unknown"`) extracts a bounded, ANSI-stripped, secret-redacted
+excerpt via `UnparsedEvidence`, checks `ExcerptValidator`, and drops the excerpt body when refused.
+
+=== Coverage Line Records and Uncovered Changed Lines
+
+`JacocoReportParser`, `CoberturaReportParser`, and `LcovReportParser` extract executable line hit/miss records into
+`CoverageLineRecords` (`CoverageReport.lineRecords()`); `IstanbulSummaryParser` records none. `UncoveredChanges.join`
+intersects `CoverageLineRecords` with a `ChangedLineSet`, resolving exact paths or unique `/` suffix matches (for
+example JaCoCo package paths), merging contiguous uncovered lines into `[start, end]` ranges, and failing closed to
+`not_derived` (`file_not_reported`, `no_line_data`, `stale_report`) whenever any changed file cannot be joined.
+`GateFacts` carries `uncoveredChanges` as its ninth required member, written by `GateFactsWriter` in schema order.
+
 == Specification Tracing
 
-* Specification: link:{spec}/job-runtime/03-parsers-and-gates.adoc#_native_build_output_parsers[Job Runtime Specification § Native Build Output Parsers]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_native_coverage_report_parsers[Job Runtime Specification § Native Coverage Report Parsers]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_unparseable_output_fallback_failed_unparsed[Job Runtime Specification § Unparseable Output Fallback]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime Specification § Gate Honesty Verification]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#evidence-gathering[Job Runtime Specification § Evidence Gathering]; link:{spec}/store-schemas/13-leases-integrity-testing.adoc#ported-tests[Store Schemas Specification § Ported-Primitive Tests]
-* Watch: link:../../../doc/implementation-watch/job-runtime.adoc[Job Runtime]; the watch items this package covers are closed, their
-  guards carried by the parser tests of the package
-* Decisions: link:../adr/core-build/001-the-parsed-build-keeps-five-facts-apart.adoc[ADR 001 the parsed build keeps its five components apart], link:../adr/core-build/002-deliberate-changes-against-the-ported-parsers.adoc[ADR 002 the JVM deliberate changes], link:../adr/core-build/003-the-six-remaining-parsers-and-their-deliberate-changes.adoc[ADR 003 the six remaining parsers and their deliberate changes], link:../adr/core-build/004-the-unparsed-excerpt-is-bounded-redacted-and-diagnostic-free.adoc[ADR 004 the unparsed excerpt is bounded, redacted and diagnostic-free], link:../adr/core-build/005-the-coverage-model-and-the-xml-hardening.adoc[ADR 005 the coverage model and the XML hardening], link:../adr/core-build/006-the-redactor-shapes-and-the-npm-diagnostic-redaction.adoc[ADR 006 the redactor shapes and the npm diagnostic redaction], link:../adr/core-build/007-the-read-and-the-patterns-are-bounded.adoc[ADR 007 the read and the patterns are bounded], link:../adr/core-build/008-the-coverage-parsers-read-with-dtd-off-and-bounded.adoc[ADR 008 the coverage parsers read with DTD off and bounded], link:../adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR 009 the redactor shapes, the diagnostic redaction and the input bounds], link:../adr/core-build/010-the-key-block-runs-first-and-the-record-redacts-its-read-outs.adoc[ADR 010 the key block runs first and a record redacts its read-outs], link:../adr/core-build/011-a-cut-build-log-reports-unmeasured.adoc[ADR 011 a cut build log reports unmeasured], link:../adr/core-build/012-the-cut-tails-failing-count-is-taken-per-execution.adoc[ADR 012 the cut tail's failing count is taken per execution], link:../adr/core-build/013-the-cut-tails-failing-count-reduces-per-execution.adoc[ADR 013 the cut tail's failing count reduces per execution], link:../adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc[ADR 014 the gate facts are typed and written as the schema states], link:../adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc[ADR 015 the parsed build carries the skipped tests], link:../adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR 016 the failure fingerprint normalises the message once], link:../adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR 017 the baseline match counts occurrences and the fingerprint kind is the envelope's], link:../adr/core-build/018-the-skipped-test-record-drops-an-unlabelled-line-and-the-parsers-derive-one-module.adoc[ADR 018 the skipped-test record drops an unlabelled line and the parsers derive one module], link:../adr/core-build/019-the-examined-population-and-the-artifact-pattern-table.adoc[ADR 019 the examined population and the artifact pattern table]
+* Specification: link:{spec}/job-runtime/03-parsers-and-gates.adoc#_native_build_output_parsers[Job Runtime Specification § Native Build Output Parsers]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_native_coverage_report_parsers[Job Runtime Specification § Native Coverage Report Parsers]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_unparseable_output_fallback_failed_unparsed[Job Runtime Specification § Unparseable Output Fallback]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime Specification § Gate Honesty Verification]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#evidence-gathering[Job Runtime Specification § Evidence Gathering]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#changed-uncovered[Job Runtime Specification § Changed Lines without Coverage]; link:{spec}/phase-workflows/03-q-gate-and-execute.adoc#build-neutral-since-build[Phase Workflows Specification § Worktree Freshness Gate]; link:{spec}/store-schemas/13-leases-integrity-testing.adoc#ported-tests[Store Schemas Specification § Ported-Primitive Tests]
+* Watch: link:../../../doc/implementation-watch/job-runtime.adoc[Job Runtime]; the parser guards and pure types of `core.build` are covered by tests while settlement and runtime wiring (`PM-WATCH-JOB-26`, `PM-WATCH-JOB-49`) remain open
+* Decisions: link:../adr/core-build/001-the-parsed-build-keeps-five-facts-apart.adoc[ADR 001 the parsed build keeps its five components apart], link:../adr/core-build/002-deliberate-changes-against-the-ported-parsers.adoc[ADR 002 the JVM deliberate changes], link:../adr/core-build/003-the-six-remaining-parsers-and-their-deliberate-changes.adoc[ADR 003 the six remaining parsers and their deliberate changes], link:../adr/core-build/004-the-unparsed-excerpt-is-bounded-redacted-and-diagnostic-free.adoc[ADR 004 the unparsed excerpt is bounded, redacted and diagnostic-free], link:../adr/core-build/005-the-coverage-model-and-the-xml-hardening.adoc[ADR 005 the coverage model and the XML hardening], link:../adr/core-build/006-the-redactor-shapes-and-the-npm-diagnostic-redaction.adoc[ADR 006 the redactor shapes and the npm diagnostic redaction], link:../adr/core-build/007-the-read-and-the-patterns-are-bounded.adoc[ADR 007 the read and the patterns are bounded], link:../adr/core-build/008-the-coverage-parsers-read-with-dtd-off-and-bounded.adoc[ADR 008 the coverage parsers read with DTD off and bounded], link:../adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR 009 the redactor shapes, the diagnostic redaction and the input bounds], link:../adr/core-build/010-the-key-block-runs-first-and-the-record-redacts-its-read-outs.adoc[ADR 010 the key block runs first and a record redacts its read-outs], link:../adr/core-build/011-a-cut-build-log-reports-unmeasured.adoc[ADR 011 a cut build log reports unmeasured], link:../adr/core-build/012-the-cut-tails-failing-count-is-taken-per-execution.adoc[ADR 012 the cut tail's failing count is taken per execution], link:../adr/core-build/013-the-cut-tails-failing-count-reduces-per-execution.adoc[ADR 013 the cut tail's failing count reduces per execution], link:../adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc[ADR 014 the gate facts are typed and written as the schema states], link:../adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc[ADR 015 the parsed build carries the skipped tests], link:../adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR 016 the failure fingerprint normalises the message once], link:../adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR 017 the baseline match counts occurrences and the fingerprint kind is the envelope's], link:../adr/core-build/018-the-skipped-test-record-drops-an-unlabelled-line-and-the-parsers-derive-one-module.adoc[ADR 018 the skipped-test record drops an unlabelled line and the parsers derive one module], link:../adr/core-build/019-the-examined-population-and-the-artifact-pattern-table.adoc[ADR 019 the examined population and the artifact pattern table], link:../adr/core-build/020-the-build-neutral-freshness-gate-and-build-row-members.adoc[ADR 020 the build-neutral freshness gate and build row members], link:../adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc[ADR 021 failure gathering, unknown tail parser, and uncovered changed lines]

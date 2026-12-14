@@ -5,11 +5,13 @@
 # these records; an entry here is not a substitute for the equality assertion of a record it carried.
 de.planmarshall.core.analysis.AnalysisResult=null
 de.planmarshall.core.build.BuildRowMembers$Derived=validated
+de.planmarshall.core.build.CoverageReport=null
 de.planmarshall.core.build.FreshnessVerdict=validated
 de.planmarshall.core.build.GateFacts=null
 de.planmarshall.core.build.ParsedBuild=validated
 de.planmarshall.core.build.TestCounts$Measured=validated
 de.planmarshall.core.build.TestScopeDivergence$Resolution=validated
+de.planmarshall.core.build.UncoveredChanges=validated
 de.planmarshall.core.config.Consent=validated
 de.planmarshall.core.config.DefaultAssignment$DefaultRole=validated
 de.planmarshall.core.config.MetricDefinition=validated

@@ -1,0 +1,298 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.build;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.NavigableSet;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.build.CoverageLineRecords.FileLines;
+
+/**
+ * Result of joining changed lines ({@link ChangedLineSet}) against line-level coverage data
+ * ({@link CoverageLineRecords}): either contiguous uncovered line ranges per file ({@link Status#DERIVED}), or an
+ * explicit {@link Status#NOT_DERIVED} verdict with one of the closed {@link NotDerivedReason} values
+ * ({@code file_not_reported}, {@code no_line_data}, {@code stale_report}).
+ *
+ * @param status          whether uncovered ranges could be derived cleanly across every changed file
+ * @param reason          cause when {@code status == Status.NOT_DERIVED}; {@code null} when derived
+ * @param unresolvedFiles sorted changed file paths that prevented derivation, empty when derived
+ * @param files           sorted per-file uncovered line ranges when derived, empty when {@code not_derived} or clean
+ * @since 0.1
+ */
+@Builder(toBuilder = true)
+public record UncoveredChanges(
+Status status,
+@Nullable NotDerivedReason reason,
+List<String> unresolvedFiles,
+List<FileRanges> files) {
+
+    /**
+     * Derivation outcome of {@link UncoveredChanges}.
+     *
+     * @since 0.1
+     */
+    public enum Status {
+        /** Every changed file with executable lines was present with line data and joined. */
+        DERIVED("derived"),
+        /** At least one changed file or the coverage report could not support line-level join. */
+        NOT_DERIVED("not_derived");
+
+        private final String wireName;
+
+        Status(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the wire name written to {@code gate_facts.uncovered_changes.status} */
+        public String wireName() {
+            return wireName;
+        }
+
+        /**
+         * @param wireName a wire name from JSON
+         * @return matching status, or empty
+         */
+        public static Optional<Status> fromWireName(String wireName) {
+            return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
+        }
+    }
+
+    /**
+     * Closed reason vocabulary explaining why uncovered changed lines are {@link Status#NOT_DERIVED}.
+     *
+     * @since 0.1
+     */
+    public enum NotDerivedReason {
+        /** A changed file was absent from the coverage report (or ambiguous across module suffixes). */
+        FILE_NOT_REPORTED("file_not_reported"),
+        /** A changed file appeared in the report without per-line hit/miss records (e.g. LCOV without DA, Istanbul). */
+        NO_LINE_DATA("no_line_data"),
+        /** The coverage report was stale relative to the inspected head or working tree. */
+        STALE_REPORT("stale_report");
+
+        private final String wireName;
+
+        NotDerivedReason(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the wire name written to {@code gate_facts.uncovered_changes.reason} */
+        public String wireName() {
+            return wireName;
+        }
+
+        /**
+         * @param wireName a wire name from JSON
+         * @return matching reason, or empty
+         */
+        public static Optional<NotDerivedReason> fromWireName(String wireName) {
+            return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
+        }
+    }
+
+    /**
+     * Closed inclusive 1-based line range {@code [start, end]}.
+     *
+     * @param start first uncovered changed line (>= 1)
+     * @param end   last uncovered changed line (>= {@code start})
+     * @since 0.1
+     */
+    public record LineRange(int start, int end) {
+
+        /** Validates 1-based inclusive bounds. */
+        public LineRange {
+            if (start < 1) {
+                throw new IllegalArgumentException("Line range start must be >= 1: " + start);
+            }
+            if (end < start) {
+                throw new IllegalArgumentException("Line range end must be >= start: " + end + " < " + start);
+            }
+        }
+    }
+
+    /**
+     * Uncovered changed line ranges for one file.
+     *
+     * @param file   repository-relative file path
+     * @param ranges non-empty contiguous uncovered line ranges
+     * @since 0.1
+     */
+    public record FileRanges(String file, List<LineRange> ranges) {
+
+        /** Validates file path and copies non-empty ranges. */
+        public FileRanges {
+            Objects.requireNonNull(file, "file");
+            Objects.requireNonNull(ranges, "ranges");
+            if (file.isBlank()) {
+                throw new IllegalArgumentException("file must not be blank");
+            }
+            if (ranges.isEmpty()) {
+                throw new IllegalArgumentException("ranges must not be empty");
+            }
+            ranges = List.copyOf(ranges);
+        }
+    }
+
+    /** Validates status/reason invariants and freezes lists. */
+    public UncoveredChanges {
+        Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(unresolvedFiles, "unresolvedFiles");
+        Objects.requireNonNull(files, "files");
+        unresolvedFiles = List.copyOf(unresolvedFiles);
+        files = List.copyOf(files);
+        if (status == Status.DERIVED) {
+            if (reason != null) {
+                throw new IllegalArgumentException("derived uncovered_changes must carry null reason");
+            }
+            if (!unresolvedFiles.isEmpty()) {
+                throw new IllegalArgumentException("derived uncovered_changes must carry no unresolvedFiles");
+            }
+        } else {
+            if (reason == null) {
+                throw new IllegalArgumentException("not_derived uncovered_changes requires a reason");
+            }
+            if (!files.isEmpty()) {
+                throw new IllegalArgumentException("not_derived uncovered_changes must carry empty files");
+            }
+        }
+    }
+
+    /** @return a derived result with zero uncovered changed lines */
+    public static UncoveredChanges emptyDerived() {
+        return new UncoveredChanges(Status.DERIVED, null, List.of(), List.of());
+    }
+
+    /**
+     * Joins a parsed {@link CoverageReport}'s line records with a {@link ChangedLineSet}.
+     *
+     * @param report       parsed coverage report
+     * @param changedLines changed lines by file
+     * @return derived uncovered ranges or {@code not_derived}
+     */
+    public static UncoveredChanges join(CoverageReport report, ChangedLineSet changedLines) {
+        Objects.requireNonNull(report, "report");
+        return join(report.lineRecords(), changedLines, false);
+    }
+
+    /**
+     * Joins {@link CoverageLineRecords} with {@link ChangedLineSet} for a fresh report.
+     *
+     * @param lineRecords  line-level coverage records
+     * @param changedLines changed lines by file
+     * @return derived uncovered ranges or {@code not_derived}
+     */
+    public static UncoveredChanges join(CoverageLineRecords lineRecords, ChangedLineSet changedLines) {
+        return join(lineRecords, changedLines, false);
+    }
+
+    /**
+     * Joins {@link CoverageLineRecords} with {@link ChangedLineSet}, honoring {@code staleReport}.
+     *
+     * @param lineRecords  line-level coverage records
+     * @param changedLines changed lines by file
+     * @param staleReport  whether the report is known stale relative to the inspected tree
+     * @return derived uncovered ranges or {@code not_derived}
+     */
+    public static UncoveredChanges join(CoverageLineRecords lineRecords, ChangedLineSet changedLines,
+            boolean staleReport) {
+        Objects.requireNonNull(lineRecords, "lineRecords");
+        Objects.requireNonNull(changedLines, "changedLines");
+        var normalizedChanged = new TreeMap<String, NavigableSet<Integer>>();
+        changedLines.changedLinesByFile().forEach((path, lines) -> {
+            if (lines != null && !lines.isEmpty()) {
+                normalizedChanged.put(CoverageLineRecords.normalizePath(path), new TreeSet<>(lines));
+            }
+        });
+        if (staleReport) {
+            return new UncoveredChanges(Status.NOT_DERIVED, NotDerivedReason.STALE_REPORT,
+                    List.copyOf(normalizedChanged.keySet()), List.of());
+        }
+        if (normalizedChanged.isEmpty()) {
+            return emptyDerived();
+        }
+        var fileNotReported = new ArrayList<String>();
+        var noLineData = new ArrayList<String>();
+        var derivedFiles = new ArrayList<FileRanges>();
+        for (var entry : normalizedChanged.entrySet()) {
+            String path = entry.getKey();
+            FileLines reported = resolveFileLines(lineRecords.files(), path);
+            if (reported == null) {
+                fileNotReported.add(path);
+                continue;
+            }
+            if (!reported.hasLineData()) {
+                noLineData.add(path);
+                continue;
+            }
+            List<LineRange> ranges = toRanges(entry.getValue(), reported.uncoveredLines());
+            if (!ranges.isEmpty()) {
+                derivedFiles.add(new FileRanges(path, ranges));
+            }
+        }
+        if (!fileNotReported.isEmpty()) {
+            return new UncoveredChanges(Status.NOT_DERIVED, NotDerivedReason.FILE_NOT_REPORTED,
+                    List.copyOf(fileNotReported), List.of());
+        }
+        if (!noLineData.isEmpty()) {
+            return new UncoveredChanges(Status.NOT_DERIVED, NotDerivedReason.NO_LINE_DATA,
+                    List.copyOf(noLineData), List.of());
+        }
+        return new UncoveredChanges(Status.DERIVED, null, List.of(), List.copyOf(derivedFiles));
+    }
+
+    private static @Nullable FileLines resolveFileLines(Map<String, FileLines> reported, String changedPath) {
+        FileLines exact = reported.get(changedPath);
+        if (exact != null) {
+            return exact;
+        }
+        List<FileLines> suffixMatches = new ArrayList<>();
+        for (var entry : reported.entrySet()) {
+            if (changedPath.endsWith("/" + entry.getKey())) {
+                suffixMatches.add(entry.getValue());
+            }
+        }
+        return suffixMatches.size() == 1 ? suffixMatches.getFirst() : null;
+    }
+
+    private static List<LineRange> toRanges(Collection<Integer> changedLines, NavigableSet<Integer> uncoveredLines) {
+        var ranges = new ArrayList<LineRange>();
+        int start = -1;
+        int prev = -1;
+        for (int line : changedLines) {
+            if (!uncoveredLines.contains(line)) {
+                continue;
+            }
+            if (start < 0) {
+                start = line;
+                prev = line;
+            } else if (line == prev + 1) {
+                prev = line;
+            } else {
+                ranges.add(new LineRange(start, prev));
+                start = line;
+                prev = line;
+            }
+        }
+        if (start >= 0) {
+            ranges.add(new LineRange(start, prev));
+        }
+        return List.copyOf(ranges);
+    }
+}

@@ -1,0 +1,64 @@
+= ADR 021: Failure Gathering, Unknown Tail Parser, and Uncovered Changed Lines
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-14
+
+== Context
+
+The job-runtime specification (`03-parsers-and-gates.adoc` § Evidence Gathering and § Changed Lines without Coverage)
+requires two related capabilities in `core.build`:
+
+1. Converting parsed build diagnostics, architectural-gate violations, and failed-unparsed unknown-tool build logs into
+   class-`build` `FailureEnvelope` records covering all five closed kinds (`compile`, `test`, `quality_gate`, `arch_gate`,
+   `unparsed`), while gating untrusted tail excerpts through an ingestion validator before persistence or return.
+2. Extracting per-file covered and uncovered line numbers from line-capable coverage formats (JaCoCo, Cobertura, LCOV)
+   and joining them against changed lines (`ChangedLineSet`) to emit either merged `[start, end]` uncovered line ranges
+   or an honest `not_derived` verdict (`file_not_reported`, `no_line_data`, `stale_report`) as the ninth required
+   `uncovered_changes` member of `GateFacts` (as noted by ADR `core-build/014`).
+
+== Decision
+
+* `ExcerptValidator` defines a `@FunctionalInterface` port in `core.build` (`boolean isRefused(String excerpt)`), allowing
+  `pm-runtime` to wire `IngestionValidator` without coupling `pm-core` to runtime modules. `TailParser` (`source =
+  "unknown"`) wraps `UnparsedEvidence`, checks the bounded redacted excerpt against `ExcerptValidator`, and suppresses the
+  excerpt body and unsafe tail line if refused. `FailureGathering` emits `FailureClass.BUILD` envelopes across `compile`,
+  `test`, `quality_gate`, `arch_gate`, and `unparsed` (with `failed_unparsed` tail fallback), normalizing diagnostic line `0`
+  to `null` (schema `minimum: 1`) and replacing line breaks before cutting at 400 code points so envelope fingerprints
+  agree identically with `FailureFingerprint.of(Diagnostic)`.
+* `CoverageLineRecords` records reported files separately from covered/uncovered executable lines so a reported file
+  without line entries (`no_line_data`) stays distinct from an omitted file (`file_not_reported`). `JacocoReportParser`,
+  `CoberturaReportParser`, and `LcovReportParser` populate `CoverageReport.lineRecords()`; `IstanbulSummaryParser` keeps
+  empty line records (`CoverageLineRecords.empty()`).
+* `ChangedLineSet` supplies changed 1-based line numbers by normalized path. `UncoveredChanges.join` merges contiguous
+  uncovered changed lines into `[start, end]` ranges or fails closed with `not_derived` and reason `file_not_reported`,
+  `no_line_data`, or `stale_report`.
+* `GateFacts` gains `uncoveredChanges` as its ninth required member (`gate_facts.uncovered_changes` in
+  `job-record.schema.json`), written in schema order by `GateFactsWriter`.
+
+== Alternatives Considered
+
+* *Import `IngestionValidator` directly into `pm-core`.* Not taken: `pm-runtime` sits above `pm-core`; a port in
+  `core.build` keeps module boundaries acyclic.
+* *Produce partial uncovered ranges when some changed files lack line data or are missing.* Not taken: partial derivation
+  hides blind spots in changed files; `UncoveredChanges` returns `not_derived` whenever any changed file cannot be joined.
+
+== Consequences
+
+* All five `build` failure kinds can be gathered uniformly with matching deduplication fingerprints and ingestion-gated
+  excerpts.
+* `GateFactsSchemaParityTest` and `job-record.schema.json` enforce all nine required members including
+  `uncovered_changes`.
+
+== Source
+
+* Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc[Job Runtime § Evidence Gathering, § Changed Lines without Coverage]
+* Implementation watch: link:../../../../doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-49[`PM-WATCH-JOB-49`]
+* Schema: link:../../../src/main/resources/de/planmarshall/core/store/job-record.schema.json[`job-record.schema.json` § `gate_facts.uncovered_changes`]
+* Developer guide: link:../../developer/core-build.adoc[`core.build`]
+* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], tasks 4, 5

@@ -77,12 +77,7 @@ _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.a
 
 _Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-49[PM-WATCH-JOB-49]_
 
-A threshold names a percentage of a module; the worker that has to meet it needs the lines it wrote that no test ran. For a coverage evaluation of a plan the server joins the parsed report with the plan's own change and records the result as the gate fact `uncovered_changes`, beside the other `gate_facts` of the job record:
-
-1. *The changed lines*: per file, the lines the plan added or changed against its merge base. The job records this changed-line set, the diff of the plan's worktree against the merge base, when it starts (at its `worktree_sha`), and keeps it with its job record (link:../store-schemas/10-job-and-lesson-records.adoc#job-record[Store Schemas Specification, Job Record]); the join reads that set, so an edit after the job started adds no line. A file or a line the plan did not change never appears, so the coverage debt of the base stays `baseline_debt` (Baseline Separation, <<_gate_honesty_verification>>).
-2. *The uncovered ones*: of those lines, the executable lines the report marks as not run, read from the line records of the format (JaCoCo `sourcefile` lines with no covered instruction, Cobertura and LCOV lines with zero hits). A changed line the report does not list (a comment, a blank line, a declaration) is neither covered nor uncovered. The report names a file by the format's own name (a package path, a path relative to a source root), which the server maps to the repository path through the module's source roots.
-3. *Never an empty list by default*: an empty list is recorded only when the report names every changed file and marks every executable changed line as run. A changed file the report does not name (`file_not_reported`), a format without line data (the Istanbul summary, `no_line_data`; the same run's LCOV report is read when it exists), and a report file older than the job that was to produce it (`stale_report`) are recorded as `not_derived` with that cause.
-4. *Rendering and bounds*: the list is rendered to the model only when the line verdict failed for a module of the plan's realized footprint, per file as ranges of consecutive lines, bounded in files and in ranges per file, with the remainder counted. It is a pointer, never evidence that a line can or should be tested (unreachable code, generated source); it never feeds the verdict, which compares the line percentage alone, and it blocks nothing.
+A coverage evaluation joins parsed line-level records (`CoverageLineRecords` in `core.build` for JaCoCo `sourcefile` lines, Cobertura lines, and LCOV `DA` lines; Istanbul summary carries none) against the plan's changed lines (`ChangedLineSet`) to record `gate_facts.uncovered_changes` (`job-record.schema.json`): merged `[start, end]` uncovered line ranges (`derived`) or `not_derived` (`file_not_reported`, `no_line_data`, `stale_report`) whenever any changed file cannot be joined (link:../../../pm-core/doc/developer/core-build.adoc#_the_freshness_gate_failure_gathering_and_uncovered_changed_lines[`core.build` § Coverage Line Records and Uncovered Changed Lines]). Still owed outside `core.build`: recording the diff-based `changed_lines` at job start, checking report mtime against job start (`stale_report`), and bounded model-facing rendering when the line threshold fails.
 
 === Gate Honesty Verification
 _Implementation watch: link:../../../../plan-marshall-documentation/doc/implementation-watch/cross-cutting.adoc#PM-WATCH-GEN-2[PM-WATCH-GEN-2], link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-8[PM-WATCH-JOB-8], link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-17[PM-WATCH-JOB-17], link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-25[PM-WATCH-JOB-25], link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-39[PM-WATCH-JOB-39]_
@@ -120,7 +115,9 @@ The seam, the artifact pattern table and the filter are described in link:../../
 === Evidence Gathering per Failure Class
 _Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-26[PM-WATCH-JOB-26]_
 
-Every remediation unit starts with a gather state: one server-side gathering per failure class, which hands the model structured failures and never raw logs (`PM-SEC-1`). A class whose gathering reads only server stores (`build`, `review`, `qgate`) gathers inside the gather state's own transaction, without a job, and its failure records carry `gather_job_id: null`; a class that calls a provider or git (`ci`, `analysis`, `merge_conflict`) gathers through its gathering job, whose `job_id` its records carry. The model receives the failures as failure envelopes (`{failure_id, class, kind, source, file?, line?, message, fingerprint, excerpt_uri?}`, link:../store-schemas/14-plan-instance-waivers-questions.adoc#evidence-directory[Store Schemas Specification, Evidence Directory & Failure Envelope]); logs and excerpts are stored in the plan's evidence directory as untrusted, redacted resources (`pm://plan/{plan_id}/evidence/{evidence_id}`) and never inlined beyond `message`.
+Every remediation unit starts with server-side failure gathering yielding `FailureEnvelope` records (`plans/<plan_id>/evidence/failures.jsonl`) without exposing raw unparsed logs (`PM-SEC-1`). `FailureEnvelope`, `FailureEnvelopeCodec`, and `EvidenceDirectory` (`core.store`) persist failure envelopes and ANSI-stripped, secret-redacted, ingestion-gated tail excerpts (`failure-envelope.schema.json`), while `FailureGathering` and `TailParser` (`core.build`) gather class `build` (`compile`, `test`, `quality_gate`, `arch_gate`, and `unparsed` with `ExcerptValidator`-gated `unknown` tail fallback) (link:../../../pm-core/doc/developer/core-build.adoc#_the_freshness_gate_failure_gathering_and_uncovered_changed_lines[`core.build` § Failure Gathering and the Unknown Tail Parser]; link:../../../pm-core/doc/developer/core-store.adoc#_plan_evidence_directory_and_failure_envelopes[`core.store` § Plan Evidence Directory and Failure Envelopes]).
+
+Gathering and kind tables for `ci`, `review`, `analysis`, `merge_conflict`, and `qgate` (plus remediation workflow wiring and level-2 screening batches) stay owed outside this surface:
 
 [cols="1,3,2"]
 |===
@@ -131,7 +128,7 @@ Every remediation unit starts with a gather state: one server-side gathering per
 |the `failure_kind` values `compile`, `test`, `lint`, `policy`, `unknown`, and `infra`
 
 |`build`
-|Reads the failed build's ledger row and parsed diagnostics (`errors[N]{file,line,message,category}`); a `failed_unparsed` build yields one `unparsed` envelope with the log tail as excerpt.
+|Reads parsed build diagnostics (`FailureGathering`), arch-gate violations (`arch_gate`), or `failed_unparsed` logs via `TailParser` (`unknown`).
 |`compile`, `test`, `quality_gate`, `arch_gate`, `unparsed`
 
 |`review`
@@ -151,7 +148,7 @@ Every remediation unit starts with a gather state: one server-side gathering per
 |`finding`
 |===
 
-The `fingerprint` (class, kind, file, normalized message) lets the server recognise a repeated failure (`retry_not_applicable`) and the baseline proof. Every envelope states whether its gate is waivable and names the gate; a non-waivable failure (a finding of the security audit, a footprint breach) is marked `waivable: false`. Untrusted content (CI logs, bot comments, analysis messages) passes the ingestion validator (<<ingestion-validator>>) before it is stored; externally authored text (bot comments, analysis messages) is in addition gathered into one batch per firing and screened (link:../model-work/07-untrusted-text-screening.adoc#batch-v1[Model Work Specification, Batch Format]), while CI logs and build excerpts, the server's own job output, pass the validator only.
+Untrusted external text (bot comments, analysis messages) passes the ingestion validator (<<ingestion-validator>>) and screener batch (link:../model-work/07-untrusted-text-screening.adoc#batch-v1[Model Work Specification, Batch Format]); build and CI excerpts pass the ingestion validator (`ExcerptValidator`) before persistence.
 
 [#provenance-provider]
 === Snippet Provenance Provider

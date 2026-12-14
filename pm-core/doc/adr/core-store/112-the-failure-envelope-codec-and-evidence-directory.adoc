@@ -1,0 +1,49 @@
+= ADR 112: The Failure Envelope Codec and Plan Evidence Directory
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-14
+
+== Context
+
+`failure-envelope.schema.json` existed in `core.store` as a schema-only file (`UnreadSchemaFilesTest`) defining 16
+properties (11 required) for persisted failure envelopes under `plans/<plan_id>/evidence/failures.jsonl` and associated
+excerpt artifacts, but no Java record, codec, leaf lock key, or store directory existed in `core.store`.
+
+== Decision
+
+* `FailureEnvelope` (`@Builder(toBuilder = true)`) models all 15 payload fields beside `format_version = 1`, enforcing
+  schema patterns (`FL-\d+`, `^[bcgp]-[0-9a-f]{16}$`, 64-hex `fingerprint`), single-line 400-code-point `message` bound,
+  `line >= 1`, closed `FailureClass` enum, and closed `BUILD_KINDS` when `class == build`.
+* `FailureEnvelopeCodec` reads and writes `FailureEnvelope` via `StrictJson`, always writing nullable required
+  `gather_job_id`, defaulting optional `baseline` to `false` on read, and refusing duplicate, missing-required, or
+  undeclared fields.
+* `EvidenceDirectory` manages `plans/<plan_id>/evidence/`: appending `failures.jsonl` through `JsonlStoreFile` guarded
+  by `LockKey.evidenceFailures` (`LockLevel.LEAF`) with monotonic store-assigned `FL-<n>` ids (`EpicLedgerIds`), and
+  atomically writing ANSI-stripped, secret-redacted, UTF-8 byte-bounded excerpt files under `evidence/excerpts/` only
+  after the caller's ingestion refusal predicate approves the sanitized text (failing closed without writing when refused).
+* `failure-envelope.schema.json` moves from `CODECLESS` to `CODEC_BACKED` in `UnreadSchemaFilesTest`, backed by
+  `FailureEnvelopeSchemaParityTest`.
+
+== Alternatives Considered
+
+* *Validate untrusted excerpts only inside `FailureGathering` and allow unguarded writes in `EvidenceDirectory`.* Not
+  taken: requiring the refusal predicate at `EvidenceDirectory.writeExcerpt` prevents any caller from persisting
+  unvalidated untrusted text into the evidence directory.
+
+== Consequences
+
+* Failure envelopes from `build` (and future `PLAN-CL-41` producers across `ci`, `review`, `analysis`, `merge_conflict`,
+  `qgate`) share one strict schema-verified JSONL persistence seam.
+
+== Source
+
+* Specification: link:../../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc[Store Schemas]
+* Schema: link:../../../src/main/resources/de/planmarshall/core/store/failure-envelope.schema.json[`failure-envelope.schema.json`]
+* Developer guide: link:../../developer/core-store.adoc[`core.store`]
+* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 4

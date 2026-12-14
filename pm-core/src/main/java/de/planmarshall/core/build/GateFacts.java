@@ -48,7 +48,7 @@ import org.jspecify.annotations.Nullable;
  * @param sideState        the ignored paths the gate may have rested on
  * @since 0.1
  */
-@Builder
+@Builder(toBuilder = true)
 public record GateFacts(
 GateCoverage gateCoverage,
 List<DegradedDimension> degraded,
@@ -57,7 +57,8 @@ Map<String, String> structuralLimits,
 Uncovered uncovered,
 List<ParityDimension> parityPopulation,
 List<SkippedTest> skippedTests,
-SideState sideState) {
+SideState sideState,
+UncoveredChanges uncoveredChanges) {
 
     /**
      * Validates the facts and freezes their collections.
@@ -71,6 +72,7 @@ SideState sideState) {
         Objects.requireNonNull(gateCoverage, "gateCoverage");
         Objects.requireNonNull(uncovered, "uncovered");
         Objects.requireNonNull(sideState, "sideState");
+        Objects.requireNonNull(uncoveredChanges, "uncoveredChanges");
         degraded = List.copyOf(degraded);
         emptyScope = List.copyOf(emptyScope);
         skippedTests = List.copyOf(skippedTests);
@@ -119,6 +121,7 @@ SideState sideState) {
                 .parityPopulation(recordedParityPopulation())
                 .skippedTests(List.of())
                 .sideState(SideState.none())
+                .uncoveredChanges(UncoveredChanges.emptyDerived())
                 .build();
     }
 
@@ -128,7 +131,7 @@ SideState sideState) {
      */
     public GateFacts withSkippedTests(List<SkippedTest> skipped) {
         return new GateFacts(gateCoverage, degraded, emptyScope, structuralLimits, uncovered,
-                parityPopulation, skipped, sideState);
+                parityPopulation, skipped, sideState, uncoveredChanges);
     }
 
     /**
@@ -137,7 +140,16 @@ SideState sideState) {
      */
     public GateFacts withSideState(SideState state) {
         return new GateFacts(gateCoverage, degraded, emptyScope, structuralLimits, uncovered,
-                parityPopulation, skippedTests, state);
+                parityPopulation, skippedTests, state, uncoveredChanges);
+    }
+
+    /**
+     * @return a copy of these facts carrying the given uncovered-changes join result
+     * @param changes the uncovered-changes verdict and ranges
+     */
+    public GateFacts withUncoveredChanges(UncoveredChanges changes) {
+        return new GateFacts(gateCoverage, degraded, emptyScope, structuralLimits, uncovered,
+                parityPopulation, skippedTests, sideState, changes);
     }
 
     /**

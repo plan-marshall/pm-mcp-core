@@ -20,6 +20,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -435,6 +436,31 @@ class JacocoReportParserTest {
                 () -> assertEquals("jacoco: ".length() + CoverageRefusals.MAX_DETAIL_LENGTH, refused.reason().length(),
                         "The echoed value is cut to the echo bound"),
                 () -> assertFalse(refused.reason().contains(value), "The whole hostile value is never echoed"));
+    }
+
+    @Test
+    @DisplayName("extracts per-line covered and uncovered records from sourcefile elements")
+    void readsSourcefileLineRecords() {
+        CoverageReport report = CoverageReportFixtures.reportOf(JacocoReportParser.parse("""
+                <report name="lines">
+                  <package name="com/example">
+                    <sourcefile name="Widget.java">
+                      <line nr="5" mi="0" ci="3" mb="0" cb="0"/>
+                      <line nr="6" mi="2" ci="0" mb="0" cb="0"/>
+                      <line nr="7" mi="0" ci="0" mb="1" cb="1"/>
+                    </sourcefile>
+                  </package>
+                  <counter type="LINE" missed="1" covered="2"/>
+                </report>
+                """));
+
+        var fileLines = report.lineRecords().files().get("com/example/Widget.java");
+
+        assertAll(
+                () -> assertEquals(Set.of(5, 7), fileLines.coveredLines(),
+                        "lines with covered instructions or branches are covered"),
+                () -> assertEquals(Set.of(6), fileLines.uncoveredLines(),
+                        "lines with zero covered instructions and branches miss"));
     }
 
     private static CoverageParseResult.Refused assertRefused(CoverageParseResult result, String message) {

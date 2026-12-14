@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import javax.xml.stream.XMLStreamReader;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The native JaCoCo coverage report parser ({@code jacoco.xml}).
@@ -51,6 +52,14 @@ public class JacocoReportParser {
     private static final CoverageFormat FORMAT = CoverageFormat.JACOCO;
 
     private static final String REPORT = "report";
+
+    private static final String PACKAGE = "package";
+
+    private static final String SOURCEFILE = "sourcefile";
+
+    private static final String SOURCEFILENAME = "sourcefilename";
+
+    private static final String LINE_ELEMENT = "line";
 
     private static final String CLASS = "class";
 
@@ -112,8 +121,11 @@ public class JacocoReportParser {
 
         private final Map<String, int[]> overall = new HashMap<>();
         private final List<CoverageItem> items = new ArrayList<>();
+        private final CoverageLineRecords.Collector lineRecords = CoverageLineRecords.collector();
         private final Deque<String> path = new ArrayDeque<>();
         private ClassState current = ClassState.NONE;
+        private String currentPackage = "";
+        private @Nullable String currentSourceFile;
 
         @Override
         public void start(XMLStreamReader reader) {
@@ -122,11 +134,30 @@ public class JacocoReportParser {
             if (path.isEmpty() && !REPORT.equals(local)) {
                 throw new IllegalArgumentException("the root element is " + local + ", not a report");
             }
-            if (CLASS.equals(local)) {
+            if (PACKAGE.equals(local)) {
+                currentPackage = CoverageXmlReader.attribute(reader, NAME).strip();
+            } else if (CLASS.equals(local)) {
                 if (current != ClassState.NONE) {
                     throw new IllegalArgumentException("a class is nested in another class");
                 }
                 current = new ClassState(requiredName(reader));
+                String sourceFilename = CoverageXmlReader.attribute(reader, SOURCEFILENAME).strip();
+                if (!sourceFilename.isBlank()) {
+                    lineRecords.recordReportedFile(sourcePath(sourceFilename));
+                }
+            } else if (SOURCEFILE.equals(local)) {
+                String sourcefileName = CoverageXmlReader.attribute(reader, NAME).strip();
+                if (!sourcefileName.isBlank()) {
+                    currentSourceFile = sourcePath(sourcefileName);
+                    lineRecords.recordReportedFile(currentSourceFile);
+                }
+            } else if (LINE_ELEMENT.equals(local) && currentSourceFile != null && SOURCEFILE.equals(parent)) {
+                int nr = count(reader, "nr");
+                if (nr >= 1) {
+                    int coveredInstr = count(reader, "ci");
+                    int coveredBranch = count(reader, "cb");
+                    lineRecords.recordLine(currentSourceFile, nr, coveredInstr > 0 || coveredBranch > 0);
+                }
             } else if (METHOD.equals(local) && current != ClassState.NONE) {
                 current.startMethod(CoverageXmlReader.attribute(reader, NAME));
             } else if (COUNTER.equals(local)) {
@@ -144,6 +175,10 @@ public class JacocoReportParser {
             } else if (CLASS.equals(local) && current != ClassState.NONE) {
                 current.item().ifPresent(items::add);
                 current = ClassState.NONE;
+            } else if (SOURCEFILE.equals(local)) {
+                currentSourceFile = null;
+            } else if (PACKAGE.equals(local)) {
+                currentPackage = "";
             }
         }
 
@@ -160,7 +195,12 @@ public class JacocoReportParser {
                     .branch(percentage(BRANCH).orElse(null))
                     .function(percentage(METHOD_COUNTER).orElse(null))
                     .build();
-            return new CoverageParseResult.Parsed(new CoverageReport(FORMAT, metrics, items));
+            return new CoverageParseResult.Parsed(
+                    new CoverageReport(FORMAT, metrics, items, lineRecords.build()));
+        }
+
+        private String sourcePath(String sourcefileName) {
+            return currentPackage.isBlank() ? sourcefileName : currentPackage + "/" + sourcefileName;
         }
 
         private void counter(XMLStreamReader reader, String parent) {

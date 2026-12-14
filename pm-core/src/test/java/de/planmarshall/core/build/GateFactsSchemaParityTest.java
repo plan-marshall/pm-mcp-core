@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
@@ -73,7 +74,10 @@ class GateFactsSchemaParityTest {
                 .withSkippedTests(List.of(
                         new SkippedTest("pm-core", "com.example.DisabledTest.hidden", "not applicable"),
                         new SkippedTest("pm-core", "com.example.OtherTest.off", null)))
-                .withSideState(new GateFacts.SideState(List.of(".marshall/tmp/fixture.json"), 3));
+                .withSideState(new GateFacts.SideState(List.of(".marshall/tmp/fixture.json"), 3))
+                .withUncoveredChanges(new UncoveredChanges(UncoveredChanges.Status.DERIVED, null, List.of(),
+                        List.of(new UncoveredChanges.FileRanges("src/App.java",
+                                List.of(new UncoveredChanges.LineRange(10, 12))))));
     }
 
     private static String written() {
@@ -86,7 +90,7 @@ class GateFactsSchemaParityTest {
         List<String> expected = gateFactsProperties.keySet().stream().map(String::valueOf).toList();
 
         assertAll("the written members equal the schema's",
-                () -> assertEquals(8, expected.size(), "the schema declares eight members"),
+                () -> assertEquals(9, expected.size(), "the schema declares nine members"),
                 () -> assertEquals(expected, SchemaParity.members(written().getBytes(StandardCharsets.UTF_8)),
                         "the written members follow the schema order"),
                 () -> assertEquals(Set.copyOf(expected),
@@ -104,13 +108,30 @@ class GateFactsSchemaParityTest {
         Set<String> relations = SchemaParity.values(
                 SchemaResource.object(SchemaResource.object(parityItems.get("properties")).get("relation")));
 
+        Map<?, ?> uncoveredProperties = SchemaResource.object(
+                SchemaResource.object(gateFactsProperties.get("uncovered_changes")).get("properties"));
+        Set<String> uncoveredStatuses = SchemaParity.values(SchemaResource.object(uncoveredProperties.get("status")));
+        Set<String> uncoveredReasons = SchemaParity.array(
+                        SchemaResource.object(uncoveredProperties.get("reason")).get("enum"))
+                .stream()
+                .filter(Objects::nonNull)
+                .map(String::valueOf)
+                .collect(Collectors.toUnmodifiableSet());
+
         assertAll("the enumerations equal the schema's",
                 () -> assertEquals(verdicts, SchemaParity.wireNames(GateCoverage.values(), Enum::name),
                         "the verdicts are the schema's verdicts"),
                 () -> assertEquals(relations,
                         SchemaParity.wireNames(GateFacts.ParityDimension.Relation.values(),
                                 GateFacts.ParityDimension.Relation::wire),
-                        "the parity relations are the schema's relations"));
+                        "the parity relations are the schema's relations"),
+                () -> assertEquals(uncoveredStatuses,
+                        SchemaParity.wireNames(UncoveredChanges.Status.values(), UncoveredChanges.Status::wireName),
+                        "uncovered_changes status values match schema"),
+                () -> assertEquals(uncoveredReasons,
+                        SchemaParity.wireNames(UncoveredChanges.NotDerivedReason.values(),
+                                UncoveredChanges.NotDerivedReason::wireName),
+                        "uncovered_changes reason values match schema"));
     }
 
     @Test
@@ -150,10 +171,16 @@ class GateFactsSchemaParityTest {
     @DisplayName("the written object validates against the gate_facts schema block")
     void writtenObjectValidates() {
         String document = written();
+        String notDerivedDocument = GateFactsWriter.write(facts().withUncoveredChanges(
+                new UncoveredChanges(UncoveredChanges.Status.NOT_DERIVED,
+                        UncoveredChanges.NotDerivedReason.NO_LINE_DATA, List.of("src/App.java"), List.of())));
         var schema = SchemaValidation.compile(SchemaParity.text(gateFactsSchema));
 
-        assertEquals(List.of(), SchemaValidation.validate(schema, document),
-                "the written gate facts should validate against the block");
+        assertAll(
+                () -> assertEquals(List.of(), SchemaValidation.validate(schema, document),
+                        "the written gate facts should validate against the block"),
+                () -> assertEquals(List.of(), SchemaValidation.validate(schema, notDerivedDocument),
+                        "not_derived gate facts validate cleanly"));
     }
 
     @Test
