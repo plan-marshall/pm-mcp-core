@@ -12,6 +12,7 @@ package de.planmarshall.core.role.qualification;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigDecimal;
@@ -160,6 +161,21 @@ class QualificationRecordSchemaParityTest {
                                 corpusRevision, missedSources, forms, warmFreshGap,
                                 -1, null, gradedAt, items),
                         "the record should refuse a negative count"));
+    }
+
+    @Test
+    @DisplayName("the configuration members are the file's, the profile digest among them")
+    void configurationMembersAreTheFiles() {
+        var schema = SchemaParity.load(SCHEMA);
+        var configuration = SchemaParity.object(SchemaParity.member(schema, "configuration"));
+        var writtenConfiguration = SchemaParity.object(document().get("configuration"));
+
+        assertAll(
+                () -> assertEquals(List.of(),
+                        SchemaParity.memberDiffs(SchemaParity.members(writtenConfiguration), configuration),
+                        "the configuration members should equal the schema's"),
+                () -> assertTrue(SchemaParity.required(configuration).contains("profile_digest"),
+                        "the schema should require the profile digest"));
     }
 
     @Test

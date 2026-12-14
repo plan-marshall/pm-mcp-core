@@ -10,6 +10,7 @@
 package de.planmarshall.core.role;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -36,18 +37,36 @@ class HarnessProfileBuilderContractTest {
     @Test
     @DisplayName("the profile builder builds the constructor's value")
     void shouldBuildProfileLikeTheConstructor() {
+        // Contract: the profile digest's wire form, sha256: and 64 lower-case hexadecimal digits
         var canonical = new HarnessProfile(HARNESS_ID, true, true, Set.of("acme/*"),
                 Map.of(RoleClass.WRITER, HarnessProfile.ToolSet.ENFORCED), Map.of(MODEL, List.of("medium", "high")),
                 Map.of("standard", MODEL), 200_000, 3,
-                new HarnessProfile.Resumability(true, 300, true, 600), "ask_user");
+                new HarnessProfile.Resumability(true, 300, true, 600), "ask_user",
+                "sha256:" + "0".repeat(64));
         var built = HarnessProfile.builder().harnessId(canonical.harnessId()).eligible(canonical.eligible())
                 .restrictedModelsDeclared(canonical.restrictedModelsDeclared())
                 .restrictedModels(canonical.restrictedModels()).classes(canonical.classes())
                 .modelEfforts(canonical.modelEfforts()).modelTiers(canonical.modelTiers())
                 .contextBudgetTokens(canonical.contextBudgetTokens()).idleWakeups(canonical.idleWakeups())
-                .resumability(canonical.resumability()).askUserTool(canonical.askUserTool()).build();
+                .resumability(canonical.resumability()).askUserTool(canonical.askUserTool())
+                .profileDigest(canonical.profileDigest()).build();
 
         assertEquals(canonical, built, "the builder builds the constructor's value");
+    }
+
+    @Test
+    @DisplayName("the profile refuses an absent digest")
+    void shouldRefuseAnAbsentProfileDigest() {
+        Set<String> restrictedModels = Set.of();
+        Map<RoleClass, HarnessProfile.ToolSet> classes = Map.of();
+        Map<String, List<String>> efforts = Map.of();
+        Map<String, String> tiers = Map.of();
+        var resumability = new HarnessProfile.Resumability(false, null, false, null);
+
+        assertThrows(NullPointerException.class,
+                () -> new HarnessProfile(HARNESS_ID, true, true, restrictedModels, classes, efforts, tiers, null, null,
+                        resumability, "ask_user", null),
+                "the constructor refuses an absent profile digest");
     }
 
     @Test

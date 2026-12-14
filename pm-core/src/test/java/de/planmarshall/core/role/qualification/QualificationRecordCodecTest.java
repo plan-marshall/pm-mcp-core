@@ -62,6 +62,40 @@ class QualificationRecordCodecTest {
     Path directory;
 
     @Test
+    @DisplayName("the configuration carries the profile digest and keeps it on rewrite")
+    void profileDigest() {
+        var entry = fullRecord();
+        var document = QualificationRecordCodec.write(entry);
+        var read = QualificationRecordCodec.read(directory.resolve("review-code.json"), document);
+
+        assertAll(
+                () -> assertTrue(new String(document, StandardCharsets.UTF_8)
+                        .contains("\"profile_digest\":\"" + QualificationFixtures.PROFILE_DIGEST + "\""),
+                        "the record writes the graded profile digest"),
+                () -> assertTrue(new String(QualificationRecordCodec.write(read), StandardCharsets.UTF_8)
+                        .contains("\"profile_digest\":\"" + QualificationFixtures.PROFILE_DIGEST + "\""),
+                        "the profile digest survives the round trip"));
+    }
+
+    @Test
+    @DisplayName("a record without the profile digest is refused, naming the member")
+    void profileDigestRequired() {
+        var file = directory.resolve("record.json");
+        var document = text()
+                .replace("\"profile_digest\":\"" + QualificationFixtures.PROFILE_DIGEST + "\",", "")
+                .getBytes(StandardCharsets.UTF_8);
+
+        var refused = assertThrows(StoreRefusal.class, () -> QualificationRecordCodec.read(file, document),
+                "a record without the profile digest is refused");
+
+        assertAll(
+                () -> assertFalse(new String(document, StandardCharsets.UTF_8).contains("\"profile_digest\""),
+                        "the document holds no profile digest"),
+                () -> assertTrue(refused.getMessage().contains("profile_digest"),
+                        "the refusal names the profile digest"));
+    }
+
+    @Test
     @DisplayName("a record round-trips through its canonical text")
     void roundTrip() {
         var entry = fullRecord();

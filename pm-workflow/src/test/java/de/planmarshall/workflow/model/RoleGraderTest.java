@@ -95,6 +95,8 @@ class RoleGraderTest {
             assertEquals(GraderFixtures.ROLE, entry.role(), "the record names the graded role");
             assertEquals(plan.role().qualificationDigest(), entry.qualificationDigest(),
                     "the record carries the plan's digest");
+            assertEquals(plan.role().profileDigest(), entry.configuration().profileDigest(),
+                    "the record carries the plan's profile digest");
             assertEquals(GraderFixtures.CORPUS_REVISION, entry.corpusRevision(),
                     "the record names the corpus revision");
             assertEquals(List.of(), entry.missedSources(), "a complete import misses no source");

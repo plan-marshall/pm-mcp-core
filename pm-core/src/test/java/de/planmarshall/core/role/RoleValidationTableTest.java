@@ -283,7 +283,8 @@ class RoleValidationTableTest {
     private static HarnessProfile profile(boolean eligible, Map<RoleClass, HarnessProfile.ToolSet> classes,
             Set<String> restricted, Map<String, List<String>> efforts) {
         return new HarnessProfile(RoleFixtures.HARNESS, eligible, true, restricted, classes, efforts,
-                RoleFixtures.harness().modelTiers(), 400_000, 3, RoleFixtures.harness().resumability(), "ask_user");
+                RoleFixtures.harness().modelTiers(), 400_000, 3, RoleFixtures.harness().resumability(), "ask_user",
+                RoleFixtures.PROFILE_DIGEST);
     }
 
     private static RoleFixtures.RoleFixture tools(List<String> tools) {
