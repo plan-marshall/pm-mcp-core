@@ -20,13 +20,17 @@ token cannot call the Checks API) gets it refused, and that the read then reads 
 statuses, check suites) and reports `completeness: incomplete`, "which never counts as a green check".
 
 A consumer that reads a list of checks alone can read an incomplete answer that happens to hold only passing checks as
-a green one: the checks the credential could not read are exactly the ones the answer cannot speak for.
+a green one: the checks the credential could not read are exactly the ones the answer cannot speak for. Likewise, a
+complete read that saw zero checks carries no positive check evidence: {@code green()} must not treat an empty check
+list as green.
 
 == Decision
 
 `CheckRuns` carries the read's `Completeness` as a closed value (`COMPLETE`, `INCOMPLETE` with its cause) and exposes
 `green()` as the only accessor a consumer reads to decide whether the checks pass. `green()` answers `false` for every
-incomplete read, however green the checks it did see, so the rule lives in the result type and not in each consumer.
+incomplete read, however green the checks it did see, and answers `false` when `checks()` is empty even on a complete
+read; `hasChecks()` separately reports whether any check was seen so the caller's barrier decides what an absent
+check means. The rule lives in the result type and not in each consumer.
 A page cap is `INCOMPLETE` too, never complete. An answer that lacks a required member is `FAILED`, never defaulted.
 GitHub gains the operation class `GitHubOperation.CHECKS_READ` with the specification's permission set `checks: read`
 and `statuses: read`.
