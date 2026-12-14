@@ -581,7 +581,7 @@ public class ProfileValidator {
                 object(member.getValue(), idiomPointer, "idiom", Set.of(NAME_DISPOSITION),
                         Set.of(NAME_DISPOSITION, NAME_REPLACEMENT));
                 enumValue(required(member.getValue(), idiomPointer, NAME_DISPOSITION), idiomPointer + "/disposition",
-                        NAME_DISPOSITION, Set.of("rewrite", "preserve", "omit"));
+                        NAME_DISPOSITION, IdiomDisposition.wireNames());
                 @Nullable JsonNode replacement = optional(member.getValue(), NAME_REPLACEMENT).orElse(null);
                 if (replacement != null) {
                     var text = text(replacement, idiomPointer + "/replacement", NAME_REPLACEMENT, 256);

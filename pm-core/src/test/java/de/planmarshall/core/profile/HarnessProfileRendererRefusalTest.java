@@ -21,8 +21,12 @@ import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.log.CoreLogMessages.ERROR;
 
@@ -185,112 +189,45 @@ class HarnessProfileRendererRefusalTest {
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.ERROR, TEMPLATE);
     }
 
-    @Test
-    @DisplayName("a stray idiom close is a malformed idiom section naming template and token")
-    void refusesAStrayIdiomClose() {
-        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "x{{/idiom}}",
-                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
-
-        assertAll(
-                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
-                () -> assertEquals("{{/idiom}}", refusal.token(), "the refusal names the token"),
-                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
-                        "the reason is a malformed idiom section"));
+    static Stream<Arguments> malformedIdiomMarkers() {
+        return Stream.of(
+                Arguments.of("stray close", "x{{/idiom}}", "{{/idiom}}",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("blank name", "{{#idiom:}}x{{/idiom}}", "{{#idiom:}}",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("marker without colon", "{{#idiom}}x{{/idiom}}", "{{#idiom}}",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("unclosed opening marker", "before {{#idiom:greet", "{{#idiom:greet",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("incomplete opening marker", "before {{#idiom", "{{#idiom",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("incomplete closing marker", "before {{/idiom", "{{/idiom",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("unclosed span", "{{#idiom:greet}} text", "{{#idiom:greet}}",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("nested span", "{{#idiom:a}}x{{#idiom:b}}y{{/idiom}}z{{/idiom}}", "{{#idiom:b}}",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("idiom inside technique",
+                        "{{#technique:java-25}}x{{#idiom:greet}}y{{/idiom}}{{/technique}}", "{{#idiom:greet}}",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("technique inside idiom",
+                        "{{#idiom:greet}}x{{#technique:java-25}}y{{/technique}}{{/idiom}}",
+                        "{{#technique:java-25}}",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_TECHNIQUE_SECTION));
     }
 
-    @Test
-    @DisplayName("a blank idiom name is a malformed idiom section")
-    void refusesABlankIdiomName() {
-        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{#idiom:}}x{{/idiom}}",
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("malformedIdiomMarkers")
+    @DisplayName("a malformed or nested marker is refused naming template, token and reason")
+    void refusesAMalformedIdiomMarker(String label, String template, String token,
+            RenderOutcome.RenderRefusal.Reason reason) {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, template,
                 loaded(ProfileFixtures.valid()), TechniqueStates.none()));
 
         assertAll(
                 () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
-                () -> assertEquals("{{#idiom:}}", refusal.token(), "the refusal names the empty token"),
-                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
-                        "a blank idiom name refuses the render"));
-    }
-
-    @Test
-    @DisplayName("an idiom marker without its colon is a malformed idiom section")
-    void refusesAnIdiomMarkerWithoutColon() {
-        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{#idiom}}x{{/idiom}}",
-                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
-
-        assertAll(
-                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
-                () -> assertEquals("{{#idiom}}", refusal.token(), "the refusal names the marker token"),
-                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
-                        "an idiom marker without a colon is malformed"));
-    }
-
-    @Test
-    @DisplayName("an unclosed idiom marker is a malformed idiom section")
-    void refusesAnUnclosedIdiomMarker() {
-        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "before {{#idiom:greet",
-                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
-
-        assertAll(
-                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
-                () -> assertEquals("{{#idiom:greet", refusal.token(), "the refusal names the remainder"),
-                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
-                        "an unclosed idiom marker is malformed"));
-    }
-
-    @Test
-    @DisplayName("an unclosed idiom span is a malformed idiom section")
-    void refusesAnUnclosedIdiomSpan() {
-        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{#idiom:greet}} text",
-                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
-
-        assertAll(
-                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
-                () -> assertEquals("{{#idiom:greet}}", refusal.token(), "the refusal names the open token"),
-                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
-                        "an unclosed idiom span refuses the render"));
-    }
-
-    @Test
-    @DisplayName("a nested idiom span is a malformed idiom section")
-    void refusesANestedIdiomSpan() {
-        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE,
-                "{{#idiom:a}}x{{#idiom:b}}y{{/idiom}}z{{/idiom}}",
-                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
-
-        assertAll(
-                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
-                () -> assertEquals("{{#idiom:b}}", refusal.token(), "the refusal names the nested token"),
-                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
-                        "a nested idiom span refuses the render"));
-    }
-
-    @Test
-    @DisplayName("an idiom inside a technique span is a malformed idiom section")
-    void refusesAnIdiomInsideATechniqueSpan() {
-        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE,
-                "{{#technique:java-25}}x{{#idiom:greet}}y{{/idiom}}{{/technique}}",
-                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
-
-        assertAll(
-                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
-                () -> assertEquals("{{#idiom:greet}}", refusal.token(), "the refusal names the idiom token"),
-                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
-                        "an idiom inside a technique span is refused"));
-    }
-
-    @Test
-    @DisplayName("a technique inside an idiom span is a malformed technique section")
-    void refusesATechniqueInsideAnIdiomSpan() {
-        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE,
-                "{{#idiom:greet}}x{{#technique:java-25}}y{{/technique}}{{/idiom}}",
-                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
-
-        assertAll(
-                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
-                () -> assertEquals("{{#technique:java-25}}", refusal.token(),
-                        "the refusal names the technique token"),
-                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_TECHNIQUE_SECTION, refusal.reason(),
-                        "a technique inside an idiom span is refused"));
+                () -> assertEquals(token, refusal.token(), "the refusal names the token"),
+                () -> assertEquals(reason, refusal.reason(), "the refusal carries the closed reason"));
     }
 
     @Test

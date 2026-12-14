@@ -589,17 +589,9 @@ class ProfileValidatorTest {
                     .set("/worker/restricted_models", List.of("acme/*"));
             var signal = ProfileFixtures.valid().set("/detection/primary_signals/0/equals", "acme");
             var ports = ProfileFixtures.valid().set("/headless/endpoints", List.of("acme:1", "acme:65535"));
-            var idiomsPreserve = ProfileFixtures.valid()
-                    .set("/tools/idioms", map("lint", map("disposition", "preserve")));
-            var idiomsOmit = ProfileFixtures.valid().set("/tools/idioms", map("lint", map("disposition", "omit")));
-            var idiomsRewriteBare = ProfileFixtures.valid()
-                    .set("/tools/idioms", map("lint", map("disposition", "rewrite")));
 
             assertAll("The optional blocks and alternative forms load",
                     () -> ProfileValidator.validate(idioms.bytes(), DOCUMENT, ProfileRules.none()),
-                    () -> ProfileValidator.validate(idiomsPreserve.bytes(), DOCUMENT, ProfileRules.none()),
-                    () -> ProfileValidator.validate(idiomsOmit.bytes(), DOCUMENT, ProfileRules.none()),
-                    () -> ProfileValidator.validate(idiomsRewriteBare.bytes(), DOCUMENT, ProfileRules.none()),
                     () -> ProfileValidator.validate(efforts.bytes(), DOCUMENT, ProfileRules.none()),
                     () -> ProfileValidator.validate(budget.bytes(), DOCUMENT, ProfileRules.none()),
                     () -> ProfileValidator.validate(thresholdsAbsent.bytes(), DOCUMENT, ProfileRules.none()),
@@ -613,6 +605,23 @@ class ProfileValidatorTest {
                     () -> ProfileValidator.validate(prefix.bytes(), DOCUMENT, ProfileRules.none()),
                     () -> ProfileValidator.validate(signal.bytes(), DOCUMENT, ProfileRules.none()),
                     () -> ProfileValidator.validate(ports.bytes(), DOCUMENT, ProfileRules.none()));
+        }
+
+        static Stream<Arguments> dispositionOnlyIdioms() {
+            return Stream.of(
+                    Arguments.of("preserve", map("lint", map("disposition", "preserve"))),
+                    Arguments.of("omit", map("lint", map("disposition", "omit"))),
+                    Arguments.of("rewrite without replacement", map("lint", map("disposition", "rewrite"))));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("dispositionOnlyIdioms")
+        @DisplayName("an idiom with only a disposition validates")
+        void acceptsDispositionOnlyIdioms(String label, Map<String, Object> idioms) {
+            var profile = ProfileFixtures.valid().set("/tools/idioms", idioms);
+
+            assertDoesNotThrow(() -> ProfileValidator.validate(profile.bytes(), DOCUMENT, ProfileRules.none()),
+                    "the disposition-only idiom validates");
         }
 
         @Test

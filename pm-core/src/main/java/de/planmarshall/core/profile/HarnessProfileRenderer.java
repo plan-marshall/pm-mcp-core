@@ -79,9 +79,6 @@ public final class HarnessProfileRenderer {
     private static final String IDIOMS = "idioms";
     private static final String DISPOSITION = "disposition";
     private static final String REPLACEMENT = "replacement";
-    private static final String REWRITE = "rewrite";
-    private static final String PRESERVE = "preserve";
-    private static final String OMIT = "omit";
     private static final String SKILL_LOADING = "skill_loading";
     private static final String LOAD_DIRECTIVE_TEMPLATE = "load_directive_template";
 
@@ -183,7 +180,7 @@ public final class HarnessProfileRenderer {
 
     private static Optional<RenderOutcome.RenderRefusal> unclosed(String templateName, String template, int open) {
         var remainder = template.substring(open);
-        var reason = remainder.startsWith(OPEN + IDIOM_OPEN_PREFIX)
+        var reason = remainder.startsWith(OPEN + IDIOM_OPEN_WORD) || remainder.startsWith(OPEN + IDIOM_CLOSE)
                 ? RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION
                 : RenderOutcome.RenderRefusal.Reason.UNCLOSED_TOKEN;
         return Optional.of(refusal(templateName, remainder, reason));
@@ -270,19 +267,20 @@ public final class HarnessProfileRenderer {
 
     /** Resolves one idiom name against the profile's {@code tools.idioms} block. */
     private static IdiomLookup idiom(JsonNode document, String name) {
-        var disposition = idiomMember(document, name, DISPOSITION);
-        if (disposition.isEmpty()) {
-            return new IdiomLookup.Undeclared();
-        }
-        return switch (disposition.get()) {
+        return idiomMember(document, name, DISPOSITION)
+                .flatMap(IdiomDisposition::of)
+                .<IdiomLookup>map(disposition -> resolveIdiom(document, name, disposition))
+                .orElseGet(IdiomLookup.Undeclared::new);
+    }
+
+    private static IdiomLookup resolveIdiom(JsonNode document, String name, IdiomDisposition disposition) {
+        return switch (disposition) {
             case REWRITE -> idiomMember(document, name, REPLACEMENT)
                     .<IdiomLookup>map(replacement -> new IdiomLookup.Declared(
                             new IdiomDecision.Rewrite(replacement)))
                     .orElseGet(IdiomLookup.MissingReplacement::new);
             case PRESERVE -> new IdiomLookup.Declared(new IdiomDecision.Preserve());
             case OMIT -> new IdiomLookup.Declared(new IdiomDecision.Omit());
-            default -> throw new IllegalStateException(
-                    "the profile carries the disposition '%s' for the idiom '%s'".formatted(disposition.get(), name));
         };
     }
 
