@@ -1016,6 +1016,12 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowCodecTest.j
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueStoreTest.java[EpicQueueStoreTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowSchemaParityTest.java[EpicQueueRowSchemaParityTest]
 
+Implementation (of the settings, launchability, admission, next work, epic-told and epic-row source read of PM-WF-15, the first half of PM-WATCH-DISP-37; the routes, unit text and the rest of the start transaction are owed outside): link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicSettingsSource.java[EpicSettingsSource], link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicToldPort.java[EpicToldPort], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettings.java[EpicSettings], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettingsActs.java[EpicSettingsActs], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicLaunchability.java[EpicLaunchability], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAdmission.java[EpicAdmission], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicPlanFollow.java[EpicPlanFollow], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicRowSourceRead.java[EpicRowSourceRead]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicSettingsActsTest.java[EpicSettingsActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicAdmissionTest.java[EpicAdmissionTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java[EpicNextWorkTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicPlanFollowTest.java[EpicPlanFollowTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicRowSourceReadTest.java[EpicRowSourceReadTest]
+
+Documentation (the epic's settings, admission, next work and source read): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_settings_and_the_launchable_set[Epic Package Developer Guide § The Epic's Settings and the Launchable Set], link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decision_of_next_work_and_the_epic_told[§ The Decision of Next Work and the Epic Told], link:../pm-workflow/doc/adr/workflow-epic/005-the-closed-outcome-list-of-next-work.adoc[ADR workflow-epic/005], link:../pm-workflow/doc/adr/workflow-epic/006-the-epic-settings-port-and-admission-inputs.adoc[ADR workflow-epic/006]
+
 Documentation (the queue row): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
 link:../pm-core/doc/adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]
 
@@ -1542,6 +1548,18 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/Epi
 
 Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_acts_on_an_ended_epic[Epic Package Developer Guide § The Acts on an Ended Epic],
 link:../pm-workflow/doc/adr/workflow-epic/003-an-ended-epic-refuses-every-act.adoc[ADR workflow-epic/003]
+
+Implementation (of the settings acts, the next-plan refusal and the epic-told wiring of the operator's acts on plans):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettingsActs.java[EpicSettingsActs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicPlanFollow.java[EpicPlanFollow]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicSettingsActsTest.java[EpicSettingsActsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java[EpicNextWorkTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicPlanFollowTest.java[EpicPlanFollowTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_settings_and_the_launchable_set[Epic Package Developer Guide § The Epic's Settings and the Launchable Set],
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decision_of_next_work_and_the_epic_told[§ The Decision of Next Work and the Epic Told]
 
 Implementation (the operator's pause and start of a plan: the typed `pause` record of the workflow state and the
 activity derived on read from it; the acts that write and clear the record with their audit, their refusals and the

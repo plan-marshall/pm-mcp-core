@@ -1,0 +1,41 @@
+= ADR 005: The closed outcome list of next work and where each predicate lives
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-14.
+
+== Context
+
+Model Work § Epic Workflow fixes the order of the outcomes of `epic.next-work` from `reconciled` to `idle`. The
+predicates of several outcomes are owned by other plans (`PLAN-CL-09`, `PLAN-CL-10`, `PLAN-CL-11`, `PLAN-CL-12`,
+`PLAN-CL-84`), and `PLAN-CL-09` and `PLAN-CL-12` extend the decision later. A package dependency from this plan to
+every owner would make the engine one plan's graph and stop the owners running beside it.
+
+== Decision
+
+`de.planmarshall.workflow.epic.EpicNextWork` owns the closed outcome enum in the exact order of the specification
+excerpt, the operator-request queue (`decompose_requested`, `review_requested`, `archive_requested`), `settings_changed`
+and `idle`. Predicates built elsewhere arrive as `Map<Outcome, BooleanSupplier>` values; none is imported or looked up
+here. A pending operator request is taken first in the order received; then the first outcome in enum order whose
+predicate holds, skipping `held` items, with `idle` last. `outcomeOrder()` exposes the order so a test pins it against
+the excerpt.
+
+== Alternatives Considered
+
+A switch over outcome owners was rejected because it hard-codes the other plans' types into the engine. A registry
+with plug-in extension points was rejected as machinery for a closed list fixed by the specification.
+
+== Consequences
+
+Adding an outcome is one enum constant and its owner's predicate value at the assembly; no engine class depends on a
+predicate's owner. The archive flag stops the run before any start or report. Automatic mode starts every admitted row;
+automatic off reports each newly launchable row once through `ReportSink`.
+
+== Source
+
+PLAN-CL-08 deliverable 3. Model Work § Epic Workflow (`state epic.next-work`); grilling pass 5, B-2.

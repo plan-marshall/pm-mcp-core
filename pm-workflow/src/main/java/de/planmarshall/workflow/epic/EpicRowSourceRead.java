@@ -1,0 +1,172 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.epic;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Objects;
+import lombok.experimental.UtilityClass;
+
+import de.planmarshall.core.store.EntryId;
+import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.EpicQueueStore;
+import de.planmarshall.core.store.PendingEntryStore;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.SourceManifest;
+
+/**
+ * The row read of a start from an {@code epic_row} source ({@code source-epic-row.read}; State Catalogue §
+ * Bootstrap and Lessons): under the epic lock the caller holds, it reads the queue row of the entry's {@code plan_id}
+ * in the entry's {@code from_epic} and answers {@code bound} with the row's staged spec section and its {@code plan_id},
+ * or refuses {@code row_unknown}, {@code row_not_launchable} (deliverable 2's launchability) or
+ * {@code spec_unreadable} (the row's claim section not {@code parsed}).
+ * <p>
+ * A refusal creates nothing and names the reason the row is held with. On {@code bound} it stores the row's staged
+ * section as the source {@code epic-row.md} of kind {@code epic_row} with its manifest entry through
+ * {@link PendingEntryStore#replaceSources} in the caller's transaction. The parse state is taken as a value; the
+ * caller hands in the parsed claim sections and this class builds no parser.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class EpicRowSourceRead {
+
+    /** Refusal: no row of that id in that epic. */
+    public static final String ROW_UNKNOWN = "row_unknown";
+    /** Refusal: the row is not launchable. */
+    public static final String ROW_NOT_LAUNCHABLE = "row_not_launchable";
+    /** Refusal: the row's claim section is not parsed. */
+    public static final String SPEC_UNREADABLE = "spec_unreadable";
+
+    /** The source id of the row's staged section. */
+    public static final String SOURCE_ID = "epic_row";
+    /** The stored file name of the row's staged section. */
+    public static final String SOURCE_FILE = "epic-row.md";
+
+    /** What the row read answers. */
+    public sealed interface Result permits EpicRowSourceRead.Bound, EpicRowSourceRead.Refused {
+    }
+
+    /**
+     * The row is bound to the start.
+     *
+     * @param planId     the row's plan id
+     * @param specSection the row's staged spec section
+     * @param sources    the entry's sources after the store
+     */
+    public record Bound(String planId, String specSection, SourceManifest sources) implements Result {
+    }
+
+    /**
+     * The row read refused and created nothing.
+     *
+     * @param reason     the refusal state
+     * @param holdReason the reason the row is held with
+     */
+    public record Refused(String reason, String holdReason) implements Result {
+    }
+
+    /**
+     * Reads the row and, when bound, stores the staged section as the entry's epic-row source.
+     *
+     * @param store           the epic's queue store
+     * @param planId          the entry's {@code plan_id}
+     * @param fromEpic        the entry's {@code from_epic}
+     * @param facts           the launchability facts, including the claim-section parse state by plan id
+     * @param sectionContent  the row's staged spec section content
+     * @param at              the instant the source is stored
+     * @param pending         the pending entry store
+     * @param transaction     the caller's transaction
+     * @param entryId         the entry
+     * @return bound, or the refusal
+     */
+    public static Result read(EpicQueueStore store, String planId, String fromEpic, EpicLaunchability.Facts facts,
+            String sectionContent, Instant at, PendingEntryStore pending, ScopeTransaction transaction,
+            EntryId entryId) {
+        Objects.requireNonNull(store, "store");
+        Objects.requireNonNull(planId, "planId");
+        Objects.requireNonNull(fromEpic, "fromEpic");
+        Objects.requireNonNull(facts, "facts");
+        Objects.requireNonNull(sectionContent, "sectionContent");
+        Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(pending, "pending");
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(entryId, "entryId");
+        var found = store.read(planId);
+        if (found.isEmpty()) {
+            return new Refused(ROW_UNKNOWN, ROW_UNKNOWN);
+        }
+        var row = found.get();
+        var rowsById = new LinkedHashMap<String, EpicQueueRow>();
+        for (var listed : store.list().rows()) {
+            rowsById.put(listed.planId(), listed);
+        }
+        rowsById.putIfAbsent(row.planId(), row);
+        var verdict = EpicLaunchability.evaluate(row, rowsById, facts);
+        if (verdict instanceof EpicLaunchability.Waiting waiting
+                && !EpicLaunchability.CLAIM_SECTION_UNREADABLE.equals(waiting.detail())) {
+            return new Refused(ROW_NOT_LAUNCHABLE, holdReason(row, waiting));
+        }
+        var parseState = facts.claimSections().getOrDefault(planId,
+                EpicLaunchability.ClaimSectionState.ABSENT);
+        if (parseState != EpicLaunchability.ClaimSectionState.PARSED) {
+            var reason = row.held() == null ? SPEC_UNREADABLE : row.held().reason();
+            return new Refused(SPEC_UNREADABLE, reason);
+        }
+        if (verdict instanceof EpicLaunchability.Waiting) {
+            return new Refused(SPEC_UNREADABLE, SPEC_UNREADABLE);
+        }
+        var content = sectionContent.getBytes(StandardCharsets.UTF_8);
+        var source = SourceManifest.Source.builder()
+                .sourceId(SOURCE_ID)
+                .kind(SourceManifest.Kind.EPIC_ROW)
+                .reference(row.specSection())
+                .origin("epic:" + fromEpic)
+                .trust(SourceManifest.Trust.TRUSTED)
+                .files(List.of(new SourceManifest.SourceFile(SOURCE_FILE, content.length, sha256(content))))
+                .addedAt(at)
+                .build();
+        var existing = pending.readSources(entryId).orElse(SourceManifest.empty());
+        var sources = new ArrayList<SourceManifest.Source>();
+        for (var old : existing.sources()) {
+            if (!old.sourceId().equals(SOURCE_ID)) {
+                sources.add(old);
+            }
+        }
+        sources.add(source);
+        var manifest = new SourceManifest(existing.revision() + 1, sources);
+        pending.replaceSources(transaction, entryId, manifest);
+        return new Bound(planId, row.specSection(), manifest);
+    }
+
+    private static String holdReason(EpicQueueRow row, EpicLaunchability.Waiting waiting) {
+        if (waiting.detail() != null && EpicLaunchability.CLAIM_SECTION_UNREADABLE.equals(waiting.detail())) {
+            return SPEC_UNREADABLE;
+        }
+        if (row.held() != null) {
+            return row.held().reason();
+        }
+        return waiting.detail() != null ? waiting.detail() : waiting.reason().wireName();
+    }
+
+    private static String sha256(byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is unavailable", e);
+        }
+    }
+}

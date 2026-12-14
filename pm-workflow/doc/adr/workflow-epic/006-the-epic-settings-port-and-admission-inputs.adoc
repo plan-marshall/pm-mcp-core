@@ -1,0 +1,41 @@
+= ADR 006: The epic's settings arrive through a port and admission reads value inputs
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-14.
+
+== Context
+
+`settings.epic` of the project configuration is owned by `PLAN-CL-59` deliverable 5 (`EpicSettingsStore`), and the
+machine defaults are switched to the configuration table by `PLAN-CL-86`; this plan must read the three values and
+their defaults without inventing a default or building a store. The launchable facts (landing record, landing analysis,
+re-cut applied, claim-section parse state), the running plans' realized footprints (the resolver of `PLAN-CL-87`) and
+their declared surfaces have separate owners as well.
+
+== Decision
+
+`EpicSettings` reads through `de.planmarshall.core.spi.EpicSettingsSource`, which the store implements and which
+resolves unset project values to their machine defaults; `EpicSettings` validates only the bounds. `EpicLaunchability`
+takes its landing, claim-section, lock and existing-plan facts as a `Facts` value, and `EpicAdmission` takes the
+running plans' footprints as `Resolved` or `Unresolved` values and the declared path sets by plan id. No edge to a
+producer is introduced.
+
+== Alternatives Considered
+
+Reading `local-config.json` directly was rejected: the store is another plan's and the default would live in two
+places. An unresolved footprint read as empty was rejected: it would admit a row beside a possibly overlapping plan;
+the running plan's declared surface is the conservative substitute.
+
+== Consequences
+
+The assembly fills the port and the facts. A test drives each with EasyMock or fixture values. Duplicate positions are
+tolerated, ordered by `plan_id` and reported, never refused.
+
+== Source
+
+PLAN-CL-08 deliverables 1 and 2. Operator decisions of 2026-12-11 (H20, A-3, B-10); PM-WATCH-DISP-59.
