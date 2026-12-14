@@ -19,9 +19,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -33,6 +35,7 @@ import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.UnitOrigin;
+import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.ParseResult;
 import de.planmarshall.workflow.dsl.WorkflowParser;
 import de.planmarshall.workflow.model.RoleUse;
@@ -54,13 +57,13 @@ class ChatUnitContractTest {
 
     @BeforeEach
     void createSubject() {
-        subjectId = "plan-" + Generators.letterStrings(4, 10).next().toLowerCase(java.util.Locale.ROOT);
+        subjectId = "plan-" + Generators.letterStrings(4, 10).next().toLowerCase(Locale.ROOT);
         subject = new ChatSubject.Plan(subjectId);
     }
 
     @Test
     @DisplayName("the compiled chat fixture satisfies the unit contract")
-    void fixtureSatisfiesContract() throws IOException {
+    void fixtureSatisfiesContract() throws Exception {
         var chat = parseFixture(UnitOrigin.DEFAULT);
 
         assertAll(
@@ -69,14 +72,14 @@ class ChatUnitContractTest {
                         "the compiled chat fixture should have no violation"),
                 () -> assertFalse(ChatUnitContract.isDesignable("chat"),
                         "the chat unit should never be designable"),
-                () -> assertEquals(Set.of("decision.chat", "start.chat", "start-epic.chat", "decomposition.chat",
-                        "review.chat"), ChatUnitContract.CALL_SITES,
+                () -> assertEquals(ChatUnitContract.CALL_SITES, Set.of("decision.chat", "start.chat", "start-epic.chat", "decomposition.chat",
+                                "review.chat"),
                         "the contract should name the five calling states"));
     }
 
     @Test
     @DisplayName("a designable chat unit is refused by the contract")
-    void designableChatUnitIsRefused() throws IOException {
+    void designableChatUnitIsRefused() throws Exception {
         var designable = parseFixture(UnitOrigin.PROJECT);
 
         var violations = ChatUnitContract.validateUnit(designable);
@@ -87,7 +90,7 @@ class ChatUnitContractTest {
 
     @Test
     @DisplayName("a called chat reports the phase it is called in")
-    void calledChatReportsCallerPhase() throws IOException {
+    void calledChatReportsCallerPhase() throws Exception {
         var chat = parseFixture(UnitOrigin.DEFAULT);
         var caller = parse("""
                 ---
@@ -178,11 +181,11 @@ class ChatUnitContractTest {
                         "a chat-reply model job should accept read_only"));
     }
 
-    private static de.planmarshall.workflow.ast.WorkflowDefinition parseFixture(UnitOrigin origin) throws IOException {
+    private static WorkflowDefinition parseFixture(UnitOrigin origin) throws IOException {
         return parse(readFixture(), origin);
     }
 
-    private static de.planmarshall.workflow.ast.WorkflowDefinition parse(String source, UnitOrigin origin) {
+    private static WorkflowDefinition parse(String source, UnitOrigin origin) {
         var result = WorkflowParser.parse(FIXTURE, source, origin);
         return assertInstanceOf(ParseResult.Parsed.class, result, "the chat fixture should parse")
                 .definition();

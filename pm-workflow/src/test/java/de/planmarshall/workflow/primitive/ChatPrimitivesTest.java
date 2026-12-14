@@ -17,14 +17,16 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -41,6 +43,7 @@ import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.core.role.RoleSkill;
+import de.planmarshall.core.spi.PrimitiveOutcome;
 import de.planmarshall.core.spi.PrimitiveRegistry;
 import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.ChatRecordStore;
@@ -177,7 +180,7 @@ class ChatPrimitivesTest {
 
     @Test
     @DisplayName("chat.end closes the chat ended and chat.carried closes it proposed")
-    void endAndCarriedCloseTheChat() throws IOException {
+    void endAndCarriedCloseTheChat() throws Exception {
         var ended = store.open(subject.recordSubject(), subject.recordScope(), REPLAN);
         var end = new ChatEndPrimitive(store).execute(null, new ChatEndPrimitive.Params(subject));
         var endedRecord = store.current(subject.recordSubject(), subject.recordScope());
@@ -203,9 +206,9 @@ class ChatPrimitivesTest {
 
     private static Set<String> wireNames(PrimitiveRegistry registry, String id) {
         var primitive = registry.find(id).orElseThrow();
-        return java.util.Arrays.stream(primitive.outcomeType().getEnumConstants())
-                .map(outcome -> ((de.planmarshall.core.spi.PrimitiveOutcome) outcome).wireName())
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        return Arrays.stream(primitive.outcomeType().getEnumConstants())
+                .map(outcome -> ((PrimitiveOutcome) outcome).wireName())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private static ChatRouting routing(Optional<RoleForm> qualification) {

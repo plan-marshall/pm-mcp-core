@@ -15,18 +15,16 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.store.ChatRecord.Scope;
 import de.planmarshall.core.store.ChatRecord.ScopeType;
@@ -128,7 +126,7 @@ class ChatRecordStoreTest {
 
     @Test
     @DisplayName("the store keeps one record per subject at its stated location and round-trips it")
-    void oneRecordPerSubjectAtStatedLocation() throws IOException {
+    void oneRecordPerSubjectAtStatedLocation() throws Exception {
         var subject = new Subject(SubjectKind.PLAN, planId);
         var scope = new Scope(ScopeType.PLAN, planId);
         var opened = store.open(subject, scope, role);

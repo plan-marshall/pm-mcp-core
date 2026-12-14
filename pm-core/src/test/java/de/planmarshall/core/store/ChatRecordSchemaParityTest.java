@@ -17,8 +17,9 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
-
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -111,13 +112,13 @@ class ChatRecordSchemaParityTest {
         return values.stream().map(String::valueOf).toList();
     }
 
-    private static java.util.Set<String> enumValues(Object declaration) {
+    private static Set<String> enumValues(Object declaration) {
         return SchemaResource.array(SchemaResource.object(declaration).get("enum")).stream()
                 .map(String::valueOf).collect(Collectors.toUnmodifiableSet());
     }
 
-    private static <E extends Enum<E>> java.util.Set<String> wireNames(E[] values,
-            java.util.function.Function<E, String> name) {
+    private static <E extends Enum<E>> Set<String> wireNames(E[] values,
+            Function<E, String> name) {
         return Arrays.stream(values).map(name).collect(Collectors.toUnmodifiableSet());
     }
 }

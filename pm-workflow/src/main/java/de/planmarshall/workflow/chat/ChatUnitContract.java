@@ -20,14 +20,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.core.id.ChatId;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import lombok.experimental.UtilityClass;
 
 /**
  * The contract of the compiled unit {@code chat} (state-catalogue.adoc § Chatting with the Planning Role; workflow-dsl

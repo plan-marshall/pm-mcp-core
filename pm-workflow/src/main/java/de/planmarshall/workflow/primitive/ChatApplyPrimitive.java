@@ -12,8 +12,6 @@ package de.planmarshall.workflow.primitive;
 import java.util.Map;
 import java.util.Objects;
 
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.core.spi.Primitive;
@@ -21,6 +19,7 @@ import de.planmarshall.core.spi.PrimitiveOutcome;
 import de.planmarshall.core.spi.PrimitiveResult;
 import de.planmarshall.core.spi.WorkflowExecutionContext;
 import de.planmarshall.workflow.chat.ChatSubject;
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@code chat.apply}: hands an accepted change to the subject's apply path through the {@link ApplyPort} the subject

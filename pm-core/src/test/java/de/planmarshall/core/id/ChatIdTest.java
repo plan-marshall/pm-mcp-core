@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashSet;
 import java.util.Optional;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -78,8 +77,7 @@ class ChatIdTest {
                         "parse should accept a valid turn id"),
                 () -> assertEquals("t-0001", TurnId.of(1).value(), "one turns into a four digit id"),
                 () -> assertEquals("t-0002", TurnId.of(1).next().value(), "the next turn id is monotonic"),
-                () -> assertTrue(new TurnId("t-" + "1".repeat(30)).value().length() == 32,
-                        "a 32 character turn id is accepted"));
+                () -> assertEquals(32, new TurnId("t-" + "1".repeat(30)).value().length(), "a 32 character turn id is accepted"));
     }
 
     @ParameterizedTest

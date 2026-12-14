@@ -78,9 +78,9 @@ public final class ChatRouting {
 
     private static Optional<String> planningRole(ChatSubject subject) {
         return switch (subject) {
-            case ChatSubject.Plan _ , ChatSubject.EndedPlan _ -> Optional.of(REPLAN);
-            case ChatSubject.Epic _ , ChatSubject.DecompositionDraft _ , ChatSubject.Register _ ,
-                    ChatSubject.RegisterItem _ , ChatSubject.EndedEpic _ , ChatSubject.StartEpic _ ->
+            case ChatSubject.Plan _, ChatSubject.EndedPlan _ -> Optional.of(REPLAN);
+            case ChatSubject.Epic _, ChatSubject.DecompositionDraft _, ChatSubject.Register _,
+                ChatSubject.RegisterItem _, ChatSubject.EndedEpic _, ChatSubject.StartEpic _ ->
                 Optional.of(DECOMPOSE);
             case ChatSubject.StartPlan _ -> Optional.of(REFINE);
             case ChatSubject.Decision decision -> decisionRole(decision);

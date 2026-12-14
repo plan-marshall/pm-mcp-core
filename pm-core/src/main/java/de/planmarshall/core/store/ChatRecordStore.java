@@ -23,7 +23,6 @@ import de.planmarshall.core.store.ChatRecord.Scope;
 import de.planmarshall.core.store.ChatRecord.ScopeType;
 import de.planmarshall.core.store.ChatRecord.State;
 import de.planmarshall.core.store.ChatRecord.Subject;
-import de.planmarshall.core.store.ChatRecord.SubjectKind;
 
 /**
  * The chat record store: one record {@code chat.json} per subject at the subject's stated chat directory
