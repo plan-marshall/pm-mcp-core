@@ -214,9 +214,9 @@ public final class JobSettlement {
      * propagates so the runner's last-resort path can retry the record write; a store fault the fate step names is a
      * {@code Failed} step and the record stays for the recovery.
      * <p>
-     * The catch is this class's last-resort handler, not one the specification names: the specification fixes the
-     * write order at job end (Job Runtime § Outcome Derivation, Write order at job end), under which the fate may
-     * already be durable, and a later step's fault must not hide the record from the settlement wait. It is a
+     * The catch is this class's last-resort handler for the settlement of a job, required by the specification's
+     * fixed write order at job end (Job Runtime § Outcome Derivation, Write order at job end), under which the fate
+     * may already be durable, and a later step's fault must not hide the record from the settlement wait. It is a
      * {@code RuntimeException} rather than {@code Throwable}: an {@code Error} is not contained, so no
      * {@code java:S1181} suppression is needed.
      */

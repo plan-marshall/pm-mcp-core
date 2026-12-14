@@ -20,17 +20,18 @@ predecessor epic named ten sites, and a re-read at `d9f4aa11` found twenty-four 
 The sites are not uniform: one guards a call whose only failure is a typed `InvalidPathException`, while
 the others guard last-resort cleanup, audit, sweep or settlement paths where a narrower catch would let
 a fault escape and replace the primary outcome or leave a job unsettled. Re-read at the head of `main`
-(`4805bf456`): all twenty-four are still present; `IsolationStage` moved from `:242` to `:246`, and no
-merge settled a site.
+(`4805bf456`): all twenty-four are still present; `IsolationStage` moved from `:242` to `:246` at that head
+(the table below lists the post-change line numbers), and no merge settled a site.
 
 == Decision
 
 Every generic catch of production code is put in exactly one class:
 
 * **(a) narrowed** to the exception the guarded call can throw: `GitConfigurationListing.java:273`
-  catches `InvalidPathException` around `Path.of(entry)`. Its
-  `cui-rewrite:disable InvalidExceptionUsageRecipe` marker is removed because the site is no longer a
-  kept generic catch.
+  catches `InvalidPathException` around `Path.of(entry)` and answers empty (no git resolved) rather than
+  skipping the malformed entry, so an unparseable `PATH` fails the resolution closed; another runtime
+  fault of the path conversion propagates. Its `cui-rewrite:disable InvalidExceptionUsageRecipe` marker
+  is removed because the site is no longer a kept generic catch.
 * **(b) forced by an API that declares `throws Throwable`**: the five `MethodHandle.invokeExact`
   downcalls keep their catch with `@SuppressWarnings("java:S1181")` naming that fact, and rethrow an
   `Error` unchanged.
@@ -53,7 +54,7 @@ and Sonar S1181, with this ADR's record, are the gate (operator-delegated decisi
 | `pm-runtime/.../runtime/credentials/MacSecurity.java:316` | (b) | `MethodHandle.invokeExact` declares `Throwable`; an `Error` is rethrown. |
 | `pm-runtime/.../runtime/worker/SystemProcessExecutables.java:165` | (b) | `MethodHandle.invokeExact` declares `Throwable`; an `Error` is rethrown. |
 | `pm-runtime/.../runtime/job/KillBinding.java:72` | (b) | `MethodHandle.invokeExact` declares `Throwable`; an `Error` is rethrown. |
-| `pm-runtime/.../runtime/job/JobSettlement.java:227` | (c) | Last-resort settlement handler: a later step's fault must not hide the settled fate (Job Runtime § Outcome Derivation, Write order at job end). |
+| `pm-runtime/.../runtime/job/JobSettlement.java:228` | (c) | Last-resort settlement handler: a later step's fault must not hide the settled fate (Job Runtime § Outcome Derivation, Write order at job end). |
 | `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1546` | (c) | A signalling-protocol fault destroys the process by handle and is logged (Job Runtime § Process Termination & Cancellation Protocol). |
 | `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1615` | (c) | An audit-sink fault must not stop the descendant sweep or settlement (Job Runtime § Process Termination & Cancellation Protocol). |
 | `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1865` | (c) | A settlement failure is followed by the fallback settlement and rethrown (Job Runtime § Outcome Derivation). |
@@ -62,17 +63,17 @@ and Sonar S1181, with this ADR's record, are the gate (operator-delegated decisi
 | `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2072` | (c) | A git-metadata audit-sink fault is logged and must not abort the settlement (Job Runtime § Outcome Derivation). |
 | `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2080` | (c) | A git-metadata change-sink fault is logged and must not abort the settlement (Job Runtime § Outcome Derivation). |
 | `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2294` | (c) | A descendant-sweep fault is logged and must not prevent the settlement (Job Runtime § Process Termination & Cancellation Protocol). |
-| `pm-runtime/.../runtime/verify/StageRunner.java:256` | (c) | Last-resort cleanup: pending jobs see any failure of the stage body before it is rethrown (Harness Profiles § Profile Verification, How It Runs). |
-| `pm-runtime/.../runtime/verify/StageRunner.java:436` | (c) | Last-resort cleanup: close failures are collected and rethrown after every job closes (Harness Profiles § Profile Verification, How It Runs). |
-| `pm-runtime/.../runtime/verify/StageRunner.java:514` | (c) | Last-resort handler: a cancel failure is suppressed onto the primary failure (Harness Profiles § Profile Verification, How It Runs). |
+| `pm-runtime/.../runtime/verify/StageRunner.java:257` | (c) | Last-resort cleanup: pending jobs see any failure of the stage body before it is rethrown (Harness Profiles § Profile Verification, How It Runs). |
+| `pm-runtime/.../runtime/verify/StageRunner.java:438` | (c) | Last-resort cleanup: close failures are collected and rethrown after every job closes (Harness Profiles § Profile Verification, How It Runs). |
+| `pm-runtime/.../runtime/verify/StageRunner.java:517` | (c) | Last-resort handler: a cancel failure is suppressed onto the primary failure (Harness Profiles § Profile Verification, How It Runs). |
 | `pm-runtime/.../runtime/verify/StageWorkerJobs.java:445` | (c) | The stream-facts seam is the assembly's; a throwing read is a failed measure, not a failed run (Harness Profiles § Profile Verification; ADR runtime-worker/033). |
 | `pm-runtime/.../runtime/verify/StageWorkerJobs.java:461` | (c) | The relay observation seam is the assembly's; a throwing observation is no measure (Harness Profiles § Profile Verification; ADR runtime-worker/033). |
-| `pm-runtime/.../runtime/verify/IsolationStage.java:246` | (c) | Last-resort cleanup: the decoy placement closes before the failure is rethrown (Harness Profiles § Profile Verification, row isolation). |
+| `pm-runtime/.../runtime/verify/IsolationStage.java:247` | (c) | Last-resort cleanup: the decoy placement closes before the failure is rethrown (Harness Profiles § Profile Verification, row isolation). |
 | `pm-runtime/.../runtime/worker/WorkerGradingHarness.java:299` | (c) | The release port is the assembly's; a failed release must not replace the item's answer (Model Work § Grading; ADR runtime-worker/027). |
 | `pm-runtime/.../runtime/worker/WorkerGradingHarness.java:378` | (c) | The end-path collaborators may fail any runtime way; the item's outcome must survive the rotation (Model Work § Grading; ADR runtime-worker/027). |
 
 The narrowed site, `pm-runtime/.../runtime/job/GitConfigurationListing.java:273`, is not in the kept
-table: it catches `InvalidPathException` and skips a malformed `PATH` entry.
+table: it catches `InvalidPathException` and fails the resolution closed for a malformed `PATH` entry.
 
 == Alternatives Considered
 
@@ -84,19 +85,24 @@ table: it catches `InvalidPathException` and skips a malformed `PATH` entry.
   runtime way; narrowing them would let a fault replace the primary failure or skip the settlement.
 * **Swallowing the faults without rethrowing.** Rejected: a last-resort handler reports or suppresses the
   fault; it never hides a programming fault from the caller.
+* **Skipping a malformed `PATH` entry and continuing with the next.** Rejected: a `PATH` entry the JVM
+  cannot parse is an environment the resolver cannot trust; failing closed refuses the listing instead of
+  running a later entry.
 
 == Consequences
 
 * The only remaining generic catches in `src/main` of `pm-core`, `pm-workflow`, `pm-runtime` and
   `pm-providers` are the twenty-three sites of the table, each carrying a `@SuppressWarnings` with its
   reason and, for class (c), its specification section or ADR.
-* `GitConfigurationListing.resolveProgram` skips only a malformed `PATH` entry; any other runtime fault
-  of the path conversion propagates. A malformed entry (a NUL on the test fixture, or a platform-invalid
-  entry) is still skipped, so a weird `PATH` does not abort the git configuration listing.
+* `GitConfigurationListing.resolveProgram` catches only `InvalidPathException` and answers empty for a
+  malformed `PATH` entry, so an unparseable entry refuses the listing (fail closed) rather than skipping
+  to a later entry; any other runtime fault of the path conversion propagates. A malformed entry (a NUL on
+  the test fixture, or a platform-invalid entry) therefore aborts the git configuration listing with no
+  rows, which the caller treats as unreadable.
 * A future generic catch must be classified here; the next author sees the deviation in review.
 
 == Source
 
 * plan `PLAN-CL-04-conformance-sweep-and-closing-minors` (pm-mcp-core-closure), deliverable 1
 * `CLAUDE.md` Code Standards; standing rule R20; operator-delegated decision of 2026-12-10
-* Re-read at `d9f4aa11` and at `4805bf456`; `IsolationStage.java` moved from `:242` to `:246`
+* Re-read at `d9f4aa11` and at `4805bf456`; at that head `IsolationStage.java` was at `:246` (moved from `:242`); the table lists post-change lines

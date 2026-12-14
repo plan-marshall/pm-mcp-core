@@ -254,7 +254,8 @@ final class GitConfigurationListing {
      * absolute path and runs git read-only (ADR {@code runtime-job/027} records the exception).
      *
      * @param environment the environment whose {@code PATH} is scanned
-     * @return the absolute program path, or empty when no absolute entry holds an executable git
+     * @return the absolute program path, or empty when no absolute entry holds an executable git, or a malformed entry
+     *         makes the search path untrustworthy (fail-closed)
      */
     // java:S135 does not apply: one flat scan of the search path, a rejected entry skipping it
     @SuppressWarnings("java:S135")
@@ -271,7 +272,9 @@ final class GitConfigurationListing {
             try {
                 directory = Path.of(entry);
             } catch (InvalidPathException _) {
-                continue;
+                // A PATH entry the JVM cannot parse is an environment the resolver cannot trust: fail closed
+                // instead of skipping the entry and running a later one.
+                return Optional.empty();
             }
             if (!directory.isAbsolute()) {
                 continue;

@@ -192,8 +192,8 @@ class GitConfigurationListingTest {
 
     @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
-    @DisplayName("Should skip a malformed PATH entry and resolve git from the next one")
-    void shouldSkipAMalformedPathVariableEntry() throws Exception {
+    @DisplayName("Should fail closed on a malformed PATH entry")
+    void shouldFailClosedOnAMalformedPathVariableEntry() throws Exception {
         var present = Files.createDirectories(base.resolve(name()));
         var git = Files.writeString(present.resolve("git"), "");
         Files.setPosixFilePermissions(git, PosixFilePermissions.fromString("rwx------"));
@@ -202,9 +202,7 @@ class GitConfigurationListingTest {
         var resolved = GitConfigurationListing.resolveProgram(
                 Map.of("PATH", malformed + ":" + present.toString()));
 
-        assertAll("A malformed PATH entry is skipped",
-                () -> assertTrue(resolved.isPresent(), "the malformed entry does not hide git"),
-                () -> assertEquals(git.toString(), resolved.orElseThrow(), "the next valid entry resolves git"));
+        assertTrue(resolved.isEmpty(), "a malformed PATH entry fails resolution closed");
     }
 
     @Test
