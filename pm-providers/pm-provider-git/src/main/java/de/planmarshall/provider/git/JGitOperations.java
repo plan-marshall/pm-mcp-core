@@ -183,6 +183,12 @@ public final class JGitOperations implements GitOperations {
     }
 
     @Override
+    public GitResult<String> releaseBranchReservation(Path root, String branch) {
+        var released = worktrees.releaseBranchReservation(root, branch);
+        return released.isOk() ? released : withoutValue(released);
+    }
+
+    @Override
     public GitResult<CommitInfo> commit(CommitInput input) {
         List<String> paths = input.paths();
         var refused = refusedCommitPath(input.root(), paths);

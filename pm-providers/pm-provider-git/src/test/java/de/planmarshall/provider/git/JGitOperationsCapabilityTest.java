@@ -208,4 +208,26 @@ class JGitOperationsCapabilityTest extends JGitOperationsFixtures {
                         "the fetchCommit detail carries the capability prefix"));
         EasyMock.verify(repositories, worktrees);
     }
+
+    @Test
+    @DisplayName("prefixes a capability refusal returned by releaseBranchReservation with the capability class")
+    void releaseBranchReservationCapabilityRefused() {
+        RepositoryOperations repositories = EasyMock.mock(RepositoryOperations.class);
+        WorktreeOperations worktrees = EasyMock.mock(WorktreeOperations.class);
+        var targetBranch = names.next();
+        // literal contract: RefusingFS emits the documented "process_execution" token
+        EasyMock.expect(worktrees.releaseBranchReservation(repo, targetBranch))
+                .andReturn(GitResult.of(GitOutcome.REFUSED_BY_POLICY, "process_execution"));
+        EasyMock.replay(repositories, worktrees);
+        var facade = new JGitOperations(repositories, worktrees);
+
+        var result = facade.releaseBranchReservation(repo, targetBranch);
+
+        assertAll(
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, result.outcome(),
+                        "a capability refusal on release is refused"),
+                () -> assertEquals("capability refused: process_execution", result.detail(),
+                        "releaseBranchReservation carries capability prefix"));
+        EasyMock.verify(repositories, worktrees);
+    }
 }

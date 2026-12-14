@@ -17,11 +17,16 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
+import de.cuioss.git.document.core.RemotePolicy;
+import de.cuioss.git.document.core.RepositoryOperations;
+import de.cuioss.git.document.core.worktrees.WorktreeOperations;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.easymock.EasyMock;
 import org.eclipse.jgit.util.FileUtils;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
@@ -267,5 +272,42 @@ class JGitOperationsWorktreeTest extends JGitOperationsFixtures {
                 () -> assertTrue(listed.prunable(), "a worktree without directory is prunable"),
                 () -> assertEquals(GitOutcome.OK, removed.outcome(), "a prunable worktree is removed"),
                 () -> assertFalse(Files.exists(admin(name)), "the prunable worktree's admin dir is gone"));
+    }
+
+    @Test
+    @DisplayName("releases a branch reservation, reports absent reservations and refuses invalid names")
+    void releasesBranchReservation() throws Exception {
+        Path plain = Files.createDirectories(temp.resolve("plain"));
+        var released = git.releaseBranchReservation(repo, branch);
+        var invalid = git.releaseBranchReservation(repo, "bad..branch");
+        var missingRepo = git.releaseBranchReservation(plain, branch);
+
+        assertAll(released.detail(),
+                () -> assertEquals(GitOutcome.NOT_FOUND, released.outcome(),
+                        "releasing an absent reservation returns not found"),
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, invalid.outcome(),
+                        "invalid branch reservation name is refused"),
+                () -> assertEquals(GitOutcome.NOT_A_REPOSITORY, missingRepo.outcome(),
+                        "non-repository root is refused on release"));
+    }
+
+    @Test
+    @DisplayName("delegates branch reservation release through the facade")
+    void delegatesBranchReservationReleaseOnSuccess() {
+        RepositoryOperations repositories = EasyMock.mock(RepositoryOperations.class);
+        WorktreeOperations worktrees = EasyMock.mock(WorktreeOperations.class);
+        var targetBranch = names.next();
+        var refName = "refs/heads/" + targetBranch;
+        EasyMock.expect(worktrees.releaseBranchReservation(repo, targetBranch))
+                .andReturn(GitResult.ok(refName));
+        EasyMock.replay(repositories, worktrees);
+        var facade = new JGitOperations(repositories, worktrees);
+
+        var result = facade.releaseBranchReservation(repo, targetBranch);
+
+        assertAll(
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "delegated release succeeds when present"),
+                () -> assertEquals(refName, result.value(), "delegated release returns the branch ref"));
+        EasyMock.verify(repositories, worktrees);
     }
 }

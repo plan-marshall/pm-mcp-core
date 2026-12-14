@@ -93,6 +93,17 @@ public interface GitOperations {
     GitResult<Path> worktreeRemove(Path root, Path worktree);
 
     /**
+     * {@code git.release-branch-reservation}: frees a branch reservation left behind by a process that ended during
+     * {@link #worktreeAdd}.
+     *
+     * @param root   the main worktree root
+     * @param branch the branch name whose reservation to release
+     * @return {@code OK} with the released branch reference, {@code NOT_FOUND} when no reservation exists for the
+     *         branch, {@code REFUSED_BY_POLICY}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<String> releaseBranchReservation(Path root, String branch);
+
+    /**
      * {@code git.commit}: stages the listed paths of {@link CommitInput#paths()}, or every change of the worktree when
      * the list is empty (additions, modifications, deletions), and commits exactly them without signing.
      * <p>
