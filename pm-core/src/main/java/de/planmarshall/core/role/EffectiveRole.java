@@ -40,8 +40,9 @@ import org.jspecify.annotations.Nullable;
  * @param offTrack           every off-track signal with its effective threshold and action
  * @param contextBudgetTokens the effective context budget of a worker
  * @param idleWakeups        the effective idle wakeups of a warm worker; {@code null} when neither sets it
- * @param profileDigest      the {@code sha256:} digest of the harness profile the role's workers load, the digest a
- *                           verification record binds and a worker's job record carries
+ * @param profileDigest      the {@code sha256:} digest of the harness profile the role's workers load, the value a
+ *                           verification record binds and the job record's {@code profile_digest}
+ *                           ({@code PM-WATCH-JOB-46})
  * @since 0.1
  */
 @Builder(toBuilder = true)

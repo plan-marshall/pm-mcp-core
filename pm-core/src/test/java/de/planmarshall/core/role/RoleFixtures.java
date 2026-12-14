@@ -166,7 +166,8 @@ final class RoleFixtures {
      * @param harnessId the harness id the document names
      * @param kind      the set the profile was read from
      * @param launch    the launch argv, the member the document of one resolution is told apart by
-     * @return the profile a loader would have read, with the digest of that document
+     * @return the profile value with the digest of that document; the verification record is elided, because the digest
+     *         tests read the document's digest alone
      */
     static LoadedProfile loaded(String harnessId, ProfileSetKind kind, String launch) {
         requireSeeded();

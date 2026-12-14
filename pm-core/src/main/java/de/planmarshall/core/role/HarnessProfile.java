@@ -47,7 +47,8 @@ import de.planmarshall.core.profile.ProfileValidator;
  * @param resumability            whether a worker can continue after a question
  * @param askUserTool             the harness tool that asks the user, which no role may name
  * @param profileDigest           the {@code sha256:} digest of the profile document the projection was made from, the
- *                                digest a verification record binds and a worker's job record carries
+ *                                value a verification record binds and the job record's {@code profile_digest}
+ *                                ({@code PM-WATCH-JOB-46})
  * @since 0.1
  */
 @Builder
