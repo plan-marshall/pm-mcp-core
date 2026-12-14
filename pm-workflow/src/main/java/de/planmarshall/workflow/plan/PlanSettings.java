@@ -133,17 +133,43 @@ public class PlanSettings {
             var own = overrides.roles().get(role);
             var project = projectRoles.get(role);
             var machine = machineRoles.get(role);
-            roleValue(values, role, "harness", own == null ? null : own.harness(),
-                    project == null ? null : project.harness(), machine == null ? null : machine.harness());
-            roleValue(values, role, "model", own == null ? null : own.model(),
-                    project == null ? null : project.model(), machine == null ? null : machine.model());
-            roleValue(values, role, "effort", own == null ? null : own.effort(),
-                    effort(project), effort(machine));
-            if (own != null && (own.harness() != null || own.model() != null) && !qualified.contains(role)) {
+            roleValues(values, role, own, project, machine);
+            if (isUnqualified(own, role, qualified)) {
                 unqualified.add(role);
             }
         }
         return unqualified;
+    }
+
+    private static void roleValues(List<Value> values, String role, PlanOverrides.@Nullable Role own,
+            @Nullable RoleAssignmentValue project, @Nullable RoleAssignmentValue machine) {
+        roleValue(values, role, "harness", own(own, "harness"), harness(project), harness(machine));
+        roleValue(values, role, "model", own(own, "model"), model(project), model(machine));
+        roleValue(values, role, "effort", own(own, "effort"), effort(project), effort(machine));
+    }
+
+    /** A plan role configuration without a current qualification record is unqualified. */
+    private static boolean isUnqualified(PlanOverrides.@Nullable Role own, String role, Set<String> qualified) {
+        return own != null && (own.harness() != null || own.model() != null) && !qualified.contains(role);
+    }
+
+    private static @Nullable String own(PlanOverrides.@Nullable Role own, String field) {
+        if (own == null) {
+            return null;
+        }
+        return switch (field) {
+            case "harness" -> own.harness();
+            case "model" -> own.model();
+            default -> own.effort();
+        };
+    }
+
+    private static @Nullable String harness(@Nullable RoleAssignmentValue value) {
+        return value == null ? null : value.harness();
+    }
+
+    private static @Nullable String model(@Nullable RoleAssignmentValue value) {
+        return value == null ? null : value.model();
     }
 
     private static void roleValue(List<Value> values, String role, String field, @Nullable String own,
