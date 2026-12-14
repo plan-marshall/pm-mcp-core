@@ -1,0 +1,439 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.provider.forgejo;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+import de.planmarshall.provider.ci.Issue;
+import de.planmarshall.provider.ci.PullRequest;
+import de.planmarshall.provider.http.HttpClient;
+import de.planmarshall.provider.http.Json;
+import de.planmarshall.provider.http.Response;
+import de.planmarshall.provider.http.Result;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * A thin Forgejo REST client ({@code /api/v1}) for the CI operations of the native variant: the identity read behind
+ * {@code ci.whoami}, the issue read and the issue comment behind {@code ci.issue-view} and {@code ci.issue-comment},
+ * and the pull-request read with its changed paths behind {@code ci.pr-view} and {@code ci.pr-observe}.
+ * <p>
+ * The client speaks the wire format of Forgejo and of the Gitea lineage it forked, which Codeberg serves; it reads the
+ * {@code /api/v1/user}, {@code /api/v1/repos/{owner}/{repo}/issues/{index}} and
+ * {@code /api/v1/repos/{owner}/{repo}/issues/{index}/comments} resources of deliverable 1 and the
+ * {@code /api/v1/repos/{owner}/{repo}/pulls/{index}}, its {@code /files} listing and the repository read of
+ * deliverable 2. The changed-path listing is its own paged read ({@code ?limit=100&page=N}), because Forgejo emits no
+ * {@code Link} header: the read ends at the first page shorter than the limit, and a page cap that stopped a full page
+ * is reported, never presented as the whole list.
+ * <p>
+ * A response that lacks a member the operation requires is {@link Result.Outcome#FAILED}, never a defaulted value; the
+ * detail names the missing member and carries no remote text. The client adds no token, no credential and no request
+ * body to a detail.
+ *
+ * @since 0.1
+ */
+public final class ForgejoClient {
+
+    /** The page size of the changed-path listing (the largest page Forgejo serves). */
+    static final int PAGE_SIZE = 100;
+    /** The page cap of the changed-path listing. */
+    static final int MAX_PAGES = 50;
+
+    private static final String STATE = "state";
+    private static final String TITLE = "title";
+    private static final String BODY = "body";
+    private static final String LOGIN = "login";
+    private static final String USER = "user";
+    private static final String HTML_URL = "html_url";
+    private static final String NUMBER = "number";
+    private static final String LABELS = "labels";
+    private static final String MILESTONE = "milestone";
+    private static final String ASSIGNEES = "assignees";
+    private static final String PULL_REQUEST = "pull_request";
+    private static final String BASE = "base";
+    private static final String HEAD = "head";
+    private static final String REF = "ref";
+    private static final String SHA = "sha";
+    private static final String REPO = "repo";
+    private static final String FULL_NAME = "full_name";
+    private static final String MERGEABLE = "mergeable";
+    private static final String MERGE_BASE = "merge_base";
+    private static final String MERGED = "merged";
+    private static final String MERGE_COMMIT_SHA = "merge_commit_sha";
+    private static final String CHANGED_FILES = "changed_files";
+    private static final String ALLOW_MAINTAINER_EDIT = "allow_maintainer_edit";
+    private static final String PERMISSIONS = "permissions";
+    private static final String PUSH = "push";
+
+    /**
+     * The identity of the credential ({@code GET /user}).
+     *
+     * @param id    the user id, the string form of Forgejo's numeric {@code id}
+     * @param login the login the credential acts as
+     */
+    public record UserIdentity(String id, String login) {
+    }
+
+    /**
+     * The changed paths of one pull request, with the page cap of the read.
+     *
+     * @param paths   the paths in Forgejo's order
+     * @param pageCap whether the page cap cut the list, so it is not the whole list
+     */
+    public record FilesRead(List<String> paths, boolean pageCap) {
+
+        /**
+         * @param paths   the paths
+         * @param pageCap whether the page cap cut the list
+         */
+        public FilesRead {
+            paths = List.copyOf(paths);
+        }
+    }
+
+    /**
+     * One pull-request read: the members of {@code GET /repos/{owner}/{repo}/pulls/{index}} that the CI contract uses.
+     * <p>
+     * {@code mergeable} and {@code mergeBase} are the fields from which {@code behind} is derived, and both are
+     * {@code null} while Forgejo has not computed them: Forgejo fills them asynchronously, so a fresh pull request
+     * reports no {@code merge_base} yet. {@code changedFiles} is Forgejo's own count of the change and is the reference
+     * against which the changed-path listing is checked.
+     *
+     * @param state               the state of the pull request
+     * @param title               the title
+     * @param body                the body, empty when the pull request carries none
+     * @param author              the login of the pull request's author
+     * @param baseBranch          the base branch ({@code base.ref})
+     * @param baseSha             the head commit of the base branch ({@code base.sha})
+     * @param headBranch          the head branch ({@code head.ref})
+     * @param headSha             the head commit of the pull request ({@code head.sha})
+     * @param headRepository      the head repository's full name ({@code head.repo.full_name}); {@code null} when the
+     *                            answer carries none
+     * @param mergeable           whether Forgejo reports the pull request mergeable; {@code null} while it has not
+     *                            computed it
+     * @param mergeBase           the merge base of the two branches; {@code null} while Forgejo has not computed it
+     * @param merged              whether the pull request was merged
+     * @param mergeCommitSha      the merge commit; {@code null} unless it is merged
+     * @param changedFiles        Forgejo's count of the changed files
+     * @param allowMaintainerEdit whether the pull request allows a maintainer of the target to edit the head
+     */
+    @Builder
+    public record PullRequestPayload(PullRequest.State state, String title, String body, String author,
+    String baseBranch, String baseSha, String headBranch, String headSha, @Nullable String headRepository,
+    @Nullable Boolean mergeable, @Nullable String mergeBase, boolean merged, @Nullable String mergeCommitSha,
+    int changedFiles, boolean allowMaintainerEdit) {
+
+        /**
+         * @return the merge commit; empty unless the pull request is merged
+         */
+        public Optional<String> mergeCommit() {
+            return Optional.ofNullable(mergeCommitSha);
+        }
+
+        /**
+         * @return the head repository's full name; empty when the answer carries none
+         */
+        public Optional<String> headRepositoryName() {
+            return Optional.ofNullable(headRepository);
+        }
+    }
+
+    /**
+     * The repository as the credential sees it.
+     *
+     * @param fullName   the repository's full name ({@code owner/name})
+     * @param permission the credential's permissions on the repository
+     */
+    public record RepositoryView(String fullName, Permission permission) {
+    }
+
+    /**
+     * The three permissions Forgejo reports for a repository ({@code permissions}).
+     *
+     * @param admin whether the credential may administer the repository
+     * @param pull  whether the credential may read (pull) the repository
+     * @param push  whether the credential may push to the repository
+     */
+    public record Permission(boolean admin, boolean pull, boolean push) {
+    }
+
+    private final HttpClient http;
+    private final @Nullable String repository;
+
+    /**
+     * An identity-only client: it reads {@code GET /user} and addresses no repository. The operations that read a
+     * repository refuse to run on it, because it has none.
+     *
+     * @param http the HTTP base on the {@code /api/v1/} endpoint, authenticated with the credential
+     */
+    public ForgejoClient(HttpClient http) {
+        this.http = Objects.requireNonNull(http, "http");
+        this.repository = null;
+    }
+
+    /**
+     * @param http       the HTTP base on the {@code /api/v1/} endpoint, authenticated with the credential
+     * @param repository the repository's {@code owner/name}
+     */
+    public ForgejoClient(HttpClient http, String repository) {
+        this.http = Objects.requireNonNull(http, "http");
+        this.repository = "repos/" + repositoryPath(Objects.requireNonNull(repository, "repository"));
+    }
+
+    /**
+     * @param repository the repository's {@code owner/name}
+     * @return the path Forgejo addresses, each segment encoded on its own
+     * @throws IllegalArgumentException if the value is not one {@code owner/name} pair
+     */
+    private static String repositoryPath(String repository) {
+        int slash = repository.indexOf('/');
+        if (slash < 1 || slash == repository.length() - 1 || repository.indexOf('/', slash + 1) >= 0) {
+            throw new IllegalArgumentException("a Forgejo repository is one owner/name pair");
+        }
+        return URLEncoder.encode(repository.substring(0, slash), StandardCharsets.UTF_8) + "/"
+                + URLEncoder.encode(repository.substring(slash + 1), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Reads the identity of the credential: {@code GET /user}.
+     *
+     * @return the identity; {@code AUTH_FAILED} for an invalid token
+     */
+    public Result<UserIdentity> user() {
+        Response response = http.get("user");
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        Object json = Json.parseOrNull(response.body()).orElse(null);
+        Optional<String> id = text(json, "id");
+        Optional<String> login = text(json, LOGIN);
+        if (id.isEmpty() || login.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the user response carries no id or login");
+        }
+        return Result.ok(new UserIdentity(id.get(), login.get()));
+    }
+
+    /**
+     * Reads one issue: {@code GET /repos/{owner}/{repo}/issues/{index}}.
+     * <p>
+     * Forgejo serves a pull request through the issue resource and marks it with the {@code pull_request} member, so an
+     * answer that carries that member is {@link Result.Outcome#REJECTED} "is a pull request", never read as an issue.
+     *
+     * @param index the issue index
+     * @return the issue; {@code NOT_FOUND} when no issue has the index
+     */
+    public Result<Issue> issue(int index) {
+        Response response = http.get(repositoryOrFail() + "/issues/" + index);
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        Object json = Json.parseOrNull(response.body()).orElse(null);
+        if (json == null) {
+            return Result.of(Result.Outcome.FAILED, "the issue response is not JSON");
+        }
+        if (Json.at(json, PULL_REQUEST).isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, "is a pull request");
+        }
+        Optional<String> title = text(json, TITLE).filter(value -> !value.isBlank());
+        Optional<String> state = text(json, STATE).filter(value -> !value.isBlank());
+        Optional<String> url = text(json, HTML_URL).filter(value -> !value.isBlank());
+        if (title.isEmpty() || state.isEmpty() || url.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the issue response carries no title, state or URL");
+        }
+        var labels = Json.list(json, LABELS).stream().map(label -> Json.string(label, "name"))
+                .flatMap(Optional::stream).toList();
+        var assignees = Json.list(json, ASSIGNEES).stream().map(assignee -> Json.string(assignee, LOGIN))
+                .flatMap(Optional::stream).toList();
+        return Result.ok(Issue.builder().title(title.get()).body(Json.string(json, BODY).orElse(""))
+                .labels(labels)
+                .milestone(Json.string(json, MILESTONE, TITLE).filter(value -> !value.isBlank()).orElse(null))
+                .assignees(assignees).state(state.get()).url(url.get()).build());
+    }
+
+    /**
+     * Posts a comment on an issue: {@code POST /repos/{owner}/{repo}/issues/{index}/comments}.
+     * <p>
+     * The issue is read first ({@link #issue(int)}), so a number that names a pull request is
+     * {@link Result.Outcome#REJECTED} "is a pull request" and no comment is posted; a failed read is its outcome, never
+     * a post.
+     *
+     * @param index the issue index
+     * @param body  the comment body
+     * @return the posted comment's id
+     */
+    public Result<String> issueComment(int index, String body) {
+        Result<Issue> issue = issue(index);
+        if (!issue.isOk()) {
+            return issue.asFailure();
+        }
+        Response response = http.send("POST", repositoryOrFail() + "/issues/" + index + "/comments",
+                Json.write(Map.of(BODY, body)), null);
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        return text(Json.parseOrNull(response.body()).orElse(null), "id")
+                .map(Result::ok)
+                .orElseGet(() -> Result.of(Result.Outcome.FAILED, "the comment response carries no id"));
+    }
+
+    /**
+     * Reads one pull request: {@code GET /repos/{owner}/{repo}/pulls/{index}}.
+     *
+     * @param index the pull-request index
+     * @return the pull request; {@code NOT_FOUND} when no pull request has the index; {@code FAILED} when the body is
+     *         not JSON or lacks a required member
+     */
+    public Result<PullRequestPayload> pullRequest(int index) {
+        Response response = http.get(repositoryOrFail() + "/pulls/" + index);
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        Object json = Json.parseOrNull(response.body()).orElse(null);
+        boolean merged = Json.bool(json, MERGED);
+        Optional<PullRequest.State> state = Json.string(json, STATE).flatMap(read -> stateOf(read, merged));
+        Optional<String> title = text(json, TITLE);
+        Optional<String> author = Json.string(json, USER, LOGIN).filter(value -> !value.isBlank());
+        Optional<String> baseBranch = Json.string(json, BASE, REF).filter(value -> !value.isBlank());
+        Optional<String> baseSha = Json.string(json, BASE, SHA).filter(value -> !value.isBlank());
+        Optional<String> headBranch = Json.string(json, HEAD, REF).filter(value -> !value.isBlank());
+        Optional<String> headSha = Json.string(json, HEAD, SHA).filter(value -> !value.isBlank());
+        if (state.isEmpty() || title.isEmpty() || author.isEmpty() || baseBranch.isEmpty() || baseSha.isEmpty()
+                || headBranch.isEmpty() || headSha.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the pull-request response carries no state, title, author, "
+                    + "branches or commits");
+        }
+        return Result.ok(PullRequestPayload.builder().state(state.get()).title(title.get())
+                .body(Json.string(json, BODY).orElse("")).author(author.get())
+                .baseBranch(baseBranch.get()).baseSha(baseSha.get()).headBranch(headBranch.get())
+                .headSha(headSha.get())
+                .headRepository(Json.string(json, HEAD, REPO, FULL_NAME).filter(value -> !value.isBlank()).orElse(null))
+                .mergeable(Json.at(json, MERGEABLE).map(Boolean.TRUE::equals).orElse(null))
+                .mergeBase(Json.string(json, MERGE_BASE).filter(value -> !value.isBlank()).orElse(null))
+                .merged(merged)
+                .mergeCommitSha(Json.string(json, MERGE_COMMIT_SHA).filter(value -> !value.isBlank()).orElse(null))
+                .changedFiles(count(json, CHANGED_FILES))
+                .allowMaintainerEdit(Json.bool(json, ALLOW_MAINTAINER_EDIT))
+                .build());
+    }
+
+    /**
+     * Reads the changed paths of one pull request: {@code GET /repos/{owner}/{repo}/pulls/{index}/files}, one page of
+     * {@value #PAGE_SIZE} at a time.
+     * <p>
+     * The read ends at the first page shorter than the limit; a full page at the page cap is
+     * {@link FilesRead#pageCap() pageCap {@code true}}. The paths keep Forgejo's order, and the count compared against
+     * the pull request's {@code changed_files} is the adapter's (the read reports what it saw).
+     *
+     * @param index the pull-request index
+     * @return the paths and whether the page cap cut them; {@code FAILED} when a page is not a JSON array or an entry
+     *         carries no file name
+     */
+    public Result<FilesRead> pullRequestFiles(int index) {
+        var paths = new ArrayList<String>();
+        for (int page = 1; page <= MAX_PAGES; page++) {
+            Response response = http.get(repositoryOrFail() + "/pulls/" + index + "/files?limit=" + PAGE_SIZE + "&page="
+                    + page);
+            if (!response.isOk()) {
+                return Result.failed(response);
+            }
+            if (!(Json.parseOrNull(response.body()).orElse(null) instanceof List<?> entries)) {
+                return Result.of(Result.Outcome.FAILED, "a changed-file page is not a JSON array");
+            }
+            for (Object entry : entries) {
+                Optional<String> path = text(entry, "filename");
+                if (path.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED, "a changed-file entry carries no file name");
+                }
+                paths.add(path.get());
+            }
+            if (entries.size() < PAGE_SIZE) {
+                return Result.ok(new FilesRead(paths, false));
+            }
+        }
+        return Result.ok(new FilesRead(paths, true));
+    }
+
+    /**
+     * Reads the repository: {@code GET /repos/{owner}/{repo}}, with the credential's permissions on it.
+     *
+     * @return the repository's full name and whether the credential may push; {@code FAILED} when the body carries no
+     *         full name
+     */
+    public Result<RepositoryView> repository() {
+        Response response = http.get(repository);
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        Object json = Json.parseOrNull(response.body()).orElse(null);
+        Optional<String> fullName = text(json, FULL_NAME);
+        if (fullName.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the repository response carries no full name");
+        }
+        return Result.ok(new RepositoryView(fullName.get(), new Permission(
+                Json.bool(json, PERMISSIONS, "admin"), Json.bool(json, PERMISSIONS, "pull"),
+                Json.bool(json, PERMISSIONS, PUSH))));
+    }
+
+    /**
+     * @return the path Forgejo addresses for the client's repository
+     * @throws IllegalStateException when the client is the identity-only one, which addresses none
+     */
+    private String repositoryOrFail() {
+        if (repository == null) {
+            throw new IllegalStateException("the client addresses no repository");
+        }
+        return repository;
+    }
+
+    /**
+     * @param state Forgejo's state name
+     * @return the contract's state; empty for a name Forgejo does not document
+     */
+    static Optional<PullRequest.State> stateOf(String state) {
+        return switch (state) {
+            case "open", "opened" -> Optional.of(PullRequest.State.OPEN);
+            case "closed" -> Optional.of(PullRequest.State.CLOSED);
+            case "merged" -> Optional.of(PullRequest.State.MERGED);
+            default -> Optional.empty();
+        };
+    }
+
+    /**
+     * The contract's state of one pull-request answer: Forgejo reports a merged pull request as {@code closed} with
+     * {@code merged} {@code true}, so the merge bit decides between {@link PullRequest.State#MERGED} and
+     * {@link PullRequest.State#CLOSED}.
+     *
+     * @param state  Forgejo's state name
+     * @param merged whether Forgejo reports the pull request merged
+     * @return the contract's state; empty for a name Forgejo does not document
+     */
+    static Optional<PullRequest.State> stateOf(String state, boolean merged) {
+        return stateOf(state).map(read -> read == PullRequest.State.CLOSED && merged
+                ? PullRequest.State.MERGED : read);
+    }
+
+    /** @return the string at the path, numbers in their JSON form; empty when absent */
+    private static Optional<String> text(@Nullable Object root, String... keys) {
+        return Json.string(root, keys).filter(value -> !value.isBlank());
+    }
+
+    /** @return the integer at the path, {@code 0} when absent or not a number */
+    private static int count(@Nullable Object root, String key) {
+        return Json.at(root, key).filter(Number.class::isInstance).map(Number.class::cast).map(Number::intValue)
+                .orElse(0);
+    }
+}

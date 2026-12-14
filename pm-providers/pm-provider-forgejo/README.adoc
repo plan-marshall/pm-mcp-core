@@ -1,0 +1,43 @@
+= `pm-provider-forgejo`
+:nofooter:
+
+`pm-provider-forgejo` connects the engine to Codeberg and every other Forgejo or Gitea forge. It holds the native REST
+client over the shared HTTP base of `pm-provider-http`, the adapter of the CI contract for the issue source and the
+pull-request read, and the host probe of the derived fact `ci_provider`. The module has no CLI variant. What the module
+may depend on is stated in the
+https://github.com/plan-marshall/plan-marshall-documentation/blob/main/doc/specification/module-structure.adoc[Module Structure Specification].
+
+== Package
+
+The line is the first sentence of the package's `package-info.java`.
+
+* `de.planmarshall.provider.forgejo`: Forgejo for PM-MCP: the native REST client of Codeberg and every Forgejo or Gitea forge over the shared HTTP base of `pm-provider-http`, its adapter of the CI contract, and the unauthenticated host probe of the derived fact `ci_provider`.
+
+== Null Contract
+
+The packages are `@NullMarked`. A field, parameter or record component whose value may be absent is `@Nullable T`;
+absence a method returns is `Optional<T>`
+(link:../../doc/adr/013-the-null-contract-of-the-null-marked-packages.adoc[ADR 013],
+link:../../doc/adr/021-optional-fields-parameters-and-record-components-are-nullable-states.adoc[ADR 021]).
+
+== Build and Test
+
+Run from the root of the repository:
+
+* Tests: `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "test -pl pm-providers/pm-provider-forgejo -am"`
+
+The commands for the whole repository are in `CLAUDE.md`.
+
+== Test artifact
+
+The module publishes no generator artifact of its own. It consumes `pm-provider-http:tests` (the endpoint of the mock
+web server), `pm-provider-ci:tests` (the pull-request fixture and the shared observation rows) and `pm-core:tests` (the
+assertion-message scanner).
+
+== Developer Documentation and ADRs
+
+The developer guide is link:doc/developer/provider-forgejo.adoc[`provider-forgejo.adoc`]. The ADRs of the package are
+link:doc/adr/provider-forgejo/001-behind-is-derived-from-the-forges-own-fields-and-is-null-where-it-reports-none.adoc[001]
+(the `behind` derivation, the queue values and auto-merge as unobservable) and
+link:doc/adr/provider-forgejo/002-the-host-probe-is-unauthenticated-https-only-and-signature-bound.adoc[002] (the host
+probe). The index of all ADRs of the repository is link:../../doc/adr/README.adoc[`doc/adr/README.adoc`].
