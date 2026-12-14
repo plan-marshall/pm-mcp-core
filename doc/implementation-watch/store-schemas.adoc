@@ -152,6 +152,8 @@ Hazard:: A plan handed back without a push credential while a push remote exists
 Guard:: `MergeOutcomeMappingTest` row: a push remote present and no push credential (the hand-back's local form) maps
 to `merge_outcome: local_only` and `merge_state: not_applicable`. Matched control: with the credential present the row
 of the observed pull-request state applies.
+Remaining: `MergeOutcomeMappingTest` does not exist in this repository and no other test states the mapping, so the
+`local_only` row is unverified; the guard is kept as the remainder.
 Source:: design review.
 
 [#PM-WATCH-STORE-51]
