@@ -136,7 +136,8 @@ final class RoleFixtures {
      * @param harnessId a harness id
      * @return a profile of that harness that runs every class and allows every model
      */
-    static HarnessProfile harness(String harnessId) {        requireSeeded();
+    static HarnessProfile harness(String harnessId) {
+        requireSeeded();
         return new HarnessProfile(harnessId, true, true, Set.of("*"),
                 Map.of(RoleClass.WRITER, HarnessProfile.ToolSet.ENFORCED,
                         RoleClass.READ_ONLY, HarnessProfile.ToolSet.ADVISORY,
