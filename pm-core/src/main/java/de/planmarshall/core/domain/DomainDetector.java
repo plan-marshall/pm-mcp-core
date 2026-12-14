@@ -77,7 +77,7 @@ public record DomainDetector(DomainCatalog catalogue, DomainOverrides overrides)
             }
             candidates.add(candidate(axis, filePaths, supplied));
         }
-        var top = candidates.stream().mapToInt(Candidate::score).max().orElse(0);
+        var top = candidates.stream().mapToLong(Candidate::score).max().orElse(0);
         var offered = top == 0
                 ? List.copyOf(candidates)
                 : candidates.stream().filter(candidate -> candidate.score() == top || candidate.alwaysOn()).toList();
@@ -109,7 +109,7 @@ public record DomainDetector(DomainCatalog catalogue, DomainOverrides overrides)
             rows.add(new DomainMatch(domainId, DomainMatch.Source.NARRATIVE, supplied.get(domainId)));
         }
         var score = rows.stream().filter(row -> row.source() != DomainMatch.Source.ALWAYS_ON)
-                .mapToInt(DomainMatch::matches).sum();
+                .mapToLong(DomainMatch::matches).sum();
         return new Candidate(domainId, rows, score);
     }
 
@@ -160,7 +160,7 @@ public record DomainDetector(DomainCatalog catalogue, DomainOverrides overrides)
     }
 
     /** One offerable domain with the rows of its legs and the score of its evidence. */
-    private record Candidate(String domainId, List<DomainMatch> rows, int score) {
+    private record Candidate(String domainId, List<DomainMatch> rows, long score) {
 
         private Candidate {
             rows = List.copyOf(rows);

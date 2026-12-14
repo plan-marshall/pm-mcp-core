@@ -70,7 +70,7 @@ class DomainOverridesReaderTest {
         return DomainDescriptor.builder()
                 .formatVersion(1)
                 .domainId(domainId)
-                .displayName("Synthetic " + domainId)
+                .displayName(CoreGenerators.lowerCaseWords(3, 12).next())
                 .alwaysOn(false)
                 .providesFileGlobs(List.of("**/*.java"))
                 .skillsByProfile(Map.of())
@@ -291,6 +291,39 @@ class DomainOverridesReaderTest {
         }
 
         @Test
+        @DisplayName("a detection glob that occurs twice")
+        void duplicateGlobIsRefused() throws IOException {
+            var held = domainId();
+            var glob = glob();
+            write("""
+                    { "format_version": 1, "domains": { "%s": { "file_globs": ["%s", "%s"] } } }
+                    """.formatted(held, glob, glob));
+
+            var refusal = refused(catalog(held));
+
+            assertAll("The repeated detection glob",
+                    () -> assertEquals(Reason.INVALID, refusal.outcome(), "A repeated glob is invalid"),
+                    () -> assertTrue(refusal.pointer().endsWith("/file_globs/1"),
+                            "The refusal points at the second glob"));
+        }
+
+        @Test
+        @DisplayName("a disabled profile that occurs twice")
+        void duplicateProfileIsRefused() throws IOException {
+            var held = domainId();
+            write("""
+                    { "format_version": 1, "domains": { "%s": { "disabled_profiles": ["quality", "quality"] } } }
+                    """.formatted(held));
+
+            var refusal = refused(catalog(held));
+
+            assertAll("The repeated disabled profile",
+                    () -> assertEquals(Reason.INVALID, refusal.outcome(), "A repeated profile is invalid"),
+                    () -> assertTrue(refusal.pointer().endsWith("/disabled_profiles/1"),
+                            "The refusal points at the second profile"));
+        }
+
+        @Test
         @DisplayName("an entry that is no regular file")
         void nonRegularEntryIsRefused() throws Exception {
             Files.createDirectories(projectRoot.resolve(RELATIVE_PATH));
@@ -352,12 +385,12 @@ class DomainOverridesReaderTest {
                     .get("properties"));
 
             assertAll("The domains schema",
-                    () -> assertEquals(List.of("format_version", "domains"), List.copyOf(properties.keySet()),
-                            "The file root carries its two members"),
+                    () -> assertEquals(DomainOverridesReader.rootMembers(), properties.keySet(),
+                            "The root carries the reader's members"),
                     () -> assertEquals(1, ((Number) object(properties.get("format_version")).get("const")).intValue(),
                             "The schema's format version is the compiled one"),
-                    () -> assertEquals(List.of("enabled", "always_on", "file_globs", "disabled_profiles"),
-                            List.copyOf(domainEntry.keySet()), "The override carries the schema's members"),
+                    () -> assertEquals(DomainOverridesReader.entryMembers(), domainEntry.keySet(),
+                            "The override carries the reader's members"),
                     () -> assertEquals(RoleName.PATTERN.pattern(),
                             object(object(properties.get("domains")).get("propertyNames")).get("pattern"),
                             "The domain id grammar is the one definition"));

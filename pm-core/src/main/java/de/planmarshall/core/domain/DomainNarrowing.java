@@ -21,14 +21,15 @@ import lombok.experimental.UtilityClass;
  * Pass; Phase Workflows § Widen-Only Domain Re-Merge).
  * <p>
  * The narrowing is a pure function over a detection, the detector that produced it and the deliverables' declared
- * footprints: it removes a domain the detection offered only because it was over-provisioned, and keeps it where the
- * deliverables need it. What it may never remove is a domain with evidence — a {@code glob} or {@code narrative} match —
- * the always-on floor, whose inclusion is the descriptor's or the project's decision, and a domain the plan already
- * recorded, whose own row says so. The result is a plain {@link DomainDetection} whose provenance is the deliverables'
- * own detection beside the plan's recorded rows; it carries {@code over_provisioned_resolve} exactly where the
- * deliverables' footprint supports no selection, so a pass that could remove nothing because nothing was supported
- * leaves the set marked, and a result that rests on the floor alone — no match and no recorded domain — keeps the
- * {@code floor_only} mark.
+ * footprints: it removes a domain the deliverables do not need, which the detection offered without evidence or as
+ * part of an over-provisioned set — the zero-match offer of every offerable domain, and the union of the tied top
+ * candidates. What it may never remove is the always-on floor, whose inclusion is the descriptor's or the project's
+ * decision, and a domain the plan already recorded, whose own row says so. A domain with evidence outside an
+ * over-provisioned set is kept as well. The result is a plain {@link DomainDetection} whose provenance is the
+ * deliverables' own detection beside the plan's recorded rows; it carries {@code over_provisioned_resolve} exactly
+ * where the deliverables' footprint supports no selection, so a pass that could remove nothing because nothing was
+ * supported leaves the set marked, and a result that rests on the floor alone — no match and no recorded domain —
+ * keeps the {@code floor_only} mark.
  *
  * @since 0.1
  */
@@ -51,7 +52,8 @@ public final class DomainNarrowing {
         var evidence = detector.detect(Objects.requireNonNull(deliverablePaths, "deliverablePaths"), List.of());
         var surviving = new ArrayList<String>();
         for (var domainId : detected.domains()) {
-            if (!overProvisioned(detected, domainId) || evidence.domains().contains(domainId)) {
+            if (immune(detected, domainId) || evidence.domains().contains(domainId)
+                    || (!detected.overProvisioned() && hasEvidence(detected, domainId))) {
                 surviving.add(domainId);
             }
         }
@@ -73,9 +75,12 @@ public final class DomainNarrowing {
         return new DomainDetection(surviving, rows, reasons);
     }
 
-    private static boolean overProvisioned(DomainDetection detected, String domainId) {
-        return detected.matchesOf(domainId).stream().noneMatch(match -> match.matched()
-                || match.source() == DomainMatch.Source.ALWAYS_ON
+    private static boolean immune(DomainDetection detected, String domainId) {
+        return detected.matchesOf(domainId).stream().anyMatch(match -> match.source() == DomainMatch.Source.ALWAYS_ON
                 || match.source() == DomainMatch.Source.RECORDED);
+    }
+
+    private static boolean hasEvidence(DomainDetection detected, String domainId) {
+        return detected.matchesOf(domainId).stream().anyMatch(DomainMatch::matched);
     }
 }

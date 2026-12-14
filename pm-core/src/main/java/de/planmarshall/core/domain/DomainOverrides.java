@@ -75,7 +75,7 @@ public record DomainOverrides(int formatVersion, Map<String, DomainOverrides.Ove
      * @return whether the file disables the domain, so the detector never offers it
      */
     public boolean isDisabled(String domainId) {
-        return Boolean.FALSE.equals(enabled(domainId));
+        return enabled(domainId).filter(Boolean.FALSE::equals).isPresent();
     }
 
     /**
@@ -83,7 +83,7 @@ public record DomainOverrides(int formatVersion, Map<String, DomainOverrides.Ove
      * @return whether the file forces the activation of the domain
      */
     public boolean isEnabled(String domainId) {
-        return Boolean.TRUE.equals(enabled(domainId));
+        return enabled(domainId).filter(Boolean.TRUE::equals).isPresent();
     }
 
     /**
@@ -116,8 +116,8 @@ public record DomainOverrides(int formatVersion, Map<String, DomainOverrides.Ove
         return override(domainId).map(Override::disabledProfiles).orElse(Set.of());
     }
 
-    private @Nullable Boolean enabled(String domainId) {
-        return override(domainId).map(Override::enabled).orElse(null);
+    private Optional<Boolean> enabled(String domainId) {
+        return override(domainId).flatMap(Override::forcedActivation);
     }
 
     /**

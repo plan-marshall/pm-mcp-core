@@ -13,15 +13,20 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.util.ArrayList;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.id.RoleName;
 import de.planmarshall.core.profile.JsonNode;
@@ -63,6 +68,16 @@ public final class DomainOverridesReader {
     private static final Set<String> ROOT_MEMBERS = Set.of(FORMAT_VERSION, DOMAINS);
     private static final Set<String> ENTRY_MEMBERS = Set.of(ENABLED, ALWAYS_ON, FILE_GLOBS, DISABLED_PROFILES);
 
+    /** @return the members the root of the file carries */
+    static Set<String> rootMembers() {
+        return ROOT_MEMBERS;
+    }
+
+    /** @return the members a domain entry carries */
+    static Set<String> entryMembers() {
+        return ENTRY_MEMBERS;
+    }
+
     /**
      * @param projectRoot the project root that holds the team file
      * @param catalogue   the domains the deployment offers
@@ -75,13 +90,38 @@ public final class DomainOverridesReader {
         Objects.requireNonNull(projectRoot, "projectRoot");
         Objects.requireNonNull(catalogue, "catalogue");
         var document = projectRoot.resolve(RELATIVE_PATH);
-        if (!Files.exists(document, LinkOption.NOFOLLOW_LINKS)) {
+        var entry = attributes(document);
+        if (entry.isEmpty()) {
             return DomainOverrides.none();
         }
-        if (!Files.isRegularFile(document)) {
+        if (!resolvesToRegularFile(document, entry.get())) {
             throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, "the entry is no regular file");
         }
         return read(parse(read(document)), catalogue);
+    }
+
+    private static Optional<BasicFileAttributes> attributes(Path document) {
+        try {
+            return Optional.of(Files.readAttributes(document, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS));
+        } catch (NoSuchFileException _) {
+            return Optional.empty();
+        } catch (IOException e) {
+            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, "not readable: %s".formatted(e.getMessage()));
+        }
+    }
+
+    private static boolean resolvesToRegularFile(Path document, BasicFileAttributes entry) {
+        if (entry.isRegularFile()) {
+            return true;
+        }
+        if (!entry.isSymbolicLink()) {
+            return false;
+        }
+        try {
+            return Files.readAttributes(document, BasicFileAttributes.class).isRegularFile();
+        } catch (IOException _) {
+            return false;
+        }
     }
 
     private static byte[] read(Path document) {
@@ -165,33 +205,33 @@ public final class DomainOverridesReader {
             }
         }
         return DomainOverrides.Override.builder()
-                .enabled(flag(node, pointer, ENABLED))
-                .alwaysOn(flag(node, pointer, ALWAYS_ON))
-                .fileGlobs(globs(node, pointer))
-                .disabledProfiles(profiles(node, pointer))
+                .enabled(flag(node, pointer, ENABLED).orElse(null))
+                .alwaysOn(flag(node, pointer, ALWAYS_ON).orElse(null))
+                .fileGlobs(globs(node, pointer).orElse(null))
+                .disabledProfiles(profiles(node, pointer).orElse(Set.of()))
                 .build();
     }
 
-    private static @Nullable Boolean flag(JsonNode node, String pointer, String member) {
+    private static Optional<Boolean> flag(JsonNode node, String pointer, String member) {
         var declared = node.member(member);
         if (declared.isEmpty()) {
-            return null;
+            return Optional.empty();
         }
         if (!declared.get().isBoolean()) {
             throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, pointer(pointer, member),
                     "the member is no boolean");
         }
-        return declared.get().booleanValue().orElseThrow();
+        return declared.get().booleanValue();
     }
 
-    private static @Nullable List<String> globs(JsonNode node, String pointer) {
+    private static Optional<List<String>> globs(JsonNode node, String pointer) {
         var declared = node.member(FILE_GLOBS);
         if (declared.isEmpty()) {
-            return null;
+            return Optional.empty();
         }
         var memberPointer = pointer(pointer, FILE_GLOBS);
         var elements = elements(declared.get(), memberPointer, "the detection globs", true);
-        var globs = new ArrayList<String>();
+        var globs = new LinkedHashSet<String>();
         for (var index = 0; index < elements.size(); index++) {
             var element = elements.get(index);
             var elementPointer = pointer(memberPointer, Integer.toString(index));
@@ -213,32 +253,36 @@ public final class DomainOverridesReader {
                 throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, elementPointer, "the glob occurs twice");
             }
         }
-        return List.copyOf(globs);
+        return Optional.of(List.copyOf(globs));
     }
 
-    private static Set<ActivatableProfile> profiles(JsonNode node, String pointer) {
+    private static Optional<Set<ActivatableProfile>> profiles(JsonNode node, String pointer) {
         var declared = node.member(DISABLED_PROFILES);
         if (declared.isEmpty()) {
-            return Set.of();
+            return Optional.empty();
         }
         var memberPointer = pointer(pointer, DISABLED_PROFILES);
         var elements = elements(declared.get(), memberPointer, "the disabled profiles", false);
-        var profiles = new ArrayList<ActivatableProfile>();
+        var profiles = EnumSet.noneOf(ActivatableProfile.class);
         for (var index = 0; index < elements.size(); index++) {
             var element = elements.get(index);
             var elementPointer = pointer(memberPointer, Integer.toString(index));
-            var wire = element.isString() ? element.text().orElseThrow() : null;
-            var profile = wire == null ? null : activatableProfile(wire);
-            if (profile == null) {
+            if (!element.isString()) {
+                throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, elementPointer,
+                        "a disabled profile is no string");
+            }
+            var wire = element.text().orElseThrow();
+            var profile = activatableProfile(wire);
+            if (profile.isEmpty()) {
                 throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, elementPointer,
                         "'%s' is no activatable profile".formatted(wire));
             }
-            if (!profiles.add(profile)) {
+            if (!profiles.add(profile.get())) {
                 throw DomainOverrides.Refusal.invalid(RELATIVE_PATH, elementPointer,
-                        "the profile '%s' occurs twice".formatted(profile.wire()));
+                        "the profile '%s' occurs twice".formatted(profile.get().wire()));
             }
         }
-        return Set.copyOf(profiles);
+        return Optional.of(Collections.unmodifiableSet(profiles));
     }
 
     private static List<JsonNode> elements(JsonNode node, String pointer, String name, boolean atLeastOne) {
@@ -251,13 +295,8 @@ public final class DomainOverridesReader {
         return node.elements();
     }
 
-    private static @Nullable ActivatableProfile activatableProfile(String wire) {
-        for (var profile : ActivatableProfile.values()) {
-            if (profile.wire().equals(wire)) {
-                return profile;
-            }
-        }
-        return null;
+    private static Optional<ActivatableProfile> activatableProfile(String wire) {
+        return Arrays.stream(ActivatableProfile.values()).filter(profile -> profile.wire().equals(wire)).findFirst();
     }
 
     /**

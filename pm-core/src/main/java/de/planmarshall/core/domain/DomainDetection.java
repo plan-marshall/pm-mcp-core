@@ -63,9 +63,9 @@ public record DomainDetection(List<String> domains, List<DomainMatch> matches, S
      *                                  does not offer
      */
     public DomainDetection {
-        domains = List.copyOf(Objects.requireNonNull(domains, "domains"));
+        var declaredDomains = List.copyOf(Objects.requireNonNull(domains, "domains"));
         var offered = new HashSet<String>();
-        for (var domainId : domains) {
+        for (var domainId : declaredDomains) {
             if (Objects.requireNonNull(domainId, "domainId").isBlank()) {
                 throw new IllegalArgumentException("A detection names its domains");
             }
@@ -73,6 +73,7 @@ public record DomainDetection(List<String> domains, List<DomainMatch> matches, S
                 throw new IllegalArgumentException("The domain occurs twice in the detection: " + domainId);
             }
         }
+        domains = List.copyOf(new TreeSet<>(declaredDomains));
         matches = List.copyOf(Objects.requireNonNull(matches, "matches")).stream().sorted(ROWS).toList();
         for (var match : matches) {
             if (!offered.contains(match.domainId())) {
@@ -109,8 +110,9 @@ public record DomainDetection(List<String> domains, List<DomainMatch> matches, S
      * so a later narrowing always knows that the plan, and not a footprint, holds the domain.
      *
      * @param recordedDomains the domains the plan has recorded
-     * @return the widened detection; the reasons of this detection are kept, because a union makes no set less
-     *         over-provisioned
+     * @return the widened detection; {@link Reason#OVER_PROVISIONED_RESOLVE} is kept, because a union makes no set less
+     *         over-provisioned, while {@link Reason#FLOOR_ONLY} is dropped where a recorded domain joins, because the set
+     *         no longer rests on the floor alone
      * @throws NullPointerException     if the collection or a domain id is {@code null}
      * @throws IllegalArgumentException if a recorded domain id is blank
      */
@@ -126,6 +128,11 @@ public record DomainDetection(List<String> domains, List<DomainMatch> matches, S
                 rows.add(new DomainMatch(domainId, DomainMatch.Source.RECORDED, 0));
             }
         }
-        return new DomainDetection(List.copyOf(union), rows, reasons);
+        var widenedReasons = EnumSet.noneOf(Reason.class);
+        widenedReasons.addAll(reasons);
+        if (rows.stream().anyMatch(match -> match.source() == DomainMatch.Source.RECORDED)) {
+            widenedReasons.remove(Reason.FLOOR_ONLY);
+        }
+        return new DomainDetection(List.copyOf(union), rows, widenedReasons);
     }
 }

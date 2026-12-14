@@ -145,6 +145,18 @@ class DomainNarrowingTest {
         }
 
         @Test
+        @DisplayName("drops the floor-only mark when a recorded domain joins")
+        void recordedDomainsLiftTheFloorOnlyMark() {
+            var detected = detector(withFloor()).detect(List.of(), List.of());
+            var widened = detected.widenedWith(List.of(PYTHON));
+
+            assertAll("The widened floor-only detection",
+                    () -> assertTrue(detected.floorOnly(), "The detection rests on the floor alone"),
+                    () -> assertFalse(widened.floorOnly(), "A recorded domain lifts the floor-only mark"),
+                    () -> assertTrue(widened.overProvisioned(), "The set stays over-provisioned"));
+        }
+
+        @Test
         @DisplayName("keeps a matched recorded domain's leg beside its recorded mark")
         void aMatchedRecordedDomainKeepsItsRows() {
             var recorded = List.of(PYTHON);
@@ -232,6 +244,24 @@ class DomainNarrowingTest {
             assertAll("The narrowed detection with a recorded domain",
                     () -> assertFalse(narrowed.floorOnly(), "A recorded domain is no floor-only set"),
                     () -> assertTrue(narrowed.domains().contains(PYTHON), "The recorded domain survives"));
+        }
+
+        @Test
+        @DisplayName("removes a tied top candidate the deliverables do not need")
+        void removesTheUnneededTiedCandidate() {
+            var tied = DomainCatalog.of(List.of(descriptor(DOCUMENTATION, false, List.of("**/*.md", "**/*.py")),
+                    descriptor(PYTHON, false, List.of("**/*.py"))));
+            var detector = detector(tied);
+            var detected = detector.detect(List.of("tools/gate.py"), List.of());
+            var narrowed = DomainNarrowing.narrow(detected, detector, List.of("doc/guide.md"));
+
+            assertAll("The narrowed tied detection",
+                    () -> assertEquals(Set.of(Reason.OVER_PROVISIONED_RESOLVE), detected.reasons(),
+                            "The detection is a tie and marked over-provisioned"),
+                    () -> assertEquals(List.of(DOCUMENTATION), narrowed.domains(),
+                            "The tied candidate no deliverable needs is removed"),
+                    () -> assertTrue(narrowed.matchesOf(PYTHON).isEmpty(),
+                            "The removed candidate leaves no row behind"));
         }
 
         @Test

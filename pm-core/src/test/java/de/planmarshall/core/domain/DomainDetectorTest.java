@@ -189,6 +189,43 @@ class DomainDetectorTest {
         }
 
         @Test
+        @DisplayName("the narrative leg's count decides the winner over a higher glob count")
+        void narrativeDecidesTheWinner() {
+            var catalogue = of(List.of(
+                    descriptor(DOCUMENTATION, false, List.of("**/*.md", "**/*.txt", "**/*.rst")),
+                    descriptor(PYTHON, false, List.of("**/*.py"))));
+            var footprint = List.of("doc/a.md", "doc/b.txt", "doc/c.rst", "tools/script1.py");
+            var narrative = List.of(new DomainMatch(PYTHON, Source.NARRATIVE, 3));
+
+            var detection = detector(catalogue, DomainOverrides.none()).detect(footprint, narrative);
+
+            assertAll("The narrative-driven detection",
+                    () -> assertEquals(List.of(PYTHON), detection.domains(),
+                            "The narrative count decides the top score"),
+                    () -> assertEquals(List.of(new DomainMatch(PYTHON, Source.GLOB, 1),
+                                    new DomainMatch(PYTHON, Source.NARRATIVE, 3)),
+                            matches(detection, PYTHON), "Both legs of the winner are reported"));
+        }
+
+        @Test
+        @DisplayName("a domain whose only evidence is the narrative leg")
+        void narrativeAloneSelects() {
+            var catalogue = of(List.of(
+                    descriptor(DOCUMENTATION, false, List.of("**/*.md")),
+                    descriptor(PYTHON, false, List.of("**/*.py"))));
+            var narrative = List.of(new DomainMatch(DOCUMENTATION, Source.NARRATIVE, 1));
+
+            var detection = detector(catalogue, DomainOverrides.none()).detect(List.of("notes.txt"), narrative);
+
+            assertAll("The narrative-only domain",
+                    () -> assertEquals(List.of(DOCUMENTATION), detection.domains(),
+                            "The narrative row carries the domain alone"),
+                    () -> assertEquals(List.of(new DomainMatch(DOCUMENTATION, Source.GLOB, 0),
+                                    new DomainMatch(DOCUMENTATION, Source.NARRATIVE, 1)),
+                            matches(detection, DOCUMENTATION), "The glob row and the narrative row are reported"));
+        }
+
+        @Test
         @DisplayName("a domain the overrides force onto the floor")
         void offersTheOverriddenFloor() {
             var forced = new DomainOverrides(DomainOverrides.FORMAT_VERSION,

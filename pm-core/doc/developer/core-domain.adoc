@@ -198,13 +198,15 @@ candidates), and `floor_only` marks a set that rests on the floor alone with zer
 single-domain answer.
 
 `DomainDetection.widenedWith(recordedDomains)` is the monotonic widening of Phase 2: the plan's recorded domains join the
-set — in domain-id order, so the union is ordered like a pure detection — and keep a `recorded` row beside their legs.
+set — in domain-id order, so the union is ordered like a pure detection — and keep a `recorded` row beside their legs; a
+recorded domain lifts the `floor_only` mark, because the set no longer rests on the floor alone.
 `DomainNarrowing.narrow(detected, detector, deliverablePaths)` is the one
-narrowing of Phase 3: it removes a domain only where the detection offered it without evidence and the deliverables' own
-detection does not offer it, so a recorded domain, the floor and a matched domain always survive; the result's provenance
-is the deliverables' detection beside the recorded rows, and it carries `over_provisioned_resolve` exactly where the
-deliverables' footprint supports no selection — so a deliverables' footprint that matches nothing leaves the set marked,
-never looking like a selection.
+narrowing of Phase 3: it removes a domain the deliverables' own detection does not offer where the detection offered it
+without evidence, or as a member of an over-provisioned set — the zero-match offer of every offerable domain and the
+union of the tied top candidates. A recorded domain, the floor and a domain with evidence outside an over-provisioned set
+always survive; the result's provenance is the deliverables' detection beside the recorded rows, and it carries
+`over_provisioned_resolve` exactly where the deliverables' footprint supports no selection — so a deliverables' footprint
+that matches nothing leaves the set marked, never looking like a selection.
 
 `DomainOverridesReader.read(projectRoot, catalogue)` reads `.marshall/config/domains.json` through the package's bounded
 tree reader and the closed schema `config-domains.schema.json`: `enabled` (forced activation, and `false` disables),

@@ -43,11 +43,12 @@ the `always_on` floor alone with zero matches carries `floor_only` as well, so i
 single-domain answer.
 
 The monotonic widening invariant is carried by `DomainDetection.widenedWith(recordedDomains)`: the plan's recorded
-domains join the set and each carries a `recorded` row, beside the legs it contributed where it had any. The one
-narrowing is the pure function `DomainNarrowing.narrow(detected, detector, deliverablePaths)`: it removes a domain only
-where the detection offered it without evidence — no `glob` or `narrative` match, no `always_on` floor, no `recorded`
-row — and the deliverables' own detection does not offer it. It never removes a recorded domain, the floor, or a domain
-with evidence, and it carries `over_provisioned_resolve` exactly where the deliverables' footprint supports no
+domains join the set and each carries a `recorded` row, beside the legs it contributed where it had any, and a recorded
+domain lifts the `floor_only` mark. The one narrowing is the pure function
+`DomainNarrowing.narrow(detected, detector, deliverablePaths)`: it removes a domain the deliverables' own detection does
+not offer where the detection offered it without evidence or as a member of an over-provisioned set — a zero-match offer
+or a tie — and it never removes a recorded domain, the floor, or a domain with evidence outside an over-provisioned set.
+It carries `over_provisioned_resolve` exactly where the deliverables' footprint supports no
 selection, so a pass that could remove nothing because nothing was supported leaves the set marked.
 
 The values are `DomainMatch(domainId, source, matches)` (`always_on`, `glob`, `narrative` and `recorded`, the last only
