@@ -58,6 +58,8 @@ import de.planmarshall.runtime.workspace.WorkspaceConfinement;
  */
 public final class QuestionLogRecordReader implements QuestionRecordReader {
 
+    private static final String QUESTION_LOG = "the question log " + QuestionLog.FILE_NAME;
+
     private final Path base;
     private final String projectId;
     private final WorkspaceConfinement confinement;
@@ -146,8 +148,7 @@ public final class QuestionLogRecordReader implements QuestionRecordReader {
         try {
             lines = log.read();
         } catch (UncheckedIOException _) {
-            return new QuestionRead.Unreadable(
-                    "the question log " + QuestionLog.FILE_NAME + " cannot be read");
+            return new QuestionRead.Unreadable(QUESTION_LOG + " cannot be read");
         }
         var refused = lines.refused();
         if (!refused.isEmpty()) {
@@ -161,12 +162,10 @@ public final class QuestionLogRecordReader implements QuestionRecordReader {
         try {
             var snapshot = ScopeIntegrity.snapshot(resolution.scope(), log.storePath());
             if (snapshot.integrity() == StoreIntegrity.DIGEST_UNVERIFIED) {
-                return new QuestionRead.Unreadable(
-                        "the question log " + QuestionLog.FILE_NAME + " has an unverified digest");
+                return new QuestionRead.Unreadable(QUESTION_LOG + " has an unverified digest");
             }
         } catch (UncheckedIOException | StoreRefusal | IllegalArgumentException _) {
-            return new QuestionRead.Unreadable(
-                    "the question log " + QuestionLog.FILE_NAME + " cannot be verified");
+            return new QuestionRead.Unreadable(QUESTION_LOG + " cannot be verified");
         }
         var current = lines.current(request.questionId());
         if (current.isEmpty()) {
