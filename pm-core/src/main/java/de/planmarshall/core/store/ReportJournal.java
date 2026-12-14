@@ -60,6 +60,9 @@ import de.planmarshall.core.store.JsonlStoreFile.Refused;
  */
 public final class ReportJournal {
 
+    /** The name of the report identity in a refusal, and the reason of every null check of it. */
+    private static final String REPORT_ID = "reportId";
+
     private final JsonlStoreFile store;
     private final ReportIntentFile intent;
     private final Clock clock;
@@ -395,7 +398,7 @@ public final class ReportJournal {
          * @throws NullPointerException if a member that every report carries is {@code null}
          */
         public Report {
-            Objects.requireNonNull(reportId, "reportId");
+            Objects.requireNonNull(reportId, REPORT_ID);
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(from, "from");
             Objects.requireNonNull(subject, "subject");
@@ -410,7 +413,7 @@ public final class ReportJournal {
          */
         static Report of(ReportEvent event) {
             return Report.builder()
-                    .reportId(Objects.requireNonNull(event.reportId(), "reportId"))
+                    .reportId(Objects.requireNonNull(event.reportId(), REPORT_ID))
                     .kind(Objects.requireNonNull(event.kind(), "kind"))
                     .from(Objects.requireNonNull(event.from(), "from"))
                     .subject(Objects.requireNonNull(event.subject(), "subject"))
@@ -460,7 +463,7 @@ public final class ReportJournal {
          * @return the report; empty if the fold establishes none of that id
          */
         public Optional<Report> report(ReportId reportId) {
-            Objects.requireNonNull(reportId, "reportId");
+            Objects.requireNonNull(reportId, REPORT_ID);
             return reports.stream().filter(report -> report.reportId().equals(reportId)).findFirst();
         }
 
