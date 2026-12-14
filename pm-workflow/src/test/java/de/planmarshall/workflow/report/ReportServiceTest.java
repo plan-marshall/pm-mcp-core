@@ -12,6 +12,7 @@ package de.planmarshall.workflow.report;
 import static org.easymock.EasyMock.createNiceMock;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -209,7 +210,7 @@ class ReportServiceTest {
             assertAll("one marking",
                     () -> assertEquals(List.of(report.reportId()),
                             announcement.orElseThrow().ids(), "the payload names the marked report"),
-                    () -> assertEquals(ReportService.Announcement.READ,
+                    () -> assertEquals(ReportService.Announcement.READ_EVENT,
                             announcement.orElseThrow().event(), "the payload is the report.read event"),
                     () -> assertEquals(1, events.size(), "the act appended exactly one read event"),
                     () -> assertEquals(List.of(report.reportId()), events.getFirst().reportIds(),
@@ -233,7 +234,7 @@ class ReportServiceTest {
 
             var fold = journal.fold();
             assertAll("the named ids",
-                    () -> assertTrue(fold.report(named.reportId()).orElseThrow().readAt() != null,
+                    () -> assertNotNull(fold.report(named.reportId()).orElseThrow().readAt(),
                             "the named report is read"),
                     () -> assertTrue(fold.report(untouched.reportId()).orElseThrow().unread(),
                             "the report not named stays unread"),
@@ -309,7 +310,7 @@ class ReportServiceTest {
                             "the event carries the channel of the opening"),
                     () -> assertEquals(device, events.getFirst().deviceId(),
                             "the event carries the device of the opening"),
-                    () -> assertTrue(journal.fold().report(report.reportId()).orElseThrow().readAt() != null,
+                    () -> assertNotNull(journal.fold().report(report.reportId()).orElseThrow().readAt(),
                             "the opened report is read"));
         }
 
@@ -336,11 +337,11 @@ class ReportServiceTest {
                     List.of(report.reportId()), ReportChannel.CLI, null).orElseThrow();
 
             assertAll("the payloads",
-                    () -> assertEquals(ReportService.Announcement.SENT,
+                    () -> assertEquals(ReportService.Announcement.SENT_EVENT,
                             ReportService.Announcement.sent(report).event(), "a report event names report.sent"),
                     () -> assertEquals(List.of(report.reportId()), ReportService.Announcement.sent(report).ids(),
                             "the sent payload names the report the journal appended"),
-                    () -> assertEquals(ReportService.Announcement.READ,
+                    () -> assertEquals(ReportService.Announcement.READ_EVENT,
                             ReportService.Announcement.read(read).event(), "a read event names report.read"),
                     () -> assertEquals(List.of(report.reportId()), ReportService.Announcement.read(read).ids(),
                             "the read payload names the reports the act marked"));
@@ -424,6 +425,21 @@ class ReportServiceTest {
                 .flatMap(epic -> epic.plans().stream())
                 .filter(plan -> planId.equals(plan.planId()))
                 .findFirst().orElse(new ReportList.PlanReports(planId, List.of())).reports();
+    }
+
+    /**
+     * One epic's reports of the list.
+     *
+     * @param list   the list
+     * @param epicId the epic
+     * @return the reports of the epic's group, empty when the list holds none
+     */
+    private static List<ReportLinks> epicReports(ReportList list, String epicId) {
+        return list.projects().stream().flatMap(project -> project.epics().stream())
+                .filter(epic -> epicId.equals(epic.epicId()))
+                .findFirst().map(ReportList.EpicReports::plans)
+                .orElse(List.of()).stream()
+                .flatMap(plan -> plan.reports().stream()).toList();
     }
 
     /**

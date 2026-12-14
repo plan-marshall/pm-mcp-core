@@ -231,14 +231,17 @@ public final class ReportService {
     public record Announcement(String event, List<ReportId> ids) {
 
         /** The event that announces one report the journal appended. */
-        public static final String SENT = "report.sent";
+        public static final String SENT_EVENT = "report.sent";
 
         /** The event that announces the reports a marking marked read. */
-        public static final String READ = "report.read";
+        public static final String READ_EVENT = "report.read";
+
+        /** The name of the event in every null check of the payload. */
+        private static final String EVENT = "event";
 
         /** @throws NullPointerException if a value is {@code null} */
         public Announcement {
-            Objects.requireNonNull(event, "event");
+            Objects.requireNonNull(event, EVENT);
             ids = List.copyOf(Objects.requireNonNull(ids, "ids"));
         }
 
@@ -248,11 +251,11 @@ public final class ReportService {
          * @throws IllegalArgumentException if the event is no {@code report} event
          */
         public static Announcement sent(ReportEvent event) {
-            Objects.requireNonNull(event, "event");
+            Objects.requireNonNull(event, EVENT);
             if (event.event() != ReportEvent.Event.REPORT || event.reportId() == null) {
                 throw new IllegalArgumentException("Only a report event announces a sent report");
             }
-            return new Announcement(SENT, List.of(event.reportId()));
+            return new Announcement(SENT_EVENT, List.of(event.reportId()));
         }
 
         /**
@@ -261,11 +264,11 @@ public final class ReportService {
          * @throws IllegalArgumentException if the event is no {@code read} event
          */
         public static Announcement read(ReportEvent event) {
-            Objects.requireNonNull(event, "event");
+            Objects.requireNonNull(event, EVENT);
             if (event.event() != ReportEvent.Event.READ) {
                 throw new IllegalArgumentException("Only a read event announces a marking");
             }
-            return new Announcement(READ, Objects.requireNonNull(event.reportIds(), "reportIds"));
+            return new Announcement(READ_EVENT, Objects.requireNonNull(event.reportIds(), "reportIds"));
         }
     }
 }

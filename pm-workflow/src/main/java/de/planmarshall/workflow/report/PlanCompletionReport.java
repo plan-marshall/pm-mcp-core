@@ -31,6 +31,7 @@ import de.planmarshall.core.store.PlanHistoryCodec;
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanLocation;
 import de.planmarshall.core.store.SleepSpan;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -89,12 +90,12 @@ public sealed interface PlanCompletionReport
         Objects.requireNonNull(sections, "sections");
         Objects.requireNonNull(sleepSpans, "sleepSpans");
         return switch (locations.locate(planId)) {
-            case PlanLocation.Live live -> build(planId, live.directory(), sections, sleepSpans);
-            case PlanLocation.Archived archived -> build(planId, archived.directory(), sections, sleepSpans);
-            case PlanLocation.Deleted deleted -> new DeletedReport(ReportLinks.deletedAt(deleted.tombstone()));
-            case PlanLocation.Absent absent -> new Refused(Refusal.ABSENT);
-            case PlanLocation.Unreadable unreadable -> new Refused(Refusal.UNREADABLE);
-            case PlanLocation.Fault fault -> new Refused(Refusal.FAULT);
+            case PlanLocation.Live(Path directory) -> build(planId, directory, sections, sleepSpans);
+            case PlanLocation.Archived(Path directory) -> build(planId, directory, sections, sleepSpans);
+            case PlanLocation.Deleted(Path tombstone) -> new DeletedReport(ReportLinks.deletedAt(tombstone));
+            case PlanLocation.Absent() -> new Refused(Refusal.ABSENT);
+            case PlanLocation.Unreadable(StoreRefusal _) -> new Refused(Refusal.UNREADABLE);
+            case PlanLocation.Fault(Path _, Path _) -> new Refused(Refusal.FAULT);
         };
     }
 
@@ -313,6 +314,7 @@ public sealed interface PlanCompletionReport
      * @param <T> the content the section carries
      * @since 0.1
      */
+    @SuppressWarnings("java:S2326") // the parameter is the content, used by every permitted record of the section
     public sealed interface CompletionSection<T> {
 
         /**

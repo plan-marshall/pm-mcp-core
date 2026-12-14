@@ -124,8 +124,9 @@ public record ReportLinks(ReportJournal.Report report, @Nullable EntityAddress p
         var project = from.projectId() == null ? null : EntityAddress.workspace(from.projectId());
         var epic = from.epicId() == null ? null : EntityAddress.epic(from.epicId(), from.epicId());
         var plan = from.planId() == null ? null : EntityAddress.plan(Objects.requireNonNull(from.planId()), from.planId());
-        if (from.planId() != null && locations.locate(from.planId()) instanceof PlanLocation.Deleted deleted) {
-            return new ReportLinks(report, project, epic, plan, State.DELETED, deletedAt(deleted.tombstone()));
+        if (from.planId() != null
+                && locations.locate(from.planId()) instanceof PlanLocation.Deleted(Path tombstone)) {
+            return new ReportLinks(report, project, epic, plan, State.DELETED, deletedAt(tombstone));
         }
         if (from.epicId() != null) {
             var tombstone = epics.resolve(from.epicId()).resolve(TOMBSTONE);
@@ -144,13 +145,7 @@ public record ReportLinks(ReportJournal.Report report, @Nullable EntityAddress p
      */
     static Instant deletedAt(Path tombstone) {
         Objects.requireNonNull(tombstone, "tombstone");
-        byte[] document;
-        try {
-            document = Files.readAllBytes(tombstone);
-        } catch (IOException e) {
-            throw new UncheckedIOException("The tombstone cannot be read: " + tombstone, e);
-        }
-        return StrictJson.read(tombstone, document, TOMBSTONE_FORMAT_VERSION, parser -> {
+        return StrictJson.read(tombstone, bytes(tombstone), TOMBSTONE_FORMAT_VERSION, parser -> {
             var seen = new HashSet<String>();
             @Nullable Instant deletedAt = null;
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
@@ -166,5 +161,14 @@ public record ReportLinks(ReportJournal.Report report, @Nullable EntityAddress p
             }
             return deletedAt;
         });
+    }
+
+    /** @return the document's bytes, as the codec reads them */
+    private static byte[] bytes(Path file) {
+        try {
+            return Files.readAllBytes(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException("The tombstone cannot be read: " + file, e);
+        }
     }
 }

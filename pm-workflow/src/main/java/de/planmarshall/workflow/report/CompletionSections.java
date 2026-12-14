@@ -41,6 +41,9 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
 @Nullable ReplanningReader replanning, @Nullable DecisionsReader decisions,
 @Nullable FixBalanceReader fixBalance) {
 
+    /** The name of the plan directory in every null check of the ports. */
+    private static final String PLAN_DIRECTORY = "planDirectory";
+
     /** @return the ports of a report whose sections are all reported as not built */
     public static CompletionSections unwired() {
         return new CompletionSections(null, null, null, null, null);
@@ -51,7 +54,7 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
      * @return the deliverables done; empty when no reader is wired behind the port
      */
     public Optional<Deliverables> readDeliverables(Path planDirectory) {
-        Objects.requireNonNull(planDirectory, "planDirectory");
+        Objects.requireNonNull(planDirectory, PLAN_DIRECTORY);
         return deliverables == null ? Optional.empty() : Optional.of(deliverables.read(planDirectory));
     }
 
@@ -60,7 +63,7 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
      * @return the pull request and the size of its change; empty when no reader is wired behind the port
      */
     public Optional<PullRequest> readPullRequest(Path planDirectory) {
-        Objects.requireNonNull(planDirectory, "planDirectory");
+        Objects.requireNonNull(planDirectory, PLAN_DIRECTORY);
         return pullRequest == null ? Optional.empty() : Optional.of(pullRequest.read(planDirectory));
     }
 
@@ -69,7 +72,7 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
      * @return the re-planning records; empty when no reader is wired behind the port
      */
     public Optional<List<Replanning>> readReplanning(Path planDirectory) {
-        Objects.requireNonNull(planDirectory, "planDirectory");
+        Objects.requireNonNull(planDirectory, PLAN_DIRECTORY);
         return replanning == null ? Optional.empty() : Optional.of(List.copyOf(replanning.read(planDirectory)));
     }
 
@@ -78,7 +81,7 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
      * @return the decisions taken; empty when no reader is wired behind the port
      */
     public Optional<List<Decision>> readDecisions(Path planDirectory) {
-        Objects.requireNonNull(planDirectory, "planDirectory");
+        Objects.requireNonNull(planDirectory, PLAN_DIRECTORY);
         return decisions == null ? Optional.empty() : Optional.of(List.copyOf(decisions.read(planDirectory)));
     }
 
@@ -87,7 +90,7 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
      * @return the fix balance per remediation round; empty when no seam is wired
      */
     public Optional<List<FixBalanceRound>> readFixBalance(Path planDirectory) {
-        Objects.requireNonNull(planDirectory, "planDirectory");
+        Objects.requireNonNull(planDirectory, PLAN_DIRECTORY);
         return fixBalance == null ? Optional.empty() : Optional.of(List.copyOf(fixBalance.read(planDirectory)));
     }
 
