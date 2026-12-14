@@ -80,6 +80,11 @@ public final class DomainOverridesReader {
         } catch (IOException e) {
             throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, "not readable: %s".formatted(e.getMessage()));
         }
+        if (content.length > DescriptorReader.MAX_BYTES) {
+            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH,
+                    "the document has %d bytes, more than the %d of the override file"
+                            .formatted(content.length, DescriptorReader.MAX_BYTES));
+        }
         return read(parse(content), catalogue);
     }
 

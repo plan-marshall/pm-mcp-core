@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -293,6 +294,26 @@ class DomainDetectorTest {
         void negativeMatchCount() {
             assertThrows(IllegalArgumentException.class,
                     () -> new DomainMatch(PYTHON, Source.NARRATIVE, -1), "A match count is never negative");
+        }
+
+        @Test
+        @DisplayName("a null path, even where no domain declares detection globs")
+        void nullPath() {
+            var floorOnly = detector(of(List.of(descriptor(PYTHON, true, List.of()))), DomainOverrides.none());
+
+            assertThrows(NullPointerException.class,
+                    () -> floorOnly.detect(Arrays.asList((String) null), List.of()),
+                    "A path is never null, whatever the globs are");
+        }
+
+        @Test
+        @DisplayName("an absent argument")
+        void absentArgument() {
+            assertAll("The detector's arguments",
+                    () -> assertThrows(NullPointerException.class, () -> detector.detect(null, List.of()),
+                            "A detection needs its paths"),
+                    () -> assertThrows(NullPointerException.class, () -> detector.detect(List.of(), null),
+                            "A detection needs its narrative input"));
         }
     }
 

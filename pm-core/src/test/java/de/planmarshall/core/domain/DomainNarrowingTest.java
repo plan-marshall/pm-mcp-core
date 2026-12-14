@@ -223,6 +223,18 @@ class DomainNarrowingTest {
         }
 
         @Test
+        @DisplayName("does not mark a result that also rests on a recorded domain")
+        void aRecordedDomainLiftsTheFloorOnlyMark() {
+            var detector = detector(withFloor());
+            var detected = detector.detect(List.of(), List.of()).widenedWith(List.of(PYTHON));
+            var narrowed = DomainNarrowing.narrow(detected, detector, List.of());
+
+            assertAll("The narrowed detection with a recorded domain",
+                    () -> assertFalse(narrowed.floorOnly(), "A recorded domain is no floor-only set"),
+                    () -> assertTrue(narrowed.domains().contains(PYTHON), "The recorded domain survives"));
+        }
+
+        @Test
         @DisplayName("refuses no arguments silently")
         void refusesAbsentArguments() {
             var detector = detector(twoDomains());

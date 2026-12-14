@@ -27,7 +27,8 @@ import lombok.experimental.UtilityClass;
  * recorded, whose own row says so. The result is a plain {@link DomainDetection} whose provenance is the deliverables'
  * own detection beside the plan's recorded rows; it carries {@code over_provisioned_resolve} exactly where the
  * deliverables' footprint supports no selection, so a pass that could remove nothing because nothing was supported
- * leaves the set marked, and a result that rests on the floor alone keeps the {@code floor_only} mark.
+ * leaves the set marked, and a result that rests on the floor alone — no match and no recorded domain — keeps the
+ * {@code floor_only} mark.
  *
  * @since 0.1
  */
@@ -65,6 +66,7 @@ public final class DomainNarrowing {
             reasons.add(DomainDetection.Reason.OVER_PROVISIONED_RESOLVE);
         }
         if (rows.stream().noneMatch(DomainMatch::matched)
+                && rows.stream().noneMatch(match -> match.source() == DomainMatch.Source.RECORDED)
                 && rows.stream().anyMatch(match -> match.source() == DomainMatch.Source.ALWAYS_ON)) {
             reasons.add(DomainDetection.Reason.FLOOR_ONLY);
         }
