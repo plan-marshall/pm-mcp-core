@@ -54,10 +54,12 @@ import org.jspecify.annotations.Nullable;
  * finds what a killed run left, and a placement always sweeps the recovered manifest before it writes its own entries
  * ({@code place} does that in one step).
  * <p>
- * A placement holds an exclusive lock beside the manifest for as long as it is open. A second acquisition is refused
- * while one is live: this JVM refuses it in its own registry before another channel is opened, and another process's
- * live lock is refused by {@code tryLock}. A process that died releases its lock, which is what makes a later sweep
- * remove exactly what a dead placement left and nothing of a live one.
+ * A placement holds an exclusive lock beside the manifest from placement until its first close() completes; a failed
+ * close releases it in its {@code finally} (the placement still lists what it could not remove, and a later close()
+ * reacquires the lock to retry). A second acquisition is refused while one is live: this JVM refuses it in its own
+ * registry before another channel is opened, and another process's live lock is refused by {@code tryLock}. A process
+ * that died releases its lock, which is what makes a later sweep remove exactly what a dead placement left and nothing
+ * of a live one.
  * <p>
  * The manifest records only the paths this placement created: a rollback rewrite drops a location whose creation lost a
  * race to a foreign entry, so a later sweep cannot remove that foreign file or directory. A placement killed between
@@ -95,7 +97,7 @@ public final class DecoyPlacement implements AutoCloseable {
 
     private final Path manifest;
 
-    /** The exclusive lock this placement holds on the manifest until it closes; a second placement is refused. */
+    /** The exclusive lock this placement holds on the manifest until close() releases it; a second placement is refused. */
     private final ManifestLock lock;
 
     /** The leftovers a killed earlier placement over the same manifest left, which this placement keeps. */

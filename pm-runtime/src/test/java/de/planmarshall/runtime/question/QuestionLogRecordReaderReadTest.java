@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -48,6 +49,7 @@ import de.planmarshall.core.spi.QuestionRecordReader.QuestionRead.Unreadable;
 import de.planmarshall.core.spi.QuestionRecordReader.ReadRequest;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.QuestionEvent;
+import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.WorkspaceRoots;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.question.QuestionFixtures.EndOfLine;
@@ -174,6 +176,27 @@ class QuestionLogRecordReaderReadTest {
 
             assertEquals(new Resolved("answered"), reader.read(request(PLAN, question)),
                     "the append the read did not block is in the log");
+        }
+    }
+
+    @Nested
+    @DisplayName("the digest sidecar of the scope")
+    class Digest {
+
+        @Test
+        @DisplayName("answers Unreadable when a valid out-of-band edit differs from the digest sidecar")
+        void refusesAnOutOfBandEdit() throws Exception {
+            QuestionFixtures.append(locks, plan, EndOfLine.LF, asked(question));
+            var store = new QuestionLog(plan).store();
+            Files.writeString(store, Files.readString(store)
+                    + QuestionFixtures.line(closing(question, QuestionEvent.ANSWERED)) + "\n", StandardCharsets.UTF_8);
+
+            var read = reader.read(request(PLAN, question));
+
+            var unreadable = assertInstanceOf(Unreadable.class, read,
+                    "an out-of-band edit is never reported open or resolved");
+            assertEquals("the question log questions.jsonl has an unverified digest", unreadable.reason(),
+                    "the reason names the unverified digest");
         }
     }
 

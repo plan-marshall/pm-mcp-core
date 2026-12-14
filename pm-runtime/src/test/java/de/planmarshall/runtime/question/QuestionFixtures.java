@@ -34,6 +34,7 @@ import de.planmarshall.core.store.QuestionRecord.Origin;
 import de.planmarshall.core.store.QuestionRecord.QuestionClass;
 import de.planmarshall.core.store.QuestionRecord.Reversibility;
 import de.planmarshall.core.store.QuestionRecordCodec;
+import de.planmarshall.core.store.ScopeIntegrity;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.runtime.lock.FileLockManager;
 
@@ -125,6 +126,16 @@ final class QuestionFixtures {
         }
         if (endOfLine == EndOfLine.CRLF) {
             convertToCrlf(scope);
+            rebaseline(scope, locks);
+        }
+    }
+
+    private static void rebaseline(JournalScope scope, FileLockManager locks) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            ScopeIntegrity.rebaseline(transaction, scope, new QuestionLog(scope).storePath(), event -> {
+                // these fixtures record nothing
+            });
         }
     }
 

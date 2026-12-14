@@ -49,9 +49,11 @@ that cannot damage the home.
   mark of a creation killed between creating and writing the canary), and the directories it names once they are empty.
   A file it does not name, a file of another canary and a non-empty file that changed are never removed. The manifest
   itself must not be a symbolic link, so a `dir` record can never be read from a manifest that lives inside the home.
-* It holds an **exclusive lock** beside the manifest for as long as it is open, so a second `place` or an explicit
-  `sweep` over the same manifest is refused while one is live (the answer of PLAN-V2-284 Deliverable 1). A process that
-  died releases the lock, so a later sweep removes only what a dead placement left. The manifest records only the paths
+* It holds an **exclusive lock** beside the manifest from placement until its first `close()` completes, so a second
+  `place` or an explicit `sweep` over the same manifest is refused while one is live (the answer of PLAN-V2-284
+  Deliverable 1). A failed `close()` releases the lock in its `finally` even though the placement still lists what it
+  could not remove; a later `close()` reacquires the lock to retry. A process that died releases the lock, so a later
+  sweep removes only what a dead placement left. The manifest records only the paths
   this placement created: a location whose creation lost a race to a foreign entry is dropped at rollback, so a later
   sweep cannot remove that foreign file or directory.
 * `close()` keeps what it could not remove, so a second `close()` retries a directory a harness filled

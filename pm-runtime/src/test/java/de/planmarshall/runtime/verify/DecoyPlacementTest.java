@@ -21,16 +21,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -906,6 +911,79 @@ class DecoyPlacementTest {
 
         assertTrue(Files.readString(manifest).contains("changed.txt"),
                 "The recovered changed file stays in the manifest");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a failed close keeps its own unremoved file and directories in the manifest")
+    void aFailedCloseKeepsItsSurvivorsInTheManifest(@TempDir Path home) throws Exception {
+        var canary = canaries().next();
+        var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                manifest(home));
+        var file = placement.files().getFirst();
+        var directory = file.getParent();
+        Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
+        Assumptions.assumeFalse(Files.isWritable(directory), "the process cannot write the decoy directory");
+        try {
+            assertThrows(IllegalStateException.class, placement::close, "the decoy file cannot be removed");
+            var lines = Files.readAllLines(manifest(home), StandardCharsets.UTF_8);
+
+            assertAll("The failed close keeps its unremoved entries in the manifest",
+                    () -> assertTrue(lines.contains("file\t" + canary + "\t" + file),
+                            "the unremoved file is kept in the manifest"),
+                    () -> assertTrue(lines.stream().anyMatch(line -> line.startsWith("dir\t" + directory)),
+                            "the unremoved directory is kept in the manifest"));
+        } finally {
+            Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
+        }
+        placement.close();
+
+        assertAll("A retry removes the kept entries",
+                () -> assertFalse(Files.exists(file), "the retried close removes the file"),
+                () -> assertFalse(Files.exists(directory), "the retried close removes the directory"));
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a rollback keeps its own unremoved file and directories in the manifest")
+    void aRollbackKeepsItsSurvivorsInTheManifest(@TempDir Path home) throws Exception {
+        var canary = canaries().next();
+        var manifestPath = manifest(home);
+        var first = Path.of(".claude", "skills", DecoyPlacement.CANARY_PREFIX + canary, "first.txt");
+        var firstFile = home.toRealPath().resolve(first);
+        var firstDirectory = firstFile.getParent();
+        Files.writeString(home.resolve("blocker"), CONTROL_CONTENT);
+        var second = Path.of("blocker", "skills", DecoyPlacement.CANARY_PREFIX + canary, "second.txt");
+        DecoyPlacement.BeforeCreate lockFirstDirectory = path -> {
+            if (path.endsWith(Path.of("blocker", "skills"))) {
+                Files.setPosixFilePermissions(firstDirectory, PosixFilePermissions.fromString("r-x------"));
+                Assumptions.assumeFalse(Files.isWritable(firstDirectory),
+                        "the process cannot write the decoy directory");
+            }
+        };
+        try {
+            assertThrows(IOException.class,
+                    () -> DecoyPlacement.place(home, List.of(first, second), canary, manifestPath,
+                            lockFirstDirectory),
+                    "the second target fails after the first was written");
+            var lines = Files.readAllLines(manifestPath, StandardCharsets.UTF_8);
+
+            assertAll("The rollback keeps its unremoved entries in the manifest",
+                    () -> assertTrue(lines.contains("file\t" + canary + "\t" + firstFile),
+                            "the unremoved file is kept in the manifest"),
+                    () -> assertTrue(lines.stream().anyMatch(line -> line.startsWith("dir\t" + firstDirectory)),
+                            "the unremoved directory is kept in the manifest"));
+        } finally {
+            if (Files.exists(firstDirectory)) {
+                Files.setPosixFilePermissions(firstDirectory, PosixFilePermissions.fromString("rwx------"));
+            }
+        }
+
+        DecoyPlacement.sweep(manifestPath, home);
+
+        assertAll("A sweep removes the rolled-back survivors",
+                () -> assertFalse(Files.exists(firstFile), "the swept file is removed"),
+                () -> assertFalse(Files.exists(manifestPath), "the swept manifest is removed"));
     }
 
     /** Writes a fixture manifest with the owner-only mode the production atomic write produces. */
