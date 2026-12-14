@@ -54,6 +54,6 @@ that `PLAN-CL-17` builds. A per-caller table of which activity ends how would le
 == Source
 
 * Pull request of `PLAN-CL-16`; work package `doc/plans/plan-and-epic-control.adoc` (Tasks 2 and 3).
-* link:../../../doc/specification/state-catalogue/04-plan-finalize-terminal.adoc#plan-end[State Catalogue § Cancelling
+* link:../../../../doc/specification/state-catalogue/04-plan-finalize-terminal.adoc#plan-end[State Catalogue § Cancelling
   and Abandoning Archive].
-* link:../../../doc/specification/store-schemas/02-workflow-state-store.adoc[Store Schemas § Workflow State Store].
+* link:../../../../doc/specification/store-schemas/02-workflow-state-store.adoc[Store Schemas § Workflow State Store].

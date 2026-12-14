@@ -11,6 +11,7 @@ package de.planmarshall.workflow.plan;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -19,6 +20,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+import de.planmarshall.core.config.EffortSetting;
 import de.planmarshall.core.config.RoleAssignmentValue;
 import de.planmarshall.core.store.PlanOverrides;
 import de.planmarshall.core.store.PlanOverridesStore;
@@ -46,9 +48,9 @@ import org.jspecify.annotations.Nullable;
 @UtilityClass
 public class PlanSettings {
 
-    /** The plan's own values, the nearest level. */
-    private static final PlanFacts.Level[] LEVELS = {PlanFacts.Level.PLAN, PlanFacts.Level.PROJECT,
-            PlanFacts.Level.MACHINE};
+    /** The plan's own values, the nearest level, in the order the binding reads them. */
+    private static final List<PlanFacts.Level> LEVELS = Arrays.stream(PlanFacts.Level.values())
+            .filter(level -> level != PlanFacts.Level.SHIPPED).toList();
 
     /**
      * Reads a plan's settings with the origin of each value.
@@ -104,21 +106,16 @@ public class PlanSettings {
         for (var axis : PlanFacts.Axis.values()) {
             var byLevel = recorded.getOrDefault(axis, Map.of());
             var origin = firstLevel(byLevel);
-            if (origin == null) {
-                values.add(new Value(axis.wireName(), axis.shipped(), Source.DEFAULT));
+            if (origin.isPresent()) {
+                values.add(new Value(axis.wireName(), byLevel.get(origin.get()), source(origin.get())));
             } else {
-                values.add(new Value(axis.wireName(), byLevel.get(origin), source(origin)));
+                values.add(new Value(axis.wireName(), axis.shipped(), Source.DEFAULT));
             }
         }
     }
 
-    private static PlanFacts.@Nullable Level firstLevel(Map<PlanFacts.Level, String> byLevel) {
-        for (var level : LEVELS) {
-            if (byLevel.containsKey(level)) {
-                return level;
-            }
-        }
-        return null;
+    private static Optional<PlanFacts.Level> firstLevel(Map<PlanFacts.Level, String> byLevel) {
+        return LEVELS.stream().filter(byLevel::containsKey).findFirst();
     }
 
     private static Set<String> roles(PlanOverrides overrides, Map<String, RoleAssignmentValue> projectRoles,
@@ -148,9 +145,9 @@ public class PlanSettings {
         roleValue(values, role, EFFORT_FIELD, own(own, EFFORT_FIELD), effort(project), effort(machine));
     }
 
-    /** A plan role configuration without a current qualification record is unqualified. */
+    /** A plan role configuration without a current qualification record is unqualified, an effort-only one included. */
     private static boolean isUnqualified(PlanOverrides.@Nullable Role own, String role, Set<String> qualified) {
-        return own != null && (own.harness() != null || own.model() != null) && !qualified.contains(role);
+        return own != null && !qualified.contains(role);
     }
 
     /** The three fields of a role configuration, shared by the read and its field selection. */
@@ -158,42 +155,49 @@ public class PlanSettings {
     private static final String MODEL_FIELD = "model";
     private static final String EFFORT_FIELD = "effort";
 
-    private static @Nullable String own(PlanOverrides.@Nullable Role own, String field) {
+    private static Optional<String> own(PlanOverrides.@Nullable Role own, String field) {
         if (own == null) {
-            return null;
+            return Optional.empty();
         }
-        return switch (field) {
+        return Optional.ofNullable(switch (field) {
             case HARNESS_FIELD -> own.harness();
             case MODEL_FIELD -> own.model();
             default -> own.effort();
-        };
+        });
     }
 
-    private static @Nullable String harness(@Nullable RoleAssignmentValue value) {
-        return value == null ? null : value.harness();
+    private static Optional<String> harness(@Nullable RoleAssignmentValue value) {
+        return value == null ? Optional.empty() : Optional.ofNullable(value.harness());
     }
 
-    private static @Nullable String model(@Nullable RoleAssignmentValue value) {
-        return value == null ? null : value.model();
+    private static Optional<String> model(@Nullable RoleAssignmentValue value) {
+        return value == null ? Optional.empty() : Optional.ofNullable(value.model());
     }
 
-    private static void roleValue(List<Value> values, String role, String field, @Nullable String own,
-            @Nullable String project, @Nullable String machine) {
+    private static void roleValue(List<Value> values, String role, String field, Optional<String> own,
+            Optional<String> project, Optional<String> machine) {
         var key = "role." + role + "." + field;
-        if (own != null) {
-            values.add(new Value(key, own, Source.PLAN));
-        } else if (project != null) {
-            values.add(new Value(key, project, Source.PROJECT));
-        } else if (machine != null) {
-            values.add(new Value(key, machine, Source.MACHINE));
+        if (own.isPresent()) {
+            values.add(new Value(key, own.get(), Source.PLAN));
+        } else if (project.isPresent()) {
+            values.add(new Value(key, project.get(), Source.PROJECT));
+        } else if (machine.isPresent()) {
+            values.add(new Value(key, machine.get(), Source.MACHINE));
         }
     }
 
-    private static @Nullable String effort(@Nullable RoleAssignmentValue value) {
-        if (value == null || value.effortValue() == null) {
-            return null;
+    /**
+     * The effort of a role assignment: an inherited effort defers to the next level, an explicit default clears it, and
+     * a named value is the value. Empty only where no level holds an assignment.
+     */
+    private static Optional<String> effort(@Nullable RoleAssignmentValue value) {
+        if (value == null || value.effort() == EffortSetting.INHERIT) {
+            return Optional.empty();
         }
-        return value.effortValue().value();
+        if (value.effort() == EffortSetting.DEFAULT) {
+            return Optional.of("default");
+        }
+        return value.effortValue() == null ? Optional.empty() : Optional.ofNullable(value.effortValue().value());
     }
 
     private static Source source(PlanFacts.Level level) {

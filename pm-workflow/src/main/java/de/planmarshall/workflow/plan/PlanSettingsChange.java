@@ -12,6 +12,7 @@ package de.planmarshall.workflow.plan;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 import de.planmarshall.core.config.SettingsConflict;
@@ -58,7 +59,7 @@ public class PlanSettingsChange {
      */
     @Builder
     public record Validation(LandingVariantValidation.Project project, @Nullable ModelCatalogue catalogue,
-    Set<String> enrolledHarnesses, Set<String> availableProviders) {
+    Set<String> enrolledHarnesses, Set<String> availableProviders, boolean worktreeExists) {
 
         /** Keeps the sets unmodifiable. */
         public Validation {
@@ -129,7 +130,10 @@ public class PlanSettingsChange {
         POSITION_NOT_CONTAINED("position_not_contained"),
 
         /** The composition refused for another reason than the position. */
-        COMPOSITION_REFUSED("composition_refused");
+        COMPOSITION_REFUSED("composition_refused"),
+
+        /** The base branch cannot change after the plan's worktree was cut from it. */
+        BASE_BRANCH_FIXED("base_branch_fixed");
 
         private final String wireName;
 
@@ -245,12 +249,16 @@ public class PlanSettingsChange {
         Objects.requireNonNull(composition, "composition");
         Objects.requireNonNull(validation, "validation");
         var refused = validate(values, validation);
-        if (refused != null) {
-            return refused;
+        if (refused.isPresent()) {
+            return refused.get();
         }
         var current = store.read();
         if (current.revision() != revision) {
             throw new SettingsConflict(store.file(), revision, current.revision(), current);
+        }
+        if (validation.worktreeExists() && values.baseBranch() != null
+                && !values.baseBranch().equals(current.baseBranch())) {
+            return new Result.Refused(Refusal.BASE_BRANCH_FIXED, values.baseBranch());
         }
         final int version;
         switch (composition.compose(values)) {
@@ -270,53 +278,54 @@ public class PlanSettingsChange {
         return new Result.Applied(written, version);
     }
 
-    private static Result.@Nullable Refused validate(PlanOverrides values, Validation validation) {
+    private static Optional<Result.Refused> validate(PlanOverrides values, Validation validation) {
         var axis = validateAxes(values, validation);
-        if (axis != null) {
+        if (axis.isPresent()) {
             return axis;
         }
         var role = validateRoles(values, validation);
-        if (role != null) {
+        if (role.isPresent()) {
             return role;
         }
         return validateProviders(values, validation);
     }
 
-    private static Result.@Nullable Refused validateAxes(PlanOverrides values, Validation validation) {
+    private static Optional<Result.Refused> validateAxes(PlanOverrides values, Validation validation) {
         for (var axis : values.axes().entrySet()) {
             if (axis.getKey() == PlanOverrides.Axis.LANDING) {
                 var verdict = LandingVariantValidation.validate(axis.getValue(), validation.project());
                 if (!verdict.valid()) {
-                    return new Result.Refused(Refusal.LANDING_VARIANT_REFUSED, verdict.reason());
+                    return Optional.of(new Result.Refused(Refusal.LANDING_VARIANT_REFUSED, verdict.reason()));
                 }
             }
         }
-        return null;
+        return Optional.empty();
     }
 
-    private static Result.@Nullable Refused validateRoles(PlanOverrides values, Validation validation) {
+    private static Optional<Result.Refused> validateRoles(PlanOverrides values, Validation validation) {
         for (var entry : values.roles().entrySet()) {
             var role = entry.getValue();
             if (role.harness() != null && !validation.enrolledHarnesses().contains(role.harness())) {
-                return new Result.Refused(Refusal.HARNESS_NOT_ENROLLED, entry.getKey());
+                return Optional.of(new Result.Refused(Refusal.HARNESS_NOT_ENROLLED, entry.getKey()));
             }
-            if (role.model() != null && role.harness() != null && validation.catalogue() != null
-                    && !validation.catalogue().allows(role.harness(), role.model())) {
-                return new Result.Refused(Refusal.MODEL_NOT_ALLOWED, entry.getKey());
+            if (role.model() != null && role.harness() != null
+                    && (validation.catalogue() == null
+                            || !validation.catalogue().allows(role.harness(), role.model()))) {
+                return Optional.of(new Result.Refused(Refusal.MODEL_NOT_ALLOWED, entry.getKey()));
             }
         }
-        return null;
+        return Optional.empty();
     }
 
-    private static Result.@Nullable Refused validateProviders(PlanOverrides values, Validation validation) {
+    private static Optional<Result.Refused> validateProviders(PlanOverrides values, Validation validation) {
         var providers = new ArrayList<String>();
         providers.addAll(values.providers().codeAnalysis());
         providers.addAll(values.providers().reviewBots());
         for (var provider : providers) {
             if (!validation.availableProviders().contains(provider)) {
-                return new Result.Refused(Refusal.PROVIDER_UNAVAILABLE, provider);
+                return Optional.of(new Result.Refused(Refusal.PROVIDER_UNAVAILABLE, provider));
             }
         }
-        return null;
+        return Optional.empty();
     }
 }

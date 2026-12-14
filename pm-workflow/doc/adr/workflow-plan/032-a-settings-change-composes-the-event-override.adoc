@@ -57,6 +57,6 @@ and the version. A settings writer that rebuilt that request would duplicate the
 == Source
 
 * Pull request of `PLAN-CL-16`; work package `doc/plans/plan-and-epic-control.adoc` (Tasks 2 and 3).
-* link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-overrides[Workflow DSL § Plan Overrides].
-* link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#plan-overrides-store[Store
+* link:../../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-overrides[Workflow DSL § Plan Overrides].
+* link:../../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#plan-overrides-store[Store
   Schemas § Plan Overrides].

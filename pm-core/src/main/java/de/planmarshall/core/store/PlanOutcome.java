@@ -103,12 +103,12 @@ public enum PlanOutcome {
      */
     public static PlanOutcome classify(WorkflowStatus status) {
         Objects.requireNonNull(status, "status");
+        var activity = status.activity().orElseThrow(() -> new IllegalArgumentException(
+                "The plan %s has ended, so no end is classified for it".formatted(status.scopeId())));
         if (status.condition().filter(condition -> WorkflowStatus.INTEGRITY_BREACH.equals(condition.kind()))
                 .isPresent()) {
             return ABORTED;
         }
-        var activity = status.activity().orElseThrow(() -> new IllegalArgumentException(
-                "The plan %s has ended, so no end is classified for it".formatted(status.scopeId())));
         return activity == WorkflowStatus.Activity.PAUSED ? ABANDONED : CANCELLED;
     }
 

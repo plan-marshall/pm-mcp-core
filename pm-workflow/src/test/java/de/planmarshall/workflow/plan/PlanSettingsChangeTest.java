@@ -86,7 +86,7 @@ class PlanSettingsChangeTest {
         store = new PlanOverridesStore(scope);
         events = new ArrayList<>();
         validation = new PlanSettingsChange.Validation(LandingVariantValidation.Project.known(true, false),
-                new ModelCatalogue(Map.of(HARNESS, Set.of(MODEL))), Set.of(HARNESS), Set.of("sonar"));
+                new ModelCatalogue(Map.of(HARNESS, Set.of(MODEL))), Set.of(HARNESS), Set.of("sonar"), false);
         try {
             Files.createDirectories(scope.journalFile().getParent());
         } catch (IOException e) {
@@ -112,11 +112,16 @@ class PlanSettingsChangeTest {
     }
 
     private Result change(PlanOverrides values, long revision, InstanceComposition composition) {
+        return change(values, revision, composition, validation);
+    }
+
+    private Result change(PlanOverrides values, long revision, InstanceComposition composition,
+            PlanSettingsChange.Validation checked) {
         try (var lock = locks.openTransaction()) {
             lock.acquire(scope.lockKey());
             var transaction = ScopeTransaction.open(lock, scope, events::add, CLOCK);
             var result = PlanSettingsChange.change(store, transaction, PLAN, values, revision, "cli", null, AT,
-                    composition, validation);
+                    composition, checked);
             if (result instanceof Result.Applied) {
                 transaction.commit();
             }
@@ -171,7 +176,7 @@ class PlanSettingsChangeTest {
     @DisplayName("a landing variant the project cannot bind is refused")
     void landingVariantRefused() {
         var withoutProvider = new PlanSettingsChange.Validation(LandingVariantValidation.Project.known(false, false),
-                new ModelCatalogue(Map.of()), Set.of(HARNESS), Set.of());
+                new ModelCatalogue(Map.of()), Set.of(HARNESS), Set.of(), false);
         var values = values(Map.of(), Map.of(PlanOverrides.Axis.LANDING, "landing.pull-request"),
                 PlanOverrides.Providers.none());
         var composition = composition(new Composed.Version(2));
@@ -215,6 +220,25 @@ class PlanSettingsChangeTest {
                 () -> assertEquals(0L, thrown.expectedRevision(), "the conflict names the operator's revision"),
                 () -> assertEquals(1L, thrown.currentRevision(), "the conflict names the current revision"),
                 () -> assertEquals(1L, store.read().revision(), "the document is unchanged"));
+    }
+
+    @Test
+    @DisplayName("a base branch change after the worktree exists is refused base_branch_fixed")
+    void baseBranchFixedAfterTheWorktree() {
+        var withMain = PlanOverrides.builder()
+                .roles(Map.of()).axes(Map.of()).integrations(Map.of())
+                .providers(PlanOverrides.Providers.none()).baseBranch("main").build();
+        change(withMain, PlanOverrides.NO_DOCUMENT, composition(new Composed.Version(2)));
+        var withOther = PlanOverrides.builder()
+                .roles(Map.of()).axes(Map.of()).integrations(Map.of())
+                .providers(PlanOverrides.Providers.none()).baseBranch("other").build();
+        var afterWorktree = new PlanSettingsChange.Validation(validation.project(), validation.catalogue(),
+                validation.enrolledHarnesses(), validation.availableProviders(), true);
+
+        var result = change(withOther, 1L, composition(new Composed.Version(3)), afterWorktree);
+
+        var refused = assertInstanceOf(Result.Refused.class, result, "the base branch is not fixed yet");
+        assertEquals(Refusal.BASE_BRANCH_FIXED, refused.refusal(), "the refusal is base_branch_fixed");
     }
 
     @Test

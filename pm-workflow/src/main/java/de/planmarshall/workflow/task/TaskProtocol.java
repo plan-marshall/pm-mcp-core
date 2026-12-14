@@ -882,9 +882,10 @@ public final class TaskProtocol {
             for (var task : records) {
                 if (task.status() != Status.CLOSED && task.scope().type() == ScopeType.PLAN
                         && planId.equals(task.scope().id())) {
+                    var closedAt = at.isBefore(task.createdAt()) ? task.createdAt() : at;
                     var closedTask = task.withLease(null).withContinuation(null).withStatus(Status.CLOSED)
                             .withOutcome(QueueTaskRecord.Outcome.LOST)
-                            .withReason(QueueTaskRecord.LostReason.WITHDRAWN).withClosedAt(at);
+                            .withReason(QueueTaskRecord.LostReason.WITHDRAWN).withClosedAt(closedAt);
                     after.add(task.lease() == null
                             ? closedTask
                             : closedTask.withAttempts(ended(task.attempts(), AttemptEnd.WITHDRAWN, at)));

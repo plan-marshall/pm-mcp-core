@@ -1546,7 +1546,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanActivityActs
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/WorkflowEngineTest.java[WorkflowEngineTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/PlanWorkerEndingTest.java[PlanWorkerEndingTest]
 
-Documentation: link:../pm-workflow/doc/developer/workflow-task.adoc#_the_operator_s_end_of_a_plan[Task Protocol Developer Guide § The Operator's End of a Plan],
+Documentation: link:../pm-workflow/doc/developer/workflow-task.adoc#_the_operators_end_of_a_plan[Task Protocol Developer Guide § The Operator's End of a Plan],
 link:../pm-core/doc/developer/core-store.adoc#_the_plan_outcome[Scope Stores Developer Guide § The Plan Outcome],
 link:../pm-workflow/doc/adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR workflow-task/008],
 link:../pm-workflow/doc/adr/workflow-engine/030-the-pause-drains-only-the-non-waiting-merge-states.adoc[ADR workflow-engine/030]
@@ -1617,7 +1617,7 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/Pla
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanSettingsChangeTest.java[PlanSettingsChangeTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanOverridesStoreTest.java[PlanOverridesStoreTest]
 
-Documentation: link:../pm-workflow/doc/developer/workflow-plan.adoc#_a_plan_s_settings[Plan Instance Developer Guide § A Plan's Settings],
+Documentation: link:../pm-workflow/doc/developer/workflow-plan.adoc#_a_plans_settings[Plan Instance Developer Guide § A Plan's Settings],
 link:../pm-core/doc/developer/core-store.adoc#_the_plan_overrides[Scope Stores Developer Guide § The Plan Overrides],
 link:../pm-workflow/doc/adr/workflow-plan/032-a-settings-change-composes-the-event-override.adoc[ADR workflow-plan/032]
 link:../pm-workflow/doc/adr/workflow-plan/023-the-landing-step-states-compose-into-the-finalize-phase.adoc[ADR workflow-plan/023],

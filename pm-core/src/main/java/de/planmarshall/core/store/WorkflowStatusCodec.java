@@ -38,6 +38,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.experimental.UtilityClass;
@@ -584,7 +585,7 @@ public class WorkflowStatusCodec {
                 case PHASE_ENTERED_AT -> status.phaseEnteredAt(instant(parser, field));
                 case PAUSE -> status.pause(isNull(parser) ? null : readPause(parser));
                 case TERMINAL_REASON -> status.terminalReason(nullableString(parser, field).orElse(null));
-                case OUTCOME -> status.outcome(readOutcome(parser, field));
+                case OUTCOME -> status.outcome(readOutcome(parser, field).orElse(null));
                 case SETUP_ASPECT -> status.setupAspect(nullableString(parser, field).orElse(null));
                 case PHASE -> status.phase(string(parser, field));
                 case STATE -> status.state(string(parser, field));
@@ -620,14 +621,14 @@ public class WorkflowStatusCodec {
         return status.retained(retained).build();
     }
 
-    /** Reads the closed plan outcome; {@code null} before the terminal. */
-    private static @Nullable PlanOutcome readOutcome(JsonParser parser, String field) throws IOException {
+    /** Reads the closed plan outcome; empty before the terminal. */
+    private static Optional<PlanOutcome> readOutcome(JsonParser parser, String field) throws IOException {
         var raw = nullableString(parser, field).orElse(null);
         if (raw == null) {
-            return null;
+            return Optional.empty();
         }
-        return PlanOutcome.of(raw).orElseThrow(
-                () -> unreadable("'outcome' has the undeclared value '%s'".formatted(raw)));
+        return Optional.of(PlanOutcome.of(raw).orElseThrow(
+                () -> unreadable("'outcome' has the undeclared value '%s'".formatted(raw))));
     }
 
     /** Reads one call frame; the frames of a pending entry record's bootstrap have the same shape. */

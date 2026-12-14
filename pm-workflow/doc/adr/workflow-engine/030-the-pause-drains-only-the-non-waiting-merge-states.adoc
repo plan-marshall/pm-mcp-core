@@ -50,7 +50,7 @@ its pull request while the operator saw it paused.
 == Source
 
 * Pull request of `PLAN-CL-16`; the PLAN-CL-14 landing, majors F2, F3 and F4.
-* link:../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § Merge
+* link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § Merge
   Path].
-* link:../../../doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#plan-pause[Runtime Lifecycle §
+* link:../../../../doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#plan-pause[Runtime Lifecycle §
   Pausing and Starting a Plan].
