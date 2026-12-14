@@ -292,7 +292,7 @@ class DomainOverridesReaderTest {
 
         @Test
         @DisplayName("a detection glob that occurs twice")
-        void duplicateGlobIsRefused() throws IOException {
+        void duplicateGlobIsRefused() throws Exception {
             var held = domainId();
             var glob = glob();
             write("""
@@ -309,7 +309,7 @@ class DomainOverridesReaderTest {
 
         @Test
         @DisplayName("a disabled profile that occurs twice")
-        void duplicateProfileIsRefused() throws IOException {
+        void duplicateProfileIsRefused() throws Exception {
             var held = domainId();
             write("""
                     { "format_version": 1, "domains": { "%s": { "disabled_profiles": ["quality", "quality"] } } }
