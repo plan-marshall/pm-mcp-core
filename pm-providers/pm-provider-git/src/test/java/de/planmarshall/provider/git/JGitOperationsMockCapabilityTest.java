@@ -63,7 +63,7 @@ class JGitOperationsMockCapabilityTest extends JGitOperationsFixtures {
         var url = "file://" + temp.resolve("remote.git");
         // literal contract: RefusingFS emits the documented "repository_hook" token
         EasyMock.expect(repositories.fetchCommit(RepositoryOperations.GitFetchCommitInput.builder()
-                        .cache(cache).url(url).commit(commit).policy(RemotePolicy.localOnly()).build()))
+                .cache(cache).url(url).commit(commit).policy(RemotePolicy.localOnly()).build()))
                 .andReturn(GitResult.of(GitOutcome.REFUSED_BY_POLICY, "repository_hook"));
         EasyMock.replay(repositories, worktrees);
         var facade = new JGitOperations(repositories, worktrees);
