@@ -12,10 +12,7 @@ package de.planmarshall.workflow.primitive;
 import java.util.Map;
 import java.util.Objects;
 
-import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.OutcomeClass;
-import de.planmarshall.core.spi.Primitive;
-import de.planmarshall.core.spi.PrimitiveOutcome;
 import de.planmarshall.core.spi.PrimitiveResult;
 import de.planmarshall.core.spi.WorkflowExecutionContext;
 import de.planmarshall.core.store.ChatRecord;
@@ -29,7 +26,8 @@ import de.planmarshall.workflow.chat.ChatSubject;
  *
  * @since 0.1
  */
-public final class ChatEndPrimitive implements Primitive<ChatEndPrimitive.Params, ChatEndPrimitive.Outcome> {
+public final class ChatEndPrimitive
+        extends ChatPrimitive<ChatEndPrimitive.Params, ChatEndPrimitive.Outcome> {
 
     /** The id of the primitive. */
     public static final String PRIMITIVE_ID = "chat.end";
@@ -43,27 +41,8 @@ public final class ChatEndPrimitive implements Primitive<ChatEndPrimitive.Params
      * @param store the chat record store
      */
     public ChatEndPrimitive(ChatRecordStore store) {
+        super(PRIMITIVE_ID, Params.class, Outcome.class);
         this.store = Objects.requireNonNull(store, "store");
-    }
-
-    @Override
-    public String id() {
-        return PRIMITIVE_ID;
-    }
-
-    @Override
-    public Class<Params> parameterType() {
-        return Params.class;
-    }
-
-    @Override
-    public Class<Outcome> outcomeType() {
-        return Outcome.class;
-    }
-
-    @Override
-    public AwaitedEvent awaitedEvent() {
-        return AwaitedEvent.NONE;
     }
 
     @Override
@@ -103,21 +82,14 @@ public final class ChatEndPrimitive implements Primitive<ChatEndPrimitive.Params
      *
      * @since 0.1
      */
-    public enum Outcome implements PrimitiveOutcome {
+    public enum Outcome implements ChatPrimitive.Outcome {
         /** The chat closed as ended. */
-        ENDED("ended", OutcomeClass.SUCCESS);
+        ENDED(OutcomeClass.SUCCESS);
 
-        private final String wireName;
         private final OutcomeClass outcomeClass;
 
-        Outcome(String wireName, OutcomeClass outcomeClass) {
-            this.wireName = wireName;
+        Outcome(OutcomeClass outcomeClass) {
             this.outcomeClass = outcomeClass;
-        }
-
-        @Override
-        public String wireName() {
-            return wireName;
         }
 
         @Override
@@ -132,7 +104,7 @@ public final class ChatEndPrimitive implements Primitive<ChatEndPrimitive.Params
      * @since 0.1
      */
     public static final class Carried
-            implements Primitive<Carried.Params, Carried.Outcome> {
+            extends ChatPrimitive<Carried.Params, Carried.Outcome> {
 
         /** The id of the primitive. */
         public static final String PRIMITIVE_ID = "chat.carried";
@@ -143,27 +115,8 @@ public final class ChatEndPrimitive implements Primitive<ChatEndPrimitive.Params
          * @param store the chat record store
          */
         public Carried(ChatRecordStore store) {
+            super(PRIMITIVE_ID, Params.class, Outcome.class);
             this.store = Objects.requireNonNull(store, "store");
-        }
-
-        @Override
-        public String id() {
-            return PRIMITIVE_ID;
-        }
-
-        @Override
-        public Class<Params> parameterType() {
-            return Params.class;
-        }
-
-        @Override
-        public Class<Outcome> outcomeType() {
-            return Outcome.class;
-        }
-
-        @Override
-        public AwaitedEvent awaitedEvent() {
-            return AwaitedEvent.NONE;
         }
 
         @Override
@@ -192,21 +145,14 @@ public final class ChatEndPrimitive implements Primitive<ChatEndPrimitive.Params
          *
          * @since 0.1
          */
-        public enum Outcome implements PrimitiveOutcome {
+        public enum Outcome implements ChatPrimitive.Outcome {
             /** The chat closed and its accepted proposal was carried to the caller. */
-            PROPOSED("proposed", OutcomeClass.SUCCESS);
+            PROPOSED(OutcomeClass.SUCCESS);
 
-            private final String wireName;
             private final OutcomeClass outcomeClass;
 
-            Outcome(String wireName, OutcomeClass outcomeClass) {
-                this.wireName = wireName;
+            Outcome(OutcomeClass outcomeClass) {
                 this.outcomeClass = outcomeClass;
-            }
-
-            @Override
-            public String wireName() {
-                return wireName;
             }
 
             @Override

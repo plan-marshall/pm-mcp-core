@@ -12,10 +12,7 @@ package de.planmarshall.workflow.primitive;
 import java.util.Map;
 import java.util.Objects;
 
-import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.OutcomeClass;
-import de.planmarshall.core.spi.Primitive;
-import de.planmarshall.core.spi.PrimitiveOutcome;
 import de.planmarshall.core.spi.PrimitiveResult;
 import de.planmarshall.core.spi.WorkflowExecutionContext;
 import de.planmarshall.workflow.chat.ChatSubject;
@@ -29,7 +26,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @since 0.1
  */
-public final class ChatApplyPrimitive implements Primitive<ChatApplyPrimitive.Params, ChatApplyPrimitive.Outcome> {
+public final class ChatApplyPrimitive
+        extends ChatPrimitive<ChatApplyPrimitive.Params, ChatApplyPrimitive.Outcome> {
 
     /** The id of the primitive. */
     public static final String PRIMITIVE_ID = "chat.apply";
@@ -43,27 +41,8 @@ public final class ChatApplyPrimitive implements Primitive<ChatApplyPrimitive.Pa
      * @param port the subject's apply path
      */
     public ChatApplyPrimitive(ApplyPort port) {
+        super(PRIMITIVE_ID, Params.class, Outcome.class);
         this.port = Objects.requireNonNull(port, "port");
-    }
-
-    @Override
-    public String id() {
-        return PRIMITIVE_ID;
-    }
-
-    @Override
-    public Class<Params> parameterType() {
-        return Params.class;
-    }
-
-    @Override
-    public Class<Outcome> outcomeType() {
-        return Outcome.class;
-    }
-
-    @Override
-    public AwaitedEvent awaitedEvent() {
-        return AwaitedEvent.NONE;
     }
 
     @Override
@@ -177,25 +156,18 @@ public final class ChatApplyPrimitive implements Primitive<ChatApplyPrimitive.Pa
      *
      * @since 0.1
      */
-    public enum Outcome implements PrimitiveOutcome {
+    public enum Outcome implements ChatPrimitive.Outcome {
         /** The change is queued for the subject's next boundary. */
-        QUEUED("queued", OutcomeClass.SUCCESS),
+        QUEUED(OutcomeClass.SUCCESS),
         /** The change was applied at once. */
-        APPLIED("applied", OutcomeClass.SUCCESS),
+        APPLIED(OutcomeClass.SUCCESS),
         /** A check of the apply path failed; the finding is shown. */
-        REFUSED("refused", OutcomeClass.FAILURE);
+        REFUSED(OutcomeClass.FAILURE);
 
-        private final String wireName;
         private final OutcomeClass outcomeClass;
 
-        Outcome(String wireName, OutcomeClass outcomeClass) {
-            this.wireName = wireName;
+        Outcome(OutcomeClass outcomeClass) {
             this.outcomeClass = outcomeClass;
-        }
-
-        @Override
-        public String wireName() {
-            return wireName;
         }
 
         @Override

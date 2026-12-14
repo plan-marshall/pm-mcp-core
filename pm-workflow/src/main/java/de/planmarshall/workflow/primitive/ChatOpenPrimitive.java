@@ -12,10 +12,7 @@ package de.planmarshall.workflow.primitive;
 import java.util.Map;
 import java.util.Objects;
 
-import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.OutcomeClass;
-import de.planmarshall.core.spi.Primitive;
-import de.planmarshall.core.spi.PrimitiveOutcome;
 import de.planmarshall.core.spi.PrimitiveResult;
 import de.planmarshall.core.spi.WorkflowExecutionContext;
 import de.planmarshall.core.store.ChatRecordStore;
@@ -30,7 +27,8 @@ import de.planmarshall.workflow.chat.ChatSubject;
  *
  * @since 0.1
  */
-public final class ChatOpenPrimitive implements Primitive<ChatOpenPrimitive.Params, ChatOpenPrimitive.Outcome> {
+public final class ChatOpenPrimitive
+        extends ChatPrimitive<ChatOpenPrimitive.Params, ChatOpenPrimitive.Outcome> {
 
     /** The id of the primitive. */
     public static final String PRIMITIVE_ID = "chat.open";
@@ -52,28 +50,9 @@ public final class ChatOpenPrimitive implements Primitive<ChatOpenPrimitive.Para
      * @param store   the chat record store
      */
     public ChatOpenPrimitive(ChatRouting routing, ChatRecordStore store) {
+        super(PRIMITIVE_ID, Params.class, Outcome.class);
         this.routing = Objects.requireNonNull(routing, "routing");
         this.store = Objects.requireNonNull(store, "store");
-    }
-
-    @Override
-    public String id() {
-        return PRIMITIVE_ID;
-    }
-
-    @Override
-    public Class<Params> parameterType() {
-        return Params.class;
-    }
-
-    @Override
-    public Class<Outcome> outcomeType() {
-        return Outcome.class;
-    }
-
-    @Override
-    public AwaitedEvent awaitedEvent() {
-        return AwaitedEvent.NONE;
     }
 
     @Override
@@ -111,23 +90,16 @@ public final class ChatOpenPrimitive implements Primitive<ChatOpenPrimitive.Para
      *
      * @since 0.1
      */
-    public enum Outcome implements PrimitiveOutcome {
+    public enum Outcome implements ChatPrimitive.Outcome {
         /** The chat was routed to a qualified role and minted. */
-        OPENED("opened", OutcomeClass.SUCCESS),
+        OPENED(OutcomeClass.SUCCESS),
         /** The routed role does not qualify or no role exists; the reason is shown. */
-        REFUSED("refused", OutcomeClass.FAILURE);
+        REFUSED(OutcomeClass.FAILURE);
 
-        private final String wireName;
         private final OutcomeClass outcomeClass;
 
-        Outcome(String wireName, OutcomeClass outcomeClass) {
-            this.wireName = wireName;
+        Outcome(OutcomeClass outcomeClass) {
             this.outcomeClass = outcomeClass;
-        }
-
-        @Override
-        public String wireName() {
-            return wireName;
         }
 
         @Override

@@ -12,10 +12,7 @@ package de.planmarshall.workflow.primitive;
 import java.util.Map;
 import java.util.Objects;
 
-import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.OutcomeClass;
-import de.planmarshall.core.spi.Primitive;
-import de.planmarshall.core.spi.PrimitiveOutcome;
 import de.planmarshall.core.spi.PrimitiveResult;
 import de.planmarshall.core.spi.WorkflowExecutionContext;
 
@@ -25,29 +22,15 @@ import de.planmarshall.core.spi.WorkflowExecutionContext;
  *
  * @since 0.1
  */
-public final class ChatRoutePrimitive implements Primitive<ChatRoutePrimitive.Params, ChatRoutePrimitive.Outcome> {
+public final class ChatRoutePrimitive
+        extends ChatPrimitive<ChatRoutePrimitive.Params, ChatRoutePrimitive.Outcome> {
 
     /** The id of the primitive. */
     public static final String PRIMITIVE_ID = "chat.route";
 
-    @Override
-    public String id() {
-        return PRIMITIVE_ID;
-    }
-
-    @Override
-    public Class<Params> parameterType() {
-        return Params.class;
-    }
-
-    @Override
-    public Class<Outcome> outcomeType() {
-        return Outcome.class;
-    }
-
-    @Override
-    public AwaitedEvent awaitedEvent() {
-        return AwaitedEvent.NONE;
+    /** Creates the primitive. */
+    public ChatRoutePrimitive() {
+        super(PRIMITIVE_ID, Params.class, Outcome.class);
     }
 
     @Override
@@ -71,23 +54,16 @@ public final class ChatRoutePrimitive implements Primitive<ChatRoutePrimitive.Pa
      *
      * @since 0.1
      */
-    public enum Outcome implements PrimitiveOutcome {
+    public enum Outcome implements ChatPrimitive.Outcome {
         /** A proposal is still open and awaits the operator's read-back. */
-        PROPOSAL_OPEN("proposal_open", OutcomeClass.SUCCESS),
+        PROPOSAL_OPEN(OutcomeClass.SUCCESS),
         /** No proposal is open; the chat waits for the next message. */
-        NO_PROPOSAL("no_proposal", OutcomeClass.SKIP);
+        NO_PROPOSAL(OutcomeClass.SKIP);
 
-        private final String wireName;
         private final OutcomeClass outcomeClass;
 
-        Outcome(String wireName, OutcomeClass outcomeClass) {
-            this.wireName = wireName;
+        Outcome(OutcomeClass outcomeClass) {
             this.outcomeClass = outcomeClass;
-        }
-
-        @Override
-        public String wireName() {
-            return wireName;
         }
 
         @Override
