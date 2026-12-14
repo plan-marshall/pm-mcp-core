@@ -193,7 +193,7 @@ public record ResolverEnablement(Map<String, Boolean> entries) {
     public Set<String> disabled() {
         var disabled = new TreeSet<String>();
         entries.forEach((name, enabled) -> {
-            if (!enabled) {
+            if (Boolean.FALSE.equals(enabled)) {
                 disabled.add(name);
             }
         });

@@ -112,9 +112,9 @@ public final class DeriveVerification {
         Objects.requireNonNull(widenedDomains, "widenedDomains");
         Objects.requireNonNull(validatingVerbs, "validatingVerbs");
         return switch (reading) {
-            case BuildMapReader.Reading.Read read -> new Outcome.Derived(
-                    planOf(read.map(), owningModule, paths, widenedDomains, validatingVerbs));
-            case BuildMapReader.Reading.Refused refused -> new Outcome.Refused(refused.refusal());
+            case BuildMapReader.Reading.Read(var map) -> new Outcome.Derived(
+                    planOf(map, owningModule, paths, widenedDomains, validatingVerbs));
+            case BuildMapReader.Reading.Refused(var refusal) -> new Outcome.Refused(refusal);
         };
     }
 
