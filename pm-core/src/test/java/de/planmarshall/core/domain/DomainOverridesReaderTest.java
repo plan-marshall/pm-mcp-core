@@ -290,7 +290,7 @@ class DomainOverridesReaderTest {
 
         @Test
         @DisplayName("an entry that is no regular file")
-        void nonRegularEntryIsRefused() throws IOException {
+        void nonRegularEntryIsRefused() throws Exception {
             Files.createDirectories(projectRoot.resolve(RELATIVE_PATH));
 
             var refusal = refused(catalog(domainId()));
