@@ -257,7 +257,8 @@ class LandingDeliveryTest {
             assertAll("the recorded plan",
                     () -> assertTrue(delivered.isEmpty(), "the recorded plan is skipped"),
                     () -> assertEquals(1, store.list().records().size(), "one readable record stays"),
-                    () -> assertEquals(2, Files.readAllLines(storeFile()).size(), "nothing is appended"));
+                    () -> assertEquals(2, Files.readAllLines(storeFile()).size(),
+                            "nothing is appended to the store"));
         }
     }
 }
