@@ -200,24 +200,24 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     }
 
     private void addJobCandidates(JobRecordStore store, List<Candidate> candidates) {
-        for (var record : store.records()) {
-            if (record.status().isSettled() && record.endedAt() != null
-                    && (record.scope().type() == JobRecord.Scope.Type.WORKSPACE
-                    || record.scope().type() == JobRecord.Scope.Type.MACHINE)
-                    && Files.isDirectory(base.resolve(RUN_JOBS).resolve(record.jobId().value()),
+        for (var job : store.records()) {
+            if (job.status().isSettled() && job.endedAt() != null
+                    && (job.scope().type() == JobRecord.Scope.Type.WORKSPACE
+                    || job.scope().type() == JobRecord.Scope.Type.MACHINE)
+                    && Files.isDirectory(base.resolve(RUN_JOBS).resolve(job.jobId().value()),
                     LinkOption.NOFOLLOW_LINKS)) {
-                candidates.add(new Candidate(JOB_DIRECTORY, record.jobId().value(),
-                        "job settled, ended at " + record.endedAt()));
+                candidates.add(new Candidate(JOB_DIRECTORY, job.jobId().value(),
+                        "job settled, ended at " + job.endedAt()));
             }
         }
     }
 
     private void temporaryCandidates(String projectId, List<Candidate> candidates) {
         var identity = new ProjectStore(base, projectId).readIdentity();
-        if (!(identity instanceof ProjectStore.Present present)) {
+        if (!(identity instanceof ProjectStore.Present(var present))) {
             return;
         }
-        var temp = Path.of(present.identity().projectRoot()).resolve(TEMP);
+        var temp = Path.of(present.projectRoot()).resolve(TEMP);
         if (!Files.isDirectory(temp, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
@@ -237,11 +237,11 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
         }
         var cutoff = at.minus(auditRetainDays, ChronoUnit.DAYS);
         for (var file : entries(logs)) {
-            var name = file.getFileName().toString();
-            if (name.startsWith(AUDIT_PREFIX) && name.endsWith(AUDIT_SUFFIX)) {
+            var fileName = file.getFileName().toString();
+            if (fileName.startsWith(AUDIT_PREFIX) && fileName.endsWith(AUDIT_SUFFIX)) {
                 var checkpoint = checkpoint(file);
                 if (checkpoint != null && checkpoint.timestamp().isBefore(cutoff)) {
-                    candidates.add(new Candidate(ROTATED_AUDIT, name,
+                    candidates.add(new Candidate(ROTATED_AUDIT, fileName,
                             "checkpoint at " + checkpoint.timestamp()));
                 }
             }
@@ -258,13 +258,13 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
             var digest = store.getFileName().toString();
             if (!DIGEST.matcher(digest).matches()) {
                 skipped.add(store.getFileName() + " (not a write-set digest)");
-            } else if (current.contains(digest)) {
-                continue;
-            } else if (daemonProcesses.lives(store)) {
-                skipped.add(store.getFileName() + " (a daemon process is recorded)");
-            } else {
-                removeTree(store);
-                sweep(DAEMON_STORE, digest, "write-set digest no longer the project's", swept);
+            } else if (!current.contains(digest)) {
+                if (daemonProcesses.lives(store)) {
+                    skipped.add(store.getFileName() + " (a daemon process is recorded)");
+                } else {
+                    removeTree(store);
+                    sweep(DAEMON_STORE, digest, "write-set digest no longer the project's", swept);
+                }
             }
         }
     }
@@ -275,40 +275,35 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     }
 
     private void sweepJobDirectories(JobRecordStore store, List<String> swept, List<String> skipped) {
-        for (var record : store.records()) {
-            if (!record.status().isSettled()
-                    || record.scope().type() != JobRecord.Scope.Type.WORKSPACE
-                    && record.scope().type() != JobRecord.Scope.Type.MACHINE) {
-                continue;
+        for (var job : store.records()) {
+            if (job.status().isSettled() && (job.scope().type() == JobRecord.Scope.Type.WORKSPACE
+                    || job.scope().type() == JobRecord.Scope.Type.MACHINE)) {
+                var directory = base.resolve(RUN_JOBS).resolve(job.jobId().value());
+                if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+                    if (job.endedAt() == null) {
+                        skipped.add(job.jobId().value() + " (no recorded instant)");
+                    } else {
+                        removeTree(directory);
+                        sweep(JOB_DIRECTORY, job.jobId().value(), "job settled, ended at " + job.endedAt(), swept);
+                    }
+                }
             }
-            var directory = base.resolve(RUN_JOBS).resolve(record.jobId().value());
-            if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
-                continue;
-            }
-            if (record.endedAt() == null) {
-                skipped.add(record.jobId().value() + " (no recorded instant)");
-                continue;
-            }
-            removeTree(directory);
-            sweep(JOB_DIRECTORY, record.jobId().value(), "job settled, ended at " + record.endedAt(), swept);
         }
     }
 
     private void temporaryFiles(String projectId, List<String> swept, List<String> skipped) {
         var identity = new ProjectStore(base, projectId).readIdentity();
-        if (!(identity instanceof ProjectStore.Present present)) {
-            if (identity instanceof ProjectStore.Unreadable unreadable) {
-                skipped.add("project store (" + unreadable.refusal().getMessage() + ")");
+        if (identity instanceof ProjectStore.Present(var present)) {
+            var temp = Path.of(present.projectRoot()).resolve(TEMP);
+            if (Files.isDirectory(temp, LinkOption.NOFOLLOW_LINKS)) {
+                for (var entry : entries(temp)) {
+                    removeTree(entry);
+                    sweep(TEMPORARY, entry.getFileName().toString(),
+                            "disposable temporary file of the project", swept);
+                }
             }
-            return;
-        }
-        var temp = Path.of(present.identity().projectRoot()).resolve(TEMP);
-        if (!Files.isDirectory(temp, LinkOption.NOFOLLOW_LINKS)) {
-            return;
-        }
-        for (var entry : entries(temp)) {
-            removeTree(entry);
-            sweep(TEMPORARY, entry.getFileName().toString(), "disposable temporary file of the project", swept);
+        } else if (identity instanceof ProjectStore.Unreadable(var refusal)) {
+            skipped.add("project store (" + refusal.getMessage() + ")");
         }
     }
 
@@ -322,16 +317,15 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
         }
         var cutoff = at.minus(auditRetainDays, ChronoUnit.DAYS);
         for (var file : entries(logs)) {
-            var name = file.getFileName().toString();
-            if (!name.startsWith(AUDIT_PREFIX) || !name.endsWith(AUDIT_SUFFIX)) {
-                continue;
-            }
-            var checkpoint = checkpoint(file);
-            if (checkpoint == null) {
-                skipped.add(name + " (checkpoint unreadable)");
-            } else if (checkpoint.timestamp().isBefore(cutoff)) {
-                removeFile(file);
-                sweep(ROTATED_AUDIT, name, "checkpoint at " + checkpoint.timestamp(), swept);
+            var fileName = file.getFileName().toString();
+            if (fileName.startsWith(AUDIT_PREFIX) && fileName.endsWith(AUDIT_SUFFIX)) {
+                var checkpoint = checkpoint(file);
+                if (checkpoint == null) {
+                    skipped.add(fileName + " (checkpoint unreadable)");
+                } else if (checkpoint.timestamp().isBefore(cutoff)) {
+                    removeFile(file);
+                    sweep(ROTATED_AUDIT, fileName, "checkpoint at " + checkpoint.timestamp(), swept);
+                }
             }
         }
     }
@@ -350,9 +344,9 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
             return null;
         }
         try {
-            var record = AuditCodec.readRecord(file, lines.getLast());
-            return record.isCheckpoint() ? record : null;
-        } catch (StoreRefusal unreadable) {
+            var checkpointRecord = AuditCodec.readRecord(file, lines.getLast());
+            return checkpointRecord.isCheckpoint() ? checkpointRecord : null;
+        } catch (StoreRefusal _) {
             return null;
         }
     }

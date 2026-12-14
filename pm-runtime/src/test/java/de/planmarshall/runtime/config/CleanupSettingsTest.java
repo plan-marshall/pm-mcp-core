@@ -83,9 +83,9 @@ class CleanupSettingsTest {
         @Test
         @DisplayName("a project value of the machine's report duration is refused")
         void projectReportDurationRefused() {
+            Map<String, Object> project = Map.of("reports_after_days", DURATION_FLOOR + 1);
             var refusal = assertThrows(IllegalArgumentException.class,
-                    () -> resolve(NONE, Map.of("reports_after_days", DURATION_FLOOR + 1), NONE, NONE),
-                    "a project report duration should be refused");
+                    () -> resolve(NONE, project, NONE, NONE), "a project report duration is refused");
 
             assertTrue(refusal.getMessage().contains("reports_after_days"),
                     "the refusal names the machine-only key");
@@ -94,12 +94,13 @@ class CleanupSettingsTest {
         @Test
         @DisplayName("a project value of the machine's unenrolment and reminder values is refused")
         void projectMachineOnlyValuesRefused() {
+            Map<String, Object> unenrolled = Map.of("unenrolled_after_days", DURATION_FLOOR + 1);
+            Map<String, Object> remind = Map.of("remind_after_days", 2);
+
             assertAll(
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> resolve(NONE, Map.of("unenrolled_after_days", DURATION_FLOOR + 1), NONE, NONE),
+                    () -> assertThrows(IllegalArgumentException.class, () -> resolve(NONE, unenrolled, NONE, NONE),
                             "a project unenrolment duration should be refused"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> resolve(NONE, Map.of("remind_after_days", 2), NONE, NONE),
+                    () -> assertThrows(IllegalArgumentException.class, () -> resolve(NONE, remind, NONE, NONE),
                             "a project reminder should be refused"));
         }
 
@@ -125,14 +126,14 @@ class CleanupSettingsTest {
         void durationFloor() {
             var never = resolve(Map.of("plans_after_days", "never"), NONE, NONE, NONE);
             var atFloor = resolve(Map.of("plans_after_days", DURATION_FLOOR), NONE, NONE, NONE);
+            Map<String, Object> belowFloor = Map.of("plans_after_days", DURATION_FLOOR - 1);
 
             assertAll(
                     () -> assertEquals(CleanupDuration.never(), never.plansAfterDays().value(),
                             "never should be accepted"),
                     () -> assertEquals(CleanupDuration.ofDays(DURATION_FLOOR), atFloor.plansAfterDays().value(),
                             "the floor should be accepted"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> resolve(Map.of("plans_after_days", DURATION_FLOOR - 1), NONE, NONE, NONE),
+                    () -> assertThrows(IllegalArgumentException.class, () -> resolve(belowFloor, NONE, NONE, NONE),
                             "a duration below the floor should be refused"));
         }
 
@@ -140,11 +141,11 @@ class CleanupSettingsTest {
         @DisplayName("a retention value of 0 is accepted and a negative one is refused")
         void retentionFloor() {
             var zero = resolve(NONE, NONE, Map.of("task_records_days", 0), NONE);
+            Map<String, Object> negative = Map.of("task_records_days", -1);
 
             assertAll(
                     () -> assertEquals(0, zero.taskRecordsPeriod(), "a retention of zero should be accepted"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> resolve(NONE, NONE, Map.of("task_records_days", -1), NONE),
+                    () -> assertThrows(IllegalArgumentException.class, () -> resolve(NONE, NONE, negative, NONE),
                             "a negative retention should be refused"));
         }
 
@@ -152,19 +153,20 @@ class CleanupSettingsTest {
         @DisplayName("a reminder below 1 is refused and 1 is accepted")
         void reminderFloor() {
             var floor = resolve(Map.of("remind_after_days", 1), NONE, NONE, NONE);
+            Map<String, Object> belowFloor = Map.of("remind_after_days", 0);
 
             assertAll(
                     () -> assertEquals(1, floor.remindAfterDays().value(), "a reminder of 1 should be accepted"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> resolve(Map.of("remind_after_days", 0), NONE, NONE, NONE),
+                    () -> assertThrows(IllegalArgumentException.class, () -> resolve(belowFloor, NONE, NONE, NONE),
                             "a reminder below 1 should be refused"));
         }
 
         @Test
         @DisplayName("a value of the wrong type is refused")
         void wrongType() {
-            assertThrows(IllegalArgumentException.class,
-                    () -> resolve(Map.of("plans_after_days", true), NONE, NONE, NONE),
+            Map<String, Object> machine = Map.of("plans_after_days", true);
+
+            assertThrows(IllegalArgumentException.class, () -> resolve(machine, NONE, NONE, NONE),
                     "a non-integer duration should be refused");
         }
     }

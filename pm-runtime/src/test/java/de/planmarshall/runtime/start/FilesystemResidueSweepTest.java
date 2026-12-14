@@ -66,13 +66,11 @@ class FilesystemResidueSweepTest {
     private final List<AuditEvent> events = new ArrayList<>();
     private String projectId;
     private FileLockManager locks;
-    private SweepRetention retention;
 
     @BeforeEach
     void create() {
         projectId = CoreGenerators.lowerCaseWords(3, 12).next();
         locks = new FileLockManager(events::add);
-        retention = new SweepRetention(90, 5, 0, 90);
     }
 
     private FilesystemResidueSweep sweep(SweepStep.Name name, Set<String> currentDigests) {
@@ -88,7 +86,7 @@ class FilesystemResidueSweepTest {
         return String.valueOf(fill).repeat(16);
     }
 
-    private Path projectStore() throws IOException {
+    private Path projectStore() {
         var store = new ProjectStore(base, projectId);
         var root = base.resolve("checkout");
         try (var transaction = locks.openTransaction()) {
@@ -130,7 +128,7 @@ class FilesystemResidueSweepTest {
         @DisplayName("removes the directory of an ended job")
         void removesEndedJobDirectory() throws Exception {
             var jobId = JobId.random(JobId.Kind.BUILD);
-            var record = JobRecord.builder().jobId(jobId).execution(JobRecord.Execution.IN_PROCESS)
+            var job = JobRecord.builder().jobId(jobId).execution(JobRecord.Execution.IN_PROCESS)
                     .scope(new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null))
                     .status(JobRecord.Status.ENDED).fate(JobRecord.Fate.SUCCEEDED)
                     .confinement(JobRecord.Confinement.NOT_APPLICABLE)
@@ -141,8 +139,8 @@ class FilesystemResidueSweepTest {
                     .clampedValues(List.of()).build();
             var store = JobRecordStore.ofMachine(base);
             try (var transaction = locks.openTransaction()) {
-                transaction.acquire(store.lockKey(record.scope()));
-                store.writeFate(transaction, record);
+                transaction.acquire(store.lockKey(job.scope()));
+                store.writeFate(transaction, job);
             }
             var directory = Files.createDirectories(base.resolve("run/jobs").resolve(jobId.value()));
             Files.writeString(directory.resolve("prompt.md"), "x");
@@ -182,7 +180,7 @@ class FilesystemResidueSweepTest {
 
         private Path rotated(Instant checkpointAt, String name) throws IOException {
             var logs = Files.createDirectories(base.resolve("logs"));
-            var record = AuditRecord.builder()
+            var checkpointRecord = AuditRecord.builder()
                     .eventId(TransactionId.generate(Clock.fixed(checkpointAt, ZoneOffset.UTC))
                             .value())
                     .prevHash(AuditCodec.GENESIS_HASH)
@@ -190,7 +188,7 @@ class FilesystemResidueSweepTest {
                     .event(AuditRecord.EVENT_CHECKPOINT).scopeType(AuditRecord.Scope.MACHINE).actor("tester")
                     .outcome(AuditRecord.Outcome.SUCCEEDED).details(Map.of()).build();
             var file = logs.resolve(name);
-            var recordBytes = AuditCodec.writeRecord(record);
+            var recordBytes = AuditCodec.writeRecord(checkpointRecord);
             var withNewline = Arrays.copyOf(recordBytes, recordBytes.length + 1);
             withNewline[recordBytes.length] = '\n';
             Files.write(file, withNewline);

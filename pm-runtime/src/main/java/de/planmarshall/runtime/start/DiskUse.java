@@ -21,6 +21,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.runtime.metrics.MachineStoreSize;
@@ -40,7 +41,7 @@ public final class DiskUse implements MachineStoreSize {
 
     private final Path machineStore;
     private final Clock clock;
-    private volatile @Nullable Size last;
+    private final AtomicReference<@Nullable Size> last = new AtomicReference<>();
 
     /**
      * @param base  the base directory of the runtime; the machine store is {@code machine/} below it
@@ -62,16 +63,16 @@ public final class DiskUse implements MachineStoreSize {
         try {
             var bytes = size(machineStore);
             var size = new Size(bytes, measuredAt);
-            last = size;
+            last.set(size);
             return Optional.of(size);
-        } catch (UncheckedIOException unreadable) {
+        } catch (UncheckedIOException _) {
             return Optional.empty();
         }
     }
 
     /** @return the last measured size with the instant it was measured at; empty when nothing was measured yet */
     public Optional<Size> last() {
-        return Optional.ofNullable(last);
+        return Optional.ofNullable(last.get());
     }
 
     private static long size(Path root) {

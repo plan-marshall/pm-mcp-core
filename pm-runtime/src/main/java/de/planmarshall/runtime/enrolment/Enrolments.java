@@ -259,7 +259,7 @@ public final class Enrolments {
      */
     private void markUnenrolled(ProjectStore projectStore, LockTransaction transaction) {
         var recorded = projectStore.readIdentity();
-        var first = recorded instanceof ProjectStore.Present present ? present.identity().unenrolledAt() : null;
+        var first = recorded instanceof ProjectStore.Present(var present) ? present.unenrolledAt() : null;
         try {
             projectStore.writeUnenrolledAt(transaction, first == null ? clock.instant() : first);
         } catch (StoreRefusal unreadableIdentity) {

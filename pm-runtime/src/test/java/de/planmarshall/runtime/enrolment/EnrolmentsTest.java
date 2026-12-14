@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -649,7 +650,7 @@ class EnrolmentsTest {
 
         @Test
         @DisplayName("without live work removes file and sidecar and records the store's unenrolment")
-        void removesOnlyThePair() throws Exception {
+        void removesOnlyThePair() {
             enrolments.enrol(enrolment(false, null), false);
             events.clear();
             var projectStore = createProjectStore();
@@ -690,9 +691,8 @@ class EnrolmentsTest {
         void enrolClearsTheUnenrolment() {
             var projectStore = createProjectStore();
             enrolments.unenrol(PROJECT);
-            assertTrue(((ProjectStore.Present) projectStore.readIdentity()).identity().unenrolledAt() != null,
+            assertNotNull(((ProjectStore.Present) projectStore.readIdentity()).identity().unenrolledAt(),
                     "the store is marked as unenrolled first");
-
             enrolments.enrol(enrolment(false, null), false);
 
             assertNull(((ProjectStore.Present) projectStore.readIdentity()).identity().unenrolledAt(),
@@ -767,12 +767,6 @@ class EnrolmentsTest {
                     () -> assertTrue(recoverPair().isEmpty(), "no pair is left to recover"),
                     () -> assertEquals(List.of(succeeded(AuditEvent.ENROLMENT_REMOVED, PROJECT)),
                             withoutTransactionIds(events), "one removed event is audited"));
-        }
-
-        private List<Path> listing(Path directory) throws IOException {
-            try (var entries = Files.list(directory)) {
-                return entries.toList();
-            }
         }
     }
 

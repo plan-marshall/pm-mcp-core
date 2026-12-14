@@ -161,7 +161,7 @@ public final class SweepRun {
         var counts = new ArrayList<StepCount>();
         for (var step : selected(machine)) {
             var outcome = step.run(projectId, at);
-            var report = outcome instanceof RecoveryStep.Outcome.Done done ? done.report()
+            var report = outcome instanceof RecoveryStep.Outcome.Done(var done) ? done
                     : ((RecoveryStep.Outcome.Failed) outcome).reason();
             counts.add(new StepCount(step.name(), removed(report), report));
         }

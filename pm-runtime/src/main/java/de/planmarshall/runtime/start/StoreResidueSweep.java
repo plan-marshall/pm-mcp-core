@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -43,6 +44,7 @@ import de.planmarshall.core.store.MetricsCodec;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreSnapshot;
 import de.planmarshall.core.store.StrictJson;
 
@@ -76,7 +78,8 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private static final String DECISION_LOG = WORKSPACE_DIRECTORY + "/decision-log.jsonl";
     private static final String SCREEN_VERDICTS = WORKSPACE_DIRECTORY + "/screen-verdicts.jsonl";
     private static final String DECISION_FACTS = WORKSPACE_DIRECTORY + "/decision-facts/";
-    private static final String PENDING = "pending";
+    private static final String ANSWERED = "answered";
+    private static final String FACTS_DIGEST = "facts_digest";
 
     private static final String FINDING_CLOSED = "workspace_rows.closed_finding";
     private static final String QUESTION_ANSWERED = "workspace_rows.answered_question";
@@ -163,13 +166,13 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         }), FINDING_CLOSED, cutoff, candidates);
         addCandidates(jsonl(workspace, QUESTIONS, skipped, (fields, storePath, index, bytes) -> {
             var id = fields.string("question_id");
-            var answered = id != null && "answered".equals(fields.string("event"));
-            return new Row(id, answered, fields.instant("at"), answered ? "answered" : null, null, storePath,
+            var answered = id != null && ANSWERED.equals(fields.string("event"));
+            return new Row(id, answered, fields.instant("at"), answered ? ANSWERED : null, null, storePath,
                     bytes);
         }), QUESTION_ANSWERED, cutoff, candidates);
         addCandidates(jsonl(workspace, DECISION_LOG, skipped, (fields, storePath, index, bytes) -> new Row(
                 fields.string("decision_id"), true, fields.instant("at"), "decided",
-                fields.evidence("facts_digest"), storePath, bytes)), DECISION_CLOSED, cutoff, candidates);
+                fields.evidence(FACTS_DIGEST), storePath, bytes)), DECISION_CLOSED, cutoff, candidates);
         addCandidates(jsonl(workspace, SCREEN_VERDICTS, skipped, (fields, storePath, index, bytes) -> {
             var hash = fields.string("sha256");
             return new Row(hash, hash != null, fields.instant("screened_at"),
@@ -184,8 +187,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
                 }
             }
         }
-        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-        catch (RuntimeException unreadable) {
+        catch (StoreRefusal | UncheckedIOException _) {
             // A metrics store that cannot be read lists nothing; the removal reports it as skipped no evidence.
         }
     }
@@ -209,11 +211,11 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private void endedCandidates(String projectId, Instant at, List<Candidate> candidates) {
         var cutoff = at.minus(retention.taskRecordsDays(), ChronoUnit.DAYS);
         var queue = QueueStore.ofProject(base, projectId, lockManager);
-        for (var record : queue.records()) {
-            if (record.status() == QueueTaskRecord.Status.CLOSED && record.closedAt() != null
-                    && record.closedAt().isBefore(cutoff)) {
-                candidates.add(new Candidate(QUEUE_TASK_ENDED, record.queueTaskId(),
-                        "queue task closed at " + record.closedAt()));
+        for (var task : queue.records()) {
+            if (task.status() == QueueTaskRecord.Status.CLOSED && task.closedAt() != null
+                    && task.closedAt().isBefore(cutoff)) {
+                candidates.add(new Candidate(QUEUE_TASK_ENDED, task.queueTaskId(),
+                        "queue task closed at " + task.closedAt()));
             }
         }
         addJobCandidates(JobRecordStore.ofProject(base, projectId), cutoff, candidates);
@@ -221,12 +223,12 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     }
 
     private static void addJobCandidates(JobRecordStore store, Instant cutoff, List<Candidate> candidates) {
-        for (var record : store.records()) {
-            if (record.status().isSettled() && record.endedAt() != null && record.endedAt().isBefore(cutoff)
-                    && (record.scope().type() == JobRecord.Scope.Type.WORKSPACE
-                    || record.scope().type() == JobRecord.Scope.Type.MACHINE)) {
-                candidates.add(new Candidate(JOB_ENDED, record.jobId().value(),
-                        "job ended at " + record.endedAt()));
+        for (var job : store.records()) {
+            if (job.status().isSettled() && job.endedAt() != null && job.endedAt().isBefore(cutoff)
+                    && (job.scope().type() == JobRecord.Scope.Type.WORKSPACE
+                    || job.scope().type() == JobRecord.Scope.Type.MACHINE)) {
+                candidates.add(new Candidate(JOB_ENDED, job.jobId().value(),
+                        "job ended at " + job.endedAt()));
             }
         }
     }
@@ -281,14 +283,13 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private void sweepQueue(String projectId, Instant cutoff, Instant at, List<String> swept, List<String> skipped) {
         var queue = QueueStore.ofProject(base, projectId, lockManager);
         var candidates = new ArrayList<String>();
-        for (var record : queue.records()) {
-            if (record.status() != QueueTaskRecord.Status.CLOSED) {
-                continue;
-            }
-            if (record.closedAt() == null) {
-                skipped.add(record.queueTaskId() + " (no recorded instant)");
-            } else if (record.closedAt().isBefore(cutoff)) {
-                candidates.add(record.queueTaskId());
+        for (var task : queue.records()) {
+            if (task.status() == QueueTaskRecord.Status.CLOSED) {
+                if (task.closedAt() == null) {
+                    skipped.add(task.queueTaskId() + " (no recorded instant)");
+                } else if (task.closedAt().isBefore(cutoff)) {
+                    candidates.add(task.queueTaskId());
+                }
             }
         }
         if (candidates.isEmpty()) {
@@ -306,29 +307,25 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     }
 
     private String closedAt(QueueStore queue, String queueTaskId) {
-        return queue.read(queueTaskId).flatMap(record -> Optional.ofNullable(record.closedAt()))
+        return queue.read(queueTaskId).flatMap(task -> Optional.ofNullable(task.closedAt()))
                 .map(Instant::toString).orElse("unknown");
     }
 
     private void sweepJobs(JobRecordStore store, Instant cutoff, Instant at, List<String> swept, List<String> skipped) {
-        for (var record : store.records()) {
-            if (!record.status().isSettled() || record.scope().type() != JobRecord.Scope.Type.WORKSPACE
-                    && record.scope().type() != JobRecord.Scope.Type.MACHINE) {
-                continue;
-            }
-            if (record.endedAt() == null) {
-                skipped.add(record.jobId() + " (no recorded instant)");
-                continue;
-            }
-            if (!record.endedAt().isBefore(cutoff)) {
-                continue;
-            }
-            try (var lock = lockManager.openTransaction()) {
-                lock.acquire(store.lockKey(record.scope()));
-                auditSink.append(AuditEvent.technicalResidueRemoved(JOB_ENDED, record.jobId().value(),
-                        "job ended at " + record.endedAt(), at, clock.instant().toString()));
-                remove(store.recordPath(record.jobId()));
-                swept.add("job " + record.jobId().value());
+        for (var job : store.records()) {
+            if (job.status().isSettled() && (job.scope().type() == JobRecord.Scope.Type.WORKSPACE
+                    || job.scope().type() == JobRecord.Scope.Type.MACHINE)) {
+                if (job.endedAt() == null) {
+                    skipped.add(job.jobId() + " (no recorded instant)");
+                } else if (job.endedAt().isBefore(cutoff)) {
+                    try (var lock = lockManager.openTransaction()) {
+                        lock.acquire(store.lockKey(job.scope()));
+                        auditSink.append(AuditEvent.technicalResidueRemoved(JOB_ENDED, job.jobId().value(),
+                                "job ended at " + job.endedAt(), at, clock.instant().toString()));
+                        remove(store.recordPath(job.jobId()));
+                        swept.add("job " + job.jobId().value());
+                    }
+                }
             }
         }
     }
@@ -350,7 +347,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             return new Row(id, closed, fields.instant("updated_at"), closed ? "resolution " + resolution : null,
                     null, storePath, bytes);
         });
-        return sweepGrouped(workspace, transaction, rows, FINDING_CLOSED, cutoff, at, swept);
+        return sweepGrouped(transaction, rows, FINDING_CLOSED, cutoff, at, swept);
     }
 
     private boolean sweepQuestions(JournalScope workspace, ScopeTransaction transaction, Instant cutoff, Instant at,
@@ -358,17 +355,17 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         var rows = jsonl(workspace, QUESTIONS, skipped, (fields, storePath, index, bytes) -> {
             var id = fields.string("question_id");
             var event = fields.string("event");
-            var answered = id != null && "answered".equals(event);
-            return new Row(id, answered, fields.instant("at"), answered ? "answered" : null, null, storePath, bytes);
+            var answered = id != null && ANSWERED.equals(event);
+            return new Row(id, answered, fields.instant("at"), answered ? ANSWERED : null, null, storePath, bytes);
         });
-        return sweepGrouped(workspace, transaction, rows, QUESTION_ANSWERED, cutoff, at, swept);
+        return sweepGrouped(transaction, rows, QUESTION_ANSWERED, cutoff, at, swept);
     }
 
     private boolean sweepDecisions(JournalScope workspace, ScopeTransaction transaction, Instant cutoff, Instant at,
             List<String> swept, List<String> skipped) {
         var rows = jsonl(workspace, DECISION_LOG, skipped, (fields, storePath, index, bytes) -> new Row(
                 fields.string("decision_id"), true, fields.instant("at"), "decided",
-                fields.evidence("facts_digest"), storePath, bytes));
+                fields.evidence(FACTS_DIGEST), storePath, bytes));
         if (rows == null) {
             return false;
         }
@@ -387,7 +384,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
                 factsToDelete.add(row.factsDigest());
             }
         }
-        var replaced = replace(workspace, transaction, rows, removable, DECISION_CLOSED, at, swept);
+        var replaced = replace(transaction, rows, removable, DECISION_CLOSED, at, swept);
         for (var digest : factsToDelete) {
             transaction.delete(DECISION_FACTS + digest + ".toon");
             replaced = true;
@@ -402,23 +399,23 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             return new Row(hash, hash != null, fields.instant("screened_at"),
                     hash == null ? null : "verdict " + fields.string("verdict"), null, storePath, bytes);
         });
-        return sweepGrouped(workspace, transaction, rows, SCREEN_VERDICT, cutoff, at, swept);
+        return sweepGrouped(transaction, rows, SCREEN_VERDICT, cutoff, at, swept);
     }
 
     /** Removes the rows of every group whose current line is closed and older than the window. */
-    private boolean sweepGrouped(JournalScope workspace, ScopeTransaction transaction, @Nullable List<Row> rows,
+    private boolean sweepGrouped(ScopeTransaction transaction, @Nullable List<Row> rows,
             String kind, Instant cutoff, Instant at, List<String> swept) {
         if (rows == null) {
             return false;
         }
-        return replace(workspace, transaction, rows, removable(rows, cutoff), kind, at, swept);
+        return replace(transaction, rows, removable(rows, cutoff), kind, at, swept);
     }
 
     /**
      * Replaces the JSONL store without the rows whose group is removable, and owes one record per removed group. The
      * evidence and the recorded instant are the group's current line.
      */
-    private boolean replace(JournalScope workspace, ScopeTransaction transaction, List<Row> rows,
+    private boolean replace(ScopeTransaction transaction, List<Row> rows,
             Set<String> removable, String kind, Instant at, List<String> swept) {
         if (removable.isEmpty()) {
             return false;
@@ -469,8 +466,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         try {
             document = store.snapshot();
         }
-        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-        catch (RuntimeException unreadable) {
+        catch (StoreRefusal | UncheckedIOException unreadable) {
             skipped.add("metrics.json (" + unreadable.getClass().getSimpleName() + ")");
             return false;
         }
@@ -521,8 +517,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
                 rows.add(reader.read(fields(file, bytes), storePath, index,
                         new String(bytes, StandardCharsets.UTF_8)));
             }
-            /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-            catch (RuntimeException refused) {
+            catch (StoreRefusal | UncheckedIOException | DateTimeException refused) {
                 skipped.add(storePath + " line " + (index + 1) + " (" + refused.getClass().getSimpleName() + ")");
                 return null;
             }
@@ -576,7 +571,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = parser.currentName();
             var token = parser.nextToken();
-            if ("facts_digest".equals(field) && token == JsonToken.VALUE_STRING) {
+            if (FACTS_DIGEST.equals(field) && token == JsonToken.VALUE_STRING) {
                 evidence.put(field, parser.getText());
             } else if (token == JsonToken.START_OBJECT || token == JsonToken.START_ARRAY) {
                 parser.skipChildren();

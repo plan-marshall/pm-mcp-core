@@ -419,7 +419,7 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
             String transactionId) {
         return new AuditEvent(TECHNICAL_RESIDUE_REMOVED, CATEGORY_STORE, OUTCOME_SUCCEEDED,
                 Map.of(DETAIL_KIND, Objects.requireNonNull(kind, "kind"), DETAIL_ID, Objects.requireNonNull(id, "id"),
-                        DETAIL_EVIDENCE, Objects.requireNonNull(evidence, "evidence"), DETAIL_REMOVED_AT,
+                        DETAIL_EVIDENCE, Objects.requireNonNull(evidence, DETAIL_EVIDENCE), DETAIL_REMOVED_AT,
                         Objects.requireNonNull(removedAt, "removedAt").toString(), DETAIL_TRANSACTION_ID,
                         Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT)));
     }

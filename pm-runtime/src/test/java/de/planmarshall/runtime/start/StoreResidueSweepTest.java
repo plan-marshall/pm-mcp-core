@@ -128,10 +128,6 @@ class StoreResidueSweepTest {
         return NOW.minus(1, ChronoUnit.DAYS).toString();
     }
 
-    private static String sha256() {
-        return "a".repeat(64);
-    }
-
     private RecoveryStep.Outcome runWorkspace() {
         return sweep(SweepStep.Name.WORKSPACE_ROWS).run(projectId, NOW);
     }
@@ -226,7 +222,7 @@ class StoreResidueSweepTest {
 
         @Test
         @DisplayName("removes an old task row of the workspace metrics and keeps its idle row")
-        void metrics() throws Exception {
+        void metrics() {
             var metrics = new MetricsStore(workspace);
             var oldRow = MetricsRow.refused("qt-0123456789abcdef", "implementer", null, MetricsRow.Outcome.SUBMITTED,
                     MetricsRow.SpendClass.SUBMITTED, MetricsRow.Population.MODEL_TASK,
