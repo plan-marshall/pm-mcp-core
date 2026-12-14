@@ -46,17 +46,19 @@ missing types are proposed to `git-document-repository` as an inbox item rather 
   `CredentialsProvider` for every call the library takes one for, and every outcome the library does not name onto its
   nearest constant with a detail that opens with the lost class — `unknown revision` and a missing path on `NOT_FOUND`,
   the ambiguous name on `AMBIGUOUS`, the pin that reached another commit on `IDENTITY_MISMATCH`, a refused capability on
-  `REFUSED_BY_POLICY` with `capability refused:` (both when `CapabilityRefusedException` is caught locally and when a
-  library call returns one of `RefusingFS`'s two closed reason tokens, `repository_hook` or `process_execution`), two
+  `REFUSED_BY_POLICY` with `capability refused:` across every operation (`status`, `commit`, `worktreeAdd`, `worktreeList`,
+  `worktreeRemove`, `fetch`, `push`, `fetchCommit`, `init`, `open`, `log`, `initCache`, `readFile` — both when
+  `CapabilityRefusedException` is caught locally and when a library call returns one of `RefusingFS`'s two closed
+  reason tokens, `repository_hook` or `process_execution`), two
   unrelated histories on `CONFLICT` (the library's own outcome for a history its in-core merger cannot reconcile), a
   binary file, a refused line range, an unborn head and an unavailable digest on `FAILED` with `binary file:`, `range
-  refused:`, `unborn head:` and `unavailable:` respectively. A `REFUSED_BY_POLICY` of `fetch` and `push` names no
-  remote-refused class — read the detail: `git-core` emits `REFUSED_BY_POLICY` without a distinct outcome or enumerated
-  cause for a remote outside the policy, a non-URL remote, the push-destination limit and a redirect, so the facade
-  passes those details through un-prefixed without matching free text (`remoteRefused` is removed). A policy refusal
-  of another operation — an invalid branch name on `worktreeAdd`, the 16 MiB read limit of `readFile` — is answered
-  without a mapping prefix either. A distinct library outcome or enumerated cause for the transport `REFUSED_BY_POLICY`
-  causes is proposed upstream to `git-document-repository`.
+  refused:`, `unborn head:` and `unavailable:` respectively. A `REFUSED_BY_POLICY` of `fetch`, `push` and `fetchCommit`
+  names no remote-refused class — read the detail: `git-core` emits `REFUSED_BY_POLICY` without a distinct outcome or
+  enumerated cause for a remote outside the policy, a non-URL remote, the push-destination limit and a redirect, so the
+  facade passes those details through un-prefixed without matching free text (`remoteRefused` is removed). A policy
+  refusal of another operation — an invalid branch name on `worktreeAdd`, the 16 MiB read limit of `readFile` — is
+  answered without a mapping prefix either. A distinct library outcome or enumerated cause for the transport
+  `REFUSED_BY_POLICY` causes is proposed upstream to `git-document-repository`.
 * `GitIdentity` keeps the two things that are the contract's and not the foundation's: the runtime reference
   `refs/pm-mcp/<name>`, which the library dropped as a term of PM-MCP, and the shared revision helper
   `resolveCommit(Repository, String)`, whose classification is the library's `GitIdentity.lookup`.

@@ -36,6 +36,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.provider.git.GitOperations.CommitInfo;
+import de.planmarshall.provider.git.GitOperations.FetchCommitInput;
 import de.planmarshall.provider.git.GitOperations.GitCredential;
 import de.planmarshall.provider.git.GitOperations.PushInput;
 import de.planmarshall.provider.git.GitOperations.RemoteInput;
@@ -218,6 +219,32 @@ class JGitOperationsTransportTest extends JGitOperationsFixtures {
                         "a non-URL push remote is refused by policy"),
                 () -> assertEquals("remote " + malformedRemote + " has no valid URL", pushed.detail(),
                         "the push detail preserves the invalid-URL reason"));
+    }
+
+    @Test
+    @DisplayName("fetchCommit answers a refused remote and non-URL text by the same rule as fetch")
+    void fetchCommitRefusedRemoteMatchesFetchRule() throws Exception {
+        Path cache = temp.resolve("cache.git");
+        assertTrue(git.initCache(cache).isOk(), "the bare cache is initialised");
+        var httpsOnly = RemotePolicy.httpsOrigin(URI.create("https://github.com"));
+        var commit = commitId();
+
+        var outsidePolicy = git.fetchCommit(new FetchCommitInput(cache, remote.toUri().toString(), commit, httpsOnly));
+        var notAUrl = git.fetchCommit(new FetchCommitInput(cache, "", commit, RemotePolicy.localOnly()));
+
+        assertAll(
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, outsidePolicy.outcome(),
+                        "fetchCommit outside policy is refused"),
+                () -> assertFalse(String.valueOf(outsidePolicy.detail()).startsWith("remote refused: "),
+                        "fetchCommit detail carries no remote-refused prefix"),
+                () -> assertTrue(String.valueOf(outsidePolicy.detail()).contains("outside the remote policy"),
+                        "fetchCommit detail preserves the outside-policy reason"),
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, notAUrl.outcome(),
+                        "fetchCommit with non-URL text is refused"),
+                () -> assertFalse(String.valueOf(notAUrl.detail()).startsWith("remote refused: "),
+                        "fetchCommit non-URL detail carries no remote-refused prefix"),
+                () -> assertEquals("not a URL", notAUrl.detail(),
+                        "fetchCommit preserves the library non-URL detail"));
     }
 
     @Test

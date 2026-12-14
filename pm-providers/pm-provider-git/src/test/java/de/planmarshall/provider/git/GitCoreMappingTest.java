@@ -60,21 +60,6 @@ class GitCoreMappingTest {
         assertEquals(prefix + " " + detail, result.detail(), "the lost class opens the detail");
     }
 
-    @ParameterizedTest(name = "{0} is {1} with the caller's detail")
-    @CsvSource(delimiter = '|', textBlock = """
-            AMBIGUOUS          | AMBIGUOUS
-            IDENTITY_MISMATCH  | IDENTITY_MISMATCH
-            """)
-    @DisplayName("an outcome the library names maps onto its constant, detail unchanged")
-    void passThroughOutcome(String mapping, GitOutcome expected) {
-        var detail = Generators.letterStrings(1, 40).next();
-
-        GitResult<String> result = mapping(mapping).apply(detail);
-
-        assertEquals(expected, result.outcome(), "the library constant of the mapping");
-        assertEquals(detail, result.detail(), "the caller's detail is carried unchanged");
-    }
-
     @Test
     @DisplayName("the credential becomes a username and password provider")
     void credentialMapping() {
@@ -97,8 +82,6 @@ class GitCoreMappingTest {
             case "UNKNOWN_REVISION" -> GitCoreMapping::unknownRevision;
             case "ABBREVIATED" -> GitCoreMapping::abbreviated;
             case "PATH_NOT_FOUND" -> GitCoreMapping::pathNotFound;
-            case "AMBIGUOUS" -> GitCoreMapping::ambiguous;
-            case "IDENTITY_MISMATCH" -> GitCoreMapping::identityMismatch;
             case "NO_COMMON_ANCESTOR" -> GitCoreMapping::noCommonAncestor;
             case "BINARY_FILE" -> GitCoreMapping::binaryFile;
             case "RANGE_REFUSED" -> GitCoreMapping::rangeRefused;

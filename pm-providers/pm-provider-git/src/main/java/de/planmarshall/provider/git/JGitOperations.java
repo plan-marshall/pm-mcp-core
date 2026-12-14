@@ -59,9 +59,10 @@ import org.jspecify.annotations.Nullable;
  * no operation of this module starts a process.
  * <p>
  * The results speak the library's {@link GitResult} and {@link GitOutcome}. The outcomes this module's local
- * behaviour once named on its own are mapped in {@link GitCoreMapping}, in one place. A {@code REFUSED_BY_POLICY}
- * of {@code fetch} and {@code push} names no remote-refused class; read the detail (capability refusals carry
- * {@code capability refused:} via {@link GitCoreMapping}).
+ * behaviour once named on its own are mapped in {@link GitCoreMapping}, in one place: every operation prefixes a
+ * capability refusal with {@code capability refused:} (whether caught locally as {@link CapabilityRefusedException} or
+ * returned by the library under {@code RefusingFS}'s closed reason tokens), while a {@code REFUSED_BY_POLICY} of
+ * {@code fetch}, {@code push} and {@code fetchCommit} names no remote-refused class; read the detail.
  *
  * @since 0.1
  */
@@ -84,8 +85,12 @@ public final class JGitOperations implements GitOperations {
      * @param remotePolicy the remotes the transport may contact
      */
     public JGitOperations(RemotePolicy remotePolicy) {
-        this.repositories = new JGitRepositoryOperations(remotePolicy);
-        this.worktrees = new JGitWorktreeOperations();
+        this(new JGitRepositoryOperations(remotePolicy), new JGitWorktreeOperations());
+    }
+
+    JGitOperations(RepositoryOperations repositories, WorktreeOperations worktrees) {
+        this.repositories = Objects.requireNonNull(repositories, "repositories");
+        this.worktrees = Objects.requireNonNull(worktrees, "worktrees");
     }
 
     /**
@@ -173,7 +178,8 @@ public final class JGitOperations implements GitOperations {
 
     @Override
     public GitResult<Path> worktreeRemove(Path root, Path worktree) {
-        return worktrees.worktreeRemove(root, worktree);
+        var removed = worktrees.worktreeRemove(root, worktree);
+        return removed.isOk() ? removed : withoutValue(removed);
     }
 
     @Override
@@ -704,17 +710,19 @@ public final class JGitOperations implements GitOperations {
 
     @Override
     public GitResult<Path> initCache(Path cache) {
-        return repositories.initCache(cache);
+        var initialized = repositories.initCache(cache);
+        return initialized.isOk() ? initialized : withoutValue(initialized);
     }
 
     @Override
     public GitResult<String> fetchCommit(FetchCommitInput input) {
-        return repositories.fetchCommit(RepositoryOperations.GitFetchCommitInput.builder()
+        var fetched = repositories.fetchCommit(RepositoryOperations.GitFetchCommitInput.builder()
                 .cache(input.cache())
                 .url(input.url())
                 .commit(input.commit())
                 .policy(input.policy())
                 .build());
+        return fetched.isOk() ? fetched : transportFailure(fetched);
     }
 
     @Override
@@ -722,7 +730,7 @@ public final class JGitOperations implements GitOperations {
         GitResult<byte[]> read = repositories.readFile(new RepositoryOperations.ReadFileInput(
                 input.cache(), input.commit(), input.path()));
         if (read.outcome() != GitOutcome.NOT_A_REPOSITORY) {
-            return read;
+            return read.isOk() ? read : withoutValue(read);
         }
         return readFileOfWorkingRepository(input);
     }
@@ -839,10 +847,10 @@ public final class JGitOperations implements GitOperations {
     }
 
     /**
-     * Re-types a transport failure for a caller whose value type differs: a {@code REFUSED_BY_POLICY} of {@code fetch}
-     * and {@code push} names no remote-refused class; read the detail (capability refusals whose detail is one of
-     * {@code RefusingFS}'s closed reason tokens carry {@code capability refused:}, and every other policy refusal passes
-     * the library's detail through un-prefixed).
+     * Re-types a transport failure for a caller whose value type differs: a {@code REFUSED_BY_POLICY} of {@code fetch},
+     * {@code push} and {@code fetchCommit} names no remote-refused class; read the detail (capability refusals whose
+     * detail is one of {@code RefusingFS}'s closed reason tokens carry {@code capability refused:}, and every other
+     * policy refusal passes the library's detail through un-prefixed).
      *
      * @param failed a non-success of the library
      * @param <V>    the value type of the caller
