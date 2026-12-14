@@ -298,7 +298,7 @@ public final class CleanupJournal {
         /** @throws NullPointerException if a required component is {@code null} */
         public Job {
             Objects.requireNonNull(jobId, JOB_ID);
-            items = List.copyOf(Objects.requireNonNull(items, "items"));
+            items = List.copyOf(Objects.requireNonNull(items, ARG_ITEMS));
             Objects.requireNonNull(state, "state");
             unchecked = List.copyOf(Objects.requireNonNull(unchecked, "unchecked"));
         }
