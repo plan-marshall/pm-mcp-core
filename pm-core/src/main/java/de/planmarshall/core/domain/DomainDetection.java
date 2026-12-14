@@ -1,0 +1,100 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.domain;
+
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * The domain set a detection offers, with the provenance of every leg that produced it (Phase Workflows § Widen-Only
+ * Domain Re-Merge).
+ * <p>
+ * The record answers three questions at once, and keeps them apart: {@link #domains()} is the offered set in catalogue
+ * order; {@link #matches()} is one {@link DomainMatch} per contributing leg, ordered by domain id and leg; and
+ * {@link #reasons()} names why the set is the one it is. A set that the footprint does not support carries
+ * {@link Reason#OVER_PROVISIONED_RESOLVE} — every offerable domain for a zero-match footprint, and the tied top
+ * candidates for an ambiguous one — so a caller never reads it as a selection. A set that rests on the floor alone
+ * carries {@link Reason#FLOOR_ONLY}, so a zero-match result is never rendered as a confident single-domain answer.
+ */
+public record DomainDetection(List<String> domains, List<DomainMatch> matches, Set<DomainDetection.Reason> reasons) {
+
+    /** Why a detection offers the set it offers. The set is closed. */
+    public enum Reason {
+
+        /** The set is a temporary over-provisioning that the one narrowing after the deliverables resolves. */
+        OVER_PROVISIONED_RESOLVE("over_provisioned_resolve"),
+        /** The set rests on the always-on floor alone and no leg matched. */
+        FLOOR_ONLY("floor_only");
+
+        private final String wire;
+
+        Reason(String wire) {
+            this.wire = wire;
+        }
+
+        /** @return the reason as the specification and a representation spell it */
+        public String wire() {
+            return wire;
+        }
+    }
+
+    private static final Comparator<DomainMatch> ROWS = Comparator.comparing(DomainMatch::domainId)
+            .thenComparing(match -> match.source().ordinal());
+
+    /**
+     * @throws NullPointerException     if a member is {@code null}
+     * @throws IllegalArgumentException if a domain id is blank or occurs twice, or a match names a domain the detection
+     *                                  does not offer
+     */
+    public DomainDetection {
+        domains = List.copyOf(Objects.requireNonNull(domains, "domains"));
+        var offered = new HashSet<String>();
+        for (var domainId : domains) {
+            if (Objects.requireNonNull(domainId, "domainId").isBlank()) {
+                throw new IllegalArgumentException("A detection names its domains");
+            }
+            if (!offered.add(domainId)) {
+                throw new IllegalArgumentException("The domain occurs twice in the detection: " + domainId);
+            }
+        }
+        matches = List.copyOf(Objects.requireNonNull(matches, "matches")).stream().sorted(ROWS).toList();
+        for (var match : matches) {
+            if (!offered.contains(match.domainId())) {
+                throw new IllegalArgumentException("The match names a domain the detection does not offer: "
+                        + match.domainId());
+            }
+        }
+        var declared = Objects.requireNonNull(reasons, "reasons");
+        reasons = declared.isEmpty() ? Set.of() : Collections.unmodifiableSet(EnumSet.copyOf(declared));
+    }
+
+    /** @return whether the set is a temporary over-provisioning */
+    public boolean overProvisioned() {
+        return reasons.contains(Reason.OVER_PROVISIONED_RESOLVE);
+    }
+
+    /** @return whether the set rests on the always-on floor alone */
+    public boolean floorOnly() {
+        return reasons.contains(Reason.FLOOR_ONLY);
+    }
+
+    /**
+     * @param domainId the domain id
+     * @return the legs the domain contributed, ordered by leg; empty where the domain is offered with no leg
+     */
+    public List<DomainMatch> matchesOf(String domainId) {
+        return matches.stream().filter(match -> match.domainId().equals(domainId)).toList();
+    }
+}
