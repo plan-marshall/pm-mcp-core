@@ -68,7 +68,10 @@ class GitHubOperationTest {
                         "a pull-request read needs three read permissions"),
                 () -> assertEquals(Map.of("metadata", "read", "contents", "read"),
                         GitHubOperation.GRANTED_READ.permissions(),
-                        "a granted read needs metadata and contents read"));
+                        "a granted read needs metadata and contents read"),
+                () -> assertEquals(Map.of("issues", "read", "metadata", "read"),
+                        GitHubOperation.LABELS_READ.permissions(),
+                        "a label read of a private repository needs issues read"));
     }
 
     @ParameterizedTest

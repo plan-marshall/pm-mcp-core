@@ -68,7 +68,14 @@ public enum GitHubOperation {
      * {@code repositories} member, so it covers the organisation's installation read-only; a single-repository grant
      * narrows it to that one repository.
      */
-    GRANTED_READ(Map.of(Permission.METADATA, Permission.READ, Permission.CONTENTS, Permission.READ));
+    GRANTED_READ(Map.of(Permission.METADATA, Permission.READ, Permission.CONTENTS, Permission.READ)),
+    /**
+     * The label list of one repository ({@code ci.labels}): GitHub answers the labels of a private repository only for
+     * a token that carries the Issues permission, so this read mints its token with {@code issues: read} beside
+     * {@code metadata: read}, while the other three granted reads keep {@link #GRANTED_READ}. The App's own permission
+     * list already carries {@code issues: write}, so the read asks for no permission the App does not hold.
+     */
+    LABELS_READ(Map.of(Permission.ISSUES, Permission.READ, Permission.METADATA, Permission.READ));
 
     private final Map<String, String> permissions;
 

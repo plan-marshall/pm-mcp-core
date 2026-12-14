@@ -1726,7 +1726,7 @@ class GitLabCiProviderTest {
 
     /** @return one tree entry (contract: GitLab's wire members, with the mode the entry classifier reads) */
     private static String treeEntry(String name, String type, String mode) {
-        return "{\"id\":\"abc\",\"name\":\"" + name + "\",\"type\":\"" + type + "\",\"path\":\"src/" + name
+        return "{\"id\":\"blob1\",\"name\":\"" + name + "\",\"type\":\"" + type + "\",\"path\":\"src/" + name
                 + "\",\"mode\":\"" + mode + "\"}";
     }
 
@@ -2014,7 +2014,7 @@ class GitLabCiProviderTest {
     void repoFileWithoutMode(MockWebServer server) {
         // contract: GitLab's tree entry members, without the mode this GitLab version did not report
         granted.on("GET", TREE_PATH, Routing.json(200,
-                "[{\"name\":\"Main.java\",\"type\":\"blob\",\"path\":\"src/Main.java\"}]"));
+                "[{\"id\":\"blob1\",\"name\":\"Main.java\",\"type\":\"blob\",\"path\":\"src/Main.java\"}]"));
         granted.on("GET", FILE_PATH, Routing.json(200, fileBody("base64", "aGVsbG8=")));
 
         Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY),
@@ -2114,5 +2114,19 @@ class GitLabCiProviderTest {
                 "src/Main.java", "main");
 
         assertEquals(Result.Outcome.FAILED, result.outcome(), "a cut listing is no definitive absence");
+    }
+
+    @Test
+    @DisplayName("repoFile refuses an entry that changed between the two reads")
+    void repoFileRefusesAChangedEntry(MockWebServer server) {
+        granted.on("GET", TREE_PATH, Routing.json(200, "[" + treeEntry("Main.java", "blob", "100644") + "]"));
+        granted.on("GET", FILE_PATH,
+                Routing.json(200, "{\"file_path\":\"src/Main.java\",\"encoding\":\"base64\",\"content\":\"aGVsbG8=\""
+                        + ",\"blob_id\":\"blob2\",\"ref\":\"main\"}"));
+
+        Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY),
+                "src/Main.java", "main");
+
+        assertEquals(Result.Outcome.REJECTED, result.outcome(), "a moved ref is no whole file");
     }
 }

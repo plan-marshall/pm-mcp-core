@@ -1070,7 +1070,7 @@ public final class GitLabClient {
      *         is no file
      */
     public Result<RepositoryFile> repositoryFile(String path, String ref) {
-        Result<CheckRuns.Completeness> entry = entryCompleteness(path, ref);
+        Result<String> entry = entryCompleteness(path, ref);
         if (!entry.isOk()) {
             return entry.asFailure();
         }
@@ -1078,16 +1078,17 @@ public final class GitLabClient {
         if (!response.isOk()) {
             return Result.failed(response);
         }
-        return fileOf(response.body(), path, ref);
+        return fileOf(response.body(), path, ref, Objects.requireNonNull(entry.value()));
     }
 
     /**
      * Classifies the entry the file read would address, from its directory's tree read, which is paged like every
-     * other read: {@link CheckRuns.Completeness#COMPLETE} for a plain blob, {@code REJECTED} with the closed refusal
-     * for a directory, a symbolic link and a submodule, and {@code NOT_FOUND} for an entry the ref does not hold. A
-     * listing the page bound cut is a failure, never a definitive absence: the entry may lie beyond the bound.
+     * other read: the blob identity of a plain blob, {@code REJECTED} with the closed refusal for a directory, a
+     * symbolic link and a submodule, and {@code NOT_FOUND} for an entry the ref does not hold. A listing the page
+     * bound cut is a failure, never a definitive absence: the entry may lie beyond the bound. The identity travels to
+     * the file read, so a ref that moves between the two reads cannot hand out an entry of another kind.
      */
-    private Result<CheckRuns.Completeness> entryCompleteness(String path, String ref) {
+    private Result<String> entryCompleteness(String path, String ref) {
         int slash = path.lastIndexOf('/');
         String directory = slash < 0 ? "" : path.substring(0, slash);
         String name = path.substring(slash + 1);
@@ -1118,10 +1119,9 @@ public final class GitLabClient {
 
     /**
      * @param entry one tree entry
-     * @return the closed classification of the entry: a refusal for a directory, a submodule and a symbolic link,
-     *         {@code COMPLETE} for a plain blob
+     * @return the blob identity of a plain blob, or the closed refusal of a directory, a submodule and a symbolic link
      */
-    private static Result<CheckRuns.Completeness> entryAnswer(Object entry) {
+    private static Result<String> entryAnswer(Object entry) {
         Optional<String> mode = text(entry, "mode");
         Optional<String> type = text(entry, "type");
         if (MODE_DIRECTORY.equals(mode.orElse("")) || "tree".equals(type.orElse(""))) {
@@ -1133,12 +1133,18 @@ public final class GitLabClient {
         if (MODE_SYMLINK.equals(mode.orElse(""))) {
             return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SYMBOLIC_LINK.detail());
         }
-        return Result.ok(CheckRuns.Completeness.COMPLETE);
+        return text(entry, "id").map(Result::ok)
+                .orElseGet(() -> Result.of(Result.Outcome.FAILED, "a tree entry carries no blob identity"));
     }
 
-    private static Result<RepositoryFile> fileOf(String body, String path, String ref) {
+    private static Result<RepositoryFile> fileOf(String body, String path, String ref, String expectedBlobId) {
         Object json = Json.parseOrNull(body).orElse(null);
-        return RepositoryFile.read(path, ref, text(json, "blob_id").orElse(null),
+        Optional<String> objectId = text(json, "blob_id");
+        if (objectId.isPresent() && !expectedBlobId.equals(objectId.get())) {
+            // the ref moved between the classification and the read: the content is not the classified entry's
+            return Result.of(Result.Outcome.REJECTED, "the entry changed while it was read");
+        }
+        return RepositoryFile.read(path, ref, objectId.orElse(null),
                 text(json, "encoding").orElse(null), Json.string(json, "content").orElse(null));
     }
 

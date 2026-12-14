@@ -1172,26 +1172,30 @@ public final class GitHubClient {
                 repositories.add(new RepositorySlug(owner.get(), name.get()));
             }
         }
-        return Result.ok(new OrganisationRead(repositories, organisationCompleteness(organisation,
-                pages.complete(), repositories.size())));
+        Result<CheckRuns.Completeness> completeness = organisationCompleteness(organisation, pages.complete(),
+                repositories.size());
+        return completeness.isOk()
+                ? Result.ok(new OrganisationRead(repositories, Objects.requireNonNull(completeness.value())))
+                : completeness.asFailure();
     }
 
     /**
-     * The completeness of the organisation read: a cut page is {@code PAGE_CAP}; otherwise the listed count is
-     * compared with the organisation's own repository totals, and a list that falls short of them — or a totals read
-     * this credential cannot make — is {@code NOT_VISIBLE}, never a complete list of a population the read cannot
-     * show to be whole.
+     * The completeness of the organisation read: a cut page is {@code PAGE_CAP}; a totals read the credential may not
+     * make — a rate limit included, which keeps its own outcome — or one whose total exceeds the list is
+     * {@code NOT_VISIBLE}, never a complete list of a population the read cannot show to be whole.
      */
-    private CheckRuns.Completeness organisationCompleteness(String organisation, boolean allPagesRead, int listed) {
+    private Result<CheckRuns.Completeness> organisationCompleteness(String organisation, boolean allPagesRead,
+            int listed) {
         if (!allPagesRead) {
-            return CheckRuns.Completeness.PAGE_CAP;
+            return Result.ok(CheckRuns.Completeness.PAGE_CAP);
         }
         Result<Integer> reported = reportedRepositoryCount(organisation);
-        if (!reported.isOk()) {
-            return CheckRuns.Completeness.NOT_VISIBLE;
+        if (reported.outcome() == Result.Outcome.RATE_LIMITED) {
+            return reported.asFailure();
         }
-        return listed < Objects.requireNonNull(reported.value()) ? CheckRuns.Completeness.NOT_VISIBLE
-                : CheckRuns.Completeness.COMPLETE;
+        return reported.isOk() && listed >= Objects.requireNonNull(reported.value())
+                ? Result.ok(CheckRuns.Completeness.COMPLETE)
+                : Result.ok(CheckRuns.Completeness.NOT_VISIBLE);
     }
 
     /**

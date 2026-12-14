@@ -53,7 +53,6 @@ names; that premise is the one assumption this check rests on, and it fails in t
 answers `COMPLETE` on a population it could not compare).
 
 === A path that is no file is a closed refusal
-
 `ci.repo-file` answers a directory, a symbolic link and a submodule as `REJECTED` with one of the closed
 `RepositoryFile.Refusal` details, and follows none of them. GitHub's contents read names the entry type directly;
 GitLab's file read hands out a symbolic link's target as content, so the entry is classified from its directory's tree
@@ -62,6 +61,23 @@ is refused before anything is sent.
 
 A file the forge returns no content for — GitHub above its one-megabyte inline limit, GitLab above its own — is
 `PROVIDER_RESULT_CAP` with an empty content, never a cut file presented as the whole one.
+
+=== What each forge reports of its own coverage
+
+The guard compares a list with the total the forge reports, and only with what it reports. GitHub reports the
+organisation's repository counts, so a partly visible organisation is `NOT_VISIBLE`; its private count is an owner's
+field and may be absent, so the comparison then covers the public population, and a private repository outside the
+installation is reported by no field the credential can read. GitLab reports no group-wide project total, so a project
+the credential cannot see inside a visible group is not detectable: the read is `COMPLETE` over the projects the
+credential sees, and the limitation is recorded here rather than claimed away. The entry type of a file read is the
+forge's own answer too — GitHub types a symbolic link as `symlink`, GitLab hands out its mode in the tree entry — and a
+forge that returned a link's target under another type could not be told apart by any field of the response; GitLab's
+classified blob identity therefore travels to the file read, so an entry that changes between the two reads is refused
+instead of handed out.
+
+`ci.labels` mints `issues: read` beside `metadata: read` (`GitHubOperation.LABELS_READ`), because GitHub answers the
+labels of a private repository only for a token that carries the Issues permission; the App's permission list already
+names `issues: write`, so no new App permission is asked for.
 
 == Alternatives considered
 

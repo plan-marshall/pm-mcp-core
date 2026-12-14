@@ -350,8 +350,12 @@ of the read (contract guide § The Granted Reads Beyond the Project; module ADR 
 `InstallationTokens.organisationToken(installationId, GitHubOperation.GRANTED_READ)`: the request carries the
 permission set (`metadata: read`, `contents: read`) and *no* `repositories` member, so the token covers the
 organisation's installation read-only. A single-repository grant keeps `InstallationTokens.token(installationId,
-repository, GitHubOperation.GRANTED_READ)`, whose request names exactly `repositories: [one]`. The provider itself never
-mints: `GitHubCiProvider.forApp` receives the HTTP base the assembly authenticated.
+repository, GitHubOperation.GRANTED_READ)`, whose request names exactly `repositories: [one]`. The label read mints
+`GitHubOperation.LABELS_READ` instead — `issues: read` beside `metadata: read` — because GitHub answers the labels of a
+private repository only for a token that carries the Issues permission; the App's permission list already names
+`issues: write`, so no new App permission is asked for. The provider itself never mints: `GitHubCiProvider.forApp`
+receives the HTTP base the assembly authenticated, and choosing the operation class per read is part of that wiring
+(owed outside, `plan-marshall-mcp`).
 
 == Extending the Client
 

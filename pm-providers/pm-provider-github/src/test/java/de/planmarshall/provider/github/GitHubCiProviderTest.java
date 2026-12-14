@@ -2387,6 +2387,23 @@ class GitHubCiProviderTest {
     }
 
     @Test
+    @DisplayName("orgRepos keeps a rate limit of the coverage probe")
+    void orgReposRateLimitedProbe(MockWebServer server) {
+        long reset = Instant.now().plusSeconds(600).getEpochSecond();
+        granted.on("GET", ORGANISATION_PATH, Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, rateLimited(reset));
+        var provider = tokenProvider(server, INSTALLATION_TOKEN);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
+
+        assertAll("the rate-limited probe",
+                () -> assertEquals(Result.Outcome.RATE_LIMITED, result.outcome(),
+                        "a refused coverage probe is its own outcome"),
+                () -> assertEquals(Instant.ofEpochSecond(reset), result.resetAt(),
+                        "the reset instant of the probe is kept"));
+    }
+
+    @Test
     @DisplayName("orgRepos refuses a group path GitHub cannot name before anything is sent")
     void orgReposRefusesAGroupPath(MockWebServer server) {
         var provider = tokenProvider(server, INSTALLATION_TOKEN);
