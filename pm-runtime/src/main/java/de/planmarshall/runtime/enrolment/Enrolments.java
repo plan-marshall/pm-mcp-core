@@ -31,6 +31,7 @@ import de.planmarshall.core.store.EnrolmentCodec;
 import de.planmarshall.core.store.EnrolmentStore;
 import de.planmarshall.core.store.PairRecovery;
 import de.planmarshall.core.store.ProjectEnrolment;
+import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.TransactionId;
@@ -102,6 +103,7 @@ public final class Enrolments {
     private final LockManager lockManager;
     private final LiveWork liveWork;
     private final AuditSink auditSink;
+    private final Clock clock;
 
     /**
      * @param store       the enrolment store
@@ -113,12 +115,27 @@ public final class Enrolments {
      */
     public Enrolments(EnrolmentStore store, EnrolmentKey key, EnrolmentFileCheck fileCheck, LockManager lockManager,
             LiveWork liveWork, AuditSink auditSink) {
+        this(store, key, fileCheck, lockManager, liveWork, auditSink, Clock.systemUTC());
+    }
+
+    /**
+     * @param store       the enrolment store
+     * @param key         the enrolment integrity key
+     * @param fileCheck   the per-use checks of the file a re-baseline reads
+     * @param lockManager the lock manager of the runtime
+     * @param liveWork    the live work of the projects, which refuses an {@code unenrol}
+     * @param auditSink   where every write and refusal is recorded
+     * @param clock       the clock of the store's unenrolment instant and of the transaction ids
+     */
+    public Enrolments(EnrolmentStore store, EnrolmentKey key, EnrolmentFileCheck fileCheck, LockManager lockManager,
+            LiveWork liveWork, AuditSink auditSink, Clock clock) {
         this.store = Objects.requireNonNull(store, "store");
         this.key = Objects.requireNonNull(key, "key");
         this.fileCheck = Objects.requireNonNull(fileCheck, "fileCheck");
         this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
         this.liveWork = Objects.requireNonNull(liveWork, "liveWork");
         this.auditSink = Objects.requireNonNull(auditSink, "auditSink");
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     /**
@@ -131,8 +148,14 @@ public final class Enrolments {
      * enrolment file strands nothing and does not count.
      * <p>
      * The enrolment is checked against the enrolment policy first ({@link EnrolmentPolicy}), before the key is
-     * resolved, a record is owed or anything is written. The credentials lock ({@link EnrolmentKey#creationLock}) is
-     * acquired before the project's lock, so two runtime instances never create two keys. The file and its sidecar are
+     * resolved, a record is owed or anything is written. The project's workspace lock is acquired first, then the
+     * credentials lock ({@link EnrolmentKey#creationLock}) and the project's enrolment lock, in the total lock order, so
+     * two runtime instances never create two keys. The store's identity record is cleared of its unenrolment instant
+     * under the workspace lock after the audit record is owed and before the enrolment is written (Timeouts &amp;
+     * Budgets § One Cleanup, Unenrolment): a
+     * store known to the cleanup as an unenrolled project's is an enrolled project's again from this act on, and a
+     * refused audit preparation leaves the instant as it was. The file
+     * and its sidecar are
      * staged completely before the first rename; a stopped write is settled by the project's recovery
      * ({@code EnrolmentIntegrityStep}) or by the next write of the project, and the check refuses a mismatched pair.
      *
@@ -142,7 +165,8 @@ public final class Enrolments {
      * @throws StoreRefusal         as {@code enrolment_invalid} if the enrolment violates the enrolment policy, logged
      *                              ({@code PM_RUNTIME-120}) and audited, no key created; as
      *                              {@code enrolment_tampered} if the integrity key is absent while enrolment files exist, naming the first enrolled
-     *                              project and its {@code accept-edit} command; nothing was written then
+     *                              project and its {@code accept-edit} command; nothing was written then; as
+     *                              {@code unreadable} if the store's identity record exists but cannot be read
      * @throws SecretStoreException if the integrity key cannot be read or created; nothing was written then
      * @throws UncheckedIOException if a file or the intent file cannot be written or the enrolment directory cannot be
      *                              listed; a file that cannot be written leaves the {@code enrolment_written} record
@@ -154,12 +178,19 @@ public final class Enrolments {
         var written = asEnrolled(enrolment, pilot);
         var projectId = written.projectId();
         requireCompliant(written);
+        var projectStore = new ProjectStore(store.base(), projectId);
         try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(projectStore.lockKey());
             transaction.acquire(EnrolmentKey.creationLock(store.base()));
             transaction.acquire(store.lockKey(projectId));
             var sidecar = EnrolmentHmac.sidecar(enrolmentKey(), EnrolmentCodec.write(written));
             var event = AuditEvent.enrolmentWritten(projectId, newTransactionId());
-            writeOwing(transaction, projectId, event, () -> store.write(transaction, written, sidecar));
+            store.oweAudit(transaction, projectId, event.notConfirmed());
+            projectStore.writeUnenrolledAt(transaction, null);
+            store.write(transaction, written, sidecar);
+            store.confirmAudit(transaction, projectId, event);
+            handOverOwed(transaction, projectId,
+                    (String) event.details().get(AuditEvent.DETAIL_TRANSACTION_ID));
         }
         LOGGER.info(INFO.ENROLMENT_WRITTEN, projectId, pilot);
         return written;
@@ -190,6 +221,12 @@ public final class Enrolments {
      * same way. The store removes the file before the sidecar: a stop between the two leaves an orphan sidecar and the
      * owed {@code enrolment_removed} record, which the background pass of the recovery settles
      * ({@link #replayOwedAuditOfUnenrolledProjects()}); running {@code unenrol} again also settles it.
+     * <p>
+     * The act records the store's unenrolment instant before it removes the enrolment (Timeouts &amp; Budgets § One
+     * Cleanup, Unenrolment): the store is a cleanup item from then on and never residue. A further unenrolment keeps
+     * the first instant. The store's identity record is written under the project's workspace lock, which the act
+     * acquires first, in the total lock order; a project whose store was never created has nothing to mark and the act
+     * still removes its enrolment.
      *
      * @param projectId the project
      * @return whether the enrolment file, its sidecar or the staged files of a stopped write existed; {@code false}
@@ -204,7 +241,9 @@ public final class Enrolments {
      */
     public boolean unenrol(String projectId) {
         boolean removed;
+        var projectStore = new ProjectStore(store.base(), projectId);
         try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(projectStore.lockKey());
             transaction.acquire(store.lockKey(projectId));
             var items = List.copyOf(liveWork.of(projectId));
             if (!items.isEmpty()) {
@@ -212,9 +251,26 @@ public final class Enrolments {
                 LOGGER.warn(WARN.UNENROL_REFUSED, projectId, refusal.namedItems());
                 throw EnrolmentCheck.recorded(auditSink, refusal, AuditEvent.unenrolRefused(projectId));
             }
+            markUnenrolled(projectStore, transaction);
             removed = removeOwingAudit(transaction, projectId);
         }
         return logRemoval(removed, projectId);
+    }
+
+    /**
+     * Records the store's unenrolment instant under the workspace lock the caller holds: the first instant a store
+     * records stays, so a repeated unenrolment does not move the cleanup window. A store whose identity record does
+     * not exist has nothing to mark. An unreadable identity record is left as it is and does not block the removal of
+     * the enrolment: the store's identity is no part of the enrolment, and a broken one is the operator's to repair.
+     */
+    private void markUnenrolled(ProjectStore projectStore, LockTransaction transaction) {
+        try {
+            var recorded = projectStore.readIdentity();
+            var first = recorded instanceof ProjectStore.Present(var present) ? present.unenrolledAt() : null;
+            projectStore.writeUnenrolledAt(transaction, first == null ? clock.instant() : first);
+        } catch (StoreRefusal | UncheckedIOException unreadableIdentity) {
+            LOGGER.warn(WARN.UNENROL_STORE_NOT_MARKED, unreadableIdentity.getMessage());
+        }
     }
 
     private static boolean logRemoval(boolean removed, String projectId) {
@@ -467,8 +523,8 @@ public final class Enrolments {
         return handedOver.size();
     }
 
-    private static String newTransactionId() {
-        return TransactionId.generate(Clock.systemUTC()).value();
+    private String newTransactionId() {
+        return TransactionId.generate(clock).value();
     }
 
     private Optional<StoreDigest> recordedDigest(String projectId, byte[] sidecar) {
