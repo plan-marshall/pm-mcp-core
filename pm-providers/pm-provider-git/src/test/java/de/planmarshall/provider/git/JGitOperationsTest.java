@@ -94,6 +94,17 @@ class JGitOperationsTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("an empty path is refused with the fixed non-blank detail")
+    void emptyPathIsRefused() {
+        // "empty path" is the contract: the fixed wording a blank path answers with
+        var result = git.commit(new CommitInput(repo, text(), author, agent, List.of("")));
+
+        assertAll(
+                () -> assertEquals(GitOutcome.PATH_REFUSED, result.outcome(), "the empty path is refused"),
+                () -> assertEquals("empty path", result.detail(), "the refusal names the empty path"));
+    }
+
+    @Test
     @DisplayName("reports nothing to commit")
     void nothingToCommit() {
         var result = git.commit(new CommitInput(repo, text(), author, agent, List.of()));

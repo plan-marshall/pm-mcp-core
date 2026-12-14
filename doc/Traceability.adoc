@@ -319,7 +319,10 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveRecoveryTest
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanLocationTest.java[PlanLocationTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_start_drain_and_recovery[Runtime Start Developer Guide § The Start Sequence, the Drain and the Recovery],
-link:../pm-runtime/doc/adr/runtime-start/016-the-sweep-removes-pending-entry-residue-by-evidence.adoc[ADR runtime-start/016]
+link:../pm-core/doc/developer/core-store.adoc#_plan_archive[Scope Stores Developer Guide § The Plan Archive],
+link:../pm-core/doc/developer/core-store.adoc#_plan_location[Scope Stores Developer Guide § The Plan Location by Id],
+link:../pm-runtime/doc/adr/runtime-start/016-the-sweep-removes-pending-entry-residue-by-evidence.adoc[ADR runtime-start/016],
+link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109]
 
 [#PM-ARCH-11]
 === PM-ARCH-11: The Operator's Two Clients & Their Contract
@@ -1957,7 +1960,11 @@ link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/
 and
 link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/SingleOpeningPointTest.java[SingleOpeningPointTest];
 documented in link:../pm-providers/pm-provider-git/doc/adr/provider-git/017-the-foundation-is-a-snapshot-dependency-on-git-core.adoc[ADR provider-git/017]
-to link:../pm-providers/pm-provider-git/doc/adr/provider-git/020-the-project-reads-are-matched-to-the-library-per-operation.adoc[ADR provider-git/020].
+to link:../pm-providers/pm-provider-git/doc/adr/provider-git/020-the-project-reads-are-matched-to-the-library-per-operation.adoc[ADR provider-git/020],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/021-a-refused-path-is-named-by-a-non-blank-detail.adoc[ADR provider-git/021]
+(the detail of a refused path, blank paths included) and
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/022-the-start-point-of-an-existing-branch-is-checked.adoc[ADR provider-git/022]
+(the checked start point of a worktree addition).
 
 Implementation (the four project reads of the git contract, served natively in process on JGit with typed inputs and
 closed outcomes — `git.status` with its ignored listing, `git.merge-base`, `git.read-tree-at` and `git.blame`; the CLI

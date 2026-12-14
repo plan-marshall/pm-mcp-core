@@ -61,6 +61,20 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("an empty prefix is refused with the fixed non-blank detail")
+    void emptyPrefixIsRefused() throws Exception {
+        var base = commited(Map.of("seed.txt", text()));
+        var head = commitOn(base, Map.of("src/a.txt", text()));
+
+        var result = range(head, base, List.of(""), 10);
+        // "empty path" is the contract: the fixed wording a blank path answers with
+
+        assertAll(
+                () -> assertEquals(GitOutcome.PATH_REFUSED, result.outcome(), "the empty prefix is refused"),
+                () -> assertEquals("empty path", result.detail(), "the refusal names the empty prefix"));
+    }
+
+    @Test
     @DisplayName("a merge commit that brings a change under the prefix is listed")
     void mergeCommit() throws Exception {
         var base = commited(Map.of("seed.txt", text()));

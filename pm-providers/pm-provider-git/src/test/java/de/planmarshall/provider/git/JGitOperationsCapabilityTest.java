@@ -51,7 +51,8 @@ class JGitOperationsCapabilityTest extends JGitOperationsFixtures {
         assertAll(
                 () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, result.outcome(),
                         "a present hook is a missing capability"),
-                () -> assertEquals("repository_hook", result.detail(), "the detail names the repository hook"),
+                () -> assertEquals("capability refused: repository_hook", result.detail(),
+                        "the detail names the repository hook under its class"),
                 () -> assertEquals(before, git.open(repo).value().head(),
                         "the refused commit leaves HEAD unchanged"),
                 () -> assertFalse(Files.exists(repo.resolve(marker)), "the hook is never run"));
@@ -75,7 +76,7 @@ class JGitOperationsCapabilityTest extends JGitOperationsFixtures {
         assertAll(
                 () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, result.outcome(),
                         "a filter driver is a missing capability"),
-                () -> assertEquals("process_execution", result.detail(),
-                        "the detail names the process execution"));
+                () -> assertEquals("capability refused: process_execution", result.detail(),
+                        "the detail names the process execution under its class"));
     }
 }

@@ -220,6 +220,20 @@ class JGitOperationsDiffTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("an empty path is refused with the fixed non-blank detail")
+    void emptyPathIsRefused() throws Exception {
+        var base = committed(Map.of("seed.txt", text()));
+        var head = committed(Map.of("src/a.txt", text()));
+
+        var result = diff(base, head, List.of(""));
+        // "empty path" is the contract: the fixed wording a blank path answers with
+
+        assertAll(
+                () -> assertEquals(GitOutcome.PATH_REFUSED, result.outcome(), "the empty path is refused"),
+                () -> assertEquals("empty path", result.detail(), "the refusal names the empty path"));
+    }
+
+    @Test
     @DisplayName("an ambiguous revision is refused")
     void ambiguousRevision() throws Exception {
         var head = committed(Map.of("a.txt", text()));

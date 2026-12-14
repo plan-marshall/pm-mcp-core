@@ -64,10 +64,6 @@ class GitCoreMappingTest {
     @CsvSource(delimiter = '|', textBlock = """
             AMBIGUOUS          | AMBIGUOUS
             IDENTITY_MISMATCH  | IDENTITY_MISMATCH
-            REMOTE_REFUSED     | REFUSED_BY_POLICY
-            CAPABILITY_REFUSED | REFUSED_BY_POLICY
-            REJECTED           | REJECTED
-            LEASE_REFUSED      | LEASE_REFUSED
             """)
     @DisplayName("an outcome the library names maps onto its constant, detail unchanged")
     void passThroughOutcome(String mapping, GitOutcome expected) {
@@ -103,15 +99,11 @@ class GitCoreMappingTest {
             case "PATH_NOT_FOUND" -> GitCoreMapping::pathNotFound;
             case "AMBIGUOUS" -> GitCoreMapping::ambiguous;
             case "IDENTITY_MISMATCH" -> GitCoreMapping::identityMismatch;
-            case "REMOTE_REFUSED" -> GitCoreMapping::remoteRefused;
-            case "CAPABILITY_REFUSED" -> GitCoreMapping::capabilityRefused;
             case "NO_COMMON_ANCESTOR" -> GitCoreMapping::noCommonAncestor;
             case "BINARY_FILE" -> GitCoreMapping::binaryFile;
             case "RANGE_REFUSED" -> GitCoreMapping::rangeRefused;
             case "UNBORN_HEAD" -> GitCoreMapping::unbornHead;
             case "UNAVAILABLE" -> GitCoreMapping::unavailable;
-            case "REJECTED" -> GitCoreMapping::rejected;
-            case "LEASE_REFUSED" -> GitCoreMapping::leaseRefused;
             default -> throw new IllegalArgumentException("no mapping: " + name);
         };
     }
