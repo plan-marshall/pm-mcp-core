@@ -192,3 +192,33 @@ transitions.
 The form, the bounds and the fallback reasons are `workflow.question`'s
 (link:../adr/workflow-task/005-the-answer-is-delivered-in-memory-and-reopens-the-task.adoc[ADR 005]).
 
+
+== The Operator's End of a Plan
+
+`PlanEndActs` carries the operator's end of a plan (PM-WF-23; State Catalogue § Cancelling and Abandoning Archive).
+`prepare` validates the operator's reason before any store is read, refuses an ended plan `plan_ended`, and answers the
+confirmation facts: the outcome, the running work (the activity and the state it holds), the choice about an open pull
+request, and the reason. The classification is `PlanOutcome.classify` of `core.store`, one pure function over the plan's
+activity and its pending condition (link:../adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR 008]).
+
+`end` is the engine-owned transaction: from every state of every phase, a paused plan included, it writes
+`plan.aborted` with the typed outcome and the aborted phase, closes the pending waiver requests `cancelled`, clears the
+bindings of the state it left, and archives the plan with `PlanArchive` under the same plan lock. After the commit it
+withdraws the plan's open tasks, ends its workers and cancels its jobs through `WorkerEndPort` with the kind
+`PLAN_ENDED`, releases the lessons the plan claimed with `LessonStore.release` (`LessonClaimEnd` is not built yet), and
+hands the report `plan.ended` to `ReportSink`. The reason is not a status member: it travels in the audit record
+`plan_ended` and in the report.
+
+The class implements the engine port `ScopeEnd` for plans: `endPlan` writes the outcome the runtime names — `released`
+for the release of a project, `aborted` for an integrity abort — and `endEpic` refuses `not_offered`, because the
+epic's own acts end an epic. A crash between the status write and the rename leaves an ended plan under `plans/`, which
+`PlanArchiveRecovery` finishes; a crash after the write but before the commit is rolled forward by the plan's journal.
+
+=== The merge section of the pause
+
+A pause at `now` in one of the merge path's non-waiting states — `MergeSection.STATES`: `finalize.merge-sync`,
+`-barrier`, `-dispatch` and `-gate` — writes the record `pausing`, withdraws no task and cancels no job, so the running
+rebase or merge drains and the engine stamps `reached_at` at the hold that leaves the section. The section's waits hold
+at once. The act inspects the port's `EndResult`: a `Refused` is answered as `Result.WorkersNotEnded` with the port's
+reason, never as `Done` (link:../adr/workflow-engine/030-the-pause-drains-only-the-non-waiting-merge-states.adoc[ADR
+workflow-engine/030]).

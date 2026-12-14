@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditEvent;
@@ -467,6 +468,7 @@ public final class PlanEndActs implements ScopeEnd {
      * @param reason      the operator's reason
      * @since 0.1
      */
+    @Builder
     public record Confirmation(String planId, PlanOutcome outcome, WorkflowStatus.Activity activity, String state,
             PullRequestDisposition pullRequest, String reason) {
 

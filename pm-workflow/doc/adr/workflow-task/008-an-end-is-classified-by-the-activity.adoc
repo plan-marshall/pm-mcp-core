@@ -1,0 +1,59 @@
+= ADR workflow-task 008: An End Is Classified by the Activity
+
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-14
+
+== Context
+
+Cancel and abandon are one end of a plan, named by the state the plan was in: a running or pausing plan, and one
+waiting for the operator or held, is cancelled; a paused one is abandoned; and a plan held by an integrity hold ends as
+the abort (State Catalogue § Cancelling and Abandoning Archive). The status carries one closed outcome and no reason
+member for a plan, and the phase follows the kind of end: `completed` for the plan that ran to its end, `aborted` for
+a plan that ended through `plan.aborted`.
+
+An end reaches a plan from two callers: the operator's act on the running plan, and the cancel of an integrity hold
+that `PLAN-CL-17` builds. A per-caller table of which activity ends how would let the two drift.
+
+== Decision
+
+* *One pure classification in `pm-core`.* `PlanOutcome.classify(WorkflowStatus)` reads the plan's activity and its
+  pending condition and answers `CANCELLED`, `ABANDONED` or `ABORTED`; a terminal plan has no end to classify and is
+  refused. The end act and the integrity hold's cancel both call it and keep no table of their own.
+* *The outcome is a typed member.* `WorkflowStatus.outcome` is a `PlanOutcome`, validated so that a non-null outcome
+  is written only into the terminal phase it names, `completed` or `aborted`; the codec reads and writes it as the
+  closed schema's `outcome`. The eight values of the schema are the enum's values, so a value outside the list is
+  refused when the document is read.
+* *The reason is not a status member.* The operator's reason travels in the act's audit record and in the report
+  `plan.ended`; `terminal_reason` stays the epic's, and `PLAN-CL-22`'s codec refuses it on a plan scope.
+* *The act is a confirmation first.* `PlanEndActs.prepare` validates the reason before any store is read, refuses an
+  ended plan `plan_ended`, and answers the facts the operator confirms: the outcome, the running work (the activity and
+  the state it holds), the choice about an open pull request, and the reason.
+
+== Alternatives Considered
+
+* *A table per caller.* Refused: the two callers would own two readings of the same activity and could disagree.
+* *A reason member in the status.* Refused: the schema has none for a plan, and adding one would change the wire format
+  for a value the audit record and the report already carry.
+* *Keep `outcome` as retained text.* Refused: a retained member admits any JSON string, so a value outside the closed
+  list would be archived as if it were an outcome.
+
+== Consequences
+
+* A writer that completes a plan writes the typed outcome; a document whose outcome names another phase than its own
+  is refused on read.
+* `PlanArchive.isEnded` reads the typed outcome instead of the raw text.
+* The integrity hold's cancel (`PLAN-CL-17`) calls `PlanOutcome.classify` and keeps no table.
+
+== Source
+
+* Pull request of `PLAN-CL-16`; work package `doc/plans/plan-and-epic-control.adoc` (Tasks 2 and 3).
+* link:../../../doc/specification/state-catalogue/04-plan-finalize-terminal.adoc#plan-end[State Catalogue § Cancelling
+  and Abandoning Archive].
+* link:../../../doc/specification/store-schemas/02-workflow-state-store.adoc[Store Schemas § Workflow State Store].

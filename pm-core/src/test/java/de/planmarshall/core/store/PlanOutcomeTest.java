@@ -110,7 +110,8 @@ class PlanOutcomeTest {
     void endedPlanHasNoEnd() {
         var ended = status("aborted", null, null);
 
-        var thrown = assertThrows(IllegalArgumentException.class, () -> PlanOutcome.classify(ended));
+        var thrown = assertThrows(IllegalArgumentException.class, () -> PlanOutcome.classify(ended),
+                "an ended plan has no end to classify");
 
         assertInstanceOf(String.class, thrown.getMessage(), "the refusal names why no end is classified");
     }
@@ -119,7 +120,8 @@ class PlanOutcomeTest {
     @DisplayName("an outcome set before the terminal is refused")
     void outcomeBeforeTheTerminalIsRefused() {
         var thrown = assertThrows(IllegalArgumentException.class,
-                () -> status("phase-5-execute", null, null).toBuilder().outcome(PlanOutcome.MERGED).build());
+                () -> status("phase-5-execute", null, null).toBuilder().outcome(PlanOutcome.MERGED).build(),
+                "a non-null outcome before the terminal is refused");
 
         assertInstanceOf(String.class, thrown.getMessage(), "a non-null outcome before the terminal is refused");
     }
@@ -134,7 +136,8 @@ class PlanOutcomeTest {
                         .phase("epic")
                         .state("epic.next-work")
                         .outcome(PlanOutcome.MERGED)
-                        .build());
+                        .build(),
+                "an outcome belongs to the plan scope alone");
 
         assertInstanceOf(String.class, thrown.getMessage(), "an outcome belongs to the plan scope alone");
     }

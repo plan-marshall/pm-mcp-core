@@ -206,7 +206,8 @@ class PlanEndActsTest {
     @Test
     @DisplayName("a blank reason is refused before any status is read")
     void blankReasonIsRefused() {
-        var thrown = assertThrows(IllegalArgumentException.class, () -> prepare(" "));
+        var thrown = assertThrows(IllegalArgumentException.class, () -> prepare(" "),
+                "a blank reason is refused before the read");
 
         assertInstanceOf(String.class, thrown.getMessage(), "the refusal states the missing reason");
     }
@@ -277,7 +278,8 @@ class PlanEndActsTest {
 
         var thrown = assertThrows(IllegalArgumentException.class,
                 () -> acts.prepare(PLAN, REASON, ScopeEnd.Channel.CLI, DEVICE,
-                        PullRequestDisposition.CLOSE_WITH_COMMENT, AT));
+                        PullRequestDisposition.CLOSE_WITH_COMMENT, AT),
+                "a device on the cli channel is refused");
 
         assertInstanceOf(String.class, thrown.getMessage(), "a cli act carrying a device is refused");
     }
@@ -322,9 +324,10 @@ class PlanEndActsTest {
     void crashBeforeTheMoveIsRecovered() {
         writeStatus(status(RUNNING_PHASE, null, null, null));
         var stop = new StopWrite();
-        PlanEndActs.AfterCommit afterCommit = () -> {
-            throw stop;
-        };
+        PlanEndActs.AfterCommit afterCommit = createMock(PlanEndActs.AfterCommit.class);
+        afterCommit.afterCommit();
+        expectLastCall().andThrow(stop);
+        replay(afterCommit);
 
         var thrown = assertThrows(StopWrite.class,
                 () -> acts.end(PLAN, REASON, ScopeEnd.Channel.CLI, null, PullRequestDisposition.LEAVE_OPEN, AT,
@@ -332,9 +335,10 @@ class PlanEndActsTest {
                 "the stop halts the move");
 
         assertAll("the stopped end",
-                () -> assertEquals(stop, thrown, "the stop propagates"),
+                () -> assertEquals(stop, thrown, "the stop exception propagates"),
                 () -> assertEquals("aborted", readStatus().phase(), "the ended status was written"),
                 () -> assertTrue(Files.exists(scope().pathBase()), "the plan stays under plans/"));
+        verify(afterCommit);
         var recovered = PlanArchiveRecovery.recover(locks, new ProjectStore(base, PROJECT));
         assertAll("the recovery",
                 () -> assertEquals(new PlanArchiveRecovery.Done(List.of(PLAN)), recovered,
@@ -346,12 +350,12 @@ class PlanEndActsTest {
     @DisplayName("the plan's claimed lesson is released and another plan's claim is untouched")
     void claimedLessonIsReleased() {
         writeStatus(status(RUNNING_PHASE, null, null, null));
-        var mine = createLesson(PLAN);
+        createLesson(PLAN);
         var theirs = createLesson(OTHER_PLAN);
         expectReportOnce();
         replay(reports);
 
-        var ended = assertInstanceOf(Ended.Done.class, end(), "the plan ends");
+        var ended = assertInstanceOf(Ended.Done.class, end(), "the plan ends with its own outcome");
 
         assertAll("the lesson claims",
                 () -> assertEquals(1, ended.lessonsReleased(), "the plan's own claim is released"),

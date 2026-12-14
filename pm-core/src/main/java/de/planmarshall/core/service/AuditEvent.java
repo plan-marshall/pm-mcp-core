@@ -168,6 +168,9 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     /** The name of the event that records the end of a plan, the operator's or the release of its project (PM-WF-23). */
     public static final String PLAN_ENDED = "plan_ended";
 
+    /** The name of the event that records the operator's change of a plan's own settings (PM-WF-25). */
+    public static final String PLAN_SETTINGS_CHANGED = "plan_settings_changed";
+
     /** The detail of a plan's end that names its outcome by its wire name. */
     public static final String DETAIL_OUTCOME = "outcome";
 
@@ -610,8 +613,26 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
         return new AuditEvent(PLAN_ENDED, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED, details);
     }
 
-    /** The details every operator act on a plan carries; the pause adds its point. */
-    private static Map<String, Object> planActivityDetails(String planId, String channel, @Nullable String deviceId,
+    /**
+     * The record of the operator's change of a plan's own settings (PM-WF-25; Store Schemas § Plan Overrides): an
+     * {@code operator} record with outcome {@code succeeded} and the details the audit log expects of an operator act on
+     * a plan — the plan, the channel and, on the {@code web} channel, the paired device — beside the id of this one
+     * record. The values themselves are the document's, not the audit record's.
+     *
+     * @param planId        the plan whose settings changed
+     * @param channel       the channel of the act: {@code cli}, {@code web} or {@code server}
+     * @param deviceId      the paired device of a {@code web} act; {@code null} on the other channels
+     * @param transactionId the id of this one record, issued by the transaction that writes the document
+     * @return the record of the change
+     * @throws NullPointerException if a required argument is {@code null}
+     */
+    public static AuditEvent planSettingsChanged(String planId, String channel, @Nullable String deviceId,
+            String transactionId) {
+        return new AuditEvent(PLAN_SETTINGS_CHANGED, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED,
+                planActivityDetails(planId, channel, deviceId, transactionId));
+    }
+
+    /** The details every operator act on a plan carries; the pause adds its point. */    private static Map<String, Object> planActivityDetails(String planId, String channel, @Nullable String deviceId,
             String transactionId) {
         var details = new HashMap<String, Object>();
         details.put(DETAIL_PLAN_ID, Objects.requireNonNull(planId, DETAIL_PLAN_ID));

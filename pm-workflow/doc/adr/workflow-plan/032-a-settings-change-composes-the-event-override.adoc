@@ -1,0 +1,61 @@
+= ADR workflow-plan 032: A Settings Change Composes the Event Override
+
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-14
+
+== Context
+
+A plan's own values live in `overrides.json` and only the operator writes them; a change names the revision it was read
+at, is audited with its channel and device, and composes a new instance version by the event `override` under the
+position rule (Workflow DSL § Plan Overrides; Store Schemas § Plan Overrides). A version that does not contain the
+plan's position is refused `position_not_contained` and nothing is written, and a change against an older revision is
+refused `conflict` carrying the current document.
+
+The composer reads no store and its request is a large value owned by the caller: the facts, the position, the units
+and the version. A settings writer that rebuilt that request would duplicate the composition entry point.
+
+== Decision
+
+* *The read names the origin.* `PlanSettings.read` reads the plan's document through `PlanOverridesStore` and the
+  three levels of the behaviour axes through `PlanAxisLevels`, and answers each value with the specification's source
+  name — `plan`, `project`, `machine` or the shipped `default` — and the document's revision. A role whose plan-level
+  configuration has no qualification record is reported unqualified.
+* *The change is a pipeline.* `PlanSettingsChange.change` validates the values (an enrolled harness, a model the
+  catalogue allows, an available provider, a landing variant validated as for the project), composes the event
+  `override` BEFORE the write, refuses `position_not_contained` without writing, writes at the operator's revision,
+  and audits the change in the caller's transaction.
+* *The composition is a seam.* The caller passes an `InstanceComposition` that composes the event `override` over the
+  changed values with the plan's position and answers the version or the refusal. The composer keeps its own request
+  shape and this class holds no composition machinery.
+* *The store keeps the revision rule.* `PlanOverridesStore.write` still refuses a change against an older revision with
+  `SettingsConflict` carrying the current revision and document; this class never merges or overwrites unseen.
+
+== Alternatives Considered
+
+* *Compose after the write.* Refused: a refused version would leave the document changed and the plan on a value its
+  process cannot hold.
+* *A second composition entry point for settings.* Refused: two callers of the composer with two request shapes would
+  drift; the seam keeps one.
+* *Validate the model without the harness.* Refused: a model is checked against one harness's catalogue entry, so a
+  role that names only a model defers to the harness of the next level and is validated there.
+
+== Consequences
+
+* The operator's clients call the change with the composition of their own version; the class writes no running state.
+* A provider or a landing variant the project cannot bind is refused before the composition, so the message names the
+  actionable cause.
+* The audit record `plan_settings_changed` is owed in the same transaction as the document.
+
+== Source
+
+* Pull request of `PLAN-CL-16`; work package `doc/plans/plan-and-epic-control.adoc` (Tasks 2 and 3).
+* link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-overrides[Workflow DSL § Plan Overrides].
+* link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#plan-overrides-store[Store
+  Schemas § Plan Overrides].
