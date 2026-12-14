@@ -764,7 +764,7 @@ public final class GitMetadataDigest {
         if (value.startsWith(PREFIX_FUNCTION)) {
             return Optional.empty();
         }
-        if (value.startsWith("~") && !value.equals("~") && !value.startsWith("~/")) {
+        if (value.startsWith("~") && !"~".equals(value) && !value.startsWith("~/")) {
             // git expands ~user to that user's home; this runtime does not resolve another user's home, so the
             // include is a failure the digest cannot resolve rather than a path relative to the naming file
             return Optional.empty();
