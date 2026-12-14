@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-16",
+  "slug": "plan-ends-and-settings",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-16-plan-ends-and-settings",
+  "pr": "916",
+  "landing": "landings/PLAN-CL-16.md",
+  "seq": 16
+}

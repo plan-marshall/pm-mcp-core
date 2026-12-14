@@ -202,18 +202,6 @@ Fixture:: 18 of 18 (Token-Sheriff) and 12 of 12 modules reported `changed` on by
 whole-project re-enrichment.
 Source:: plan-marshall code-intelligence-substrate epic D27, inbox truthful-signals-059 Item 2.
 
-[#PM-WATCH-EXT-35]
-=== PM-WATCH-EXT-35: Build-map route precedence never depends on route order
-
-Anchor:: link:../specification/domain-extensions/03-module-discovery.adoc#build-map[Domain Extensions § Build Map & Deterministic `derive-verification`] (Route Precedence)
-Hazard:: A path matched by routes of several domains takes whichever route is read first, so the derived verification
-changes with the order of domains or entries in `build-map.json`.
-Guard:: Property test: for a path matched by several routes the chosen route is invariant under every permutation of
-domains and entries. Fixtures: two routes of different domains with globs of equal length (the alphabetical order of
-the glob strings decides), and a bare-basename route (`pom.xml`) against a longer path-bearing route matching the same
-file (the longer glob string wins).
-Source:: design review.
-
 == A Recipe Is a Workflow
 
 [#PM-WATCH-EXT-41]

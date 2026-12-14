@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -28,6 +29,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.mockwebserver.EnableMockWebServer;
 import de.cuioss.test.mockwebserver.URIBuilder;
@@ -54,6 +56,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The GitLab CI provider's new operations against a mock GitLab API: the check read, the merge-request creation and
@@ -147,9 +150,48 @@ class GitLabCiOperationsTest {
         CheckRuns runs = result.value();
         assertAll("the GitLab check read",
                 () -> assertTrue(result.isOk(), "the GitLab check read is an OK result"),
+                () -> assertTrue(result.complete(), "a complete check result is complete"),
                 () -> assertEquals(CheckRuns.Completeness.COMPLETE, runs.completeness(), "the read is complete"),
+                () -> assertTrue(runs.hasChecks(), "the GitLab check read saw checks"),
                 () -> assertFalse(runs.green(), "a failed job is never green"),
                 () -> assertEquals(3, runs.checks().size(), "the statuses and the jobs are read"));
+    }
+
+    @Test
+    @DisplayName("checks reports a complete empty check read as not green")
+    void checksEmptyIsNotGreen() {
+        on("GET", PROJECT + "/repository/commits/" + SHA + "/statuses?per_page=100", json("[]"));
+        on("GET", pipelinesTarget(), json("[]"));
+
+        Result<CheckRuns> result = provider.checks(REPOSITORY, SHA);
+
+        CheckRuns runs = result.value();
+        assertAll("the empty GitLab check read",
+                () -> assertTrue(result.isOk(), "an empty check read is an OK result"),
+                () -> assertTrue(result.complete(), "an empty check result is complete"),
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, runs.completeness(),
+                        "the empty check read is complete"),
+                () -> assertFalse(runs.hasChecks(), "an empty check read saw no checks"),
+                () -> assertFalse(runs.green(), "an empty check read is never green"));
+    }
+
+    @Test
+    @DisplayName("checks mirrors incomplete completeness to Result.complete on page cap")
+    void checksPageCapMirrorsResultCompleteness() {
+        on("GET", PROJECT + "/repository/commits/" + SHA + "/statuses?per_page=100",
+                Routing.response(200, "[{\"name\":\"external\",\"status\":\"success\"}]",
+                        Map.of("Content-Type", "application/json",
+                                "Link", "<https://other.example/next>; rel=\"next\"")));
+        on("GET", pipelinesTarget(), json("[]"));
+
+        Result<CheckRuns> result = provider.checks(REPOSITORY, SHA);
+
+        assertAll("the cut GitLab check read",
+                () -> assertTrue(result.isOk(), "a cut check read answers OK"),
+                () -> assertFalse(result.complete(), "a cut check result is incomplete"),
+                () -> assertEquals(CheckRuns.Completeness.INCOMPLETE, result.value().completeness(),
+                        "the cut check read is incomplete"),
+                () -> assertFalse(result.value().green(), "a cut check read is never green"));
     }
 
     @Test
@@ -198,35 +240,125 @@ class GitLabCiOperationsTest {
     @Test
     @DisplayName("findPullRequests lists the merge requests of a branch with their state")
     void findListsEveryState() {
+        String sourceProject = Generators.integers(100, 999_999).next().toString();
         on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
-                json("[{\"iid\":1,\"state\":\"opened\",\"web_url\":\"" + WEB_ORIGIN + "/" + GROUP + "/" + NAME
-                        + "/-/merge_requests/1\"},"
-                        + "{\"iid\":2,\"state\":\"closed\",\"web_url\":\"" + WEB_ORIGIN + "/" + GROUP + "/"
-                        + NAME + "/-/merge_requests/2\"},"
-                        + "{\"iid\":3,\"state\":\"merged\",\"web_url\":\"" + WEB_ORIGIN + "/" + GROUP + "/"
-                        + NAME + "/-/merge_requests/3\"}]"));
+                json("[{\"iid\":1,\"state\":\"opened\",\"source_project_id\":" + sourceProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/1\"},"
+                        + "{\"iid\":2,\"state\":\"closed\",\"source_project_id\":" + sourceProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/2\"},"
+                        + "{\"iid\":3,\"state\":\"merged\",\"source_project_id\":" + sourceProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/3\"}]"));
+        on("GET", "/projects/" + sourceProject, json("{\"path_with_namespace\":\"" + GROUP + "/" + NAME + "\"}"));
 
         Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", null);
 
-        assertEquals(List.of(PullRequest.State.OPEN, PullRequest.State.CLOSED, PullRequest.State.MERGED),
-                result.value().pullRequests().stream().map(PullRequestLookup.Entry::state).toList(),
-                "the three states are read");
+        assertAll("the states read",
+                () -> assertEquals(List.of(PullRequest.State.OPEN, PullRequest.State.CLOSED, PullRequest.State.MERGED),
+                        result.value().pullRequests().stream().map(PullRequestLookup.Entry::state).toList(),
+                        "the three states are read"),
+                () -> assertEquals(1L, routing.requests().stream()
+                                .filter(request -> ("/projects/" + sourceProject).equals(request.getTarget())).count(),
+                        "distinct source projects are read once"));
     }
 
+    // contract: hand-written GitLab merge-request fixtures (target web_url + source_project_id; no live fork capture)
     @Test
-    @DisplayName("findPullRequests narrows the entries by the requested head owner")
+    @DisplayName("findPullRequests narrows a hand-written fork MR fixture by source_project_id when web_url names target")
     void findFiltersByHeadOwner() {
+        String aliceProject = Generators.integers(100, 499_999).next().toString();
+        String bobProject = Generators.integers(500_000, 999_999).next().toString();
         on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
-                json("[{\"iid\":1,\"state\":\"opened\",\"web_url\":\"" + WEB_ORIGIN + "/alice/" + NAME
-                        + "/-/merge_requests/1\"},"
-                        + "{\"iid\":2,\"state\":\"opened\",\"web_url\":\"" + WEB_ORIGIN + "/bob/" + NAME
-                        + "/-/merge_requests/2\"}]"));
+                json("[{\"iid\":1,\"state\":\"opened\",\"source_project_id\":" + aliceProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/1\"},"
+                        + "{\"iid\":2,\"state\":\"opened\",\"source_project_id\":" + bobProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/2\"}]"));
+        on("GET", "/projects/" + aliceProject, json("{\"path_with_namespace\":\"alice/" + NAME + "\"}"));
+        on("GET", "/projects/" + bobProject, json("{\"path_with_namespace\":\"bob/" + NAME + "\"}"));
 
         Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", "alice");
 
         assertEquals(List.of(1), result.value().pullRequests().stream()
                         .map(entry -> entry.reference().number()).toList(),
-                "only the requested owner's merge request is listed");
+                "only the requested fork owner matches");
+    }
+
+    @Test
+    @DisplayName("findPullRequests matches a subgroup head owner against its namespace")
+    void findMatchesSubgroupHeadOwner() {
+        String subgroupProject = Generators.integers(100, 999_999).next().toString();
+        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
+                json("[{\"iid\":1,\"state\":\"opened\",\"source_project_id\":" + subgroupProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/1\"}]"));
+        on("GET", "/projects/" + subgroupProject,
+                json("{\"path_with_namespace\":\"group/sub/" + NAME + "\"}"));
+
+        Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", "group/sub");
+
+        assertAll("the subgroup head owner",
+                () -> assertEquals(List.of(1), result.value().pullRequests().stream()
+                                .map(entry -> entry.reference().number()).toList(),
+                        "the subgroup head owner matches its entry"),
+                () -> assertTrue(result.value().complete(), "an attributed subgroup read is complete"));
+    }
+
+    @Test
+    @DisplayName("findPullRequests excludes a fork merge request when headOwner is null")
+    void findExcludesForkWhenHeadOwnerIsNull() {
+        String forkProject = Generators.integers(100, 999_999).next().toString();
+        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
+                json("[{\"iid\":1,\"state\":\"opened\",\"source_project_id\":" + forkProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/1\"}]"));
+        on("GET", "/projects/" + forkProject, json("{\"path_with_namespace\":\"forkowner/" + NAME + "\"}"));
+
+        Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", null);
+
+        assertAll("the fork when headOwner is omitted",
+                () -> assertTrue(result.value().pullRequests().isEmpty(), "a fork MR is excluded when no owner"),
+                () -> assertTrue(result.value().complete(), "excluding an attributed fork stays whole"));
+    }
+
+    @Test
+    @DisplayName("findPullRequests fails closed on a row whose source owner cannot be read")
+    void findUnattributableRowIsIncompleteAndNotAdmitted() {
+        String deletedProject = Generators.integers(100, 999_999).next().toString();
+        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
+                json("[{\"iid\":1,\"state\":\"opened\",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/1\"},"
+                        + "{\"iid\":2,\"state\":\"opened\",\"source_project_id\":" + deletedProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/2\"}]"));
+        on("GET", "/projects/" + deletedProject, Routing.json(404, "{\"message\":\"404 Project Not Found\"}"));
+
+        Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", null);
+
+        assertAll("the unattributable merge request rows",
+                () -> assertTrue(result.value().pullRequests().isEmpty(),
+                        "unattributable rows are never admitted"),
+                () -> assertFalse(result.value().complete(),
+                        "an unattributable row is never complete"),
+                () -> assertFalse(result.complete(), "the Result complete flag mirrors lookup"));
+    }
+
+    @Test
+    @DisplayName("findPullRequests keeps attributed rows when a source project response lacks path_with_namespace")
+    void findSourceProjectWithoutPathKeepsAttributedRows() {
+        String goodProject = Generators.integers(100, 499_999).next().toString();
+        String incompleteProject = Generators.integers(500_000, 999_999).next().toString();
+        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
+                json("[{\"iid\":1,\"state\":\"opened\",\"source_project_id\":" + goodProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/1\"},"
+                        + "{\"iid\":2,\"state\":\"opened\",\"source_project_id\":" + incompleteProject
+                        + ",\"web_url\":\"" + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/2\"}]"));
+        on("GET", "/projects/" + goodProject, json("{\"path_with_namespace\":\"" + GROUP + "/" + NAME + "\"}"));
+        on("GET", "/projects/" + incompleteProject, json("{\"id\":" + incompleteProject + "}"));
+
+        Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", null);
+
+        assertAll("the lookup with one incomplete source project",
+                () -> assertTrue(result.isOk(), "attributed rows stay readable"),
+                () -> assertEquals(List.of(1), result.value().pullRequests().stream()
+                        .map(entry -> entry.reference().number()).toList(), "the attributed row is retained"),
+                () -> assertFalse(result.value().complete(), "missing source path marks lookup incomplete"),
+                () -> assertFalse(result.complete(), "Result complete reflects incomplete lookup"));
     }
 
     @Test
@@ -242,19 +374,87 @@ class GitLabCiOperationsTest {
     }
 
     @Test
-    @DisplayName("closePullRequest posts the note and closes the merge request")
+    @DisplayName("closePullRequest posts the marked note and closes the merge request")
     void closePostsNoteThenCloses() {
+        String reason = Generators.nonBlankStrings().next();
         on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"opened\"}"));
+        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?per_page=100", json("[]"));
         on("POST", PROJECT + "/merge_requests/" + IID + "/notes", json("{\"id\":991}"));
         on("PUT", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"closed\"}"));
 
-        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, "closing the plan");
+        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, reason);
 
+        var noteBody = (Map<?, ?>) bodyOf(routing.requests().stream()
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/notes"))
+                .findFirst().orElseThrow());
         var closeBody = (Map<?, ?>) bodyOf(routing.requests().getLast());
         assertAll("the closed merge request",
                 () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(), "the merge request is closed"),
                 () -> assertEquals("991", result.value().commentId(), "the note id is carried"),
+                () -> assertEquals("<!-- plan-marshall:ci.pr-close -->\n" + reason, noteBody.get("body"),
+                        "the note carries the operation marker"),
                 () -> assertEquals("close", closeBody.get("state_event"), "the close event is sent"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {422, 429, 500})
+    @DisplayName("a retry while merge request stays open reuses the marked note without duplicate")
+    void retryWhileStillOpenReusesMarkedNote(int closeFailureStatus) {
+        String reason = Generators.nonBlankStrings().next();
+        String existingNotes = "[{\"id\":991,\"body\":"
+                + Json.write(PullRequestClosure.markedReason(reason)) + "}]";
+        on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"opened\"}"));
+        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?per_page=100", json("[]"));
+        on("POST", PROJECT + "/merge_requests/" + IID + "/notes", json("{\"id\":991}"));
+        on("PUT", PROJECT + "/merge_requests/" + IID,
+                Routing.response(closeFailureStatus, "{\"message\":\"close failed\"}",
+                        closeFailureStatus == 429 ? Map.of("Retry-After", "5") : Map.of()));
+
+        Result<PullRequestClosure> first = provider.closePullRequest(PULL_REQUEST, reason);
+
+        on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"opened\"}"));
+        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?per_page=100", json(existingNotes));
+        on("PUT", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"closed\"}"));
+
+        Result<PullRequestClosure> retry = provider.closePullRequest(PULL_REQUEST, reason);
+
+        long notePosts = routing.requests().stream()
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/notes"))
+                .count();
+        assertAll("the open-MR close retry after " + closeFailureStatus,
+                () -> assertSame(PullRequestClosure.Outcome.COMMENT_POSTED_CLOSE_FAILED, first.value().outcome(),
+                        "first failed close reports note posted"),
+                () -> assertSame(PullRequestClosure.Outcome.CLOSED, retry.value().outcome(),
+                        "retry closes using the existing note"),
+                () -> assertEquals("991", retry.value().commentId(), "retry preserves the first note id"),
+                () -> assertEquals(1, notePosts, "retry never posts a duplicate note"));
+    }
+
+    @Test
+    @DisplayName("a retry whose notes read is cut posts nothing new and returns unknown comment")
+    void retryWithCutNotesPostsNothingNew() {
+        on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"opened\"}"));
+        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?per_page=100",
+                Routing.response(200, "[{\"id\":100,\"body\":\"unrelated note\"}]",
+                        Map.of("Content-Type", "application/json",
+                                "Link", "<https://other.example/next>; rel=\"next\"")));
+
+        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, Generators.nonBlankStrings().next());
+
+        long notePosts = routing.requests().stream()
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/notes"))
+                .count();
+        long closePuts = routing.requests().stream()
+                .filter(request -> "PUT".equals(request.getMethod()))
+                .count();
+        assertAll("the cut notes read on close",
+                () -> assertTrue(result.isOk(), "cut read answers with closure value"),
+                () -> assertSame(PullRequestClosure.Outcome.COMMENT_POSTED_CLOSE_FAILED, result.value().outcome(),
+                        "cut read refuses posting a second note"),
+                () -> assertNull(result.value().commentId(), "unknown note leaves commentId null"),
+                () -> assertFalse(result.complete(), "cut close retry reports incomplete Result"),
+                () -> assertEquals(0, notePosts, "cut read posts no new reason note"),
+                () -> assertEquals(0, closePuts, "cut read does not close on a guess"));
     }
 
     @Test
@@ -421,12 +621,13 @@ class GitLabCiOperationsTest {
     @DisplayName("closePullRequest propagates a failed reason note")
     void closeNoteFailurePropagates() {
         on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"opened\"}"));
+        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?per_page=100", json("[]"));
         on("POST", PROJECT + "/merge_requests/" + IID + "/notes", Routing.json(500, "{}"));
 
         assertAll("the failed note",
                 () -> assertEquals(Result.Outcome.FAILED, provider.closePullRequest(PULL_REQUEST, "r").outcome(),
                         "a failed note is the operation's outcome"),
-                () -> assertEquals(2, routing.requests().size(), "no close follows a failed note"));
+                () -> assertEquals(3, routing.requests().size(), "no close follows a failed note"));
     }
 
     @Test
@@ -441,5 +642,42 @@ class GitLabCiOperationsTest {
                         provider.closePullRequest(PULL_REQUEST, " ").outcome(), "a blank reason is refused"),
                 () -> assertEquals(Result.Outcome.REJECTED, provider.cancelRun(REPOSITORY, " ").outcome(),
                         "a blank commit is refused by the cancel"));
+    }
+
+    @Test
+    @DisplayName("closePullRequest rejects another origin before anything is sent")
+    void closeAnotherOriginIsRejected() {
+        var foreign = new PullRequestRef(new RepositoryRef(FORGE, "https://gitlab.example.com", GROUP, NAME), IID);
+
+        Result<PullRequestClosure> result = provider.closePullRequest(foreign, Generators.nonBlankStrings().next());
+
+        assertAll("the foreign origin close",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "foreign origin close is rejected"),
+                () -> assertTrue(routing.requests().isEmpty(), "foreign origin close sends no request"));
+    }
+
+    @Test
+    @DisplayName("closePullRequest answers COMMENT_POSTED_CLOSE_FAILED when close fails and avoids second note on closed retry")
+    void closeFailureReturnsCommentPostedCloseFailed() {
+        String reason = Generators.nonBlankStrings().next();
+        on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"opened\"}"));
+        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?per_page=100", json("[]"));
+        on("POST", PROJECT + "/merge_requests/" + IID + "/notes", json("{\"id\":991}"));
+        on("PUT", PROJECT + "/merge_requests/" + IID, Routing.json(500, "{\"message\":\"boom\"}"));
+        on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"closed\"}"));
+
+        Result<PullRequestClosure> failed = provider.closePullRequest(PULL_REQUEST, reason);
+        Result<PullRequestClosure> retried = provider.closePullRequest(PULL_REQUEST, reason);
+
+        long notePosts = routing.requests().stream()
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/notes"))
+                .count();
+        assertAll("the failed GitLab close and closed retry",
+                () -> assertSame(PullRequestClosure.Outcome.COMMENT_POSTED_CLOSE_FAILED, failed.value().outcome(),
+                        "failed close reports note posted outcome"),
+                () -> assertEquals("991", failed.value().commentId(), "failed close preserves posted note id"),
+                () -> assertSame(PullRequestClosure.Outcome.ALREADY_CLOSED, retried.value().outcome(),
+                        "subsequent closed retry answers already closed"),
+                () -> assertEquals(1, notePosts, "subsequent retry posts no duplicate note"));
     }
 }

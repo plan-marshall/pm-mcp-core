@@ -63,8 +63,8 @@ import org.jspecify.annotations.Nullable;
  * {@code ci.pr-observe} reads the merge request (its {@code detailed_merge_status}, its author and, when merged, its
  * merge commit), the target project (its {@code merge_trains_enabled} is {@code merge_queue_required}) and, on a
  * project that uses merge trains, the target branch's merge train for this merge request's car. {@code behind} is
- * {@code detailed_merge_status} three-valued: {@code need_rebase} is {@code true}, {@code mergeable} is {@code false},
- * every other status and an answer without the member is {@code null} (module ADR {@code provider-ci/014});
+ * {@code detailed_merge_status} three-valued: {@code need_rebase} is {@code true}, and every other status
+ * ({@code mergeable} included) and an answer without the member is {@code null} (module ADR {@code provider-ci/014});
  * {@code merge_queue_required} is {@code null} where the project states none. A car of the train is {@code QUEUED}
  * whatever the merge request's state; without one, a merge request that is no longer open is {@code NOT_QUEUED},
  * because it cannot be waiting in a queue, and an open one whose train setting or train read cannot decide the question
@@ -345,11 +345,12 @@ public final class GitLabCiProvider implements CiProvider {
         if (!membership.isOk()) {
             // a 404 can mean an unavailable route or a hidden project: the absence is not complete
             return membership.outcome() == Result.Outcome.NOT_FOUND
-                    ? Result.ok(QueueMembership.absent(false)) : membership.asFailure();
+                    ? Result.ok(QueueMembership.absent(false), false) : membership.asFailure();
         }
         boolean queued = Boolean.TRUE.equals(membership.value());
-        return Result.ok(queued ? QueueMembership.queued(membership.complete())
-                : QueueMembership.absent(membership.complete()));
+        QueueMembership value = queued ? QueueMembership.queued(membership.complete())
+                : QueueMembership.absent(membership.complete());
+        return Result.ok(value, value.complete());
     }
 
     @Override
@@ -403,18 +404,24 @@ public final class GitLabCiProvider implements CiProvider {
         if (headBranch.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the head branch is never blank");
         }
-        // GitLab's source_branch filter matches the branch name only, so the entries are narrowed by the source owner
-        // the web URL names: the requested head owner, or the repository's own owner when none is named
+        // GitLab's source_branch filter matches the branch name only, so the entries are narrowed by the source
+        // project's owner namespace read from source_project_id: unattributed rows fail closed and mark incomplete
         String owner = headOwner == null || headOwner.isBlank() ? repository.ownerOrPath() : headOwner;
         Result<List<GitLabClient.MergeRequestRow>> rows = client(repository).mergeRequests(headBranch);
         if (!rows.isOk()) {
             return rows.asFailure();
         }
-        var entries = Objects.requireNonNull(rows.value()).stream()
-                .filter(row -> row.sourceOwner() == null || owner.equals(row.sourceOwner()))
-                .map(row -> new PullRequestLookup.Entry(new PullRequestRef(repository, row.iid()), row.state()))
-                .toList();
-        return Result.ok(new PullRequestLookup(entries, rows.complete()));
+        var entries = new ArrayList<PullRequestLookup.Entry>();
+        boolean unattributed = false;
+        for (GitLabClient.MergeRequestRow row : Objects.requireNonNull(rows.value())) {
+            if (row.sourceOwner() == null) {
+                unattributed = true;
+            } else if (owner.equals(row.sourceOwner())) {
+                entries.add(new PullRequestLookup.Entry(new PullRequestRef(repository, row.iid()), row.state()));
+            }
+        }
+        var lookup = new PullRequestLookup(entries, rows.complete() && !unattributed);
+        return Result.ok(lookup, lookup.complete());
     }
 
     @Override
@@ -441,11 +448,27 @@ public final class GitLabCiProvider implements CiProvider {
     }
 
     private static Result<PullRequestClosure> commentThenClose(GitLabClient client, long iid, String reason) {
-        Result<String> comment = client.mergeRequestComment(iid, reason);
-        if (!comment.isOk()) {
-            return comment.asFailure();
+        Result<List<GitLabClient.NoteRow>> existing = client.mergeRequestNotes(iid);
+        if (!existing.isOk()) {
+            return existing.asFailure();
         }
-        String commentId = Objects.requireNonNull(comment.value());
+        Optional<String> existingId = Objects.requireNonNull(existing.value()).stream()
+                .filter(row -> PullRequestClosure.matchesCloseReason(row.body(), reason))
+                .map(GitLabClient.NoteRow::id)
+                .findFirst();
+        if (existingId.isEmpty() && !existing.complete()) {
+            return Result.ok(PullRequestClosure.commentPostedCloseFailedUnknown(), false);
+        }
+        String commentId;
+        if (existingId.isPresent()) {
+            commentId = existingId.get();
+        } else {
+            Result<String> comment = client.mergeRequestComment(iid, PullRequestClosure.markedReason(reason));
+            if (!comment.isOk()) {
+                return comment.asFailure();
+            }
+            commentId = Objects.requireNonNull(comment.value());
+        }
         Result<Boolean> close = client.closeMergeRequest(iid);
         return close.isOk() ? Result.ok(PullRequestClosure.closed(commentId))
                 : Result.ok(PullRequestClosure.commentPostedCloseFailed(commentId));
@@ -515,7 +538,8 @@ public final class GitLabCiProvider implements CiProvider {
             }
             repositories.add(repository.get());
         }
-        return Result.ok(new OrganisationRepositories(repositories, page.completeness()));
+        var result = new OrganisationRepositories(repositories, page.completeness());
+        return Result.ok(result, result.completeness().complete());
     }
 
     @Override
@@ -549,7 +573,8 @@ public final class GitLabCiProvider implements CiProvider {
             }
             matches.add(new CodeSearchMatch(Objects.requireNonNull(repository.value()), hit.path(), hit.excerpt()));
         }
-        return Result.ok(new CodeSearch(matches, answer.completeness()));
+        var result = new CodeSearch(matches, answer.completeness());
+        return Result.ok(result, result.completeness().complete());
     }
 
     @Override
@@ -741,12 +766,12 @@ public final class GitLabCiProvider implements CiProvider {
     /**
      * GitLab's documented {@code detailed_merge_status} values and the answer each one gives; {@code blocked_status} and
      * {@code external_status_checks} are the names an older GitLab answers. Only {@code need_rebase} proves that the
-     * head lacks base commits and only {@code mergeable} proves that it does not: every other status says nothing about
-     * ancestry, because GitLab reports it before or beside the rebase requirement.
+     * head lacks base commits: every other status (including {@code mergeable}, because GitLab documents no evaluation
+     * order and merge-commit projects can report {@code mergeable} when behind) says nothing about ancestry.
      */
     private static final List<StatusAnswer> STATUS_ANSWERS = List.of(
             new StatusAnswer("need_rebase", Boolean.TRUE, MergeRefusal.BEHIND),
-            new StatusAnswer("mergeable", Boolean.FALSE, MergeRefusal.UNKNOWN),
+            new StatusAnswer("mergeable", null, MergeRefusal.UNKNOWN),
             new StatusAnswer("approvals_syncing", null, MergeRefusal.UNKNOWN),
             new StatusAnswer("blocked_status", null, MergeRefusal.BLOCKED),
             new StatusAnswer("checking", null, MergeRefusal.UNKNOWN),
@@ -773,9 +798,9 @@ public final class GitLabCiProvider implements CiProvider {
             new StatusAnswer("unchecked", null, MergeRefusal.UNKNOWN));
 
     /**
-     * GitLab's detailed merge status as the three-valued {@code behind}: {@code need_rebase} is {@code true},
-     * {@code mergeable} is {@code false}, and every other status — and an answer without the member — is {@code null},
-     * because the status says nothing about ancestry (module ADR {@code provider-ci/014}).
+     * GitLab's detailed merge status as the three-valued {@code behind}: {@code need_rebase} is {@code true}, and
+     * every other status ({@code mergeable} included) — and an answer without the member — is {@code null}, because no
+     * other status proves ancestry (module ADR {@code provider-ci/014}).
      */
     private static @Nullable Boolean behindOf(@Nullable String mergeStatus) {
         Optional<StatusAnswer> answer = statusAnswer(mergeStatus);

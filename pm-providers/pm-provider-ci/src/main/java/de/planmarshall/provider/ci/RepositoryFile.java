@@ -122,8 +122,9 @@ CheckRuns.Completeness completeness) {
             return Result.of(Result.Outcome.FAILED, "the file answer carries no identity, encoding or content");
         }
         if (!"base64".equals(encoding)) {
-            return Result.ok(RepositoryFile.builder().path(path).ref(ref).objectId(objectId).content("")
-                    .completeness(CheckRuns.Completeness.PROVIDER_RESULT_CAP).build());
+            RepositoryFile unencoded = RepositoryFile.builder().path(path).ref(ref).objectId(objectId).content("")
+                    .completeness(CheckRuns.Completeness.PROVIDER_RESULT_CAP).build();
+            return Result.ok(unencoded, unencoded.completeness().complete());
         }
         byte[] bytes;
         try {
@@ -131,9 +132,10 @@ CheckRuns.Completeness completeness) {
         } catch (IllegalArgumentException _) {
             return Result.of(Result.Outcome.FAILED, "the file content is not base64");
         }
-        return Result.ok(RepositoryFile.builder().path(path).ref(ref).objectId(objectId)
+        RepositoryFile file = RepositoryFile.builder().path(path).ref(ref).objectId(objectId)
                 .content(new String(bytes, StandardCharsets.UTF_8))
-                .completeness(CheckRuns.Completeness.COMPLETE).build());
+                .completeness(CheckRuns.Completeness.COMPLETE).build();
+        return Result.ok(file, file.completeness().complete());
     }
 
     /**

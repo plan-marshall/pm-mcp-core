@@ -27,8 +27,8 @@ Each adapter maps its own signal and answers `null` for the state that carries n
   commits the head does not hold), `CLEAN`, `UNSTABLE` and `HAS_HOOKS` are `false`, and `BLOCKED`, `DRAFT` and `UNKNOWN`
   are `null` (`UNKNOWN` is the state GitHub reports for a closed or merged pull request; a block or a draft says
   nothing about ancestry);
-* GitLab: `detailed_merge_status` `need_rebase` is `true`, `mergeable` is `false`, and every other status — and an answer
-  without the member — is `null`.
+* GitLab: `detailed_merge_status` `need_rebase` is `true`, and every other status (`mergeable` included) — and an
+  answer without the member — is `null`.
 
 A consumer that treats `null` as `false` does so in its own code and names the choice; the contract never makes it.
 
@@ -42,14 +42,12 @@ rebase question only where the status itself settles it:
 |`detailed_merge_status` |`behind` |What the status proves
 
 |`need_rebase` |`true` |the head must be rebased: GitLab reports it when the rebase requirement is unmet
-|`mergeable` |`false` |the branch can merge cleanly into the target branch, which is reported once the rebase
-requirement was evaluated and is met
-|every other status — `approvals_syncing`, `checking`, `preparing`, `unchecked`, `ci_must_pass`, `ci_still_running`,
-`status_checks_must_pass`, `external_status_checks`, `conflict`, `draft_status`, `not_approved`, `requested_changes`,
-`discussions_not_resolved`, `merge_time`, `merge_request_blocked`, `blocked_status`, `not_open`, `commits_status`,
-`jira_association_missing`, `locked_paths`, `locked_lfs_files`, `security_policy_pipeline_check`,
-`security_policy_violations`, `title_regex` |`null` |nothing about ancestry: GitLab reports the status before, beside or
-instead of the rebase answer
+|every other status — `mergeable`, `approvals_syncing`, `checking`, `preparing`, `unchecked`, `ci_must_pass`,
+`ci_still_running`, `status_checks_must_pass`, `external_status_checks`, `conflict`, `draft_status`, `not_approved`,
+`requested_changes`, `discussions_not_resolved`, `merge_time`, `merge_request_blocked`, `blocked_status`, `not_open`,
+`commits_status`, `jira_association_missing`, `locked_paths`, `locked_lfs_files`, `security_policy_pipeline_check`,
+`security_policy_violations`, `title_regex` |`null` |nothing about ancestry: GitLab publishes no evaluation order for
+`detailed_merge_status`, and under merge-commit mode a head behind base can still be `mergeable`
 |===
 
 `blocked_status` and `external_status_checks` are the names an older GitLab answers; the adapter keeps them beside the
@@ -66,12 +64,10 @@ answered absence, and never a decision.
 * *An enum `BEHIND`/`UP_TO_DATE`/`UNKNOWN`.* Rejected: it puts a third name where the specification, the store and every
   consumer already spell the third state as `null`, and it would need a mapping in the consumer's own JSON.
 * *Optional&lt;Boolean&gt;.* Rejected: `Optional` is a return type only, never a record component (repository ADR 013).
-* *Drop `false` for every GitLab status, keeping only `need_rebase`.* This is the fallback PLAN-PV-11 named for the case
-  in which GitLab's documentation shows nothing about the order of evaluation. It was not taken: the documentation does
-  not publish an order, but it does say that `need_rebase` is the unmet rebase requirement and that `mergeable` means
-  the branch can merge cleanly into the target, which a branch that still had to be rebased could not do. The reading is
-  recorded as an assumption above; because nothing detects an evaluation order, a reordered GitLab needs a change of the
-  catalogue, and until then the table's answer stands.
+* *Drop `false` for every GitLab status, keeping only `need_rebase`.* **Fallback taken (PLAN-PV-14, D7, 2026-12-14):**
+  GitLab's documentation of `detailed_merge_status` publishes no evaluation order, and under merge-commit mode a merge
+  request behind the target branch is still `mergeable`. Mapping `mergeable` to `false` therefore overclaimed ancestry;
+  every GitLab status other than `need_rebase` now answers `null`.
 
 == Consequences
 

@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-PV-05",
+  "slug": "forgejo-provider",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-pv-05-forgejo-provider",
+  "pr": "918",
+  "landing": "landings/PLAN-PV-05.md",
+  "seq": 5
+}

@@ -65,18 +65,24 @@ Five deliverables, one commit per concern, in this order. Each re-reads its poin
 - **Operator decisions still owed (R07):** none.
 - Operator (2026-12-11, grilling pass 2, H7): the lifecycle state `upgrading` is left out until the runtime-update work exists (the old PLAN-CL-28, moved to the project's milestone planning); the state record holds `running`, `draining` and `stopping`, and no test names `upgrading`.
 - Orchestrator (2026-12-11, grilling pass 4, D-14, ~75 %): deliverable 5 builds the runtime half (its status answer with the late heartbeat) and a pure classifier over values; the round trip that probes the runtime is owed to `plan-marshall/pm-mcp-clients`.
-- **ADR rule (R11):** the next free number in `pm-runtime/doc/adr/runtime-start/` at outline time (the last seen is `026`), renumbered against `origin/main` before finalize and after every rebase.
+- **ADR rule (R11):** the next free number in `pm-runtime/doc/adr/runtime-start/` at outline time (the last seen is `028`, so `029` at the head of 2026-12-14), renumbered against `origin/main` before finalize and after every rebase.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin is added; `pom.xml` is not edited. `OutboundCallsArchTest` is unchanged: this plan opens no connection. Shipped `.properties` and `.schema.json` files stay byte-stable.
 - Where the project analyses its pull requests with Sonar (read it over plain HTTP: `pullRequest=N`, never `branch=<feature>`): an open Sonar issue is fixed in a pushed commit, or dismissed with a stated reason recorded as `{issue-key}: {reason}` and transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
 
 ## Claim Labels
 
 - OBSERVED: `RuntimeDrain.java:116` (`isDraining()`) and `:128` (`drain()`) are its only public acts, with `EXIT_DRAINED`; it has no `now`, withdrawal, restart, exit 75 or who-asked.
+  - verdict: corroborated | checked_at: e2505bb40 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: RuntimeDrain.java:116 isDraining and :128 drain are the only public acts; EXIT_DRAINED 0 the sole exit; no now, withdraw, restart, 75 or who-asked
 - OBSERVED: `DrainParticipant` has no readmit call; its implementors are `JobDrainParticipant` (`runtime/start`) and `WorkerDrainParticipant` (`runtime/worker`).
-- OBSERVED: no `runtime_stop_requested` or `runtime_stop_withdrawn` event and no lifecycle-state type exists in main (`12-machine-stores.adoc:358` names the records).
-- OBSERVED: `RuntimeSelfWatch.java:250` `late()` returns `LateHeartbeat(name, age)`; `runtime-start.adoc:666` says the status report "not responding" that consumes it is not built yet.
-- OBSERVED: `doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc:58-83` holds the contract of the self-watch, the drain, stop and restart; the exit code 75 and the unit's restart policy are stated there.
-- HYPOTHESIS: `ServiceUnitInstaller` writes the unit with `Restart=on-failure` and the plist `KeepAlive` with `SuccessfulExit: false`, so exit 75 restarts the service — verify-first by reading the writer; a missing policy adds `ServiceUnitInstaller.java` to the surface.
+  - verdict: corroborated | checked_at: e2505bb40 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: DrainParticipant has no readmit; implementors Job and Worker; test implementors FakeParticipant :402 and NeverQuiet in RuntimeChildProcess :506 added to the surface
+- OBSERVED: no `runtime_stop_requested` or `runtime_stop_withdrawn` event and no lifecycle-state type exists in main (`doc/specification/store-schemas/12-machine-stores.adoc:361` names the records).
+  - verdict: corroborated | checked_at: e2505bb40 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no runtime_stop_requested or lifecycle type in code; records named at store-schemas/12-machine-stores.adoc:361, citation corrected from :358
+- OBSERVED: `RuntimeSelfWatch.java:250` `late()` returns a list of `LateHeartbeat(name, age)`; `pm-runtime/doc/developer/runtime-start.adoc:711-712` says the status report "not responding" that consumes it is not built yet.
+  - verdict: corroborated | checked_at: e2505bb40 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: RuntimeSelfWatch.java:250 late() returns a list of LateHeartbeat; runtime-start.adoc:711-712 says not built yet, citation corrected from :666
+- OBSERVED: `doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc:61-85` holds the contract of the self-watch (`:61-67`), the drain, stop and restart (`:78-82`) and the status report "not responding" (`:85`); the exit code 75 and the unit's restart policy are stated at `:82`.
+  - verdict: corroborated | checked_at: e2505bb40 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: contract at 01-startup-recovery-drain.adoc:61-85, exit code 75 and restart policy at :82; citation corrected from :58-83
+- OBSERVED: the unit's restart policy is written by `ServiceUnitFile.java` (launchd template `:59-79` with `KeepAlive` and `SuccessfulExit` false at `:72-75`; systemd template `:81-91` with `Restart=on-failure` at `:87`), which `ServiceUnitInstaller` (`:49`) installs; the policy is present, so neither file needs an edit on this account (read at `e2505bb40`, 2026-12-14).
+  - verdict: corroborated | checked_at: e2505bb40 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: restart policy written by ServiceUnitFile.java launchd :59-79 and systemd :81-91, Restart=on-failure at :87; installer needs no edit
 - HYPOTHESIS: the runtime's privilege check is a port the assembly implements and none exists in `pm-runtime` yet — verify-first; if the check exists, the plan calls it.
 - Verify-first clause: the outline reads the drain, its participants and the specification points above at the head of `main` before it scopes; a refutation loops back to re-scope.
 
@@ -88,6 +94,9 @@ Declared by file. Exact names of new types are settled at the outline.
 - OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/start/DrainParticipant.java`
 - OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/start/JobDrainParticipant.java`
 - OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerDrainParticipant.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/job/SubprocessJobRunner.java` [append] (the inverse of `stopAdmitting()` at `:1145` that a readmit needs; added at the re-grounding of 2026-12-14)
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerSupervisor.java` [append] (the inverse of `stopAdmitting()` at `:276-277`, the `admitting` field `:93`; added at the re-grounding of 2026-12-14)
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeChildProcess.java` [append] (the test implementor `NeverQuiet` of `DrainParticipant` at `:506` takes the new call; `RuntimeDrainTest.FakeParticipant` at `:402` is in a listed file)
 - HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeLifecycle.java` (new)
 - HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeControl.java` (new)
 - HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeRestart.java` (new)
@@ -108,7 +117,7 @@ Declared by file. Exact names of new types are settled at the outline.
 - OBSERVED: `doc/log-messages/pm-runtime.adoc`, the generated listing of the module's log messages, regenerated by the holder test (R12)
 - OBSERVED: `doc/Traceability.adoc` [append]
 
-Not surface (R19): `RuntimeSelfWatch.java`, `StalledScopeDetector.java` (read only), `ServiceUnitInstaller.java` unless the verify-first clause finds the restart policy missing, `OutboundCallsArchTest.java`, `doc/plans/README.adoc` (the row stays `open`: tasks 5 and 6 stay in the package, deferred out of this epic to the project's milestone planning (operator 2026-12-11; open question `registry-credential` of the documentation repository, revisited after the runtime's first usage)).
+Not surface (R19): `RuntimeSelfWatch.java`, `StalledScopeDetector.java` (read only), `ServiceUnitInstaller.java` and `ServiceUnitFile.java` (the restart policy is present, read 2026-12-14), `OutboundCallsArchTest.java`, `doc/plans/README.adoc` (the row stays `open`: tasks 5 and 6 stay in the package, deferred out of this epic to the project's milestone planning (operator 2026-12-11; open question `registry-credential` of the documentation repository, revisited after the runtime's first usage)).
 
 ## Dependencies and Sequencing
 

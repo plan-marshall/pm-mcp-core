@@ -90,15 +90,30 @@ class CiOperationValuesTest {
     void closureCarriesItsComment() {
         String id = word();
 
+        String reasonWord = word();
+        String reason = reasonWord + " " + word();
+        String unrelatedMarkedBody = PullRequestClosure.CLOSE_MARKER + "\n" + word() + " " + reasonWord;
+
         assertAll("the closure",
                 () -> assertEquals(PullRequestClosure.Outcome.CLOSED, PullRequestClosure.closed(id).outcome(),
                         "the closed outcome is carried"),
                 () -> assertEquals(id, PullRequestClosure.closed(id).commentId(), "the comment id is carried"),
                 () -> assertEquals(PullRequestClosure.Outcome.ALREADY_CLOSED,
                         PullRequestClosure.alreadyClosed().outcome(), "the already-closed outcome is carried"),
+                () -> assertEquals(PullRequestClosure.Outcome.COMMENT_POSTED_CLOSE_FAILED,
+                        PullRequestClosure.commentPostedCloseFailedUnknown().outcome(),
+                        "unknown close-failed outcome is kept"),
+                () -> assertTrue(PullRequestClosure.matchesCloseReason(
+                                PullRequestClosure.markedReason(reason), reason),
+                        "marked reason matches its own text"),
+                () -> assertFalse(PullRequestClosure.matchesCloseReason(unrelatedMarkedBody, reasonWord),
+                        "unrelated marked comment does not match substring"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new PullRequestClosure(PullRequestClosure.Outcome.CLOSED, null),
-                        "a posted comment carries its id"));
+                        "a posted comment carries its id"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> PullRequestClosure.commentPostedCloseFailed(" "),
+                        "a blank comment id is always refused"));
     }
 
     @Test
@@ -183,6 +198,7 @@ class CiOperationValuesTest {
 
         assertAll("the decoded file",
                 () -> assertTrue(read.isOk(), "a base64 answer is a value"),
+                () -> assertTrue(read.complete(), "a decoded file result is complete"),
                 () -> assertEquals("hello", read.value().content(), "the base64 content is decoded"),
                 () -> assertEquals(path, read.value().path(), "the path the read addressed is carried"),
                 () -> assertEquals(CheckRuns.Completeness.COMPLETE, read.value().completeness(),
@@ -198,6 +214,7 @@ class CiOperationValuesTest {
 
         assertAll("the file without content",
                 () -> assertTrue(read.isOk(), "a file beyond the inline limit is a value"),
+                () -> assertFalse(read.complete(), "an unencoded file result is incomplete"),
                 () -> assertEquals(CheckRuns.Completeness.PROVIDER_RESULT_CAP, read.value().completeness(),
                         "a file without inline content is provider_result_cap"),
                 () -> assertTrue(read.value().content().isEmpty(), "no content is claimed for it"));

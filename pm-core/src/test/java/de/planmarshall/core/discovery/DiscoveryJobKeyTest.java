@@ -332,6 +332,39 @@ class DiscoveryJobKeyTest {
         }
     }
 
+    @Nested
+    @DisplayName("the files the set leaves out")
+    class FilesOutsideTheSet {
+
+        @Test
+        @DisplayName("leaves a catalog no settings file names out of the Gradle set")
+        void leavesAnUnnamedCatalogOut() {
+            var files = new LinkedHashMap<>(gradleFiles());
+            files.put("other.toml", bytes("# a catalog no settings file names\n"));
+            var key = DiscoveryJobKey.of(GRADLE, files,
+                    DiscoveryTemplates.compiledDefault(GRADLE).orElseThrow(), digest(), digest());
+            var without = DiscoveryJobKey.of(GRADLE, gradleFiles(),
+                    DiscoveryTemplates.compiledDefault(GRADLE).orElseThrow(), key.environmentDigest(),
+                    key.settingsDigest());
+
+            assertEquals(without.descriptorDigest(), key.descriptorDigest(),
+                    "A .toml no settings file names is no Gradle input");
+        }
+
+        @Test
+        @DisplayName("leaves an XML file that is no pom out of the Maven set")
+        void leavesAnOrdinaryXmlOut() {
+            var files = new LinkedHashMap<>(mavenFiles());
+            files.put("config.xml", bytes("<config/>"));
+            var key = DiscoveryJobKey.of(MAVEN, files, mavenTemplate(), digest(), digest());
+            var without = DiscoveryJobKey.of(MAVEN, mavenFiles(), mavenTemplate(), key.environmentDigest(),
+                    key.settingsDigest());
+
+            assertEquals(without.descriptorDigest(), key.descriptorDigest(),
+                    "An .xml that is no pom.xml is no Maven input");
+        }
+    }
+
     @Test
     @DisplayName("tells two templates apart that differ only in the module group's boundary")
     void tellsTwoTemplatesApartByTheGroupBoundary() {

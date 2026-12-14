@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-29",
+  "slug": "cleanup-residue-sweeps-and-settings",
+  "workstream": "WS-05",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-29-cleanup-residue-sweeps-and-settings",
+  "pr": "925",
+  "landing": "landings/PLAN-CL-29.md",
+  "seq": 29
+}

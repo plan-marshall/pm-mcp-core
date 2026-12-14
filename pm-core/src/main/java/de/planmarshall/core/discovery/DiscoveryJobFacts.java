@@ -67,9 +67,9 @@ import de.planmarshall.core.store.ProjectEnrolment;
 public final class DiscoveryJobFacts {
 
     /**
-     * The job id a job that never started is recorded under: the build-kind prefix and sixteen zeros, which no
-     * allocation of {@code JobRecordStore.allocate} produces and which the {@code job_facts} schema admits. The ADR
-     * {@code core-discovery/006} names it as the reserved entry.
+     * The job id a job that never started is recorded under: the build-kind prefix and sixteen zeros, which the
+     * {@code job_facts} schema admits and which an allocation of {@code JobRecordStore.allocate} can draw only with a
+     * 2^-64 probability. The ADR {@code core-discovery/006} names it as the reserved entry.
      */
     public static final String RESERVED_JOB_ID = "b-0000000000000000";
 
@@ -102,8 +102,8 @@ public final class DiscoveryJobFacts {
         /**
          * @throws NullPointerException     if the build system, the template, the key or the outcome is {@code null}
          * @throws IllegalArgumentException if the template is blank, the job id is set and no discovery job id, the
-         *                                  outcome ran and carries a diagnostic, or the job did not run and states
-         *                                  module output
+         *                                  outcome ran without a job id, the outcome ran and carries a diagnostic, or the
+         *                                  job did not run and states module output
          */
         public JobOutcome {
             Objects.requireNonNull(buildSystem, "buildSystem");
@@ -115,6 +115,9 @@ public final class DiscoveryJobFacts {
             }
             if (jobId != null && !jobId.matches("[bcgp]-[0-9a-f]{16}")) {
                 throw new IllegalArgumentException("Not a discovery job id (^[bcgp]-[0-9a-f]{16}$): " + jobId);
+            }
+            if (outcome == DiscoveryJobOutput.Outcome.RAN && jobId == null) {
+                throw new IllegalArgumentException("A job that ran carries its allocated job id");
             }
             if (outcome == DiscoveryJobOutput.Outcome.RAN && diagnostic != null) {
                 throw new IllegalArgumentException("A job that ran states no reason why it did not");

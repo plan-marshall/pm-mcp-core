@@ -808,7 +808,8 @@ link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#the-closed-un
 Answer],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/020-an-incomplete-check-read-is-never-green.adoc[ADR provider-ci/020],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/021-the-comment-precedes-the-close-and-a-retry-reads-first.adoc[ADR provider-ci/021],
-link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/022-the-closed-unsupported-answer-is-its-own-outcome.adoc[ADR provider-ci/022]
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/022-the-closed-unsupported-answer-is-its-own-outcome.adoc[ADR provider-ci/022],
+link:../pm-providers/pm-provider-gitlab/doc/adr/provider-gitlab/001-the-head-owner-is-read-from-the-source-project.adoc[ADR provider-gitlab/001]
 
 Implementation (Forgejo as a CI provider: the issue source and the pull-request reads of the contract over the Forgejo
 REST API (`/api/v1`) with the native variant only — `ci.whoami` on `GET /user` with the token kind
@@ -2308,7 +2309,8 @@ link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/g
 Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[CI Provider Contract Developer Guide § The Granted Reads Beyond the Project],
 link:../pm-providers/pm-provider-github/doc/developer/provider-github.adoc[`provider-github` Developer Guide § The Granted Reads Beyond the Project],
 link:../pm-providers/pm-provider-gitlab/doc/developer/provider-gitlab.adoc[`provider-gitlab` Developer Guide § The Granted Reads Beyond the Project],
-link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023]
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/001-a-granted-query-holds-no-scope-of-its-own.adoc[ADR provider-github/001]
 
 Implementation (Forgejo, the provider module of Codeberg and every Forgejo or Gitea forge, on the native variant only:
 `ci.whoami` on `GET /user` with the token kind `forgejo_access_token`, the issue source `ci.issue-view` and
@@ -2730,7 +2732,8 @@ link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/g
 link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiOperationValuesTest.java[CiOperationValuesTest]
 
 Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[CI Provider Contract Developer Guide § The Granted Reads Beyond the Project],
-link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023]
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/001-a-granted-query-holds-no-scope-of-its-own.adoc[ADR provider-github/001]
 
 [#PM-SEC-3]
 === PM-SEC-3: Operator Channel Isolation (Operator CLI & Paired Web Devices)
@@ -3915,6 +3918,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/GuardEvaluator
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/DerivedFactGuards.java[DerivedFactGuards],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/LoopBackBudget.java[LoopBackBudget],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/WorkflowDiagramGenerator.java[WorkflowDiagramGenerator],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/UnitLayoutGraph.java[UnitLayoutGraph],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java[PlanInstanceComposer],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceStore.java[PlanInstanceStore],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessStates.java[PlanProcessStates],
@@ -3933,6 +3937,9 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/EngineEventTes
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/LoopBackBudgetTest.java[LoopBackBudgetTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/WorkflowDiagramGeneratorTest.java[WorkflowDiagramGeneratorTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/StateKindTest.java[StateKindTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/UnitLayoutGraphTest.java[UnitLayoutGraphTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/PositionedLayoutTest.java[PositionedLayoutTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/TextWidthTest.java[TextWidthTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComposerTest.java[PlanInstanceComposerTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceStoreTest.java[PlanInstanceStoreTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceResourcesTest.java[PlanInstanceResourcesTest],
@@ -3966,15 +3973,17 @@ link:../pm-workflow/doc/adr/workflow-verify/040-a-reason-routed-as-an-outcome-is
 link:../pm-core/doc/adr/core-store/080-the-reason-is-an-optional-member-of-the-left-line.adoc[ADR core-store/080]
 
 Implementation (the positioned layout of a unit and of a change map: the neutral graph of nodes `{id, kind, label}` and
-edges `{from, to, kind, label}` the two graph adapters read into; the layered layout, which assigns the layers by longest
+edges `{from, to, kind, label}` the graph adapters read into; the layered layout, which assigns the layers by longest
 path, breaks a cycle by reversing each back edge a depth-first search from the first node finds in declaration order,
 orders each layer by four barycentre sweeps compared as integer ratios with every tie broken by declaration order, and
-routes each edge as a polyline through one bend point per crossed layer; the advance-width table of the diagram font
-compiled into the generator, with the wrapping at word boundaries and the word cut with an ellipsis; the form
-`{width, height, direction, nodes[], edges[]}` written with the streaming `JsonGenerator` of `jackson-core` in the
-specification's field order; and the bound of 200 nodes, above which the answer is `too_large` with the node count; the
-unit adapter and the change-map adapter that read their graph into the neutral one are staged: PLAN-V2-292 and
-PLAN-V2-78): link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/LayoutGraph.java[LayoutGraph],
+routes each edge as an axis-aligned polyline through a free corridor of every crossed layer, so no segment crosses a box;
+the advance-width table of the diagram font compiled into the generator, with the wrapping at word boundaries, the word
+cut with an ellipsis and the ellipsis at its real advance; the form `{width, height, direction, nodes[], edges[]}`
+written with the streaming `JsonGenerator` of `jackson-core` in the specification's field order; and the bound of 200
+nodes, above which the answer is `too_large` with the node count; the unit adapter of a verified unit, `UnitLayoutGraph`,
+is implemented, and the change map's adapter is staged: PLAN-CL-49):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/LayoutGraph.java[LayoutGraph],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/UnitLayoutGraph.java[UnitLayoutGraph],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/PositionedLayout.java[PositionedLayout],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/TextWidth.java[TextWidth],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/DiagramFormWriter.java[DiagramFormWriter]
@@ -4377,6 +4386,8 @@ link:../pm-core/src/main/java/de/planmarshall/core/domain/DeclarativeDomainAxisA
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainCatalog.java[DomainCatalog],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/BuildRoutingAxis.java[BuildRoutingAxis],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DeclarativeBuildSystemAxisB.java[DeclarativeBuildSystemAxisB],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/RoutePrecedenceRule.java[RoutePrecedenceRule],
+link:../pm-core/src/main/java/de/planmarshall/core/architecture/ResolverEnablement.java[ResolverEnablement],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/EdgeDerivationAxis.java[EdgeDerivationAxis],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/PathOwnershipAxis.java[PathOwnershipAxis],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DeclarativeDomainAxisD.java[DeclarativeDomainAxisD],
@@ -4393,8 +4404,10 @@ link:../pm-core/src/main/java/de/planmarshall/core/domain/WorkspaceDiscoveryCont
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorValidatorTest.java[DomainDescriptorValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorSchemaParityTest.java[DomainDescriptorSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DiscoveredModuleFactsTest.java[DiscoveredModuleFactsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DiscoveryJobOutputTest.java[DiscoveryJobOutputTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/SkillLoadingAxisTest.java[SkillLoadingAxisTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeBuildSystemAxisBTest.java[DeclarativeBuildSystemAxisBTest],
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/ResolverEnablementTest.java[ResolverEnablementTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeDomainAxisDTest.java[DeclarativeDomainAxisDTest],
 link:../pm-core/src/test/java/de/planmarshall/core/guard/DomainArchitectureDirectionArchTest.java[DomainArchitectureDirectionArchTest]
 
@@ -4402,7 +4415,8 @@ Documentation: link:../pm-core/doc/developer/core-domain.adoc[Core Domain Develo
 link:../pm-core/doc/adr/core-domain/001-the-module-record-carries-a-build-systems-array.adoc[ADR core-domain/001],
 link:../pm-core/doc/adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
 link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003],
-link:../pm-core/doc/adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004]
+link:../pm-core/doc/adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
+link:../pm-core/doc/adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]
 
 [#PM-EXT-2]
 === PM-EXT-2: Provenance-Preserving Edge Derivation & Path Attribution Merges
@@ -4435,7 +4449,8 @@ link:../pm-core/doc/adr/core-architecture/002-the-merges-report-every-drop-and-n
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-3[PM-EXT-3]
 
-Implementation (the server-owned module discovery: the live crawl of a confined project root, the module-set rule of the reactor plus independent roots, the confined and size-bounded read of every descriptor and document, the compiled-in descriptor parsers of Maven, Gradle, npm and pyproject, and the file-tree scans of the documentation and marshall-plugin modules, producing the module facts Axis A evaluates keyed by the live descriptor tree hash; the snapshot written as the `module_discovery` derived fact through `DerivedFactStore`, with the coordinates, the reactor parent, the component references and the per-module descriptor hash; the build map, `derive-verification`, the start of the enrolled discovery jobs and the `pm://architecture/*` resources are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java[ModuleDiscovery],
+Implementation (the server-owned module discovery: the live crawl of a confined project root, the module-set rule of the reactor plus independent roots, the confined and size-bounded read of every descriptor and document, the compiled-in descriptor parsers of Maven, Gradle, npm and pyproject, and the file-tree scans of the documentation and marshall-plugin modules, producing the module facts Axis A evaluates keyed by the live descriptor tree hash; the snapshot written as the `module_discovery` derived fact through `DerivedFactStore`, with the coordinates, the reactor parent, the component references and the per-module descriptor hash; the start of the
+enrolled discovery jobs and the `pm://architecture/*` resources are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java[ModuleDiscovery],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoverySnapshot.java[ModuleDiscoverySnapshot],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoveryFact.java[ModuleDiscoveryFact],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ConfinedFiles.java[ConfinedFiles],
@@ -4460,6 +4475,21 @@ link:../pm-core/src/main/java/de/planmarshall/core/discovery/GradleDiscoveryOutp
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryJobFacts.java[DiscoveryJobFacts],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveryJobOutput.java[DiscoveryJobOutput]
 
+Implementation (the build map and `derive-verification`: the fail-closed read of `.marshall/config/build-map.json`
+through the closed schema with the `build_map_unseeded` and `build_map_invalid` refusals, the cross-domain route
+precedence over the one `RoutePrecedenceRule` of `core.domain`, the owning-module lookup over the union of the module
+roots and the surviving claims of `PathAttributionMerge`, and the derivation over a task's paths to the canonical command
+set, the validating domain verbs of a `none` path, the whole-tree widening of a build system whose discovery job could not
+run, and the unverified paths; the seeding, write-once and reseed of the file, the Failsafe route's seeding and the call
+sites of the planning phases are not built here): link:../pm-core/src/main/java/de/planmarshall/core/discovery/BuildMapReader.java[BuildMapReader],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/BuildMap.java[BuildMap],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/BuildMapEntry.java[BuildMapEntry],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/BuildMapRefusal.java[BuildMapRefusal],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/RoutePrecedence.java[RoutePrecedence],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/OwningModule.java[OwningModule],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/VerificationPlan.java[VerificationPlan],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/DeriveVerification.java[DeriveVerification]
+
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryTest.java[ModuleDiscoveryTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryFactTest.java[ModuleDiscoveryFactTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoverySnapshotTest.java[ModuleDiscoverySnapshotTest],
@@ -4477,7 +4507,10 @@ link:../pm-core/src/test/java/de/planmarshall/core/discovery/DiscoveryTemplatesT
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/DiscoveryJobKeyTest.java[DiscoveryJobKeyTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/MavenDiscoveryOutputParserTest.java[MavenDiscoveryOutputParserTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/GradleDiscoveryOutputParserTest.java[GradleDiscoveryOutputParserTest],
-link:../pm-core/src/test/java/de/planmarshall/core/discovery/DiscoveryJobFactsTest.java[DiscoveryJobFactsTest]
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/DiscoveryJobFactsTest.java[DiscoveryJobFactsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/BuildMapReaderTest.java[BuildMapReaderTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/RoutePrecedenceTest.java[RoutePrecedenceTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/DeriveVerificationTest.java[DeriveVerificationTest]
 
 Documentation: link:../pm-core/doc/developer/core-discovery.adoc[Core Discovery Developer Guide],
 link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide],
@@ -4486,7 +4519,9 @@ link:../pm-core/doc/adr/core-discovery/002-the-toml-reader-is-a-strict-subset-wi
 link:../pm-core/doc/adr/core-discovery/003-a-malformed-descriptor-is-a-diagnostic-not-an-abort.adoc[ADR core-discovery/003],
 link:../pm-core/doc/adr/core-discovery/004-the-snapshot-returns-the-schema-members-and-the-store-writes-it.adoc[ADR core-discovery/004],
 link:../pm-core/doc/adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[ADR core-discovery/005],
-link:../pm-core/doc/adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR core-discovery/006]
+link:../pm-core/doc/adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR core-discovery/006],
+link:../pm-core/doc/adr/core-discovery/007-the-build-map-is-read-fail-closed.adoc[ADR core-discovery/007],
+link:../pm-core/doc/adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]
 
 [#PM-EXT-6]
 === PM-EXT-6: Configuration Split by Owner Class (Team, Operator, Server State)

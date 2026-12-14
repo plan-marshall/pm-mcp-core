@@ -40,7 +40,11 @@
  * sweeps and routes each edge as a polyline, and answers the {@link de.planmarshall.workflow.diagram.LayoutForm} that
  * {@link de.planmarshall.workflow.diagram.DiagramFormWriter} writes as JSON. The neutral graph is the seam to the two
  * graphs of the specification, the states of a unit addressed by the {@code node_id} of the process tree and the modules
- * of a plan's change map; the layout knows neither. Every width comes from
+ * of a plan's change map; the layout knows neither.
+ * {@link de.planmarshall.workflow.diagram.UnitLayoutGraph} is that seam's unit adapter: it reads the states and the
+ * outcome transitions of a verified unit into the neutral graph, taking every identity from a function the caller
+ * supplies and leaving the states an instance pruned out, so a node of the layout is the node of the process tree the
+ * operator sees. Every width comes from
  * {@link de.planmarshall.workflow.diagram.TextWidth}, whose advance-width table is compiled into the generator, so no
  * font file is read at run time. The server sends no drawing markup.
  * <p>
