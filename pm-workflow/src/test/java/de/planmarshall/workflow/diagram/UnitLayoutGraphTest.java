@@ -199,11 +199,14 @@ class UnitLayoutGraphTest {
         @Test
         @DisplayName("puts the start state first, whatever its declaration position")
         void putsTheStartStateFirst() {
-            var graph = UnitLayoutGraph.of(UnitLayoutFixtures.unit(), UnitLayoutFixtures.IDENTITY);
+            var graph = UnitLayoutGraph.of(UnitLayoutFixtures.startNotFirst(), UnitLayoutFixtures.IDENTITY);
 
-            var start = UnitLayoutFixtures.unit().startState();
-
-            assertEquals(start, graph.nodes().get(0).id(), "the start state is the first node");
+            assertAll("The order of a unit whose start state is declared late",
+                    () -> assertEquals(UnitLayoutFixtures.UNORDERED_IDS,
+                            graph.nodes().stream().map(LayoutGraph.Node::id).toList(),
+                            "the start state comes first, the rest follow"),
+                    () -> assertEquals("order.second", graph.nodes().get(0).id(),
+                            "the start state is the first node"));
         }
     }
 

@@ -50,6 +50,34 @@ final class UnitLayoutFixtures {
     static final List<String> STATE_IDS = List.of("review.entry", "review.prepare", "build.compile", "build.compose",
             "build.implement", "build.judge", "build.commit", "review.ask", "diagram.done", "diagram.failed");
 
+    /** The states of {@link #startNotFirst()}, the start state declared after another state. */
+    static final List<String> UNORDERED_IDS = List.of("order.second", "order.first");
+
+    /**
+     * A unit whose start state is declared after another state, written for the order test of the adapter: a fixture
+     * whose start state happens to be declared first could not show that the adapter puts the start state first.
+     */
+    private static final String START_NOT_FIRST = """
+            ---
+            name: layout.order
+            description: A unit written for the unit layout adapter tests.
+            type: task
+            icon: unit.task
+            exit: done
+            exit: failed
+            modification_date: 2026-01-15
+            version: 0.1.0
+            author: plan-marshall
+            ---
+            workflow layout.order version 1 format 1
+            scope subworkflow
+            start order.second
+
+            state order.first terminal done success
+
+            state order.second terminal failed failure
+            """;
+
     /** The kind of every state of the fixture unit, as the diagrams name it. */
     static final Map<String, String> KINDS = Map.ofEntries(
             Map.entry("review.entry", "link"),
@@ -92,6 +120,11 @@ final class UnitLayoutFixtures {
     /** @return the verified fixture unit the adapter reads */
     static WorkflowDefinition unit() {
         return DiagramFixtures.fixture();
+    }
+
+    /** @return a unit whose start state is declared after another state */
+    static WorkflowDefinition startNotFirst() {
+        return DiagramFixtures.parse("layout-order.pmwf", START_NOT_FIRST);
     }
 
     /** @return the pruned state set of a caller that leaves {@link #PRUNED} out */
