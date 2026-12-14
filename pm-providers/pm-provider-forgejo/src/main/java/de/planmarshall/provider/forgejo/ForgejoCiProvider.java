@@ -194,7 +194,7 @@ public final class ForgejoCiProvider implements CiProvider {
         ForgejoClient.PullRequestPayload payload = Objects.requireNonNull(read.value());
         return Result.ok(PullRequestObservation.builder().prState(payload.state())
                 .baseBranch(payload.baseBranch()).queueState(PullRequestObservation.QueueState.NOT_QUEUED)
-                .behind(behindOf(payload)).mergeQueueRequired(null)
+                .behind(behindOf(payload).orElse(null)).mergeQueueRequired(null)
                 .mergeCommitSha(payload.merged() ? payload.mergeCommitSha() : null)
                 .headSha(payload.headSha()).observedAt(Instant.now())
                 .build());
@@ -274,11 +274,11 @@ public final class ForgejoCiProvider implements CiProvider {
      * @param payload the pull-request read
      * @return the three-valued {@code behind}
      */
-    private static @Nullable Boolean behindOf(ForgejoClient.PullRequestPayload payload) {
+    private static Optional<Boolean> behindOf(ForgejoClient.PullRequestPayload payload) {
         if (payload.mergeable() == null || payload.mergeBase() == null || payload.baseSha() == null) {
-            return null;
+            return Optional.empty();
         }
-        return !payload.mergeBase().equals(payload.baseSha());
+        return Optional.of(!payload.mergeBase().equals(payload.baseSha()));
     }
 
     /**

@@ -313,6 +313,15 @@ class ForgejoHostProbeTest {
     }
 
     @Test
+    @DisplayName("reads a nested refusal message as another provider")
+    void readsANestedRefusalMessage() {
+        routing.on("GET", VERSION, json(401, "{\"message\":{\"help\":\"/api/swagger\"}}"));
+
+        assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, probe.probe(remote()).kind(),
+                "a nested message is no refusal signature");
+    }
+
+    @Test
     @DisplayName("sends no credential with the probe")
     void sendsNoCredential() {
         routing.on("GET", VERSION, json(200, "{\"version\":\"9.0.3+forgejo\"}"));

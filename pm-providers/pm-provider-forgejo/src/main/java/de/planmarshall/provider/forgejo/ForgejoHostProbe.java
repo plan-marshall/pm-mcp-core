@@ -191,10 +191,11 @@ public final class ForgejoHostProbe {
             return true;
         }
         Object json = Json.parseOrNull(answer.response().body()).orElse(null);
-        boolean swaggerUrl = Json.string(json, URL).map(value -> value.toLowerCase(Locale.ROOT))
-                .filter(value -> value.endsWith(SWAGGER_PATH)).isPresent();
-        boolean tokenRequired = Json.string(json, MESSAGE).map(value -> value.toLowerCase(Locale.ROOT))
-                .filter(value -> value.contains(TOKEN_REQUIRED)).isPresent();
+        boolean swaggerUrl = Json.at(json, URL).filter(String.class::isInstance).map(String.class::cast)
+                .map(value -> value.toLowerCase(Locale.ROOT)).filter(value -> value.endsWith(SWAGGER_PATH)).isPresent();
+        boolean tokenRequired = Json.at(json, MESSAGE).filter(String.class::isInstance).map(String.class::cast)
+                .map(value -> value.toLowerCase(Locale.ROOT)).filter(value -> value.contains(TOKEN_REQUIRED))
+                .isPresent();
         return swaggerUrl || tokenRequired;
     }
 

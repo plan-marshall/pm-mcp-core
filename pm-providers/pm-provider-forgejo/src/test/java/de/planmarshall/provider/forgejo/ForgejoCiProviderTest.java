@@ -497,15 +497,41 @@ class ForgejoCiProviderTest {
     @DisplayName("ci.pr-observe reports an absent base commit as pending behind")
     void reportsAnAbsentBaseCommitAsPendingBehind() {
         int index = number();
+        String mergeBase = commit();
         on("GET", pullRequestPath(index), json(200, "{\"number\":" + index + ",\"title\":\"x\",\"body\":\"\","
                 + "\"state\":\"closed\",\"user\":{\"login\":\"" + owner + "\"},\"base\":{\"ref\":\"main\",\"sha\":\"\"},"
-                + "\"head\":{\"ref\":\"f\",\"sha\":\"" + commit() + "\"},\"mergeable\":true,\"merged\":false}"));
+                + "\"head\":{\"ref\":\"f\",\"sha\":\"" + commit() + "\"},\"mergeable\":true,\"merge_base\":\""
+                + mergeBase + "\",\"merged\":false}"));
 
         Result<PullRequestObservation> result = provider.prObserve(new PullRequestRef(repository, index));
 
         assertAll("the absent base commit",
                 () -> assertTrue(result.isOk(), "a closed pull request with a deleted base is observed"),
                 () -> assertNull(result.value().behind(), "an absent base commit leaves behind unknown"));
+    }
+
+    @Test
+    @DisplayName("ci.pr-view follows the listing's total without an X-HasMore header")
+    void followsTheTotalWithoutTheHasMoreHeader() {
+        int index = number();
+        var first = new ArrayList<String>();
+        for (int i = 0; i < 50; i++) {
+            first.add("a/" + i);
+        }
+        on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), commit(),
+                commit(), true, owner, owner + "/" + name)));
+        routing.on("GET", pullRequestPath(index) + "/files?limit=" + ForgejoClient.PAGE_SIZE + "&page=1",
+                request -> Routing.response(200, fileEntries(first), Map.of("X-Total-Count", "51")));
+        on("GET", pullRequestPath(index) + "/files?limit=" + ForgejoClient.PAGE_SIZE + "&page=2",
+                json(200, fileEntries(List.of("b/50"))));
+        on("GET", repositoryPath(owner, name), json(200, repositoryBody(true)));
+
+        Result<PullRequest> result = provider.prView(new PullRequestRef(repository, index));
+
+        assertAll("the total-driven listing",
+                () -> assertEquals(51, result.value().changedPaths().size(), "the total asks for the second page"),
+                () -> assertEquals(PullRequest.PathCompleteness.COMPLETE, result.value().pathCompleteness(),
+                        "the listing reaches the reported total"));
     }
 
     @Test

@@ -345,7 +345,7 @@ public final class ForgejoClient {
                 .mergeBase(Json.string(json, MERGE_BASE).filter(value -> !value.isBlank()).orElse(null))
                 .merged(merged)
                 .mergeCommitSha(Json.string(json, MERGE_COMMIT_SHA).filter(value -> !value.isBlank()).orElse(null))
-                .changedFiles(count(json, CHANGED_FILES))
+                .changedFiles(count(json, CHANGED_FILES).orElse(null))
                 .allowMaintainerEdit(Json.bool(json, ALLOW_MAINTAINER_EDIT))
                 .build());
     }
@@ -379,10 +379,7 @@ public final class ForgejoClient {
             if (filesPage.total() != null) {
                 total = filesPage.total();
             }
-            if (total != null && paths.size() >= total) {
-                return Result.ok(new FilesRead(paths, false, total));
-            }
-            if (!filesPage.hasMore()) {
+            if (endsRead(filesPage, total, paths.size())) {
                 return Result.ok(new FilesRead(paths, false, total));
             }
         }
@@ -390,19 +387,39 @@ public final class ForgejoClient {
     }
 
     /**
+     * @param page      the page just read
+     * @param total     the total the forge reported, or {@code null}
+     * @param collected the paths collected so far
+     * @return whether the read ends at this page: an empty page makes no progress, an explicit {@code X-HasMore: false}
+     *         is the forge's end, and a page shorter than the limit ends the read only when no total names more
+     */
+    private static boolean endsRead(FilesPage page, @Nullable Integer total, int collected) {
+        if (page.paths().isEmpty()) {
+            return true;
+        }
+        if (page.endReported() && !page.hasMore()) {
+            return true;
+        }
+        boolean totalSaysMore = total != null && collected < total;
+        return !totalSaysMore && !page.hasMore();
+    }
+
+    /**
      * One page of the changed-file listing, with the paging the forge reported for it.
      *
-     * @param paths   the page's paths in the forge's order
-     * @param total   the total the forge reported for the list; {@code null} when it reported none
-     * @param hasMore whether another page follows, from {@code X-HasMore}, or from the page's length where the answer
-     *                carries no such header
+     * @param paths       the page's paths in the forge's order
+     * @param total       the total the forge reported for the list; {@code null} when it reported none
+     * @param endReported whether the answer carried an {@code X-HasMore} header
+     * @param hasMore     whether another page follows: the header's value where it was reported, otherwise whether the
+     *                    page was full (which is no end of the read on its own)
      */
-    private record FilesPage(List<String> paths, @Nullable Integer total, boolean hasMore) {
+    private record FilesPage(List<String> paths, @Nullable Integer total, boolean endReported, boolean hasMore) {
 
         /**
-         * @param paths   the paths
-         * @param total   the total, or {@code null}
-         * @param hasMore whether another page follows
+         * @param paths       the paths
+         * @param total       the total, or {@code null}
+         * @param endReported whether the answer carried an {@code X-HasMore} header
+         * @param hasMore     whether another page follows
          */
         FilesPage {
             paths = List.copyOf(paths);
@@ -432,9 +449,10 @@ public final class ForgejoClient {
             }
             paths.add(path.get());
         }
-        boolean hasMore = answer.header(HAS_MORE).map(Boolean::parseBoolean).orElse(entries.size() >= PAGE_SIZE);
+        Optional<Boolean> header = answer.header(HAS_MORE).map(Boolean::parseBoolean);
+        boolean hasMore = header.orElse(entries.size() >= PAGE_SIZE);
         return Result.ok(new FilesPage(paths,
-                answer.header(TOTAL_COUNT).flatMap(ForgejoClient::integer).orElse(null), hasMore));
+                answer.header(TOTAL_COUNT).flatMap(ForgejoClient::integer).orElse(null), header.isPresent(), hasMore));
     }
 
     /**
@@ -510,9 +528,8 @@ public final class ForgejoClient {
         }
     }
 
-    /** @return the integer at the path; {@code null} when absent or not a number */
-    private static @Nullable Integer count(@Nullable Object root, String key) {
-        return Json.at(root, key).filter(Number.class::isInstance).map(Number.class::cast).map(Number::intValue)
-                .orElse(null);
+    /** @return the integer at the path; empty when absent or not a number */
+    private static Optional<Integer> count(@Nullable Object root, String key) {
+        return Json.at(root, key).filter(Number.class::isInstance).map(Number.class::cast).map(Number::intValue);
     }
 }
