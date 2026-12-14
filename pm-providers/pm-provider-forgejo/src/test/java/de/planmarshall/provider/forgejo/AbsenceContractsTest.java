@@ -105,7 +105,6 @@ class AbsenceContractsTest {
                 () -> Optional.of("token"), Map.of());
         var provider = new ForgejoCiProvider("https://codeberg.org", http);
         try {
-
             Result<Identity> result = provider.whoami(null);
 
             assertAll("the absent repository",

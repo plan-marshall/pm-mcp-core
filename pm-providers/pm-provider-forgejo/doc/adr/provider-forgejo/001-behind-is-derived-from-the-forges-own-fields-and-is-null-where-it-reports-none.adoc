@@ -23,9 +23,10 @@ asynchronously: a pull request that was just created reports `mergeable: false` 
 after the forge's own background computation. There is no compare endpoint in the answer's own path, and a second call to
 one would add a request whose answer duplicates what `merge_base` already states.
 
-Forgejo has no merge queue. It has no `merge_queue_required` field and no queue resource; what it does have is a schedule
-that merges a pull request once its checks pass, and that schedule is not part of the pull-request answer this read
-consumes — the Forgejo `PullRequest` definition carries no auto-merge member.
+Forgejo has no merge queue. It has no `merge_queue_required` field and no queue resource. What some Gitea-lineage
+releases do carry is a schedule that merges a pull request once its checks pass (`auto_merge`); the Forgejo
+`PullRequest` definition of the instance this plan read (`https://codeberg.org/swagger.v1.json`) carries no such member,
+and this read consumes none of it either way.
 
 == Decision
 
@@ -35,8 +36,9 @@ consumes — the Forgejo `PullRequest` definition carries no auto-merge member.
   pending computation, and it is a value of the three-valued member, never a failure and never `false`.
 * `queue_state` is `NOT_QUEUED` and `merge_queue_required` is `null` for every pull request: Forgejo has no merge queue,
   so no pull request can be queued and no base can require a queue.
-* Forgejo's auto-merge does not change `queue_state`. It is **unobservable** through `ci.pr-observe`, because the answer
-  this read consumes carries no field for it, and it is recorded here rather than guessed at from a second resource.
+* Forgejo's auto-merge does not change `queue_state`. It is **unobservable** through `ci.pr-observe`, because the
+  answer this read consumes carries no member this adapter reads for it, and it is recorded here rather than guessed at
+  from a second resource.
 
 == Alternatives Considered
 
@@ -69,5 +71,5 @@ consumes — the Forgejo `PullRequest` definition carries no auto-merge member.
   three-valued)
 * Forgejo API definition `PullRequest` of `https://codeberg.org/swagger.v1.json` (the `merge_base`, `mergeable`,
   `merged`, `merge_commit_sha`, `base`, `head` and `user` members; no auto-merge member)
-* Work package `doc/plans/forgejo-provider.adoc`, task 1, and its Done When (`behind` mapped to `true`, `false` and
-  `null`)
+* The work package `forgejo-provider` (retired by this plan; its tasks 1 to 4 are delivered here) and its Done When
+  (`behind` mapped to `true`, `false` and `null`)

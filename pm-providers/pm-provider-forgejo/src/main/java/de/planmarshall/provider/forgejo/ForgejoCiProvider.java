@@ -285,7 +285,8 @@ public final class ForgejoCiProvider implements CiProvider {
      * The head of a pull request and whether the credential can push to it: the addressed repository for a pull request
      * of the repository itself, writable with the {@code push} permission; the fork for a pull request from another
      * repository, writable when the pull request allows a maintainer to edit it and the credential may push to the base;
-     * none and not writable when the answer carries no head repository.
+     * none and not writable when the answer carries no head repository, or carries a name that is no repository on this
+     * origin (fail closed: an unreadable head is never writable).
      *
      * @param base    the addressed repository
      * @param payload the pull-request read
@@ -299,13 +300,14 @@ public final class ForgejoCiProvider implements CiProvider {
         if (headName.isEmpty()) {
             return new Head(null, false);
         }
+        Optional<RepositoryRef> headRepository = repositoryOf(headName.get());
+        if (headRepository.isEmpty()) {
+            return new Head(null, false);
+        }
         boolean sameRepository = baseName.equals(headName.get());
         boolean writable = baseView.permission().push()
                 && (sameRepository || payload.allowMaintainerEdit());
-        if (sameRepository) {
-            return new Head(base, writable);
-        }
-        return new Head(repositoryOf(headName.get()).orElse(null), writable);
+        return new Head(headRepository.get(), writable);
     }
 
     /** The head of a pull request and whether the credential can push to it. */
@@ -318,11 +320,13 @@ public final class ForgejoCiProvider implements CiProvider {
      * every page was read but the forge listed fewer paths than the pull request reports as changed; {@code COMPLETE}
      * otherwise.
      */
-    private static PullRequest.PathCompleteness completeness(ForgejoClient.FilesRead listing, int changedFiles) {
+    private static PullRequest.PathCompleteness completeness(ForgejoClient.FilesRead listing,
+            @Nullable Integer changedFiles) {
         if (listing.pageCap()) {
             return PullRequest.PathCompleteness.PAGE_CAP;
         }
-        return listing.paths().size() < changedFiles ? PullRequest.PathCompleteness.PROVIDER_RESULT_CAP
+        return changedFiles != null && listing.paths().size() < changedFiles
+                ? PullRequest.PathCompleteness.PROVIDER_RESULT_CAP
                 : PullRequest.PathCompleteness.COMPLETE;
     }
 

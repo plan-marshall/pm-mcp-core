@@ -125,16 +125,17 @@ public final class ForgejoClient {
      * @param mergeable           whether Forgejo reports the pull request mergeable; {@code null} while it has not
      *                            computed it
      * @param mergeBase           the merge base of the two branches; {@code null} while Forgejo has not computed it
-     * @param merged              whether the pull request was merged
+     * @param merged              whether the pull request was merged; a member the answer must carry
      * @param mergeCommitSha      the merge commit; {@code null} unless it is merged
-     * @param changedFiles        Forgejo's count of the changed files
+     * @param changedFiles        Forgejo's count of the changed files; {@code null} when the answer carries none, in
+     *                            which case the listing is not checked against it
      * @param allowMaintainerEdit whether the pull request allows a maintainer of the target to edit the head
      */
     @Builder
     public record PullRequestPayload(PullRequest.State state, String title, String body, String author,
     String baseBranch, String baseSha, String headBranch, String headSha, @Nullable String headRepository,
     @Nullable Boolean mergeable, @Nullable String mergeBase, boolean merged, @Nullable String mergeCommitSha,
-    int changedFiles, boolean allowMaintainerEdit) {
+    @Nullable Integer changedFiles, boolean allowMaintainerEdit) {
 
         /**
          * @return the merge commit; empty unless the pull request is merged
@@ -302,7 +303,9 @@ public final class ForgejoClient {
             return Result.failed(response);
         }
         Object json = Json.parseOrNull(response.body()).orElse(null);
-        boolean merged = Json.bool(json, MERGED);
+        Optional<Boolean> mergedFlag = Json.at(json, MERGED).filter(Boolean.class::isInstance)
+                .map(Boolean.class::cast);
+        boolean merged = Boolean.TRUE.equals(mergedFlag.orElse(null));
         Optional<PullRequest.State> state = Json.string(json, STATE).flatMap(read -> stateOf(read, merged));
         Optional<String> title = text(json, TITLE);
         Optional<String> author = Json.string(json, USER, LOGIN).filter(value -> !value.isBlank());
@@ -314,6 +317,9 @@ public final class ForgejoClient {
                 || headBranch.isEmpty() || headSha.isEmpty()) {
             return Result.of(Result.Outcome.FAILED, "the pull-request response carries no state, title, author, "
                     + "branches or commits");
+        }
+        if (mergedFlag.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the pull-request response carries no merged flag");
         }
         return Result.ok(PullRequestPayload.builder().state(state.get()).title(title.get())
                 .body(Json.string(json, BODY).orElse("")).author(author.get())
@@ -334,7 +340,7 @@ public final class ForgejoClient {
      * {@value #PAGE_SIZE} at a time.
      * <p>
      * The read ends at the first page shorter than the limit; a full page at the page cap is
-     * {@link FilesRead#pageCap() pageCap {@code true}}. The paths keep Forgejo's order, and the count compared against
+     * {@link FilesRead#pageCap()} {@code true}. The paths keep Forgejo's order, and the count compared against
      * the pull request's {@code changed_files} is the adapter's (the read reports what it saw).
      *
      * @param index the pull-request index
@@ -430,9 +436,9 @@ public final class ForgejoClient {
         return Json.string(root, keys).filter(value -> !value.isBlank());
     }
 
-    /** @return the integer at the path, {@code 0} when absent or not a number */
-    private static int count(@Nullable Object root, String key) {
+    /** @return the integer at the path; {@code null} when absent or not a number */
+    private static @Nullable Integer count(@Nullable Object root, String key) {
         return Json.at(root, key).filter(Number.class::isInstance).map(Number.class::cast).map(Number::intValue)
-                .orElse(0);
+                .orElse(null);
     }
 }

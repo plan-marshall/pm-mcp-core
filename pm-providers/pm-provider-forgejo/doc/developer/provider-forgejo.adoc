@@ -113,6 +113,29 @@ Forgejo has no merge queue: `queue_state` is `NOT_QUEUED` and `merge_queue_requi
 Forgejo's auto-merge schedule is not part of the answer this read consumes and is **unobservable** through
 `ci.pr-observe`; it changes neither value (same ADR).
 
+== Assumptions
+
+A Forgejo behaviour that no recorded response in this repository shows is an assumption, listed here rather than
+stated as fact:
+
+* **The auto-merge schedule.** Some Gitea-lineage releases carry an `auto_merge` object on a pull request; the Forgejo
+  `PullRequest` definition this plan read carries none, and no recorded response shows one. The adapter reads no such
+  member, so a scheduled auto-merge is unobservable through `ci.pr-observe` and changes neither `queue_state` nor
+  `merge_queue_required`.
+* **The `401` signature.** The body `{"message":"token is required","url":"…/api/swagger"}` and the
+  `X-Forgejo-Version`/`X-Gitea-Version` headers are the lineage's documented shapes, taken from a reported private-instance
+  answer, not from a response recorded here. The probe's tests prime them; whether every private instance answers
+  exactly so is the assumption.
+* **The version-document marker.** Codeberg's live answer is recorded in
+  link:../adr/provider-forgejo/002-the-host-probe-is-unauthenticated-https-only-and-signature-bound.adoc[ADR
+  provider-forgejo/002]; a self-hosted Forgejo's exact `version` string is not recorded, so the rule that it names
+  `forgejo` or `gitea` is the assumption.
+* **The fork's head.** `head.repo.full_name` and `allow_maintainer_edit` are read as recorded mock shapes only; a fork
+  whose head repository is hidden by the instance's visibility rules is assumed to answer as a deleted fork (no head
+  repository, not writable).
+* **The changed-file paging.** The listing is read with `limit`/`page` and ends at the first short page. Forgejo's
+  documented query carries both parameters; no recorded response in this repository shows a second page.
+
 == The Host Probe
 
 `ForgejoHostProbe` decides whether the host of a git remote is a Forgejo or Gitea forge, for the derived fact

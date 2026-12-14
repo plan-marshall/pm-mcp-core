@@ -47,7 +47,7 @@ include::../../../pm-core/src/main/resources/de/planmarshall/core/store/derived-
 
 |`ci_provider`
 |local, then network
-|remote host: `github.com` → `github`, `gitlab.com` → `gitlab`, `codeberg.org` → `forgejo`; another host is probed unauthenticated — no credential and no `Authorization` header, HTTPS only, and a redirect to another origin is not followed — by `GET https://<host>/api/v3/meta` for GitHub Enterprise, `GET https://<host>/api/v4/version` for GitLab and `GET https://<host>/api/v1/version` for Forgejo and Gitea (link:../../../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/002-the-host-probe-is-unauthenticated-https-only-and-signature-bound.adoc[ADR provider-forgejo/002]); no answer → `ci_provider_undetermined`, the override is required
+|remote host: `github.com` → `github`, `gitlab.com` → `gitlab`, `codeberg.org` → `forgejo`; another host is probed — `GET https://<host>/api/v3/meta` for GitHub Enterprise and `GET https://<host>/api/v4/version` for GitLab with the credential whose `url` origin is that host where one exists, and `GET https://<host>/api/v1/version` for Forgejo and Gitea unauthenticated (no credential, no `Authorization` header, HTTPS only, and a redirect to another origin is not followed, link:../../../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/002-the-host-probe-is-unauthenticated-https-only-and-signature-bound.adoc[ADR provider-forgejo/002]); no answer → `ci_provider_undetermined`, the override is required
 |provider registry, `ci-verify`, `create-pr`, `branch-cleanup`
 |`project.json` `ci_provider`
 

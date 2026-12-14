@@ -2200,6 +2200,28 @@ link:../pm-providers/pm-provider-github/doc/developer/provider-github.adoc[`prov
 link:../pm-providers/pm-provider-gitlab/doc/developer/provider-gitlab.adoc[`provider-gitlab` Developer Guide § The Granted Reads Beyond the Project],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023]
 
+Implementation (Forgejo, the provider module of Codeberg and every Forgejo or Gitea forge, on the native variant only:
+`ci.whoami` on `GET /user` with the token kind `forgejo_access_token`, the issue source `ci.issue-view` and
+`ci.issue-comment` with the guard that a pull-request number is no issue, the pull-request reads `ci.pr-view` and
+`ci.pr-observe`, the closed `unsupported` answer for every other operation of the list until PLAN-PV-08, and the
+unauthenticated host probe of the derived fact `ci_provider`; the findings contract of Forgejo pull-request reviews is
+not built — operator decision of 2026-12-11): module
+link:../pm-providers/pm-provider-forgejo/pom.xml[pm-provider-forgejo] with
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoClient.java[ForgejoClient],
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoCiProvider.java[ForgejoCiProvider],
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoHostProbe.java[ForgejoHostProbe],
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/HostProbeResult.java[HostProbeResult]
+
+Verified by: link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoClientTest.java[ForgejoClientTest],
+link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoCiProviderTest.java[ForgejoCiProviderTest],
+link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoHostProbeTest.java[ForgejoHostProbeTest],
+link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/AbsenceContractsTest.java[AbsenceContractsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/BuildGuardsIT.java[BuildGuardsIT] (the `provider` rule, unchanged)
+
+Documentation: link:../pm-providers/pm-provider-forgejo/doc/developer/provider-forgejo.adoc[The Forgejo Provider Developer Guide],
+link:../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/001-behind-is-derived-from-the-forges-own-fields-and-is-null-where-it-reports-none.adoc[ADR provider-forgejo/001],
+link:../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/002-the-host-probe-is-unauthenticated-https-only-and-signature-bound.adoc[ADR provider-forgejo/002]
+
 [#PM-EXEC-6]
 === PM-EXEC-6: Adaptive Build Timeouts, Coverage Parsing & Gate Honesty
 

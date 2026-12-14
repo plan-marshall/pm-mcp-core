@@ -269,7 +269,8 @@ class ForgejoClientTest {
                 () -> assertEquals(Boolean.TRUE, result.value().mergeable(), "the mergeable flag is read"),
                 () -> assertEquals(baseSha, result.value().mergeBase(), "the merge base is read"),
                 () -> assertFalse(result.value().merged(), "an open pull request is not merged"),
-                () -> assertEquals(3, result.value().changedFiles(), "the changed-file count is read"));
+                () -> assertEquals(Integer.valueOf(3), result.value().changedFiles(),
+                        "the changed-file count is read"));
     }
 
     @Test
@@ -585,6 +586,37 @@ class ForgejoClientTest {
 
         assertEquals("the client addresses no repository", thrown.getMessage(),
                 "the refusal names the absent repository");
+    }
+
+    @Test
+    @DisplayName("refuses a pull-request answer without the merged flag")
+    void refusesAPullRequestWithoutTheMergedFlag() {
+        int index = number();
+        on("GET", repository() + "/pulls/" + index, json(200, "{\"number\":" + index + ",\"title\":\"x\","
+                + "\"state\":\"open\",\"user\":{\"login\":\"x\"},\"base\":{\"ref\":\"main\",\"sha\":\"" + commit()
+                + "\"},\"head\":{\"ref\":\"f\",\"sha\":\"" + commit() + "\"}}"));
+
+        Result<ForgejoClient.PullRequestPayload> result = client.pullRequest(index);
+
+        assertAll("the missing flag",
+                () -> assertEquals(Result.Outcome.FAILED, result.outcome(), "a response without merged fails"),
+                () -> assertTrue(result.detail().contains("merged"), "the detail names the merged flag"));
+    }
+
+    @Test
+    @DisplayName("reads a pull request without a changed-file count")
+    void readsAPullRequestWithoutAChangedFileCount() {
+        int index = number();
+        on("GET", repository() + "/pulls/" + index, json(200, "{\"number\":" + index + ",\"title\":\"x\","
+                + "\"state\":\"open\",\"user\":{\"login\":\"x\"},\"base\":{\"ref\":\"main\",\"sha\":\"" + commit()
+                + "\"},\"head\":{\"ref\":\"f\",\"sha\":\"" + commit() + "\"},\"merged\":false}"));
+
+        Result<ForgejoClient.PullRequestPayload> result = client.pullRequest(index);
+
+        assertAll("the absent count",
+                () -> assertTrue(result.isOk(), "an absent count is no failure"),
+                () -> assertEquals(Optional.empty(), Optional.ofNullable(result.value().changedFiles()),
+                        "an absent count reports none"));
     }
 
     /** @return the recorded pull-request answer of one state, of this test's repository and credential */

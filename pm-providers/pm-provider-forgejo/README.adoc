@@ -31,8 +31,8 @@ The commands for the whole repository are in `CLAUDE.md`.
 == Test artifact
 
 The module publishes no generator artifact of its own. It consumes `pm-provider-http:tests` (the endpoint of the mock
-web server), `pm-provider-ci:tests` (the pull-request fixture and the shared observation rows) and `pm-core:tests` (the
-assertion-message scanner).
+web server), `pm-provider-ci:tests` (the shared pull-request observation rows, `PullRequestObservationRows`) and
+`pm-core:tests` (the assertion-message scanner).
 
 == Developer Documentation and ADRs
 

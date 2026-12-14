@@ -442,7 +442,7 @@ class ForgejoCiProviderTest {
     }
 
     @Test
-    @DisplayName("ci.pr-observe leaves the queue state for an auto-merge and reports it unobservable")
+    @DisplayName("ci.pr-observe leaves the queue state for an auto-merge, whose schedule stays unobservable")
     void reportsAutoMergeAsUnobservable() {
         int index = number();
         String body = pullRequestBody(index, "open", false, "main", commit(), commit(), commit(), true, owner,
@@ -667,8 +667,10 @@ class ForgejoCiProviderTest {
 
         Result<PullRequest> result = provider.prView(new PullRequestRef(repository, index));
 
-        assertEquals(Optional.empty(), result.value().headRepository(),
-                "a refused repository name is no repository");
+        assertAll("the refused name",
+                () -> assertEquals(Optional.empty(), result.value().headRepository(),
+                        "a refused repository name is no repository"),
+                () -> assertFalse(result.value().headWritable(), "an unreadable head is never writable"));
     }
 
     @Test
@@ -729,21 +731,21 @@ class ForgejoCiProviderTest {
     @DisplayName("every operation Forgejo does not implement answers the closed unsupported value")
     void everyUnimplementedOperationIsUnsupported() {
         Set<String> implemented = Set.of("id", "whoami", "issueView", "issueComment", "prView", "prObserve");
-        var failures = new TreeSet<String>();
-        var covered = new TreeSet<String>();
+        var unimplemented = new TreeSet<String>();
+        var unsupported = new TreeSet<String>();
         for (Method method : CiProvider.class.getMethods()) {
             if (!Modifier.isAbstract(method.getModifiers()) || implemented.contains(method.getName())) {
                 continue;
             }
-            covered.add(method.getName());
-            if (!UnsupportedOperation.isUnsupported(invoke(method))) {
-                failures.add(method.getName());
+            unimplemented.add(method.getName());
+            if (UnsupportedOperation.isUnsupported(invoke(method))) {
+                unsupported.add(method.getName());
             }
         }
 
         assertAll("the unsupported answers",
-                () -> assertEquals(Set.of(), failures, "every unimplemented operation is unsupported"),
-                () -> assertEquals(13, covered.size(), "every unimplemented operation is walked"));
+                () -> assertFalse(unimplemented.isEmpty(), "the interface declares unimplemented operations"),
+                () -> assertEquals(unimplemented, unsupported, "every unimplemented operation is unsupported"));
     }
 
     /**
