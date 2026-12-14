@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -165,12 +166,12 @@ class ChatUnitContractTest {
     @DisplayName("a second hosted chat on one subject is refused")
     void secondHostedChatOnOneSubjectIsRefused() {
         var hosts = new ChatUnitContract.HostedChats();
-        hosts.open(subject, ChatId.random(),
-                new ChatUnitContract.SubjectPosition("phase-5-execute.state", List.of("plan")));
+        var position = new ChatUnitContract.SubjectPosition("phase-5-execute.state", List.of("plan"));
+        hosts.open(subject, ChatId.random(), position);
+        var secondId = ChatId.random();
 
         var refusal = assertThrows(IllegalStateException.class,
-                () -> hosts.open(subject, ChatId.random(),
-                        new ChatUnitContract.SubjectPosition("phase-5-execute.state", List.of("plan"))),
+                () -> hosts.open(subject, secondId, position),
                 "a second hosted chat should be refused");
         hosts.close(subject);
 
@@ -210,7 +211,7 @@ class ChatUnitContractTest {
 
     private static String readFixture() throws IOException {
         try (var in = ChatUnitContractTest.class.getClassLoader().getResourceAsStream(FIXTURE)) {
-            assertTrue(in != null, "the chat fixture should be on the test classpath");
+            assertNotNull(in, "the chat fixture should be on the test classpath");
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
     }

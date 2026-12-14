@@ -28,7 +28,7 @@ import org.jspecify.annotations.Nullable;
 public record TurnId(String value) {
 
     /** The grammar of the id: the prefix {@code t-} and at least four digits. */
-    public static final Pattern PATTERN = Pattern.compile("^t-[0-9]{4,}$");
+    public static final Pattern PATTERN = Pattern.compile("^t-\\d{4,}$");
 
     /** The longest turn id the registry admits. */
     public static final int MAX_LENGTH = 32;

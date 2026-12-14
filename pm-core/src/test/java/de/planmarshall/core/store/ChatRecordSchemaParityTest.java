@@ -137,10 +137,10 @@ class ChatRecordSchemaParityTest {
     @Test
     @DisplayName("a written chat record validates against the schema")
     void writtenDocumentValidates() {
-        var record = ChatRecord.builder().chatId(ChatId.random())
+        var chatRecord = ChatRecord.builder().chatId(ChatId.random())
                 .subject(new ChatRecord.Subject(SubjectKind.PLAN, "plan-alpha")).role("replan")
                 .scope(new ChatRecord.Scope(ScopeType.PLAN, "plan-alpha")).state(State.OPEN).build();
-        var written = new String(ChatRecordCodec.write(record), UTF_8);
+        var written = new String(ChatRecordCodec.write(chatRecord), UTF_8);
         var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
         List<String> violations = SchemaValidation.validate(validator, written).stream()
                 .map(violation -> violation + " in " + written).toList();

@@ -94,12 +94,15 @@ class ChatIdTest {
     @Test
     @DisplayName("a turn id longer than 32 characters is refused")
     void turnIdLengthBoundary() {
+        var tooLong = "t-" + "1".repeat(31);
+        var longer = "t-" + "1".repeat(40);
+
         assertAll(
-                () -> assertThrows(IllegalArgumentException.class, () -> new TurnId("t-" + "1".repeat(31)),
+                () -> assertThrows(IllegalArgumentException.class, () -> new TurnId(tooLong),
                         "a 33 character turn id should be refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> new TurnId("t-" + "1".repeat(40)),
+                () -> assertThrows(IllegalArgumentException.class, () -> new TurnId(longer),
                         "a longer turn id should be refused"),
-                () -> assertTrue(TurnId.parse("t-" + "1".repeat(31)).isEmpty(),
+                () -> assertTrue(TurnId.parse(tooLong).isEmpty(),
                         "parse should refuse a turn id over the limit"));
     }
 

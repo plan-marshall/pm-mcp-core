@@ -17,12 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -34,20 +31,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.planmarshall.core.role.EffectiveRole;
-import de.planmarshall.core.role.EffortValue;
-import de.planmarshall.core.role.HarnessProfile;
-import de.planmarshall.core.role.RoleArtifactValidator;
-import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
-import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.spi.PrimitiveOutcome;
 import de.planmarshall.core.spi.PrimitiveRegistry;
 import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.ChatRecordStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.chat.ChatFixtures;
 import de.planmarshall.workflow.chat.ChatRouting;
 import de.planmarshall.workflow.chat.ChatSubject;
 import de.planmarshall.workflow.model.QualificationLookup;
@@ -60,11 +52,7 @@ import de.planmarshall.workflow.model.QualificationLookup;
 @DisplayName("Chat primitives")
 class ChatPrimitivesTest {
 
-    private static final String REPLAN = "replan";
-    private static final String HARNESS = "acme-cli";
-    private static final String MODEL = "acme-standard";
-    private static final String DIGEST = "a".repeat(64);
-    private static final String PROFILE_DIGEST = "sha256:" + "b".repeat(64);
+    private static final String REPLAN = ChatFixtures.REPLAN;
 
     @TempDir
     Path root;
@@ -112,13 +100,13 @@ class ChatPrimitivesTest {
         var opened = qualified.execute(null, new ChatOpenPrimitive.Params(subject));
         var refused = new ChatOpenPrimitive(routing(Optional.empty()), store)
                 .execute(null, new ChatOpenPrimitive.Params(subject));
-        var record = store.current(subject.recordSubject(), subject.recordScope());
+        var stored = store.current(subject.recordSubject(), subject.recordScope());
 
         assertAll(
                 () -> assertEquals(ChatOpenPrimitive.Outcome.OPENED, opened.outcome(),
                         "a qualified route should open the chat"),
-                () -> assertTrue(record.isPresent(), "the opened chat should have a record"),
-                () -> assertEquals(record.orElseThrow().chatId().value(), opened.updatedFacts().get("chat_id"),
+                () -> assertTrue(stored.isPresent(), "the opened chat should have a record"),
+                () -> assertEquals(stored.orElseThrow().chatId().value(), opened.updatedFacts().get("chat_id"),
                         "the opened result should carry the chat id"),
                 () -> assertEquals("replan", opened.updatedFacts().get("role"),
                         "the opened result should carry the routed role"),
@@ -180,7 +168,7 @@ class ChatPrimitivesTest {
 
     @Test
     @DisplayName("chat.end closes the chat ended and chat.carried closes it proposed")
-    void endAndCarriedCloseTheChat() throws Exception {
+    void endAndCarriedCloseTheChat() {
         var ended = store.open(subject.recordSubject(), subject.recordScope(), REPLAN);
         var end = new ChatEndPrimitive(store).execute(null, new ChatEndPrimitive.Params(subject));
         var endedRecord = store.current(subject.recordSubject(), subject.recordScope());
@@ -212,32 +200,12 @@ class ChatPrimitivesTest {
     }
 
     private static ChatRouting routing(Optional<RoleForm> qualification) {
-        var role = effectiveRole();
+        var role = ChatFixtures.effectiveRole(REPLAN);
         RoleResolver resolver = createMock(RoleResolver.class);
         expect(resolver.resolve(REPLAN)).andReturn(new RoleResolution.Defined(role));
         QualificationLookup lookup = createMock(QualificationLookup.class);
         expect(lookup.qualifiedForm(REPLAN, role.qualificationDigest(), role.form())).andReturn(qualification);
         replay(resolver, lookup);
         return new ChatRouting(resolver, lookup);
-    }
-
-    private static EffectiveRole effectiveRole() {
-        var artifact = RoleArtifactValidator.validate("""
-                {"format_version":1,"name":"replan","description":"A role.","class":"read_only",
-                 "tools":["pm_wait","pm_state","pm_do","pm_skill","pm_skill_file"],
-                 "harness":"%s","model":"%s","effort":null,"form":"fresh","count":2,
-                 "skills":["skill://pm/role/replan/SKILL.md"],"budget_floor_seconds":300}
-                """.formatted(HARNESS, MODEL).getBytes(StandardCharsets.UTF_8), REPLAN);
-        var classes = new LinkedHashMap<RoleClass, HarnessProfile.ToolSet>();
-        classes.put(RoleClass.WRITER, HarnessProfile.ToolSet.ENFORCED);
-        classes.put(RoleClass.READ_ONLY, HarnessProfile.ToolSet.ADVISORY);
-        classes.put(RoleClass.ZERO_TOOL, HarnessProfile.ToolSet.ENFORCED);
-        var profile = new HarnessProfile(HARNESS, true, true, Set.of("*"), classes,
-                Map.of(MODEL, List.of("medium", "high")),
-                Map.of("frontier", "acme-frontier", "standard", MODEL, "fast", "acme-fast"),
-                400_000, 3, new HarnessProfile.Resumability(true, 600, true, 604_800), "ask_user",
-                PROFILE_DIGEST);
-        return EffectiveRole.of(artifact, HARNESS, MODEL, new EffortValue(null),
-                List.of(new RoleSkill("skill://pm/role/replan/SKILL.md", DIGEST)), "1.42", null, profile);
     }
 }

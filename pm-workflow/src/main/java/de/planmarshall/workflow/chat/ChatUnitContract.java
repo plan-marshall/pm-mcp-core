@@ -66,6 +66,8 @@ public class ChatUnitContract {
     /** The violation of a unit whose exits are not {@code ended} and {@code proposed}. */
     public static final String EXIT_CONTRACT_MISMATCH = "exit_contract_mismatch";
 
+    private static final String SUBJECT = "subject";
+
     // The unit identifiers workflow-dsl § Designable Workflow Units and Compiled Invariants makes designable;
     // recipe workflows are designable by recipe key and are no unit identifier.
     private static final Set<String> DESIGNED_UNITS;
@@ -135,19 +137,15 @@ public class ChatUnitContract {
         var seen = new HashSet<String>();
         while (!queue.isEmpty()) {
             var current = queue.poll();
-            if (!seen.add(current.getKey())) {
-                continue;
-            }
-            var definition = units.get(current.getKey());
-            if (definition == null) {
-                continue;
-            }
-            for (var state : definition.states().values()) {
-                if (state.behavior() instanceof StateBehavior.SubWorkflowCall call
-                        && units.containsKey(call.subWorkflowId())) {
-                    var phase = Phase.ofUnit(call.subWorkflowId()).or(current::getValue);
-                    phase.ifPresent(found -> phases.putIfAbsent(call.subWorkflowId(), found));
-                    queue.add(Map.entry(call.subWorkflowId(), phase));
+            var definition = seen.add(current.getKey()) ? units.get(current.getKey()) : null;
+            if (definition != null) {
+                for (var state : definition.states().values()) {
+                    if (state.behavior() instanceof StateBehavior.SubWorkflowCall call
+                            && units.containsKey(call.subWorkflowId())) {
+                        var phase = Phase.ofUnit(call.subWorkflowId()).or(current::getValue);
+                        phase.ifPresent(found -> phases.putIfAbsent(call.subWorkflowId(), found));
+                        queue.add(Map.entry(call.subWorkflowId(), phase));
+                    }
                 }
             }
         }
@@ -185,7 +183,7 @@ public class ChatUnitContract {
          * @throws IllegalStateException if the subject already has an open hosted chat
          */
         public HostedChat open(ChatSubject subject, ChatId chatId, SubjectPosition subjectPosition) {
-            Objects.requireNonNull(subject, "subject");
+            Objects.requireNonNull(subject, SUBJECT);
             Objects.requireNonNull(chatId, "chatId");
             Objects.requireNonNull(subjectPosition, "subjectPosition");
             var key = key(subject);
@@ -202,7 +200,7 @@ public class ChatUnitContract {
          * @return the subject's open hosted chat; empty when none is open
          */
         public Optional<HostedChat> find(ChatSubject subject) {
-            Objects.requireNonNull(subject, "subject");
+            Objects.requireNonNull(subject, SUBJECT);
             return Optional.ofNullable(openBySubject.get(key(subject)));
         }
 
@@ -215,7 +213,7 @@ public class ChatUnitContract {
          * @throws IllegalStateException if the subject has no open hosted chat
          */
         public HostedChat advance(ChatSubject subject, String state) {
-            Objects.requireNonNull(subject, "subject");
+            Objects.requireNonNull(subject, SUBJECT);
             Objects.requireNonNull(state, "state");
             var current = openBySubject.get(key(subject));
             if (current == null) {
@@ -233,7 +231,7 @@ public class ChatUnitContract {
          * @throws IllegalStateException if the subject has no open hosted chat
          */
         public void close(ChatSubject subject) {
-            Objects.requireNonNull(subject, "subject");
+            Objects.requireNonNull(subject, SUBJECT);
             if (openBySubject.remove(key(subject)) == null) {
                 throw new IllegalStateException("no hosted chat is open for the subject: " + subject.id());
             }
@@ -282,7 +280,7 @@ public class ChatUnitContract {
          * @throws NullPointerException if a component is {@code null}
          */
         public HostedChat {
-            Objects.requireNonNull(subject, "subject");
+            Objects.requireNonNull(subject, SUBJECT);
             Objects.requireNonNull(chatId, "chatId");
             Objects.requireNonNull(hostedState, "hostedState");
         }

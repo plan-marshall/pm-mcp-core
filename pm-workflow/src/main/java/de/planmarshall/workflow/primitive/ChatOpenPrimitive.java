@@ -84,10 +84,10 @@ public final class ChatOpenPrimitive implements Primitive<ChatOpenPrimitive.Para
             case ChatRouting.Route.Disabled disabled -> new PrimitiveResult<>(Outcome.REFUSED,
                     Map.of(REASON_FACT, disabled.reason().wireName()), null);
             case ChatRouting.Route.Enabled enabled -> {
-                var record = store.open(parameters.subject().recordSubject(),
+                var opened = store.open(parameters.subject().recordSubject(),
                         parameters.subject().recordScope(), enabled.role());
                 yield new PrimitiveResult<>(Outcome.OPENED,
-                        Map.of(CHAT_ID_FACT, record.chatId().value(), ROLE_FACT, record.role()), null);
+                        Map.of(CHAT_ID_FACT, opened.chatId().value(), ROLE_FACT, opened.role()), null);
             }
         };
     }

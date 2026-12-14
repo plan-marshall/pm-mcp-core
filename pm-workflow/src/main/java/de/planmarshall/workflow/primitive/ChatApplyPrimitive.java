@@ -75,7 +75,7 @@ public final class ChatApplyPrimitive implements Primitive<ChatApplyPrimitive.Pa
             case QUEUED -> new PrimitiveResult<>(Outcome.QUEUED, Map.of(), null);
             case APPLIED -> new PrimitiveResult<>(Outcome.APPLIED, Map.of(), null);
             case REFUSED -> new PrimitiveResult<>(Outcome.REFUSED,
-                    Map.of(FINDING_FACT, Objects.requireNonNull(applied.finding(), "finding")), null);
+                    Map.of(FINDING_FACT, Objects.requireNonNull(applied.finding(), FINDING_FACT)), null);
         };
     }
 

@@ -187,30 +187,28 @@ class ChatRecordStoreTest {
     @Test
     @DisplayName("the codec refuses another version, an unknown or duplicate field and a bad closed value")
     void codecRefusesMalformedDocuments() {
-        var record = ChatRecord.builder().chatId(ChatId.random()).subject(new Subject(SubjectKind.PLAN, planId))
+        var chatRecord = ChatRecord.builder().chatId(ChatId.random()).subject(new Subject(SubjectKind.PLAN, planId))
                 .role(role).scope(new Scope(ScopeType.PLAN, planId)).state(State.OPEN).build();
-        var valid = new String(ChatRecordCodec.write(record), StandardCharsets.UTF_8);
+        var valid = new String(ChatRecordCodec.write(chatRecord), StandardCharsets.UTF_8);
         var path = root.resolve("bad-chat.json");
+        var otherVersion = valid.replace("\"format_version\":1", "\"format_version\":2")
+                .getBytes(StandardCharsets.UTF_8);
+        var unknownField = valid.replace("\"role\":", "\"extra\":1,\"role\":").getBytes(StandardCharsets.UTF_8);
+        var duplicateField = valid.replace("\"role\":\"", "\"role\":\"" + role + "\",\"role\":\"")
+                .getBytes(StandardCharsets.UTF_8);
+        var badState = valid.replace("\"open\"", "\"closed\"").getBytes(StandardCharsets.UTF_8);
+        var traversal = "../escape";
 
         assertAll(
-                () -> assertThrows(StoreRefusal.class,
-                        () -> ChatRecordCodec.read(path, valid.replace("\"format_version\":1",
-                                "\"format_version\":2").getBytes(StandardCharsets.UTF_8)),
+                () -> assertThrows(StoreRefusal.class, () -> ChatRecordCodec.read(path, otherVersion),
                         "another format version should be refused"),
-                () -> assertThrows(StoreRefusal.class,
-                        () -> ChatRecordCodec.read(path, valid.replace("\"role\":",
-                                "\"extra\":1,\"role\":").getBytes(StandardCharsets.UTF_8)),
+                () -> assertThrows(StoreRefusal.class, () -> ChatRecordCodec.read(path, unknownField),
                         "an unknown field should be refused"),
-                () -> assertThrows(StoreRefusal.class,
-                        () -> ChatRecordCodec.read(path, valid.replace("\"role\":\"",
-                                "\"role\":\"" + role + "\",\"role\":\"").getBytes(StandardCharsets.UTF_8)),
+                () -> assertThrows(StoreRefusal.class, () -> ChatRecordCodec.read(path, duplicateField),
                         "a duplicate field should be refused"),
-                () -> assertThrows(StoreRefusal.class,
-                        () -> ChatRecordCodec.read(path, valid.replace("\"open\"", "\"closed\"")
-                                .getBytes(StandardCharsets.UTF_8)),
+                () -> assertThrows(StoreRefusal.class, () -> ChatRecordCodec.read(path, badState),
                         "a state outside the schema should be refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new Subject(SubjectKind.PLAN, "../escape"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new Subject(SubjectKind.PLAN, traversal),
                         "a subject id with a path separator should be refused"));
     }
 
@@ -219,14 +217,16 @@ class ChatRecordStoreTest {
     void invalidMappingIsRefused() {
         var plan = new Subject(SubjectKind.PLAN, planId);
         var workspace = new Scope(ScopeType.WORKSPACE, null);
+        var chatId = ChatId.random();
+        var planScope = new Scope(ScopeType.PLAN, planId);
+        var invalidRole = "Bad Role";
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> ChatRecordStore.relativeDirectory(plan, workspace),
                         "a plan subject with a workspace scope should be refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new ChatRecord(ChatId.random(), plan, "Bad Role", new Scope(ScopeType.PLAN, planId),
-                                State.OPEN),
+                        () -> new ChatRecord(chatId, plan, invalidRole, planScope, State.OPEN),
                         "an invalid role should be refused by the record"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new Scope(ScopeType.PLAN, null),

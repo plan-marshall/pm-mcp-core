@@ -59,6 +59,7 @@ public class ChatRecordCodec {
     private static final String KIND = "kind";
     private static final String ID = "id";
     private static final String TYPE = "type";
+    private static final String UNDECLARED_VALUE = "'%s' has the undeclared value '%s'";
 
     /** The members of the record, in the order of the schema. */
     static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, CHAT_ID, SUBJECT, ROLE, SCOPE, STATE);
@@ -70,26 +71,26 @@ public class ChatRecordCodec {
     static final List<String> SCOPE_MEMBERS = List.of(TYPE, ID);
 
     /**
-     * @param record a chat record
+     * @param chatRecord a chat record
      * @return the document, UTF-8 encoded
      */
-    public static byte[] write(ChatRecord record) {
-        Objects.requireNonNull(record, "record");
+    public static byte[] write(ChatRecord chatRecord) {
+        Objects.requireNonNull(chatRecord, "chatRecord");
         var out = new ByteArrayOutputStream();
         try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
             generator.writeStartObject();
             generator.writeNumberField(FIELD_FORMAT_VERSION, ChatRecord.FORMAT_VERSION);
-            generator.writeStringField(CHAT_ID, record.chatId().value());
+            generator.writeStringField(CHAT_ID, chatRecord.chatId().value());
             generator.writeObjectFieldStart(SUBJECT);
-            generator.writeStringField(KIND, record.subject().kind().wireName());
-            generator.writeStringField(ID, record.subject().id());
+            generator.writeStringField(KIND, chatRecord.subject().kind().wireName());
+            generator.writeStringField(ID, chatRecord.subject().id());
             generator.writeEndObject();
-            generator.writeStringField(ROLE, record.role());
+            generator.writeStringField(ROLE, chatRecord.role());
             generator.writeObjectFieldStart(SCOPE);
-            generator.writeStringField(TYPE, record.scope().type().wireName());
-            writeNullable(generator, ID, record.scope().id());
+            generator.writeStringField(TYPE, chatRecord.scope().type().wireName());
+            writeNullable(generator, ID, chatRecord.scope().id());
             generator.writeEndObject();
-            generator.writeStringField(STATE, record.state().wireName());
+            generator.writeStringField(STATE, chatRecord.state().wireName());
             generator.writeEndObject();
         } catch (IOException e) {
             throw new UncheckedIOException("Chat record cannot be written", e);
@@ -117,22 +118,22 @@ public class ChatRecordCodec {
     }
 
     private static ChatRecord readDocument(JsonParser parser) throws IOException {
-        var record = ChatRecord.builder();
+        var chatRecord = ChatRecord.builder();
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
             switch (field) {
                 case FIELD_FORMAT_VERSION -> parser.skipChildren();
-                case CHAT_ID -> record.chatId(new ChatId(string(parser, field)));
-                case SUBJECT -> record.subject(readSubject(parser));
-                case ROLE -> record.role(string(parser, field));
-                case SCOPE -> record.scope(readScope(parser));
-                case STATE -> record.state(state(string(parser, field)));
+                case CHAT_ID -> chatRecord.chatId(new ChatId(string(parser, field)));
+                case SUBJECT -> chatRecord.subject(readSubject(parser));
+                case ROLE -> chatRecord.role(string(parser, field));
+                case SCOPE -> chatRecord.scope(readScope(parser));
+                case STATE -> chatRecord.state(state(string(parser, field)));
                 default -> throw undeclared(field);
             }
         }
         requireFields(seen, "chat record", MEMBERS.toArray(String[]::new));
-        return record.build();
+        return chatRecord.build();
     }
 
     private static Subject readSubject(JsonParser parser) throws IOException {
@@ -171,17 +172,17 @@ public class ChatRecordCodec {
 
     private static SubjectKind subjectKind(String wireName) {
         return SubjectKind.fromWireName(wireName)
-                .orElseThrow(() -> unreadable("'%s' has the undeclared value '%s'".formatted(KIND, wireName)));
+                .orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(KIND, wireName)));
     }
 
     private static ScopeType scopeType(String wireName) {
         return ScopeType.fromWireName(wireName)
-                .orElseThrow(() -> unreadable("'%s' has the undeclared value '%s'".formatted(TYPE, wireName)));
+                .orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(TYPE, wireName)));
     }
 
     private static State state(String wireName) {
         return State.fromWireName(wireName)
-                .orElseThrow(() -> unreadable("'%s' has the undeclared value '%s'".formatted(STATE, wireName)));
+                .orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(STATE, wireName)));
     }
 
     private static void writeNullable(JsonGenerator generator, String field, @Nullable String value) throws IOException {

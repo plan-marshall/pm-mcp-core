@@ -13,8 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
-import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -26,15 +24,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.planmarshall.core.role.EffectiveRole;
-import de.planmarshall.core.role.EffortValue;
-import de.planmarshall.core.role.HarnessProfile;
-import de.planmarshall.core.role.RoleArtifactValidator;
-import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
-import de.planmarshall.core.role.RoleResolution;
-import de.planmarshall.core.role.RoleResolver;
-import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.model.QualificationLookup;
 
@@ -48,14 +38,10 @@ import de.planmarshall.workflow.model.QualificationLookup;
 class ChatRoutingTest {
 
     // The routing contract: role names and disabled reason wire names are specification vocabulary.
-    private static final String REPLAN = "replan";
+    private static final String REPLAN = ChatFixtures.REPLAN;
     private static final String DECOMPOSE = "decompose";
     private static final String REFINE = "refine";
     private static final String ASKING = "implement";
-    private static final String HARNESS = "acme-cli";
-    private static final String MODEL = "acme-standard";
-    private static final String DIGEST = "a".repeat(64);
-    private static final String PROFILE_DIGEST = "sha256:" + "b".repeat(64);
 
     @Test
     @DisplayName("each closed chat subject routes to its planning role")
@@ -142,7 +128,7 @@ class ChatRoutingTest {
 
     private static ChatRouting.Route route(ChatSubject subject, Set<String> definedRoles,
             Optional<RoleForm> qualification) {
-        return new ChatRouting(roles(definedRoles), qualification(qualification)).route(subject);
+        return new ChatRouting(ChatFixtures.roles(definedRoles), qualification(qualification)).route(subject);
     }
 
     private static QualificationLookup qualification(Optional<RoleForm> qualified) {
@@ -150,37 +136,7 @@ class ChatRoutingTest {
     }
 
     private static ChatRouting routing(Set<String> definedRoles) {
-        return new ChatRouting(roles(definedRoles),
+        return new ChatRouting(ChatFixtures.roles(definedRoles),
                 (role, digest, form) -> Optional.of(RoleForm.FRESH));
-    }
-
-    private static RoleResolver roles(Set<String> names) {
-        var roles = new LinkedHashMap<String, EffectiveRole>();
-        for (var name : names) {
-            roles.put(name, effectiveRole(name));
-        }
-        return name -> roles.containsKey(name)
-                ? new RoleResolution.Defined(roles.get(name))
-                : new RoleResolution.Undefined(name, null, "the role is absent from the fixture set");
-    }
-
-    private static EffectiveRole effectiveRole(String name) {
-        var artifact = RoleArtifactValidator.validate("""
-                {"format_version":1,"name":"%s","description":"A role.","class":"read_only",
-                 "tools":["pm_wait","pm_state","pm_do","pm_skill","pm_skill_file"],
-                 "harness":"%s","model":"%s","effort":null,"form":"fresh","count":2,
-                 "skills":["skill://pm/role/%s/SKILL.md"],"budget_floor_seconds":300}
-                """.formatted(name, HARNESS, MODEL, name).getBytes(StandardCharsets.UTF_8), name);
-        var classes = new LinkedHashMap<RoleClass, HarnessProfile.ToolSet>();
-        classes.put(RoleClass.WRITER, HarnessProfile.ToolSet.ENFORCED);
-        classes.put(RoleClass.READ_ONLY, HarnessProfile.ToolSet.ADVISORY);
-        classes.put(RoleClass.ZERO_TOOL, HarnessProfile.ToolSet.ENFORCED);
-        var profile = new HarnessProfile(HARNESS, true, true, Set.of("*"), classes,
-                Map.of(MODEL, List.of("medium", "high")),
-                Map.of("frontier", "acme-frontier", "standard", MODEL, "fast", "acme-fast"),
-                400_000, 3, new HarnessProfile.Resumability(true, 600, true, 604_800), "ask_user",
-                PROFILE_DIGEST);
-        return EffectiveRole.of(artifact, HARNESS, MODEL, new EffortValue(null),
-                List.of(new RoleSkill("skill://pm/role/" + name + "/SKILL.md", DIGEST)), "1.42", null, profile);
     }
 }

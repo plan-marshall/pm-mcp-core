@@ -49,6 +49,10 @@ public final class ChatRecordStore {
     /** The suffix of a record's file name inside the chat directory. */
     public static final String FILE_SUFFIX = ".json";
 
+    private static final String SUBJECT = "subject";
+    private static final String SCOPE = "scope";
+    private static final String EPICS = "epics/";
+
     private final Path root;
 
     /**
@@ -65,16 +69,16 @@ public final class ChatRecordStore {
      * @throws IllegalArgumentException if the subject and scope are not a valid pair of the mapping
      */
     public static String relativeDirectory(Subject subject, Scope scope) {
-        Objects.requireNonNull(subject, "subject");
-        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(subject, SUBJECT);
+        Objects.requireNonNull(scope, SCOPE);
         return switch (subject.kind()) {
             case PLAN -> sameNamed(scope, ScopeType.PLAN, subject.id(), "plans/" + subject.id() + "/" + DIRECTORY);
-            case EPIC -> sameNamed(scope, ScopeType.EPIC, subject.id(), "epics/" + subject.id() + "/" + DIRECTORY);
+            case EPIC -> sameNamed(scope, ScopeType.EPIC, subject.id(), EPICS + subject.id() + "/" + DIRECTORY);
             case DECOMPOSITION_DRAFT, REGISTER, REGISTER_ITEM -> scope.requireType(ScopeType.EPIC,
-                    "epics/" + scope.id() + "/" + DIRECTORY);
+                    EPICS + scope.id() + "/" + DIRECTORY);
             case DECISION -> switch (scope.type()) {
                 case PLAN -> "plans/" + scope.id() + "/" + DIRECTORY;
-                case EPIC -> "epics/" + scope.id() + "/" + DIRECTORY;
+                case EPIC -> EPICS + scope.id() + "/" + DIRECTORY;
                 case WORKSPACE -> "workspace/" + DIRECTORY;
             };
             case START_PLAN, START_EPIC -> scope.requireType(ScopeType.WORKSPACE,
@@ -82,7 +86,7 @@ public final class ChatRecordStore {
             case ENDED_PLAN -> scope.requireType(ScopeType.WORKSPACE,
                     "archive/" + subject.id() + "/" + DIRECTORY);
             case ENDED_EPIC -> scope.requireType(ScopeType.WORKSPACE,
-                    "epics/" + subject.id() + "/" + DIRECTORY);
+                    EPICS + subject.id() + "/" + DIRECTORY);
         };
     }
 
@@ -111,7 +115,7 @@ public final class ChatRecordStore {
      * @return the record file name
      */
     public static String recordFileName(Subject subject) {
-        Objects.requireNonNull(subject, "subject");
+        Objects.requireNonNull(subject, SUBJECT);
         return FILE_PREFIX + subject.kind().wireName() + "-" + subject.id() + FILE_SUFFIX;
     }
 
@@ -131,19 +135,19 @@ public final class ChatRecordStore {
      * @throws StoreRefusal if the record exists and cannot be read or names another subject
      */
     public Optional<ChatRecord> current(Subject subject, Scope scope) {
-        Objects.requireNonNull(subject, "subject");
-        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(subject, SUBJECT);
+        Objects.requireNonNull(scope, SCOPE);
         var path = recordPath(subject, scope);
         if (!Files.exists(path)) {
             return Optional.empty();
         }
         try {
-            var record = ChatRecordCodec.read(path, Files.readAllBytes(path));
-            if (!record.subject().equals(subject)) {
+            var stored = ChatRecordCodec.read(path, Files.readAllBytes(path));
+            if (!stored.subject().equals(subject)) {
                 throw StoreRefusal.unreadable(path, ChatRecord.FORMAT_VERSION,
                         "the chat record names another subject: " + subject.id(), null);
             }
-            return Optional.of(record);
+            return Optional.of(stored);
         } catch (IOException e) {
             throw new UncheckedIOException("Chat record cannot be read: " + path, e);
         }
@@ -159,8 +163,8 @@ public final class ChatRecordStore {
      * @return the open chat record
      */
     public synchronized ChatRecord open(Subject subject, Scope scope, String role) {
-        Objects.requireNonNull(subject, "subject");
-        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(subject, SUBJECT);
+        Objects.requireNonNull(scope, SCOPE);
         Objects.requireNonNull(role, "role");
         relativeDirectory(subject, scope);
         var existing = current(subject, scope);
@@ -181,16 +185,16 @@ public final class ChatRecordStore {
     /**
      * Replaces the record at its subject's location by an atomic rename.
      *
-     * @param record the record to write
+     * @param chatRecord the record to write
      */
-    public void write(ChatRecord record) {
-        Objects.requireNonNull(record, "record");
-        var path = recordPath(record.subject(), record.scope());
+    public void write(ChatRecord chatRecord) {
+        Objects.requireNonNull(chatRecord, "chatRecord");
+        var path = recordPath(chatRecord.subject(), chatRecord.scope());
         var directory = path.getParent();
         var temporary = directory.resolve(path.getFileName() + ".tmp." + UUID.randomUUID());
         try {
             Files.createDirectories(directory);
-            Files.write(temporary, ChatRecordCodec.write(record));
+            Files.write(temporary, ChatRecordCodec.write(chatRecord));
             Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
@@ -198,7 +202,7 @@ public final class ChatRecordStore {
         } finally {
             try {
                 Files.deleteIfExists(temporary);
-            } catch (IOException ignored) {
+            } catch (IOException _) {
                 // The temporary file is beside the record and never read as the record; cleanup is best effort.
             }
         }
