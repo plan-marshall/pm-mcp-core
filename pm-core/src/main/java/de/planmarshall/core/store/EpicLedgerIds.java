@@ -147,6 +147,9 @@ public class EpicLedgerIds {
                 }
                 parser.skipChildren();
             }
+            if (parser.nextToken() != null) {
+                return new TopLevelId.Unparseable();
+            }
             return new TopLevelId.Missing();
         } catch (IOException _) {
             return new TopLevelId.Unparseable();

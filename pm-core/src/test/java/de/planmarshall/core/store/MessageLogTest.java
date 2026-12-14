@@ -193,7 +193,7 @@ class MessageLogTest {
         @Test
         @DisplayName("a parsed refused line without a top-level id yields no messageIdOf identity")
         void parsedRefusedLineWithoutTopLevelIdYieldsNoMessageId() {
-            var created = append("A message");
+            var created = append(generatedSummary());
             appendRaw("{\"format_version\":1,\"event\":\"message\","
                     + "\"payload\":{\"message_id\":\"" + created.messageId() + "\"}}");
 
@@ -270,9 +270,9 @@ class MessageLogTest {
         @Test
         @DisplayName("a second message event of a known id makes the log unreadable with the failing line")
         void duplicateMessageIdMakesLogUnreadable() {
-            var first = append("The first message");
+            var first = append(generatedSummary());
             appendRawEvent(MessageEvent.builder().formatVersion(1).event(Event.MESSAGE).messageId(first.messageId())
-                    .at(AT).sender(PLAN).kind(Kind.ADVISORY).summary("The second message").build());
+                    .at(AT).sender(PLAN).kind(Kind.ADVISORY).summary(generatedSummary()).build());
 
             var fold = log.fold();
 
@@ -288,8 +288,8 @@ class MessageLogTest {
         @Test
         @DisplayName("distinct message ids stay readable")
         void distinctMessageIdsStayReadable() {
-            var first = append("The first message");
-            var second = append("The second message");
+            var first = append(generatedSummary());
+            var second = append(generatedSummary());
 
             var fold = log.fold();
 
@@ -306,9 +306,9 @@ class MessageLogTest {
         @Test
         @DisplayName("a processed event after a duplicate closes neither message")
         void processedAfterDuplicateClosesNeither() {
-            var first = append("The first message");
+            var first = append(generatedSummary());
             appendRawEvent(MessageEvent.builder().formatVersion(1).event(Event.MESSAGE).messageId(first.messageId())
-                    .at(AT).sender(PLAN).kind(Kind.ADVISORY).summary("The second message").build());
+                    .at(AT).sender(PLAN).kind(Kind.ADVISORY).summary(generatedSummary()).build());
             appendRawEvent(processed(first.messageId()));
 
             var fold = log.fold();
@@ -325,7 +325,7 @@ class MessageLogTest {
         @Test
         @DisplayName("the same message id in the inbox and a mailbox is not a duplicate")
         void sameIdAcrossLogsIsNotDuplicate() {
-            append("An inbox message");
+            append(generatedSummary());
             var mailbox = new MessageLog(new JsonlStoreFile(base.resolve("mailbox.jsonl"), epicLock),
                     Direction.MAILBOX);
             writeMessage(mailbox.store());
@@ -504,6 +504,10 @@ class MessageLogTest {
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static String generatedSummary() {
+        return CoreGenerators.lowerCaseWords(4, 12).next();
     }
 
     private void appendRaw(String line) {

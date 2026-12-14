@@ -376,8 +376,9 @@ public final class MailboxDelivery {
 
     /**
      * The target's liveness (Model Work Specification, Plan Mailbox): {@code running} and {@code not_running} never
-     * withhold delivery to a deliverable target; an unreadable or absent status is refused as
-     * {@code target_undeliverable}, and {@link #liveness(String)} reports it as {@code indeterminate}.
+     * withhold delivery to a deliverable target. An unreadable or absent status is refused as
+     * {@code target_undeliverable}. {@link #liveness(String)} reports an unreadable status as {@code indeterminate}
+     * and an absent status as {@code not_running}.
      *
      * @since 0.1
      */

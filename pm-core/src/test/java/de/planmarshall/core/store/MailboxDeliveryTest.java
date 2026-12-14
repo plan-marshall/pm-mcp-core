@@ -296,8 +296,9 @@ class MailboxDeliveryTest {
     void unreadableStatus() throws Exception {
         createRow(planId);
         writeStatus(false);
+        var summary = CoreGenerators.lowerCaseWords(4, 12).next();
 
-        var result = delivery.send(auditSink, AT, epicId, planId, MessageEvent.Kind.ADVISORY, "a summary", null);
+        var result = delivery.send(auditSink, AT, epicId, planId, MessageEvent.Kind.ADVISORY, summary, null);
 
         var refusal = assertInstanceOf(Refused.class, result, "an unreadable status is refused");
         assertAll("the unreadable status",
@@ -313,14 +314,17 @@ class MailboxDeliveryTest {
     void missingStatus() throws Exception {
         createRow(planId);
         Files.createDirectories(store.planScope(planId).pathBase());
+        var summary = CoreGenerators.lowerCaseWords(4, 12).next();
 
-        var result = delivery.send(auditSink, AT, epicId, planId, MessageEvent.Kind.ADVISORY, "a summary", null);
+        var result = delivery.send(auditSink, AT, epicId, planId, MessageEvent.Kind.ADVISORY, summary, null);
 
         var refusal = assertInstanceOf(Refused.class, result, "a missing status is refused");
         assertAll("the missing status",
                 () -> assertEquals(MailboxDelivery.TARGET_UNDELIVERABLE, refusal.reason(),
                         "the refusal names the undeliverable target"),
-                () -> assertFalse(Files.exists(mailboxFile()), "no message is written for the refused target"));
+                () -> assertFalse(Files.exists(mailboxFile()), "no message is written for the refused target"),
+                () -> assertEquals(Liveness.NOT_RUNNING, delivery.liveness(planId),
+                        "an absent status reads as not running"));
     }
 
     @Test

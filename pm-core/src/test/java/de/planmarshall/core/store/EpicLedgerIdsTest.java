@@ -93,6 +93,15 @@ class EpicLedgerIdsTest {
     }
 
     @Test
+    @DisplayName("a line with trailing text after the JSON object is unparseable and holds its number")
+    void trailingTextAfterObjectIsUnparseable() {
+        append("{\"payload\":{}} \"message_id\":\"msg-0007\"");
+
+        assertEquals("msg-0008", EpicLedgerIds.nextMessageId(store()),
+                "the trailing text makes the line fall back to raw text");
+    }
+
+    @Test
     @DisplayName("a number too large for the next identity is refused, not wrapped")
     void overflowIsRefused() {
         append("{\"message_id\":\"msg-99999999999999999999\"}");
