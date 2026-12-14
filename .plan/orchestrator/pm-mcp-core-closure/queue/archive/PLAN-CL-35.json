@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-35",
+  "slug": "qualification-digest-binds-harness-profile",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-35-qualification-digest-binds-harness-profile",
+  "pr": "917",
+  "landing": "landings/PLAN-CL-35.md",
+  "seq": 35
+}
