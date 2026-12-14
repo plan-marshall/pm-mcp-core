@@ -252,14 +252,16 @@ public class PlanSettingsChange {
         if (current.revision() != revision) {
             throw new SettingsConflict(store.file(), revision, current.revision(), current);
         }
-        var composed = composition.compose(values);
-        if (composed instanceof Composed.PositionNotContained position) {
-            return new Result.Refused(Refusal.POSITION_NOT_CONTAINED, position.detail());
+        final int version;
+        switch (composition.compose(values)) {
+            case Composed.Version composed -> version = composed.instanceVersion();
+            case Composed.PositionNotContained position -> {
+                return new Result.Refused(Refusal.POSITION_NOT_CONTAINED, position.detail());
+            }
+            case Composed.Refused other -> {
+                return new Result.Refused(Refusal.COMPOSITION_REFUSED, other.detail());
+            }
         }
-        if (composed instanceof Composed.Refused other) {
-            return new Result.Refused(Refusal.COMPOSITION_REFUSED, other.detail());
-        }
-        var version = ((Composed.Version) composed).instanceVersion();
         var by = new PlanOverrides.UpdatedBy(PlanOverrides.Channel.of(channel).orElseThrow(
                 () -> new IllegalArgumentException("not a plan settings channel: " + channel)), deviceId);
         var written = store.write(transaction, values, revision, by, at);
@@ -269,6 +271,18 @@ public class PlanSettingsChange {
     }
 
     private static Result.@Nullable Refused validate(PlanOverrides values, Validation validation) {
+        var axis = validateAxes(values, validation);
+        if (axis != null) {
+            return axis;
+        }
+        var role = validateRoles(values, validation);
+        if (role != null) {
+            return role;
+        }
+        return validateProviders(values, validation);
+    }
+
+    private static Result.@Nullable Refused validateAxes(PlanOverrides values, Validation validation) {
         for (var axis : values.axes().entrySet()) {
             if (axis.getKey() == PlanOverrides.Axis.LANDING) {
                 var verdict = LandingVariantValidation.validate(axis.getValue(), validation.project());
@@ -277,6 +291,10 @@ public class PlanSettingsChange {
                 }
             }
         }
+        return null;
+    }
+
+    private static Result.@Nullable Refused validateRoles(PlanOverrides values, Validation validation) {
         for (var entry : values.roles().entrySet()) {
             var role = entry.getValue();
             if (role.harness() != null && !validation.enrolledHarnesses().contains(role.harness())) {
@@ -287,6 +305,10 @@ public class PlanSettingsChange {
                 return new Result.Refused(Refusal.MODEL_NOT_ALLOWED, entry.getKey());
             }
         }
+        return null;
+    }
+
+    private static Result.@Nullable Refused validateProviders(PlanOverrides values, Validation validation) {
         var providers = new ArrayList<String>();
         providers.addAll(values.providers().codeAnalysis());
         providers.addAll(values.providers().reviewBots());

@@ -204,10 +204,11 @@ class PlanSettingsChangeTest {
     @DisplayName("a change against an older revision is refused with the current document")
     void conflictCarriesTheCurrentValue() {
         change(withRole(HARNESS, MODEL), PlanOverrides.NO_DOCUMENT, composition(new Composed.Version(2)));
+        var values = withRole(HARNESS, MODEL);
+        var composition = composition(new Composed.Version(3));
 
         var thrown = assertThrows(SettingsConflict.class,
-                () -> change(withRole(HARNESS, MODEL), PlanOverrides.NO_DOCUMENT,
-                        composition(new Composed.Version(3))),
+                () -> change(values, PlanOverrides.NO_DOCUMENT, composition),
                 "a change against an older revision is refused");
 
         assertAll("the conflict",

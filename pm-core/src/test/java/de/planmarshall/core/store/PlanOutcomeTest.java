@@ -120,8 +120,8 @@ class PlanOutcomeTest {
     @Test
     @DisplayName("an outcome set before the terminal is refused")
     void outcomeBeforeTheTerminalIsRefused() {
-        var thrown = assertThrows(IllegalArgumentException.class,
-                () -> status("phase-5-execute", null, null).toBuilder().outcome(PlanOutcome.MERGED).build(),
+        var builder = status("phase-5-execute", null, null).toBuilder();
+        var thrown = assertThrows(IllegalArgumentException.class, () -> builder.outcome(PlanOutcome.MERGED).build(),
                 "a non-null outcome before the terminal is refused");
 
         assertFalse(thrown.getMessage().isBlank(), "a non-null outcome before the terminal is refused");
@@ -130,14 +130,13 @@ class PlanOutcomeTest {
     @Test
     @DisplayName("an outcome on a scope that is not a plan is refused")
     void outcomeOffThePlanScopeIsRefused() {
-        var thrown = assertThrows(IllegalArgumentException.class,
-                () -> status("phase-5-execute", null, null).toBuilder()
-                        .scopeType(JournalScopeType.EPIC)
-                        .scopeId(PLAN)
-                        .phase("epic")
-                        .state("epic.next-work")
-                        .outcome(PlanOutcome.MERGED)
-                        .build(),
+        var builder = status("phase-5-execute", null, null).toBuilder()
+                .scopeType(JournalScopeType.EPIC)
+                .scopeId(PLAN)
+                .phase("epic")
+                .state("epic.next-work")
+                .outcome(PlanOutcome.MERGED);
+        var thrown = assertThrows(IllegalArgumentException.class, builder::build,
                 "an outcome belongs to the plan scope alone");
 
         assertFalse(thrown.getMessage().isBlank(), "an outcome belongs to the plan scope alone");

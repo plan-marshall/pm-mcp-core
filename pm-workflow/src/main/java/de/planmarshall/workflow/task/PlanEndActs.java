@@ -75,6 +75,14 @@ public final class PlanEndActs implements ScopeEnd {
     private final WorkerEndPort workers;
     private final ReportSink reports;
 
+    /** The name of the plan argument, shared by the act's entry points and its non-null checks. */
+    private static final String PLAN_ID_ARGUMENT = "planId";
+
+    /** The report's argument names of the plan end. */
+    private static final String REPORT_PLAN_ARGUMENT = "plan_id";
+    private static final String REPORT_OUTCOME_ARGUMENT = "outcome";
+    private static final String REPORT_REASON_ARGUMENT = "reason";
+
     /**
      * @param base      the base directory of the runtime, below which the plan stores lie
      * @param projectId the project whose plan the acts address
@@ -117,7 +125,7 @@ public final class PlanEndActs implements ScopeEnd {
      */
     public Decision prepare(String planId, String reason, ScopeEnd.Channel channel, @Nullable String deviceId,
             PullRequestDisposition pullRequest, Instant at) {
-        Objects.requireNonNull(planId, "planId");
+        Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
         Objects.requireNonNull(at, "at");
         requireReason(reason, null);
         requireChannel(channel, deviceId);
@@ -169,10 +177,11 @@ public final class PlanEndActs implements ScopeEnd {
      * The one end body: the operator's act passes no outcome and the end is classified from the status, while the engine
      * port passes the outcome its caller decided.
      */
+    @SuppressWarnings("java:S107") // the private body of end() with its outcome parameter; the public call has seven.
     private Ended endWith(String planId, @Nullable PlanOutcome explicit, String reason, ScopeEnd.Channel channel,
             @Nullable String deviceId, PullRequestDisposition pullRequest, Instant at, ScopeTransaction.StepHook hook,
             AfterCommit afterCommit) {
-        Objects.requireNonNull(planId, "planId");
+        Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
         Objects.requireNonNull(at, "at");
         requireReason(reason, explicit);
         requireChannel(channel, deviceId);
@@ -198,20 +207,20 @@ public final class PlanEndActs implements ScopeEnd {
                     channel.wireName(), deviceId, transaction.recordId().value()));
             transaction.commit();
             afterCommit.afterCommit();
-            var archived = PlanArchive.archive(lock, new ProjectStore(base, projectId), planId);
-            if (!(archived instanceof PlanArchive.Archived moved)) {
-                throw new IllegalStateException("The ended plan %s could not be archived: %s"
-                        .formatted(planId, ((PlanArchive.Refused) archived).reason().wireName()));
-            }
-            archive = moved.directory();
+            archive = switch (PlanArchive.archive(lock, new ProjectStore(base, projectId), planId)) {
+                case PlanArchive.Archived moved -> moved.directory();
+                case PlanArchive.Refused refused -> throw new IllegalStateException(
+                        "The ended plan %s could not be archived: %s"
+                                .formatted(planId, refused.reason().wireName()));
+            };
         }
         // Below the plan lock: each takes the lock of its own store, which the plan's lock precedes, never follows.
         protocol.endPlan(planId, at);
         workers.end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PLAN_ENDED, at));
         var released = releaseLessons(planId);
         reports.report(ReportKind.PLAN_ENDED, ReportFrom.plan(projectId, planId),
-                Map.of("plan_id", planId),
-                Map.of("outcome", confirmation.outcome().wireName(), "reason", reason),
+                Map.of(REPORT_PLAN_ARGUMENT, planId),
+                Map.of(REPORT_OUTCOME_ARGUMENT, confirmation.outcome().wireName(), REPORT_REASON_ARGUMENT, reason),
                 ReportKind.PLAN_ENDED.detailPath(planId));
         return new Ended.Done(confirmation, archive, released);
     }

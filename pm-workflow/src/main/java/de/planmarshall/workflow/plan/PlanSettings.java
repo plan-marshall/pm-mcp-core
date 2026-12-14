@@ -74,6 +74,13 @@ public class PlanSettings {
         axes(axes, values);
         axes.postureLevel().ifPresent(level -> values.add(new Value(PlanAxisLevels.POSTURE_KEY,
                 axes.posture().orElseThrow().wireName(), source(level))));
+        ownValues(overrides, values);
+        var unqualified = roles(overrides, projectRoles, machineRoles, qualified, values);
+        return new Read(overrides.revision(), List.copyOf(values), Set.copyOf(unqualified));
+    }
+
+    /** The plan's own scalar values and provider lists, which only its {@code overrides.json} sets. */
+    private static void ownValues(PlanOverrides overrides, List<Value> values) {
         if (overrides.baseBranch() != null) {
             values.add(new Value("base_branch", overrides.baseBranch(), Source.PLAN));
         }
@@ -87,8 +94,6 @@ public class PlanSettings {
             values.add(new Value("providers.review_bots", String.join(",", overrides.providers().reviewBots()),
                     Source.PLAN));
         }
-        var unqualified = roles(overrides, projectRoles, machineRoles, qualified, values);
-        return new Read(overrides.revision(), List.copyOf(values), Set.copyOf(unqualified));
     }
 
     private static void axes(PlanAxisLevels axes, List<Value> values) {

@@ -315,7 +315,7 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     public AuditEvent {
         Objects.requireNonNull(event, "event");
         Objects.requireNonNull(category, "category");
-        Objects.requireNonNull(outcome, "outcome");
+        Objects.requireNonNull(outcome, DETAIL_OUTCOME);
         details = Map.copyOf(details);
     }
 
