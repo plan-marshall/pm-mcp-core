@@ -36,6 +36,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -286,37 +287,23 @@ class HarnessProfileRendererTest {
         assertEquals("Intro\n\nUse Java 25.\n\nOutro", rendered, "a met precondition keeps the wording");
     }
 
-    @Test
-    @DisplayName("a rewrite idiom renders the member's replacement")
-    void rendersARewriteIdiom() {
-        var profile = loaded(ProfileFixtures.valid().set("/tools/idioms", rewriteIdiom("say hi to the user")));
-
-        var rendered = text(HarnessProfileRenderer.render(TEMPLATE, idiomSpan(CANONICAL_IDIOM_TEXT), profile,
-                TechniqueStates.none()));
-
-        assertEquals("say hi to the user", rendered, "a rewrite renders the member's replacement");
+    static Stream<Arguments> dispositionVariants() {
+        return Stream.of(
+                Arguments.of("rewrite", rewriteIdiom("say hi to the user"), "before say hi to the user after"),
+                Arguments.of("preserve", plainIdiom("preserve"), "before " + CANONICAL_IDIOM_TEXT + " after"),
+                Arguments.of("omit", plainIdiom("omit"), "before  after"));
     }
 
-    @Test
-    @DisplayName("a preserve idiom renders the span's canonical text")
-    void rendersAPreserveIdiomAsItsCanonicalText() {
-        var profile = loaded(ProfileFixtures.valid().set("/tools/idioms", plainIdiom("preserve")));
-
-        var rendered = text(HarnessProfileRenderer.render(TEMPLATE, idiomSpan(CANONICAL_IDIOM_TEXT), profile,
-                TechniqueStates.none()));
-
-        assertEquals(CANONICAL_IDIOM_TEXT, rendered, "a preserve renders the span's canonical text");
-    }
-
-    @Test
-    @DisplayName("an omit idiom renders nothing")
-    void rendersNothingForAnOmitIdiom() {
-        var profile = loaded(ProfileFixtures.valid().set("/tools/idioms", plainIdiom("omit")));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("dispositionVariants")
+    @DisplayName("each idiom disposition renders its variant between the same literals")
+    void rendersEachIdiomDisposition(String disposition, Map<String, Object> idioms, String expected) {
+        var profile = loaded(ProfileFixtures.valid().set("/tools/idioms", idioms));
 
         var rendered = text(HarnessProfileRenderer.render(TEMPLATE,
                 "before " + idiomSpan(CANONICAL_IDIOM_TEXT) + " after", profile, TechniqueStates.none()));
 
-        assertEquals("before  after", rendered, "an omit renders nothing between its literals");
+        assertEquals(expected, rendered, "the idiom disposition renders its variant");
     }
 
     @Test

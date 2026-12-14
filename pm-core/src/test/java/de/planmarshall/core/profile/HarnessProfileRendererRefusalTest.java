@@ -212,6 +212,32 @@ class HarnessProfileRendererRefusalTest {
     }
 
     @Test
+    @DisplayName("an idiom marker without its colon is a malformed idiom section")
+    void refusesAnIdiomMarkerWithoutColon() {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{#idiom}}x{{/idiom}}",
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertAll(
+                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
+                () -> assertEquals("{{#idiom}}", refusal.token(), "the refusal names the marker token"),
+                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
+                        "an idiom marker without a colon is malformed"));
+    }
+
+    @Test
+    @DisplayName("an unclosed idiom marker is a malformed idiom section")
+    void refusesAnUnclosedIdiomMarker() {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "before {{#idiom:greet",
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertAll(
+                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
+                () -> assertEquals("{{#idiom:greet", refusal.token(), "the refusal names the remainder"),
+                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
+                        "an unclosed idiom marker is malformed"));
+    }
+
+    @Test
     @DisplayName("an unclosed idiom span is a malformed idiom section")
     void refusesAnUnclosedIdiomSpan() {
         var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{#idiom:greet}} text",

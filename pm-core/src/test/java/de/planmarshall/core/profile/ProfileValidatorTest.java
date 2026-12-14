@@ -589,9 +589,17 @@ class ProfileValidatorTest {
                     .set("/worker/restricted_models", List.of("acme/*"));
             var signal = ProfileFixtures.valid().set("/detection/primary_signals/0/equals", "acme");
             var ports = ProfileFixtures.valid().set("/headless/endpoints", List.of("acme:1", "acme:65535"));
+            var idiomsPreserve = ProfileFixtures.valid()
+                    .set("/tools/idioms", map("lint", map("disposition", "preserve")));
+            var idiomsOmit = ProfileFixtures.valid().set("/tools/idioms", map("lint", map("disposition", "omit")));
+            var idiomsRewriteBare = ProfileFixtures.valid()
+                    .set("/tools/idioms", map("lint", map("disposition", "rewrite")));
 
             assertAll("The optional blocks and alternative forms load",
                     () -> ProfileValidator.validate(idioms.bytes(), DOCUMENT, ProfileRules.none()),
+                    () -> ProfileValidator.validate(idiomsPreserve.bytes(), DOCUMENT, ProfileRules.none()),
+                    () -> ProfileValidator.validate(idiomsOmit.bytes(), DOCUMENT, ProfileRules.none()),
+                    () -> ProfileValidator.validate(idiomsRewriteBare.bytes(), DOCUMENT, ProfileRules.none()),
                     () -> ProfileValidator.validate(efforts.bytes(), DOCUMENT, ProfileRules.none()),
                     () -> ProfileValidator.validate(budget.bytes(), DOCUMENT, ProfileRules.none()),
                     () -> ProfileValidator.validate(thresholdsAbsent.bytes(), DOCUMENT, ProfileRules.none()),

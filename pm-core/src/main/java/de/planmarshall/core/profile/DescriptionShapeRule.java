@@ -63,7 +63,11 @@ public record DescriptionShapeRule(Set<String> runtimes, Set<String> models) {
         Objects.requireNonNull(values, name);
         var copy = new LinkedHashSet<String>();
         for (var value : values) {
-            copy.add(Objects.requireNonNull(value, name));
+            var entry = Objects.requireNonNull(value, name);
+            if (entry.isBlank()) {
+                throw new IllegalArgumentException("a shape rule names no blank " + name + " entry");
+            }
+            copy.add(entry);
         }
         return Collections.unmodifiableSet(copy);
     }

@@ -78,7 +78,9 @@ class ResidentSurfaceTest {
     @Test
     @DisplayName("a resident and an on-demand profile over one component set differ in total")
     void residentAndOnDemandDiffer() {
-        var served = List.of(new ResidentSurface.MeasuredComponent("tool", ResidentSurface.Kind.TOOL_SCHEMA, 120));
+        var name = CoreGenerators.lowerCaseWords(3, 12).next();
+        var bytes = Generators.integers(1, 512).next();
+        var served = List.of(new ResidentSurface.MeasuredComponent(name, ResidentSurface.Kind.TOOL_SCHEMA, bytes));
 
         var resident = ResidentSurface.measure(
                 loaded(ProfileFixtures.valid().set(SCHEMA_RESIDENCY, "resident")), served);
@@ -86,7 +88,7 @@ class ResidentSurfaceTest {
                 loaded(ProfileFixtures.valid().set(SCHEMA_RESIDENCY, "on_demand")), served);
 
         assertAll(
-                () -> assertEquals(120, resident.totalBytes(), "a resident profile counts the tool schema"),
+                () -> assertEquals(bytes, resident.totalBytes(), "a resident profile counts the tool schema"),
                 () -> assertEquals(0, onDemand.totalBytes(), "an on-demand profile keeps the tool schema out"),
                 () -> assertNotEquals(resident.totalBytes(), onDemand.totalBytes(),
                         "the two total measures differ"));
@@ -95,22 +97,28 @@ class ResidentSurfaceTest {
     @Test
     @DisplayName("a shim skill counts only where the harness lacks the skills extension")
     void shimSkillFollowsTheExtension() {
-        var served = List.of(new ResidentSurface.MeasuredComponent("shim", ResidentSurface.Kind.SHIM_SKILL, 42));
+        var name = CoreGenerators.lowerCaseWords(3, 12).next();
+        var bytes = Generators.integers(1, 512).next();
+        var served = List.of(new ResidentSurface.MeasuredComponent(name, ResidentSurface.Kind.SHIM_SKILL, bytes));
 
         var without = ResidentSurface.measure(loaded(ProfileFixtures.valid().set(SKILLS_EXTENSION, false)), served);
         var with = ResidentSurface.measure(loaded(ProfileFixtures.valid().set(SKILLS_EXTENSION, true)), served);
 
         assertAll(
-                () -> assertEquals(42, without.totalBytes(), "a harness without the extension counts the shim"),
+                () -> assertEquals(bytes, without.totalBytes(), "a harness without the extension counts the shim"),
                 () -> assertEquals(0, with.totalBytes(), "a harness with the extension counts no shim"));
     }
 
     @Test
     @DisplayName("the launch prompt and the delivered skills are never resident")
     void promptAndDeliveredSkillsAreNotResident() {
+        var promptName = CoreGenerators.lowerCaseWords(3, 12).next();
+        var skillName = CoreGenerators.lowerCaseWords(3, 12).next();
+        var promptBytes = Generators.integers(1, 512).next();
+        var skillBytes = Generators.integers(1, 512).next();
         var served = List.of(
-                new ResidentSurface.MeasuredComponent("prompt", ResidentSurface.Kind.LAUNCH_PROMPT, 900),
-                new ResidentSurface.MeasuredComponent("skill", ResidentSurface.Kind.DELIVERED_SKILL, 700));
+                new ResidentSurface.MeasuredComponent(promptName, ResidentSurface.Kind.LAUNCH_PROMPT, promptBytes),
+                new ResidentSurface.MeasuredComponent(skillName, ResidentSurface.Kind.DELIVERED_SKILL, skillBytes));
 
         var surface = ResidentSurface.measure(shipped("claude"), served);
 
@@ -123,9 +131,13 @@ class ResidentSurfaceTest {
     @Test
     @DisplayName("the measured component set is the population, resident or not")
     void populationIsTheServedSet() {
+        var toolName = CoreGenerators.lowerCaseWords(3, 12).next();
+        var promptName = CoreGenerators.lowerCaseWords(3, 12).next();
+        var toolBytes = Generators.integers(1, 512).next();
+        var promptBytes = Generators.integers(1, 512).next();
         var served = List.of(
-                new ResidentSurface.MeasuredComponent("tool", ResidentSurface.Kind.TOOL_SCHEMA, 10),
-                new ResidentSurface.MeasuredComponent("prompt", ResidentSurface.Kind.LAUNCH_PROMPT, 20));
+                new ResidentSurface.MeasuredComponent(toolName, ResidentSurface.Kind.TOOL_SCHEMA, toolBytes),
+                new ResidentSurface.MeasuredComponent(promptName, ResidentSurface.Kind.LAUNCH_PROMPT, promptBytes));
 
         var surface = ResidentSurface.measure(loaded(ProfileFixtures.valid().set(SCHEMA_RESIDENCY, "on_demand")),
                 served);

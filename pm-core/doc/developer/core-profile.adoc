@@ -324,8 +324,8 @@ the median is used because the measured distribution is right-skewed. The shape 
 the set: the most lines a description was measured to have, and whether any measured description carried a control
 character. The bound carries its `Derivation` — the distribution and the rule each bound came by — and refuses to be
 constructed without one or with a blank rule. `check(description)` is the pure check: a description and its bound in, a
-`DescriptionVerdict` out, no I/O; it refuses a description that is too short, too long, above its line bound or carrying
-a control character.
+`DescriptionVerdict` out, no I/O; it refuses a description that is too short, too long, above its line bound, or carrying
+a control character where the measured shape is printable.
 
 The build-time test that runs the check over the served set is owed to `plan-marshall-mcp` `worker-surface-tools`, which
 holds that set; this repository proves the check over a fixture set written for the test (`ResidentSurfaceTest`,

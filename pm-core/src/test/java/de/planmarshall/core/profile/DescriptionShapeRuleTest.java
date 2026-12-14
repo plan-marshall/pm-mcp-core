@@ -74,4 +74,20 @@ class DescriptionShapeRuleTest {
         assertEquals("a shape rule names the models it was reasoned about", thrown.getMessage(),
                 "the refusal names the missing models");
     }
+
+    @Test
+    @DisplayName("a rule naming a blank runtime or model is refused")
+    void refusesABlankName() {
+        var name = CoreGenerators.lowerCaseWords(3, 12).next();
+        var runtimes = Set.of(name);
+        var models = Set.of(name);
+        var blankRuntimes = Set.of(" ");
+        var blankModels = Set.of("");
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> DescriptionShapeRule.of(blankRuntimes, models), "a blank runtime is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> DescriptionShapeRule.of(runtimes, blankModels), "a blank model is refused"));
+    }
 }

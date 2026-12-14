@@ -933,7 +933,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The measurement of PM-WATCH-CLIENT-6 and PM-WATCH-EXT-23
 |package `client-profile-rendering`, closed by PLAN-CL-71 deliverable 4
-|The build-time enumeration over the whole ported skill population that PM-WATCH-CLIENT-6 and PM-WATCH-EXT-23 name: every template that references another artifact is rendered for every built-in profile, and every skill section that names a technique carrying a precondition is checked for an agreeing status marker. Both are verified at the head and stay standing watches.
+|The build-time test that PM-WATCH-CLIENT-6 and PM-WATCH-EXT-23 name: every template is rendered for every built-in profile and every artifact an emitted instruction references is emitted (the renderer resolves a skill URI without checking the catalogue), and every skill section that names a technique carrying a precondition is checked for an agreeing status marker. Both are verified at the head and stay standing watches.
 |`plan-marshall-mcp` (`worker-surface-tools` for the templates; `pm-conformance` for the corpus)
 |none
 

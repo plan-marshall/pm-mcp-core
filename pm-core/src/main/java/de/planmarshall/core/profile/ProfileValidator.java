@@ -578,7 +578,7 @@ public class ProfileValidator {
             object(idioms, pointer + "/idioms", NAME_IDIOMS);
             for (var member : idioms.members().entrySet()) {
                 var idiomPointer = pointer + "/idioms/" + escape(member.getKey());
-                object(member.getValue(), idiomPointer, "idiom", Set.of(NAME_DISPOSITION, NAME_REPLACEMENT),
+                object(member.getValue(), idiomPointer, "idiom", Set.of(NAME_DISPOSITION),
                         Set.of(NAME_DISPOSITION, NAME_REPLACEMENT));
                 enumValue(required(member.getValue(), idiomPointer, NAME_DISPOSITION), idiomPointer + "/disposition",
                         NAME_DISPOSITION, Set.of("rewrite", "preserve", "omit"));

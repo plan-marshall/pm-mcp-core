@@ -132,7 +132,7 @@ public record SurfaceBound(int minimumBytes, int maximumBytes, ShapeBound shape,
      * The shape bound on a description, derived from the measured shape of the set.
      *
      * @param maximumLines the most lines a description may have
-     * @param printable    whether the description carries no control character
+     * @param printable    whether a description carrying a control character is refused
      */
     public record ShapeBound(int maximumLines, boolean printable) {
 
@@ -190,10 +190,10 @@ public record SurfaceBound(int minimumBytes, int maximumBytes, ShapeBound shape,
             if (median < 1 || maximum < median) {
                 throw new IllegalArgumentException("the median lies between one and the maximum");
             }
-            if (mean <= 0 || mean > maximum) {
+            if (!Double.isFinite(mean) || mean <= 0 || mean > maximum) {
                 throw new IllegalArgumentException("the mean lies above zero and at most the maximum");
             }
-            if (largestShare <= 0 || largestShare > 1) {
+            if (!Double.isFinite(largestShare) || largestShare <= 0 || largestShare > 1) {
                 throw new IllegalArgumentException("the largest share lies above zero and at most one");
             }
             if (maximumLines < 1) {

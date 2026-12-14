@@ -11,18 +11,20 @@ package de.planmarshall.core.profile;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The derived-bound contract (Harness Profiles § Harness-Resident Surface Inventory, Derived Bounds): the length bound
@@ -52,18 +54,27 @@ class SurfaceBoundTest {
                 () -> assertEquals(MEASURED_MAXIMUM, bound.maximumBytes(), "the maximum rounds four medians up"));
     }
 
-    @Test
+    static Stream<Arguments> shapeVariants() {
+        return Stream.of(
+                Arguments.of("one line, printable", MEASURED, 1, true),
+                Arguments.of("two lines", new SurfaceBound.SurfaceDistribution(157, 174, 119, 721, 0.184, 2, 0),
+                        2, true),
+                Arguments.of("unprintable", new SurfaceBound.SurfaceDistribution(157, 174, 119, 721, 0.184, 1, 1),
+                        1, false));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("shapeVariants")
     @DisplayName("the shape bound comes from the measured shape of the set")
-    void derivesTheShapeBoundFromTheDistribution() {
-        var oneLine = SurfaceBound.derive(MEASURED);
-        var twoLines = SurfaceBound.derive(new SurfaceBound.SurfaceDistribution(157, 174, 119, 721, 0.184, 2, 0));
-        var unprintable = SurfaceBound.derive(new SurfaceBound.SurfaceDistribution(157, 174, 119, 721, 0.184, 1, 1));
+    void derivesTheShapeBoundFromTheDistribution(String label, SurfaceBound.SurfaceDistribution distribution,
+            int expectedLines, boolean expectedPrintable) {
+        var bound = SurfaceBound.derive(distribution);
 
         assertAll(
-                () -> assertEquals(1, oneLine.shape().maximumLines(), "a single-line set yields a one-line bound"),
-                () -> assertTrue(oneLine.shape().printable(), "a clean set yields a printable bound"),
-                () -> assertEquals(2, twoLines.shape().maximumLines(), "a two-line set yields a two-line bound"),
-                () -> assertFalse(unprintable.shape().printable(), "a control character makes it unprintable"));
+                () -> assertEquals(expectedLines, bound.shape().maximumLines(),
+                        "the line bound is the measured maximum lines"),
+                () -> assertEquals(expectedPrintable, bound.shape().printable(),
+                        "the printable flag matches the measured shape"));
     }
 
     @Test
@@ -104,24 +115,27 @@ class SurfaceBoundTest {
                         "a blank shape rule is refused"));
     }
 
-    @Test
-    @DisplayName("a description over its bound is refused and one under it is accepted")
-    void checksAgainstTheDerivedBound() {
-        var bound = SurfaceBound.derive(MEASURED);
-        var over = "a".repeat(MEASURED_MAXIMUM + 1);
-        var atMaximum = "a".repeat(MEASURED_MAXIMUM);
-        var atMinimum = "a".repeat(MEASURED_MINIMUM);
-        var under = "a".repeat(MEASURED_MINIMUM - 1);
+    static Stream<Arguments> boundVerdicts() {
+        return Stream.of(
+                Arguments.of("over the maximum", "a".repeat(MEASURED_MAXIMUM + 1),
+                        new SurfaceBound.DescriptionVerdict.Refused(
+                                SurfaceBound.DescriptionVerdict.Reason.TOO_LONG)),
+                Arguments.of("at the maximum", "a".repeat(MEASURED_MAXIMUM),
+                        new SurfaceBound.DescriptionVerdict.Accepted()),
+                Arguments.of("at the minimum", "a".repeat(MEASURED_MINIMUM),
+                        new SurfaceBound.DescriptionVerdict.Accepted()),
+                Arguments.of("under the minimum", "a".repeat(MEASURED_MINIMUM - 1),
+                        new SurfaceBound.DescriptionVerdict.Refused(
+                                SurfaceBound.DescriptionVerdict.Reason.TOO_SHORT)));
+    }
 
-        assertAll(
-                () -> assertEquals(SurfaceBound.DescriptionVerdict.Reason.TOO_LONG, refused(bound, over).reason(),
-                        "a description over the bound is refused"),
-                () -> assertInstanceOf(SurfaceBound.DescriptionVerdict.Accepted.class, bound.check(atMaximum),
-                        "a description at the bound is accepted"),
-                () -> assertInstanceOf(SurfaceBound.DescriptionVerdict.Accepted.class, bound.check(atMinimum),
-                        "a description at the minimum is accepted"),
-                () -> assertEquals(SurfaceBound.DescriptionVerdict.Reason.TOO_SHORT, refused(bound, under).reason(),
-                        "a description under the minimum is refused"));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("boundVerdicts")
+    @DisplayName("a description over its bound is refused and one under it is accepted")
+    void checksAgainstTheDerivedBound(String label, String description, SurfaceBound.DescriptionVerdict expected) {
+        var bound = SurfaceBound.derive(MEASURED);
+
+        assertEquals(expected, bound.check(description), "the description verdict matches the bound");
     }
 
     @Test
@@ -176,22 +190,26 @@ class SurfaceBoundTest {
         assertAll(checks);
     }
 
-    @Test
+    static Stream<Arguments> impossibleDistributions() {
+        return Stream.of(
+                Arguments.of("empty set", 0, 1.0, 1, 1, 0.5, 1, 0),
+                Arguments.of("median above maximum", 1, 2.0, 5, 4, 0.5, 1, 0),
+                Arguments.of("zero share", 1, 1.0, 1, 1, 0.0, 1, 0),
+                Arguments.of("zero line", 1, 1.0, 1, 1, 0.5, 0, 0),
+                Arguments.of("control count above population", 1, 1.0, 1, 1, 0.5, 1, 2),
+                Arguments.of("NaN mean", 1, Double.NaN, 1, 1, 0.5, 1, 0),
+                Arguments.of("NaN share", 1, 1.0, 1, 1, Double.NaN, 1, 0));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("impossibleDistributions")
     @DisplayName("a distribution the measured surface cannot have is refused")
-    void refusesAnImpossibleDistribution() {
-        assertAll(
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SurfaceBound.SurfaceDistribution(0, 1, 1, 1, 0.5, 1, 0), "an empty set is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SurfaceBound.SurfaceDistribution(1, 2, 5, 4, 0.5, 1, 0),
-                        "a median above the maximum is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SurfaceBound.SurfaceDistribution(1, 1, 1, 1, 0, 1, 0), "a zero share is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SurfaceBound.SurfaceDistribution(1, 1, 1, 1, 0.5, 0, 0), "a zero line is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SurfaceBound.SurfaceDistribution(1, 1, 1, 1, 0.5, 1, 2),
-                        "a control count above the population is refused"));
+    void refusesAnImpossibleDistribution(String label, int count, double mean, int median, int maximum,
+            double largestShare, int maximumLines, int controlCharacters) {
+        assertThrows(IllegalArgumentException.class,
+                () -> new SurfaceBound.SurfaceDistribution(count, mean, median, maximum, largestShare, maximumLines,
+                        controlCharacters),
+                "the distribution is refused");
     }
 
     private static SurfaceBound.DescriptionVerdict.Refused refused(SurfaceBound bound, String description) {

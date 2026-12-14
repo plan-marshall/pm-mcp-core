@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.log.CoreLogMessages.ERROR;
 
@@ -71,6 +72,7 @@ public final class HarnessProfileRenderer {
     private static final String TECHNIQUE_OPEN_PREFIX = "#technique:";
     private static final String TECHNIQUE_CLOSE = "/technique";
     private static final String IDIOM_OPEN_PREFIX = "#idiom:";
+    private static final String IDIOM_OPEN_WORD = "#idiom";
     private static final String IDIOM_CLOSE = "/idiom";
     private static final String SKILL_URI_SLOT = "{{uri}}";
     private static final String TOOLS = "tools";
@@ -180,8 +182,11 @@ public final class HarnessProfileRenderer {
     }
 
     private static Optional<RenderOutcome.RenderRefusal> unclosed(String templateName, String template, int open) {
-        return Optional.of(refusal(templateName, template.substring(open),
-                RenderOutcome.RenderRefusal.Reason.UNCLOSED_TOKEN));
+        var remainder = template.substring(open);
+        var reason = remainder.startsWith(OPEN + IDIOM_OPEN_PREFIX)
+                ? RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION
+                : RenderOutcome.RenderRefusal.Reason.UNCLOSED_TOKEN;
+        return Optional.of(refusal(templateName, remainder, reason));
     }
 
     /** Classifies one token body into a segment, or a refusal when it is no placeholder and no directive. */
@@ -203,6 +208,9 @@ public final class HarnessProfileRenderer {
         }
         if (body.startsWith(IDIOM_OPEN_PREFIX)) {
             return idiomSection(templateName, body, token, segments);
+        }
+        if (IDIOM_OPEN_WORD.equals(body)) {
+            return malformed(templateName, new Segment.IdiomOpen(token, body));
         }
         if (body.startsWith("#") || body.startsWith("/")) {
             return Optional.of(refusal(templateName, token, RenderOutcome.RenderRefusal.Reason.UNKNOWN_PLACEHOLDER));
@@ -324,7 +332,7 @@ public final class HarnessProfileRenderer {
         return segment instanceof Segment.TechniqueClose || segment instanceof Segment.IdiomClose;
     }
 
-    private static boolean closes(Segment open, Segment close) {
+    private static boolean closes(@Nullable Segment open, Segment close) {
         return open instanceof Segment.TechniqueOpen && close instanceof Segment.TechniqueClose
                 || open instanceof Segment.IdiomOpen && close instanceof Segment.IdiomClose;
     }
