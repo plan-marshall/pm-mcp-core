@@ -73,6 +73,15 @@ class TextWidthTest {
         }
 
         @Test
+        @DisplayName("measures the ellipsis at its real advance")
+        void measuresTheEllipsisAtItsRealAdvance() {
+            assertAll("The advance width of the ellipsis",
+                    () -> assertEquals(1000, TextWidth.advance('\u2026', false), "the regular ellipsis is one em"),
+                    () -> assertEquals(14, TextWidth.width("\u2026", false), "one em is 14 pixels wide"),
+                    () -> assertEquals(1000, TextWidth.advance('\u2026', true), "the bold ellipsis is one em wide"));
+        }
+
+        @Test
         @DisplayName("sums the advance widths of a text before it converts to pixels")
         void sumsTheAdvanceWidths() {
             assertAll("The width of a text",
@@ -116,6 +125,18 @@ class TextWidthTest {
                     () -> assertEquals(List.of(""), lines, "the empty label is one empty line"),
                     () -> assertEquals(0, TextWidth.boxWidth(lines, false), "the empty box has no width"),
                     () -> assertEquals(20, TextWidth.boxHeight(lines), "one line is one line height"));
+        }
+
+        @Test
+        @DisplayName("keeps a cut word with its ellipsis inside the maximum box width")
+        void keepsTheEllipsisInsideTheMaximum() {
+            // The @ is 1015 thousandths of an em and 0 is 556: under the current cutoff 14 @ are kept, while the old
+            // cutoff keeps two more 0s, so this fixture tells the two cutoffs and the two advances apart.
+            var lines = TextWidth.wrap("@".repeat(14) + "000", false);
+
+            assertTrue(lines.stream().allMatch(line -> TextWidth.units(line, false) * TextWidth.FONT_SIZE_PX
+                            <= (long) TextWidth.MAX_BOX_WIDTH_PX * TextWidth.EM_UNITS),
+                    "every cut line fits the maximum in advance units");
         }
 
         @Test

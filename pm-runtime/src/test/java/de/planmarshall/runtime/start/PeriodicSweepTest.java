@@ -212,11 +212,13 @@ class PeriodicSweepTest {
     @Test
     @DisplayName("the steps of the sweep are the technical residue removals, and no step of fenced generations")
     void shouldRegisterOnlyResidueSteps() {
-        // PM-ARCH-10 bullet 4: the periodic sweep removes technical residue and never work history. The pending entry
-        // records are the residue of a start, and no step removes anything else.
+        // PM-ARCH-10 bullet 4: the periodic sweep removes technical residue and never work history. The steps are the
+        // residue of a start, of the workspace stores, of the ended records, of the filesystem and of the audit
+        // rotation; no step removes work history.
         var names = Arrays.stream(SweepStep.Name.values()).map(Enum::name).toList();
 
-        assertEquals(List.of("PENDING_ENTRY_RECORDS"), names, "the pending entry records must be the only step");
+        assertEquals(List.of("PENDING_ENTRY_RECORDS", "WORKSPACE_ROWS", "ENDED_TASK_AND_JOB_RECORDS",
+                "FILESYSTEM_RESIDUE", "ROTATED_AUDIT_FILES"), names, "every residue removal is one step");
     }
 
     @Test
