@@ -1268,24 +1268,14 @@ public final class GitHubClient {
         int page = 0;
         while (response.isOk()) {
             page++;
-            Object json = Json.parseOrNull(response.body()).orElse(null);
-            if (!(json instanceof Map<?, ?> answer)) {
-                return Result.of(Result.Outcome.FAILED, "a code-search page is no JSON object");
+            Result<SearchPage> read = searchPageOf(response.body());
+            if (!read.isOk()) {
+                return read.asFailure();
             }
-            Optional<Integer> pageTotal = Json.string(answer, "total_count").flatMap(GitHubClient::count);
-            if (pageTotal.isEmpty() || Json.at(answer, "incomplete_results").isEmpty()
-                    || Json.at(answer, "items").isEmpty()) {
-                return Result.of(Result.Outcome.FAILED, "a code-search page carries no count, flag or items");
-            }
-            flagged = flagged || Json.bool(answer, "incomplete_results");
-            if (page == 1) {
-                totalCount = pageTotal.get();
-            }
-            Result<List<SearchHit>> pageHits = searchHits(answer);
-            if (!pageHits.isOk()) {
-                return pageHits.asFailure();
-            }
-            hits.addAll(Objects.requireNonNull(pageHits.value()));
+            SearchPage answer = Objects.requireNonNull(read.value());
+            flagged = flagged || answer.incompleteResults();
+            totalCount = page == 1 ? answer.totalCount() : totalCount;
+            hits.addAll(answer.hits());
             Optional<URI> next = Optional.ofNullable(response.next());
             if (next.isEmpty()) {
                 return Result.ok(new SearchAnswer(hits, searchCompleteness(flagged, capped, totalCount, hits.size())));
@@ -1297,6 +1287,38 @@ public final class GitHubClient {
             response = http.getWithHeaders(next.get().toString(), TEXT_MATCH_HEADERS).response();
         }
         return Result.failed(response);
+    }
+
+    /**
+     * One page of a code search, with the members the completeness decision reads.
+     *
+     * @param totalCount        the result count the forge reports
+     * @param incompleteResults whether the forge flagged its own answer as incomplete
+     * @param hits              the matches of the page
+     */
+    private record SearchPage(int totalCount, boolean incompleteResults, List<SearchHit> hits) {
+    }
+
+    /**
+     * @param body one page of the code search
+     * @return the page; {@code FAILED} when the body is no JSON object or carries no count, flag or items array
+     */
+    private static Result<SearchPage> searchPageOf(String body) {
+        Object json = Json.parseOrNull(body).orElse(null);
+        if (!(json instanceof Map<?, ?> answer)) {
+            return Result.of(Result.Outcome.FAILED, "a code-search page is no JSON object");
+        }
+        Optional<Integer> totalCount = Json.string(answer, "total_count").flatMap(GitHubClient::count);
+        if (totalCount.isEmpty() || Json.at(answer, "incomplete_results").isEmpty()
+                || Json.at(answer, "items").isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "a code-search page carries no count, flag or items");
+        }
+        Result<List<SearchHit>> hits = searchHits(answer);
+        if (!hits.isOk()) {
+            return hits.asFailure();
+        }
+        return Result.ok(new SearchPage(totalCount.get(), Json.bool(answer, "incomplete_results"),
+                Objects.requireNonNull(hits.value())));
     }
 
     private static Result<List<SearchHit>> searchHits(Object json) {
