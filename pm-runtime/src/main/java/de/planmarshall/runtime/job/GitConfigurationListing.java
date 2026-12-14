@@ -17,6 +17,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileAttribute;
@@ -269,8 +270,7 @@ final class GitConfigurationListing {
             Path directory;
             try {
                 directory = Path.of(entry);
-                // cui-rewrite:disable InvalidExceptionUsageRecipe
-            } catch (RuntimeException _) {
+            } catch (InvalidPathException _) {
                 continue;
             }
             if (!directory.isAbsolute()) {

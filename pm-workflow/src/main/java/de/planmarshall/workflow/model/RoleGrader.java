@@ -181,9 +181,9 @@ public final class RoleGrader {
 
     /**
      * Ends the workers the run still holds. The close is the harness port's, so an implementation that throws is
-     * reported and never replaces the outcome the run is about to write.
+     * reported and never replaces the outcome the run is about to write (Model Work § Grading).
      */
-    @SuppressWarnings("java:S1181") // the harness port may throw; a failed close must not replace the outcome
+    @SuppressWarnings("java:S1181") // the harness port may throw; a failed close must not replace the outcome (Model Work § Grading)
     private void closeHarness() {
         try {
             harness.close();

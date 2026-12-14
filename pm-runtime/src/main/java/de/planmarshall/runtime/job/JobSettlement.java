@@ -220,6 +220,7 @@ public final class JobSettlement {
      * {@code RuntimeException} rather than {@code Throwable}: an {@code Error} is not contained, so no
      * {@code java:S1181} suppression is needed.
      */
+    @SuppressWarnings("java:S112") // last-resort handler: the settled fate must survive a later step's fault (Job Runtime § Outcome Derivation, Write order at job end)
     private static Outcome run(SettlementStep step, Settled settled) {
         try {
             return Objects.requireNonNull(step.run(settled), "outcome");

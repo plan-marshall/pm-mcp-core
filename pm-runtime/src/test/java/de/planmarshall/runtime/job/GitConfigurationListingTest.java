@@ -191,6 +191,23 @@ class GitConfigurationListingTest {
     }
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("Should skip a malformed PATH entry and resolve git from the next one")
+    void shouldSkipAMalformedPathVariableEntry() throws Exception {
+        var present = Files.createDirectories(base.resolve(name()));
+        var git = Files.writeString(present.resolve("git"), "");
+        Files.setPosixFilePermissions(git, PosixFilePermissions.fromString("rwx------"));
+        var malformed = present.resolve("a").toString() + "\u0000" + name();
+
+        var resolved = GitConfigurationListing.resolveProgram(
+                Map.of("PATH", malformed + ":" + present.toString()));
+
+        assertAll("A malformed PATH entry is skipped",
+                () -> assertTrue(resolved.isPresent(), "the malformed entry does not hide git"),
+                () -> assertEquals(git.toString(), resolved.orElseThrow(), "the next valid entry resolves git"));
+    }
+
+    @Test
     @DisplayName("Should refuse a listing when no git is on the PATH it is given")
     void shouldRefuseAListingWithoutGit() throws Exception {
         var copy = GitConfigurationListing.copy("[core]\n\tkey = value\n".getBytes(StandardCharsets.UTF_8));
