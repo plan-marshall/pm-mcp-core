@@ -26,10 +26,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.CiProvider;
+import de.planmarshall.provider.ci.CodeSearch;
+import de.planmarshall.provider.ci.CodeSearchMatch;
+import de.planmarshall.provider.ci.GrantedTarget;
 import de.planmarshall.provider.ci.Identity;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
@@ -37,6 +41,7 @@ import de.planmarshall.provider.ci.IssueRef;
 import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.MergeOutcome;
 import de.planmarshall.provider.ci.MergeRefusal;
+import de.planmarshall.provider.ci.OrganisationRepositories;
 import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.ci.PullRequestClosure;
 import de.planmarshall.provider.ci.PullRequestCreation;
@@ -44,6 +49,8 @@ import de.planmarshall.provider.ci.PullRequestLookup;
 import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.QueueMembership;
+import de.planmarshall.provider.ci.RepositoryFile;
+import de.planmarshall.provider.ci.RepositoryLabels;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.RunCancellation;
 import de.planmarshall.provider.ci.TokenKind;
@@ -98,6 +105,11 @@ public final class GitHubCiProvider implements CiProvider {
             "the changed-files read of the pull request answered not found";
     /** The statuses with which GitHub refuses a merge or an enqueue and whose body the follow-up read decides. */
     private static final Set<Integer> AMBIGUOUS_REFUSAL_STATUSES = Set.of(405, 422);
+    /**
+     * The qualifiers a granted code search must not carry: the provider adds the granted organisation's own, and a
+     * second organisation, repository or user qualifier would widen or divert the search.
+     */
+    private static final Pattern FOREIGN_QUALIFIER = Pattern.compile("(?is)(?:^|\\s)(?:org|repo|user):");
     /** The refusal texts with which GitHub answers that the head moved since the barrier evaluated it. */
     private static final List<String> HEAD_MOVED_MARKERS =
             List.of("head branch was modified", "expected head oid");
@@ -524,6 +536,137 @@ public final class GitHubCiProvider implements CiProvider {
             cancelled.add(run);
         } else {
             uncancelled.add(new RunCancellation.Uncancelled(entry.id(), entry.name(), cancel.detail()));
+        }
+    }
+
+    @Override
+    public Result<OrganisationRepositories> orgRepos(GrantedTarget target) {
+        Optional<String> refusal = organisationRefusal(target);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        String organisation = ((GrantedTarget.Organisation) target).name();
+        Result<GitHubClient.OrganisationRead> read = client.organisationRepositories(organisation);
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        GitHubClient.OrganisationRead page = Objects.requireNonNull(read.value());
+        var repositories = new ArrayList<RepositoryRef>();
+        for (GitHubClient.RepositorySlug slug : page.repositories()) {
+            Result<RepositoryRef> repository = repositoryOf(slug);
+            if (!repository.isOk()) {
+                return repository.asFailure();
+            }
+            repositories.add(Objects.requireNonNull(repository.value()));
+        }
+        return Result.ok(new OrganisationRepositories(repositories, page.completeness()));
+    }
+
+    @Override
+    public Result<CodeSearch> codeSearch(GrantedTarget target, String query) {
+        Optional<String> refusal = organisationRefusal(target);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (query.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the search text is never blank");
+        }
+        Optional<String> qualifier = qualifierRefusal(query);
+        if (qualifier.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, qualifier.get());
+        }
+        // the organisation qualifier is the provider's, so the search cannot leave the granted target
+        String organisation = ((GrantedTarget.Organisation) target).name();
+        Result<GitHubClient.SearchAnswer> read = client.codeSearch(query + " org:" + organisation);
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        GitHubClient.SearchAnswer answer = Objects.requireNonNull(read.value());
+        var matches = new ArrayList<CodeSearchMatch>();
+        for (GitHubClient.SearchHit hit : answer.hits()) {
+            Result<RepositoryRef> repository = repositoryOf(new GitHubClient.RepositorySlug(hit.owner(), hit.name()));
+            if (!repository.isOk()) {
+                return repository.asFailure();
+            }
+            matches.add(new CodeSearchMatch(Objects.requireNonNull(repository.value()), hit.path(), hit.excerpt()));
+        }
+        return Result.ok(new CodeSearch(matches, answer.completeness()));
+    }
+
+    @Override
+    public Result<RepositoryFile> repoFile(GrantedTarget target, String path, String ref) {
+        Result<RepositoryRef> repository = oneRepository(target);
+        if (!repository.isOk()) {
+            return repository.asFailure();
+        }
+        Optional<String> refusal = RepositoryFile.readRefusal(path, ref);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        RepositoryRef addressed = Objects.requireNonNull(repository.value());
+        return client.repositoryFile(addressed.ownerOrPath(), addressed.name(), path, ref);
+    }
+
+    @Override
+    public Result<RepositoryLabels> labels(GrantedTarget target) {
+        Result<RepositoryRef> repository = oneRepository(target);
+        if (!repository.isOk()) {
+            return repository.asFailure();
+        }
+        RepositoryRef addressed = Objects.requireNonNull(repository.value());
+        return client.labels(addressed.ownerOrPath(), addressed.name());
+    }
+
+    /**
+     * @param target a granted target
+     * @return the reason an organisation read refuses it; empty for an organisation
+     */
+    private static Optional<String> organisationRefusal(GrantedTarget target) {
+        if (!(target instanceof GrantedTarget.Organisation organisation)) {
+            return Optional.of("the read names an organisation, not one repository");
+        }
+        return organisation.name().contains("/") ? Optional.of("a GitHub organisation is one name")
+                : Optional.empty();
+    }
+
+    /**
+     * The qualifiers a caller's own query must not carry: the provider adds the granted organisation's qualifier, and
+     * a second organisation, repository or user qualifier would let the search leave the grant's target. The match is
+     * on a qualifier boundary, so a search text that merely contains the letters is no refusal.
+     *
+     * @param query the search text
+     * @return the reason the query is refused; empty when the provider's qualifier is the only one
+     */
+    private static Optional<String> qualifierRefusal(String query) {
+        return FOREIGN_QUALIFIER.matcher(query).find()
+                ? Optional.of("the query carries no search qualifier of its own")
+                : Optional.empty();
+    }
+
+    /**
+     * @param target a granted target
+     * @return the repository of a repository read, or the refusal of a target that is no repository of this provider
+     */
+    private Result<RepositoryRef> oneRepository(GrantedTarget target) {
+        if (target instanceof GrantedTarget.Repository(RepositoryRef repository)) {
+            Optional<String> refusal = refusalFor(repository);
+            return refusal.isPresent() ? Result.of(Result.Outcome.REJECTED, refusal.get())
+                    : Result.ok(repository);
+        }
+        return Result.of(Result.Outcome.REJECTED, "the read names one repository, not an organisation");
+    }
+
+    /**
+     * @param slug a repository GitHub named
+     * @return the repository reference of this provider's forge and origin; {@code FAILED} when the names are no
+     *         repository path
+     */
+    private Result<RepositoryRef> repositoryOf(GitHubClient.RepositorySlug slug) {
+        try {
+            return Result.ok(RepositoryRef.builder().forge(PROVIDER_ID).origin(origin)
+                    .ownerOrPath(slug.owner()).name(slug.name()).build());
+        } catch (IllegalArgumentException _) {
+            return Result.of(Result.Outcome.FAILED, "a read named no repository path");
         }
     }
 

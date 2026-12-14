@@ -2040,8 +2040,9 @@ link:../pm-providers/pm-provider-git/doc/adr/provider-git/015-the-range-log-is-i
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/016-the-snapshot-is-a-commit-of-a-temporary-tree-and-the-capture-ref-is-conditional.adoc[ADR provider-git/016]
 
 Implementation (the CI contract's provider operations on the native variant: `ci.whoami`, `ci.issue-view`,
-`ci.issue-comment` and `ci.pr-view`, each returning the closed outcome; the CLI variant, the four cross-repository reads
-and the grant check are not implemented yet): module link:../pm-providers/pm-provider-ci/pom.xml[pm-provider-ci] with
+`ci.issue-comment` and `ci.pr-view`, each returning the closed outcome; the four reads beyond the project's own
+repository are traced in the paragraph below, and the CLI variant and the grant check are not implemented yet): module
+link:../pm-providers/pm-provider-ci/pom.xml[pm-provider-ci] with
 link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CiProvider.java[CiProvider],
 link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CiProviders.java[CiProviders],
 link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCiProvider.java[GitHubCiProvider],
@@ -2105,6 +2106,42 @@ link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/
 Documentation (the commit message in memory):
 link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc#_git_stage_and_commit[Commit Primitives Developer Guide § `git.stage-and-commit`],
 link:../pm-providers/pm-provider-git/doc/developer/provider-git.adoc#_the_consumer_of_the_commit_set[Cache Repository Operations Developer Guide § The Consumer of the Commit Set]
+
+Implementation (the four reads beyond the project's own repository: `ci.org-repos`, `ci.code-search`, `ci.repo-file`
+and `ci.labels`, served by both native adapters against a `GrantedTarget` the caller has already checked, each answered
+with the completeness of the read — `page_cap`, `provider_result_cap`, `not_visible` — and with the forge's reset
+instant on a rate limit; a GitHub organisation grant mints its installation token without a `repositories` member, a
+single-repository grant names exactly one; the grant record, its check and the operator's act are owed outside
+(PLAN-CL-69 and the assembly wiring), and so are the Forgejo mappings): module
+link:../pm-providers/pm-provider-ci[pm-provider-ci] with
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CiProvider.java[CiProvider],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/GrantedTarget.java[GrantedTarget],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/OrganisationRepositories.java[OrganisationRepositories],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CodeSearch.java[CodeSearch],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CodeSearchMatch.java[CodeSearchMatch],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/RepositoryFile.java[RepositoryFile],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/RepositoryLabels.java[RepositoryLabels],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CheckRuns.java[CheckRuns] (its
+`Completeness` is the completeness of every read of the contract), and the adapters
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCiProvider.java[GitHubCiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubClient.java[GitHubClient],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/InstallationTokens.java[InstallationTokens],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubOperation.java[GitHubOperation],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabCiProvider.java[GitLabCiProvider],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabClient.java[GitLabClient]
+
+Verified by: link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/ReadCompletenessTest.java[ReadCompletenessTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiOperationListTest.java[CiOperationListTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiOperationConformanceTest.java[CiOperationConformanceTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiProviderTest.java[GitHubCiProviderTest] (the page cap, the organisation whose installation omits repositories, the missing installation, the rate limit, the labels, the cross-origin refusal, the search flag, the complete search, the page bound, the qualifier refusal, the file read, the directory, the link and the submodule refusals, the oversized file and the traversal refusal),
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/InstallationTokensTest.java[InstallationTokensTest] (the organisation token without `repositories` and the single-repository one),
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubOperationTest.java[GitHubOperationTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest] (the group list with its subgroups, the invisible group, the labels, the file, the directory, the link, the submodule, the unresolved ref, the oversized file, the traversal, the group search, its unavailability and its page bound)
+
+Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[CI Provider Contract Developer Guide § The Granted Reads Beyond the Project],
+link:../pm-providers/pm-provider-github/doc/developer/provider-github.adoc[`provider-github` Developer Guide § The Granted Reads Beyond the Project],
+link:../pm-providers/pm-provider-gitlab/doc/developer/provider-gitlab.adoc[`provider-gitlab` Developer Guide § The Granted Reads Beyond the Project],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023]
 
 [#PM-EXEC-6]
 === PM-EXEC-6: Adaptive Build Timeouts, Coverage Parsing & Gate Honesty
@@ -2465,6 +2502,24 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/PathConfinementTest.jav
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_project_resolution[Scope Stores Developer Guide § The Project Resolution],
 link:../pm-core/doc/adr/core-store/037-project-resolution-file-based-from-the-pointer-files.adoc[ADR core-store/037]
+
+Implementation (the four granted provider reads, as far as a provider module carries them: the target of a read is a
+checked `GrantedTarget`, a repository of another origin is refused before anything is sent, a repository-file path with
+a segment outside the repository is refused before anything is sent, and a directory, a symbolic link and a submodule
+are a closed refusal that is never followed; the grant record, its three stores, the check that refuses an access
+without a grant and the operator's act are owed outside — PLAN-CL-69 and the workflow engine):
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/GrantedTarget.java[GrantedTarget],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/RepositoryFile.java[RepositoryFile],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCiProvider.java[GitHubCiProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/InstallationTokens.java[InstallationTokens],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabCiProvider.java[GitLabCiProvider]
+
+Verified by: link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiProviderTest.java[GitHubCiProviderTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiOperationValuesTest.java[CiOperationValuesTest]
+
+Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[CI Provider Contract Developer Guide § The Granted Reads Beyond the Project],
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023]
 
 [#PM-SEC-3]
 === PM-SEC-3: Operator Channel Isolation (Operator CLI & Paired Web Devices)

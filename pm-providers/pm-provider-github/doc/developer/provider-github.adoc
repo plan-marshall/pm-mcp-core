@@ -320,6 +320,43 @@ a posted comment whose close failed is `COMMENT_POSTED_CLOSE_FAILED` (module ADR
 The permission sets are `GitHubOperation.PULL_REQUEST_CLOSE` and `GitHubOperation.RUNS_CANCEL`; the latter needs
 `actions: write`, the one member the specification's App permission list lacks, reported to the operator.
 
+=== The Granted Reads Beyond the Project
+
+`ci.org-repos`, `ci.code-search`, `ci.repo-file` and `ci.labels` address a `GrantedTarget` and answer the completeness
+of the read (contract guide § The Granted Reads Beyond the Project; module ADR `provider-ci/023`).
+
+* *`ci.org-repos`* reads `GET /orgs/{org}/repos?type=all&per_page=100` through the `Link` pagination, at most 50
+  pages. A `404` or `403` is `not_visible`, because GitHub reports an organisation the installation does not cover as
+  an invisible one; a cut read is `page_cap`. GitHub reports the organisation's own repository totals at
+  `GET /orgs/{org}`, so a listed count below them is `not_visible` too, and so is a totals read the credential cannot
+  make (a failed or rate-limited probe): repositories outside the installation are invisible, and the read never
+  presents the part it sees as the whole population. `total_private_repos` is an owner's field that an installation
+  token may not receive, so the comparison covers the public population — the read's one assumption, and it fails in
+  the safe direction. A target name with a path segment is refused before anything is sent: a GitHub organisation is
+  one name.
+* *`ci.code-search`* reads `GET /search/code?q=<query>+org:<organisation>&per_page=100` in the
+  `application/vnd.github.text-match+json` media type, because the matched excerpt of a hit travels only there
+  (`GitHubClient`'s text-match headers). The provider appends the organisation qualifier itself, so the search cannot
+  leave the granted target, and a query that carries its own `org:`, `repo:` or `user:` qualifier is refused before
+  anything is sent. The read follows the `Link` pagination at most 10 pages and reports GitHub's `incomplete_results`
+  flag first (`provider_result_cap`), the page bound next (`page_cap`) and a `total_count` above the matches it listed
+  last (`provider_result_cap`, GitHub's own 1000-result cap).
+* *`ci.repo-file`* reads `GET /repos/{owner}/{repo}/contents/{path}?ref=`; GitHub names the entry type itself, so a
+  `dir`, `symlink` and `submodule` answer is the closed refusal without a second read. `encoding: none` is the file
+  above the one-megabyte inline limit: `provider_result_cap` with an empty content, never a cut file.
+* *`ci.labels`* reads `GET /repos/{owner}/{repo}/labels?per_page=100`, at most 10 pages.
+
+*The installation token of a grant.* An organisation grant mints the token through
+`InstallationTokens.organisationToken(installationId, GitHubOperation.GRANTED_READ)`: the request carries the
+permission set (`metadata: read`, `contents: read`) and *no* `repositories` member, so the token covers the
+organisation's installation read-only. A single-repository grant keeps `InstallationTokens.token(installationId,
+repository, GitHubOperation.GRANTED_READ)`, whose request names exactly `repositories: [one]`. The label read mints
+`GitHubOperation.LABELS_READ` instead — `issues: read` beside `metadata: read` — because GitHub answers the labels of a
+private repository only for a token that carries the Issues permission; the App's permission list already names
+`issues: write`, so no new App permission is asked for. The provider itself never mints: `GitHubCiProvider.forApp`
+receives the HTTP base the assembly authenticated, and choosing the operation class per read is part of that wiring
+(owed outside, `plan-marshall-mcp`).
+
 == Extending the Client
 
 . Add the operation to `GitHubOperation` with the narrowest permission set it needs.
