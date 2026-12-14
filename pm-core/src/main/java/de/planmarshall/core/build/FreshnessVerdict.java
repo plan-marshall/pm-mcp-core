@@ -35,10 +35,10 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record FreshnessVerdict(
-        Status status,
-        @Nullable Basis basis,
-        @Nullable Reason reason,
-        List<String> modifyingPaths) {
+Status status,
+@Nullable Basis basis,
+@Nullable Reason reason,
+List<String> modifyingPaths) {
 
     /**
      * Validates the verdict invariants and freezes the modifying path list.

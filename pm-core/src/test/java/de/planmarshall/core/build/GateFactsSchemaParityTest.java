@@ -112,7 +112,7 @@ class GateFactsSchemaParityTest {
                 SchemaResource.object(gateFactsProperties.get("uncovered_changes")).get("properties"));
         Set<String> uncoveredStatuses = SchemaParity.values(SchemaResource.object(uncoveredProperties.get("status")));
         Set<String> uncoveredReasons = SchemaParity.array(
-                        SchemaResource.object(uncoveredProperties.get("reason")).get("enum"))
+                SchemaResource.object(uncoveredProperties.get("reason")).get("enum"))
                 .stream()
                 .filter(Objects::nonNull)
                 .map(String::valueOf)

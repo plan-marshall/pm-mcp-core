@@ -9,9 +9,6 @@
  */
 package de.planmarshall.core.build;
 
-import de.planmarshall.core.discovery.RoutePrecedence;
-import de.planmarshall.core.domain.BuildMapRole;
-import de.planmarshall.core.store.ChangeLedgerRecord.TestFile;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -26,6 +23,10 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
+
+import de.planmarshall.core.discovery.RoutePrecedence;
+import de.planmarshall.core.domain.BuildMapRole;
+import de.planmarshall.core.store.ChangeLedgerRecord.TestFile;
 
 /**
  * Pure derivation of the build-specific members written to a {@code build} row of {@code change-ledger.jsonl}
@@ -57,10 +58,10 @@ public class BuildRowMembers {
      */
     @Builder
     public record Derived(
-            String head,
-            List<String> dirtyPaths,
-            List<TestFile> testFiles,
-            List<String> failedTests) {
+    String head,
+    List<String> dirtyPaths,
+    List<TestFile> testFiles,
+    List<String> failedTests) {
 
         /**
          * Validates and freezes the derived build-row members.

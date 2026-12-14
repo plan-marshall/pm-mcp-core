@@ -61,8 +61,8 @@ class UncoveredChangesTest {
                 () -> assertEquals(Status.DERIVED, joined.status(), "join should derive uncovered ranges"),
                 () -> assertNull(joined.reason(), "derived result carries no not_derived reason"),
                 () -> assertEquals(List.of(new FileRanges(
-                        "pm-core/src/main/java/com/example/Service.java",
-                        List.of(new LineRange(10, 11), new LineRange(14, 15)))),
+                                "pm-core/src/main/java/com/example/Service.java",
+                                List.of(new LineRange(10, 11), new LineRange(14, 15)))),
                         joined.files(), "contiguous uncovered changed lines merge into ranges"));
     }
 
@@ -134,7 +134,7 @@ class UncoveredChangesTest {
     @DisplayName("wires uncoveredChanges into GateFacts and writes uncovered_changes field via GateFactsWriter")
     void writesGateFactsWithUncoveredChanges() {
         var facts = GateFacts.derive(List.of("coverage(production)"), List.of(), List.of(), null,
-                        Set.of("coverage"))
+                Set.of("coverage"))
                 .withUncoveredChanges(UncoveredChanges.emptyDerived());
         var json = GateFactsWriter.write(facts);
 

@@ -9,6 +9,15 @@
  */
 package de.planmarshall.core.build;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.core.build.FreshnessVerdict.Basis;
 import de.planmarshall.core.build.FreshnessVerdict.Reason;
 import de.planmarshall.core.build.FreshnessVerdict.Status;
@@ -18,14 +27,6 @@ import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Expect;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
-import java.util.Collection;
-import java.util.List;
-import java.util.Objects;
-import java.util.Set;
-import java.util.TreeSet;
-import java.util.function.Function;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
 
 /**
  * Pure derivation of the Worktree Freshness Gate (Phase Workflows § Worktree Freshness Gate).
@@ -70,15 +71,15 @@ public class FreshnessGate {
      */
     @Builder
     public record Input(
-            boolean ledgerReadable,
-            List<ChangeLedgerRecord> ledgerRows,
-            Set<String> registeredNotations,
-            Set<String> requiredNotations,
-            boolean buildNotNecessary,
-            String liveWorktreeSha,
-            RoutePrecedence routePrecedence,
-            Function<String, List<String>> diffPathsSinceHead,
-            List<String> dirtyPathsNow) {
+    boolean ledgerReadable,
+    List<ChangeLedgerRecord> ledgerRows,
+    Set<String> registeredNotations,
+    Set<String> requiredNotations,
+    boolean buildNotNecessary,
+    String liveWorktreeSha,
+    RoutePrecedence routePrecedence,
+    Function<String, List<String>> diffPathsSinceHead,
+    List<String> dirtyPathsNow) {
 
         /**
          * Validates and copies the input collections.

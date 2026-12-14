@@ -224,7 +224,7 @@ public class GradleOutputParser {
                 String projectPath = lastSeparator <= 0 ? "" : path.substring(1, lastSeparator);
                 module = projectPath.isEmpty()
                         ? "root"
-                        : projectPath;
+                        : projectPath.substring(projectPath.lastIndexOf(':') + 1);
                 testTask = isTestTask(name) && (outcome == null || !NON_EXECUTED_OUTCOMES.contains(outcome));
                 continue;
             }

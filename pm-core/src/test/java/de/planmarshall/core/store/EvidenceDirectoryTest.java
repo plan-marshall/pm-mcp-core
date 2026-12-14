@@ -14,6 +14,7 @@ import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,7 +33,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.build.UnparsedEvidence;
 import de.planmarshall.core.queue.SecretRedactor;
-import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.EvidenceDirectory.ReadResult;
 import de.planmarshall.core.store.FailureEnvelope.FailureClass;
@@ -103,7 +103,7 @@ class EvidenceDirectoryTest {
                         "second batch allocates above stored ids"),
                 () -> assertEquals(3, readBack.records().size(), "all valid envelopes should be readable"),
                 () -> assertEquals(1, readBack.refused().size(), "the malformed complete line stays refused"),
-                () -> assertEquals(null, readBack.tornTailOffset(), "next append should repair the torn tail"));
+                () -> assertNull(readBack.tornTailOffset(), "next append should repair the torn tail"));
     }
 
     @Test

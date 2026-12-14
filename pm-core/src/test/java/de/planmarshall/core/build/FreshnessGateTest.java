@@ -17,6 +17,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
 import de.planmarshall.core.build.FreshnessVerdict.Basis;
 import de.planmarshall.core.build.FreshnessVerdict.Reason;
 import de.planmarshall.core.build.FreshnessVerdict.Status;
@@ -29,17 +41,6 @@ import de.planmarshall.core.domain.BuildMapRoute;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.time.Instant;
-import java.util.HexFormat;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 
 /**
  * Verifies {@link FreshnessGate} and {@link BuildRowMembers} (Phase Workflows § Worktree Freshness Gate;
@@ -212,7 +213,7 @@ class FreshnessGateTest {
                     () -> assertEquals(Reason.TREE_MODIFIED_SINCE_BUILD, verdict.reason(),
                             "reason should be tree_modified_since_build"),
                     () -> assertEquals(List.of(dirtyProd, unclaimedPath), verdict.modifyingPaths(),
-                            "dirty path from build and unclaimed current path should be named"));
+                            "dirty build and unclaimed current paths named"));
         }
 
         @Test
@@ -273,10 +274,12 @@ class FreshnessGateTest {
             var unavailableRow = FreshnessGate.evaluate(baseInput(List.of(unavailableRowRecord), sha256()).build());
 
             assertAll("each stale and undecidable reason",
-                    () -> assertEquals(Reason.LEDGER_UNREADABLE, unreadable.reason(), "ledger_unreadable"),
+                    () -> assertEquals(Reason.LEDGER_UNREADABLE, unreadable.reason(),
+                            "reason should be ledger_unreadable"),
                     () -> assertEquals(Reason.UNRECOGNIZED_BUILD_NOTATION, unrecognized.reason(),
                             "unrecognized_build_notation"),
-                    () -> assertEquals(Reason.NO_SUCCESSFUL_BUILD, noSuccess.reason(), "no_successful_build"),
+                    () -> assertEquals(Reason.NO_SUCCESSFUL_BUILD, noSuccess.reason(),
+                            "reason should be no_successful_build"),
                     () -> assertEquals(Reason.MISSING_MODULE_BUILD, missingModule.reason(), "missing_module_build"),
                     () -> assertEquals(Status.UNDECIDABLE, unavailableLive.status(), "unavailable live is undecidable"),
                     () -> assertEquals(Reason.WORKTREE_SHA_UNAVAILABLE, unavailableLive.reason(),
@@ -333,17 +336,17 @@ class FreshnessGateTest {
                     parsedBuild);
 
             assertAll("derived build row members",
-                    () -> assertEquals(head, derived.head(), "head should match"),
+                    () -> assertEquals(head, derived.head(), "derived head should match input"),
                     () -> assertEquals(List.of(dirtyDoc, dirtyProd), derived.dirtyPaths(),
                             "dirty paths should be sorted and deduplicated"),
                     () -> assertEquals(
                             List.of(new ChangeLedgerRecord.TestFile(testPath, sha256Hex(testDiff))),
                             derived.testFiles(),
-                            "only test files changed against base should be recorded with diff digests"),
+                            "only test files against base get diff digests"),
                     () -> assertEquals(
                             List.of(testPath + ":expected fresh"),
                             derived.failedTests(),
-                            "only TEST_FAILURE diagnostics should yield failed test identities"));
+                            "only TEST_FAILURE diagnostics yield failed tests"));
         }
 
         @Test
