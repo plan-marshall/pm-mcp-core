@@ -195,10 +195,10 @@ class RoleDigestTest {
         RoleFixtures.reseed();
         var base = role(RoleFixtures.valid().artifact(), RoleFixtures.HARNESS, RoleFixtures.MODEL,
                 new EffortValue(null), skills(), "1.4", Optional.empty(),
-                HarnessProfile.of(RoleFixtures.loaded(ProfileSetKind.SHIPPED, "compiled-launch")));
+                HarnessProfile.of(RoleFixtures.loaded(ProfileSetKind.SHIPPED)));
         var edited = role(RoleFixtures.valid().artifact(), RoleFixtures.HARNESS, RoleFixtures.MODEL,
                 new EffortValue(null), skills(), "1.4", Optional.empty(),
-                HarnessProfile.of(RoleFixtures.loaded(ProfileSetKind.PROJECT, "project-launch")));
+                HarnessProfile.of(RoleFixtures.loaded(ProfileSetKind.PROJECT)));
 
         assertAll(
                 () -> assertEquals(base.configurationDigest(), edited.configurationDigest(),

@@ -55,28 +55,30 @@ class RoleProfileDigestGuardTest {
 
     static Stream<Arguments> resolutions() {
         return Stream.of(
-                Arguments.of(ProfileSetKind.SHIPPED, "compiled-launch"),
-                Arguments.of(ProfileSetKind.MACHINE, "machine-launch"),
-                Arguments.of(ProfileSetKind.PROJECT, "project-launch"));
+                Arguments.of(ProfileSetKind.SHIPPED),
+                Arguments.of(ProfileSetKind.MACHINE),
+                Arguments.of(ProfileSetKind.PROJECT));
     }
 
     @ParameterizedTest(name = "{0} profile")
     @MethodSource("resolutions")
     @DisplayName("each set resolution carries the digest of its own document")
-    void resolutionCarriesItsDocumentDigest(ProfileSetKind kind, String launch) {
-        var loaded = RoleFixtures.loaded(kind, launch);
+    void resolutionCarriesItsDocumentDigest(ProfileSetKind kind) {
+        var loaded = RoleFixtures.loaded(kind);
         var role = resolve(loaded);
 
-        assertEquals(loaded.digest(), role.profileDigest(),
-                "the resolution carries the digest of its document");
+        assertAll(
+                () -> assertEquals(kind, loaded.kind(), "the row reads its own set"),
+                () -> assertEquals(loaded.digest(), role.profileDigest(),
+                        "the resolution carries the digest of its document"));
     }
 
     @Test
     @DisplayName("the three set resolutions give three qualification digests")
     void threeResolutionsAreDistinct() {
-        var compiled = resolve(RoleFixtures.loaded(ProfileSetKind.SHIPPED, "compiled-launch"));
-        var machine = resolve(RoleFixtures.loaded(ProfileSetKind.MACHINE, "machine-launch"));
-        var project = resolve(RoleFixtures.loaded(ProfileSetKind.PROJECT, "project-launch"));
+        var compiled = resolve(RoleFixtures.loaded(ProfileSetKind.SHIPPED));
+        var machine = resolve(RoleFixtures.loaded(ProfileSetKind.MACHINE));
+        var project = resolve(RoleFixtures.loaded(ProfileSetKind.PROJECT));
 
         assertAll(
                 () -> assertNotEquals(compiled.qualificationDigest(), machine.qualificationDigest(),
@@ -92,8 +94,8 @@ class RoleProfileDigestGuardTest {
     void otherHarnessIsOutside() {
         var before = resolve(RoleFixtures.environment());
         var other = "z" + Generators.letterStrings(3, 10).next();
-        var after = resolve(RoleFixtures.environment().profile(other, HarnessProfile.of(RoleFixtures.loaded(other,
-                ProfileSetKind.PROJECT, "other-launch"))));
+        var after = resolve(RoleFixtures.environment().profile(other,
+                HarnessProfile.of(RoleFixtures.loaded(other, ProfileSetKind.PROJECT))));
 
         assertEquals(before.qualificationDigest(), after.qualificationDigest(),
                 "another harness's profile leaves the digest equal");

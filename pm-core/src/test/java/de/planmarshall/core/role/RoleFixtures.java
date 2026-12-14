@@ -151,42 +151,42 @@ final class RoleFixtures {
     }
 
     /**
-     * @param kind   the set the profile was read from
-     * @param launch the launch argv, the one member the documents of the digest tests differ in
-     * @return a loaded profile of the base harness whose document differs only in that member
+     * @param kind the set the profile was read from
+     * @return a loaded profile of the base harness whose document differs from the next draw's only in its launch
      */
-    static LoadedProfile loaded(ProfileSetKind kind, String launch) {
-        return loaded(HARNESS, kind, launch);
+    static LoadedProfile loaded(ProfileSetKind kind) {
+        return loaded(HARNESS, kind);
     }
 
     /**
-     * The profile document the digest tests read: it names every member the projection reads, so the same role resolves
-     * under it, and the caller varies one member at a time.
+     * The profile document the digest tests read: it names every member the projection reads, with the seeded bounds the
+     * fixture harness carries, so the same role resolves under it; the launch is the drawn member a document is told
+     * apart by, because the projection ignores it.
      *
      * @param harnessId the harness id the document names
      * @param kind      the set the profile was read from
-     * @param launch    the launch argv, the member the document of one resolution is told apart by
      * @return the profile value with the digest of that document; the verification record is elided, because the digest
      *         tests read the document's digest alone
      */
-    static LoadedProfile loaded(String harnessId, ProfileSetKind kind, String launch) {
+    static LoadedProfile loaded(String harnessId, ProfileSetKind kind) {
         requireSeeded();
         var document = """
                 {"harness_id":"%s",
                  "launch":{"argv":["%s"]},
                  "tools":{"ask_user":"ask_user"},
-                 "worker":{"eligible":true,"restricted_models":["*"],"idle_wakeups":3},
+                 "worker":{"eligible":true,"restricted_models":["*"],"idle_wakeups":%d},
                  "headless":{
                    "classes":{"writer":{"args":[],"tool_set":"enforced"},
                               "read_only":{"args":[],"tool_set":"advisory"},
                               "zero_tool":{"args":[]}},
                    "model_efforts":{"*":["medium","high"]},
                    "model_tiers":{"frontier":"%s","standard":"%s","fast":"%s"},
-                   "context_budget_tokens":400000,
-                   "resumability":{"hold":true,"max_hold_seconds":300,
+                   "context_budget_tokens":%d,
+                   "resumability":{"hold":true,"max_hold_seconds":%d,
                      "resume":{"argv":["--resume","{{session_id}}"],"session_id":"/session",
-                       "max_age_seconds":86400}}}}
-                """.formatted(harnessId, launch, FRONTIER_MODEL, MODEL, FAST_MODEL);
+                       "max_age_seconds":%d}}}}
+                """.formatted(harnessId, "l" + CoreGenerators.lowerCaseWords(3, 10).next(), IDLE_WAKEUPS,
+                FRONTIER_MODEL, MODEL, FAST_MODEL, CONTEXT_BUDGET, MAX_HOLD_SECONDS, MAX_RESUME_SECONDS);
         var bytes = document.getBytes(StandardCharsets.UTF_8);
         return new LoadedProfile(harnessId, kind, JsonDocument.parse(bytes, harnessId + ".json"), bytes,
                 LoadedProfile.State.VERIFIED, null);

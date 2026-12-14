@@ -70,8 +70,8 @@ class RoleAssignmentValidationTest {
     private static final String EXECUTABLE_SHA = "sha256:" + "%064x".formatted(Generators.longs().next());
     // static: an arbitrary budget floor validation never compares, so the seed cannot matter
     private static final int BUDGET_FLOOR = Generators.integers(1, 1_000_000).next();
-    // Contract: the profile digest's wire form, sha256: and 64 lower-case hexadecimal digits
-    private static final String PROFILE_DIGEST = "sha256:" + "a".repeat(64);
+    // static: the drawn value is never compared, only well formed; the sha256: form is the contract
+    private static final String PROFILE_DIGEST = "sha256:" + "%064x".formatted(Generators.longs().next());
 
     private static RoleArtifact artifact(RoleClass roleClass) {
         return new RoleArtifact(1, ROLE, ARTIFACT_DESCRIPTION, roleClass,

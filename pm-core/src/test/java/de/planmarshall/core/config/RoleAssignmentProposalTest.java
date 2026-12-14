@@ -59,8 +59,8 @@ class RoleAssignmentProposalTest {
     private static final String ROLE_DESCRIPTION = Generators.letterStrings(10, 40).next();
     // static: an arbitrary budget floor the proposal never compares, so the seed cannot matter
     private static final int BUDGET_FLOOR = Generators.integers(1, 1_000_000).next();
-    // Contract: the profile digest's wire form, sha256: and 64 lower-case hexadecimal digits
-    private static final String PROFILE_DIGEST = "sha256:" + "a".repeat(64);
+    // static: the drawn value is never compared, only well formed; the sha256: form is the contract
+    private static final String PROFILE_DIGEST = "sha256:" + "%064x".formatted(Generators.longs().next());
 
     private static final String DOCUMENT = """
             {"format_version":1,"roles":{

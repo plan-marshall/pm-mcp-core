@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import de.cuioss.test.generator.Generators;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.EffortValue;
 import de.planmarshall.core.role.HarnessProfile;
@@ -45,8 +46,8 @@ final class ModelFixtures {
     static final String QUEUE_TASK = "qt-0123456789abcdef";
     static final String DIGEST = "a".repeat(64);
 
-    /** The digest of the fixture harness profile, in the {@code sha256:} form a verification record binds. */
-    static final String PROFILE_DIGEST = "sha256:" + "b".repeat(64);
+    // static: a drawn digest no test compares across draws; the sha256: form is the contract
+    static final String PROFILE_DIGEST = "sha256:" + "%064x".formatted(Generators.longs().next());
 
     private ModelFixtures() {
     }
