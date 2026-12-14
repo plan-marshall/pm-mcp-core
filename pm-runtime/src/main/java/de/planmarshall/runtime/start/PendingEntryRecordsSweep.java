@@ -77,7 +77,10 @@ import de.planmarshall.core.store.StoreRefusal;
  *
  * @since 0.1
  */
-public final class PendingEntryRecordsSweep implements SweepStep {
+public final class PendingEntryRecordsSweep implements SweepStep, ResidueLister {
+
+    /** The kind the listing of a residue pending-entry directory carries. */
+    public static final String PENDING_ENTRY = "pending_entry";
 
     private final Path base;
     private final LockManager lockManager;
@@ -111,6 +114,33 @@ public final class PendingEntryRecordsSweep implements SweepStep {
      *         unreadable entry the listing collected, and, when the removal itself faults, what it had staged for
      *         removal and removed as it stood and how far the removal got — staged, owed, undecided or committed
      */
+    /**
+     * Lists the pending-entry directories of the next pass. The selection is the removal's own function
+     * ({@link #selectResidue}), so the listing names what the pass removes while the residue stays as it was read.
+     */
+    @Override
+    public List<Candidate> list(String projectId, Instant at) {
+        Objects.requireNonNull(at, "at");
+        var workspace = JournalScope.workspace(base, projectId);
+        var store = new PendingEntryStore(workspace);
+        var unreadable = new ArrayList<String>();
+        return selectResidue(store, unreadable).stream()
+                .map(entryId -> new Candidate(PENDING_ENTRY, entryId.value(),
+                        "stores absent from the workspace sidecar and filesystem"))
+                .toList();
+    }
+
+    /** The one selection the listing and the removal share: the entry ids whose stores are absent. */
+    private List<EntryId> selectResidue(PendingEntryStore store, List<String> unreadable) {
+        var candidates = new ArrayList<EntryId>();
+        for (var entryId : store.entryIds()) {
+            if (isResidue(store, entryId, unreadable)) {
+                candidates.add(entryId);
+            }
+        }
+        return candidates;
+    }
+
     @Override
     public RecoveryStep.Outcome run(String projectId, Instant at) {
         Objects.requireNonNull(at, "at");
@@ -119,12 +149,7 @@ public final class PendingEntryRecordsSweep implements SweepStep {
         var unreadable = new ArrayList<String>();
         Removal removal;
         try {
-            var candidates = new ArrayList<EntryId>();
-            for (var entryId : store.entryIds()) {
-                if (isResidue(store, entryId, unreadable)) {
-                    candidates.add(entryId);
-                }
-            }
+            var candidates = selectResidue(store, unreadable);
             removal = candidates.isEmpty() ? new Removal(List.of(), List.of(), null)
                     : remove(workspace, store, candidates, at);
         } catch (UncheckedIOException | IllegalArgumentException | IllegalStateException | InternalFaultException
