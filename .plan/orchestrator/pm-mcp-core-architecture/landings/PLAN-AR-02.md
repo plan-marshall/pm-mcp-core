@@ -1,0 +1,97 @@
+# Landing Analysis: PLAN-AR-02 — The build map, its route precedence, the derive-verification and the resolver enablement binding
+
+epic: pm-mcp-core-architecture
+workstream: WS-02
+pr: #924 (merge commit fd7a2947e9bf82a9de945b8123b3643c1370c9b6, on `main`)
+
+> Landing record for one shipped plan. Written by `analyze` from the inbox message `rb-ar-02-build-map-and-derive-verification-001.md`, corroborated against git, the PR and the merged code. Profile: `default`. The three-layer reading was done by one read-only `execution-context-level-3` leaf (the reading depth the dispatch rule reserves for a landing); the orchestrator re-read every point marked "re-read" at its `file:line` at `e2505bb40` (the merge file set is unchanged since `fd7a2947e`). Points marked "leaf-read" were not re-read here and stand as unverified leads. No build, test run or write was part of the reading.
+
+## Deliverable Fidelity vs Spec
+
+Corroborated first: PR #924 is `merged` with merge commit `fd7a2947e` (`ci pr view`); `runbook_lane review-gate --pr-number 924` reads `unresolved_review_threads 0`, `review_body_findings_total 0`, `merge_allowed true`; the message's `landing-facts` block lacks only `total_tokens` and `plugin_version`, which the operator's token rule of 2026-12-13 sets aside. Surface delta: the merge changed 36 files (+3042 / -79). Three realized files are not in the Expected Surface and each is explained: `PathAttributionMerge.java` (the public `bounds`, the one statement of the prefix rule that `OwningModule` shares), `core-architecture.adoc` and `01-four-axis-architecture.adoc:58` (the binding documentation of D1). No file of the 36 is unexplained.
+
+| Deliverable | Verdict | Evidence |
+|---|---|---|
+| D1 resolver enablement | met | `ResolverEnablement` reads `derivation_resolvers`: absent means enabled, only an explicit `false` disables, a malformed member is refused whole. `ResolverEnablementTest` fails at the base only because the class does not exist. |
+| D2 build map reader | met | `BuildMapReader` is fail closed on size, confinement, duplicate key, unknown member, non-string value and `format_version` (leaf-read at `BuildMapReader.java:124-135`). Several refusals the ADR and the Javadoc state have no test (L2-5). |
+| D3 route precedence | met in behaviour, weaker in proof | `RoutePrecedenceRule` is the old `claimingRoute` drawn out, behaviour-neutral for Axis B. `PM-WATCH-EXT-35` was deleted for tests that do cover its permutation and alphabetical-tie guards, but five of them build the domain map with `Map.of` (L2-3), and "the rule exists once" has no test that can fail (L2-4). |
+| D4 `derive-verification` | met, with one unreported spec rewrite and one major | `OwningModule` is one longest-prefix lookup, module root winning a tie, on a segment boundary (`app` against `app2/x` is unowned). The spec bullet `03-module-discovery.adoc:77` was rewritten from "the owning module's domain" to "the build-map domain key its route is filed under" in the review commit `aea50207d`; the landing resolves it through ADR 008:44-48 and does not list it (L2-2). The lookup attributes a path that leaves the repository (L3-1). |
+| D5 hostile module path | met | `ModuleDiscovery.java:317-324` reports `/` and `/..` as a diagnostic and continues; the test names the NPE it removes. Closes the PLAN-AR-12 defect (see Reconciliation). |
+| D6 (a) recorded key, ran outcome needs a job id | met | `theSchemaStatesTheRecordedKey`, `refusesARanOutcomeWithoutAJobId` and the `DiscoveryJobOutputTest` guard fail at the base; `recordsUnderTheBuildSystemAndTemplate` and `namesTheGradleKey` pass at the base (they pin names that already existed). |
+| D6 (b) single-project Gradle run | requirement met, umbrella not | `marksASubprojectOfASingleProjectRunUnreported` drives the unchanged `reported` logic (`DiscoveryJobFacts.java:240-243`) and passes at the base: `order: none`, as the lane says. The spec's umbrella "each fails at the head of `main`" cannot hold for (b) and (c), which is a self-contradiction of the spec (L1-1). |
+| D6 (c) the write paths and the lock | partly met | ADR 006 and the guide describe the pre-lock read and the lossable overlap; `core-discovery.adoc:135` still says the two write paths never drop each other's job facts (L2-1). |
+| D6 (d) reserved id and the non-ran output | met, one branch in seven pinned | the two invariants hold; the new refusal test feeds only `moduleDependencies` (L2-6). |
+| D6 (e) the three mutation tests | met | `leavesAnUnnamedCatalogOut`, `leavesAnOrdinaryXmlOut` and `anEntryUnderAnotherNameBelongsToNoJob` read as sensitive to the three named mutations; the failing runs are narrated, not shown by the diff. |
+
+`deliverables_done` is 5 of 6 in the message, and the reading agrees with that count for the reason the lane gives. Evidence orders as the lane states them: `test-first` for D1 to D5 and D6(a), (d); `mutation-after` for D6(e); `none` for D6(b), (c). The failing run ids and logs, the per-head test counts and the mutation runs are not shown by the diff.
+
+## Three-Layer Analysis
+
+Verdict line: no blocker. Layer 1 carries three minors (the spec contradicts itself on D6, claims `PM-WATCH-EXT-9` covered and names a mapping D4 cannot implement). Layer 2 carries one false claim in the guide and four tests that are weaker than the documents say, two of which cannot fail deterministically. Layer 3 carries one major: the owning-module lookup attributes a path that leaves the repository to the wrong module, so the changed module is silently not verified. 16 minors stay here.
+
+### Layer 1 — Specified
+
+- **L1-1 (minor, refutes).** The D6 umbrella "each fails at the head of `main` with a failing run id" is false for (b), which pins existing behaviour, for (c), which is prose, and for (e), which is a mutation test. The lane's "not fully met" is the honest reading.
+- **L1-2 (minor, refutes).** The spec says `PM-WATCH-EXT-9` is covered here. Its guard (`doc/implementation-watch/domain-extensions.adoc:149-160`) concerns the Maven module-tests template against a test-jar fixture; nothing in the diff touches templates or fixtures. The watch entry stays correctly; the premise was wrong.
+- **L1-3 (minor, refutes).** D4 routes a `none` path to the validating verbs "of the owning module's domain", but `OwningModule` returns a module id and Axis A is not an input. ADR 008:44-48 resolves it by the claiming route's domain key and the specification bullet was rewritten to match (L2-2).
+- **L1-4 (info, refutes).** D5 asks that the `getFileName` site at `ModuleDiscovery.java:666` be "checked for the same path". It is a walked, non-root directory whose name is never null, so the check is vacuous and the guard added at `:675` is dead code.
+- **L1-5 (info).** The plan names ADR directory numbers (`core-discovery` 001-004) that were already used; the landing took 007 and 008. The baseline premises (`EffectiveConfigKeys.java:178-180`, `claimingRoute` at `:136-149`, the NPE site at `ModuleDiscovery.java:317`) hold at `fd7a2947e^1`.
+
+### Layer 2 — Implemented
+
+- **L2-1 (major, false claim; re-read at `core-discovery.adoc:135` and `:205-207`).** D6(c) asked for "never drop each other's entries" to be removed or made true. `:135` still says "the two write paths never drop each other's job facts" while `:205-207` states the merge reads the previous value before the store's lock, so two overlapping writes can lose an entry. The Javadoc of `DiscoveryJobFacts.write` (`:171`) and `ModuleDiscoveryFact.write` (`:88`) say the result is stored "under the store's own lock" without saying the merge reads before it. Routed: PLAN-AR-08 deliverable 6(a).
+- **L2-2 (minor).** The normative bullet `03-module-discovery.adoc:77` changed from "domain whose module owns the path" to "the build-map domain key its route is filed under" in `aea50207d`; the narrative reports D4 as met and does not list it. Documented only in ADR 008.
+- **L2-3 (major, a test that cannot fail deterministically; re-read at `RoutePrecedenceTest.java:72,173,184-200`).** Five fixtures build the domain map with `Map.of` (`:72`, `:87`, `:99`, `:173`, `:189`), whose iteration order is random per JVM, and `isInvariantUnderAPermutation` takes its expected claim from a `Map.of` map through the code under test. Under a first-wins mutation these pass or fail by run; only the two `LinkedHashMap` tests detect an order dependence every time. Routed: PLAN-AR-08 deliverable 7(a).
+- **L2-4 (major, a Done-when with no test that can fail).** D3 says the rule "exists once, never copied". `axisBClassifiesByTheSharedRule` (`RoutePrecedenceTest.java:268-285`) passes equally if `DeclarativeBuildSystemAxisB` re-grows a private copy, and no structural guard exists; at `303339bc` Axis B still held a private `claimingRoute`, inlined only in `aea50207d`. Leaf-read; the premise follows from the test's shape. Routed: PLAN-AR-08 deliverable 7(b).
+- **L2-5 (minor).** `BuildMapReaderTest` has no case for a symlink escaping the root (the ADR and the class Javadoc state it), an empty or whitespace-only file, a duplicate key, `1.0` or `"1"` as `format_version`, or a non-string glob, role or class; its oversize assertion `contains("exceeds")` is met by every bounded-read failure. Leaf-read.
+- **L2-6 (minor; re-read at `DiscoveryJobOutputTest.java:38-50` and `DiscoveryJobOutput.java:122-124`).** The constructor ORs seven conditions; the refusal test feeds only `moduleDependencies`, so dropping any of the other six passes the suite.
+- **L2-7 (minor).** `DeriveVerificationTest` asserts none of: the command order (`COMMAND_ORDER`, `DeriveVerification.java:51-56`), the widening of an unowned path to `WHOLE_TREE` (`:149-151`), the `./x` against `x` spelling, or a `none` path in a widened domain. Routed: PLAN-AR-08 deliverable 6(b), (c).
+- **L2-8 (minor).** The D5 test asserts only that some diagnostic has a path ending `pom.xml`; a message mutation passes. `ResolverEnablement`'s `PROJECT_SCRIPT` branch (`:175-177`) is unreachable as a differentiator, and the empty member `{}` is untested. `DiscoveryJobFactsTest` is 623 lines, not the 608 the narrative states (the 15 lines came with `aea50207d`), against the 400-line budget.
+- **L2-9 (info).** The `PM-WATCH-EXT-35` deletion is justified: `givesOneResultWhateverTheOrder`, `isInvariantUnderAPermutation`, `takesTheAlphabeticallyFirstOfEqualLengths` and `takesAPathBearingRouteOverTheBareBasename` cover its guards. The reader hand-mirrors `config-build-map.schema.json` with no schema-parity test.
+
+### Layer 3 — Correct
+
+- **L3-1 (major; re-read at `OwningModule.java:98-107`, `PathAttributionMerge.java:210-262`, `DeriveVerification.java:137-152`).** `owner(path)` normalises only spelling (`normalizeSpelling` collapses no `..`, strips no leading `/`) and then asks `bounds(prefix, path)`, a prefix test; `derivePath` does the same and rejects neither. Triggering input: `services/auth/../billing/src/main/java/X.java` is a path the glob `services/*/src/main/*` claims (a star spans `/`, leaf-read), `bounds("services/auth", …)` is true, and the owner is `auth`; the derived plan is `compile` on `auth` while the changed file belongs to `billing`, so the module that changed is silently not verified, which breaks "never as passed". A root module has the empty prefix (`:101`), so it owns `../x` and `/x` that a bare-basename route claims. The claim side already drops such prefixes (`PathAttributionMerge.normalizePrefix:254-261`); the lookup side does not. The review round 3 accepted the root-module case as reported only. Whether the assembly confines paths first is not shown by reading. Routed: PLAN-AR-08 deliverable 5.
+- **L3-2 (minor; leaf-read).** `DiscoveryJobFacts.java:116-121` leaves the reserved id ambiguous: `b-0000000000000000` passes the pattern, so a RAN job can carry it and read as never started; a TIMEOUT or REFUSED job with no id is recorded under it.
+- **L3-3 (minor; leaf-read).** `BuildMapReader.java:127`: `Files.exists` follows links and swallows I/O errors, so a dangling `build-map.json` link reads `build_map_unseeded` and invites seeding over a present, unreadable file. Fail closed, wrong code.
+- **L3-4 (minor; leaf-read).** `DeriveVerification.COMMAND_ORDER` sorts by the verb string, so `module-tests` lists before `test-compile`; its comment "module (whole tree first)" says what the comparator does not, and the `nullsFirst` on module is dead because a module-scoped command always names a module.
+- **L3-5 (minor; leaf-read, a platform case).** `ModuleDiscovery.java:317` `base.resolve(module)` can raise `InvalidPathException` for a module text a platform rejects (`a:b` on Windows), and only `DescriptorParseException` is caught at `:302`. Not shown by reading.
+- **L3-6 (minor; leaf-read, untouched by this merge).** An entry naming the declaring pom's own directory (`.` or an empty string) resolves to the base, exists, and is recorded as its own reactor member, so a pom under `build/` or `target/` can promote itself to a module.
+- **L3-7 (info; not shown by reading).** The overlap in `DiscoveryJobFacts.write` and `ModuleDiscoveryFact.write` (read before the lock) loses an entry if two jobs overlap; whether the assembly re-issues a job whose entry is missing is not shown. The `2^-64` claim depends on `JobRecordStore.allocate`, which this repository does not hold. A non-ran output carrying a diagnostic now throws, which an assembly that builds one would meet at run time.
+- **L3-8 (not shown by reading).** Whether the full build (the compiler's `failOnWarning`, Sonar, the 80 % coverage minimum, the 400-line test budget) passes at the merged head; the checks and the lane say it does.
+
+## Minors kept here (no deliverable)
+
+- `DiscoveryJobFacts.java:116-121` (L3-2), `BuildMapReader.java:127` (L3-3), `DeriveVerification.java:51` (L3-4), `ModuleDiscovery.java:317` (L3-5) and `:319` (L3-6) as above.
+- `DeriveVerification.java:127-140`: the `unverified` list holds the caller's raw spelling while the lookup uses the normalised path, so `./x` and `x` both unverified give two entries; a `null` path element raises `NullPointerException` and a blank domain verb `IllegalArgumentException`, neither documented as a `@throws` (placed with L3-1 as its clause (c), so it is closed there).
+- `RoutePrecedenceRule.java:63`: "alphabetical" is `String.compareTo` (UTF-16 code units, case-sensitive), which the specification, ADR 008 and the guides do not state.
+- `ResolverEnablement`: the choice to refuse the whole member at the first bad entry has no ADR.
+- `BuildMapReader` diagnostics echo a domain key or glob unbounded (`BuildMapRefusal.diagnostic` is uncapped, `DiscoveryDiagnostic` caps at 2000 characters); a whitespace-only glob is schema-valid but refused (stricter, fail closed); `Optional<String>` is used as a failure channel where empty means success.
+- Test data: `DeriveVerificationTest` draws `APP`, `CLAIMED` and `ROOT` in static initialisers before the generator controller runs, so a failure is not seed-reproducible; `RoutePrecedenceTest` uses literal domain names for ordering.
+- A hand-built `ActivePathClaim` with an empty prefix owns every path through the `:101` shortcut; an interior `//` is not collapsed and a module-root match is case-sensitive (placed with L3-1(b), a stated choice).
+
+## Conformance to the Project's Own Rules
+
+Conforms: absence as `Optional` (no `@Nullable` return), `@Builder` on the five-component `VerificationPlan.Command` and `@UtilityClass` on the static classes, no generic catch or throw, Javadoc on every new public type, JUnit 5 only with no new hand-written fake, no log record added so none to assert, no pom edit and no new dependency, `core.domain` does not depend on `core.architecture`, `format_version` 1 with the reader in `core.discovery`. Deviates: one design decision without an ADR (`ResolverEnablement`'s refuse-the-whole-member rule; `PathAttributionMerge.bounds` is mentioned only inside ADR 008). Not shown by reading: the 20 to 60 character assertion messages across all nine changed test classes (the four new ones were read in full and are inside the range).
+
+## Metrics and Anomalies
+
+Runbook lane, harness `opencode`, model `deepseek-v4.1-flash/high`; the lane ran 52 builds in process (`build server: disabled`, project not registered) and two bound expiries (1218 s and 1243 s) that re-ran green at `--timeout 1900`. The first CI run was red on the Sonar quality gate only, 13 new-code findings, fixed in two commits (final state: 0 open). CodeRabbit refused on quota three times and reviewed head `04e81a2ad` after two 90-minute waits; its 11 inline minors were fixed in `aea50207d` with each thread answered; Sourcery refused on its monthly allowance (optional). The self-review ran three adversarial rounds (5 majors and 9 minors, then the remainder, then nothing open). The lane reports its own rule violations honestly: one heredoc shell call, several shell reads of logs, reads of `plan-marshall` sources outside this repository, and `mkdir`, `cp` and `rm` in the base tree. Token numbers are not recorded (operator, 2026-12-13).
+
+## Routing and Merge Behavior
+
+Merged through the merge queue as #924 (`fd7a2947e`). The first merge-queue entry left the queue without a merge after a green merge-group run and the second enqueue merged; the cause was not observable through `ci` and is recorded as the lane reports it.
+
+## Reconciliation Actions
+
+- Row `PLAN-AR-02` to `shipped` with `pr` 924, this landing and the lane's plan id; inbox message, row and spec archived.
+- Leftovers placed under R22 point 3, none asked: PLAN-AR-08 deliverable 5 (the owning-module lookup and a path that leaves the repository; L3-1), deliverable 6 (the false write statements and the derived plan's unpinned order and widening; L2-1, L2-7) and deliverable 7 (the route precedence tests that cannot fail deterministically and the unguarded "the rule exists once"; L2-3, L2-4). AR-08 now holds seven deliverables, under the cap of eight.
+- The PLAN-AR-12 Open Defect (a hostile module path leaves `discover()` with an exception) is retired on a positive account: commit `d9b036e3` in #924, `ModuleDiscovery.java:317-324`, the test `reportsAHostileModuleEntryAndContinues` named in the landing. The residue (L3-5, L3-6) is a minor kept here.
+- The design decision of deliverable 5 (refuse a path with `..` or an absolute spelling, or collapse `..` and refuse what still escapes) is asked at PLAN-AR-08's outline.
+- Still open and untouched by this merge (re-read at `e2505bb40`): `DerivationMerge.java:139-142,235` (`dispatchedResolverCount`), `DiscoveredModuleFacts.java:34,47,92` ("Maven reactor parent") with the first-wins `parent` walk at `ModuleDiscovery.java:788-806`, and `GradleDiscoveryOutputParser.java:185-188` (a described root heading).
+- `corpus cross-check` re-run after the appends.
+
+## Follow-Ups
+
+- The assembly (`plan-marshall/plan-marshall-mcp`, R24) owes the discovery jobs' start and confinement, the wiring of `derive-verification` (also PLAN-CL-44's call sites), the join of per-project Gradle runs into one `JobOutcome` that now must supply the allocated job id of a `ran` outcome, and the seeding, write-once and reseed of `build-map.json` and its Failsafe route (the `project-onboarding-unit`).
+- PLAN-AR-06 decides what a refused `ResolverEnablement` reading means for dispatch; PLAN-AR-08 calls `OwningModule` and `DeriveVerification`.

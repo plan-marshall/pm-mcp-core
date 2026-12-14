@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-02",
+  "slug": "build-map-and-derive-verification",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "ar-02-build-map-and-derive-verification",
+  "pr": "924",
+  "landing": "landings/PLAN-AR-02.md",
+  "seq": 2
+}
