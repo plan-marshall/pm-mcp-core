@@ -157,10 +157,10 @@ named none.
 |The seam the ignored listing arrives through, implemented by the git contract's `git.status` operation.
 
 |link:{src}/FreshnessGate.java[`FreshnessGate`]
-|Pure build-neutral freshness derivation (`FRESH` with `same_head` or `allowlisted_dirty`, vs `STALE` with reason and disqualifying paths).
+|Pure build-neutral freshness derivation (`FRESH` with `worktree_sha_match` or `build_neutral_since_build`, `EXEMPT`, `STALE` with reason and modifying paths, or `UNDECIDABLE`).
 
 |link:{src}/FreshnessVerdict.java[`FreshnessVerdict`]
-|Closed verdict value carrying freshness status, basis (`same_head`, `allowlisted_dirty`), reason, and modifying paths.
+|Closed verdict value carrying freshness status (`FRESH`, `EXEMPT`, `STALE`, `UNDECIDABLE`), basis, reason, and modifying paths.
 
 |link:{src}/BuildRowMembers.java[`BuildRowMembers`]
 |Pure build-tool-neutral derivation of `head`, `dirty_paths`, `test_files`, and `failed_tests` for `change-ledger.jsonl` build rows.
@@ -697,7 +697,7 @@ not widened.
 
 `GateCoverage` is the honest verdict of a coverage boundary: `COMPLETE` needs an affirmative signal (something checked
 over its full scope) and nothing degraded, `PARTIAL` names the degraded dimensions with their reasons, and `UNKNOWN` is
-the empty boundary, which certifies nothing. `GateFacts` types all eight members of the `gate_facts` object of
+the empty boundary, which certifies nothing. `GateFacts` types all nine members of the `gate_facts` object of
 `job-record.schema.json` and derives the six a gate run produces:
 
 * `gate_coverage` and `degraded` — the verdict and the dimensions it does not certify; `degraded` is non-empty exactly
@@ -852,12 +852,14 @@ The table is deliberately narrow: an entry that would hide a worker-created file
 
 === Build-Neutral Freshness and Build Row Derivation
 
-`FreshnessGate` evaluates whether a recorded `change-ledger.jsonl` build row stays `FRESH` for the current worktree
-`head` and dirty paths (link:../adr/core-build/020-the-build-neutral-freshness-gate-and-build-row-members.adoc[ADR 020]).
-A build is fresh (`same_head` or `allowlisted_dirty`) only when the build row's outcome succeeded, its `head` matches,
-and every changed or dirty path difference satisfies the caller's build-neutral allowlist; any mismatch, missing row, or
-unallowlisted dirty/changed path returns `STALE` with the disqualifying paths. `BuildRowMembers` derives the build
-row's `head`, `dirty_paths`, `test_files`, and `failed_tests` in build-tool-neutral form.
+`FreshnessGate` evaluates whether recorded `change-ledger.jsonl` build rows stay `FRESH` for the live `worktree_sha`
+and path changes (link:../adr/core-build/020-the-build-neutral-freshness-gate-and-build-row-members.adoc[ADR 020]).
+When `buildNotNecessary` holds, the verdict is `EXEMPT`. When `worktree_sha` matches live, a notation is `FRESH`
+(`worktree_sha_match`); on mismatch it stays `FRESH` (`build_neutral_since_build`) only when every path across
+`diffPathsSinceHead ∪ dirtyPathsNow ∪ latest.dirtyPaths()` routes as `BuildClass.NONE` through `RoutePrecedence`, and
+otherwise returns `STALE` (`tree_modified_since_build` naming the modifying paths, while `last_build_failed` and other
+stale reasons keep precedence) or `UNDECIDABLE` (`worktree_sha_unavailable`). `BuildRowMembers` derives the build row's
+`head`, `dirty_paths`, `test_files`, and `failed_tests` in build-tool-neutral form.
 
 === Failure Gathering and the Unknown Tail Parser
 
@@ -873,7 +875,8 @@ excerpt via `UnparsedEvidence`, checks `ExcerptValidator`, and drops the excerpt
 === Coverage Line Records and Uncovered Changed Lines
 
 `JacocoReportParser`, `CoberturaReportParser`, and `LcovReportParser` extract executable line hit/miss records into
-`CoverageLineRecords` (`CoverageReport.lineRecords()`); `IstanbulSummaryParser` records none. `UncoveredChanges.join`
+`CoverageLineRecords` (`CoverageReport.lineRecords()`); `IstanbulSummaryParser` records reported files without line
+hit data (`FileLines.empty()`) so an Istanbul summary alone yields `no_line_data`. `UncoveredChanges.join`
 intersects `CoverageLineRecords` with a `ChangedLineSet`, resolving exact paths or unique `/` suffix matches (for
 example JaCoCo package paths), merging contiguous uncovered lines into `[start, end]` ranges, and failing closed to
 `not_derived` (`file_not_reported`, `no_line_data`, `stale_report`) whenever any changed file cannot be joined.

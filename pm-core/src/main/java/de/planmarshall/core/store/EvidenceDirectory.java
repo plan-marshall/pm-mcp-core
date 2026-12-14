@@ -239,20 +239,18 @@ public final class EvidenceDirectory {
     }
 
     private static String truncateUtf8Bytes(String text, int maxBytes) {
-        byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
-        if (utf8.length <= maxBytes) {
-            return text;
-        }
-        int end = text.length();
-        while (end > 0) {
-            String candidate = text.substring(0, end);
-            if (candidate.getBytes(StandardCharsets.UTF_8).length <= maxBytes) {
-                return candidate;
+        int bytes = 0;
+        int index = 0;
+        while (index < text.length()) {
+            int cp = text.codePointAt(index);
+            int cpBytes = cp <= 0x7F ? 1 : (cp <= 0x7FF ? 2 : (cp <= 0xFFFF ? 3 : 4));
+            if (bytes + cpBytes > maxBytes) {
+                return text.substring(0, index);
             }
-            int prev = text.offsetByCodePoints(end, -1);
-            end = prev;
+            bytes += cpBytes;
+            index += Character.charCount(cp);
         }
-        return "";
+        return text;
     }
 
     private static void ensureDirectory(Path dir) {

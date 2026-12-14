@@ -201,7 +201,8 @@ class PopulationCheckTest {
             var dotBuild = JestOutputParser.parse("PASS ./x.test.js\nTests: 1 passed, 1 total\n");
             var parentBuild = PyprojectOutputParser.parse("FAILED ../x/y.py::t - boom\n1 failed in 0.1s\n");
             var absBuild = PyprojectOutputParser.parse("FAILED /abs/x.py::t - boom\n1 failed in 0.1s\n");
-            var winBuild = JestOutputParser.parse("PASS C:\\repo\\x.test.js\nTests: 1 passed, 1 total\n");
+            var winBackslashBuild = JestOutputParser.parse("PASS C:\\repo\\x.test.js\nTests: 1 passed, 1 total\n");
+            var winSlashBuild = JestOutputParser.parse("PASS C:/repo/x.test.js\nTests: 1 passed, 1 total\n");
             var validPop = ExaminedPopulation.of(List.of("pm-core"));
 
             assertAll("unmatchable labels fail closed",
@@ -215,8 +216,13 @@ class PopulationCheckTest {
                             PopulationCheck.evaluate(absBuild.examinedPopulation(), List.of("pm-core")).verdict(),
                             "absolute-path label misses footprint"),
                     () -> assertEquals(PopulationCheck.Verdict.MISSING_MODULES,
-                            PopulationCheck.evaluate(winBuild.examinedPopulation(), List.of("pm-core")).verdict(),
-                            "Windows-path label misses footprint"),
+                            PopulationCheck.evaluate(winBackslashBuild.examinedPopulation(), List.of("pm-core"))
+                                    .verdict(),
+                            "Windows-backslash label misses footprint"),
+                    () -> assertEquals(PopulationCheck.Verdict.MISSING_MODULES,
+                            PopulationCheck.evaluate(winSlashBuild.examinedPopulation(), List.of("pm-core"))
+                                    .verdict(),
+                            "Windows-slash label misses footprint"),
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> PopulationCheck.evaluate(validPop, List.of("."), Map.of()),
                             "dot rejected as footprint label"),
@@ -226,6 +232,10 @@ class PopulationCheckTest {
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> PopulationCheck.evaluate(validPop, List.of("pm-core"), Map.of("/abs", "pm-core")),
                             "absolute path rejected in label mapping"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> PopulationCheck.evaluate(validPop, List.of("pm-core"),
+                                    Map.of("C:/repo", "pm-core")),
+                            "Windows slash path rejected in mapping"),
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> PopulationCheck.evaluate(validPop, List.of("pm-core"),
                                     Map.of("C:\\repo", "pm-core")),

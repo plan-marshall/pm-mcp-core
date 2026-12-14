@@ -12,21 +12,26 @@ Accepted.
 == Context
 
 The phase-workflow freshness rule (`03-q-gate-and-execute.adoc` § Worktree Freshness Gate) requires every
-verification gate to verify that the current change-ledger build row covers the current worktree `head` and dirty paths
-while tolerating benign artifacts (for instance generated caches under build directories) and disqualifying modifying
-entries; `BuildRowMembers` also needed to derive `head`, `dirty_paths`, `test_files`, and `failed_tests` strictly from
-typed build metadata without binding `core.build` to any specific build tool.
+verification gate to verify whether recorded `change-ledger.jsonl` build rows cover the current `liveWorktreeSha`, or
+whether all changes since the latest succeeded build — `diffPathsSinceHead ∪ dirtyPathsNow ∪ latest.dirtyPaths()` —
+route as build-neutral (`BuildClass.NONE`) through `RoutePrecedence`; `BuildRowMembers` also derives `head`,
+`dirty_paths`, `test_files`, and `failed_tests` strictly from typed inputs without binding `core.build` to git or
+any specific build tool.
 
 `ChangeLedgerRecord` already carries `head`, `dirty_paths`, `test_files`, and `failed_tests`, and `RoutePrecedence`
 provides path routing, yet no pure type in `core.build` evaluated freshness or derived the build row members.
 
 == Decision
 
-* `FreshnessGate` and `FreshnessVerdict` evaluate freshness purely from `(currentHead, dirtyPaths, lastBuildRow,
-  allowlistPredicate)`: a gate is `FRESH` (`basis = same_head` or `allowlisted_dirty`) only when the last build row's
-  `head` matches `currentHead`, its outcome is present, and every dirty path difference is explicitly allowlisted; any
-  mismatch, missing row, missing `head`, or unallowlisted modifying dirty path yields `STALE` with an explicit reason and
-  the disqualifying paths (`PM-WATCH-JOB-26`).
+* `FreshnessGate` and `FreshnessVerdict` evaluate freshness purely from `FreshnessGate.Input` (`ledgerReadable`,
+  `ledgerRows`, `registeredNotations`, `requiredNotations`, `buildNotNecessary`, `liveWorktreeSha`, `routePrecedence`,
+  `diffPathsSinceHead`, `dirtyPathsNow`). When `buildNotNecessary` is true the verdict is `EXEMPT`; when `live` or a
+  recorded `worktree_sha` is unavailable the verdict is `UNDECIDABLE` (`worktree_sha_unavailable`); when a notation's
+  latest row succeeded and its `worktree_sha` + `worktree_sha_version` match live, the verdict is `FRESH`
+  (`worktree_sha_match`); on mismatch it is `FRESH` (`build_neutral_since_build`) only when every path in the union is
+  routed `BuildClass.NONE` by `RoutePrecedence`, and otherwise `STALE` (`tree_modified_since_build`) naming the
+  non-build-neutral paths. `LAST_BUILD_FAILED` and the other non-delta stale reasons keep their own causes and take
+  precedence over `tree_modified_since_build`.
 * `BuildRowMembers` derives the build row's `head`, `dirty_paths`, `test_files`, and `failed_tests` purely from typed
   parsed-build inputs in build-tool-neutral form, bounded and normalized before serialization.
 
@@ -35,8 +40,9 @@ provides path routing, yet no pure type in `core.build` evaluated freshness or d
 * *Evaluate freshness inside `pm-runtime` or `ChangeLedgerStore` directly.* Not taken: keeping `FreshnessGate` and
   `BuildRowMembers` as pure values in `core.build` keeps the freshness rule unit-testable across edge cases without
   coupling store persistence to gate semantics.
-* *Treat any dirty file identically regardless of allowlist.* Not taken: read-only/benign files or build outputs must be
-  separable via caller-supplied classification without hiding modifying changes.
+* *Treat any path change after a `worktree_sha` mismatch identically regardless of build map routing.* Not taken:
+  build-neutral changes (`BuildClass.NONE`) via `RoutePrecedence` must keep `fresh` (`build_neutral_since_build`), while
+  unclaimed or buildable changes disqualify it.
 
 == Consequences
 
@@ -47,7 +53,6 @@ provides path routing, yet no pure type in `core.build` evaluated freshness or d
 
 == Source
 
-* Specification: link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc[Phase Workflows § Worktree Freshness Gate]
-* Implementation watch: link:../../../../doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-26[`PM-WATCH-JOB-26`]
+* Specification: link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#build-neutral-since-build[Phase Workflows § Worktree Freshness Gate]
 * Developer guide: link:../../developer/core-build.adoc[`core.build`]
 * Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 2

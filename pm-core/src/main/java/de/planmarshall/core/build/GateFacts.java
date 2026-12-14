@@ -25,12 +25,12 @@ import org.jspecify.annotations.Nullable;
  * The server-derived gate coverage facts of a gate result (Job Runtime § Gate Honesty Verification, item 2), typed from
  * the {@code gate_facts} object of {@code job-record.schema.json}.
  * <p>
- * The record carries all eight members the schema declares. Six are produced here — {@link #gateCoverage()},
+ * The record carries all nine members the schema declares. Six are produced here — {@link #gateCoverage()},
  * {@link #degraded()}, {@link #emptyScope()}, {@link #structuralLimits()}, {@link #uncovered()} and
- * {@link #parityPopulation()} — while {@link #skippedTests()} carries the run-time skips of item 3 and
- * {@link #sideState()} the untracked side state of item 5. The two are typed here because the schema requires them, and
- * they are filled through the public constructor by the steps that produce them; this type never grows a member the
- * schema does not declare.
+ * {@link #parityPopulation()} — while {@link #skippedTests()} carries the run-time skips of item 3,
+ * {@link #sideState()} the untracked side state of item 5, and {@link #uncoveredChanges()} the uncovered changed-line
+ * ranges or {@code not_derived} verdict. Those members are typed here because the schema requires them, and are filled
+ * through the public mutators by the steps that produce them; this type never grows a member the schema does not declare.
  * <p>
  * The two consistency rules the schema states are invariants of this type: {@code degraded} is non-empty exactly when
  * the verdict is {@link GateCoverage#PARTIAL}, and {@code parity_population} is never empty, because a parity table over
@@ -46,6 +46,7 @@ import org.jspecify.annotations.Nullable;
  * @param parityPopulation the recorded local-versus-CI dimensions, never empty
  * @param skippedTests     the tests that skipped themselves at run time, per module
  * @param sideState        the ignored paths the gate may have rested on
+ * @param uncoveredChanges the uncovered changed-line ranges or {@code not_derived} verdict
  * @since 0.1
  */
 @Builder(toBuilder = true)

@@ -77,22 +77,64 @@ class UncoveredChangesTest {
                 DA:6,0
                 DA:7,2
                 end_of_record
+                SF:src/unchanged.js
+                LF:2
+                LH:0
+                DA:1,0
+                DA:2,0
+                end_of_record
                 """;
-        var report = CoverageReportFixtures.reportOf(LcovReportParser.parse(lcov));
-        var withUncovered = UncoveredChanges.join(report, ChangedLineSet.of(Map.of("src/app.js", Set.of(5, 6, 7))));
-        var allCovered = UncoveredChanges.join(report, ChangedLineSet.of(Map.of("src/app.js", Set.of(5, 7))));
+        var cobertura = """
+                <?xml version="1.0" ?>
+                <coverage line-rate="0.5" branch-rate="1.0" version="1.9">
+                  <packages>
+                    <package name="app">
+                      <classes>
+                        <class name="Mod" filename="pkg/mod.py" line-rate="0.5" branch-rate="1.0">
+                          <lines>
+                            <line number="10" hits="1"/>
+                            <line number="11" hits="0"/>
+                          </lines>
+                        </class>
+                      </classes>
+                    </package>
+                  </packages>
+                </coverage>
+                """;
+        var lcovReport = CoverageReportFixtures.reportOf(LcovReportParser.parse(lcov));
+        var coberturaReport = CoverageReportFixtures.reportOf(CoberturaReportParser.parse(cobertura));
+        var withUncovered = UncoveredChanges.join(lcovReport, ChangedLineSet.of(Map.of("src/app.js", Set.of(5, 6, 7))));
+        var allCovered = UncoveredChanges.join(lcovReport, ChangedLineSet.of(Map.of("src/app.js", Set.of(5, 7))));
+        var coberturaJoined = UncoveredChanges.join(
+                coberturaReport, ChangedLineSet.of(Map.of("pkg/mod.py", Set.of(10, 11))));
 
         assertAll(
                 () -> assertEquals(Status.DERIVED, withUncovered.status(), "LCOV DA lines yield derived status"),
                 () -> assertEquals(List.of(new FileRanges("src/app.js", List.of(new LineRange(6, 6)))),
                         withUncovered.files(), "only changed line 6 is reported as uncovered"),
                 () -> assertEquals(Status.DERIVED, allCovered.status(), "covered changed lines still derive cleanly"),
-                () -> assertTrue(allCovered.files().isEmpty(), "fully covered changed lines produce empty file list"));
+                () -> assertTrue(allCovered.files().isEmpty(), "fully covered changed lines produce empty file list"),
+                () -> assertEquals(List.of(new FileRanges("pkg/mod.py", List.of(new LineRange(11, 11)))),
+                        coberturaJoined.files(), "Cobertura XML line records join cleanly"));
     }
 
     @Test
-    @DisplayName("reports not_derived with file_not_reported, no_line_data, and stale_report reasons")
+    @DisplayName("reports not_derived with file_not_reported, no_line_data (Istanbul and LCOV), and stale_report")
     void reportsNotDerivedReasons() {
+        var istanbul = """
+                {
+                  "total": {
+                    "lines": {"total": 10, "covered": 8, "pct": 80.0},
+                    "statements": {"total": 10, "covered": 8, "pct": 80.0},
+                    "functions": {"total": 2, "covered": 2, "pct": 100.0},
+                    "branches": {"total": 0, "covered": 0, "pct": 100.0}
+                  },
+                  "src/istanbul.js": {
+                    "lines": {"total": 10, "covered": 8, "pct": 80.0},
+                    "branches": {"total": 0, "covered": 0, "pct": 100.0}
+                  }
+                }
+                """;
         var lcovNoDa = """
                 SF:src/a.js
                 LF:10
@@ -107,11 +149,14 @@ class UncoveredChangesTest {
                 DA:2,0
                 end_of_record
                 """;
+        var istanbulReport = CoverageReportFixtures.reportOf(IstanbulSummaryParser.parse(istanbul));
         var noDataReport = CoverageReportFixtures.reportOf(LcovReportParser.parse(lcovNoDa));
         var withDataReport = CoverageReportFixtures.reportOf(LcovReportParser.parse(lcovWithDa));
 
         var notReported = UncoveredChanges.join(withDataReport,
                 ChangedLineSet.of(Map.of("src/b.js", Set.of(1), "src/missing.js", Set.of(3))));
+        var istanbulNoLineData = UncoveredChanges.join(
+                istanbulReport, ChangedLineSet.of(Map.of("src/istanbul.js", Set.of(2))));
         var noLineData = UncoveredChanges.join(noDataReport, ChangedLineSet.of(Map.of("src/a.js", Set.of(1))));
         var stale = UncoveredChanges.join(withDataReport.lineRecords(),
                 ChangedLineSet.of(Map.of("src/b.js", Set.of(2))), true);
@@ -122,6 +167,10 @@ class UncoveredChangesTest {
                         "missing file reports file_not_reported reason"),
                 () -> assertEquals(List.of("src/missing.js"), notReported.unresolvedFiles(),
                         "unreported path is named in unresolvedFiles"),
+                () -> assertEquals(Status.NOT_DERIVED, istanbulNoLineData.status(),
+                        "Istanbul summary forces not_derived status"),
+                () -> assertEquals(NotDerivedReason.NO_LINE_DATA, istanbulNoLineData.reason(),
+                        "Istanbul summary alone reports no_line_data reason"),
                 () -> assertEquals(Status.NOT_DERIVED, noLineData.status(), "SF without DA forces not_derived"),
                 () -> assertEquals(NotDerivedReason.NO_LINE_DATA, noLineData.reason(),
                         "reported file without lines reports no_line_data"),
