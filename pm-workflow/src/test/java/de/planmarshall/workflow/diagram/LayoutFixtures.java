@@ -169,18 +169,7 @@ final class LayoutFixtures {
     }
 
     private static LayoutGraph unit() {
-        var definition = DiagramFixtures.fixture();
-        var transitions = StateTransitions.of(definition);
-        var nodes = new ArrayList<LayoutGraph.Node>();
-        var edges = new ArrayList<LayoutGraph.Edge>();
-        for (var state : definition.states().values()) {
-            nodes.add(new LayoutGraph.Node(state.id(), StateKind.of(state.behavior()).label(),
-                    StateTransitions.description(state)));
-            for (var transition : transitions.outgoing(state.id())) {
-                edges.add(new LayoutGraph.Edge(state.id(), transition.target(), transition.outcome(), null));
-            }
-        }
-        return new LayoutGraph(nodes, edges, LayoutDirection.DOWN);
+        return UnitLayoutGraph.of(DiagramFixtures.fixture(), id -> id);
     }
 
     private static LayoutGraph backEdge() {
