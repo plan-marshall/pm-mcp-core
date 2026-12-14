@@ -25,9 +25,11 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.transport.URIish;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -126,8 +128,8 @@ class JGitOperationsTransportTest extends JGitOperationsFixtures {
     }
 
     @Test
-    @DisplayName("a remote the policy refuses carries the lost class's naming prefix")
-    void refusedRemoteIsNamed() {
+    @DisplayName("a remote the policy refuses passes the library detail through without a remote-refused prefix")
+    void refusedRemoteCarriesNoMappingPrefix() {
         // the https origin of the credential entry is the contract of the remote policy
         var httpsOnly = new JGitOperations(RemotePolicy.httpsOrigin(URI.create("https://github.com")));
         var fetch = httpsOnly.fetch(new RemoteInput(repo, ORIGIN, List.of(), null));
@@ -136,12 +138,86 @@ class JGitOperationsTransportTest extends JGitOperationsFixtures {
         assertAll(
                 () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, fetch.outcome(),
                         "the fetch outside the policy is refused"),
-                () -> assertTrue(String.valueOf(fetch.detail()).startsWith("remote refused: "),
-                        "the fetch detail names the refused remote"),
+                () -> assertFalse(String.valueOf(fetch.detail()).startsWith("remote refused: "),
+                        "the fetch detail carries no remote-refused prefix"),
+                () -> assertTrue(String.valueOf(fetch.detail()).contains("outside the remote policy"),
+                        "the fetch detail preserves the library reason"),
                 () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, push.outcome(),
                         "the push outside the policy is refused"),
-                () -> assertTrue(String.valueOf(push.detail()).startsWith("remote refused: "),
-                        "the push detail names the refused remote"));
+                () -> assertFalse(String.valueOf(push.detail()).startsWith("remote refused: "),
+                        "the push detail carries no remote-refused prefix"),
+                () -> assertTrue(String.valueOf(push.detail()).contains("outside the remote policy"),
+                        "the push detail preserves the library reason"));
+    }
+
+    @Test
+    @DisplayName("a push with a present pre-push hook is a capability refusal, never remote refused")
+    void pushWithPrePushHookIsCapabilityRefusal() throws Exception {
+        Path hook = repo.resolve(".git/hooks/pre-push");
+        var marker = names.next();
+        Files.createDirectories(hook.getParent());
+        Files.writeString(hook, "#!/bin/sh\ntouch " + marker + "\n");
+        Files.setPosixFilePermissions(hook, PosixFilePermissions.fromString("rwxr-xr-x"));
+
+        var pushed = push(repo, null);
+
+        assertAll(
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, pushed.outcome(),
+                        "a present pre-push hook is refused by policy"),
+                () -> assertEquals("capability refused: repository_hook", pushed.detail(),
+                        "the hook refusal carries the capability prefix"),
+                () -> assertFalse(Files.exists(repo.resolve(marker)), "the pre-push hook never runs"));
+    }
+
+    @Test
+    @DisplayName("a push with more than one push destination passes the library detail un-prefixed")
+    void pushWithMultipleDestinationsCarriesNoMappingPrefix() throws Exception {
+        Path secondRemote = temp.resolve("second-remote.git");
+        Git.init().setBare(true).setDirectory(secondRemote.toFile()).setInitialBranch(branch).setFs(new RefusingFS())
+                .call().close();
+        try (Git jgit = Git.open(repo.toFile())) {
+            StoredConfig config = jgit.getRepository().getConfig();
+            config.setStringList("remote", ORIGIN, "pushurl",
+                    List.of(remote.toUri().toString(), secondRemote.toUri().toString()));
+            config.save();
+        }
+
+        var pushed = push(repo, null);
+
+        assertAll(
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, pushed.outcome(),
+                        "multiple push destinations are refused by policy"),
+                () -> assertFalse(String.valueOf(pushed.detail()).startsWith("remote refused: "),
+                        "the push-destination limit carries no remote prefix"),
+                () -> assertFalse(String.valueOf(pushed.detail()).startsWith("capability refused: "),
+                        "the push-destination limit carries no capability prefix"),
+                () -> assertTrue(String.valueOf(pushed.detail()).contains("more than one push destination"),
+                        "the detail preserves the library limit reason"));
+    }
+
+    @Test
+    @DisplayName("a remote text that is not a URL passes the library detail un-prefixed on fetch and push")
+    void invalidRemoteUrlCarriesNoMappingPrefix() throws Exception {
+        var malformedRemote = names.next();
+        try (Git jgit = Git.open(repo.toFile())) {
+            StoredConfig config = jgit.getRepository().getConfig();
+            // literal contract: empty URL in git remote config triggers URISyntaxException in URIish
+            config.setString("remote", malformedRemote, "url", "");
+            config.save();
+        }
+
+        var fetched = git.fetch(new RemoteInput(repo, malformedRemote, List.of(), null));
+        var pushed = git.push(new PushInput(repo, malformedRemote, HEAD, remoteHead, null, null));
+
+        assertAll(
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, fetched.outcome(),
+                        "a non-URL fetch remote is refused by policy"),
+                () -> assertEquals("remote " + malformedRemote + " has no valid URL", fetched.detail(),
+                        "the fetch detail preserves the invalid-URL reason"),
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, pushed.outcome(),
+                        "a non-URL push remote is refused by policy"),
+                () -> assertEquals("remote " + malformedRemote + " has no valid URL", pushed.detail(),
+                        "the push detail preserves the invalid-URL reason"));
     }
 
     @Test

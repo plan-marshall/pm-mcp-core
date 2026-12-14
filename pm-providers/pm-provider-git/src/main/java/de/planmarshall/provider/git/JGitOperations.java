@@ -59,7 +59,9 @@ import org.jspecify.annotations.Nullable;
  * no operation of this module starts a process.
  * <p>
  * The results speak the library's {@link GitResult} and {@link GitOutcome}. The outcomes this module's local
- * behaviour once named on its own are mapped in {@link GitCoreMapping}, in one place.
+ * behaviour once named on its own are mapped in {@link GitCoreMapping}, in one place. A {@code REFUSED_BY_POLICY}
+ * of {@code fetch} and {@code push} names no remote-refused class; read the detail (capability refusals carry
+ * {@code capability refused:} via {@link GitCoreMapping}).
  *
  * @since 0.1
  */
@@ -820,29 +822,34 @@ public final class JGitOperations implements GitOperations {
     }
 
     /**
-     * Re-types a failure of the library for a caller whose value type differs, keeping the outcome and the detail.
+     * Re-types a failure of the library for a caller whose value type differs, keeping the outcome and the detail
+     * while prefixing capability refusals identified by {@code RefusingFS}'s closed reason tokens.
      *
      * @param failed a non-success of the library
      * @param <V>    the value type of the caller
-     * @return the same outcome and detail
+     * @return the same outcome and detail, or {@code capability refused:} when {@code REFUSED_BY_POLICY} names a
+     *         capability reason
      */
     private static <V> GitResult<V> withoutValue(GitResult<?> failed) {
-        return GitResult.of(Objects.requireNonNull(failed.outcome()), detailOf(failed));
+        var outcome = Objects.requireNonNull(failed.outcome());
+        var detail = detailOf(failed);
+        return outcome == GitOutcome.REFUSED_BY_POLICY
+                ? GitCoreMapping.refusedByPolicy(detail)
+                : GitResult.of(outcome, detail);
     }
 
     /**
-     * Re-types a transport failure for a caller whose value type differs: a `REFUSED_BY_POLICY` of the transport is the
-     * remote the policy does not admit, which the contract used to call `REMOTE_ORIGIN_MISMATCH` and which keeps its
-     * naming prefix; every other outcome is carried unchanged.
+     * Re-types a transport failure for a caller whose value type differs: a {@code REFUSED_BY_POLICY} of {@code fetch}
+     * and {@code push} names no remote-refused class; read the detail (capability refusals whose detail is one of
+     * {@code RefusingFS}'s closed reason tokens carry {@code capability refused:}, and every other policy refusal passes
+     * the library's detail through un-prefixed).
      *
      * @param failed a non-success of the library
      * @param <V>    the value type of the caller
-     * @return the same outcome and detail, the refused remote under its naming prefix
+     * @return the same outcome and detail, with {@code capability refused:} only for a library capability reason
      */
     private static <V> GitResult<V> transportFailure(GitResult<?> failed) {
-        return Objects.requireNonNull(failed.outcome()) == GitOutcome.REFUSED_BY_POLICY
-                ? GitCoreMapping.remoteRefused(detailOf(failed))
-                : withoutValue(failed);
+        return withoutValue(failed);
     }
 
     private static String detailOf(GitResult<?> failed) {

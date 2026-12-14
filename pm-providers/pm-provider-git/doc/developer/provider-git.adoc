@@ -46,8 +46,9 @@ into five groups:
 `GitOutcome` is closed and is the library's list (GDR-GEN-3). An outcome this module's behaviour once named on its own
 is reported under its nearest constant with a detail that opens with the lost class, mapped in one place,
 link:{src}/GitCoreMapping.java[`GitCoreMapping`]: `NOT_FOUND` for an unknown revision and a missing path, `AMBIGUOUS`,
-`IDENTITY_MISMATCH`, `REFUSED_BY_POLICY` for a refused remote (`remote refused:`) and a refused capability
-(`capability refused:`), `CONFLICT` for two histories
+`IDENTITY_MISMATCH`, `REFUSED_BY_POLICY` for a refused capability (`capability refused:`, from `RefusingFS`'s
+closed reason tokens) — while a `REFUSED_BY_POLICY` of `fetch` and `push` (a remote outside the policy, a non-URL
+remote, the push-destination limit, a redirect) names no class, so read the detail — `CONFLICT` for two histories
 without a common ancestor, and `FAILED` for a binary file (`binary file:`), a refused line range (`range refused:`), an
 unborn head (`unborn head:`) and an unavailable digest (`unavailable:`). A caller switches on the outcome; the detail
 is for the operator and never decides a branch of the caller's logic.

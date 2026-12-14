@@ -11,6 +11,7 @@ package de.planmarshall.provider.git;
 
 import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.git.document.core.GitResult;
+import java.util.Set;
 import lombok.experimental.UtilityClass;
 import org.eclipse.jgit.transport.CredentialsProvider;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
@@ -29,8 +30,10 @@ import de.planmarshall.provider.git.GitOperations.GitCredential;
  * <li>the results of a local behaviour that the library has no outcome for. The library's list is the smaller
  * sub-set (the operator's decision of 2026-12-13); an outcome the library does not name is reported under the
  * library's nearest constant with a detail that opens with the name of the lost class, so a caller can still tell
- * a binary file from an I/O failure. The upstream request that would give the library those names is owed
- * outside.</li>
+ * a binary file from an I/O failure. A {@code REFUSED_BY_POLICY} of {@code fetch} and {@code push} names no class
+ * beyond {@code capability refused:} (identified from {@code RefusingFS}'s closed reason tokens); for every other
+ * policy refusal (outside policy, non-URL, push-destination limit, redirect) read the detail un-prefixed. The
+ * upstream request that would give the library those names is owed outside.</li>
  * <li>the transport credential of the contract onto JGit's {@link CredentialsProvider}, which every library
  * operation takes per call (GDR-CORE-7). The secret never leaves the provider.</li>
  * </ul>
@@ -55,11 +58,11 @@ public final class GitCoreMapping {
     /** The detail prefix of a digest that could not be produced. */
     static final String UNAVAILABLE = "unavailable: ";
 
-    /** The detail prefix of a remote the policy refuses. */
-    static final String REMOTE_REFUSED = "remote refused: ";
-
     /** The detail prefix of a capability the native variant does not serve. */
     static final String CAPABILITY_REFUSED = "capability refused: ";
+
+    /** The closed set of capability-refusal reasons emitted by {@code RefusingFS}. */
+    private static final Set<String> CAPABILITY_REASONS = Set.of("repository_hook", "process_execution");
 
     /**
      * Maps the contract's credential onto the provider the library takes for one call.
@@ -131,22 +134,9 @@ public final class GitCoreMapping {
     }
 
     /**
-     * The outcome of a remote the policy does not admit, or of a remote without URLs, which the contract used to
-     * call {@code REMOTE_ORIGIN_MISMATCH}; the detail opens with the lost class, as {@link #unknownRevision(String)}
-     * does.
-     *
-     * @param detail the refused remote
-     * @param <V>    the value type
-     * @return {@link GitOutcome#REFUSED_BY_POLICY} with the naming detail
-     */
-    public static <V> GitResult<V> remoteRefused(String detail) {
-        return GitResult.of(GitOutcome.REFUSED_BY_POLICY, REMOTE_REFUSED + detail);
-    }
-
-    /**
      * The outcome of a capability the native variant does not serve, which the contract used to call
-     * {@code CAPABILITY_MISSING}; the detail opens with the lost class, so a refused remote, a missing capability and
-     * a limit of the library are three distinguishable details.
+     * {@code CAPABILITY_MISSING}; the detail opens with the lost class, so a missing capability and a limit or policy
+     * detail of the library are distinguishable.
      *
      * @param detail the refused capability
      * @param <V>    the value type
@@ -154,6 +144,21 @@ public final class GitCoreMapping {
      */
     public static <V> GitResult<V> capabilityRefused(String detail) {
         return GitResult.of(GitOutcome.REFUSED_BY_POLICY, CAPABILITY_REFUSED + detail);
+    }
+
+    /**
+     * Maps a {@link GitOutcome#REFUSED_BY_POLICY} result from the library: capability refusals whose detail is one of
+     * {@code RefusingFS}'s documented reason tokens carry the {@link #CAPABILITY_REFUSED} prefix; every other policy
+     * refusal passes the library's detail through un-prefixed.
+     *
+     * @param detail the library detail
+     * @param <V>    the value type
+     * @return {@link GitOutcome#REFUSED_BY_POLICY} with the capability prefix when applicable, or the detail unchanged
+     */
+    static <V> GitResult<V> refusedByPolicy(String detail) {
+        return CAPABILITY_REASONS.contains(detail)
+                ? capabilityRefused(detail)
+                : GitResult.of(GitOutcome.REFUSED_BY_POLICY, detail);
     }
 
     /**
