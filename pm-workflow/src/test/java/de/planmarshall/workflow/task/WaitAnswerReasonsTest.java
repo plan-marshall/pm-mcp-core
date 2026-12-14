@@ -50,7 +50,7 @@ class WaitAnswerReasonsTest {
     void refusalNames() {
         var words = Arrays.stream(TaskRefusal.values()).map(TaskRefusal::wireName).toList();
 
-        assertEquals(List.of("job_ended", "generation_fenced", "stale_entity", "job_scope_mismatch",
+        assertEquals(List.of("job_ended", "generation_fenced", "integrity_held", "stale_entity", "job_scope_mismatch",
                         "link_not_available", "invalid_link_args", "skills_not_loaded"), words,
                 "the task refusals carry their protocol words");
     }

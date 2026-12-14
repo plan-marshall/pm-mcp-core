@@ -44,7 +44,8 @@
  * <p>
  * The engine ports: the workflow engine starts the job of a {@code job} state through
  * {@link de.planmarshall.core.spi.JobStarter}, creates the queue tasks of a {@code job llm} state through
- * {@link de.planmarshall.core.spi.QueueTaskCreator}, reads the question record a {@code question} state rests on
+ * {@link de.planmarshall.core.spi.QueueTaskCreator}, ends and fences the workers of a plan and cancels its jobs through
+ * {@link de.planmarshall.core.spi.WorkerEndPort}, reads the question record a {@code question} state rests on
  * through {@link de.planmarshall.core.spi.QuestionRecordReader}, reads the pending entry record of a plan or epic
  * bootstrap addressed by its {@code entry_id} through {@link de.planmarshall.core.spi.PendingEntryReader}, and reads
  * every instant it persists or compares from {@link de.planmarshall.core.spi.WorkflowClock}. Each start and each

@@ -159,6 +159,27 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     /** The name of the event that records an accepted self-update of an enrolled harness (PM-EXEC-1). */
     public static final String HARNESS_UPDATED = "harness_updated";
 
+    /** The name of the event that records the operator's pause of a plan (PM-WF-23). */
+    public static final String PLAN_PAUSED = "plan_paused";
+
+    /** The name of the event that records the operator's start of a paused or pausing plan (PM-WF-23). */
+    public static final String PLAN_STARTED = "plan_started";
+
+    /** The detail of an operator act on a plan that names the plan by its id. */
+    public static final String DETAIL_PLAN_ID = "plan_id";
+
+    /**
+     * The detail of a pause that names its point by its wire name: {@code now}, {@code after_task} or
+     * {@code after_phase}.
+     */
+    public static final String DETAIL_POINT = "point";
+
+    /** The detail of an operator act that names the channel it was taken on: {@code cli} or {@code web}. */
+    public static final String DETAIL_CHANNEL = "channel";
+
+    /** The detail of an operator act on the {@code web} channel that names the paired device. */
+    public static final String DETAIL_DEVICE_ID = "device_id";
+
     /** The detail of a harness record that names the harness id of the harness. */
     public static final String DETAIL_HARNESS_ID = "harness_id";
 
@@ -512,6 +533,64 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      */
     public static AuditEvent unenrolRefused(String projectId) {
         return refusal(UNENROL_REFUSED, CATEGORY_OPERATOR, projectId, REASON_SCOPE_ACTIVE);
+    }
+
+    /**
+     * The record of the operator's pause of a plan (PM-WF-23; Runtime Lifecycle § Pausing and Starting a Plan): an
+     * {@code operator} record with outcome {@code succeeded} and the details the audit log expects of an operator act
+     * on a plan — the plan, the pause point, the channel and, on the {@code web} channel, the paired device — beside
+     * the id of this one record. The factory writes only what the act knows: the operating-system principal is the
+     * transport's and is not part of the act's request. A pause the plan's activity does not offer is refused before
+     * it writes, so a record always names a pause that took effect.
+     *
+     * @param planId        the paused plan
+     * @param point         the pause point, by its wire name: {@code now}, {@code after_task} or {@code after_phase}
+     * @param channel       the channel of the act: {@code cli} or {@code web}
+     * @param deviceId      the paired device of a {@code web} act; {@code null} on the {@code cli} channel
+     * @param transactionId the id of this one record, issued by the transaction that writes the pause; the
+     *                      deduplication key by which a record handed over again is recognised as the same
+     * @return the record of the pause
+     * @throws NullPointerException if a required argument is {@code null}
+     */
+    public static AuditEvent planPaused(String planId, String point, String channel, @Nullable String deviceId,
+            String transactionId) {
+        var details = planActivityDetails(planId, channel, deviceId, transactionId);
+        details.put(DETAIL_POINT, Objects.requireNonNull(point, DETAIL_POINT));
+        return new AuditEvent(PLAN_PAUSED, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED, details);
+    }
+
+    /**
+     * The record of the operator's start of a paused or pausing plan (PM-WF-23; Runtime Lifecycle § Pausing and
+     * Starting a Plan): an {@code operator} record with outcome {@code succeeded} and the details the audit log
+     * expects of an operator act on a plan — the plan, the channel and, on the {@code web} channel, the paired device —
+     * beside the id of this one record. A start the plan's activity does not offer is refused before it writes, so a
+     * record always names a start that took effect.
+     *
+     * @param planId        the started plan
+     * @param channel       the channel of the act: {@code cli} or {@code web}
+     * @param deviceId      the paired device of a {@code web} act; {@code null} on the {@code cli} channel
+     * @param transactionId the id of this one record, issued by the transaction that clears the pause; the
+     *                      deduplication key by which a record handed over again is recognised as the same
+     * @return the record of the start
+     * @throws NullPointerException if a required argument is {@code null}
+     */
+    public static AuditEvent planStarted(String planId, String channel, @Nullable String deviceId,
+            String transactionId) {
+        return new AuditEvent(PLAN_STARTED, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED,
+                planActivityDetails(planId, channel, deviceId, transactionId));
+    }
+
+    /** The details every operator act on a plan carries; the pause adds its point. */
+    private static Map<String, Object> planActivityDetails(String planId, String channel, @Nullable String deviceId,
+            String transactionId) {
+        var details = new HashMap<String, Object>();
+        details.put(DETAIL_PLAN_ID, Objects.requireNonNull(planId, DETAIL_PLAN_ID));
+        details.put(DETAIL_CHANNEL, Objects.requireNonNull(channel, DETAIL_CHANNEL));
+        if (deviceId != null) {
+            details.put(DETAIL_DEVICE_ID, deviceId);
+        }
+        details.put(DETAIL_TRANSACTION_ID, Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT));
+        return details;
     }
 
     /**

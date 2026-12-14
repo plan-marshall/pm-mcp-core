@@ -78,7 +78,7 @@ public final class ScopeTransaction {
      *
      * @since 0.1
      */
-    enum Step {
+    public enum Step {
         /** A target was staged; the hook is called once per target. */
         STAGE,
         /** The journal was written. */
@@ -96,7 +96,7 @@ public final class ScopeTransaction {
      * @since 0.1
      */
     @FunctionalInterface
-    interface StepHook {
+    public interface StepHook {
 
         /** The hook that does nothing. */
         StepHook NONE = (step, target) -> {
@@ -262,11 +262,14 @@ public final class ScopeTransaction {
     }
 
     /**
+     * Opens a transaction whose commit calls a hook between its steps, so a test can stop a write at a boundary as a
+     * killed process stops it. Production opens the transaction without a hook.
+     *
      * @param hook called between the steps of the commit and between the targets of one step
      * @see #open(LockTransaction, JournalScope, AuditSink, Clock)
      */
-    static ScopeTransaction open(LockTransaction transaction, JournalScope scope, AuditSink auditSink, Clock clock,
-            StepHook hook) {
+    public static ScopeTransaction open(LockTransaction transaction, JournalScope scope, AuditSink auditSink,
+            Clock clock, StepHook hook) {
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(auditSink, "auditSink");
         Objects.requireNonNull(clock, "clock");
