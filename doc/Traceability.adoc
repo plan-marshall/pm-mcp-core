@@ -1431,7 +1431,7 @@ start, the read acts), link:../pm-runtime/src/test/java/de/planmarshall/runtime/
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_report_journal[Scope Stores Developer Guide § The Report
 Journal], link:../pm-runtime/doc/developer/runtime-start.adoc#_the_released_holds_report[Runtime Start Developer Guide § The
-Released Hold's Report], link:../pm-core/doc/adr/core-store/109-the-report-journal-is-one-leaf-locked-journal.adoc[ADR core-store/109]
+Released Hold's Report], link:../pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc[ADR core-store/110]
 
 [#PM-WF-23]
 === PM-WF-23: Operator Acts on Plans and Epics

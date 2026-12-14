@@ -392,6 +392,19 @@ public final class ReportJournal {
     @Nullable ReportChannel channel, @Nullable String deviceId) {
 
         /**
+         * @throws NullPointerException if a member that every report carries is {@code null}
+         */
+        public Report {
+            Objects.requireNonNull(reportId, "reportId");
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(from, "from");
+            Objects.requireNonNull(subject, "subject");
+            Objects.requireNonNull(body, "body");
+            Objects.requireNonNull(createdAt, "createdAt");
+            Objects.requireNonNull(sentAt, "sentAt");
+        }
+
+        /**
          * @param event a {@code report} event
          * @return the report it establishes, unread
          */

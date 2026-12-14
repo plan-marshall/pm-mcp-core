@@ -1,4 +1,4 @@
-= ADR 109: The Report Journal Is One Leaf-Locked Journal, and an Owed Report Rides Its Intent
+= ADR 110: The Report Journal Is One Leaf-Locked Journal, and an Owed Report Rides Its Intent
 :nofooter:
 
 == Status
