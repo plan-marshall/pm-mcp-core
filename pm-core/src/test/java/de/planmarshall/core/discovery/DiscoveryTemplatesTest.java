@@ -22,6 +22,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.ProjectEnrolment;
 
 /**
@@ -29,6 +31,7 @@ import de.planmarshall.core.store.ProjectEnrolment;
  * (Domain Extensions § Server-Owned Module Discovery). The argument vectors of the specification table are the
  * contract, so the expectations are written literally.
  */
+@EnableGeneratorController
 @DisplayName("Discovery templates")
 class DiscoveryTemplatesTest {
 
@@ -122,8 +125,10 @@ class DiscoveryTemplatesTest {
         @Test
         @DisplayName("an entry under another name belongs to no job")
         void anEntryUnderAnotherNameBelongsToNoJob() {
+            var name = Generators.letterStrings(3, 8).next().toLowerCase(java.util.Locale.ROOT);
+            var payload = Generators.letterStrings(3, 8).next();
             var other = new ProjectEnrolment.Build(Map.of(), Map.of(MAVEN,
-                    new TreeMap<>(Map.of("other", ProjectEnrolment.Argv.of("org.example:other")))));
+                    new TreeMap<>(Map.of(name, ProjectEnrolment.Argv.of(payload)))));
 
             var resolved = DiscoveryTemplates.resolve(other, MAVEN).orElseThrow();
 

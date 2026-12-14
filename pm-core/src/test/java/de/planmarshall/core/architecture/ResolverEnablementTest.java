@@ -16,11 +16,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.corpus.JsonValue.JsonBoolean;
@@ -48,6 +50,11 @@ class ResolverEnablementTest {
 
     /** One character beyond the longest admissible resolver id. */
     private static final String OVERLONG_NAME = MAX_NAME + "0";
+
+    /** @return the admissible resolver names the closed pattern admits */
+    static Stream<String> admissibleNames() {
+        return Stream.of("a", "a1", "a-b", MAX_NAME);
+    }
 
     private static JsonObject member(String name, JsonValue value) {
         var entries = new LinkedHashMap<String, JsonValue>();
@@ -200,20 +207,15 @@ class ResolverEnablementTest {
     @DisplayName("of the property-name pattern")
     class PropertyNames {
 
-        @Test
-        @DisplayName("accepts the names the pattern admits")
-        void acceptsAdmissibleNames() {
-            var entries = new LinkedHashMap<String, JsonValue>();
-            for (var name : List.of("a", "a1", "a-b", MAX_NAME)) {
-                entries.put(name, new JsonObject(Map.of("enabled", new JsonBoolean(false))));
-            }
+        @ParameterizedTest
+        @MethodSource("de.planmarshall.core.architecture.ResolverEnablementTest#admissibleNames")
+        @DisplayName("accepts a name the pattern admits")
+        void acceptsAnAdmissibleName(String name) {
+            var enablement = enablementOf(ResolverEnablement.read(enabled(name, false)));
 
-            var enablement = enablementOf(ResolverEnablement.read(new JsonObject(entries)));
-
-            assertAll("Every admissible name is read",
-                    () -> assertFalse(enablement.isEnabled("a"), "A one-letter name is admissible"),
-                    () -> assertFalse(enablement.isEnabled(MAX_NAME),
-                            "A name of the maximum length is admissible"));
+            assertAll("The admissible name is read",
+                    () -> assertFalse(enablement.isEnabled(name), "The named resolver is disabled"),
+                    () -> assertTrue(enablement.disabled().contains(name), "The name is reported disabled"));
         }
 
         @Test

@@ -29,6 +29,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -88,6 +89,16 @@ class DiscoveryJobFactsTest {
             builder.append(Character.forDigit(digits.next(), 16));
         }
         return builder.toString();
+    }
+
+    /** @return an arbitrary module id: the module identity is no contract value */
+    private static String moduleId() {
+        return Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+    }
+
+    /** @return an arbitrary Maven coordinate: its {@code groupId:artifactId} shape is the contract */
+    private static String coordinate() {
+        return moduleId() + ":" + moduleId();
     }
 
     private static DerivedFactStore store(Path base) {
@@ -506,17 +517,18 @@ class DiscoveryJobFactsTest {
         @Test
         @DisplayName("records a job under its build system and its template together")
         void recordsUnderTheBuildSystemAndTemplate() throws Exception {
-            var snap = snapshot(digest(), module("app", "de.example:app"));
+            var recordedModule = moduleId();
+            var snap = snapshot(digest(), module(recordedModule, coordinate()));
 
-            DiscoveryJobFacts.write(store(base), snap, ran(TEMPLATE, Map.of("app", output())), NOW);
+            DiscoveryJobFacts.write(store(base), snap, ran(TEMPLATE, Map.of(recordedModule, output())), NOW);
 
             var value = readBack(file).fact(KEY).orElseThrow().value();
             assertAll("The recorded key names the build system and the template",
-                    () -> assertEquals(Set.of(RECORDING_KEY), jobFacts(value, "app").members().keySet(),
+                    () -> assertEquals(Set.of(RECORDING_KEY), jobFacts(value, recordedModule).members().keySet(),
                             "The entry is keyed by maven.modules alone"),
                     () -> assertEquals("maven.modules", ran(TEMPLATE, Map.of()).recordingKey(),
                             "The Maven key is its build system and the template"),
-                    () -> assertFalse(jobFacts(value, "app").get(TEMPLATE).isPresent(),
+                    () -> assertFalse(jobFacts(value, recordedModule).get(TEMPLATE).isPresent(),
                             "No entry carries the bare template name"));
         }
 
@@ -556,7 +568,7 @@ class DiscoveryJobFactsTest {
                     .template(TEMPLATE)
                     .key(key())
                     .outcome(DiscoveryJobOutput.Outcome.RAN)
-                    .modules(Map.of("app", output()));
+                    .modules(Map.of(moduleId(), output()));
 
             var exception = assertThrows(IllegalArgumentException.class, builder::build,
                     "A job that ran carries its allocated job id");
@@ -578,7 +590,10 @@ class DiscoveryJobFactsTest {
                     BUILD SUCCESSFUL in 1s
                     """;
             var parsed = GradleDiscoveryOutputParser.parse(singleRun);
-            var snap = snapshot(digest(), gradleModule("root", ".", "."), gradleModule("app", "app", "app"));
+            var rootModule = moduleId();
+            var subproject = moduleId();
+            var snap = snapshot(digest(), gradleModule(rootModule, ".", "."),
+                    gradleModule(subproject, "app", "app"));
             var job = DiscoveryJobFacts.JobOutcome.builder()
                     .buildSystem(ProjectEnrolment.BuildSystem.GRADLE)
                     .template(TEMPLATE)
@@ -594,9 +609,9 @@ class DiscoveryJobFactsTest {
             assertAll("A single-project run reports its own project alone",
                     () -> assertEquals(Set.of(":"), parsed.keySet(),
                             "The parser of one root run names the root project alone"),
-                    () -> assertTrue(reported(jobValue(value, "root", "gradle.modules")),
+                    () -> assertTrue(reported(jobValue(value, rootModule, "gradle.modules")),
                             "The project the run was invoked on is reported"),
-                    () -> assertFalse(reported(jobValue(value, "app", "gradle.modules")),
+                    () -> assertFalse(reported(jobValue(value, subproject, "gradle.modules")),
                             "The subproject is unreported, never silently empty"));
         }
 

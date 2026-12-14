@@ -68,8 +68,8 @@ public record BuildMap(Map<String, List<BuildMapEntry>> routes) {
         return Collections.unmodifiableSet(routes.keySet());
     }
 
-    /** @return whether the map routes nothing to a build */
+    /** @return whether the map routes nothing to a build: no domain, or only domains without a route */
     public boolean isEmpty() {
-        return routes.isEmpty();
+        return routes.values().stream().allMatch(List::isEmpty);
     }
 }

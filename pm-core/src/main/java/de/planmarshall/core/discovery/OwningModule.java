@@ -62,15 +62,33 @@ public final class OwningModule {
         Objects.requireNonNull(attribution, "attribution");
         var sources = new ArrayList<Source>();
         moduleRoots.forEach((path, module) -> {
-            // A module root of the project itself ('.' or '') bounds every path, so it carries the empty prefix.
-            var normalized = PathAttributionMerge.normalizeSpelling(Objects.requireNonNull(path, "module root"));
-            var prefix = ".".equals(normalized) ? "" : normalized;
-            sources.add(new Source(prefix, Objects.requireNonNull(module, "module of " + path), true));
+            // A module root of the project itself ('.' or '') bounds every path, so it carries the empty prefix. The
+            // prefix keeps the directory's own spelling: a name that differs only in whitespace stays a distinct root.
+            sources.add(new Source(rootPrefix(Objects.requireNonNull(path, "module root")),
+                    Objects.requireNonNull(module, "module of " + path), true));
         });
         attribution.claimsByDescendingLength()
                 .forEach(claim -> sources.add(new Source(claim.normalizedPrefix(), claim.targetModule(), false)));
         sources.sort(ORDER);
         return new OwningModule(sources);
+    }
+
+    /**
+     * @param path the repository-relative path of a module root as the crawl states it
+     * @return the prefix the root bounds: backslashes folded, {@code ./} runs and trailing slashes removed, and the
+     *         project root itself (.) as the empty prefix; the path's own spelling is otherwise kept
+     */
+    private static String rootPrefix(String path) {
+        var spelling = path.replace('\\', '/');
+        while (spelling.startsWith("./")) {
+            spelling = spelling.substring(2);
+        }
+        var end = spelling.length();
+        while (end > 0 && spelling.charAt(end - 1) == '/') {
+            end--;
+        }
+        spelling = spelling.substring(0, end);
+        return ".".equals(spelling) ? "" : spelling;
     }
 
     /**

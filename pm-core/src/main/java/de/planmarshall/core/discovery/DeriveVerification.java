@@ -19,6 +19,7 @@ import java.util.TreeSet;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.architecture.PathAttributionMerge;
 import de.planmarshall.core.domain.CanonicalBuildVerb;
 
 /**
@@ -132,7 +133,9 @@ public final class DeriveVerification {
     private static void derivePath(String path, RoutePrecedence precedence, OwningModule owningModule,
             Set<String> widenedDomains, Map<String, List<String>> validatingVerbs,
             Set<VerificationPlan.Command> commands, Set<String> unverified) {
-        var claim = precedence.classify(Objects.requireNonNull(path, "path"));
+        // The claim and the owner are looked up in the one spelling the library normalizes, so ./x and x derive alike.
+        var normalized = PathAttributionMerge.normalizeSpelling(Objects.requireNonNull(path, "path"));
+        var claim = precedence.classify(normalized);
         if (claim.isEmpty()) {
             unverified.add(path);
             return;
@@ -141,7 +144,7 @@ public final class DeriveVerification {
         var entry = claim.get().entry();
         var scopeOfClaim = scopeOf(domain, widenedDomains);
         @Nullable String module = scopeOfClaim == VerificationPlan.Scope.MODULE
-                ? owningModule.owner(path).orElse(null) : null;
+                ? owningModule.owner(normalized).orElse(null) : null;
         var scope = scopeOfClaim;
         if (scope == VerificationPlan.Scope.MODULE && module == null) {
             scope = VerificationPlan.Scope.WHOLE_TREE;

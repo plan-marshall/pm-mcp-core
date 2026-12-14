@@ -210,7 +210,7 @@ public final class BuildMapReader {
         if (!(entry.get(GLOB_MEMBER) instanceof String glob)) {
             return Optional.of(missingEntryMember(domain, GLOB_MEMBER));
         }
-        if (glob.length() > MAX_GLOB_LENGTH) {
+        if (glob.codePointCount(0, glob.length()) > MAX_GLOB_LENGTH) {
             return Optional.of("the glob of the domain '" + domain + "' is longer than " + MAX_GLOB_LENGTH
                     + " characters");
         }

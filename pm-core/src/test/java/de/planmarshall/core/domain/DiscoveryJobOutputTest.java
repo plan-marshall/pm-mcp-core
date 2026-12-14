@@ -20,13 +20,21 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+
 /**
  * The parsed output of one discovery job for one module (Domain Extensions § Server-Owned Module Discovery): the facts of
  * a job that did not run are empty by construction, so a module whose job could not run is never mistaken for a module
  * without dependencies. The closed outcome's wire names are the contract, so they are written literally.
  */
+@EnableGeneratorController
 @DisplayName("The discovery job output")
 class DiscoveryJobOutputTest {
+
+    /** A generated Maven coordinate: its shape is the contract, the names are arbitrary. */
+    private static final String COORDINATE =
+            Generators.letterStrings(3, 8).next() + ":" + Generators.letterStrings(3, 8).next();
 
     @ParameterizedTest
     @EnumSource(value = DiscoveryJobOutput.Outcome.class, names = "RAN", mode = EnumSource.Mode.EXCLUDE)
@@ -34,7 +42,7 @@ class DiscoveryJobOutputTest {
     void refusesFactsOnAJobThatDidNotRun(DiscoveryJobOutput.Outcome outcome) {
         var builder = DiscoveryJobOutput.builder()
                 .outcome(outcome)
-                .moduleDependencies(List.of("de.example:app"));
+                .moduleDependencies(List.of(COORDINATE));
 
         var exception = assertThrows(IllegalArgumentException.class, builder::build,
                 "A job that did not run carries no facts at all");
@@ -47,10 +55,10 @@ class DiscoveryJobOutputTest {
     void keepsTheFactsOfAJobThatRan() {
         var output = assertDoesNotThrow(() -> DiscoveryJobOutput.builder()
                 .outcome(DiscoveryJobOutput.Outcome.RAN)
-                .moduleDependencies(List.of("de.example:app"))
+                .moduleDependencies(List.of(COORDINATE))
                 .build(), "A job that ran states its facts");
 
-        assertEquals(List.of("de.example:app"), output.moduleDependencies(),
+        assertEquals(List.of(COORDINATE), output.moduleDependencies(),
                 "The ran job keeps its parsed dependency");
     }
 

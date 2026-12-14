@@ -43,9 +43,10 @@ to the whole tree, and its `kind` telling a build verb from a domain verb so `bu
 that happens to be named `verify`. `DeriveVerification` holds no Failsafe rule: a Failsafe path routes to `verify` through
 the build class of its own route. A `none` path derives no build job and routes to its domain's validating verbs as
 whole-tree commands; a path whose domain declares none is reported unverified, never passed. The validating verbs are
-looked up by the build map's domain key of the claiming route: the derivation has no Axis-A domain per path, and the
-owning module is resolved independently of the domain, so a route filed under a verb-less domain is unverified even when
-the owning module's own domain would declare verbs. A build system whose job could not run widens its
+looked up by the build map's domain key of the claiming route — the specification's "domain that claimed the path" —
+because the derivation has no Axis-A domain per path and resolves the owning module independently of the domain; a route
+filed under a verb-less domain is therefore unverified even when the owning module's own domain would declare verbs. A
+build system whose job could not run widens its
 paths to the whole tree through the caller's list of domains, and a path with no owning module widens the same way,
 because a module-scoped command without a module would run nowhere. The command list is deduplicated and ordered by
 domain, scope, module, verb and kind.

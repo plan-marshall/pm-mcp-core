@@ -124,8 +124,8 @@ public record ResolverEnablement(Map<String, Boolean> entries) {
         var entries = new LinkedHashMap<String, Boolean>();
         for (var entry : members.entrySet()) {
             var refusal = readEntry(entry.getKey(), entry.getValue(), entries);
-            if (refusal != null) {
-                return new Reading.Refused(refusal);
+            if (refusal.isPresent()) {
+                return new Reading.Refused(refusal.get());
             }
         }
         return new Reading.Enabled(new ResolverEnablement(entries));
@@ -135,30 +135,30 @@ public record ResolverEnablement(Map<String, Boolean> entries) {
      * @param name    the property name of one entry
      * @param value   the entry's JSON
      * @param entries the entries read so far, completed with this one when it is well-formed
-     * @return the diagnostic of a malformed entry; {@code null} when the entry is read
+     * @return the diagnostic of a malformed entry; empty when the entry is read
      */
-    private static @Nullable String readEntry(String name, JsonValue value, Map<String, Boolean> entries) {
+    private static Optional<String> readEntry(String name, JsonValue value, Map<String, Boolean> entries) {
         if (PROJECT_SCRIPT.equals(name)) {
-            return "'" + MEMBER + "' carries no entry for '" + PROJECT_SCRIPT
-                    + "': its enrolment is its enablement";
+            return Optional.of("'" + MEMBER + "' carries no entry for '" + PROJECT_SCRIPT
+                    + "': its enrolment is its enablement");
         }
         if (!NAME.matcher(name).matches()) {
-            return "'" + MEMBER + "' names an inadmissible resolver id '" + name + "'";
+            return Optional.of("'" + MEMBER + "' names an inadmissible resolver id '" + name + "'");
         }
         if (!(value instanceof JsonObject(var members))) {
-            return "'" + MEMBER + "." + name + "' carries an object with the member '" + ENABLED + "'";
+            return Optional.of("'" + MEMBER + "." + name + "' carries an object with the member '" + ENABLED + "'");
         }
         for (var member : members.keySet()) {
             if (!ENABLED.equals(member)) {
-                return "'" + MEMBER + "." + name + "' carries no member '" + member + "'";
+                return Optional.of("'" + MEMBER + "." + name + "' carries no member '" + member + "'");
             }
         }
         if (!(members.get(ENABLED) instanceof JsonBoolean(var enabled))) {
-            return "'" + MEMBER + "." + name + "' carries the member '" + ENABLED
-                    + "' as a boolean";
+            return Optional.of("'" + MEMBER + "." + name + "' carries the member '" + ENABLED
+                    + "' as a boolean");
         }
         entries.put(name, enabled);
-        return null;
+        return Optional.empty();
     }
 
     private static Reading refuse(String diagnostic) {

@@ -13,15 +13,16 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.domain.BuildClass;
 import de.planmarshall.core.domain.BuildMapRole;
@@ -47,10 +48,18 @@ class RoutePrecedenceTest {
         return new BuildMap(new LinkedHashMap<>(routes));
     }
 
-    private static List<BuildMapEntry> reversed(List<BuildMapEntry> entries) {
-        var reversed = new ArrayList<>(entries);
-        Collections.reverse(reversed);
-        return List.copyOf(reversed);
+    /** @return one argument triple per ordering of the two domains and the two entries of the one domain */
+    static Stream<Arguments> permutations() {
+        var one = List.of(
+                entry("a/*/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE),
+                entry("a/b/*", BuildMapRole.TEST, BuildClass.MODULE_TESTS));
+        var reversed = List.of(one.get(1), one.get(0));
+        var two = List.of(entry("*/b/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE));
+        return Stream.of(
+                Arguments.of(List.of("one", "two"), one, two),
+                Arguments.of(List.of("one", "two"), reversed, two),
+                Arguments.of(List.of("two", "one"), one, two),
+                Arguments.of(List.of("two", "one"), reversed, two));
     }
 
     @Nested
@@ -172,35 +181,23 @@ class RoutePrecedenceTest {
                     "The longer path-bearing glob beats the bare basename");
         }
 
-        @Test
-        @DisplayName("is invariant under every permutation of domains and entries")
-        void isInvariantUnderEveryPermutation() {
-            var one = List.of(
-                    entry("a/*/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE),
-                    entry("a/b/*", BuildMapRole.TEST, BuildClass.MODULE_TESTS));
-            var two = List.of(entry("*/b/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE));
-            var expected = new RoutePrecedence(map(Map.of("one", one, "two", two)))
+        @ParameterizedTest(name = "{0} / entries {1}")
+        @MethodSource("de.planmarshall.core.discovery.RoutePrecedenceTest#permutations")
+        @DisplayName("is invariant under a permutation of domains and entries")
+        void isInvariantUnderAPermutation(List<String> domains, List<BuildMapEntry> oneEntries,
+                List<BuildMapEntry> twoEntries) {
+            var expected = new RoutePrecedence(map(Map.of(
+                    "one", List.of(entry("a/*/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE),
+                            entry("a/b/*", BuildMapRole.TEST, BuildClass.MODULE_TESTS)),
+                    "two", List.of(entry("*/b/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE)))))
                     .classify("a/b/c").orElseThrow();
-
-            var results = new ArrayList<RoutePrecedence.Claim>();
-            for (var domains : List.of(List.of("one", "two"), List.of("two", "one"))) {
-                for (var entries : List.of(one, reversed(one))) {
-                    var ordered = new LinkedHashMap<String, List<BuildMapEntry>>();
-                    for (var domain : domains) {
-                        ordered.put(domain, "one".equals(domain) ? entries : two);
-                    }
-                    results.add(new RoutePrecedence(map(ordered)).classify("a/b/c").orElseThrow());
-                }
+            var ordered = new LinkedHashMap<String, List<BuildMapEntry>>();
+            for (var domain : domains) {
+                ordered.put(domain, "one".equals(domain) ? oneEntries : twoEntries);
             }
 
-            var checks = new ArrayList<Executable>(results.size());
-            for (var index = 0; index < results.size(); index++) {
-                var position = index;
-                var claim = results.get(index);
-                checks.add(() -> assertEquals(expected, claim,
-                        "Permutation " + position + " yields the one claim"));
-            }
-            assertAll("Every permutation", checks);
+            assertEquals(expected, new RoutePrecedence(map(ordered)).classify("a/b/c").orElseThrow(),
+                    "A permutation yields the one claim");
         }
 
         @Test
