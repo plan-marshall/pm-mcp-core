@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
+
 import mockwebserver3.MockResponse;
 
 import de.cuioss.test.generator.Generators;
@@ -395,7 +396,7 @@ class ForgejoCiProviderTest {
     }
 
     @ParameterizedTest(name = "{0} is {2}")
-    @CsvSource({ "open,false,OPEN", "closed,false,CLOSED", "closed,true,MERGED" })
+    @CsvSource({"open,false,OPEN", "closed,false,CLOSED", "closed,true,MERGED"})
     @DisplayName("ci.pr-observe maps every state")
     void mapsEveryState(String state, boolean merged, PullRequest.State expected) {
         int index = number();

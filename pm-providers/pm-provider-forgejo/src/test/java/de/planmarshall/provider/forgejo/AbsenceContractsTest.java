@@ -27,7 +27,6 @@ import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.provider.ci.Identity;
-import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Result;
 import de.planmarshall.provider.http.TokenSource;

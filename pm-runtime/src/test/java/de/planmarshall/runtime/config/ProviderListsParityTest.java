@@ -11,7 +11,7 @@ package de.planmarshall.runtime.config;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -21,14 +21,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.config.ConfigValueDomain;
 import de.planmarshall.core.config.EffectiveConfigKeys;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 
 /**
  * The provider lists of the five code carriers name every member of {@link Provider} their domain covers.
@@ -144,7 +143,7 @@ class ProviderListsParityTest {
             }
         }
         assertAll("the token kinds",
-                () -> assertTrue(!kinds.isEmpty(), "the credential schema names token kinds"),
+                () -> assertFalse(kinds.isEmpty(), "the credential schema names token kinds"),
                 () -> assertEquals(Set.of(), uncovered, "every CI provider has a token kind"));
     }
 
