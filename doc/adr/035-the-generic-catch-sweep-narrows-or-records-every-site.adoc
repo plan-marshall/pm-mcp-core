@@ -29,9 +29,10 @@ Every generic catch of production code is put in exactly one class:
 
 * **(a) narrowed** to the exception the guarded call can throw: `GitConfigurationListing.java:273`
   catches `InvalidPathException` around `Path.of(entry)` and answers empty (no git resolved) rather than
-  skipping the malformed entry, so an unparseable `PATH` fails the resolution closed; another runtime
-  fault of the path conversion propagates. Its `cui-rewrite:disable InvalidExceptionUsageRecipe` marker
-  is removed because the site is no longer a kept generic catch.
+  skipping the malformed entry, so an unparseable `PATH` entry reached before a match fails the resolution
+  closed; another runtime fault of the path conversion propagates. Its
+  `cui-rewrite:disable InvalidExceptionUsageRecipe` marker is removed because the site is no longer a kept
+  generic catch.
 * **(b) forced by an API that declares `throws Throwable`**: the five `MethodHandle.invokeExact`
   downcalls keep their catch with `@SuppressWarnings("java:S1181")` naming that fact, and rethrow an
   `Error` unchanged.
@@ -95,10 +96,10 @@ table: it catches `InvalidPathException` and fails the resolution closed for a m
   `pm-providers` are the twenty-three sites of the table, each carrying a `@SuppressWarnings` with its
   reason and, for class (c), its specification section or ADR.
 * `GitConfigurationListing.resolveProgram` catches only `InvalidPathException` and answers empty for a
-  malformed `PATH` entry, so an unparseable entry refuses the listing (fail closed) rather than skipping
-  to a later entry; any other runtime fault of the path conversion propagates. A malformed entry (a NUL on
-  the test fixture, or a platform-invalid entry) therefore aborts the git configuration listing with no
-  rows, which the caller treats as unreadable.
+  malformed `PATH` entry reached before a match, so an unparseable entry refuses the listing (fail closed)
+  rather than skipping to a later entry; any other runtime fault of the path conversion propagates. A
+  malformed entry (a NUL on the test fixture, or a platform-invalid entry) reached before a match
+  therefore aborts the git configuration listing with no rows, which the caller treats as unreadable.
 * A future generic catch must be classified here; the next author sees the deviation in review.
 
 == Source

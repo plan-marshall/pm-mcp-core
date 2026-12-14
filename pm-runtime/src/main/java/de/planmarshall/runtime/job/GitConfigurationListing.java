@@ -255,9 +255,9 @@ final class GitConfigurationListing {
      *
      * @param environment the environment whose {@code PATH} is scanned
      * @return the absolute program path, or empty when no absolute entry holds an executable git, or a malformed entry
-     *         makes the search path untrustworthy (fail-closed)
+     *         reached before a match makes the search path untrustworthy (fail-closed)
      */
-    // java:S135 does not apply: one flat scan of the search path, a rejected entry skipping it
+    // java:S135 does not apply: one flat scan of the search path, an empty or relative entry skipping it
     @SuppressWarnings("java:S135")
     static Optional<String> resolveProgram(Map<String, String> environment) {
         var path = environment.get("PATH");
@@ -272,8 +272,8 @@ final class GitConfigurationListing {
             try {
                 directory = Path.of(entry);
             } catch (InvalidPathException _) {
-                // A PATH entry the JVM cannot parse is an environment the resolver cannot trust: fail closed
-                // instead of skipping the entry and running a later one.
+                // A PATH entry the JVM cannot parse before a match is an environment the resolver cannot trust: fail
+                // closed instead of skipping the entry and running a later one.
                 return Optional.empty();
             }
             if (!directory.isAbsolute()) {
