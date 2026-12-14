@@ -287,9 +287,9 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
         var result = git.captureSnapshot(repo);
         FileMode capturedMode;
         try (var jgit = Git.open(repo.toFile());
-                var revWalk = new RevWalk(jgit.getRepository());
-                var walk = TreeWalk.forPath(jgit.getRepository(), "sub",
-                        revWalk.parseCommit(ObjectId.fromString(result.value())).getTree())) {
+             var revWalk = new RevWalk(jgit.getRepository());
+             var walk = TreeWalk.forPath(jgit.getRepository(), "sub",
+                     revWalk.parseCommit(ObjectId.fromString(result.value())).getTree())) {
             capturedMode = walk == null ? FileMode.MISSING : walk.getFileMode(0);
         }
 

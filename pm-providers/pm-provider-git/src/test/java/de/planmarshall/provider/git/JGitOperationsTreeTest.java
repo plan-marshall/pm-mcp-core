@@ -12,12 +12,12 @@ package de.planmarshall.provider.git;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.git.document.core.JGitRepositoryOperations;
+import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -33,7 +33,6 @@ import de.planmarshall.provider.git.GitOperations.ReadFileInput;
 import de.planmarshall.provider.git.GitOperations.ReadTreeAtInput;
 import de.planmarshall.provider.git.GitOperations.TreeEntry;
 import de.planmarshall.provider.git.GitOperations.TreeEntryKind;
-import de.cuioss.git.document.core.RemotePolicy;
 
 /**
  * The tree at a revision, read from the git objects: the listing at {@code HEAD} and at an older commit, a

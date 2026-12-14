@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.git.document.core.GitResult;
-import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.git.document.core.RepositoryOperations;
 import de.cuioss.git.document.core.worktrees.WorktreeOperations;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
