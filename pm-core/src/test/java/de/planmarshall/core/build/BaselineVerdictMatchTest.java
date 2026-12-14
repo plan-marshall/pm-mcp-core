@@ -14,6 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,6 +34,7 @@ import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
  *
  * @since 0.1
  */
+@EnableGeneratorController
 @DisplayName("The baseline match")
 class BaselineVerdictMatchTest {
 
@@ -124,6 +127,24 @@ class BaselineVerdictMatchTest {
                 () -> assertTrue(fact.contains("1 of 2 plan diagnostics"), "the fact pairs the baseline count"),
                 () -> assertTrue(fact.contains("coverage failures attributed to the plan: 1"),
                         "the fact states the attributed coverage"));
+    }
+
+    @Test
+    @DisplayName("the most severe plan diagnostic consumes the base's occurrence")
+    void mostSeverePlanDiagnosticConsumesTheBase() {
+        var warningLine = Generators.integers(1, 1_000).next();
+        var errorLine = warningLine + Generators.integers(1, 1_000).next();
+        var baseLine = Generators.integers(1, 1_000).next();
+        var warning = diagnostic(MESSAGE, warningLine, Severity.WARNING);
+        var error = diagnostic(MESSAGE, errorLine, Severity.ERROR);
+        var base = diagnostic(MESSAGE, baseLine, Severity.ERROR);
+
+        var verdict = BaselineVerdictEngine.evaluate(
+                new BaselineInput(List.of(warning, error), List.of(base), List.of()));
+
+        assertAll("the severity-first match",
+                () -> assertEquals(List.of(error), verdict.baseline(), "the ERROR is the base's occurrence"),
+                () -> assertEquals(List.of(warning), verdict.planCaused(), "the WARNING is plan-caused"));
     }
 
     @Test
