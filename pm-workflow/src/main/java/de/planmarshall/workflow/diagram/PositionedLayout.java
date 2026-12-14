@@ -23,9 +23,13 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The layout assigns the nodes to layers along the edge direction, breaks every cycle by reversing each back edge a
  * depth-first search from the first node finds in declaration order, orders the nodes within a layer by
- * {@link #BARYCENTRE_SWEEPS} barycentre sweeps and routes each edge as a polyline from the border of its source box to
- * the border of its target box through one bend point per crossed layer. A reversed edge is drawn in the direction it
- * declares and marked {@link LayoutForm.Edge#back() back}.
+ * {@link #BARYCENTRE_SWEEPS} barycentre sweeps and routes each edge as an axis-aligned polyline from the border of its
+ * source box to the border of its target box. An edge runs out of its source border into the empty gap beside its layer,
+ * one run along the edge direction through a free corridor of every crossed layer — the middle of the interval between
+ * two of that layer's boxes, or half the node gap ({@link #NODE_GAP_PX} / 2) outside its outermost box, whichever lies
+ * nearest to the place the straight line would take — joined by a run in the empty gap beside each layer, and into the
+ * target border on the side it comes from, so no segment of a route crosses a box; a back edge is drawn against the
+ * direction of its layers and marked {@link LayoutForm.Edge#back() back}.
  * <p>
  * The layout is deterministic, which is the property the guard of its watch item names: no map is iterated in hash
  * order, every barycentre is compared as an integer ratio instead of a floating-point value, every tie is broken by
@@ -77,7 +81,7 @@ final class PositionedLayout {
         geometry.assignLayers(edges, back);
         var layers = geometry.orderLayers(edges, back);
         geometry.placeBoxes(layers);
-        return new LayoutResult.Laid(geometry.toForm(geometry.routeEdges(edges, back)));
+        return new LayoutResult.Laid(geometry.toForm(geometry.routeEdges(layers, edges, back)));
     }
 
     /**
@@ -362,7 +366,7 @@ final class PositionedLayout {
             }
         }
 
-        List<LayoutForm.Edge> routeEdges(List<RoutedEdge> edges, boolean[] back) {
+        List<LayoutForm.Edge> routeEdges(List<List<Integer>> layers, List<RoutedEdge> edges, boolean[] back) {
             var routed = new ArrayList<LayoutForm.Edge>(edges.size());
             for (var edgeIndex = 0; edgeIndex < edges.size(); edgeIndex++) {
                 var edge = edges.get(edgeIndex);
@@ -372,32 +376,106 @@ final class PositionedLayout {
                         .kind(edge.declared().kind())
                         .label(edge.declared().label() == null ? "" : edge.declared().label())
                         .back(back[edgeIndex])
-                        .points(route(edge))
+                        .points(route(layers, edge))
                         .build());
             }
             return routed;
         }
 
-        private List<LayoutForm.Point> route(RoutedEdge edge) {
+        /**
+         * Routes one edge as an axis-aligned polyline: a run from the source border into the empty gap beside its
+         * layer, one horizontal run per crossed layer through a free corridor of that layer, and a run from the last
+         * gap into the target border on the side the route comes from. No segment is diagonal, so no segment can
+         * enter a box: the gap runs lie between two layers and the corridor runs lie between the boxes of one layer.
+         */
+        private List<LayoutForm.Point> route(List<List<Integer>> layers, RoutedEdge edge) {
             var source = layer[edge.from()];
             var target = layer[edge.to()];
             if (source == target) {
                 return selfLoop(edge.from());
             }
-            var points = new ArrayList<LayoutForm.Point>();
+            var forward = target > source;
+            var span = Math.abs(target - source);
             var start = centreAcross(edge.from());
             var end = centreAcross(edge.to());
-            var forward = target > source;
-            points.add(forward ? borderAfter(edge.from()) : borderBefore(edge.from()));
-            var span = Math.abs(target - source);
+            var points = new ArrayList<LayoutForm.Point>();
+            appendPoint(points, forward ? borderAfter(edge.from()) : borderBefore(edge.from()));
+            appendPoint(points, point(start, entryBoundary(forward ? source + 1 : source - 1, forward)));
             for (var step = 1; step < span; step++) {
                 var crossed = forward ? source + step : source - step;
-                var boundary = layerStart[crossed] - LAYER_GAP_PX / 2;
-                var across = start + Math.floorDiv((end - start) * step, span);
-                points.add(down ? new LayoutForm.Point(across, boundary) : new LayoutForm.Point(boundary, across));
+                var desired = start + Math.floorDiv((end - start) * step, span);
+                var corridor = corridor(layers, crossed, desired);
+                appendPoint(points, point(corridor, entryBoundary(crossed, forward)));
+                appendPoint(points, point(corridor, exitBoundary(crossed, forward)));
             }
-            points.add(forward ? borderBefore(edge.to()) : borderAfter(edge.to()));
+            appendPoint(points, point(end, entryBoundary(target, forward)));
+            appendPoint(points, forward ? borderBefore(edge.to()) : borderAfter(edge.to()));
             return points;
+        }
+
+        /**
+         * Chooses the place across the edge direction at which a route passes one layer: the middle of the free
+         * interval between that layer's boxes nearest to the place the straight line would take, so the run through the
+         * layer meets no box.
+         */
+        private int corridor(List<List<Integer>> layers, int layerIndex, int desired) {
+            var nodes = layers.get(layerIndex);
+            if (nodes.isEmpty()) {
+                return desired;
+            }
+            var candidates = new ArrayList<Integer>(nodes.size() + 1);
+            var left = acrossStart(nodes.get(0)) - NODE_GAP_PX / 2;
+            if (left >= 0) {
+                candidates.add(left);
+            }
+            for (var index = 1; index < nodes.size(); index++) {
+                candidates.add((acrossEnd(nodes.get(index - 1)) + acrossStart(nodes.get(index))) / 2);
+            }
+            candidates.add(acrossEnd(nodes.get(nodes.size() - 1)) + NODE_GAP_PX / 2);
+            var nearest = desired;
+            var nearestDistance = Integer.MAX_VALUE;
+            for (var candidate : candidates) {
+                var distance = Math.abs(candidate - desired);
+                if (distance < nearestDistance) {
+                    nearestDistance = distance;
+                    nearest = candidate;
+                }
+            }
+            return nearest;
+        }
+
+        private LayoutForm.Point point(int across, int along) {
+            return down ? new LayoutForm.Point(across, along) : new LayoutForm.Point(along, across);
+        }
+
+        private void appendPoint(List<LayoutForm.Point> points, LayoutForm.Point point) {
+            if (points.isEmpty() || !points.get(points.size() - 1).equals(point)) {
+                points.add(point);
+            }
+        }
+
+        private int entryBoundary(int layerIndex, boolean forward) {
+            return forward
+                    ? layerStart[layerIndex] - LAYER_GAP_PX / 2
+                    : layerStart[layerIndex] + layerExtent(layerIndex) + LAYER_GAP_PX / 2;
+        }
+
+        private int exitBoundary(int layerIndex, boolean forward) {
+            return forward
+                    ? layerStart[layerIndex] + layerExtent(layerIndex) + LAYER_GAP_PX / 2
+                    : layerStart[layerIndex] - LAYER_GAP_PX / 2;
+        }
+
+        private int layerExtent(int layerIndex) {
+            return down ? layerHeight[layerIndex] : layerWidth[layerIndex];
+        }
+
+        private int acrossStart(int node) {
+            return down ? x[node] : y[node];
+        }
+
+        private int acrossEnd(int node) {
+            return acrossStart(node) + (down ? w[node] : h[node]);
         }
 
         private LayoutForm.Point borderAfter(int node) {

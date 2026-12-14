@@ -3883,6 +3883,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/GuardEvaluator
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/DerivedFactGuards.java[DerivedFactGuards],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/LoopBackBudget.java[LoopBackBudget],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/WorkflowDiagramGenerator.java[WorkflowDiagramGenerator],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/UnitLayoutGraph.java[UnitLayoutGraph],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java[PlanInstanceComposer],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceStore.java[PlanInstanceStore],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessStates.java[PlanProcessStates],
@@ -3901,6 +3902,9 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/EngineEventTes
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/LoopBackBudgetTest.java[LoopBackBudgetTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/WorkflowDiagramGeneratorTest.java[WorkflowDiagramGeneratorTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/StateKindTest.java[StateKindTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/UnitLayoutGraphTest.java[UnitLayoutGraphTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/PositionedLayoutTest.java[PositionedLayoutTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/TextWidthTest.java[TextWidthTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComposerTest.java[PlanInstanceComposerTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceStoreTest.java[PlanInstanceStoreTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceResourcesTest.java[PlanInstanceResourcesTest],
@@ -3934,15 +3938,17 @@ link:../pm-workflow/doc/adr/workflow-verify/040-a-reason-routed-as-an-outcome-is
 link:../pm-core/doc/adr/core-store/080-the-reason-is-an-optional-member-of-the-left-line.adoc[ADR core-store/080]
 
 Implementation (the positioned layout of a unit and of a change map: the neutral graph of nodes `{id, kind, label}` and
-edges `{from, to, kind, label}` the two graph adapters read into; the layered layout, which assigns the layers by longest
+edges `{from, to, kind, label}` the graph adapters read into; the layered layout, which assigns the layers by longest
 path, breaks a cycle by reversing each back edge a depth-first search from the first node finds in declaration order,
 orders each layer by four barycentre sweeps compared as integer ratios with every tie broken by declaration order, and
-routes each edge as a polyline through one bend point per crossed layer; the advance-width table of the diagram font
-compiled into the generator, with the wrapping at word boundaries and the word cut with an ellipsis; the form
-`{width, height, direction, nodes[], edges[]}` written with the streaming `JsonGenerator` of `jackson-core` in the
-specification's field order; and the bound of 200 nodes, above which the answer is `too_large` with the node count; the
-unit adapter and the change-map adapter that read their graph into the neutral one are staged: PLAN-V2-292 and
-PLAN-V2-78): link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/LayoutGraph.java[LayoutGraph],
+routes each edge as an axis-aligned polyline through a free corridor of every crossed layer, so no segment crosses a box;
+the advance-width table of the diagram font compiled into the generator, with the wrapping at word boundaries, the word
+cut with an ellipsis and the ellipsis at its real advance; the form `{width, height, direction, nodes[], edges[]}`
+written with the streaming `JsonGenerator` of `jackson-core` in the specification's field order; and the bound of 200
+nodes, above which the answer is `too_large` with the node count; the unit adapter of a verified unit, `UnitLayoutGraph`,
+is implemented, and the change map's adapter is staged: PLAN-CL-49):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/LayoutGraph.java[LayoutGraph],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/UnitLayoutGraph.java[UnitLayoutGraph],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/PositionedLayout.java[PositionedLayout],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/TextWidth.java[TextWidth],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/DiagramFormWriter.java[DiagramFormWriter]
