@@ -119,6 +119,9 @@ class ReportServiceTest {
                     () -> assertTrue(projectEpics(list, project).stream()
                                     .anyMatch(group -> epic.equals(group.epicId())),
                             "an epic's report is grouped under its epic"),
+                    () -> assertTrue(epicReports(list, epic).stream()
+                                    .anyMatch(links -> links.reportId().equals(epics.reportId())),
+                            "the epic's group holds the epic's report"),
                     () -> assertTrue(list.reports().stream()
                                     .noneMatch(links -> links.reportId().equals(projects.reportId())),
                             "the report marked read is not listed"),

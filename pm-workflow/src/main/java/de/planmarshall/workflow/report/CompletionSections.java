@@ -44,6 +44,9 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
     /** The name of the plan directory in every null check of the ports. */
     private static final String PLAN_DIRECTORY = "planDirectory";
 
+    /** The name of a record reference in every null check of the ports' values. */
+    private static final String REFERENCE = "reference";
+
     /** @return the ports of a report whose sections are all reported as not built */
     public static CompletionSections unwired() {
         return new CompletionSections(null, null, null, null, null);
@@ -203,7 +206,7 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
 
         /** @throws NullPointerException if a value is {@code null} */
         public PullRequest {
-            Objects.requireNonNull(reference, "reference");
+            Objects.requireNonNull(reference, REFERENCE);
             Objects.requireNonNull(changeSize, "changeSize");
         }
     }
@@ -220,7 +223,7 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
 
         /** @throws NullPointerException if a value is {@code null} */
         public Replanning {
-            Objects.requireNonNull(reference, "reference");
+            Objects.requireNonNull(reference, REFERENCE);
             Objects.requireNonNull(action, "action");
             Objects.requireNonNull(rationale, "rationale");
         }
@@ -238,7 +241,7 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
 
         /** @throws NullPointerException if a value is {@code null} */
         public Decision {
-            Objects.requireNonNull(reference, "reference");
+            Objects.requireNonNull(reference, REFERENCE);
             Objects.requireNonNull(title, "title");
             Objects.requireNonNull(text, "text");
         }

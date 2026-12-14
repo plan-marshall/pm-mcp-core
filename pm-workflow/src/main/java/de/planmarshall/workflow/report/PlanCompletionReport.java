@@ -93,9 +93,11 @@ public sealed interface PlanCompletionReport
             case PlanLocation.Live(Path directory) -> build(planId, directory, sections, sleepSpans);
             case PlanLocation.Archived(Path directory) -> build(planId, directory, sections, sleepSpans);
             case PlanLocation.Deleted(Path tombstone) -> new DeletedReport(ReportLinks.deletedAt(tombstone));
-            case PlanLocation.Absent() -> new Refused(Refusal.ABSENT);
-            case PlanLocation.Unreadable(StoreRefusal _) -> new Refused(Refusal.UNREADABLE);
-            case PlanLocation.Fault(Path _, Path _) -> new Refused(Refusal.FAULT);
+            case PlanLocation.Absent() -> new Refused(Refusal.ABSENT, null);
+            case PlanLocation.Unreadable(StoreRefusal refusal) -> new Refused(Refusal.UNREADABLE,
+                    refusal.file().toString());
+            case PlanLocation.Fault(Path live, Path archived) -> new Refused(Refusal.FAULT,
+                    live + " and " + archived);
         };
     }
 
@@ -107,7 +109,7 @@ public sealed interface PlanCompletionReport
             List<SleepSpan> sleepSpans) {
         var status = status(planDirectory);
         if (status.isEmpty()) {
-            return new Refused(Refusal.UNREADABLE);
+            return new Refused(Refusal.UNREADABLE, planDirectory.resolve(STATUS).toString());
         }
         var ended = status.get();
         var history = history(planDirectory);
@@ -421,10 +423,11 @@ public sealed interface PlanCompletionReport
     /**
      * The plan cannot be reported: it is absent, its status is unreadable, or it lies under both locations at once.
      *
-     * @param reason why the plan cannot be reported
+     * @param reason  why the plan cannot be reported
+     * @param detail  the file the refusal names; {@code null} for an absent plan
      * @since 0.1
      */
-    record Refused(Refusal reason) implements PlanCompletionReport {
+    record Refused(Refusal reason, @Nullable String detail) implements PlanCompletionReport {
 
         /** @throws NullPointerException if the reason is {@code null} */
         public Refused {

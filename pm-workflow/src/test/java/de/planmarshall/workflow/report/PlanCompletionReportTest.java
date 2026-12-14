@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -299,7 +300,10 @@ class PlanCompletionReportTest {
             var refused = assertInstanceOf(PlanCompletionReport.Refused.class, read(identifier("plan")),
                     "a plan that does not exist is refused");
 
-            assertSame(PlanCompletionReport.Refusal.ABSENT, refused.reason(), "the refusal is the absence");
+            assertAll("the absence",
+                    () -> assertSame(PlanCompletionReport.Refusal.ABSENT, refused.reason(),
+                            "the refusal is the absence"),
+                    () -> assertNull(refused.detail(), "an absent plan names no file"));
         }
     }
 

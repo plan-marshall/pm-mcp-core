@@ -237,11 +237,11 @@ public final class ReportService {
         public static final String READ_EVENT = "report.read";
 
         /** The name of the event in every null check of the payload. */
-        private static final String EVENT = "event";
+        private static final String PARAMETER_EVENT = "event";
 
         /** @throws NullPointerException if a value is {@code null} */
         public Announcement {
-            Objects.requireNonNull(event, EVENT);
+            Objects.requireNonNull(event, PARAMETER_EVENT);
             ids = List.copyOf(Objects.requireNonNull(ids, "ids"));
         }
 
@@ -251,7 +251,7 @@ public final class ReportService {
          * @throws IllegalArgumentException if the event is no {@code report} event
          */
         public static Announcement sent(ReportEvent event) {
-            Objects.requireNonNull(event, EVENT);
+            Objects.requireNonNull(event, PARAMETER_EVENT);
             if (event.event() != ReportEvent.Event.REPORT || event.reportId() == null) {
                 throw new IllegalArgumentException("Only a report event announces a sent report");
             }
@@ -264,7 +264,7 @@ public final class ReportService {
          * @throws IllegalArgumentException if the event is no {@code read} event
          */
         public static Announcement read(ReportEvent event) {
-            Objects.requireNonNull(event, EVENT);
+            Objects.requireNonNull(event, PARAMETER_EVENT);
             if (event.event() != ReportEvent.Event.READ) {
                 throw new IllegalArgumentException("Only a read event announces a marking");
             }

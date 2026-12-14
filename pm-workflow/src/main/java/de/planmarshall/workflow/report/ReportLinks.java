@@ -143,6 +143,7 @@ public record ReportLinks(ReportJournal.Report report, @Nullable EntityAddress p
      * @throws UncheckedIOException  if the tombstone cannot be read
      * @throws de.planmarshall.core.store.StoreRefusal if the tombstone is not a tombstone of the current format version
      */
+    @SuppressWarnings("java:S2637") // the parser is the one StrictJson.read opens; nothing in this reader is null
     static Instant deletedAt(Path tombstone) {
         Objects.requireNonNull(tombstone, "tombstone");
         return StrictJson.read(tombstone, bytes(tombstone), TOMBSTONE_FORMAT_VERSION, parser -> {
