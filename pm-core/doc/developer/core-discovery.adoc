@@ -242,6 +242,9 @@ unseeded or invalid map refuses the derivation instead of returning an empty ver
   `ProcessBuilder`, `Process` or `ProcessHandle`.
 * A descriptor the crawl cannot read (an unreadable tree, an oversized JSON document) surfaces as a diagnostic or a
   refusal; it is never silently skipped.
+* A module entry of a reactor that resolves to the filesystem root (`/`, `/..`) is a diagnostic of the reactor descriptor
+  and no member: the crawl continues with the reactor's healthy members and the rest of the tree, instead of a
+  `NullPointerException` aborting it.
 * The build map is read fail-closed: an absent or invalid file is a `BuildMapRefusal`, never an empty verification set,
   and a valid map with an empty `routes` object stays distinguishable from the refusal.
 * `RoutePrecedenceRule` is the one precedence rule: Axis B and `RoutePrecedence` call it, and no class of this package or
