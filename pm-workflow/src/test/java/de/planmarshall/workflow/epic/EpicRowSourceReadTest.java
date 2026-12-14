@@ -91,7 +91,7 @@ class EpicRowSourceReadTest {
         Files.createDirectories(workspace.resolve(PendingEntryStore.DIRECTORY));
         pending = new PendingEntryStore(workspace);
         entryId = new EntryId("ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE - 1).next()));
-        PendingEntryRecord record = PendingEntryRecord.builder()
+        PendingEntryRecord pendingRecord = PendingEntryRecord.builder()
                 .entryId(entryId)
                 .kind(PendingEntryRecord.Kind.PLAN)
                 .createdAt(AT)
@@ -100,7 +100,7 @@ class EpicRowSourceReadTest {
                         .state("start.open").callStack(List.of()).facts("{}").options("{}").build())
                 .build();
         inTransaction(write -> {
-            pending.create(write, record, SourceManifest.empty());
+            pending.create(write, pendingRecord, SourceManifest.empty());
             return null;
         });
     }

@@ -151,8 +151,8 @@ public class EpicAdmission {
             }
             var verdict = EpicLaunchability.evaluate(row, rowsById, request.launchFacts());
             switch (verdict) {
-                case EpicLaunchability.Waiting pending -> waiting.add(new Waiting(row.planId(), pending.reason(),
-                        pending.namedPlanId(), pending.detail()));
+                case EpicLaunchability.Waiting(var reason, var namedPlanId, var detail) -> waiting.add(
+                        new Waiting(row.planId(), reason, namedPlanId, detail));
                 case EpicLaunchability.Launchable _ -> candidates.add(row);
             }
         }
