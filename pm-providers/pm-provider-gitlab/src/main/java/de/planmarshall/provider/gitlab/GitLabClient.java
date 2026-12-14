@@ -891,24 +891,41 @@ public final class GitLabClient {
         var rows = new ArrayList<MergeRequestRow>();
         var sourceOwnersByProjectId = new HashMap<String, Optional<String>>();
         for (String page : pages.pages()) {
-            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> mergeRequests)) {
-                return Result.of(Result.Outcome.FAILED, "a merge-request list page is not a JSON array");
-            }
-            for (Object mergeRequest : mergeRequests) {
-                Optional<Integer> iid = text(mergeRequest, "iid").flatMap(GitLabClient::level);
-                Optional<PullRequest.State> state = text(mergeRequest, STATE).flatMap(GitLabClient::stateOf);
-                if (iid.isEmpty() || !validIid(iid.get()) || state.isEmpty()) {
-                    return Result.of(Result.Outcome.FAILED,
-                            "a merge-request list entry carries no iid or no known state");
-                }
-                Result<String> owner = resolveSourceOwner(mergeRequest, sourceOwnersByProjectId);
-                if (!owner.isOk() && owner.outcome() != Result.Outcome.NOT_FOUND) {
-                    return owner.asFailure();
-                }
-                rows.add(new MergeRequestRow(iid.get(), state.get(), owner.isOk() ? owner.value() : null));
+            Result<Boolean> parsed = appendMergeRequestPage(page, rows, sourceOwnersByProjectId);
+            if (!parsed.isOk()) {
+                return parsed.asFailure();
             }
         }
         return Result.ok(List.copyOf(rows), pages.complete());
+    }
+
+    private Result<Boolean> appendMergeRequestPage(String page, List<MergeRequestRow> rows,
+            Map<String, Optional<String>> cache) {
+        if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> mergeRequests)) {
+            return Result.of(Result.Outcome.FAILED, "a merge-request list page is not a JSON array");
+        }
+        for (Object mergeRequest : mergeRequests) {
+            Result<MergeRequestRow> row = parseMergeRequestRow(mergeRequest, cache);
+            if (!row.isOk()) {
+                return row.asFailure();
+            }
+            rows.add(Objects.requireNonNull(row.value()));
+        }
+        return Result.ok(Boolean.TRUE);
+    }
+
+    private Result<MergeRequestRow> parseMergeRequestRow(Object mergeRequest,
+            Map<String, Optional<String>> cache) {
+        Optional<Integer> iid = text(mergeRequest, "iid").flatMap(GitLabClient::level);
+        Optional<PullRequest.State> state = text(mergeRequest, STATE).flatMap(GitLabClient::stateOf);
+        if (iid.isEmpty() || !validIid(iid.get()) || state.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "a merge-request list entry carries no iid or no known state");
+        }
+        Result<String> owner = resolveSourceOwner(mergeRequest, cache);
+        if (!owner.isOk() && owner.outcome() != Result.Outcome.NOT_FOUND) {
+            return owner.asFailure();
+        }
+        return Result.ok(new MergeRequestRow(iid.get(), state.get(), owner.isOk() ? owner.value() : null));
     }
 
     private Result<String> resolveSourceOwner(Object mergeRequest,

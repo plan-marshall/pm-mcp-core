@@ -755,35 +755,47 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
      * @return the reason the query is refused; empty when the query fits the allow-list
      */
     private static Optional<String> queryRefusal(String query) {
-        int index = 0;
-        int length = query.length();
-        while (index < length) {
-            while (index < length && Character.isWhitespace(query.charAt(index))) {
-                index++;
+        int index = skipWhitespace(query, 0);
+        while (index < query.length()) {
+            int next = nextAllowedTokenEnd(query, index);
+            if (next < 0) {
+                return Optional.of(query.charAt(index) == '"'
+                        ? "the query carries an unclosed or malformed quote"
+                        : "the query carries no grouping, operator or scope qualifier of its own");
             }
-            if (index >= length) {
-                break;
-            }
-            if (query.charAt(index) == '"') {
-                int close = query.indexOf('"', index + 1);
-                if (close < 0 || close == index + 1
-                        || (close + 1 < length && !Character.isWhitespace(query.charAt(close + 1)))
-                        || query.substring(index + 1, close).indexOf('\\') >= 0) {
-                    return Optional.of("the query carries an unclosed or malformed quote");
-                }
-                index = close + 1;
-            } else {
-                int end = index;
-                while (end < length && !Character.isWhitespace(query.charAt(end))) {
-                    end++;
-                }
-                if (!isAllowedPlainTerm(query.substring(index, end))) {
-                    return Optional.of("the query carries no grouping, operator or scope qualifier of its own");
-                }
-                index = end;
-            }
+            index = skipWhitespace(query, next);
         }
         return Optional.empty();
+    }
+
+    private static int skipWhitespace(String text, int start) {
+        int index = start;
+        while (index < text.length() && Character.isWhitespace(text.charAt(index))) {
+            index++;
+        }
+        return index;
+    }
+
+    private static int nextAllowedTokenEnd(String query, int index) {
+        if (query.charAt(index) == '"') {
+            return quotedPhraseEnd(query, index);
+        }
+        int end = index;
+        while (end < query.length() && !Character.isWhitespace(query.charAt(end))) {
+            end++;
+        }
+        return isAllowedPlainTerm(query.substring(index, end)) ? end : -1;
+    }
+
+    private static int quotedPhraseEnd(String query, int start) {
+        int close = query.indexOf('"', start + 1);
+        if (close <= start + 1) {
+            return -1;
+        }
+        if (close + 1 < query.length() && !Character.isWhitespace(query.charAt(close + 1))) {
+            return -1;
+        }
+        return query.substring(start + 1, close).indexOf('\\') >= 0 ? -1 : close + 1;
     }
 
     private static boolean isAllowedPlainTerm(String token) {

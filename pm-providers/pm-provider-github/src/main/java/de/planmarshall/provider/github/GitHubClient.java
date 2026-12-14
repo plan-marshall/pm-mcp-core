@@ -70,6 +70,7 @@ public final class GitHubClient {
     /** Page cap of the merge-queue read (100 entries per page). */
     static final int MAX_QUEUE_PAGES = 10;
     private static final String REPOS = "repos/";
+    private static final String ORGS = "orgs/";
     private static final String PULLS = "/pulls/";
     private static final String STATE = "state";
     private static final String STATUS = "status";
@@ -699,7 +700,7 @@ public final class GitHubClient {
      * @return the installation id, or {@code NOT_FOUND} when the App has no installation for that organisation
      */
     public Result<Long> organisationInstallationId(String organisation) {
-        Response response = http.get("orgs/" + URLEncoder.encode(organisation, StandardCharsets.UTF_8)
+        Response response = http.get(ORGS + URLEncoder.encode(organisation, StandardCharsets.UTF_8)
                 + "/installation");
         if (!response.isOk()) {
             return Result.failed(response);
@@ -1220,7 +1221,7 @@ public final class GitHubClient {
      * @return the repositories with the completeness of the read
      */
     public Result<OrganisationRead> organisationRepositories(String organisation) {
-        PagedResult pages = http.getAll("orgs/" + URLEncoder.encode(organisation, StandardCharsets.UTF_8)
+        PagedResult pages = http.getAll(ORGS + URLEncoder.encode(organisation, StandardCharsets.UTF_8)
                 + "/repos?type=all&per_page=100", MAX_ORGANISATION_PAGES);
         if (pages.pages().isEmpty()) {
             Response failed = pages.last();
@@ -1298,7 +1299,7 @@ public final class GitHubClient {
      * @return the reported total, or a failed read when either count is absent
      */
     private Result<Integer> reportedRepositoryCount(String organisation) {
-        Response response = http.get("orgs/" + URLEncoder.encode(organisation, StandardCharsets.UTF_8));
+        Response response = http.get(ORGS + URLEncoder.encode(organisation, StandardCharsets.UTF_8));
         if (!response.isOk()) {
             return Result.failed(response);
         }
@@ -1487,21 +1488,36 @@ public final class GitHubClient {
         if (treeJson == null || !(Json.at(treeJson, "tree").orElse(null) instanceof List<?> entries)) {
             return Result.of(Result.Outcome.FAILED, "the tree answer carries no entries");
         }
-        Object matched = entries.stream()
-                .filter(entry -> entryName.equals(text(entry, "path").orElse(null)))
-                .findFirst().orElse(null);
-        if (matched == null) {
-            return Json.bool(treeJson, "truncated")
-                    ? Result.of(Result.Outcome.FAILED, "the parent tree answer was truncated")
-                    : Result.of(Result.Outcome.FAILED, "the parent tree answer names no file entry");
+        for (Object entry : entries) {
+            if (entryName.equals(text(entry, "path").orElse(null))) {
+                return verifyTreeModeAndSha(entry, contentsJson, path, ref);
+            }
         }
+        if (Json.bool(treeJson, "truncated")) {
+            return Result.of(Result.Outcome.FAILED, "the parent tree answer was truncated");
+        }
+        return Result.of(Result.Outcome.FAILED, "the parent tree answer names no file entry");
+    }
+
+    private static Result<RepositoryFile> verifyTreeModeAndSha(Object matched, @Nullable Object contentsJson,
+            String path, String ref) {
         Optional<String> modeValue = text(matched, "mode");
         Optional<String> treeSha = text(matched, "sha");
         if (modeValue.isEmpty() || treeSha.isEmpty()) {
             return Result.of(Result.Outcome.FAILED, "the tree entry carries no mode or identity");
         }
-        String mode = modeValue.get();
-        String entryType = text(matched, "type").orElse("");
+        Result<RepositoryFile> refused = treeEntryRefusal(modeValue.get(), text(matched, "type").orElse(""));
+        if (refused != null) {
+            return refused;
+        }
+        Optional<String> contentsSha = text(contentsJson, "sha");
+        if (contentsSha.isPresent() && !contentsSha.get().equals(treeSha.get())) {
+            return Result.of(Result.Outcome.REJECTED, "the entry changed while it was read");
+        }
+        return fileOf(contentsJson, path, ref);
+    }
+
+    private static @Nullable Result<RepositoryFile> treeEntryRefusal(String mode, String entryType) {
         if ("120000".equals(mode)) {
             return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SYMBOLIC_LINK.detail());
         }
@@ -1511,11 +1527,7 @@ public final class GitHubClient {
         if ("160000".equals(mode) || "commit".equals(entryType)) {
             return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SUBMODULE.detail());
         }
-        Optional<String> contentsSha = text(contentsJson, "sha");
-        if (contentsSha.isPresent() && !contentsSha.get().equals(treeSha.get())) {
-            return Result.of(Result.Outcome.REJECTED, "the entry changed while it was read");
-        }
-        return fileOf(contentsJson, path, ref);
+        return null;
     }
 
     /**
