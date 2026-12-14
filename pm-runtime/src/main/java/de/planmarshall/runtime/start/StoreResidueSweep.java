@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.DateTimeException;
@@ -29,9 +30,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.service.AuditEvent;
@@ -47,6 +50,7 @@ import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreSnapshot;
 import de.planmarshall.core.store.StrictJson;
+import de.planmarshall.core.store.TransactionId;
 
 /**
  * The residue steps of the stores (doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc, Periodic Sweep;
@@ -80,6 +84,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private static final String DECISION_FACTS = WORKSPACE_DIRECTORY + "/decision-facts/";
     private static final String ANSWERED = "answered";
     private static final String FACTS_DIGEST = "facts_digest";
+    private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
 
     private static final String FINDING_CLOSED = "workspace_rows.closed_finding";
     private static final String QUESTION_ANSWERED = "workspace_rows.answered_question";
@@ -89,7 +94,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private static final String QUEUE_TASK_ENDED = "ended_records.queue_task";
     private static final String JOB_ENDED = "ended_records.job";
 
-    private static final String PENDING_RESOLUTION = "pending";
+    private static final String PENDING = "pending";
 
     private final Name name;
     private final Path base;
@@ -157,27 +162,41 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         var workspace = JournalScope.workspace(base, projectId);
         var cutoff = at.minus(retention.workspaceRowsDays(), ChronoUnit.DAYS);
         var skipped = new ArrayList<String>();
-        addCandidates(jsonl(workspace, FINDINGS, skipped, (fields, storePath, index, bytes) -> {
+        var findings = jsonl(workspace, FINDINGS, skipped, (fields, storePath, index, bytes) -> {
             var id = fields.string("finding_id");
             var resolution = fields.string("resolution");
-            var closed = id != null && resolution != null && !PENDING_RESOLUTION.equals(resolution);
+            var closed = id != null && resolution != null && Resolution.fromWireName(resolution)
+                    .filter(value -> value != Resolution.PENDING).isPresent();
             return new Row(id, closed, fields.instant("updated_at"), closed ? "resolution " + resolution : null,
                     null, storePath, bytes);
-        }), FINDING_CLOSED, cutoff, candidates);
-        addCandidates(jsonl(workspace, QUESTIONS, skipped, (fields, storePath, index, bytes) -> {
+        });
+        if (findings != null) {
+            addCandidates(findings, FINDING_CLOSED, removable(findings, cutoff), candidates);
+        }
+        var questions = jsonl(workspace, QUESTIONS, skipped, (fields, storePath, index, bytes) -> {
             var id = fields.string("question_id");
             var answered = id != null && ANSWERED.equals(fields.string("event"));
             return new Row(id, answered, fields.instant("at"), answered ? ANSWERED : null, null, storePath,
                     bytes);
-        }), QUESTION_ANSWERED, cutoff, candidates);
-        addCandidates(jsonl(workspace, DECISION_LOG, skipped, (fields, storePath, index, bytes) -> new Row(
-                fields.string("decision_id"), true, fields.instant("at"), "decided",
-                fields.evidence(FACTS_DIGEST), storePath, bytes)), DECISION_CLOSED, cutoff, candidates);
-        addCandidates(jsonl(workspace, SCREEN_VERDICTS, skipped, (fields, storePath, index, bytes) -> {
+        });
+        if (questions != null) {
+            addCandidates(questions, QUESTION_ANSWERED, removable(questions, cutoff), candidates);
+        }
+        var decisions = jsonl(workspace, DECISION_LOG, skipped, (fields, storePath, index, bytes) -> decisionRow(fields,
+                storePath, bytes));
+        if (decisions != null) {
+            var decisionIds = removable(decisions, cutoff);
+            retainReferenced(decisions, decisionIds);
+            addCandidates(decisions, DECISION_CLOSED, decisionIds, candidates);
+        }
+        var verdicts = jsonl(workspace, SCREEN_VERDICTS, skipped, (fields, storePath, index, bytes) -> {
             var hash = fields.string("sha256");
             return new Row(hash, hash != null, fields.instant("screened_at"),
                     hash == null ? null : "verdict " + fields.string("verdict"), null, storePath, bytes);
-        }), SCREEN_VERDICT, cutoff, candidates);
+        });
+        if (verdicts != null) {
+            addCandidates(verdicts, SCREEN_VERDICT, removable(verdicts, cutoff), candidates);
+        }
         var store = new MetricsStore(workspace);
         try {
             for (var row : store.snapshot().taskRows()) {
@@ -192,12 +211,11 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         }
     }
 
-    private static void addCandidates(@Nullable List<Row> rows, String kind, Instant cutoff,
+    private static void addCandidates(@Nullable List<Row> rows, String kind, Set<String> removable,
             List<Candidate> candidates) {
         if (rows == null) {
             return;
         }
-        var removable = removable(rows, cutoff);
         var current = new LinkedHashMap<String, Row>();
         for (var row : rows) {
             current.put(row.id(), row);
@@ -206,6 +224,22 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             var row = current.get(id);
             candidates.add(new Candidate(kind, id, row.evidence() == null ? "end evidence" : row.evidence()));
         }
+    }
+
+    /**
+     * Removes from a decision selection every decision whose facts snapshot a decision that stays still references. The
+     * listing and the removal apply the same filter, so a decision on a shared snapshot is not promised by the one and
+     * kept by the other.
+     */
+    private static void retainReferenced(List<Row> rows, Set<String> removable) {
+        var keptDigests = new LinkedHashSet<String>();
+        for (var row : rows) {
+            if (!removable.contains(row.id()) && row.factsDigest() != null) {
+                keptDigests.add(row.factsDigest());
+            }
+        }
+        removable.removeIf(id -> rows.stream().anyMatch(row -> row.id().equals(id) && row.factsDigest() != null
+                && keptDigests.contains(row.factsDigest())));
     }
 
     private void endedCandidates(String projectId, Instant at, List<Candidate> candidates) {
@@ -255,8 +289,8 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
                 transaction.commit();
             }
         } catch (UncheckedIOException | IllegalArgumentException | IllegalStateException e) {
-            return new RecoveryStep.Outcome.Failed(
-                    "workspace rows not swept: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            return new RecoveryStep.Outcome.Failed("workspace rows not swept: " + e.getClass().getSimpleName() + ": "
+                    + e.getMessage() + "; removed before the fault: " + swept);
         }
         return new RecoveryStep.Outcome.Done(report("workspace rows", swept, skipped));
     }
@@ -274,8 +308,8 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             sweepJobs(JobRecordStore.ofProject(base, projectId), cutoff, at, swept, skipped);
             sweepJobs(JobRecordStore.ofMachine(base), cutoff, at, swept, skipped);
         } catch (UncheckedIOException | IllegalArgumentException | IllegalStateException e) {
-            return new RecoveryStep.Outcome.Failed(
-                    "ended records not swept: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            return new RecoveryStep.Outcome.Failed("ended records not swept: " + e.getClass().getSimpleName() + ": "
+                    + e.getMessage() + "; removed before the fault: " + swept);
         }
         return new RecoveryStep.Outcome.Done(report("ended records", swept, skipped));
     }
@@ -299,7 +333,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             lock.acquire(queue.lockKey());
             for (var id : candidates) {
                 auditSink.append(AuditEvent.technicalResidueRemoved(QUEUE_TASK_ENDED, id,
-                        "queue task closed at " + closedAt(queue, id), at, clock.instant().toString()));
+                        "queue task closed at " + closedAt(queue, id), at, TransactionId.generate(clock).value()));
                 remove(queue.recordPath(id));
                 swept.add("queue task " + id);
             }
@@ -318,12 +352,17 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
                 if (job.endedAt() == null) {
                     skipped.add(job.jobId() + " (no recorded instant)");
                 } else if (job.endedAt().isBefore(cutoff)) {
-                    try (var lock = lockManager.openTransaction()) {
-                        lock.acquire(store.lockKey(job.scope()));
-                        auditSink.append(AuditEvent.technicalResidueRemoved(JOB_ENDED, job.jobId().value(),
-                                "job ended at " + job.endedAt(), at, clock.instant().toString()));
-                        remove(store.recordPath(job.jobId()));
-                        swept.add("job " + job.jobId().value());
+                    var jobDirectory = base.resolve("run/jobs").resolve(job.jobId().value());
+                    if (Files.isDirectory(jobDirectory, LinkOption.NOFOLLOW_LINKS)) {
+                        skipped.add(job.jobId().value() + " (its job-private directory remains)");
+                    } else {
+                        try (var lock = lockManager.openTransaction()) {
+                            lock.acquire(store.lockKey(job.scope()));
+                            auditSink.append(AuditEvent.technicalResidueRemoved(JOB_ENDED, job.jobId().value(),
+                                    "job ended at " + job.endedAt(), at, TransactionId.generate(clock).value()));
+                            remove(store.recordPath(job.jobId()));
+                            swept.add("job " + job.jobId().value());
+                        }
                     }
                 }
             }
@@ -343,7 +382,8 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         var rows = jsonl(workspace, FINDINGS, skipped, (fields, storePath, index, bytes) -> {
             var id = fields.string("finding_id");
             var resolution = fields.string("resolution");
-            var closed = id != null && resolution != null && !PENDING_RESOLUTION.equals(resolution);
+            var closed = id != null && resolution != null && Resolution.fromWireName(resolution)
+                    .filter(value -> value != Resolution.PENDING).isPresent();
             return new Row(id, closed, fields.instant("updated_at"), closed ? "resolution " + resolution : null,
                     null, storePath, bytes);
         });
@@ -363,9 +403,8 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
 
     private boolean sweepDecisions(JournalScope workspace, ScopeTransaction transaction, Instant cutoff, Instant at,
             List<String> swept, List<String> skipped) {
-        var rows = jsonl(workspace, DECISION_LOG, skipped, (fields, storePath, index, bytes) -> new Row(
-                fields.string("decision_id"), true, fields.instant("at"), "decided",
-                fields.evidence(FACTS_DIGEST), storePath, bytes));
+        var rows = jsonl(workspace, DECISION_LOG, skipped, (fields, storePath, index, bytes) -> decisionRow(fields,
+                storePath, bytes));
         if (rows == null) {
             return false;
         }
@@ -390,6 +429,19 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             replaced = true;
         }
         return replaced;
+    }
+
+    /**
+     * Reads one decision-log line: a decision is closed, and its facts snapshot deletable, only when its identifier is
+     * present and its {@code facts_digest}, when it carries one, is a lower-case SHA-256; any other value is kept as no
+     * end evidence.
+     */
+    private static Row decisionRow(Fields fields, String storePath, String line) {
+        var id = fields.string("decision_id");
+        var digest = fields.evidence(FACTS_DIGEST);
+        var valid = id != null && (digest == null || DIGEST.matcher(digest).matches());
+        return new Row(id, valid, fields.instant("at"), valid ? "decided" : null, valid ? digest : null, storePath,
+                line);
     }
 
     private boolean sweepScreenVerdicts(JournalScope workspace, ScopeTransaction transaction, Instant cutoff,
@@ -428,9 +480,12 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             kept.append(row.line()).append('\n');
         }
         transaction.replace(rowStorePath(rows), kept.toString().getBytes(StandardCharsets.UTF_8));
+        var current = new LinkedHashMap<String, Row>();
+        for (var row : rows) {
+            current.put(row.id(), row);
+        }
         for (var id : removable) {
-            var evidence = rows.stream().filter(row -> row.id().equals(id) && row.closed()).findFirst()
-                    .map(Row::evidence).orElse("end evidence");
+            var evidence = Optional.ofNullable(current.get(id)).map(Row::evidence).orElse("end evidence");
             transaction.owe(AuditEvent.technicalResidueRemoved(kind, id, evidence, at,
                     transaction.recordId().value()));
             swept.add(shortKind(kind) + " " + id);

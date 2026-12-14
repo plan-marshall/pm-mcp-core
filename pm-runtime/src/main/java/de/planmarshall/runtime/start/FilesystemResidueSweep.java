@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -39,6 +40,7 @@ import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreSnapshot;
+import de.planmarshall.core.store.TransactionId;
 import de.planmarshall.runtime.job.BuildDaemonStore;
 
 /**
@@ -181,14 +183,16 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     }
 
     private void daemonCandidates(String projectId, List<Candidate> candidates) {
-        var directory = base.resolve("projects").resolve(projectId).resolve(DAEMONS);
+        var root = base.resolve("projects").resolve(projectId);
+        var directory = root.resolve(DAEMONS);
         if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
         var current = currentDaemonDigests.get();
         for (var store : entries(directory)) {
             var digest = store.getFileName().toString();
-            if (DIGEST.matcher(digest).matches() && !current.contains(digest) && !daemonProcesses.lives(store)) {
+            if (DIGEST.matcher(digest).matches() && !current.contains(digest) && !daemonProcesses.lives(store)
+                    && linkBelow(root, store).isEmpty()) {
                 candidates.add(new Candidate(DAEMON_STORE, digest, "write-set digest no longer the project's"));
             }
         }
@@ -200,12 +204,13 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     }
 
     private void addJobCandidates(JobRecordStore store, List<Candidate> candidates) {
+        var root = base.resolve(RUN_JOBS);
         for (var job : store.records()) {
+            var directory = root.resolve(job.jobId().value());
             if (job.status().isSettled() && job.endedAt() != null
                     && (job.scope().type() == JobRecord.Scope.Type.WORKSPACE
                     || job.scope().type() == JobRecord.Scope.Type.MACHINE)
-                    && Files.isDirectory(base.resolve(RUN_JOBS).resolve(job.jobId().value()),
-                    LinkOption.NOFOLLOW_LINKS)) {
+                    && Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS) && linkBelow(root, directory).isEmpty()) {
                 candidates.add(new Candidate(JOB_DIRECTORY, job.jobId().value(),
                         "job settled, ended at " + job.endedAt()));
             }
@@ -217,13 +222,16 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
         if (!(identity instanceof ProjectStore.Present(var present))) {
             return;
         }
-        var temp = Path.of(present.projectRoot()).resolve(TEMP);
+        var root = Path.of(present.projectRoot());
+        var temp = root.resolve(TEMP);
         if (!Files.isDirectory(temp, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
         for (var entry : entries(temp)) {
-            candidates.add(new Candidate(TEMPORARY, entry.getFileName().toString(),
-                    "disposable temporary file of the project"));
+            if (linkBelow(root, entry).isEmpty()) {
+                candidates.add(new Candidate(TEMPORARY, entry.getFileName().toString(),
+                        "disposable temporary file of the project"));
+            }
         }
     }
 
@@ -238,7 +246,8 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
         var cutoff = at.minus(auditRetainDays, ChronoUnit.DAYS);
         for (var file : entries(logs)) {
             var fileName = file.getFileName().toString();
-            if (fileName.startsWith(AUDIT_PREFIX) && fileName.endsWith(AUDIT_SUFFIX)) {
+            if (fileName.startsWith(AUDIT_PREFIX) && fileName.endsWith(AUDIT_SUFFIX)
+                    && !Files.isSymbolicLink(file)) {
                 var checkpoint = checkpoint(file);
                 if (checkpoint != null && checkpoint.timestamp().isBefore(cutoff)) {
                     candidates.add(new Candidate(ROTATED_AUDIT, fileName,
@@ -249,7 +258,8 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     }
 
     private void daemonStores(String projectId, List<String> swept, List<String> skipped) {
-        var directory = base.resolve("projects").resolve(projectId).resolve(DAEMONS);
+        var root = base.resolve("projects").resolve(projectId);
+        var directory = root.resolve(DAEMONS);
         if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
@@ -261,9 +271,11 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
             } else if (!current.contains(digest)) {
                 if (daemonProcesses.lives(store)) {
                     skipped.add(store.getFileName() + " (a daemon process is recorded)");
+                } else if (linkBelow(root, store).isPresent()) {
+                    skipped.add(store.getFileName() + " (a symbolic link in its path)");
                 } else {
-                    removeTree(store);
-                    sweep(DAEMON_STORE, digest, "write-set digest no longer the project's", swept);
+                    removeRecorded(DAEMON_STORE, digest, "write-set digest no longer the project's",
+                            () -> removeTree(store), swept);
                 }
             }
         }
@@ -275,16 +287,19 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     }
 
     private void sweepJobDirectories(JobRecordStore store, List<String> swept, List<String> skipped) {
+        var root = base.resolve(RUN_JOBS);
         for (var job : store.records()) {
             if (job.status().isSettled() && (job.scope().type() == JobRecord.Scope.Type.WORKSPACE
                     || job.scope().type() == JobRecord.Scope.Type.MACHINE)) {
-                var directory = base.resolve(RUN_JOBS).resolve(job.jobId().value());
+                var directory = root.resolve(job.jobId().value());
                 if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
                     if (job.endedAt() == null) {
                         skipped.add(job.jobId().value() + " (no recorded instant)");
+                    } else if (linkBelow(root, directory).isPresent()) {
+                        skipped.add(job.jobId().value() + " (a symbolic link in its path)");
                     } else {
-                        removeTree(directory);
-                        sweep(JOB_DIRECTORY, job.jobId().value(), "job settled, ended at " + job.endedAt(), swept);
+                        removeRecorded(JOB_DIRECTORY, job.jobId().value(),
+                                "job settled, ended at " + job.endedAt(), () -> removeTree(directory), swept);
                     }
                 }
             }
@@ -294,12 +309,16 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     private void temporaryFiles(String projectId, List<String> swept, List<String> skipped) {
         var identity = new ProjectStore(base, projectId).readIdentity();
         if (identity instanceof ProjectStore.Present(var present)) {
-            var temp = Path.of(present.projectRoot()).resolve(TEMP);
+            var root = Path.of(present.projectRoot());
+            var temp = root.resolve(TEMP);
             if (Files.isDirectory(temp, LinkOption.NOFOLLOW_LINKS)) {
                 for (var entry : entries(temp)) {
-                    removeTree(entry);
-                    sweep(TEMPORARY, entry.getFileName().toString(),
-                            "disposable temporary file of the project", swept);
+                    if (linkBelow(root, entry).isPresent()) {
+                        skipped.add(entry.getFileName() + " (a symbolic link in its path)");
+                    } else {
+                        removeRecorded(TEMPORARY, entry.getFileName().toString(),
+                                "disposable temporary file of the project", () -> removeTree(entry), swept);
+                    }
                 }
             }
         } else if (identity instanceof ProjectStore.Unreadable(var refusal)) {
@@ -319,12 +338,16 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
         for (var file : entries(logs)) {
             var fileName = file.getFileName().toString();
             if (fileName.startsWith(AUDIT_PREFIX) && fileName.endsWith(AUDIT_SUFFIX)) {
-                var checkpoint = checkpoint(file);
-                if (checkpoint == null) {
-                    skipped.add(fileName + " (checkpoint unreadable)");
-                } else if (checkpoint.timestamp().isBefore(cutoff)) {
-                    removeFile(file);
-                    sweep(ROTATED_AUDIT, fileName, "checkpoint at " + checkpoint.timestamp(), swept);
+                if (linkBelow(logs, file).isPresent()) {
+                    skipped.add(fileName + " (a symbolic link in its path)");
+                } else {
+                    var checkpoint = checkpoint(file);
+                    if (checkpoint == null) {
+                        skipped.add(fileName + " (checkpoint unreadable)");
+                    } else if (checkpoint.timestamp().isBefore(cutoff)) {
+                        removeRecorded(ROTATED_AUDIT, fileName, "checkpoint at " + checkpoint.timestamp(),
+                                () -> removeFile(file), swept);
+                    }
                 }
             }
         }
@@ -332,9 +355,12 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
 
     /**
      * Reads the checkpoint record of a rotated file: the last complete line, which the rotation ends the file with. A
-     * file without a complete line, or whose last line is no readable checkpoint, answers none.
+     * file without a complete line, a symbolic link, or a last line that is no readable checkpoint answers none.
      */
     private static @Nullable AuditRecord checkpoint(Path file) {
+        if (Files.isSymbolicLink(file)) {
+            return null;
+        }
         var content = StoreSnapshot.read(file).content();
         if (content.isEmpty()) {
             return null;
@@ -351,6 +377,32 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
         }
     }
 
+    /**
+     * @param root   the trusted root of the removal
+     * @param target the entry to remove
+     * @return the first component of the path from the root to the target that is a symbolic link; empty when every
+     *         component is a real directory or file. A removal never follows such a link out of the root.
+     */
+    private static Optional<Path> linkBelow(Path root, Path target) {
+        var relative = root.relativize(target);
+        var current = root;
+        for (var component : relative) {
+            current = current.resolve(component);
+            if (Files.isSymbolicLink(current)) {
+                return Optional.of(current);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Records the removal before the item is deleted, so an item is never deleted without its record attempted. */
+    private void removeRecorded(String kind, String id, String evidence, Runnable removal, List<String> swept) {
+        auditSink.append(AuditEvent.technicalResidueRemoved(kind, id, evidence, clock.instant(),
+                TransactionId.generate(clock).value()));
+        removal.run();
+        swept.add(id);
+    }
+
     private static List<byte[]> completeLines(byte[] content) {
         var lines = new ArrayList<byte[]>();
         var start = 0;
@@ -361,12 +413,6 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
             }
         }
         return lines;
-    }
-
-    private void sweep(String kind, String id, String evidence, List<String> swept) {
-        auditSink.append(AuditEvent.technicalResidueRemoved(kind, id, evidence, clock.instant(),
-                clock.instant().toString()));
-        swept.add(id);
     }
 
     private static List<Path> entries(Path directory) {

@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -46,7 +45,7 @@ class DiskUseTest {
 
     @Test
     @DisplayName("measures the machine store and records the instant, keeping the last measurement")
-    void measuresAndKeepsTheLast() throws IOException {
+    void measuresAndKeepsTheLast() throws Exception {
         var diskUse = new DiskUse(base, Clock.fixed(NOW, ZoneOffset.UTC));
         var machine = Files.createDirectories(base.resolve("machine"));
         Files.writeString(machine.resolve("state.json"), "0123456789");
@@ -75,7 +74,7 @@ class DiskUseTest {
 
     @Test
     @DisplayName("a store that cannot be read answers unavailable, never zero, and the last measurement stays")
-    void unreadableStore() throws IOException {
+    void unreadableStore() throws Exception {
         assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"),
                 "the refusal needs POSIX permissions");
         var diskUse = new DiskUse(base, Clock.fixed(NOW, ZoneOffset.UTC));
@@ -84,14 +83,18 @@ class DiskUseTest {
         var measured = diskUse.measure();
         var blocked = Files.createDirectories(machine.resolve("blocked"));
         Files.setPosixFilePermissions(blocked, Set.<PosixFilePermission>of());
+        assumeTrue(!Files.isExecutable(blocked), "a privileged user still enters the directory");
 
-        var unavailable = diskUse.measure();
+        try {
+            var unavailable = diskUse.measure();
 
-        Files.setPosixFilePermissions(blocked, Set.of(PosixFilePermission.OWNER_READ,
-                PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE));
-        assertAll(
-                () -> assertTrue(measured.isPresent(), "the readable store is measured first"),
-                () -> assertTrue(unavailable.isEmpty(), "an unreadable store answers unavailable"),
-                () -> assertEquals(measured, diskUse.last(), "the last measurement stays as it was"));
+            assertAll(
+                    () -> assertTrue(measured.isPresent(), "the readable store is measured first"),
+                    () -> assertTrue(unavailable.isEmpty(), "an unreadable store answers unavailable"),
+                    () -> assertEquals(measured, diskUse.last(), "the last measurement stays as it was"));
+        } finally {
+            Files.setPosixFilePermissions(blocked, Set.of(PosixFilePermission.OWNER_READ,
+                    PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE));
+        }
     }
 }

@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -121,7 +122,7 @@ class FilesystemResidueSweepTest {
 
         @Test
         @DisplayName("lists the digest no longer the project's without removing it")
-        void listsTheOldDigest() throws IOException {
+        void listsTheOldDigest() throws Exception {
             var old = daemon(digest('a'));
 
             var candidates = sweep(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of(digest('b'))).list(projectId, NOW);
@@ -191,8 +192,28 @@ class FilesystemResidueSweepTest {
         }
 
         @Test
+        @DisplayName("keeps a temporary file below a symbolic-linked parent and leaves its target untouched")
+        void keepsALinkedParent() throws Exception {
+            var root = projectStore();
+            Files.createDirectories(root);
+            var outside = Files.createDirectories(base.resolve("outside"));
+            var target = Files.writeString(Files.createDirectories(outside.resolve("local/temp")).resolve("file.txt"),
+                    "target");
+            Files.createSymbolicLink(root.resolve(".marshall"), outside);
+
+            var outcome = assertInstanceOf(RecoveryStep.Outcome.Done.class,
+                    sweep(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of()).run(projectId, NOW),
+                    "the filesystem step should be done");
+
+            assertAll(
+                    () -> assertTrue(Files.exists(target), "the linked target is untouched"),
+                    () -> assertTrue(outcome.report().contains("symbolic link"),
+                            "the linked path is reported as kept"));
+        }
+
+        @Test
         @DisplayName("lists a disposable temporary file without removing it")
-        void listsTheTemporaryFile() throws IOException {
+        void listsTheTemporaryFile() throws Exception {
             var root = projectStore();
             var temp = Files.createDirectories(root.resolve(".marshall/local/temp"));
             var file = Files.writeString(temp.resolve("file.txt"), "x");
@@ -200,7 +221,7 @@ class FilesystemResidueSweepTest {
             var candidates = sweep(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of()).list(projectId, NOW);
 
             assertAll(
-                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals("file.txt")),
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> "file.txt".equals(candidate.id())),
                             "the temporary file is listed"),
                     () -> assertTrue(Files.exists(file), "a listing removes nothing"));
         }
@@ -245,16 +266,50 @@ class FilesystemResidueSweepTest {
 
         @Test
         @DisplayName("lists the old rotated file without removing it")
-        void listsTheOldFile() throws IOException {
-            var old = rotated(NOW.minus(AUDIT_RETAIN_DAYS + 1, java.time.temporal.ChronoUnit.DAYS),
+        void listsTheOldFile() throws Exception {
+            var old = rotated(NOW.minus(AUDIT_RETAIN_DAYS + 1, ChronoUnit.DAYS),
                     "audit-old.jsonl");
 
             var candidates = sweep(SweepStep.Name.ROTATED_AUDIT_FILES, Set.of()).list(projectId, NOW);
 
             assertAll(
-                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals("audit-old.jsonl")),
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> "audit-old.jsonl".equals(candidate.id())),
                             "the old rotated file is listed"),
                     () -> assertTrue(Files.exists(old), "a listing removes nothing"));
+        }
+
+        @Test
+        @DisplayName("keeps a symbolic-linked rotated file and reads nothing through it")
+        void keepsALinkedFile() throws Exception {
+            var outside = Files.createDirectories(base.resolve("outside"));
+            var record = AuditRecord.builder()
+                    .eventId(TransactionId
+                            .generate(Clock.fixed(NOW.minus(AUDIT_RETAIN_DAYS + 1, ChronoUnit.DAYS),
+                                    ZoneOffset.UTC))
+                            .value())
+                    .prevHash(AuditCodec.GENESIS_HASH)
+                    .timestamp(NOW.minus(AUDIT_RETAIN_DAYS + 1, ChronoUnit.DAYS))
+                    .category(AuditRecord.Category.SECURITY)
+                    .event(AuditRecord.EVENT_CHECKPOINT).scopeType(AuditRecord.Scope.MACHINE).actor("tester")
+                    .outcome(AuditRecord.Outcome.SUCCEEDED).details(Map.of()).build();
+            var recordBytes = AuditCodec.writeRecord(record);
+            var withNewline = Arrays.copyOf(recordBytes, recordBytes.length + 1);
+            withNewline[recordBytes.length] = '\n';
+            var target = Files.write(outside.resolve("audit-outside.jsonl"), withNewline);
+            var logs = Files.createDirectories(base.resolve("logs"));
+            var link = logs.resolve("audit-link.jsonl");
+            Files.createSymbolicLink(link, target);
+
+            var outcome = assertInstanceOf(RecoveryStep.Outcome.Done.class,
+                    sweep(SweepStep.Name.ROTATED_AUDIT_FILES, Set.of()).run(projectId, NOW),
+                    "the audit step should be done");
+
+            assertAll(
+                    () -> assertTrue(Files.exists(outside, LinkOption.NOFOLLOW_LINKS),
+                            "the linked target is untouched"),
+                    () -> assertTrue(Files.isSymbolicLink(link), "the link itself is kept"),
+                    () -> assertTrue(outcome.report().contains("symbolic link"),
+                            "the linked file is reported as kept"));
         }
 
         @Test

@@ -181,8 +181,8 @@ public final class Enrolments {
             transaction.acquire(projectStore.lockKey());
             transaction.acquire(EnrolmentKey.creationLock(store.base()));
             transaction.acquire(store.lockKey(projectId));
-            projectStore.writeUnenrolledAt(transaction, null);
             var sidecar = EnrolmentHmac.sidecar(enrolmentKey(), EnrolmentCodec.write(written));
+            projectStore.writeUnenrolledAt(transaction, null);
             var event = AuditEvent.enrolmentWritten(projectId, newTransactionId());
             writeOwing(transaction, projectId, event, () -> store.write(transaction, written, sidecar));
         }
@@ -258,11 +258,11 @@ public final class Enrolments {
      * the enrolment: the store's identity is no part of the enrolment, and a broken one is the operator's to repair.
      */
     private void markUnenrolled(ProjectStore projectStore, LockTransaction transaction) {
-        var recorded = projectStore.readIdentity();
-        var first = recorded instanceof ProjectStore.Present(var present) ? present.unenrolledAt() : null;
         try {
+            var recorded = projectStore.readIdentity();
+            var first = recorded instanceof ProjectStore.Present(var present) ? present.unenrolledAt() : null;
             projectStore.writeUnenrolledAt(transaction, first == null ? clock.instant() : first);
-        } catch (StoreRefusal unreadableIdentity) {
+        } catch (StoreRefusal | UncheckedIOException unreadableIdentity) {
             LOGGER.warn(WARN.UNENROL_STORE_NOT_MARKED, unreadableIdentity.getMessage());
         }
     }

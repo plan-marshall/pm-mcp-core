@@ -158,6 +158,36 @@ class StoreResidueSweepTest {
         }
 
         @Test
+        @DisplayName("keeps a row without readable evidence: an unknown resolution and a missing id")
+        void unreadableEvidence() throws Exception {
+            var file = store("findings.jsonl");
+            writeLines(file, finding("F-1", "garbage", old()),
+                    "{\"format_version\":1,\"source\":\"self_review\",\"resolution\":\"fixed\","
+                            + "\"summary\":\"s\",\"created_at\":\"2026-01-01T00:00:00Z\","
+                            + "\"updated_at\":\"" + old() + "\"}");
+
+            var outcome = runWorkspace();
+
+            assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done");
+            assertAll(
+                    () -> assertTrue(Files.readString(file).contains("\"F-1\""),
+                            "an unknown resolution is no end evidence"),
+                    () -> assertTrue(Files.readString(file).contains("\"resolution\":\"fixed\""),
+                            "a row without an identifier is no end evidence"));
+        }
+
+        @Test
+        @DisplayName("keeps a decision whose facts digest is not a SHA-256")
+        void invalidFactsDigest() throws Exception {
+            var file = store("decision-log.jsonl");
+            writeLines(file, decision("D-0001", "../victim", old()));
+
+            runWorkspace();
+
+            assertTrue(Files.readString(file).contains("D-0001"), "a malformed digest is no end evidence");
+        }
+
+        @Test
         @DisplayName("a closed row without a recorded instant is not selected")
         void noRecordedInstant() throws Exception {
             var file = store("findings.jsonl");
@@ -296,14 +326,14 @@ class StoreResidueSweepTest {
 
         @Test
         @DisplayName("lists what the pass would remove and removes nothing")
-        void listsCandidates() throws IOException {
+        void listsCandidates() throws Exception {
             writeLines(store("findings.jsonl"), finding("F-1", "fixed", old()), finding("F-2", "fixed", young()));
             writeLines(store("questions.jsonl"), question("Q-1", "answered", old()));
             writeLines(store("decision-log.jsonl"), decision("D-0001", null, old()));
             writeLines(store("screen-verdicts.jsonl"), verdict("f".repeat(64), old()));
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(workspace.lockKey());
-                var scope = de.planmarshall.core.store.ScopeTransaction.open(transaction, workspace, events::add,
+                var scope = ScopeTransaction.open(transaction, workspace, events::add,
                         Clock.fixed(NOW, ZoneOffset.UTC));
                 scope.replace("workspace/metrics.json", MetricsCodec.write(new MetricsCodec.Document(
                         List.of(MetricsRow.refused("qt-0123456789abcdef", "implementer", null,
@@ -316,11 +346,11 @@ class StoreResidueSweepTest {
             var candidates = sweep(SweepStep.Name.WORKSPACE_ROWS).list(projectId, NOW);
 
             assertAll(
-                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals("F-1")),
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> "F-1".equals(candidate.id())),
                             "the closed finding is listed"),
-                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals("Q-1")),
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> "Q-1".equals(candidate.id())),
                             "the answered question is listed"),
-                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals("D-0001")),
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> "D-0001".equals(candidate.id())),
                             "the closed decision is listed"),
                     () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals("f".repeat(64))),
                             "the screen verdict is listed"),
@@ -388,7 +418,7 @@ class StoreResidueSweepTest {
             try {
                 Files.createDirectories(queue.directory());
             } catch (IOException e) {
-                throw new java.io.UncheckedIOException(e);
+                throw new UncheckedIOException(e);
             }
             var id = "qt-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
             queue.create(queueTask(id, Instant.parse(old())));
