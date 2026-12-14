@@ -63,7 +63,7 @@ its own pull request.
 - Tests (`{module}`): `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "test -pl {path} -am"`
   — only on the modules with tests: `pm-core`, `pm-workflow`, `pm-runtime`, and below `pm-providers/` each of
   `pm-provider-http`, `pm-provider-ci`, `pm-provider-git`, `pm-provider-github`, `pm-provider-gitlab`,
-  `pm-provider-sonar`
+  `pm-provider-forgejo`, `pm-provider-sonar`
 - Integration tests (`pm-core`): `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "verify -Pintegration-tests -pl pm-core -am"`
   — only on `pm-core`
 - Integration tests (`pm-runtime`): `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "verify -Pintegration-tests -pl pm-runtime -am"`
@@ -92,8 +92,9 @@ its whole test scope, because the assembly already consumes `TestBases` and the
 fakes there:
 
 - `pm-core:tests` — consumable by `pm-workflow`, `pm-runtime` and every provider module.
-- `pm-provider-http:tests` — consumable by `pm-provider-github`, `pm-provider-gitlab` and `pm-provider-sonar`.
-- `pm-provider-ci:tests` — consumable by `pm-provider-github` and `pm-provider-gitlab`.
+- `pm-provider-http:tests` — consumable by `pm-provider-github`, `pm-provider-gitlab`, `pm-provider-forgejo` and
+  `pm-provider-sonar`.
+- `pm-provider-ci:tests` — consumable by `pm-provider-github`, `pm-provider-gitlab` and `pm-provider-forgejo`.
 - `pm-provider-git:tests` — no consumer in this repository; the assembly `plan-marshall-mcp` may consume it.
 - `pm-workflow:tests` and `pm-runtime:tests` — consumable by the assembly `plan-marshall-mcp` only, because neither
   may depend on the other and the rules forbid `pm-runtime` and the providers to depend on the engine.
@@ -127,11 +128,12 @@ convention and the consumers of each artifact are recorded in
   `de.cuioss.test:cui-test-generator` (test), `de.cuioss.test:cui-test-value-objects` (test),
   `org.jspecify:jspecify` (compile), `org.projectlombok:lombok` (provided and annotation processor), and
   `org.easymock:easymock` (test). The modules that declare Lombok are `pm-core`, `pm-workflow`, `pm-runtime`,
-  `pm-provider-sonar`, `pm-provider-http`, `pm-provider-ci`, `pm-provider-git`, `pm-provider-github` and
-  `pm-provider-gitlab`; the operator's word of 2026-10-30 covers `pm-core`, `pm-workflow`, `pm-runtime` and
-  `pm-provider-sonar`, and the other five carry it as a fact of their POMs that this plan did not add.
-  `de.cuioss.test:cui-test-mockwebserver-junit5`
-  (test) in `pm-runtime`, `pm-provider-http`, `pm-provider-github`, `pm-provider-gitlab` and `pm-provider-sonar` is the
+  `pm-provider-sonar`, `pm-provider-http`, `pm-provider-ci`, `pm-provider-git`, `pm-provider-github`,
+  `pm-provider-gitlab` and `pm-provider-forgejo`; the operator's word of 2026-10-30 covers `pm-core`, `pm-workflow`,
+  `pm-runtime` and `pm-provider-sonar`, and the other six carry it as a fact of their POMs that this plan did not
+  add. `de.cuioss.test:cui-test-mockwebserver-junit5`
+  (test) in `pm-runtime`, `pm-provider-http`, `pm-provider-github`, `pm-provider-gitlab`, `pm-provider-forgejo` and
+  `pm-provider-sonar` is the
   R04 dependency (operator decision 2026-10-09), and in `pm-core`, for the shared routing helper of `pm-core:tests`, it
   is the operator's word of 2026-11-28. Their versions come from the parent POM; a module POM carries no version
   literal.

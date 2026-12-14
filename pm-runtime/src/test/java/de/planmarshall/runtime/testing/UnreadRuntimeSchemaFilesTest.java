@@ -66,6 +66,7 @@ class UnreadRuntimeSchemaFilesTest {
     /** The schema files a parity test reads; they are not cases of this class. */
     private static final Set<String> TESTED = Set.of(
             BASE + "/config/machine-config.schema.json",
+            BASE + "/credentials/credential-file.schema.json",
             BASE + "/launch/harnesses.schema.json",
             BASE + "/credentials/credential-store-move.schema.json",
             BASE + "/job/launch-report.schema.json",
@@ -94,9 +95,6 @@ class UnreadRuntimeSchemaFilesTest {
 
     private static Map<String, Unread> unreadTable() {
         Map<String, Unread> table = new TreeMap<>();
-        table.put(BASE + "/credentials/credential-file.schema.json",
-                new Unread("the operator verbs of PM-CRED-3 (roadmap.adoc:438)",
-                        "store-schemas/12-machine-stores.adoc:157-170", ""));
         table.put(BASE + "/job/log-parser-facts-v1.schema.json",
                 new Unread("the project_script job type (roadmap.adoc:443)",
                         "domain-extensions/05-recipes-and-extension-points.adoc:154-159",

@@ -1,0 +1,90 @@
+= ADR 002: The Host Probe Is Unauthenticated, HTTPS Only and Signature-Bound
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-14
+
+== Context
+
+The derived fact `ci_provider` decides from the remote host, and asks a host the built-in table does not name for a
+version document (Store Schemas § Derived Facts Store,
+link:../../../../../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#derived-facts[Store Schemas §
+Derived Facts Store]). The row names `codeberg.org` as `forgejo` from the host alone and another host as probed by
+`GET https://<host>/api/v1/version`. For the Forgejo and Gitea probe the row also says the probe "carries the credential
+whose `url` origin is that host"; the row keeps that clause for the GitHub Enterprise and GitLab probes, and this
+decision covers the Forgejo probe alone.
+
+That credential clause is wrong for this probe's own moment: the fact is derived at a plan's start and at the project
+setup, which is where an operator first meets a repository — before any credential for the host is enrolled. A probe
+that required one could not answer the question it exists for, and a probe that sent one would put a secret on the wire
+to a host nobody has yet decided to trust.
+
+Codeberg's live answer to `GET /api/v1/version` was read on 2026-12-14 and is recorded here as the evidence of the
+version-document shape:
+`{"version":"17.0.0-166-9de2751+gitea-1.22.0"}` — a JSON object with a `version` member whose value names the Gitea
+lineage.
+
+The shared HTTP base (`pm-provider-http`) can hold an endpoint pinned to one origin, send a token only there, follow
+same-origin redirects and refuse a cross-origin one. `TokenSource.NONE` is its unauthenticated source.
+
+== Decision
+
+* The probe is unauthenticated: it resolves no credential and sends no `Authorization` header, ever. Every request of a
+  probe is made with `TokenSource.NONE`.
+* The probe is HTTPS only. A remote URL that is not `https`, and a host that answers only over plain HTTP, are
+  `UNDETERMINED`; the probe sends no cleartext request.
+* A redirect to another origin is `UNDETERMINED`: the shared base refuses it, and the probe neither follows it nor
+  retries it. A same-origin redirect stays the base's own handling.
+* The three answers are exhaustive: `DETECTED`, `NOT_THIS_PROVIDER`, `UNDETERMINED`.
+  * `DETECTED` — the host table names the host as `forgejo` (no request), or a `200` body is a version document whose
+    `version` names Forgejo or Gitea, or a `401` carries a Forgejo or Gitea signature.
+  * `NOT_THIS_PROVIDER` — the host table names another forge; a `200` that is no Forgejo or Gitea version document; a
+    `404`; a `4xx` other than `401`; or a `401` without a signature.
+  * `UNDETERMINED` — a non-https or malformed remote, a transport failure, a rate limit, a redirect out of the origin,
+    a server error.
+* The `401` signature is the Forgejo/Gitea lineage's own: the `X-Forgejo-Version` or `X-Gitea-Version` header, or a body
+  carrying the forge's `url` member (ending in `/api/swagger`) or its `token is required` message. A bare `401` is not
+  evidence of the forge.
+* The version document's signature is the lineage's own route and its shape: the probe asks
+  `GET /api/v1/version`, and a `200` whose body is a JSON object whose `version` is a version string — a release number
+  with its optional suffix, as `1.22.0` or `17.0.0-166-9de2751+gitea-1.22.0` — is the lineage's document. A `version`
+  member that is no string, or no version shape, is another software's answer.
+
+== Alternatives Considered
+
+* *Send the credential of the host where one exists, as the specification row said.* Not taken: the fact is needed
+  before the credential is, the probe would have to fail when none exists, and the operator's decision of 2026-12-11
+  (item 6) replaced the clause; the row is corrected in this plan's pull request.
+* *Detect from the `200` body alone, without a marker.* Not taken: many services answer a `{"version": …}` document, and
+  a bare version would claim a forge the host is not.
+* *Treat any `401` as `DETECTED`.* Not taken: any protected API answers `401`; without a signature the answer says
+  nothing about the forge.
+* *Follow a redirect to another origin and probe there.* Not taken: the probe would send its request to a host the
+  operator never named, and a redirect is the classic hostile answer to a probe.
+
+== Consequences
+
+* The probe answers the derivation on an unenrolled machine and never carries a secret; `ForgejoHostProbeTest` asserts
+  the absent `Authorization` header on every probe request and the absent request for a table answer.
+* The `ci_provider` row of the specification names the probe as unauthenticated; PLAN-PV-08 edits the same row for the
+  shared probe interface and the other two forges' probes.
+* The probe's outbound call has no row of the closed list yet; PLAN-PV-08 adds it, and this plan reports the request
+  shape (`GET https://<host>/api/v1/version`, no credential, one request, no redirect followed) for that row.
+* A host behind an authentication proxy that answers a signature-less `401` is `NOT_THIS_PROVIDER`; its operator can
+  override `project.json` `ci_provider`, which is the documented answer of an undetermined derivation.
+
+== Source
+
+* Staged plan PLAN-PV-05, deliverable 3, and its grilling of 2026-12-11 (item 6)
+* link:../../../../../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#derived-facts[Store Schemas §
+  Derived Facts Store] (the `ci_provider` row, corrected for the Forgejo probe by this plan)
+* Codeberg's live `GET https://codeberg.org/api/v1/version` answer of 2026-12-14,
+  `{"version":"17.0.0-166-9de2751+gitea-1.22.0"}`, and Forgejo's API definition `ServerVersion` of
+  `https://codeberg.org/swagger.v1.json`
+* The `401` body `{"message":"token is required","url":"…/api/swagger"}` of the Gitea lineage, reported for a private
+  Forgejo instance and taken as the refusal shape, not from a response recorded in this repository

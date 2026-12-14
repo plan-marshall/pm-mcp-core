@@ -344,7 +344,7 @@ The stage `isolation` measures extension isolation once per harness version (<<p
 
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5: Versioned Harness Profile Schema & Override Hierarchy]_
 
-The effective profile set is the compiled profiles, each replaced as a whole by the machine profile of its `harness_id` and that by the project profile (<<profile-override-hierarchy>>); every installed profile is valid only with the verification record bound to its content. The onboarding writes the machine and project sets (link:../../../pm-core/doc/developer/core-profile.adoc[Harness Profiles Developer Guide]).
+The effective profile set is the compiled profiles, each replaced as a whole by the machine profile of its `harness_id` and that by the project profile (<<profile-override-hierarchy>>); every installed profile is valid only with the verification record bound to its content. A machine or project profile whose `min_daemon_version` is above the release of the running runtime is refused at load with the reason `profile_requires_newer_runtime`, shown with the profile's set and the release it requires in both clients' harness views and in `pm-operator profile show`, and the profile of the next lower set applies, so a profile carried to an older runtime never runs with members that runtime cannot read; the compiled profiles never require a newer runtime than the one that ships them (a build test). The onboarding writes the machine and project sets (link:../../../pm-core/doc/developer/core-profile.adoc[Harness Profiles Developer Guide]).
 
 [#profile-verification]
 === Profile Verification

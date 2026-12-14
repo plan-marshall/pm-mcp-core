@@ -11,7 +11,7 @@
     "qualification_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The qualification digest of the graded artifact (model-work/01, Role Qualification): the SHA-256 over exactly the graded members recorded in configuration; the record is valid only for an artifact with the same qualification digest. Members outside it (count, form, recycling, off-track thresholds and actions, budget_floor_seconds, context_budget_tokens, description) never invalidate the record." },
     "configuration": {
       "type": "object",
-      "required": ["harness", "harness_version", "model", "effort", "tools", "class", "skill_digests"],
+      "required": ["harness", "harness_version", "model", "effort", "tools", "class", "skill_digests", "profile_digest"],
       "additionalProperties": false,
       "description": "The graded members the qualification digest covers (PM-WORK-6).",
       "properties": {
@@ -21,7 +21,8 @@
         "effort": { "type": ["string", "null"] },
         "tools": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$" } },
         "class": { "type": "string", "enum": ["writer", "read_only", "zero_tool"] },
-        "skill_digests": { "type": "object", "propertyNames": { "pattern": "^skill://pm/" }, "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
+        "skill_digests": { "type": "object", "propertyNames": { "pattern": "^skill://pm/" }, "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" } },
+        "profile_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "The digest of the harness profile the graded workers loaded (model-work/01, Role Qualification): the canonical-JSON SHA-256 of the profile document the project's effective profile set resolves for the harness, compiled, machine or project, in the sha256: form a verification record binds. The connection overrides of machine-config.json are not part of it; a changed profile leaves every role on that harness unqualified." }
       }
     },
     "corpus_revision": { "type": "string", "minLength": 1, "description": "Revision of the model verification corpus the release ships." },

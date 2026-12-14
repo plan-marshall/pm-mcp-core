@@ -29,6 +29,7 @@ All packages lie below `de.planmarshall.workflow`. Each line is the first senten
 * `plan`: the composition of a plan instance from the workflow units and the configuration of its project.
 * `primitive`: the plan-domain primitives, which implement the SPI of `pm-core`.
 * `question`: the question records, their adjudication and their deadlines.
+* `report`: the operator reports' read side and the completion report of an ended plan.
 * `screening`: the screening of untrusted text and the triage states.
 * `setup`: the state machine of the project setup.
 * `spend`: the completion of a task and its usage.
@@ -76,6 +77,7 @@ artifact.
 * link:doc/developer/workflow-onboarding.adoc[Machine Onboarding (`workflow.onboarding`)]
 * link:doc/developer/workflow-plan.adoc[Plan Instance (`workflow.plan`)]
 * link:doc/developer/workflow-question.adoc[Question Continuation and Question Bound (`workflow.question`)]
+* link:doc/developer/workflow-report.adoc[Operator Reports and the Completion Report (`workflow.report`)]
 * link:doc/developer/workflow-scenario.adoc[Scenario Replay Harness (`workflow.scenario`)]
 * link:doc/developer/workflow-setup.adoc[Setup Gate, Onboarding Start and Setup Run (`workflow.setup`)]
 * link:doc/developer/workflow-task.adoc[Task Protocol (`workflow.task`)]
@@ -99,6 +101,8 @@ artifact.
 * link:doc/adr/workflow-onboarding/[`doc/adr/workflow-onboarding/`]: the automatic run's vocabulary and its router.
 * link:doc/adr/workflow-plan/[`doc/adr/workflow-plan/`]: the plan instance: the composition, its verification, its
   versions and log, the pruning and the plan's token facts.
+* link:doc/adr/workflow-report/[`doc/adr/workflow-report/`]: the operator reports' read side and the completion
+  report.
 * link:doc/adr/workflow-question/[`doc/adr/workflow-question/`]: the continuation form of a question and the question
   bound.
 * link:doc/adr/workflow-scenario/[`doc/adr/workflow-scenario/`]: the scenario replay harness.

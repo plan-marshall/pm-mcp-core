@@ -220,7 +220,8 @@ final class LaunchFixtures {
         var resolved = skillUris.stream().map(uri -> new RoleSkill(uri, skills.resolve(uri).orElseThrow().digest()))
                 .toList();
         return new EffectiveRole(artifact(roleClass, model, effort, form, skillUris), "claude", model, new EffortValue(
-                effort), resolved, "1.5", null, new RoleArtifact.Questions(0, 3600), Map.of(), 400_000, idleWakeups);
+                        effort), resolved, "1.5", null, new RoleArtifact.Questions(0, 3600), Map.of(), 400_000,
+                idleWakeups, PROFILE_DIGEST);
     }
 
     static EffectiveRole writer(SkillSource skills) {
@@ -233,7 +234,7 @@ final class LaunchFixtures {
                 .toList();
         return new EffectiveRole(artifact(roleClass, model, effort, form, skillUris), "claude", model,
                 new EffortValue(effort), resolved, "1.5", null, new RoleArtifact.Questions(0, 3600), Map.of(), 400_000,
-                null);
+                null, PROFILE_DIGEST);
     }
 
     static EffectiveRole roleWithHarness(String harness, SkillSource skills) {
@@ -242,10 +243,13 @@ final class LaunchFixtures {
                 new RoleArtifact.Questions(0, 0), Map.of());
         var resolved = List.of(new RoleSkill(ROLE_SKILL, skills.resolve(ROLE_SKILL).orElseThrow().digest()));
         return new EffectiveRole(artifact, harness, "frontier", new EffortValue("high"), resolved, "1.5", null,
-                new RoleArtifact.Questions(0, 0), Map.of(), 400_000, 3);
+                new RoleArtifact.Questions(0, 0), Map.of(), 400_000, 3, PROFILE_DIGEST);
     }
 
     static final String ROLE_SKILL = "skill://pm/role/implementer/SKILL.md";
+
+    /** The digest of the fixture harness profile, in the {@code sha256:} form a verification record binds. */
+    static final String PROFILE_DIGEST = "sha256:" + "d".repeat(64);
 
     static SkillSource skills() {
         var skills = new LinkedHashMap<String, String>();

@@ -40,13 +40,16 @@ import org.jspecify.annotations.Nullable;
  * @param offTrack           every off-track signal with its effective threshold and action
  * @param contextBudgetTokens the effective context budget of a worker
  * @param idleWakeups        the effective idle wakeups of a warm worker; {@code null} when neither sets it
+ * @param profileDigest      the {@code sha256:} digest of the harness profile the role's workers load, the value a
+ *                           verification record binds; the job record's {@code profile_digest} is to carry the same
+ *                           value ({@code PM-WATCH-JOB-46})
  * @since 0.1
  */
 @Builder(toBuilder = true)
 public record EffectiveRole(RoleArtifact artifact, String harness, String model, EffortValue effort,
 List<RoleSkill> skills, String harnessVersion, @Nullable String weightsIdentity,
 RoleArtifact.Questions questions, Map<RoleArtifact.OffTrackSignal, RoleArtifact.OffTrackSetting> offTrack,
-int contextBudgetTokens, @Nullable Integer idleWakeups) {
+int contextBudgetTokens, @Nullable Integer idleWakeups, String profileDigest) {
 
     /** The compiled context budget when neither the artifact nor the harness sets one. */
     public static final int COMPILED_CONTEXT_BUDGET = 400_000;
@@ -58,6 +61,7 @@ int contextBudgetTokens, @Nullable Integer idleWakeups) {
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(effort, "effort");
         Objects.requireNonNull(questions, "questions");
+        Objects.requireNonNull(profileDigest, "profileDigest");
         skills = List.copyOf(skills);
         offTrack = Collections.unmodifiableMap(new LinkedHashMap<>(offTrack));
     }
@@ -72,14 +76,14 @@ int contextBudgetTokens, @Nullable Integer idleWakeups) {
      * @param skills          the resolved skills
      * @param harnessVersion  the major.minor of the enrolled harness version
      * @param weightsIdentity the weights identity of the model, where reported; may be {@code null}
-     * @param profile         the facts of the harness's profile
+     * @param profile         the facts of the harness's profile, with the digest of the document it was projected from
      * @return the effective role
      */
     public static EffectiveRole of(RoleArtifact artifact, String harness, String model, EffortValue effort,
             List<RoleSkill> skills, String harnessVersion, @Nullable String weightsIdentity, HarnessProfile profile) {
         return new EffectiveRole(artifact, harness, model, effort, skills, harnessVersion, weightsIdentity,
                 questions(artifact, profile), offTrack(artifact), contextBudget(artifact, profile),
-                idleWakeups(artifact, profile));
+                idleWakeups(artifact, profile), profile.profileDigest());
     }
 
     /** @return whether the role has no tool and no PM-MCP connection */

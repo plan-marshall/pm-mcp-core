@@ -17,13 +17,17 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-1[PM-ARCH-1
 
 Implementation (of the mutual-exclusion bullet, the per-project machine store `<PM_MCP_BASE>/projects/<project_id>/` with its directories and its identity record `store.json`, created once under the project's workspace lock and never rewritten; the acts of enrolment, rename and unenrolment that write the identity, and every other bullet, are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectStore.java[ProjectStore],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectStoreIdentity.java[ProjectStoreIdentity],
-link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectStoreIdentityCodec.java[ProjectStoreIdentityCodec]
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectStoreIdentityCodec.java[ProjectStoreIdentityCodec];
+the identity's unenrolment instant written by the enrol and unenrol acts: link:../pm-runtime/src/main/java/de/planmarshall/runtime/enrolment/Enrolments.java[Enrolments]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectStoreTest.java[ProjectStoreTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectStoreIdentityCodecTest.java[ProjectStoreIdentityCodecTest]
+link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectStoreIdentityCodecTest.java[ProjectStoreIdentityCodecTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/EnrolmentsTest.java[EnrolmentsTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_project_store[Scope Stores Developer Guide § The Per-Project Machine Store],
-link:../pm-core/doc/adr/core-store/038-per-project-machine-store-with-its-identity-record.adoc[ADR core-store/038]
+link:../pm-core/doc/developer/core-store.adoc#_the_unenrolment_record[Scope Stores Developer Guide § The Unenrolment Record],
+link:../pm-core/doc/adr/core-store/038-per-project-machine-store-with-its-identity-record.adoc[ADR core-store/038],
+link:../pm-core/doc/adr/core-store/111-the-unenrolment-record-is-written-by-the-enrolment-acts.adoc[ADR core-store/111]
 
 [#PM-ARCH-2]
 === PM-ARCH-2: Local-by-Design & Zero External Cloud Dependency
@@ -303,25 +307,41 @@ link:../pm-core/doc/adr/core-spi/023-the-usage-rows-port-is-the-foundations.adoc
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-10[PM-ARCH-10]
 
-Implementation (of the fourth bullet, the pass of the periodic sweep of the running runtime; the residue kinds it
-removes and the cleanup of the first three bullets are not traced here; and the plan archive the cleanup deletes from:
-the writer, its recovery and the location by id, which answers a deleted plan by its tombstone — the deletion itself is
-not built here): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PeriodicSweep.java[PeriodicSweep],
+Implementation (of the fourth bullet, the pass of the periodic sweep of the running runtime, with its residue kinds —
+the workspace scope's technical rows, the ended queue task and job records, the daemon and job-private directories,
+the temporary files, and the rotated audit files — its run surface (the listing, the run at once, the counts and the
+disk-use measurement) and the cleanup settings the steps read; the cleanup of the first three bullets is not traced
+here; and the plan archive the cleanup deletes from: the writer, its recovery and the location by id, which answers a
+deleted plan by its tombstone — the deletion itself is not built here): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PeriodicSweep.java[PeriodicSweep],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PendingEntryRecordsSweep.java[PendingEntryRecordsSweep],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StoreResidueSweep.java[StoreResidueSweep],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/FilesystemResidueSweep.java[FilesystemResidueSweep],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/SweepRun.java[SweepRun],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/DiskUse.java[DiskUse],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/QuietWindowRetirement.java[QuietWindowRetirement],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/CleanupSettings.java[CleanupSettings],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchive.java[PlanArchive],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchiveRecovery.java[PlanArchiveRecovery],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanLocation.java[PlanLocation]
 
 Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PeriodicSweepTest.java[PeriodicSweepTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PendingEntryRecordsSweepTest.java[PendingEntryRecordsSweepTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StoreResidueSweepTest.java[StoreResidueSweepTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/FilesystemResidueSweepTest.java[FilesystemResidueSweepTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/SweepRunTest.java[SweepRunTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/CleanupSettingsTest.java[CleanupSettingsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveTest.java[PlanArchiveTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveRecoveryTest.java[PlanArchiveRecoveryTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanLocationTest.java[PlanLocationTest]
 
-Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_start_drain_and_recovery[Runtime Start Developer Guide § The Start Sequence, the Drain and the Recovery],
+Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_the_residue_sweeps_and_the_sweep_run[Runtime Start Developer Guide § The Residue Sweeps and the Sweep Run],
+link:../pm-runtime/doc/developer/runtime-config.adoc#_the_cleanup_settings[Runtime Configuration Developer Guide § The Cleanup Settings],
 link:../pm-core/doc/developer/core-store.adoc#_plan_archive[Scope Stores Developer Guide § The Plan Archive],
 link:../pm-core/doc/developer/core-store.adoc#_plan_location[Scope Stores Developer Guide § The Plan Location by Id],
 link:../pm-runtime/doc/adr/runtime-start/016-the-sweep-removes-pending-entry-residue-by-evidence.adoc[ADR runtime-start/016],
+link:../pm-runtime/doc/adr/runtime-start/027-a-retention-step-selects-by-end-evidence-and-age.adoc[ADR runtime-start/027],
+link:../pm-runtime/doc/adr/runtime-start/028-the-sweep-lists-and-applies-one-evidence-pass.adoc[ADR runtime-start/028],
+link:../pm-runtime/doc/adr/runtime-config/009-cleanup-settings-resolve-each-value-with-its-source.adoc[ADR runtime-config/009],
 link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109]
 
 [#PM-ARCH-11]
@@ -790,6 +810,32 @@ link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/020-an-incomplete-check-
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/021-the-comment-precedes-the-close-and-a-retry-reads-first.adoc[ADR provider-ci/021],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/022-the-closed-unsupported-answer-is-its-own-outcome.adoc[ADR provider-ci/022]
 
+Implementation (Forgejo as a CI provider: the issue source and the pull-request reads of the contract over the Forgejo
+REST API (`/api/v1`) with the native variant only — `ci.whoami` on `GET /user` with the token kind
+`forgejo_access_token`, `ci.issue-view` and `ci.issue-comment` with the guard that a pull-request number is no issue,
+`ci.pr-view` with its changed paths and the head's writability, and `ci.pr-observe` with `behind` derived from the
+forge's `merge_base` against `base.sha` (`null` while Forgejo computes it), `queue_state` `NOT_QUEUED` and
+`merge_queue_required` `null` because Forgejo has no merge queue, the auto-merge schedule unobservable; every other
+operation of the closed list answers the closed `unsupported` value until PLAN-PV-08, and the findings contract of
+Forgejo pull-request reviews is not built — operator decision of 2026-12-11. The host probe of the derived fact
+`ci_provider` is the module's too): module link:../pm-providers/pm-provider-forgejo/pom.xml[pm-provider-forgejo] with
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoClient.java[ForgejoClient],
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoCiProvider.java[ForgejoCiProvider],
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoHostProbe.java[ForgejoHostProbe],
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/HostProbeResult.java[HostProbeResult]
+
+Verified by: link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoClientTest.java[ForgejoClientTest],
+link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoCiProviderTest.java[ForgejoCiProviderTest]
+(the five shared observation rows, the closed `unsupported` set derived from `CiProvider` at run time),
+link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoHostProbeTest.java[ForgejoHostProbeTest],
+link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/AbsenceContractsTest.java[AbsenceContractsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/BuildGuardsIT.java[BuildGuardsIT] (the `provider` rule is unchanged)
+
+Documentation: link:../pm-providers/pm-provider-forgejo/doc/developer/provider-forgejo.adoc[The Forgejo Provider Developer Guide],
+link:../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/001-behind-is-derived-from-the-forges-own-fields-and-is-null-where-it-reports-none.adoc[ADR provider-forgejo/001],
+link:../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/002-the-host-probe-is-unauthenticated-https-only-and-signature-bound.adoc[ADR provider-forgejo/002],
+link:../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#derived-facts[Store Schemas § Derived Facts Store]
+
 Implementation (the last bullet, the archived plan records readable by their id and read only in the project's machine
 store: the plan archive writer that moves a plan's directory into `archive/<plan_id>/` as one rename, the recovery of a
 move a crash cut off, and the location of a plan by its id; the finalize steps, the sanity check, the pre-merge barrier,
@@ -920,6 +966,20 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/MetricsSchemaParityTest
 
 Documentation (the served models): link:../pm-core/doc/developer/core-store.adoc[Store Developer Guide],
 link:../pm-core/doc/adr/core-store/090-served-models-is-the-distinct-models-or-unmeasured.adoc[ADR core-store/090]
+
+Implementation (the Tokens section of the completion report, as far as `pm-workflow` carries it and PLAN-CL-21 built
+it: the total with its split and the plan's wall time, the figure per phase, per role with the harness, model and effort
+the role pins, per model and harness, per spend class — the waste of class `no_product` — and per cause class, and the
+coverage with the floor and the reason of every unmeasured task; every figure the one of `UsageAggregate`, derived from
+`PlanTokens`, and no cost, limit, budget line or projection):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/CompletionTokens.java[CompletionTokens]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/CompletionTokensTest.java[CompletionTokensTest]
+(each grouping against the aggregate of the same rows, the floor with its reason, the absence of cost, limit, budget and
+projection, the figures after a restart)
+
+Documentation: link:../pm-workflow/doc/developer/workflow-report.adoc[Operator Reports and the Completion Report Developer
+Guide]
 
 [#PM-WF-15]
 === PM-WF-15: Epic Creation, Server-Started Plans & Cross-Plan Merge Mutex
@@ -1433,6 +1493,30 @@ Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_report_journal
 Journal], link:../pm-runtime/doc/developer/runtime-start.adoc#_the_released_holds_report[Runtime Start Developer Guide § The
 Released Hold's Report], link:../pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc[ADR core-store/110]
 
+Implementation (the read side of the journal and the completion report, PLAN-CL-21: the unread list newest first and
+grouped by project, epic and plan with its count, the paged list of every state by cursor, marking one report, the ids
+named and all shown through the journal's one act, the opening of a detail that marks it read, the payloads of the
+`report.sent` and `report.read` events, the representation of a report with the addresses of its project, epic and plan
+and its `detail` link, and a report whose subject the cleanup deleted resolving to its tombstone's date; and the
+completion report of an ended plan — the eight outcomes with the reason the history states, the four port-read sections,
+the fix-balance seam, the duration, the pause the metrics `wait` rows sum to, the same report for an archived plan, the
+refusal of an unended plan and the tombstone of a deleted one; the routes, the stream and the representation types stay
+owed to the assembly): link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/ReportService.java[ReportService],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/ReportList.java[ReportList],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/ReportLinks.java[ReportLinks],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/PlanCompletionReport.java[PlanCompletionReport],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/CompletionSections.java[CompletionSections]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/ReportServiceTest.java[ReportServiceTest]
+(the unread list with its grouping, order and count, the deleted plan and epic subjects, the detail link, the two
+event payloads, each marking and the opening of a detail over the real journal, the pages by cursor),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/PlanCompletionReportTest.java[PlanCompletionReportTest]
+(one fixture per outcome, the four ports built and not built, the fix-balance seam, the pause from the wait rows and
+from the sleep span inside a wait, the archived plan, the unended, absent, faulty and unreadable plan, the tombstone)
+
+Documentation: link:../pm-workflow/doc/developer/workflow-report.adoc[Operator Reports and the Completion Report Developer
+Guide], link:../pm-workflow/doc/adr/workflow-report/001-the-report-views-live-in-workflow.adoc[ADR workflow-report/001]
+
 [#PM-WF-23]
 === PM-WF-23: Operator Acts on Plans and Epics
 
@@ -1488,6 +1572,31 @@ link:../pm-core/doc/adr/core-store/104-the-pause-is-a-typed-member-and-the-store
 link:../pm-workflow/doc/adr/workflow-engine/029-the-pause-points-hold-in-the-engine.adoc[ADR workflow-engine/029],
 link:../pm-workflow/doc/adr/workflow-task/007-the-acts-live-in-the-engine-and-the-runtime-operations-are-a-port.adoc[ADR workflow-task/007]
 
+Implementation (the plan's end: the typed outcome of the workflow state and its one classification by the plan's activity
+and pending condition; the operator's confirmation with its required reason, the pull request's choice and the facts of
+what the end stops; the end transaction that writes `plan.aborted` with its outcome, closes the pending waiver requests
+`cancelled`, archives the plan, releases its claimed lessons, ends its workers and cancels its jobs, and hands the report
+`plan.ended` over; the port's plan half, which the release of a project ends `released` and an integrity hold `aborted`;
+the merge section's explicit non-waiting set the pause act and the engine share): link:../pm-core/src/main/java/de/planmarshall/core/store/PlanOutcome.java[PlanOutcome],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanEndActs.java[PlanEndActs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanActivityActs.java[PlanActivityActs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/MergeSection.java[MergeSection],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/PlanWorkerEnding.java[PlanWorkerEnding]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/PlanOutcomeTest.java[PlanOutcomeTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveTest.java[PlanArchiveTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanEndActsTest.java[PlanEndActsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanActivityActsTest.java[PlanActivityActsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/WorkflowEngineTest.java[WorkflowEngineTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/PlanWorkerEndingTest.java[PlanWorkerEndingTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-task.adoc#_the_operators_end_of_a_plan[Task Protocol Developer Guide § The Operator's End of a Plan],
+link:../pm-core/doc/developer/core-store.adoc#_the_plan_outcome[Scope Stores Developer Guide § The Plan Outcome],
+link:../pm-workflow/doc/adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR workflow-task/008],
+link:../pm-workflow/doc/adr/workflow-engine/030-the-pause-drains-only-the-non-waiting-merge-states.adoc[ADR workflow-engine/030]
+
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides
 
@@ -1539,6 +1648,24 @@ link:../pm-workflow/doc/developer/workflow-verify.adoc#_declaration_bounds[Workf
 link:../pm-workflow/doc/adr/workflow-plan/015-axis-levels-and-overrides-carried-in-plan-facts.adoc[ADR workflow-plan/015],
 link:../pm-workflow/doc/adr/workflow-plan/021-the-landing-variant-is-checked-where-the-composition-binds-it.adoc[ADR workflow-plan/021],
 link:../pm-workflow/doc/adr/workflow-plan/022-an-unknown-project-answer-is-a-refusal.adoc[ADR workflow-plan/022],
+
+Implementation (the plan's settings and their change: each value read with the specification's source name and the
+document's revision, the per-role values resolved field by field over the plan's, the project's and the machine's level,
+a plan role configuration without a qualification record shown unqualified; the change validated — an enrolled harness, a
+model the catalogue allows, an available provider, a landing variant validated as for the project — composed by the
+event `override` under the position rule before the write, refused `position_not_contained` without writing, written at
+the operator's revision with `SettingsConflict` on an older one, and audited with its channel and device): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettings.java[PlanSettings],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettingsChange.java[PlanSettingsChange],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanAxisLevels.java[PlanAxisLevels],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanOverridesStore.java[PlanOverridesStore]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanSettingsTest.java[PlanSettingsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanSettingsChangeTest.java[PlanSettingsChangeTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanOverridesStoreTest.java[PlanOverridesStoreTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-plan.adoc#_a_plans_settings[Plan Instance Developer Guide § A Plan's Settings],
+link:../pm-core/doc/developer/core-store.adoc#_the_plan_overrides[Scope Stores Developer Guide § The Plan Overrides],
+link:../pm-workflow/doc/adr/workflow-plan/032-a-settings-change-composes-the-event-override.adoc[ADR workflow-plan/032]
 link:../pm-workflow/doc/adr/workflow-plan/023-the-landing-step-states-compose-into-the-finalize-phase.adoc[ADR workflow-plan/023],
 link:../pm-workflow/doc/adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR workflow-plan/029],
 link:../pm-runtime/doc/adr/runtime-config/005-plan-defaults-are-a-written-member-of-the-machine-configuration.adoc[ADR runtime-config/005],
@@ -2174,6 +2301,28 @@ link:../pm-providers/pm-provider-github/doc/developer/provider-github.adoc[`prov
 link:../pm-providers/pm-provider-gitlab/doc/developer/provider-gitlab.adoc[`provider-gitlab` Developer Guide § The Granted Reads Beyond the Project],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023]
 
+Implementation (Forgejo, the provider module of Codeberg and every Forgejo or Gitea forge, on the native variant only:
+`ci.whoami` on `GET /user` with the token kind `forgejo_access_token`, the issue source `ci.issue-view` and
+`ci.issue-comment` with the guard that a pull-request number is no issue, the pull-request reads `ci.pr-view` and
+`ci.pr-observe`, the closed `unsupported` answer for every other operation of the list until PLAN-PV-08, and the
+unauthenticated host probe of the derived fact `ci_provider`; the findings contract of Forgejo pull-request reviews is
+not built — operator decision of 2026-12-11): module
+link:../pm-providers/pm-provider-forgejo/pom.xml[pm-provider-forgejo] with
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoClient.java[ForgejoClient],
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoCiProvider.java[ForgejoCiProvider],
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoHostProbe.java[ForgejoHostProbe],
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/HostProbeResult.java[HostProbeResult]
+
+Verified by: link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoClientTest.java[ForgejoClientTest],
+link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoCiProviderTest.java[ForgejoCiProviderTest],
+link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoHostProbeTest.java[ForgejoHostProbeTest],
+link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/AbsenceContractsTest.java[AbsenceContractsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/BuildGuardsIT.java[BuildGuardsIT] (the `provider` rule, unchanged)
+
+Documentation: link:../pm-providers/pm-provider-forgejo/doc/developer/provider-forgejo.adoc[The Forgejo Provider Developer Guide],
+link:../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/001-behind-is-derived-from-the-forges-own-fields-and-is-null-where-it-reports-none.adoc[ADR provider-forgejo/001],
+link:../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/002-the-host-probe-is-unauthenticated-https-only-and-signature-bound.adoc[ADR provider-forgejo/002]
+
 [#PM-EXEC-6]
 === PM-EXEC-6: Adaptive Build Timeouts, Coverage Parsing & Gate Honesty
 
@@ -2265,6 +2414,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineVerdictEngine.j
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/build/GateCoverageTest.java[GateCoverageTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/GateFactsSchemaParityTest.java[GateFactsSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/TestScopeDivergenceTest.java[TestScopeDivergenceTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/SkippedTestTest.java[SkippedTestTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictEngineTest.java[BaselineVerdictEngineTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictMatchTest.java[BaselineVerdictMatchTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/FailureFingerprintTest.java[FailureFingerprintTest]
@@ -2275,6 +2425,27 @@ link:../pm-core/doc/adr/core-build/015-the-parsed-build-carries-the-skipped-test
 link:../pm-core/doc/adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR core-build/016],
 link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR core-build/017],
 link:../pm-core/doc/adr/core-build/018-the-skipped-test-record-drops-an-unlabelled-line-and-the-parsers-derive-one-module.adoc[ADR core-build/018]
+
+Implementation (the examined population and the untracked side state of `pm-core` package `core.build`: the modules a
+parsed build says it compiled and tested, carried on `ParsedBuild` and read from each family's own log lines, with the
+pure check that names every footprint module a run never examined and never passes a population the log did not name; the
+compiled artifact pattern table, the pure filter from a worktree's ignored listing to the gate's `side_state` with the
+100-path bound and the total count, and the seam the listing arrives through. Not implemented yet: the settlement step
+that attaches the population verdict and the side state to the gate facts and stamps the ledger, the call of the
+`git.status` operation in the assembly, and the completion-report listing of a plan that lands without CI):
+link:../pm-core/src/main/java/de/planmarshall/core/build/ExaminedPopulation.java[ExaminedPopulation],
+link:../pm-core/src/main/java/de/planmarshall/core/build/PopulationCheck.java[PopulationCheck],
+link:../pm-core/src/main/java/de/planmarshall/core/build/ArtifactPatternTable.java[ArtifactPatternTable],
+link:../pm-core/src/main/java/de/planmarshall/core/build/SideStateFilter.java[SideStateFilter],
+link:../pm-core/src/main/java/de/planmarshall/core/build/IgnoredPathSource.java[IgnoredPathSource]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/build/PopulationCheckTest.java[PopulationCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/ArtifactPatternTableTest.java[ArtifactPatternTableTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/SideStateFilterTest.java[SideStateFilterTest]
+
+Documentation: link:../pm-core/doc/developer/core-build.adoc#_the_examined_population[Build Output Parsers Developer Guide § The examined population],
+link:../pm-core/doc/developer/core-build.adoc#_the_untracked_side_state[Build Output Parsers Developer Guide § The untracked side state],
+link:../pm-core/doc/adr/core-build/019-the-examined-population-and-the-artifact-pattern-table.adoc[ADR core-build/019]
 
 == link:../../plan-marshall-documentation/doc/requirements/07-credentials.adoc[Credentials]
 
@@ -2855,6 +3026,18 @@ link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/g
 (the diffs of a merge request cut by the page cap, and a rate limit with its reset instant)
 
 Documentation: link:../pm-providers/pm-provider-http/doc/developer/provider-http.adoc[Developer Guide § The Shared HTTP Base (`provider.http`)], link:../pm-providers/pm-provider-http/doc/adr/provider-http/001-neutral-class-names.adoc[ADR provider-http/001], link:../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-http[Module Structure § `pm-provider-http`]
+
+Implementation (the Forgejo module's outbound calls over `cui-http`, both through the shared HTTP base: the
+authenticated client of the CI operations, pinned to the forge's origin and carrying the bearer token only there, and
+the unauthenticated host probe of a candidate host — HTTPS only, no credential and no `Authorization` header, and no
+redirect to another origin followed): link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoClient.java[ForgejoClient],
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoHostProbe.java[ForgejoHostProbe]
+
+Verified by: link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoClientTest.java[ForgejoClientTest],
+link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoHostProbeTest.java[ForgejoHostProbeTest] (the version read, a cross-origin redirect refused, no `Authorization` header on a probe),
+link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/AbsenceContractsTest.java[AbsenceContractsTest]
+
+Documentation: link:../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/002-the-host-probe-is-unauthenticated-https-only-and-signature-bound.adoc[ADR provider-forgejo/002]
 
 [#PM-TECH-3]
 === PM-TECH-3: GraalVM Native Executable & Startup/Memory Bounds
@@ -4766,6 +4949,16 @@ link:../pm-core/src/test/java/de/planmarshall/core/role/qualification/DecisionCa
 Documentation: link:../pm-core/doc/developer/core-role.adoc[Role Developer Guide] (§ Role Qualification, § The Decision Calibration Record), link:../pm-workflow/doc/developer/workflow-model.adoc[The One Model Caller Developer Guide] (§ The Grading Run and the Qualification Lookup), link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervisor Developer Guide] (§ The Grading Adapter), link:../pm-core/doc/adr/core-role/007-the-grading-adapter-offers-through-ports.adoc[ADR core-role/007], link:../pm-core/doc/adr/core-role/009-the-offered-item-task-carries-its-closing-reason.adoc[ADR core-role/009], link:../pm-runtime/doc/adr/runtime-worker/027-the-grading-run-reads-live-generations-and-releases-its-checkouts.adoc[ADR runtime-worker/027], link:../pm-core/doc/adr/core-role/003-qualification-measurements-decided-at-every-check.adoc[ADR core-role/003], link:../pm-core/doc/adr/core-role/004-grading-through-ports-not-a-worker-runtime.adoc[ADR core-role/004], link:../pm-core/doc/adr/core-role/006-grading-records-persist-the-total-only.adoc[ADR core-role/006], link:../pm-core/doc/adr/core-role/008-the-judge-check-gates-the-grading.adoc[ADR core-role/008], link:../pm-workflow/doc/adr/workflow-model/002-the-grading-run-in-workflow-model.adoc[ADR workflow-model/002],
 link:../pm-core/doc/adr/core-role/010-the-declaration-digest-input-is-canonical-json.adoc[ADR core-role/010],
 link:../pm-core/doc/adr/core-role/011-the-calibration-store-reads-the-project-set-only.adoc[ADR core-role/011]
+
+The qualification digest's binding to the harness profile (PM-WATCH-DISP-88, PLAN-CL-35):
+
+Implementation: link:../pm-core/src/main/java/de/planmarshall/core/role/HarnessProfile.java[HarnessProfile] (the `profileDigest` component, filled by `of(LoadedProfile)` from the loaded document's digest), link:../pm-core/src/main/java/de/planmarshall/core/role/EffectiveRole.java[EffectiveRole] (it carries the digest into the qualification digest), link:../pm-core/src/main/java/de/planmarshall/core/role/RoleDigests.java[RoleDigests] (the `profile_digest` member of the qualification `configuration`), link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/GradedConfiguration.java[GradedConfiguration] (the record's graded members), link:../pm-core/src/main/resources/de/planmarshall/core/role/qualification/qualification-record.schema.json[qualification-record.schema.json] (the required member) and link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/RecordedQualification.java[RecordedQualification] (a record its codec refuses counts as no valid record)
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/role/RoleProfileDigestGuardTest.java[RoleProfileDigestGuardTest] (the guard: a compiled, a machine and a project profile of one `harness_id` give three qualification digests, each carrying its document's digest, another harness's profile leaves it equal, and the machine configuration the role reads carries no profile fact), link:../pm-core/src/test/java/de/planmarshall/core/role/RoleDigestTest.java[RoleDigestTest] (a profile digest that differs alone changes only the qualification digest, the configuration digest as the matched control), link:../pm-core/src/test/java/de/planmarshall/core/role/qualification/QualificationRecordCodecTest.java[QualificationRecordCodecTest] (the member written and read, and a record without it refused naming `profile_digest`), link:../pm-core/src/test/java/de/planmarshall/core/role/qualification/QualificationRecordSchemaParityTest.java[QualificationRecordSchemaParityTest] (the configuration members and the required `profile_digest` against the schema file), link:../pm-workflow/src/test/java/de/planmarshall/workflow/model/RecordedQualificationTest.java[RecordedQualificationTest] (a record without `profile_digest` counts as no valid record, beside the record that stays valid) and link:../pm-workflow/src/test/java/de/planmarshall/workflow/model/RoleGraderTest.java[RoleGraderTest] (the written record carries the plan's profile digest)
+
+Still owed (the job record, `PM-WATCH-JOB-46`): the launched worker's job record does not yet carry the `profile_digest` the role's qualification binds; `LaunchComposer`'s worker block is where it goes, and the connection-override control of the watch is not modelled here (`MachineConfiguration` projects only `harnesses.default`).
+
+Documentation: link:../pm-core/doc/developer/core-role.adoc[Role Developer Guide] (§ The Two Digests), link:../pm-workflow/doc/developer/workflow-model.adoc[The One Model Caller Developer Guide] (§ The Grading Run and the Qualification Lookup), link:../pm-core/doc/adr/core-role/002-two-digests-over-the-effective-values.adoc[ADR core-role/002], link:../doc/implementation-watch/model-work.adoc#PM-WATCH-DISP-88[Implementation Watch § PM-WATCH-DISP-88]
 
 The weights identity of an endpoint harness (Harness Profiles § Weights Identity): the identity of every allowed model's
 weights is read at enrolment, at every start of the runtime and at every project setup run, recorded beside the model in

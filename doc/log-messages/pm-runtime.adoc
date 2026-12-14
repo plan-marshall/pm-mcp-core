@@ -115,6 +115,7 @@
 |PM_RUNTIME-163 |The measured facts of stage '%s' could not be read
 |PM_RUNTIME-164 |The isolation cleanup did not enter the replaced component '%s'
 |PM_RUNTIME-165 |The session id of the first job is no plain token (%s characters), the resume stays unmeasured
+|PM_RUNTIME-166 |Unenrolment could not mark the project store, its identity record is unreadable: %s
 |===
 
 === ERROR Level (200-299)
