@@ -57,6 +57,8 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-14 — **Chat-epic extraction: wait** (operator: "A", handle-open item 2). The chat plans (PLAN-CL-75, -76 and those that follow them) stay in this epic while PLAN-CL-40, -59, -33 and -43 are unshipped. Follow-up named: re-check the extraction once PLAN-CL-40 and PLAN-CL-59 have shipped.
+
 - 2026-12-14 — **Chat-contract answers of the `ui-improvements` epic go to the owning outline** (operator: "A", handle-open item 1): the three open answers are R07 decisions of PLAN-CL-76 (PLAN-CL-34 points to it), asked at its outline; no new plan, no new deliverable. Follow-up named: send the reply to the sender after that outline.
 
 - 2026-12-14 — **Handle-open: one item decided** (orchestrator, confidence 95 over threshold 70): the carried defect "PLAN-CL-70: the job-root link and the hollow hold of the 287 landing" is retired on its positive account, PLAN-CL-70 merged as #899 (`15c5f178b`); the item is marked in place. No follow-up plan: the landing's own majors were placed in PLAN-CL-92 and PLAN-CL-72 on 2026-12-13. Presented to the operator, one per turn: the three chat-contract answers, the chat-epic extraction, the CL-81 ZWJ question.
