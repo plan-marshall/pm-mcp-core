@@ -335,10 +335,12 @@ the source branch. A fork's head is addressed by its owner. A list the page cap 
 == The Pull-Request Close and the Run Cancel (`ci.pr-close`, `ci.cancel-run`)
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13]_
 
-`closePullRequest(PullRequestRef, String reason)` closes one pull request with a comment that names the reason, never
-merges it and leaves its head branch alone. The comment is posted first and the pull request is closed afterwards; an
-already-closed pull request is `ALREADY_CLOSED`, a merged one is `REJECTED` and is not touched, and a retry after a close that took
-effect reads the state first, so it posts no second comment. A comment that was posted and a close that failed is
+`closePullRequest(PullRequestRef, String reason)` closes one pull request with a marked reason comment
+(`<!-- plan-marshall:ci.pr-close -->`), never merges it and leaves its head branch alone. The comment is posted first and
+the pull request is closed afterwards; an already-closed pull request is `ALREADY_CLOSED`, a merged one is `REJECTED`
+and is not touched, and when still open a retry reads bounded existing comments for the marker first so it reuses the
+existing comment and posts no second one (if that read is cut before finding the marker, it posts nothing new and answers
+`COMMENT_POSTED_CLOSE_FAILED` with `null` comment id). A comment that was posted and a close that failed is
 `COMMENT_POSTED_CLOSE_FAILED`. `cancelRun(RepositoryRef, String commitSha)` cancels the runs of one head commit that are
 still in progress or queued and answers the runs it cancelled, the runs that had already finished and the runs it could
 not cancel with their cause; a run of another head is not listed at all (module ADR `provider-ci/021`). GitHub closes

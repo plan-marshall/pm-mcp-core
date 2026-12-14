@@ -96,9 +96,18 @@ class CiOperationValuesTest {
                 () -> assertEquals(id, PullRequestClosure.closed(id).commentId(), "the comment id is carried"),
                 () -> assertEquals(PullRequestClosure.Outcome.ALREADY_CLOSED,
                         PullRequestClosure.alreadyClosed().outcome(), "the already-closed outcome is carried"),
+                () -> assertEquals(PullRequestClosure.Outcome.COMMENT_POSTED_CLOSE_FAILED,
+                        PullRequestClosure.commentPostedCloseFailedUnknown().outcome(),
+                        "unknown close-failed outcome is kept"),
+                () -> assertTrue(PullRequestClosure.matchesCloseReason(
+                        PullRequestClosure.markedReason("plan cancelled"), "plan cancelled"),
+                        "marked reason matches its own text"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new PullRequestClosure(PullRequestClosure.Outcome.CLOSED, null),
-                        "a posted comment carries its id"));
+                        "a posted comment carries its id"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> PullRequestClosure.commentPostedCloseFailed(" "),
+                        "a blank comment id is always refused"));
     }
 
     @Test

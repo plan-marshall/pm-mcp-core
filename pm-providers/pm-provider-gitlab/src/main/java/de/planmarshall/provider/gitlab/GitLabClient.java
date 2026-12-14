@@ -825,6 +825,43 @@ public final class GitLabClient {
                 .orElseGet(() -> Result.of(Result.Outcome.FAILED, NOTE_WITHOUT_ID));
     }
 
+    /**
+     * One existing note on a merge request, as the close retry checks.
+     *
+     * @param id   the note id
+     * @param body the note body
+     */
+    public record NoteRow(String id, String body) {
+    }
+
+    /**
+     * Lists notes of one merge request ({@code GET /projects/{id}/merge_requests/{iid}/notes}), bounded by
+     * {@value #MAX_LABEL_PAGES} pages.
+     *
+     * @param iid the merge request iid
+     * @return the notes, with {@link Result#complete()} {@code false} if the page cap cut the read
+     */
+    public Result<List<NoteRow>> mergeRequestNotes(long iid) {
+        PagedResult pages = http.getAll(project + MERGE_REQUESTS + iid + NOTES + "?per_page=100", MAX_LABEL_PAGES);
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
+            return Result.failed(pages.last());
+        }
+        var rows = new ArrayList<NoteRow>();
+        for (String page : pages.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> notes)) {
+                return Result.of(Result.Outcome.FAILED, "a note list page is not a JSON array");
+            }
+            for (Object note : notes) {
+                Optional<String> id = text(note, "id");
+                if (id.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED, NOTE_WITHOUT_ID);
+                }
+                rows.add(new NoteRow(id.get(), Json.string(note, "body").orElse("")));
+            }
+        }
+        return Result.ok(List.copyOf(rows), pages.complete());
+    }
+
     private static Result<CreatedPayload> created(Response response) {
         if (!response.isOk()) {
             return Result.failed(response);

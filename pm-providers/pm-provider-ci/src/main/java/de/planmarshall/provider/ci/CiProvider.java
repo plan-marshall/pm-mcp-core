@@ -282,16 +282,19 @@ public interface CiProvider {
      * The operation {@code ci.pr-close}: closing one pull request (a merge request on GitLab) with a comment that names
      * the reason, never merging it and leaving its head branch alone.
      * <p>
-     * The comment is posted first and the pull request is closed afterwards. An already-closed pull request is
-     * {@link PullRequestClosure.Outcome#ALREADY_CLOSED}, and a retry after a close that took effect reads the state
-     * first, so it posts no second comment. A merged pull request is {@link Result.Outcome#REJECTED} and is not touched. A posted comment whose close
-     * failed is {@link PullRequestClosure.Outcome#COMMENT_POSTED_CLOSE_FAILED}. A pull request on another origin is
+     * The comment carries the {@link PullRequestClosure#CLOSE_MARKER} marker and is posted first, with the pull request
+     * closed afterwards. An already-closed pull request is {@link PullRequestClosure.Outcome#ALREADY_CLOSED}, and a
+     * retry reads the state first and checks bounded existing comments before posting when still open so it never posts
+     * a second reason comment; if that comment read is cut, it posts nothing new and answers
+     * {@link PullRequestClosure.Outcome#COMMENT_POSTED_CLOSE_FAILED} with a {@code null} comment id. A merged pull
+     * request is {@link Result.Outcome#REJECTED} and is not touched. A posted comment whose close failed is
+     * {@link PullRequestClosure.Outcome#COMMENT_POSTED_CLOSE_FAILED}. A pull request on another origin is
      * {@link Result.Outcome#REJECTED} before anything is sent, and a blank reason is
      * {@link Result.Outcome#REJECTED} too.
      *
      * @param pullRequest the pull request to close
      * @param reason      the comment that names the reason; never blank
-     * @return the closed outcome with the posted comment's id
+     * @return the closed outcome with the posted comment's id when known
      */
     Result<PullRequestClosure> closePullRequest(PullRequestRef pullRequest, String reason);
 

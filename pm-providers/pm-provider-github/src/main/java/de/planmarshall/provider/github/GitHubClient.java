@@ -633,6 +633,46 @@ public final class GitHubClient {
     }
 
     /**
+     * One existing comment on a pull request or issue, as the close retry checks.
+     *
+     * @param id   the comment id
+     * @param body the comment body
+     */
+    public record CommentRow(String id, String body) {
+    }
+
+    /**
+     * Lists comments on an issue or pull request ({@code GET /repos/{owner}/{repo}/issues/{number}/comments}),
+     * bounded by {@value #MAX_RUN_PAGES} pages.
+     *
+     * @param owner  the repository owner
+     * @param name   the repository name
+     * @param number the issue or pull request number
+     * @return the comments, with {@link Result#complete()} {@code false} if the page cap cut the read
+     */
+    public Result<List<CommentRow>> issueComments(String owner, String name, int number) {
+        PagedResult pages = http.getAll(REPOS + owner + "/" + name + ISSUES + number + "/comments?per_page=100",
+                MAX_RUN_PAGES);
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
+            return Result.failed(pages.last());
+        }
+        var rows = new ArrayList<CommentRow>();
+        for (String page : pages.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> comments)) {
+                return Result.of(Result.Outcome.FAILED, "a comment list page is not a JSON array");
+            }
+            for (Object comment : comments) {
+                Optional<String> id = text(comment, "id");
+                if (id.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED, "a comment entry carries no id");
+                }
+                rows.add(new CommentRow(id.get(), Json.string(comment, "body").orElse("")));
+            }
+        }
+        return Result.ok(List.copyOf(rows), pages.complete());
+    }
+
+    /**
      * Reads the App's own identity; the client must be authenticated with the App JWT.
      *
      * @return the App's slug and id; {@code AUTH_FAILED} for a refused App JWT

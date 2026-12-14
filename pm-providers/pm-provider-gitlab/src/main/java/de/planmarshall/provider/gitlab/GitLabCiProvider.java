@@ -448,11 +448,27 @@ public final class GitLabCiProvider implements CiProvider {
     }
 
     private static Result<PullRequestClosure> commentThenClose(GitLabClient client, long iid, String reason) {
-        Result<String> comment = client.mergeRequestComment(iid, reason);
-        if (!comment.isOk()) {
-            return comment.asFailure();
+        Result<List<GitLabClient.NoteRow>> existing = client.mergeRequestNotes(iid);
+        if (!existing.isOk()) {
+            return existing.asFailure();
         }
-        String commentId = Objects.requireNonNull(comment.value());
+        Optional<String> existingId = Objects.requireNonNull(existing.value()).stream()
+                .filter(row -> PullRequestClosure.matchesCloseReason(row.body(), reason))
+                .map(GitLabClient.NoteRow::id)
+                .findFirst();
+        if (existingId.isEmpty() && !existing.complete()) {
+            return Result.ok(PullRequestClosure.commentPostedCloseFailedUnknown(), false);
+        }
+        String commentId;
+        if (existingId.isPresent()) {
+            commentId = existingId.get();
+        } else {
+            Result<String> comment = client.mergeRequestComment(iid, PullRequestClosure.markedReason(reason));
+            if (!comment.isOk()) {
+                return comment.asFailure();
+            }
+            commentId = Objects.requireNonNull(comment.value());
+        }
         Result<Boolean> close = client.closeMergeRequest(iid);
         return close.isOk() ? Result.ok(PullRequestClosure.closed(commentId))
                 : Result.ok(PullRequestClosure.commentPostedCloseFailed(commentId));

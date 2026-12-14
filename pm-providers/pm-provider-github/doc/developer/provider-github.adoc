@@ -312,8 +312,10 @@ repository's owner, so a fork's branch is addressed by its owner.
 === The Close and the Run Cancel
 
 `closePullRequest` reads the pull request's state first (`GET .../pulls/{n}`): a merged one is `REJECTED`, an
-already-closed one is `ALREADY_CLOSED`, and an open one gets the reason comment (`POST .../issues/{n}/comments`) and is
-then closed (`PATCH .../pulls/{n}` with `state: closed`). A retry after a close that took effect reads the state first, so it posts no second comment;
+already-closed one is `ALREADY_CLOSED`, and an open one reads bounded existing comments (`GET .../issues/{n}/comments`),
+posts the marked reason comment (`POST .../issues/{n}/comments`) if absent, and is then closed (`PATCH .../pulls/{n}`
+with `state: closed`). Both a closed state on retry and an existing marker comment avoid posting a second comment, while
+a cut comment read posts nothing new and answers `COMMENT_POSTED_CLOSE_FAILED` with `null` comment id;
 a posted comment whose close failed is `COMMENT_POSTED_CLOSE_FAILED` (module ADR `provider-ci/021`).
 `cancelRun` reads `GET .../actions/runs?head_sha={sha}` and cancels each run of that head still in progress or queued
 (`POST .../actions/runs/{id}/cancel`); a finished run is reported as finished and a run of another head is filtered out.

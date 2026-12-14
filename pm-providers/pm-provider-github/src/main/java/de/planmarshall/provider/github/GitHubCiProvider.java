@@ -483,7 +483,8 @@ public final class GitHubCiProvider implements CiProvider {
         var entries = Objects.requireNonNull(rows.value()).stream()
                 .map(row -> new PullRequestLookup.Entry(new PullRequestRef(repository, row.number()), row.state()))
                 .toList();
-        return Result.ok(new PullRequestLookup(entries, rows.complete()));
+        var lookup = new PullRequestLookup(entries, rows.complete());
+        return Result.ok(lookup, lookup.complete());
     }
 
     @Override
@@ -499,7 +500,7 @@ public final class GitHubCiProvider implements CiProvider {
         String owner = repository.ownerOrPath();
         String name = repository.name();
         GitHubClient writer = userClient();
-        // a retry reads the state first, so it posts no second comment
+        // a retry reads the state first, so it posts no second comment when closed or when a marked comment exists
         Result<PullRequest.State> state = writer.pullRequestState(owner, name, pullRequest.number());
         if (!state.isOk()) {
             return state.asFailure();
@@ -513,11 +514,28 @@ public final class GitHubCiProvider implements CiProvider {
 
     private static Result<PullRequestClosure> commentThenClose(GitHubClient writer, String owner, String name,
             int number, String reason) {
-        Result<String> comment = writer.postComment(owner, name, number, reason);
-        if (!comment.isOk()) {
-            return comment.asFailure();
+        Result<List<GitHubClient.CommentRow>> existing = writer.issueComments(owner, name, number);
+        if (!existing.isOk()) {
+            return existing.asFailure();
         }
-        String commentId = Objects.requireNonNull(comment.value());
+        Optional<String> existingId = Objects.requireNonNull(existing.value()).stream()
+                .filter(row -> PullRequestClosure.matchesCloseReason(row.body(), reason))
+                .map(GitHubClient.CommentRow::id)
+                .findFirst();
+        if (existingId.isEmpty() && !existing.complete()) {
+            return Result.ok(PullRequestClosure.commentPostedCloseFailedUnknown(), false);
+        }
+        String commentId;
+        if (existingId.isPresent()) {
+            commentId = existingId.get();
+        } else {
+            Result<String> comment = writer.postComment(owner, name, number,
+                    PullRequestClosure.markedReason(reason));
+            if (!comment.isOk()) {
+                return comment.asFailure();
+            }
+            commentId = Objects.requireNonNull(comment.value());
+        }
         Result<Boolean> close = writer.closePullRequest(owner, name, number);
         return close.isOk() ? Result.ok(PullRequestClosure.closed(commentId))
                 : Result.ok(PullRequestClosure.commentPostedCloseFailed(commentId));

@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -54,6 +55,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The GitHub CI provider's new operations against a mock GitHub API: the check read with its completeness, the
@@ -392,7 +394,9 @@ class GitHubCiOperationsTest {
 
         Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", null);
 
-        assertFalse(result.value().complete(), "a cut list is reported incomplete");
+        assertAll("the cut pull-request list",
+                () -> assertFalse(result.value().complete(), "a cut list is reported incomplete"),
+                () -> assertFalse(result.complete(), "a cut lookup mirrors Result.complete"));
     }
 
     @Test
@@ -408,18 +412,24 @@ class GitHubCiOperationsTest {
     }
 
     @Test
-    @DisplayName("closePullRequest posts the reason comment and closes the pull request")
+    @DisplayName("closePullRequest posts the marked reason comment and closes the pull request")
     void closePostsCommentThenCloses() {
         on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100", json("[]"));
         on("POST", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments", json("{\"id\":991}"));
         patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
 
         Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, "closing the plan");
 
+        var postedBody = (Map<?, ?>) bodyOf(routing.requests().stream()
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
+                .findFirst().orElseThrow());
         assertAll("the closed pull request",
                 () -> assertTrue(result.isOk(), "the close is an OK result"),
                 () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(), "the pull request is closed"),
-                () -> assertEquals("991", result.value().commentId(), "the comment id is carried"));
+                () -> assertEquals("991", result.value().commentId(), "the comment id is carried"),
+                () -> assertEquals(PullRequestClosure.markedReason("closing the plan"), postedBody.get("body"),
+                        "the comment carries the operation marker"));
     }
 
     @Test
@@ -449,10 +459,11 @@ class GitHubCiOperationsTest {
     }
 
     @Test
-    @DisplayName("a retry after a failed close posts no second comment")
+    @DisplayName("a retry after a failed close that closed stops without posting a second comment")
     void retryAfterFailedClosePostsNoSecondComment() {
         on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
         on("GET", PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100", json("[]"));
         on("POST", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments", json("{\"id\":991}"));
         patches.put(PULL_PATH, httpError(500, "{\"message\":\"boom\"}"));
 
@@ -460,13 +471,71 @@ class GitHubCiOperationsTest {
         Result<PullRequestClosure> retried = provider.closePullRequest(PULL_REQUEST, "closing the plan");
 
         long comments = routing.requests().stream()
-                .filter(request -> request.getTarget().endsWith("/comments")).count();
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
+                .count();
         assertAll("the retried close",
                 () -> assertSame(PullRequestClosure.Outcome.COMMENT_POSTED_CLOSE_FAILED, failed.value().outcome(),
                         "a posted comment whose close failed is reported"),
                 () -> assertSame(PullRequestClosure.Outcome.ALREADY_CLOSED, retried.value().outcome(),
                         "the retry reads the closed state"),
                 () -> assertEquals(1, comments, "the retry posts no second comment"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {422, 429, 500})
+    @DisplayName("a retry while still open after close failure reuses the marked comment and closes")
+    void retryWhileStillOpenReusesMarkedComment(int closeFailureStatus) {
+        String reason = "closing the plan";
+        String existingComments = "[{\"id\":991,\"body\":"
+                + Json.write(PullRequestClosure.markedReason(reason)) + "}]";
+        on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100", json("[]"));
+        on("POST", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments", json("{\"id\":991}"));
+        patches.put(PULL_PATH, Routing.response(closeFailureStatus, "{\"message\":\"close failed\"}",
+                closeFailureStatus == 429 ? Map.of("Retry-After", "5") : Map.of()));
+
+        Result<PullRequestClosure> first = provider.closePullRequest(PULL_REQUEST, reason);
+
+        on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100", json(existingComments));
+        patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
+
+        Result<PullRequestClosure> retry = provider.closePullRequest(PULL_REQUEST, reason);
+
+        long commentPosts = routing.requests().stream()
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
+                .count();
+        assertAll("the open-PR close retry after " + closeFailureStatus,
+                () -> assertSame(PullRequestClosure.Outcome.COMMENT_POSTED_CLOSE_FAILED, first.value().outcome(),
+                        "first failed close reports comment posted"),
+                () -> assertSame(PullRequestClosure.Outcome.CLOSED, retry.value().outcome(),
+                        "retry closes using the existing comment"),
+                () -> assertEquals("991", retry.value().commentId(), "retry preserves the first comment id"),
+                () -> assertEquals(1, commentPosts, "retry never posts a duplicate comment"));
+    }
+
+    @Test
+    @DisplayName("a retry whose comment read is cut posts nothing new and returns unknown comment")
+    void retryWithCutCommentsPostsNothingNew() {
+        on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100",
+                Routing.response(200, "[{\"id\":100,\"body\":\"unrelated comment\"}]",
+                        Map.of("Content-Type", "application/json",
+                                "Link", "<https://other.example/next>; rel=\"next\"")));
+
+        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, "closing the plan");
+
+        long commentPosts = routing.requests().stream()
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
+                .count();
+        assertAll("the cut comment read on close",
+                () -> assertTrue(result.isOk(), "cut read answers with closure value"),
+                () -> assertSame(PullRequestClosure.Outcome.COMMENT_POSTED_CLOSE_FAILED, result.value().outcome(),
+                        "cut read refuses posting a second comment"),
+                () -> assertNull(result.value().commentId(), "unknown comment leaves commentId null"),
+                () -> assertFalse(result.complete(), "cut close retry reports incomplete Result"),
+                () -> assertEquals(0, commentPosts, "cut read posts no new reason comment"),
+                () -> assertTrue(patchRequests.isEmpty(), "cut read does not close on a guess"));
     }
 
     @Test
@@ -715,6 +784,7 @@ class GitHubCiOperationsTest {
     @DisplayName("closePullRequest propagates a failed reason comment")
     void closeCommentFailurePropagates() {
         on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100", json("[]"));
         on("POST", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments", httpError(500, "{}"));
 
         assertAll("the failed comment",
