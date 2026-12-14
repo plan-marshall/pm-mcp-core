@@ -3,7 +3,9 @@
 
 == Status
 
-Accepted
+Accepted. Amended 2026-12-13 by ADR core-store/104: the `View` no longer takes a paused flag; the detector derives the
+paused fact from the status's stored `pause` record, so a paused or pausing plan is never stalled without a caller saying
+so.
 
 == Date
 

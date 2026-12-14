@@ -55,6 +55,7 @@ import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.ProgressAwakeClock;
 import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatus.CallFrame;
@@ -86,7 +87,8 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * <p>
  * The rows of {@code awaitedEvents} and {@code instanceVersions} fix their {@code updatedAt} to 2020-01-01 instead of
  * deriving it from {@code lastProgress}: an instant before any drawn progress keeps every row idle whatever the seed, so
- * no row turns on the threshold — {@code awaitedEvents} then decides by its awaited, paused, held or ended predicate, and
+ * no row turns on the threshold — {@code awaitedEvents} then decides by its awaited, held, ended or stored-pause
+ * predicate, and
  * {@code instanceVersions} by the version it carries. The detector reads that instant only as the anchor of the idle
  * span — the absolute date never matters, only its distance from the read's {@code now} — so a relative instant would let
  * a row fall below the threshold without changing what either row asserts.
@@ -258,6 +260,16 @@ class StalledScopeDetectorTest {
                 .retained(Map.of());
     }
 
+    /** @return the pause record of an act that reached its point at the given instant */
+    private static PlanPauseRecord pausedAt(Instant at) {
+        return PlanPauseRecord.builder()
+                .point(PlanPauseRecord.AFTER_TASK)
+                .requestedAt(at)
+                .reachedAt(at)
+                .channel(PlanPauseRecord.CLI)
+                .build();
+    }
+
     /** @return a call frame whose call-site state id is the given one; the other members are generated fixture data */
     private CallFrame frame(String callSite) {
         return frameAt(callSite, lastProgress);
@@ -321,39 +333,40 @@ class StalledScopeDetectorTest {
         var role = "reviewer";
         return Stream.of(
                 Arguments.of("an active job", planAt(localPlan, localAt).activeJobs(Map.of(kind,
-                                new JobEntry(jobId, kind, "running", localAt))).build(), false,
+                                new JobEntry(jobId, kind, "running", localAt))).build(),
                         false, false, false),
                 Arguments.of("an active job binding", planAt(localPlan, localAt).activeJob(
-                                new WorkflowStatus.ActiveJob(STATE, jobId)).build(), false,
+                                new WorkflowStatus.ActiveJob(STATE, jobId)).build(),
                         false, false, false),
-                Arguments.of("a CI or review wait", planAt(localPlan, localAt).build(), false, false, false, true),
+                Arguments.of("a CI or review wait", planAt(localPlan, localAt).build(), false, false, true),
                 Arguments.of("a queued task", planAt(localPlan, localAt).activeTasks(Map.of(role,
-                                new TaskEntry(taskId, role, "queued", null, null))).build(), false, false,
+                                new TaskEntry(taskId, role, "queued", null, null))).build(), false,
                         false, false),
                 Arguments.of("a leased task", planAt(localPlan, localAt).activeTasks(Map.of(role,
-                                new TaskEntry(taskId, role, "leased", null, null))).build(), false, false,
+                                new TaskEntry(taskId, role, "leased", null, null))).build(), false,
                         false, false),
                 Arguments.of("a pending condition", planAt(localPlan, localAt).pendingCondition(
-                                new PendingCondition("job_incomplete", 0, null, "{}", localAt)).build(), false, false,
+                                new PendingCondition("job_incomplete", 0, null, "{}", localAt)).build(), false,
                         false, false),
-                Arguments.of("an operator wait", planAt(localPlan, localAt).build(), false, true, false, false),
-                Arguments.of("a pause", planAt(localPlan, localAt).build(), true, false, false, false),
-                Arguments.of("another hold", planAt(localPlan, localAt).build(), false, false, true, false),
+                Arguments.of("an operator wait", planAt(localPlan, localAt).build(), true, false, false),
+                Arguments.of("a pause", planAt(localPlan, localAt).pause(pausedAt(localAt)).build(),
+                        false, false, false),
+                Arguments.of("another hold", planAt(localPlan, localAt).build(), false, true, false),
                 Arguments.of("a workspace scope",
-                        statusAt(JournalScopeType.WORKSPACE, null, localAt).build(), false, false,
-                        false, false),
+                        statusAt(JournalScopeType.WORKSPACE, null, localAt).build(),
+                        false, false, false),
                 Arguments.of("an ended plan", planAt(localPlan, localAt).phase("completed").state("completed").build(),
-                        false, false, false, false),
+                        false, false, false),
                 Arguments.of("an aborted plan", planAt(localPlan, localAt).phase("aborted").state("plan.aborted").build(),
-                        false, false, false, false));
+                        false, false, false));
     }
 
     @ParameterizedTest(name = "not stalled: {0}")
     @MethodSource("awaitedEvents")
     @DisplayName("a scope that awaits an event, waits, is paused, is held, or ended is never stalled, however idle")
-    void shouldNotHoldScopeAwaitingAnEvent(String ignored, WorkflowStatus status, boolean paused, boolean operatorWait,
+    void shouldNotHoldScopeAwaitingAnEvent(String ignored, WorkflowStatus status, boolean operatorWait,
             boolean otherHold, boolean awaitsExternalEvent) {
-        var activity = detector().detect(new View(project, status, paused, operatorWait, otherHold, awaitsExternalEvent),
+        var activity = detector().detect(new View(project, status, operatorWait, otherHold, awaitsExternalEvent),
                 lastProgress.plusSeconds(overThreshold()));
 
         assertAll(
@@ -854,8 +867,8 @@ class StalledScopeDetectorTest {
         var idle = overThreshold();
         detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(idle));
 
-        var activity = detector.detect(new View(project, plan().build(), true, false, false, false),
-                lastProgress.plusSeconds(idle + span()));
+        var activity = detector.detect(new View(project, plan().pause(pausedAt(lastProgress)).build(), false, false,
+                false), lastProgress.plusSeconds(idle + span()));
 
         assertAll(
                 () -> assertNull(activity.hold(), "a paused scope must not be held"),
@@ -897,9 +910,9 @@ class StalledScopeDetectorTest {
         var idle = overThreshold();
 
         assertAll(
-                () -> assertThrows(NullPointerException.class, () -> new View(null, status, false, false, false, false),
+                () -> assertThrows(NullPointerException.class, () -> new View(null, status, false, false, false),
                         "a view without a project must be refused"),
-                () -> assertThrows(NullPointerException.class, () -> new View(project, null, false, false, false, false),
+                () -> assertThrows(NullPointerException.class, () -> new View(project, null, false, false, false),
                         "a view without a status must be refused"),
                 () -> assertThrows(NullPointerException.class, () -> target.detect(view, null),
                         "a detection without an instant is refused"),
@@ -1275,9 +1288,9 @@ class StalledScopeDetectorTest {
         onReleased = observer::observe;
 
         detector.detect(View.of(project, status), first);
-        var paused = View.builder().projectId(project).status(status).paused(true).build();
-        var pausedAt = first.plusSeconds(1);
-        assertThrows(IllegalStateException.class, () -> detector.detect(paused, pausedAt),
+        var paused = View.of(project, status.toBuilder().pause(pausedAt(lastProgress)).build());
+        var pausedAtFirst = first.plusSeconds(1);
+        assertThrows(IllegalStateException.class, () -> detector.detect(paused, pausedAtFirst),
                 "the down port keeps the release pending");
         var afterSecondConsumer = detector.detect(View.of(project, status), first.plusSeconds(2));
 
@@ -1351,8 +1364,8 @@ class StalledScopeDetectorTest {
         var idle = overThreshold();
         detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(idle));
 
-        var failed = detector.detect(new View(project, plan().build(), true, false, false, false),
-                lastProgress.plusSeconds(idle + span()));
+        var failed = detector.detect(new View(project, plan().pause(pausedAt(lastProgress)).build(), false, false,
+                false), lastProgress.plusSeconds(idle + span()));
 
         assertAll(
                 () -> assertEquals(1, records.size(), "the first read must open the hold"),

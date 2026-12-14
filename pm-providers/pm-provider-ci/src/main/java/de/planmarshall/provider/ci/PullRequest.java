@@ -42,8 +42,8 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record PullRequest(State state, String title, String body, String author, String baseBranch, String headBranch,
-                          String headSha, @Nullable RepositoryRef headRepositoryRef, boolean headWritable,
-                          List<String> changedPaths, PathCompleteness pathCompleteness) {
+String headSha, @Nullable RepositoryRef headRepositoryRef, boolean headWritable,
+List<String> changedPaths, PathCompleteness pathCompleteness) {
 
     /** The state of a pull request. */
     public enum State {

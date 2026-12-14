@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -22,8 +23,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
+import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.CiProvider;
+import de.planmarshall.provider.ci.CodeSearch;
+import de.planmarshall.provider.ci.CodeSearchMatch;
+import de.planmarshall.provider.ci.GrantedTarget;
 import de.planmarshall.provider.ci.Identity;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
@@ -31,11 +37,18 @@ import de.planmarshall.provider.ci.IssueRef;
 import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.MergeOutcome;
 import de.planmarshall.provider.ci.MergeRefusal;
+import de.planmarshall.provider.ci.OrganisationRepositories;
 import de.planmarshall.provider.ci.PullRequest;
+import de.planmarshall.provider.ci.PullRequestClosure;
+import de.planmarshall.provider.ci.PullRequestCreation;
+import de.planmarshall.provider.ci.PullRequestLookup;
 import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.QueueMembership;
+import de.planmarshall.provider.ci.RepositoryFile;
+import de.planmarshall.provider.ci.RepositoryLabels;
 import de.planmarshall.provider.ci.RepositoryRef;
+import de.planmarshall.provider.ci.RunCancellation;
 import de.planmarshall.provider.ci.TokenKind;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
@@ -95,6 +108,14 @@ public final class GitLabCiProvider implements CiProvider {
     /** The refusal texts with which GitLab answers that the head moved since the barrier evaluated it. */
     private static final List<String> HEAD_MOVED_MARKERS =
             List.of("sha does not match head", "branch was modified");
+    /**
+     * The qualifiers a granted code search must not carry: the read is restricted to the granted group, and a second
+     * organisation, repository or user qualifier would widen or divert the search.
+     */
+    private static final Pattern FOREIGN_QUALIFIER = Pattern.compile("(?is)(?:^|\\s)(?:org|repo|user):");
+    /** The pipeline statuses of a run that has finished, so a cancel of that head leaves it untouched. */
+    private static final Set<String> FINISHED_PIPELINE_STATUSES =
+            Set.of("success", "failed", "canceled", "skipped");
 
     private final String origin;
     private final HttpClient http;
@@ -329,6 +350,285 @@ public final class GitLabCiProvider implements CiProvider {
         boolean queued = Boolean.TRUE.equals(membership.value());
         return Result.ok(queued ? QueueMembership.queued(membership.complete())
                 : QueueMembership.absent(membership.complete()));
+    }
+
+    @Override
+    public Result<CheckRuns> checks(RepositoryRef repository, String commitSha) {
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (commitSha.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the commit is never blank");
+        }
+        return client(repository).checks(commitSha);
+    }
+
+    @Override
+    public Result<PullRequestCreation.Created> createPullRequest(PullRequestCreation creation) {
+        Optional<String> refusal = refusalFor(creation.repository());
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        RepositoryRef repository = creation.repository();
+        Result<GitLabClient.CreatedPayload> answer = client(repository).createMergeRequest(creation.headBranch(),
+                creation.baseBranch(), creation.title(), creation.body(), creation.draft());
+        if (!answer.isOk()) {
+            return answer.asFailure();
+        }
+        return Result.ok(created(repository, Objects.requireNonNull(answer.value())));
+    }
+
+    @Override
+    public Result<PullRequestCreation.Created> editPullRequestBody(PullRequestRef pullRequest, String body) {
+        RepositoryRef repository = pullRequest.repository();
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        Result<GitLabClient.CreatedPayload> answer = client(repository).editMergeRequestBody(pullRequest.number(), body);
+        if (!answer.isOk()) {
+            return answer.asFailure();
+        }
+        return Result.ok(created(repository, Objects.requireNonNull(answer.value())));
+    }
+
+    @Override
+    public Result<PullRequestLookup> findPullRequests(RepositoryRef repository, String headBranch,
+            @Nullable String headOwner) {
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (headBranch.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the head branch is never blank");
+        }
+        // GitLab's source_branch filter matches the branch name only, so the entries are narrowed by the source owner
+        // the web URL names: the requested head owner, or the repository's own owner when none is named
+        String owner = headOwner == null || headOwner.isBlank() ? repository.ownerOrPath() : headOwner;
+        Result<List<GitLabClient.MergeRequestRow>> rows = client(repository).mergeRequests(headBranch);
+        if (!rows.isOk()) {
+            return rows.asFailure();
+        }
+        var entries = Objects.requireNonNull(rows.value()).stream()
+                .filter(row -> row.sourceOwner() == null || owner.equals(row.sourceOwner()))
+                .map(row -> new PullRequestLookup.Entry(new PullRequestRef(repository, row.iid()), row.state()))
+                .toList();
+        return Result.ok(new PullRequestLookup(entries, rows.complete()));
+    }
+
+    @Override
+    public Result<PullRequestClosure> closePullRequest(PullRequestRef pullRequest, String reason) {
+        RepositoryRef repository = pullRequest.repository();
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (reason.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the reason is never blank");
+        }
+        GitLabClient client = client(repository);
+        // a retry reads the state first, so it posts no second comment
+        Result<PullRequest.State> state = client.mergeRequestState(pullRequest.number());
+        if (!state.isOk()) {
+            return state.asFailure();
+        }
+        return switch (Objects.requireNonNull(state.value())) {
+            case MERGED -> Result.of(Result.Outcome.REJECTED, "is merged");
+            case CLOSED -> Result.ok(PullRequestClosure.alreadyClosed());
+            case OPEN -> commentThenClose(client, pullRequest.number(), reason);
+        };
+    }
+
+    private static Result<PullRequestClosure> commentThenClose(GitLabClient client, long iid, String reason) {
+        Result<String> comment = client.mergeRequestComment(iid, reason);
+        if (!comment.isOk()) {
+            return comment.asFailure();
+        }
+        String commentId = Objects.requireNonNull(comment.value());
+        Result<Boolean> close = client.closeMergeRequest(iid);
+        return close.isOk() ? Result.ok(PullRequestClosure.closed(commentId))
+                : Result.ok(PullRequestClosure.commentPostedCloseFailed(commentId));
+    }
+
+    @Override
+    public Result<RunCancellation> cancelRun(RepositoryRef repository, String commitSha) {
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (commitSha.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the commit is never blank");
+        }
+        GitLabClient client = client(repository);
+        Result<List<GitLabClient.PipelineEntry>> pipelines = client.pipelines(commitSha);
+        if (!pipelines.isOk()) {
+            return pipelines.asFailure();
+        }
+        if (!pipelines.complete()) {
+            return Result.of(Result.Outcome.FAILED, "the pipeline read reached its page cap");
+        }
+        var cancelled = new ArrayList<RunCancellation.Run>();
+        var finished = new ArrayList<RunCancellation.Run>();
+        var uncancelled = new ArrayList<RunCancellation.Uncancelled>();
+        for (GitLabClient.PipelineEntry pipeline : Objects.requireNonNull(pipelines.value())) {
+            if (commitSha.equals(pipeline.sha())) {
+                cancelOne(client, pipeline, cancelled, finished, uncancelled);
+            }
+        }
+        return Result.ok(new RunCancellation(cancelled, finished, uncancelled));
+    }
+
+    private static void cancelOne(GitLabClient client, GitLabClient.PipelineEntry pipeline,
+            List<RunCancellation.Run> cancelled, List<RunCancellation.Run> finished,
+            List<RunCancellation.Uncancelled> uncancelled) {
+        var run = new RunCancellation.Run(pipeline.id(), pipeline.name());
+        if (FINISHED_PIPELINE_STATUSES.contains(pipeline.status())) {
+            finished.add(run);
+            return;
+        }
+        Result<Boolean> cancel = client.cancelPipeline(pipeline.id());
+        if (cancel.isOk()) {
+            cancelled.add(run);
+        } else {
+            uncancelled.add(new RunCancellation.Uncancelled(pipeline.id(), pipeline.name(), cancel.detail()));
+        }
+    }
+
+    @Override
+    public Result<OrganisationRepositories> orgRepos(GrantedTarget target) {
+        Optional<String> refusal = organisationRefusal(target);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        String group = ((GrantedTarget.Organisation) target).name();
+        Result<GitLabClient.GroupRead> read = client(null).groupProjects(group);
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        GitLabClient.GroupRead page = Objects.requireNonNull(read.value());
+        var repositories = new ArrayList<RepositoryRef>();
+        for (GitLabClient.GroupProject project : page.projects()) {
+            Optional<RepositoryRef> repository = repositoryOf(project.pathWithNamespace());
+            if (repository.isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a group project names no repository path");
+            }
+            repositories.add(repository.get());
+        }
+        return Result.ok(new OrganisationRepositories(repositories, page.completeness()));
+    }
+
+    @Override
+    public Result<CodeSearch> codeSearch(GrantedTarget target, String query) {
+        Optional<String> refusal = organisationRefusal(target);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (query.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the search text is never blank");
+        }
+        Optional<String> qualifier = qualifierRefusal(query);
+        if (qualifier.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, qualifier.get());
+        }
+        String group = ((GrantedTarget.Organisation) target).name();
+        GitLabClient client = client(null);
+        Result<GitLabClient.SearchAnswer> read = client.groupCodeSearch(group, query);
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        GitLabClient.SearchAnswer answer = Objects.requireNonNull(read.value());
+        var repositoriesByProject = new LinkedHashMap<String, Result<RepositoryRef>>();
+        var matches = new ArrayList<CodeSearchMatch>();
+        for (GitLabClient.SearchHit hit : answer.hits()) {
+            Result<RepositoryRef> repository = repositoriesByProject.computeIfAbsent(hit.projectId(),
+                    id -> projectRepository(client, id));
+            if (!repository.isOk()) {
+                // a failed project read keeps its own outcome, with the reset instant of a rate limit
+                return repository.asFailure();
+            }
+            matches.add(new CodeSearchMatch(Objects.requireNonNull(repository.value()), hit.path(), hit.excerpt()));
+        }
+        return Result.ok(new CodeSearch(matches, answer.completeness()));
+    }
+
+    @Override
+    public Result<RepositoryFile> repoFile(GrantedTarget target, String path, String ref) {
+        Result<RepositoryRef> repository = oneRepository(target);
+        if (!repository.isOk()) {
+            return repository.asFailure();
+        }
+        Optional<String> refusal = RepositoryFile.readRefusal(path, ref);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        return client(Objects.requireNonNull(repository.value())).repositoryFile(path, ref);
+    }
+
+    @Override
+    public Result<RepositoryLabels> labels(GrantedTarget target) {
+        Result<RepositoryRef> repository = oneRepository(target);
+        if (!repository.isOk()) {
+            return repository.asFailure();
+        }
+        return client(Objects.requireNonNull(repository.value())).labels();
+    }
+
+    /**
+     * @param target a granted target
+     * @return the reason an organisation read refuses it; empty for an organisation
+     */
+    private static Optional<String> organisationRefusal(GrantedTarget target) {
+        return target instanceof GrantedTarget.Organisation ? Optional.empty()
+                : Optional.of("the read names an organisation, not one repository");
+    }
+
+    /**
+     * The qualifiers a caller's own query must not carry: the read is restricted to the granted group, and a second
+     * organisation, repository or user qualifier would let the search leave it.
+     *
+     * @param query the search text
+     * @return the reason the query is refused; empty when it carries no qualifier
+     */
+    private static Optional<String> qualifierRefusal(String query) {
+        return FOREIGN_QUALIFIER.matcher(query).find()
+                ? Optional.of("the query carries no search qualifier of its own")
+                : Optional.empty();
+    }
+
+    /**
+     * @param target a granted target
+     * @return the repository of a repository read, or the refusal of a target that is no repository of this provider
+     */
+    private Result<RepositoryRef> oneRepository(GrantedTarget target) {
+        if (target instanceof GrantedTarget.Repository(RepositoryRef repository)) {
+            Optional<String> refusal = refusalFor(repository);
+            return refusal.isPresent() ? Result.of(Result.Outcome.REJECTED, refusal.get())
+                    : Result.ok(repository);
+        }
+        return Result.of(Result.Outcome.REJECTED, "the read names one repository, not an organisation");
+    }
+
+    /**
+     * @param client    the group's client
+     * @param projectId the project id a search match names
+     * @return the repository of that project path, or the failed read of the project
+     */
+    private Result<RepositoryRef> projectRepository(GitLabClient client, String projectId) {
+        Result<GitLabClient.Project> project = client.project(projectId);
+        if (!project.isOk()) {
+            return project.asFailure();
+        }
+        return repositoryOf(Objects.requireNonNull(project.value()).path())
+                .map(Result::ok)
+                .orElseGet(() -> Result.of(Result.Outcome.FAILED, "a search match names no project path"));
+    }
+
+    private static PullRequestCreation.Created created(RepositoryRef repository, GitLabClient.CreatedPayload payload) {
+        if (payload.iid() < 1) {
+            throw new IllegalArgumentException("a merge request iid is at least 1");
+        }
+        return new PullRequestCreation.Created(new PullRequestRef(repository, (int) payload.iid()), payload.url());
     }
 
     private MergeOutcome outcomeOf(GitLabClient client, GitLabClient.WriteAnswer answer, long iid) {

@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -76,6 +75,12 @@ class CiOperationListTest {
 
     /** The three classes of the list. */
     private static final Set<String> CLASSES = Set.of("shipped", "built", "excluded");
+
+    /**
+     * The four granted reads of the cross-repository section, moved from {@code excluded} to {@code built} by
+     * PLAN-PV-07 (contract: the operation names of the specification).
+     */
+    private static final List<String> GRANTED_READS = List.of("org-repos", "code-search", "repo-file", "labels");
 
     /** The operation row of the table is four cells, one per line; the class follows the operation. */
     private static final int CLASS_OFFSET = 1;
@@ -205,6 +210,26 @@ class CiOperationListTest {
         }
     }
 
+    @Test
+    @DisplayName("the four granted reads are rows of the built class")
+    void grantedReadsAreBuilt() {
+        var listed = listedOperations(read(GUIDE));
+
+        assertEquals(List.of(), notBuilt(listed, GRANTED_READS), "the four granted reads are built rows");
+    }
+
+    /**
+     * @param listed     the rows of the list
+     * @param operations the operation names a test requires to be built
+     * @return the names no built row carries
+     */
+    static List<String> notBuilt(List<ListedOperation> listed, List<String> operations) {
+        return operations.stream()
+                .filter(operation -> listed.stream().noneMatch(row -> row.operation().equals(operation)
+                        && "built".equals(row.javaClass())))
+                .toList();
+    }
+
     /** The negative controls of the guard, over texts the test writes itself. */
     @Nested
     @DisplayName("negative controls")
@@ -256,6 +281,15 @@ class CiOperationListTest {
             assertEquals(Set.of("pr-observe"),
                     operationsOf("remediation-ci.rerun -> remediation-ci.decide, then `ci.pr-observe`"),
                     "only a standalone operation name is read");
+        }
+
+        @Test
+        @DisplayName("a granted read classed excluded is reported")
+        void excludedGrantedReadIsReported() {
+            var listed = listedOperations(row("org-repos", "excluded", "state-catalogue/04.adoc:1"));
+
+            assertEquals(List.of("org-repos", "code-search", "repo-file", "labels"),
+                    notBuilt(listed, GRANTED_READS), "a granted read out of the built class is reported");
         }
     }
 }

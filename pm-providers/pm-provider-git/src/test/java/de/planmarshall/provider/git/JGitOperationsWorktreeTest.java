@@ -198,17 +198,22 @@ class JGitOperationsWorktreeTest extends JGitOperationsFixtures {
     }
 
     @Test
-    @DisplayName("checks out an existing branch that no worktree holds")
+    @DisplayName("checks out an existing branch and checks its start point either way")
     void existingBranch() {
         var existing = names.next();
         Worktree first = add(names.next(), existing);
         assertTrue(git.worktreeRemove(repo, first.path()).isOk(), "the first worktree is removed");
+        var unknownStart = git.worktreeAdd(new WorktreeAddInput(repo, worktrees().resolve(names.next()),
+                existing, false, names.next()));
 
         var again = git.worktreeAdd(new WorktreeAddInput(repo, worktrees().resolve(names.next()),
                 existing, false, HEAD));
 
-        assertAll(again.detail(),
-                () -> assertEquals(GitOutcome.OK, again.outcome(), "a free existing branch is checked out"));
+        assertAll(
+                () -> assertEquals(GitOutcome.NOT_FOUND, unknownStart.outcome(),
+                        "an unknown start point is refused for an existing branch"),
+                () -> assertEquals(GitOutcome.OK, again.outcome(),
+                        "a known start point checks the existing branch out"));
     }
 
     @Test

@@ -22,9 +22,12 @@ The specification sections named are the single statement of what each task buil
 
 Left out: the recipes and extension points (link:recipe-workflows.adoc[`recipe-workflows`]); the configuration split; the setup state machine and the architecture enrichment (link:project-onboarding-unit.adoc[`project-onboarding-unit`]); the change map (link:change-map.adoc[`change-map`]); the build output parsers (link:build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`]).
 
-Task 2 is built: the Axis C and D contracts and the two provenance-preserving merges (PM-EXT-1, PM-EXT-2). Task 3 is
-part-built: the module-set rule, the confined crawl and the `module_discovery` fact write are built (PLAN-AR-12); its
-Maven and Gradle discovery jobs remain (PLAN-AR-13). Tasks 1 and 3 to 7 remain, so the package stays open.
+Task 2 is built: the Axis C and D contracts and the two provenance-preserving merges (PM-EXT-1, PM-EXT-2). Task 3 is built
+in this repository: the module-set rule, the confined crawl and the `module_discovery` fact write (PLAN-AR-12), and the
+compiled job templates, their cache key, the parse of both job outputs and the write of a job's facts into the fact
+(PLAN-AR-13). The remainder of task 3 is owed outside (R24) to `plan-marshall/plan-marshall-mcp`: the registration of
+the two discovery jobs, their lazy start under the job runtime with a `build` job's confinement, and the call of the write
+path with the job's recorded output. Tasks 1 and 4 to 7 remain, so the package stays open.
 
 == Trace
 

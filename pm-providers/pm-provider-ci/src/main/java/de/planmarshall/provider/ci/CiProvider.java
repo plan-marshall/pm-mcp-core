@@ -38,8 +38,37 @@ import de.planmarshall.provider.http.Result;
  * <li>{@code ci.enqueue} ({@link #enqueue(PullRequestRef, String)}): adding one pull request to the base branch's merge
  * queue, bound to the expected head, counted only from the membership read;</li>
  * <li>{@code ci.queue-membership} ({@link #queueMembership(PullRequestRef)}): whether one pull request is in the base
- * branch's queue now.</li>
+ * branch's queue now;</li>
+ * <li>{@code ci.checks} ({@link #checks(RepositoryRef, String)}): the checks of one commit, with the completeness of the
+ * read, which an incomplete read never reports as green;</li>
+ * <li>{@code ci.pr-create} ({@link #createPullRequest(PullRequestCreation)} and
+ * {@link #editPullRequestBody(PullRequestRef, String)}): creating a pull request and re-rendering the body of a recorded
+ * one;</li>
+ * <li>{@code ci.pr-find} ({@link #findPullRequests(RepositoryRef, String, String)}): the pull requests of one head
+ * branch, in every state;</li>
+ * <li>{@code ci.pr-close} ({@link #closePullRequest(PullRequestRef, String)}): closing one pull request with a comment
+ * that names the reason, never merging it;</li>
+ * <li>{@code ci.cancel-run} ({@link #cancelRun(RepositoryRef, String)}): cancelling the unfinished runs of one head
+ * commit;</li>
+ * <li>{@code ci.org-repos} ({@link #orgRepos(GrantedTarget)}): the repositories of an organisation (GitHub) or group
+ * (GitLab), with the completeness of the read;</li>
+ * <li>{@code ci.code-search} ({@link #codeSearch(GrantedTarget, String)}): a code search restricted to an organisation
+ * or group, with the completeness of the read;</li>
+ * <li>{@code ci.repo-file} ({@link #repoFile(GrantedTarget, String, String)}): one file of a repository at a named ref,
+ * with its object identity and the completeness of the read;</li>
+ * <li>{@code ci.labels} ({@link #labels(GrantedTarget)}): the label list of one repository, with the completeness of
+ * the read.</li>
  * </ul>
+ *
+ * A provider that cannot perform an operation of the list answers the closed {@link UnsupportedOperation unsupported}
+ * value, never a silent default.
+ * <p>
+ * The four granted reads address a {@link GrantedTarget}: the organisation, group or repository an operator's grant
+ * names. The provider takes the checked target as given and never reads a grant itself; it refuses a repository of
+ * another origin, and a target that is not the operation's kind, before anything is sent. Each of the four answers the
+ * {@link CheckRuns.Completeness completeness of the read}, so a list the page bound, the provider's cap or the
+ * credential's visibility shortened is never presented as the whole population (the module ADR
+ * {@code provider-ci/023}).
  *
  * The closed list of the operations, with the owner of every name the specification names and this contract does not
  * carry yet, is the table of the module's developer guide ({@code provider-ci.adoc} § The Closed List of the CI
@@ -188,4 +217,156 @@ public interface CiProvider {
      *         {@code NOT_FOUND} when the forge does not know the pull request
      */
     Result<QueueMembership> queueMembership(PullRequestRef pullRequest);
+
+    /**
+     * The operation {@code ci.checks}: the checks of one commit of a repository, each with its name, its state and its
+     * conclusion.
+     * <p>
+     * GitHub always attempts the check-run read first. A credential the forge refuses for the Checks API (a
+     * fine-grained personal access token cannot call it) gets what the credential can see - the commit statuses and the
+     * check suites - and the answer is {@link CheckRuns.Completeness#INCOMPLETE} with its cause. An incomplete read is
+     * never green, however green the checks it did see: {@link CheckRuns#green()} answers {@code false} for it. A page
+     * cap is incomplete too, never complete.
+     * <p>
+     * A response that lacks a required member is {@link Result.Outcome#FAILED}, never a defaulted value. A reference on
+     * another origin or of another forge, and a blank commit, are {@link Result.Outcome#REJECTED} before anything is
+     * sent.
+     *
+     * @param repository the repository whose commit is read
+     * @param commitSha  the commit whose checks are read; never blank
+     * @return the checks with the completeness of the read
+     */
+    Result<CheckRuns> checks(RepositoryRef repository, String commitSha);
+
+    /**
+     * The operation {@code ci.pr-create}: opening one pull request (a merge request on GitLab), written with the
+     * credential the specification names for writes.
+     * <p>
+     * A branch that already has an open pull request is the forge's refusal, mapped to {@link Result.Outcome#REJECTED}
+     * with its detail, never to a second pull request. A creation on another origin or of another forge is
+     * {@link Result.Outcome#REJECTED} before anything is sent.
+     *
+     * @param creation the pull request to open
+     * @return the new pull request's reference and URL
+     */
+    Result<PullRequestCreation.Created> createPullRequest(PullRequestCreation creation);
+
+    /**
+     * The operation {@code ci.pr-create}, the edit act: re-rendering the body of a recorded pull request, the write
+     * {@code finalize.open-pr} performs on a re-fire.
+     *
+     * @param pullRequest the recorded pull request
+     * @param body        the body to write, empty to clear it
+     * @return the edited pull request's reference and URL
+     */
+    Result<PullRequestCreation.Created> editPullRequestBody(PullRequestRef pullRequest, String body);
+
+    /**
+     * The operation {@code ci.pr-find}: the pull requests of one head branch of one repository, in every state.
+     * <p>
+     * None found is an empty list, never {@link Result.Outcome#NOT_FOUND}. A list the forge cut at its page cap is
+     * {@link PullRequestLookup#complete()} {@code false}. A fork's head is addressed by its owner: the head owner is
+     * the owner of the branch's repository.
+     *
+     * @param repository the repository the branch belongs to
+     * @param headBranch the head branch, never blank
+     * @param headOwner  the owner of the head repository, or {@code null} for the repository's own owner
+     * @return the pull requests of the branch and whether the list is complete
+     */
+    Result<PullRequestLookup> findPullRequests(RepositoryRef repository, String headBranch,
+            @Nullable String headOwner);
+
+    /**
+     * The operation {@code ci.pr-close}: closing one pull request (a merge request on GitLab) with a comment that names
+     * the reason, never merging it and leaving its head branch alone.
+     * <p>
+     * The comment is posted first and the pull request is closed afterwards. An already-closed pull request is
+     * {@link PullRequestClosure.Outcome#ALREADY_CLOSED}, and a retry after a close that took effect reads the state
+     * first, so it posts no second comment. A merged pull request is {@link Result.Outcome#REJECTED} and is not touched. A posted comment whose close
+     * failed is {@link PullRequestClosure.Outcome#COMMENT_POSTED_CLOSE_FAILED}. A pull request on another origin is
+     * {@link Result.Outcome#REJECTED} before anything is sent, and a blank reason is
+     * {@link Result.Outcome#REJECTED} too.
+     *
+     * @param pullRequest the pull request to close
+     * @param reason      the comment that names the reason; never blank
+     * @return the closed outcome with the posted comment's id
+     */
+    Result<PullRequestClosure> closePullRequest(PullRequestRef pullRequest, String reason);
+
+    /**
+     * The operation {@code ci.cancel-run}: cancelling the runs of one head commit that are still in progress or
+     * queued.
+     * <p>
+     * Only the runs of the named head are considered: a run of another head is not listed at all, and a finished run is
+     * reported as finished and never touched. A run the forge refuses to cancel is reported with its cause.
+     *
+     * @param repository the repository whose head is read
+     * @param commitSha  the head commit whose runs are cancelled; never blank
+     * @return the cancelled, finished and uncancelled runs
+     */
+    Result<RunCancellation> cancelRun(RepositoryRef repository, String commitSha);
+
+    /**
+     * The operation {@code ci.org-repos}: the repositories of an organisation (GitHub) or group (GitLab), with the
+     * completeness of the read.
+     * <p>
+     * The read addresses an {@link GrantedTarget.Organisation organisation} and only that one: a
+     * {@link GrantedTarget.Repository repository} target is {@link Result.Outcome#REJECTED} before anything is sent,
+     * because a repository list is no repository read. A list the page bound stopped is
+     * {@link CheckRuns.Completeness#PAGE_CAP}; an organisation whose installation is missing, or a group the credential
+     * cannot see, is {@link CheckRuns.Completeness#NOT_VISIBLE} and never an error, because the forge reports the
+     * absence as a visibility answer.
+     *
+     * @param target the organisation or group the grant names
+     * @return the repositories with the completeness of the read
+     */
+    Result<OrganisationRepositories> orgRepos(GrantedTarget target);
+
+    /**
+     * The operation {@code ci.code-search}: a code search restricted to an organisation (GitHub) or group (GitLab).
+     * <p>
+     * The read addresses an {@link GrantedTarget.Organisation organisation} and only that one; the provider adds the
+     * organisation's qualifier to the query, so the search cannot leave the granted target, and a query that carries
+     * its own organisation, repository or user qualifier is {@link Result.Outcome#REJECTED} before anything is sent,
+     * as is a {@link GrantedTarget.Repository repository} target. The provider's incomplete-results flag and its cap on
+     * search results are
+     * {@link CheckRuns.Completeness#PROVIDER_RESULT_CAP}, a read the page bound cut is
+     * {@link CheckRuns.Completeness#PAGE_CAP}. A forge whose group search is unavailable answers
+     * {@link Result.Outcome#REJECTED} with the provider's reason, never an empty result.
+     *
+     * @param target the organisation or group the grant names
+     * @param query  the search text; never blank
+     * @return the matches with the completeness of the read
+     */
+    Result<CodeSearch> codeSearch(GrantedTarget target, String query);
+
+    /**
+     * The operation {@code ci.repo-file}: one file of a repository at a named ref.
+     * <p>
+     * The read addresses a {@link GrantedTarget.Repository repository}; an {@link GrantedTarget.Organisation
+     * organisation} target is {@link Result.Outcome#REJECTED} before anything is sent. A directory, a symbolic link and
+     * a submodule are {@link Result.Outcome#REJECTED} with the {@link RepositoryFile.Refusal closed refusal}, and none
+     * of them is followed; a path the forge cannot resolve at the ref is {@link Result.Outcome#NOT_FOUND}; a path with
+     * a segment outside the repository is {@link Result.Outcome#REJECTED} before anything is sent; a file the forge
+     * returns no content for is {@link CheckRuns.Completeness#PROVIDER_RESULT_CAP}, never a cut file.
+     *
+     * @param target the repository the grant names
+     * @param path   the path of the file in the repository; never blank
+     * @param ref    the ref (branch, tag or commit) the file is read at; never blank
+     * @return the file with its object identity and the completeness of the read
+     */
+    Result<RepositoryFile> repoFile(GrantedTarget target, String path, String ref);
+
+    /**
+     * The operation {@code ci.labels}: the label list of one repository.
+     * <p>
+     * The read addresses a {@link GrantedTarget.Repository repository}; the label list of the project's own repository
+     * needs no grant, but the target shape is the same one, and an {@link GrantedTarget.Organisation organisation}
+     * target is {@link Result.Outcome#REJECTED} before anything is sent. A list the page bound cut is
+     * {@link CheckRuns.Completeness#PAGE_CAP}, never a repository without labels.
+     *
+     * @param target the repository the grant names, or the project's own repository
+     * @return the label names with the completeness of the read
+     */
+    Result<RepositoryLabels> labels(GrantedTarget target);
 }

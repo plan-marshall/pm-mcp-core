@@ -43,8 +43,8 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record PullRequestObservation(PullRequest.State prState, String baseBranch, QueueState queueState,
-                                     @Nullable Boolean behind, @Nullable Boolean mergeQueueRequired,
-                                     @Nullable String mergeCommitSha, String headSha, Instant observedAt) {
+@Nullable Boolean behind, @Nullable Boolean mergeQueueRequired,
+@Nullable String mergeCommitSha, String headSha, Instant observedAt) {
 
     /**
      * The state of a pull request in its forge's merge queue.

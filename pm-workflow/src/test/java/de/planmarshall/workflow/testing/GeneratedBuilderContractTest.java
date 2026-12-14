@@ -10,17 +10,24 @@
 package de.planmarshall.workflow.testing;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Array;
+import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Proxy;
+import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
+import java.lang.reflect.WildcardType;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.file.Files;
@@ -30,10 +37,16 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.SortedSet;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -55,14 +68,19 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
  * <p>
  * The check is one class per module instead of one class per record (ADR 025 F1, ADR 034). The values it passes are
  * placeholders, distinct per component for numbers, characters, strings, time values, UUIDs, BigDecimal and enum
- * constants, so a dropped setter is visible for every kind and a crossed one for those kinds; booleans, empty containers
- * and one-element arrays are not distinct. A nested record deeper than four levels yields null and falls into the refusal
- * case.
+ * constants; a container carries one element built from its declared element type and the component's index, and a
+ * boolean component alternates by its position. A dropped setter is therefore visible wherever its placeholder differs
+ * from the type's default, and a crossed one wherever the two values differ; a dropped or crossed setter of a
+ * same-parity boolean, and a crossed setter of a container whose element type has no placeholder or of a one-element
+ * array, stay indistinguishable and are named as such. A nested record deeper than four levels yields null and falls
+ * into the refusal case.
  * When the constructor accepts the placeholders the check asserts equality; when it refuses them the check asserts that
  * the builder refuses the same value with the same message, which is the null-refusal parity the hand-written classes
- * asserted. A record whose constructor refuses the placeholders is therefore covered for the refusal, not for the
- * equality of a valid value; such a record keeps its hand-written class, and its retention row names the assertion the
- * check does not carry.
+ * asserted. A record whose constructor refuses the placeholders is covered for the refusal, not for the equality of a
+ * valid value, so it is a named exception in {@link #REFUSAL_EXCEPTIONS}; an unnamed record that refuses the
+ * placeholders fails the run instead of falling quietly into the refusal branch. A record with a component whose
+ * placeholder is null is a named exception in {@link #NULL_PLACEHOLDER_EXCEPTIONS}, because a dropped setter would pass
+ * for that component; an unnamed one fails the run.
  */
 @EnableGeneratorController
 @DisplayName("Every record with a builder builds what its constructor builds")
@@ -71,9 +89,14 @@ class GeneratedBuilderContractTest {
     @TestFactory
     @DisplayName("the records of four or more components of the main classes")
     Stream<DynamicTest> recordsOfFourOrMoreComponents() {
-        return mainRecords().stream()
+        var records = mainRecords();
+        assertFalse(records.isEmpty(), "the check enumerates at least one main record");
+        var candidates = records.stream()
                 .filter(GeneratedBuilderContractTest::isLombokBuiltRecord)
                 .sorted(Comparator.comparing(Class::getName))
+                .toList();
+        assertFalse(candidates.isEmpty(), "builder detection finds a record of four or more components");
+        return candidates.stream()
                 .map(type -> DynamicTest.dynamicTest(type.getName() + coverage(type),
                         () -> assertBuilderContract(type)));
     }
@@ -92,7 +115,7 @@ class GeneratedBuilderContractTest {
 
         var arguments = new Object[components.length];
         for (var index = 0; index < components.length; index++) {
-            arguments[index] = placeholder(components[index].getType(), index, 0);
+            arguments[index] = placeholder(components[index].getGenericType(), index, 0);
         }
         var constructor = canonicalConstructor(candidate);
         var fromConstructor = new Invocation();
@@ -119,12 +142,22 @@ class GeneratedBuilderContractTest {
         }
 
         if (fromConstructor.failure != null) {
+            assertTrue(REFUSAL_EXCEPTIONS.containsKey(candidate.getName()),
+                    () -> "%s refuses the placeholders (%s: %s) and is not a named exception"
+                            .formatted(candidate.getName(), fromConstructor.failure.getClass().getSimpleName(),
+                                    fromConstructor.failure.getMessage()));
             assertNotNull(fromBuilder.failure, "the builder refuses what the constructor refuses");
             assertEquals(fromConstructor.failure.getClass(), fromBuilder.failure.getClass(),
                     "both refuse with the same exception type");
             assertEquals(fromConstructor.failure.getMessage(), fromBuilder.failure.getMessage(),
                     "both refuse with the same message");
         } else {
+            for (var index = 0; index < arguments.length; index++) {
+                if (arguments[index] == null && !NULL_PLACEHOLDER_EXCEPTIONS.containsKey(candidate.getName())) {
+                    fail("%s accepts a null placeholder for %s and is not a named exception"
+                            .formatted(candidate.getName(), components[index].getName()));
+                }
+            }
             assertNull(fromBuilder.failure, "the builder accepts what the constructor accepts");
             assertEquals(fromConstructor.value, fromBuilder.value, "the builder builds the constructor's value");
         }
@@ -134,6 +167,46 @@ class GeneratedBuilderContractTest {
     private static final Set<String> WITHOUT_LOMBOK_BUILDER = Set.of(
             "de.planmarshall.workflow.plan.PlanFacts",
             "de.planmarshall.workflow.verify.UnitGraph$CycleScope");
+
+    /**
+     * The records whose canonical constructor refuses the generated placeholders, with the reason per record: either
+     * {@code null} (a component has no placeholder, so its null is what the constructor refuses) or {@code validated}
+     * (the constructor validates its components and the placeholders are no valid value). Only refusal parity is proved
+     * for these records; a record that appears here silently would be a lost equality assertion.
+     */
+    private static final Map<String, String> REFUSAL_EXCEPTIONS =
+            namedExceptions("generated-builder-refusal-exceptions.txt");
+
+    /**
+     * The records that carry a component whose placeholder is null and whose constructor accepts that null, with the
+     * reason the placeholder cannot be filled; a dropped setter would pass for that component.
+     */
+    private static final Map<String, String> NULL_PLACEHOLDER_EXCEPTIONS =
+            namedExceptions("generated-builder-null-placeholders.txt");
+
+    /**
+     * @param resource the resource naming one {@code record=reason} entry per line
+     * @return the entries as an immutable map
+     */
+    private static Map<String, String> namedExceptions(String resource) {
+        var exceptions = new LinkedHashMap<String, String>();
+        try {
+            for (var line : Files.readAllLines(Path.of("src", "test", "resources", resource))) {
+                var entry = line.strip();
+                if (entry.isEmpty() || entry.startsWith("#")) {
+                    continue;
+                }
+                var separator = entry.indexOf('=');
+                if (separator < 0) {
+                    throw new IllegalStateException("an entry needs 'record=reason': " + entry);
+                }
+                exceptions.put(entry.substring(0, separator), entry.substring(separator + 1));
+            }
+        } catch (IOException failure) {
+            throw new UncheckedIOException("cannot read the named exceptions " + resource, failure);
+        }
+        return Map.copyOf(exceptions);
+    }
 
     @Test
     @DisplayName("every record of four or more components outside the check is a named exception")
@@ -145,7 +218,7 @@ class GeneratedBuilderContractTest {
                 .filter(name -> !WITHOUT_LOMBOK_BUILDER.contains(name))
                 .sorted()
                 .toList();
-        assertTrue(unexpected.isEmpty(), "an unnamed record without a builder was found");
+        assertTrue(unexpected.isEmpty(), () -> "an unnamed record without a builder was found: " + unexpected);
     }
 
     private static boolean isLombokBuiltRecord(Class<?> type) {
@@ -169,7 +242,7 @@ class GeneratedBuilderContractTest {
         var components = candidate.getRecordComponents();
         var arguments = new Object[components.length];
         for (var index = 0; index < components.length; index++) {
-            arguments[index] = placeholder(components[index].getType(), index, 0);
+            arguments[index] = placeholder(components[index].getGenericType(), index, 0);
         }
         try {
             canonicalConstructor(candidate).newInstance(arguments);
@@ -226,9 +299,82 @@ class GeneratedBuilderContractTest {
         }
     }
 
+    private static Object placeholder(Type type, int index, int depth) {
+        if (type instanceof ParameterizedType parameterized) {
+            return parameterizedPlaceholder(parameterized, index, depth);
+        }
+        if (type instanceof GenericArrayType array) {
+            var element = placeholder(array.getGenericComponentType(), index, depth);
+            var raw = element == null ? Object.class : element.getClass();
+            var holder = Array.newInstance(raw.isArray() ? raw.getComponentType() : raw, 1);
+            if (element != null) {
+                Array.set(holder, 0, element);
+            }
+            return holder;
+        }
+        if (type instanceof WildcardType wildcard) {
+            var upper = wildcard.getUpperBounds();
+            return upper.length == 0 ? null : placeholder(upper[0], index, depth);
+        }
+        if (type instanceof TypeVariable<?> variable) {
+            var bounds = variable.getBounds();
+            return bounds.length == 0 ? null : placeholder(bounds[0], index, depth);
+        }
+        return type instanceof Class<?> raw ? placeholder(raw, index, depth) : null;
+    }
+
+    /**
+     * A container is populated with one element built from its declared element type, so the value is type-correct and
+     * carries the component's index; a container whose element type yields no placeholder stays empty.
+     */
+    private static Object parameterizedPlaceholder(ParameterizedType parameterized, int index, int depth) {
+        var arguments = parameterized.getActualTypeArguments();
+        var raw = parameterized.getRawType();
+        if (List.class.isAssignableFrom(raw instanceof Class<?> type ? type : List.class)) {
+            var element = elementPlaceholder(arguments, 0, index, depth);
+            var list = new ArrayList<>();
+            if (element != null) {
+                list.add(element);
+            }
+            return list;
+        }
+        if (Set.class.isAssignableFrom(raw instanceof Class<?> type ? type : Set.class)) {
+            var element = elementPlaceholder(arguments, 0, index, depth);
+            Set<Object> set = raw instanceof Class<?> type && SortedSet.class.isAssignableFrom(type)
+                    ? new TreeSet<>() : new LinkedHashSet<>();
+            if (element != null) {
+                set.add(element);
+            }
+            return set;
+        }
+        if (Map.class.isAssignableFrom(raw instanceof Class<?> type ? type : Map.class)) {
+            var key = elementPlaceholder(arguments, 0, index, depth);
+            var value = elementPlaceholder(arguments, 1, index, depth);
+            Map<Object, Object> map = raw instanceof Class<?> type && SortedMap.class.isAssignableFrom(type)
+                    ? new TreeMap<>() : new LinkedHashMap<>();
+            if (key != null && value != null) {
+                map.put(key, value);
+            }
+            return map;
+        }
+        if (raw == Optional.class) {
+            return Optional.ofNullable(elementPlaceholder(arguments, 0, index, depth));
+        }
+        return raw instanceof Class<?> container ? placeholder(container, index, depth) : null;
+    }
+
+    private static Object elementPlaceholder(Type[] arguments, int position, int index, int depth) {
+        return arguments.length <= position ? null : placeholder(arguments[position], index, depth);
+    }
+
+    /** @return the token a raw container carries, naming the component it was handed to */
+    private static String componentToken(int index) {
+        return "component-" + index;
+    }
+
     private static Object placeholder(Class<?> type, int index, int depth) {
         if (type == boolean.class || type == Boolean.class) {
-            return true;
+            return index % 2 == 0;
         }
         if (type == byte.class || type == Byte.class) {
             return (byte) (index + 1);
@@ -280,16 +426,16 @@ class GeneratedBuilderContractTest {
             return BigDecimal.valueOf(index);
         }
         if (type == Optional.class) {
-            return Optional.empty();
+            return Optional.of(componentToken(index));
         }
         if (type == List.class) {
-            return List.of();
+            return List.of(componentToken(index));
         }
         if (type == Set.class) {
-            return Set.of();
+            return Set.of(componentToken(index));
         }
         if (type == Map.class) {
-            return Map.of();
+            return Map.of(componentToken(index), componentToken(index));
         }
         if (type.isArray()) {
             return Array.newInstance(type.getComponentType(), 1);
@@ -311,7 +457,7 @@ class GeneratedBuilderContractTest {
         var components = type.getRecordComponents();
         var arguments = new Object[components.length];
         for (var position = 0; position < components.length; position++) {
-            arguments[position] = placeholder(components[position].getType(), index, depth);
+            arguments[position] = placeholder(components[position].getGenericType(), index, depth);
         }
         try {
             return canonicalConstructor(type).newInstance(arguments);

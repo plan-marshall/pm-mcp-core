@@ -1,0 +1,116 @@
+[INFO] Scanning for projects...
+[INFO] Loaded 1 groupId for remote repository plan-marshall
+[INFO] Loaded 1 groupId for remote repository sonatype-snapshots
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Build Order:
+[INFO] 
+[INFO] pm-core                                                            [jar]
+[INFO] pm-workflow                                                        [jar]
+[INFO] pm-runtime                                                         [jar]
+[INFO] 
+[INFO] ----------------------< de.planmarshall:pm-core >-----------------------
+[INFO] Building pm-core 0.1.0-SNAPSHOT                                    [1/3]
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- help:3.5.2:all-profiles (default-cli) @ pm-core ---
+[INFO] Listing Profiles for Project: de.planmarshall:pm-core:jar:0.1.0-SNAPSHOT
+  Profile Id: plan-marshall (Active: true, Source: settings.xml)
+  Profile Id: coverage (Active: false, Source: pom)
+  Profile Id: build-plantuml (Active: false, Source: pom)
+  Profile Id: javadoc (Active: false, Source: pom)
+  Profile Id: rewrite-maven-clean (Active: false, Source: pom)
+  Profile Id: release (Active: false, Source: pom)
+  Profile Id: pre-commit (Active: false, Source: pom)
+  Profile Id: release-snapshot (Active: false, Source: pom)
+  Profile Id: sonar (Active: false, Source: pom)
+  Profile Id: only-eclipse (Active: false, Source: pom)
+  Profile Id: release-pom (Active: false, Source: pom)
+  Profile Id: integration-tests (Active: false, Source: pom)
+Listing Profiles for Project: de.planmarshall:pm-workflow:jar:0.1.0-SNAPSHOT
+  Profile Id: plan-marshall (Active: true, Source: settings.xml)
+  Profile Id: coverage (Active: false, Source: pom)
+  Profile Id: build-plantuml (Active: false, Source: pom)
+  Profile Id: javadoc (Active: false, Source: pom)
+  Profile Id: rewrite-maven-clean (Active: false, Source: pom)
+  Profile Id: release (Active: false, Source: pom)
+  Profile Id: pre-commit (Active: false, Source: pom)
+  Profile Id: release-snapshot (Active: false, Source: pom)
+  Profile Id: sonar (Active: false, Source: pom)
+  Profile Id: only-eclipse (Active: false, Source: pom)
+  Profile Id: release-pom (Active: false, Source: pom)
+Listing Profiles for Project: de.planmarshall:pm-runtime:jar:0.1.0-SNAPSHOT
+  Profile Id: plan-marshall (Active: true, Source: settings.xml)
+  Profile Id: coverage (Active: false, Source: pom)
+  Profile Id: build-plantuml (Active: false, Source: pom)
+  Profile Id: javadoc (Active: false, Source: pom)
+  Profile Id: rewrite-maven-clean (Active: false, Source: pom)
+  Profile Id: release (Active: false, Source: pom)
+  Profile Id: pre-commit (Active: false, Source: pom)
+  Profile Id: release-snapshot (Active: false, Source: pom)
+  Profile Id: sonar (Active: false, Source: pom)
+  Profile Id: only-eclipse (Active: false, Source: pom)
+  Profile Id: release-pom (Active: false, Source: pom)
+  Profile Id: integration-tests (Active: false, Source: pom)
+[INFO] 
+[INFO] ----------------------< de.planmarshall:pm-core >-----------------------
+[INFO] Building pm-core 0.1.0-SNAPSHOT                                    [2/3]
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- dependency:3.11.0:tree (default-cli) @ pm-core ---
+[INFO] de.planmarshall:pm-core:jar:0.1.0-SNAPSHOT
+[INFO] +- org.projectlombok:lombok:jar:1.18.48:provided
+[INFO] +- de.planmarshall:pm-api:jar:0.1.0-SNAPSHOT:compile
+[INFO] +- de.cuioss:cui-java-tools:jar:2.7.0:compile
+[INFO] |  \- org.yaml:snakeyaml:jar:2.6:compile
+[INFO] +- org.jspecify:jspecify:jar:1.0.1:compile
+[INFO] +- de.cuioss.test:cui-test-juli-logger:jar:2.1.4:test
+[INFO] |  \- org.junit.jupiter:junit-jupiter-api:jar:6.1.3:test
+[INFO] |     +- org.opentest4j:opentest4j:jar:1.3.0:test
+[INFO] |     \- org.apiguardian:apiguardian-api:jar:1.1.2:test
+[INFO] \- org.easymock:easymock:jar:5.7.0:test
+[INFO]    +- net.bytebuddy:byte-buddy:jar:1.18.8:test
+[INFO]    \- org.objenesis:objenesis:jar:3.6:test
+[INFO] 
+[INFO] --------------------< de.planmarshall:pm-workflow >---------------------
+[INFO] Building pm-workflow 0.1.0-SNAPSHOT                                [3/3]
+[INFO]   from pm-workflow/pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- dependency:3.11.0:tree (default-cli) @ pm-workflow ---
+[INFO] de.planmarshall:pm-workflow:jar:0.1.0-SNAPSHOT
+[INFO] +- org.projectlombok:lombok:jar:1.18.48:provided
+[INFO] +- de.planmarshall:pm-core:jar:0.1.0-SNAPSHOT:compile
+[INFO] |  +- de.planmarshall:pm-api:jar:0.1.0-SNAPSHOT:compile
+[INFO] |  \- org.yaml:snakeyaml:jar:2.6:compile
+[INFO] +- de.planmarshall:pm-core:test-jar:tests:0.1.0-SNAPSHOT:test
+[INFO] \- org.easymock:easymock:jar:5.7.0:test
+[INFO]    \- net.bytebuddy:byte-buddy:jar:1.18.8:test
+[INFO] 
+[INFO] ---------------------< de.planmarshall:pm-runtime >---------------------
+[INFO] Building pm-runtime 0.1.0-SNAPSHOT                                 [4/3]
+[INFO]   from pm-runtime/pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- dependency:3.11.0:tree (default-cli) @ pm-runtime ---
+[INFO] de.planmarshall:pm-runtime:jar:0.1.0-SNAPSHOT
+[INFO] +- org.projectlombok:lombok:jar:1.18.48:provided
+[INFO] +- de.planmarshall:pm-core:jar:0.1.0-SNAPSHOT:compile
+[INFO] |  \- org.yaml:snakeyaml:jar:2.6:compile
+[INFO] +- de.planmarshall:pm-core:test-jar:tests:0.1.0-SNAPSHOT:test
+[INFO] +- de.planmarshall:pm-api:jar:0.1.0-SNAPSHOT:compile
+[INFO] +- de.cuioss:cui-http:jar:3.2:compile
+[INFO] \- org.commonmark:commonmark:jar:0.33.0:compile
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Summary for pm-core 0.1.0-SNAPSHOT:
+[INFO] 
+[INFO] pm-core ............................................ SUCCESS [ 10.011 s]
+[INFO] pm-workflow ........................................ SUCCESS [  1.169 s]
+[INFO] pm-runtime ......................................... SUCCESS [  0.251 s]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  15.549 s
+[INFO] Finished at: 2026-12-13T10:03:25+01:00
+[INFO] ------------------------------------------------------------------------

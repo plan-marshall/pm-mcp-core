@@ -171,6 +171,8 @@ repeated `Retry-After` deferral reaches `overdue` the same way; check runs that 
 times the expected duration are shown `overdue` with cause `long_running` until the wait ends; nothing reaches a
 model-facing representation. Matched control: a run whose check runs change within the span and that ends within the
 long-wait span is never `overdue`.
+Disposition:: Kept for `stall-clocks-and-overdue-waits` and `finalize-pipeline-and-merge`: its CI-wait record is PLAN-CL-18's, and PLAN-PV-04 builds only the check read and the run cancel that the wait reads.
+
 Source:: design review (liveness guarantee).
 
 [#PM-WATCH-LIFE-4]

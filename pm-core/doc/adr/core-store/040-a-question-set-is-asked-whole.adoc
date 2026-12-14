@@ -65,4 +65,4 @@ reconciled with a changed decision.
 * link:../../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc[Store Schemas § Plan
   Instance, Waivers and Questions]
 * `pm-core/src/main/java/de/planmarshall/core/store/QuestionLog.java`,
-  `pm-core/src/test/java/de/planmarshall/core/store/QuestionLogMalformedTest.java`
+  `pm-core/src/test/java/de/planmarshall/core/store/QuestionLogStoreTest.java` (`Malformed`)

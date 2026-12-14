@@ -1,0 +1,47 @@
+= ADR 022: The Closed Unsupported Answer Is Its Own Outcome
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-13.
+
+== Context
+
+The closed list of the CI operations classes a row as *shipped*, *built* or *excluded*, and `PLAN-PV-05` (Forgejo) and
+`PLAN-PV-08` map operations whose forge cannot perform them. Without a stated answer, an adapter would have to choose one
+of `REJECTED`, `FAILED` or an empty success, and a caller could not tell "this forge cannot do it" from "this call went
+wrong" or from "there was nothing".
+
+== Decision
+
+The contract gains one closed value, `Result.Outcome.UNSUPPORTED`, built through
+`UnsupportedOperation.of(operation)`. A provider that cannot perform an operation of the list answers it, and never a
+silent default, a `FAILED` or an empty success. The guide's operation table records per row which adapters answer it
+(`unsupported: github` / `unsupported: gitlab` in the Owner cell), and each adapter's `...OperationConformanceTest` lets an
+adapter answer it only for a row that says so. No adapter answers it today.
+
+== Alternatives Considered
+
+* *`REJECTED` with a fixed detail.* Rejected: `REJECTED` already means that the forge refused this call for its own
+  reason, which a caller may retry or route; "this operation does not exist for this forge" is a different, permanent
+  answer.
+* *A separate wrapper type per value.* Rejected: it would fork every operation's return type for one shared absence; the
+  outcome is the contract's existing closed vocabulary, so the answer belongs there.
+
+== Consequences
+
+A caller maps `UNSUPPORTED` to its own "not available for this forge" branch and never to a failure or an absence.
+Adding the value to the shared `Result` outcome touches `pm-provider-http`; every exhaustive switch over the outcome has
+to name it, so a later consumer cannot ignore the answer. A new row starts implemented and gains the marker only with
+the operator's or the plan's stated decision.
+
+== Source
+
+PLAN-PV-04, package `ci-contract-finalize-operations`, deliverable 5(b). Guide:
+`pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc` § The Closed Unsupported Answer. Code:
+`pm-providers/pm-provider-http/src/main/java/de/planmarshall/provider/http/Result.java`,
+`pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/UnsupportedOperation.java`.

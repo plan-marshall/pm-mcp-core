@@ -169,6 +169,18 @@ final class TaskFixtures {
         return pause;
     }
 
+    /**
+     * @param held the scopes under an integrity hold; the test adds and removes a scope, the mock answers from the set
+     * @return an EasyMock hold port that answers each read by the scope it is asked about
+     */
+    static ScopeIntegrityHold integrityHold(Set<Scope> held) {
+        ScopeIntegrityHold hold = createMock(ScopeIntegrityHold.class);
+        expect(hold.isHeld(anyObject(Scope.class)))
+                .andAnswer(() -> held.contains((Scope) getCurrentArguments()[0])).anyTimes();
+        replay(hold);
+        return hold;
+    }
+
     /** A copy of the attempts, for a clear assertion. */
     static List<QueueTaskRecord.Attempt> attempts(QueueTaskRecord task) {
         return new ArrayList<>(task.attempts());

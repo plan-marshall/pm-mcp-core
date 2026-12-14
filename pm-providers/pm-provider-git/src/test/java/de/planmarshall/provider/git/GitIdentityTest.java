@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.git.document.core.GitOutcome;
-import de.cuioss.git.document.core.RefusingFS;
 import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.test.generator.TypedGenerator;
 import de.cuioss.test.generator.domain.EmailGenerator;
@@ -84,7 +83,7 @@ class GitIdentityTest {
     @Test
     @DisplayName("a full commit id resolves to its commit")
     void resolvesAFullCommitId() throws Exception {
-        try (var repository = CommitPathRefusals.open(repo, new RefusingFS())) {
+        try (var repository = CommitPathRefusals.open(repo)) {
             var resolved = GitIdentity.resolveCommit(repository, initial.id());
 
             assertAll("the pinned commit",
@@ -96,7 +95,7 @@ class GitIdentityTest {
     @Test
     @DisplayName("an unknown name is not found")
     void unknownName() throws Exception {
-        try (var repository = CommitPathRefusals.open(repo, new RefusingFS())) {
+        try (var repository = CommitPathRefusals.open(repo)) {
             var resolved = GitIdentity.resolveCommit(repository, names.next());
 
             assertEquals(GitOutcome.NOT_FOUND, resolved.outcome(), "an unknown name is not found");
@@ -106,7 +105,7 @@ class GitIdentityTest {
     @Test
     @DisplayName("an abbreviated commit id is never widened")
     void abbreviatedCommitId() throws Exception {
-        try (var repository = CommitPathRefusals.open(repo, new RefusingFS())) {
+        try (var repository = CommitPathRefusals.open(repo)) {
             var resolved = GitIdentity.resolveCommit(repository, initial.id().substring(0, ABBREVIATED));
 
             assertAll("the abbreviated id",
@@ -122,7 +121,7 @@ class GitIdentityTest {
         try (var jgit = Git.open(repo.toFile())) {
             jgit.branchCreate().setName(initial.id()).setStartPoint(initial.id()).call();
         }
-        try (var repository = CommitPathRefusals.open(repo, new RefusingFS())) {
+        try (var repository = CommitPathRefusals.open(repo)) {
             var resolved = GitIdentity.resolveCommit(repository, initial.id());
 
             assertEquals(GitOutcome.AMBIGUOUS, resolved.outcome(), "a ref and an id is ambiguous");
