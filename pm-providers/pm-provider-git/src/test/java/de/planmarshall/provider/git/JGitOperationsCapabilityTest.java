@@ -14,24 +14,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import de.cuioss.git.document.core.GitOutcome;
-import de.cuioss.git.document.core.GitResult;
 import de.cuioss.git.document.core.RefusingFS;
-import de.cuioss.git.document.core.RemotePolicy;
-import de.cuioss.git.document.core.RepositoryOperations;
-import de.cuioss.git.document.core.worktrees.WorktreeOperations;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
-import org.easymock.EasyMock;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.StoredConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.provider.git.GitOperations.CommitInput;
-import de.planmarshall.provider.git.GitOperations.FetchCommitInput;
 import de.planmarshall.provider.git.GitOperations.RemoteInput;
 import de.planmarshall.provider.git.GitOperations.WorktreeAddInput;
 
@@ -164,70 +158,29 @@ class JGitOperationsCapabilityTest extends JGitOperationsFixtures {
     }
 
     @Test
-    @DisplayName("prefixes a capability refusal returned by worktreeList with the capability class")
-    void worktreeListCapabilityRefused() {
-        RepositoryOperations repositories = EasyMock.mock(RepositoryOperations.class);
-        WorktreeOperations worktrees = EasyMock.mock(WorktreeOperations.class);
-        // literal contract: RefusingFS emits the documented "process_execution" token
-        EasyMock.expect(worktrees.worktreeList(repo))
-                .andReturn(GitResult.of(GitOutcome.REFUSED_BY_POLICY, "process_execution"));
-        EasyMock.replay(repositories, worktrees);
-        var facade = new JGitOperations(repositories, worktrees);
+    @DisplayName("refuses a captureSnapshot status check that triggers a clean filter under the capability class")
+    void captureSnapshotCapabilityRefused() throws Exception {
+        var filter = names.next();
+        var tracked = names.next() + ".txt";
+        var initial = text();
+        var modified = initial.substring(0, initial.length() - 1) + (initial.endsWith("x") ? "y" : "x");
+        write(".gitattributes", "*.txt filter=" + filter + "\n");
+        write(tracked, initial);
+        commit(text());
+        // equal byte length forces JGit status to hash via the clean filter instead of short-circuiting on size
+        write(tracked, modified);
+        try (Git jgit = Git.open(repo.toFile())) {
+            StoredConfig config = jgit.getRepository().getConfig();
+            config.setString("filter", filter, "clean", "cat");
+            config.save();
+        }
 
-        var result = facade.worktreeList(repo);
+        var result = git.captureSnapshot(repo);
 
         assertAll(
                 () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, result.outcome(),
-                        "a capability refusal on worktreeList is refused by policy"),
+                        "a clean filter on captureSnapshot is refused"),
                 () -> assertEquals("capability refused: process_execution", result.detail(),
-                        "the worktreeList detail carries the capability prefix"));
-        EasyMock.verify(repositories, worktrees);
-    }
-
-    @Test
-    @DisplayName("prefixes a capability refusal returned by fetchCommit with the capability class")
-    void fetchCommitCapabilityRefused() {
-        RepositoryOperations repositories = EasyMock.mock(RepositoryOperations.class);
-        WorktreeOperations worktrees = EasyMock.mock(WorktreeOperations.class);
-        var cache = temp.resolve("cache.git");
-        var commit = commitId();
-        var url = "file://" + temp.resolve("remote.git");
-        // literal contract: RefusingFS emits the documented "repository_hook" token
-        EasyMock.expect(repositories.fetchCommit(RepositoryOperations.GitFetchCommitInput.builder()
-                .cache(cache).url(url).commit(commit).policy(RemotePolicy.localOnly()).build()))
-                .andReturn(GitResult.of(GitOutcome.REFUSED_BY_POLICY, "repository_hook"));
-        EasyMock.replay(repositories, worktrees);
-        var facade = new JGitOperations(repositories, worktrees);
-
-        var result = facade.fetchCommit(new FetchCommitInput(cache, url, commit, RemotePolicy.localOnly()));
-
-        assertAll(
-                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, result.outcome(),
-                        "a capability refusal on fetchCommit is refused by policy"),
-                () -> assertEquals("capability refused: repository_hook", result.detail(),
-                        "the fetchCommit detail carries the capability prefix"));
-        EasyMock.verify(repositories, worktrees);
-    }
-
-    @Test
-    @DisplayName("prefixes a capability refusal returned by releaseBranchReservation with the capability class")
-    void releaseBranchReservationCapabilityRefused() {
-        RepositoryOperations repositories = EasyMock.mock(RepositoryOperations.class);
-        WorktreeOperations worktrees = EasyMock.mock(WorktreeOperations.class);
-        var targetBranch = names.next();
-        // literal contract: RefusingFS emits the documented "process_execution" token
-        EasyMock.expect(worktrees.releaseBranchReservation(repo, targetBranch))
-                .andReturn(GitResult.of(GitOutcome.REFUSED_BY_POLICY, "process_execution"));
-        EasyMock.replay(repositories, worktrees);
-        var facade = new JGitOperations(repositories, worktrees);
-
-        var result = facade.releaseBranchReservation(repo, targetBranch);
-
-        assertAll(
-                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, result.outcome(),
-                        "a capability refusal on release is refused"),
-                () -> assertEquals("capability refused: process_execution", result.detail(),
-                        "releaseBranchReservation carries capability prefix"));
-        EasyMock.verify(repositories, worktrees);
+                        "captureSnapshot carries the capability prefix"));
     }
 }

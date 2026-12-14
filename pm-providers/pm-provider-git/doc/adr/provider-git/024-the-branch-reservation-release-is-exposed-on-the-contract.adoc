@@ -41,10 +41,13 @@ the uniform `capability refused:` prefixing of `REFUSED_BY_POLICY` reasons.
 
 == Consequences
 
-Callers and recovery flows recover crashed-addition branch reservations cleanly through `GitOperations` without
-weakening concurrent worktree serialization or relying on `git-core`'s internal file layout. Calling
-`releaseBranchReservation` when no reservation is present returns `NOT_FOUND`, an invalid branch name returns
-`REFUSED_BY_POLICY`, and non-repository paths return `NOT_A_REPOSITORY`.
+Callers and recovery flows gain facade access to `releaseBranchReservation` through `GitOperations` without weakening
+concurrent worktree serialization or relying on `git-core`'s internal file layout. Within this module's tests, calling
+`releaseBranchReservation` when no reservation is present returns `NOT_FOUND` (and keeps a checked-out branch blocked),
+an invalid branch name returns `REFUSED_BY_POLICY`, non-repository paths return `NOT_A_REPOSITORY`, and `EasyMock`
+verifies `OK` pass-through and `REFUSED_BY_POLICY` capability-prefix mapping; the underlying on-disk reservation creation,
+`BRANCH_CHECKED_OUT` collision on a left-behind reservation, and file deletion on release remain proved under the
+library's own `LinkedWorktreesTest` assumption (ADR provider-git/019).
 
 == Source
 

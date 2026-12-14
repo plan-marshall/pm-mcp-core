@@ -78,7 +78,7 @@ public interface GitOperations {
      * {@code git.worktree-list}: the main worktree first, then the linked worktrees by name.
      *
      * @param root any worktree root of the repository
-     * @return {@code OK}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     * @return {@code OK}, {@code REFUSED_BY_POLICY}, {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<List<Worktree>> worktreeList(Path root);
 
@@ -88,7 +88,7 @@ public interface GitOperations {
      * @param root     the main worktree root
      * @param worktree the linked worktree to remove
      * @return {@code OK}, {@code WORKTREE_NOT_FOUND}, {@code WORKTREE_DIRTY}, {@code WORKTREE_LOCKED},
-     *         {@code PATH_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     *         {@code PATH_REFUSED}, {@code REFUSED_BY_POLICY}, {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<Path> worktreeRemove(Path root, Path worktree);
 
@@ -237,7 +237,8 @@ public interface GitOperations {
      * with a detail that opens with {@code unborn head:}, never an exception.
      *
      * @param root the worktree root
-     * @return {@code OK} with the commit id, {@code NOT_A_REPOSITORY} or {@code FAILED} (an unborn head among them)
+     * @return {@code OK} with the commit id, {@code REFUSED_BY_POLICY}, {@code NOT_A_REPOSITORY} or {@code FAILED} (an
+     *         unborn head among them)
      */
     GitResult<String> captureSnapshot(Path root);
 
@@ -757,7 +758,8 @@ public interface GitOperations {
      * One commit of {@code git.log-range}: its facts and the changed paths under the prefixes.
      *
      * @param commit       the commit
-     * @param changedPaths the changed paths under the prefixes, read against its first parent, sorted
+     * @param changedPaths the changed paths under the prefixes — read against the single parent, or differing from
+     *                     every parent for a merge — sorted
      */
     record LoggedCommit(CommitInfo commit, List<String> changedPaths) {
 

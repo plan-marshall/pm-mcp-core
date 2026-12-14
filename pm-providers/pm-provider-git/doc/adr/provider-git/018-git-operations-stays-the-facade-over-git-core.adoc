@@ -47,7 +47,8 @@ missing types are proposed to `git-document-repository` as an inbox item rather 
   nearest constant with a detail that opens with the lost class — `unknown revision` and a missing path on `NOT_FOUND`,
   the ambiguous name on `AMBIGUOUS`, the pin that reached another commit on `IDENTITY_MISMATCH`, a refused capability on
   `REFUSED_BY_POLICY` with `capability refused:` across every operation (`status`, `commit`, `worktreeAdd`, `worktreeList`,
-  `worktreeRemove`, `fetch`, `push`, `fetchCommit`, `init`, `open`, `log`, `initCache`, `readFile` — both when
+  `worktreeRemove`, `releaseBranchReservation`, `fetch`, `push`, `fetchCommit`, `init`, `open`, `log`, `initCache`,
+  `readFile`, `captureSnapshot` — both when
   `CapabilityRefusedException` is caught locally and when a library call returns one of `RefusingFS`'s two closed
   reason tokens, `repository_hook` or `process_execution`), two
   unrelated histories on `CONFLICT` (the library's own outcome for a history its in-core merger cannot reconcile), a

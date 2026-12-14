@@ -309,4 +309,20 @@ class JGitOperationsWorktreeTest extends JGitOperationsFixtures {
                 () -> assertEquals(refName, result.value(), "delegated release returns the branch ref"));
         EasyMock.verify(repositories, worktrees);
     }
+
+    @Test
+    @DisplayName("releasing a live checked-out branch reservation reports not found and keeps it checked out")
+    void liveCheckedOutBranchIsUnaffectedByReservationRelease() {
+        var held = names.next();
+        add(names.next(), held);
+
+        var released = git.releaseBranchReservation(repo, held);
+        var reAdd = git.worktreeAdd(new WorktreeAddInput(repo, worktrees().resolve(names.next()), held, false, HEAD));
+
+        assertAll(
+                () -> assertEquals(GitOutcome.NOT_FOUND, released.outcome(),
+                        "releasing without reservation returns not found"),
+                () -> assertEquals(GitOutcome.BRANCH_CHECKED_OUT, reAdd.outcome(),
+                        "checked out branch remains blocked on add"));
+    }
 }

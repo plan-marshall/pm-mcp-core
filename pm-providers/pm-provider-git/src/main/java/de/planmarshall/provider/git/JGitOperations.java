@@ -668,6 +668,8 @@ public final class JGitOperations implements GitOperations {
             return CaptureSnapshots.snapshot(repository);
         } catch (RepositoryNotFoundException _) {
             return CommitPathRefusals.refusedRepository(root);
+        } catch (CapabilityRefusedException e) {
+            return GitCoreMapping.capabilityRefused(e.getReason());
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }

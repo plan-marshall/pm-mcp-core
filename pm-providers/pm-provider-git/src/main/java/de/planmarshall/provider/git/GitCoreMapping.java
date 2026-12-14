@@ -30,9 +30,9 @@ import de.planmarshall.provider.git.GitOperations.GitCredential;
  * <li>the results of a local behaviour that the library has no outcome for. The library's list is the smaller
  * sub-set (the operator's decision of 2026-12-13); an outcome the library does not name is reported under the
  * library's nearest constant with a detail that opens with the name of the lost class, so a caller can still tell
- * a binary file from an I/O failure. A {@code REFUSED_BY_POLICY} of {@code fetch} and {@code push} names no class
- * beyond {@code capability refused:} (identified from {@code RefusingFS}'s closed reason tokens); for every other
- * policy refusal (outside policy, non-URL, push-destination limit, redirect) read the detail un-prefixed. The
+ * a binary file from an I/O failure. A {@code REFUSED_BY_POLICY} of {@code fetch}, {@code push} and {@code fetchCommit}
+ * names no class beyond {@code capability refused:} (identified from {@code RefusingFS}'s closed reason tokens); for
+ * every other policy refusal (outside policy, non-URL, push-destination limit, redirect) read the detail un-prefixed. The
  * upstream request that would give the library those names is owed outside.</li>
  * <li>the transport credential of the contract onto JGit's {@link CredentialsProvider}, which every library
  * operation takes per call (GDR-CORE-7). The secret never leaves the provider.</li>

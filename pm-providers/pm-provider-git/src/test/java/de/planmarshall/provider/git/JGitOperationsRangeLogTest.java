@@ -27,9 +27,9 @@ import de.planmarshall.provider.git.GitOperations.LogRangeInput;
 import de.planmarshall.provider.git.GitOperations.LoggedCommit;
 
 /**
- * {@code git.log-range}: the commits ahead of a base that touch a prefix, a merge commit that brings such a change, a head
- * equal to the base, a missing base ref, a path outside every prefix, a glob prefix, the base as a full ref name and as a
- * full commit id, and the ambiguous and unknown refusals.
+ * {@code git.log-range}: the commits ahead of a base that touch a prefix, merges treesame to a parent or resolving a
+ * conflict, a head equal to the base, a missing base ref, a path outside every prefix, a glob prefix, the base as a
+ * full ref name and as a full commit id, and the ambiguous and unknown refusals.
  * <p>
  * The branch names and the contents are generated; the paths, the prefix and the ref spellings are the fixture's
  * contract (the prefix is the stranded-change guard's, `.marshall/epics/`).

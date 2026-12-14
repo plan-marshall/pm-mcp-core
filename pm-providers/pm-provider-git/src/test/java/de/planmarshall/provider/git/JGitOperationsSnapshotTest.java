@@ -298,6 +298,30 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
                 () -> assertEquals(FileMode.GITLINK, capturedMode, "the gitlink directory keeps its mode"));
     }
 
+    @Test
+    @DisplayName("a regular file replacing a tracked directory replaces its descendants")
+    void fileReplacingTrackedDirectory() throws Exception {
+        write("dir/tracked.txt", text());
+        commit(text());
+        Files.delete(repo.resolve("dir/tracked.txt"));
+        Files.delete(repo.resolve("dir"));
+        var replacement = text();
+        write("dir", replacement);
+
+        var result = git.captureSnapshot(repo);
+        var info = git.open(repo).value();
+        var tree = git.readTreeAt(new ReadTreeAtInput(repo, result.value(), null)).value();
+
+        assertAll(result.detail(),
+                () -> assertEquals(GitOutcome.OK, result.outcome(),
+                        "the snapshot replacing directory succeeds"),
+                () -> assertTrue(has(tree, "dir"), "the regular file replaces the directory"),
+                () -> assertFalse(has(tree, "dir/tracked.txt"),
+                        "the tracked file below directory is gone"),
+                () -> assertEquals(replacement, content(info.commonDir(), result.value(), "dir"),
+                        "the replacing file matches worktree bytes"));
+    }
+
     private static boolean has(List<TreeEntry> entries, String path) {
         return entries.stream().anyMatch(entry -> entry.path().equals(path));
     }

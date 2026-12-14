@@ -31,7 +31,8 @@ into five groups:
 
 * *Repository*: `open(root)` (`RepositoryInfo`: worktree root, git directory, common directory, head, branch), and
   `worktreeSha(root)` (`WorktreeSha`: the digest and its version).
-* *Linked worktrees*: `worktreeAdd(WorktreeAddInput)`, `worktreeList(root)`, `worktreeRemove(root, worktree)`. The input
+* *Linked worktrees*: `worktreeAdd(WorktreeAddInput)`, `worktreeList(root)`, `worktreeRemove(root, worktree)`, and
+  `releaseBranchReservation(root, branch)`. The add input
   names the root, the path, an optional branch, whether to create it, and the start point. The start point is checked
   even when the branch already exists (<<pinned-commits-and-ref-identities>>).
 * *History and transport*: `commit(CommitInput)` with an `Identity` for author and committer, `log(root, revision,
@@ -48,7 +49,8 @@ is reported under its nearest constant with a detail that opens with the lost cl
 link:{src}/GitCoreMapping.java[`GitCoreMapping`]: `NOT_FOUND` for an unknown revision and a missing path, `AMBIGUOUS`,
 `IDENTITY_MISMATCH`, `REFUSED_BY_POLICY` for a refused capability (`capability refused:`, from `RefusingFS`'s
 closed reason tokens, on every operation — `status`, `commit`, `worktreeAdd`, `worktreeList`, `worktreeRemove`,
-`fetch`, `push`, `fetchCommit`, `init`, `open`, `log`, `initCache`, `readFile`) — while a `REFUSED_BY_POLICY` of
+`releaseBranchReservation`, `fetch`, `push`, `fetchCommit`, `init`, `open`, `log`, `initCache`, `readFile`,
+`captureSnapshot`) — while a `REFUSED_BY_POLICY` of
 `fetch`, `push` and `fetchCommit` (a remote outside the policy, a non-URL remote, the push-destination limit, a
 redirect) names no class, so read the detail — `CONFLICT` for two histories
 without a common ancestor, and `FAILED` for a binary file (`binary file:`), a refused line range (`range refused:`), an
@@ -76,7 +78,8 @@ The hardened JGit layer is `de.cuioss:git-core` of `git-document-repository`, de
 library's first release (link:../adr/provider-git/017-the-foundation-is-a-snapshot-dependency-on-git-core.adoc[ADR 017]).
 It carries `RefusingFS`, `RemotePolicy`, `GitIdentity`, `GitResult`/`GitOutcome`, `RepositoryOperations` and
 `de.cuioss.git.document.core.worktrees.WorktreeOperations`. This module is a facade over them: `open`, `init`, `log`,
-`fetch`, `push`, `initCache`, `fetchCommit`, `readFile`, `worktreeAdd`, `worktreeList` and `worktreeRemove` are the
+`fetch`, `push`, `initCache`, `fetchCommit`, `readFile`, `worktreeAdd`, `worktreeList`, `worktreeRemove` and
+`releaseBranchReservation` are the
 library's, and their records are mapped onto the contract's in `JGitOperations`
 (link:../adr/provider-git/018-git-operations-stays-the-facade-over-git-core.adoc[ADR 018]).
 link:../adr/provider-git/019-the-commit-with-paths-and-the-worktree-digest-stay-local.adoc[ADR 019] records what stays
@@ -392,11 +395,11 @@ module keeps only the tests of its facade and of what it still carries.
 
 [horizontal]
 link:{test}/GitCoreMappingTest.java[`GitCoreMappingTest`]:: the naming detail of every mapped outcome the library does
-not name itself (eight rows) and the unchanged detail of the two it names (`AMBIGUOUS`, `IDENTITY_MISMATCH`, the two
-pass-throughs of the base table that are not a lost class), and the credential mapping onto JGit's `CredentialsProvider`,
-absent credential included. The refused remote and the refused capability — the two lost classes the base table passed
-through — are asserted at the facade (`JGitOperationsTransportTest`, `JGitOperationsCapabilityTest`), and `REJECTED` and
-`LEASE_REFUSED` at the push that produces them.
+not name itself (eight rows), capability refusal class mapping (`capability refused:` for `RefusingFS` reason tokens,
+passing transport and library limit details through un-prefixed), and the credential mapping onto JGit's
+`CredentialsProvider`, absent credential included. Refused remotes, capabilities, `AMBIGUOUS`, `IDENTITY_MISMATCH`,
+`REJECTED` and `LEASE_REFUSED` are asserted at the facade (`JGitOperationsTransportTest`,
+`JGitOperationsCapabilityTest`, `GitIdentityTest`).
 link:{test}/SingleOpeningPointTest.java[`SingleOpeningPointTest`]:: every construct that opens a repository — the two
 builders, a built repository, `Git.open`, `Git.init`, `Git.cloneRepository`, `new Git`, `RepositoryCache`, `FileKey` and
 `SubmoduleWalk` — is refused outside `CommitPathRefusals`, with a matched control per construct, a whitespace-spelled
@@ -441,13 +444,16 @@ merge that is `TREESAME` to a parent or base, a clean merge of disjoint changes,
 head equal to the base, a missing base ref, a path outside the prefix, a glob prefix, the base as a full ref name and as
 a full commit id, the maximum count, an empty prefix list, and the ambiguous, abbreviated and unknown revisions.
 link:{test}/JGitOperationsSnapshotTest.java[`JGitOperationsSnapshotTest`]:: the staged, the unstaged and the untracked
-file in the snapshot's tree, the ignored file absent, a directory replacing a tracked file, a tracked gitlink directory,
+file in the snapshot's tree, the ignored file absent, a directory replacing a tracked file and a regular file replacing
+a tracked directory, a tracked gitlink directory,
 the index, `HEAD` and the ref list byte-equal, a clean tree, the capture ref written, repeated and refused, the unborn
 `HEAD`, the refused plan id and the absent commit.
 link:{test}/JGitOperationsTransportTest.java[`JGitOperationsTransportTest`]:: fetch and push over `file://` with their
 outcomes, the remote policy and the credential's equality.
 link:{test}/JGitOperationsCapabilityTest.java[`JGitOperationsCapabilityTest`]:: the library's `RefusingFS` proving that a
-hook or a filter driver is `REFUSED_BY_POLICY`.
+hook or a filter driver is `REFUSED_BY_POLICY`, paired with
+link:{test}/JGitOperationsMockCapabilityTest.java[`JGitOperationsMockCapabilityTest`] for delegated facade capability
+prefixing.
 link:{test}/WorktreeShaDigestTest.java[`WorktreeShaDigestTest`]:: the framing of the digest input — file, link and deleted
 entries with their tags and payloads — and the empty set, against an independently computed SHA-256.
 link:{test}/ported/WorktreeShaPortedTest.java[`WorktreeShaPortedTest`]:: the ported scenarios of `git.worktree-sha` over
