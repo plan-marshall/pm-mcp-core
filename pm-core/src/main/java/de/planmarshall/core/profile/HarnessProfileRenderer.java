@@ -301,27 +301,32 @@ public final class HarnessProfileRenderer {
     private static Optional<RenderOutcome.RenderRefusal> structure(String templateName, List<Segment> segments) {
         Segment open = null;
         for (var segment : segments) {
-            if (segment instanceof Segment.TechniqueOpen || segment instanceof Segment.IdiomOpen) {
+            if (isSpanOpen(segment)) {
                 if (open != null) {
                     return malformed(templateName, segment);
                 }
                 open = segment;
-            } else if (segment instanceof Segment.TechniqueClose) {
-                if (!(open instanceof Segment.TechniqueOpen)) {
-                    return malformed(templateName, segment);
-                }
-                open = null;
-            } else if (segment instanceof Segment.IdiomClose) {
-                if (!(open instanceof Segment.IdiomOpen)) {
+            } else if (isSpanClose(segment)) {
+                if (!closes(open, segment)) {
                     return malformed(templateName, segment);
                 }
                 open = null;
             }
         }
-        if (open != null) {
-            return malformed(templateName, open);
-        }
-        return Optional.empty();
+        return open == null ? Optional.empty() : malformed(templateName, open);
+    }
+
+    private static boolean isSpanOpen(Segment segment) {
+        return segment instanceof Segment.TechniqueOpen || segment instanceof Segment.IdiomOpen;
+    }
+
+    private static boolean isSpanClose(Segment segment) {
+        return segment instanceof Segment.TechniqueClose || segment instanceof Segment.IdiomClose;
+    }
+
+    private static boolean closes(Segment open, Segment close) {
+        return open instanceof Segment.TechniqueOpen && close instanceof Segment.TechniqueClose
+                || open instanceof Segment.IdiomOpen && close instanceof Segment.IdiomClose;
     }
 
     private static Optional<RenderOutcome.RenderRefusal> malformed(String templateName, Segment segment) {
@@ -343,7 +348,7 @@ public final class HarnessProfileRenderer {
                 case Segment.TechniqueOpen(_, String technique) -> suppressed = adopt(technique, output, techniques,
                         suppressed);
                 case Segment.TechniqueClose _ -> suppressed = false;
-                case Segment.IdiomOpen(_, String name) -> suppressed = idiom(idioms[index], output, suppressed);
+                case Segment.IdiomOpen _ -> suppressed = idiom(idioms[index], output, suppressed);
                 case Segment.IdiomClose _ -> suppressed = false;
             }
         }

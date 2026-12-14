@@ -111,15 +111,18 @@ public record SurfaceBound(int minimumBytes, int maximumBytes, ShapeBound shape,
     /** @return the lines of a description, counting every terminator, a trailing one included */
     private static int lineCount(String description) {
         var lines = 1;
-        for (var index = 0; index < description.length(); index++) {
-            var character = description.charAt(index);
+        var afterCarriageReturn = false;
+        for (var character : description.toCharArray()) {
             if (character == '\n') {
-                lines++;
-            } else if (character == '\r') {
-                lines++;
-                if (index + 1 < description.length() && description.charAt(index + 1) == '\n') {
-                    index++;
+                if (!afterCarriageReturn) {
+                    lines++;
                 }
+                afterCarriageReturn = false;
+            } else {
+                if (character == '\r') {
+                    lines++;
+                }
+                afterCarriageReturn = character == '\r';
             }
         }
         return lines;

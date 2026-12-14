@@ -51,9 +51,11 @@ class DescriptionShapeRuleTest {
     @DisplayName("a rule handed in without named runtimes is refused")
     void refusesARuleWithoutRuntimes() {
         var model = CoreGenerators.lowerCaseWords(3, 12).next();
+        var runtimes = Set.<String>of();
+        var models = Set.of(model);
 
         var thrown = assertThrows(IllegalArgumentException.class,
-                () -> DescriptionShapeRule.of(Set.of(), Set.of(model)), "a rule without runtimes is refused");
+                () -> DescriptionShapeRule.of(runtimes, models), "a rule without runtimes is refused");
 
         assertEquals("a shape rule names the runtimes it was reasoned about", thrown.getMessage(),
                 "the refusal names the missing runtimes");
@@ -63,9 +65,11 @@ class DescriptionShapeRuleTest {
     @DisplayName("a rule handed in without named models is refused")
     void refusesARuleWithoutModels() {
         var runtime = CoreGenerators.lowerCaseWords(3, 12).next();
+        var runtimes = Set.of(runtime);
+        var models = Set.<String>of();
 
         var thrown = assertThrows(IllegalArgumentException.class,
-                () -> DescriptionShapeRule.of(Set.of(runtime), Set.of()), "a rule without models is refused");
+                () -> DescriptionShapeRule.of(runtimes, models), "a rule without models is refused");
 
         assertEquals("a shape rule names the models it was reasoned about", thrown.getMessage(),
                 "the refusal names the missing models");
