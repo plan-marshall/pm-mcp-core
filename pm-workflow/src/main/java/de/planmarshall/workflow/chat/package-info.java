@@ -1,0 +1,23 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+/**
+ * The chat engine: the closed set of chat subjects, their routing to the planning role, the unit contract of the
+ * compiled unit {@code chat}, and the builders of the chat primitives.
+ * <p>
+ * The routing follows state-catalogue.adoc § Chatting with the Planning Role, Routing: every subject routes to its
+ * planning role, and the chat is offered disabled with a reason while the role does not qualify or no role exists.
+ * The developer guide is {@code pm-workflow/doc/developer/workflow-chat.adoc}.
+ * <p>
+ * Specification: {@code doc/specification/state-catalogue.adoc} § Chatting with the Planning Role.
+ */
+@NullMarked
+package de.planmarshall.workflow.chat;
+
+import org.jspecify.annotations.NullMarked;
