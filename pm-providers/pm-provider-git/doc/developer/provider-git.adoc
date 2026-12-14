@@ -302,8 +302,9 @@ listed with only the paths under the prefixes in which it differs from every par
 link:../adr/provider-git/023-the-range-log-answers-what-the-command-line-form-answers.adoc[ADR 023]).
 `captureSnapshot`:: A commit whose parent is `HEAD` and whose tree is the worktree's staged, unstaged and untracked (not
 ignored) state. The tree is built in an in-core `DirCache` from the index as it is read, never locked, so the index,
-`HEAD` and every ref stay untouched; a gitlink keeps its index entry, a symbolic link keeps its link mode and an ignored
-file is absent. A clean tree still answers a commit; an unborn `HEAD` ends `FAILED` with a detail that opens
+`HEAD` and every ref stay untouched; a gitlink keeps its index entry, a symbolic link keeps its link mode, a real
+directory replacing a tracked non-gitlink file drops that file entry so its untracked descendants enter the snapshot,
+and an ignored file is absent. A clean tree still answers a commit; an unborn `HEAD` ends `FAILED` with a detail that opens
 `unborn head:`
 (link:../adr/provider-git/016-the-snapshot-is-a-commit-of-a-temporary-tree-and-the-capture-ref-is-conditional.adoc[ADR 016]).
 `captureRefWrite`:: Sets `refs/pm-mcp/captures/<plan_id>` to a full commit id: created only while absent (with the
@@ -439,8 +440,9 @@ merge that is `TREESAME` to a parent or base, a clean merge of disjoint changes,
 head equal to the base, a missing base ref, a path outside the prefix, a glob prefix, the base as a full ref name and as
 a full commit id, the maximum count, an empty prefix list, and the ambiguous, abbreviated and unknown revisions.
 link:{test}/JGitOperationsSnapshotTest.java[`JGitOperationsSnapshotTest`]:: the staged, the unstaged and the untracked
-file in the snapshot's tree, the ignored file absent, the index, `HEAD` and the ref list byte-equal, a clean tree, the
-capture ref written, repeated and refused, the unborn `HEAD`, the refused plan id and the absent commit.
+file in the snapshot's tree, the ignored file absent, a directory replacing a tracked file, a tracked gitlink directory,
+the index, `HEAD` and the ref list byte-equal, a clean tree, the capture ref written, repeated and refused, the unborn
+`HEAD`, the refused plan id and the absent commit.
 link:{test}/JGitOperationsTransportTest.java[`JGitOperationsTransportTest`]:: fetch and push over `file://` with their
 outcomes, the remote policy and the credential's equality.
 link:{test}/JGitOperationsCapabilityTest.java[`JGitOperationsCapabilityTest`]:: the library's `RefusingFS` proving that a

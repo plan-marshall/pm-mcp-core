@@ -120,20 +120,31 @@ public final class CommitPathRefusals {
      * @return whether the path is no legal file location inside the root
      */
     public static boolean isRefusedLocation(Path root, String path) {
+        Path resolved = resolveConfined(root, path);
+        return resolved == null || Files.isDirectory(resolved, LinkOption.NOFOLLOW_LINKS);
+    }
+
+    /**
+     * Resolves a path inside the confined worktree root, without refusing a real directory target: a path that is
+     * illegal on the platform, absolute, outside the root lexically, equal to the root, or traverses a parent
+     * symbolic link outside the real root answers {@code null}.
+     */
+    static @Nullable Path resolveConfined(Path root, String path) {
         try {
             var relative = root.getFileSystem().getPath(path);
             if (relative.isAbsolute()) {
-                return true;
+                return null;
             }
             var normalRoot = root.toAbsolutePath().normalize();
             var resolved = normalRoot.resolve(relative).normalize();
-            if (!resolved.startsWith(normalRoot) || resolved.equals(normalRoot)
-                    || Files.isDirectory(resolved, LinkOption.NOFOLLOW_LINKS)) {
-                return true;
+            if (!resolved.startsWith(normalRoot) || resolved.equals(normalRoot)) {
+                return null;
             }
-            return !isParentConfined(normalRoot, Objects.requireNonNull(resolved.getParent(), "parent"));
+            return isParentConfined(normalRoot, Objects.requireNonNull(resolved.getParent(), "parent"))
+                    ? resolved
+                    : null;
         } catch (InvalidPathException _) {
-            return true;
+            return null;
         }
     }
 

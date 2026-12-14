@@ -129,8 +129,8 @@ final class CaptureSnapshots {
 
     /**
      * Reads one touched path from the worktree into the entries: the content of a regular file, the target of a link, or
-     * the removal of an absent path. A path the confinement refuses is left as the entries have it, and a gitlink is
-     * never re-read.
+     * the removal of an absent path or of a real directory replacing a tracked non-gitlink entry. A path outside the
+     * confined root is left as the entries have it, and a gitlink is never re-read.
      */
     private static void readPath(ObjectInserter inserter, Map<String, DirCacheEntry> entries, Path workTree,
             String path) throws IOException {
@@ -138,19 +138,21 @@ final class CaptureSnapshots {
         if (tracked != null && tracked.getFileMode() == FileMode.GITLINK) {
             return;
         }
-        // a path whose parent link leaves the worktree is never read: the read would follow it out of the root. The
-        // tracked entry stays as the index has it, and an untracked path stays absent — the commit refuses the same
-        // location (CommitPathRefusals), so the snapshot and the commit answer one confinement.
-        if (CommitPathRefusals.isRefusedText(path) || CommitPathRefusals.isRefusedLocation(workTree, path)) {
+        // a path whose text is illegal or whose parent link leaves the worktree is never read: the read would follow it
+        // out of the root. The tracked entry stays as the index has it, and an untracked path stays absent — the commit
+        // refuses the same location (CommitPathRefusals), so the snapshot and the commit answer one confinement.
+        // Unlike commit, a real directory inside the confined root still drops its replaced stage-0 file entry so
+        // descendants under it can enter the in-core index without a name conflict.
+        if (CommitPathRefusals.isRefusedText(path)) {
             return;
         }
-        Path file = workTree.resolve(path);
+        Path file = CommitPathRefusals.resolveConfined(workTree, path);
+        if (file == null) {
+            return;
+        }
         if (Files.isSymbolicLink(file)) {
             insert(inserter, entries, path, tracked, FileMode.SYMLINK,
                     Files.readSymbolicLink(file).toString().getBytes(StandardCharsets.UTF_8));
-            // a link where a directory used to be replaces its descendants in the worktree, and the index cannot hold an
-            // entry beside the entry of its own prefix
-            entries.keySet().removeIf(descendant -> descendant.startsWith(path + "/"));
         } else if (Files.isRegularFile(file)) {
             insert(inserter, entries, path, tracked,
                     Files.isExecutable(file) ? FileMode.EXECUTABLE_FILE : FileMode.REGULAR_FILE,
@@ -174,13 +176,16 @@ final class CaptureSnapshots {
         return touched;
     }
 
-    /** Writes the worktree content as a blob and records the entry with its mode. */
+    /** Writes the worktree content as a blob, records the entry, and drops any replaced directory descendants. */
     private static void insert(ObjectInserter inserter, Map<String, DirCacheEntry> entries, String path,
             @Nullable DirCacheEntry tracked, FileMode mode, byte[] content) throws IOException {
         var entry = tracked != null ? tracked : new DirCacheEntry(path);
         entry.setObjectId(inserter.insert(Constants.OBJ_BLOB, content));
         entry.setFileMode(mode);
         entries.put(path, entry);
+        // a file or link where a directory used to be replaces its descendants in the worktree, and the index cannot
+        // hold an entry beside the entry of its own prefix
+        entries.keySet().removeIf(descendant -> descendant.startsWith(path + "/"));
     }
 
     /** The in-core index of the entries, in the index order. */

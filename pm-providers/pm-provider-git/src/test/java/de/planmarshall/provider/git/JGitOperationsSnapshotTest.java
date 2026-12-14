@@ -26,8 +26,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.dircache.DirCacheEntry;
 import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.FileMode;
+import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Ref;
+import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.treewalk.TreeWalk;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -236,6 +241,61 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
                 () -> assertEquals(GitOutcome.OK, result.outcome(), "the snapshot of the linked tree is written"),
                 () -> assertNotEquals(marker, snapshotContent,
                         "the snapshot never holds content from outside the worktree"));
+    }
+
+    @Test
+    @DisplayName("a directory replacing a tracked file drops the file and captures descendants")
+    void directoryReplacingTrackedFile() throws Exception {
+        write("d", text());
+        commit(text());
+        Files.delete(repo.resolve("d"));
+        Files.createDirectories(repo.resolve("d"));
+        var descendant = text();
+        write("d/x", descendant);
+
+        var result = git.captureSnapshot(repo);
+        var info = git.open(repo).value();
+        var tree = git.readTreeAt(new ReadTreeAtInput(repo, result.value(), null)).value();
+
+        assertAll(result.detail(),
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "the snapshot commit is written"),
+                () -> assertFalse(has(tree, "d"), "the replaced tracked file is dropped"),
+                () -> assertTrue(has(tree, "d/x"), "the untracked file below the directory is kept"),
+                () -> assertEquals(descendant, content(info.commonDir(), result.value(), "d/x"),
+                        "the captured content matches the worktree file"));
+    }
+
+    @Test
+    @DisplayName("a tracked gitlink directory stays untouched in the snapshot tree")
+    void gitlinkDirectoryIsKeptUntouched() throws Exception {
+        var targetId = git.open(repo).value().head();
+        try (var jgit = Git.open(repo.toFile())) {
+            var dirCache = jgit.getRepository().lockDirCache();
+            var builder = dirCache.builder();
+            for (int index = 0; index < dirCache.getEntryCount(); index++) {
+                builder.add(dirCache.getEntry(index));
+            }
+            var gitlink = new DirCacheEntry("sub");
+            gitlink.setFileMode(FileMode.GITLINK);
+            gitlink.setObjectId(ObjectId.fromString(targetId));
+            builder.add(gitlink);
+            builder.commit();
+            jgit.commit().setMessage(text()).call();
+        }
+        Files.createDirectories(repo.resolve("sub"));
+
+        var result = git.captureSnapshot(repo);
+        FileMode capturedMode;
+        try (var jgit = Git.open(repo.toFile());
+                var revWalk = new RevWalk(jgit.getRepository());
+                var walk = TreeWalk.forPath(jgit.getRepository(), "sub",
+                        revWalk.parseCommit(ObjectId.fromString(result.value())).getTree())) {
+            capturedMode = walk == null ? FileMode.MISSING : walk.getFileMode(0);
+        }
+
+        assertAll(result.detail(),
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "the snapshot with gitlink is written"),
+                () -> assertEquals(FileMode.GITLINK, capturedMode, "the gitlink directory keeps its mode"));
     }
 
     private static boolean has(List<TreeEntry> entries, String path) {
