@@ -50,7 +50,7 @@ public final class BuildMapReader {
     public static final int FORMAT_VERSION = 1;
 
     /** The largest build-map document the reader admits, in bytes. */
-    static final long MAX_BYTES = 1024 * 1024;
+    static final long MAX_BYTES = 1024L * 1024;
 
     private static final String FORMAT_VERSION_MEMBER = "format_version";
     private static final String ROUTES_MEMBER = "routes";
@@ -58,6 +58,18 @@ public final class BuildMapReader {
     private static final String ROLE_MEMBER = "role";
     private static final String BUILD_CLASS_MEMBER = "build_class";
     private static final int MAX_GLOB_LENGTH = 256;
+
+    /** The prefix of a diagnostic about a domain key. */
+    private static final String DOMAIN_QUOTE = "the domain '";
+
+    /** The prefix of a diagnostic about one entry of a domain. */
+    private static final String ENTRY_QUOTE = "an entry of the domain '";
+
+    /** The connector between an entry's domain and the member it lacks. */
+    private static final String CARRIES_NO = "' carries no '";
+
+    /** The suffix of a diagnostic about a member that must be a string. */
+    private static final String STRING_SUFFIX = "' string";
 
     private static final Set<String> DOCUMENT_MEMBERS = Set.of(FORMAT_VERSION_MEMBER, ROUTES_MEMBER);
     private static final Set<String> ENTRY_MEMBERS = Set.of(GLOB_MEMBER, ROLE_MEMBER, BUILD_CLASS_MEMBER);
@@ -167,7 +179,7 @@ public final class BuildMapReader {
             return Optional.of("the domain key '" + rawKey + "' breaks the schema's pattern");
         }
         if (!(value instanceof List<?> entries)) {
-            return Optional.of("the domain '" + domain + "' carries no array of routes");
+            return Optional.of(domainMessage(domain, " carries no array of routes"));
         }
         var read = new ArrayList<BuildMapEntry>();
         for (var raw : entries) {
@@ -188,35 +200,33 @@ public final class BuildMapReader {
      */
     private static Optional<String> readEntry(String domain, @Nullable Object raw, List<BuildMapEntry> entries) {
         if (!(raw instanceof Map<?, ?> entry)) {
-            return Optional.of("an entry of the domain '" + domain + "' is no JSON object");
+            return Optional.of(entryMessage(domain, " is no JSON object"));
         }
         for (var member : entry.keySet()) {
             if (!ENTRY_MEMBERS.contains(member)) {
-                return Optional.of("an entry of the domain '" + domain + "' carries the unknown member '"
-                        + member + "'");
+                return Optional.of(entryMessage(domain, " carries the unknown member '" + member + "'"));
             }
         }
         if (!(entry.get(GLOB_MEMBER) instanceof String glob)) {
-            return Optional.of("an entry of the domain '" + domain + "' carries no '" + GLOB_MEMBER + "' string");
+            return Optional.of(missingEntryMember(domain, GLOB_MEMBER));
         }
         if (glob.length() > MAX_GLOB_LENGTH) {
             return Optional.of("the glob of the domain '" + domain + "' is longer than " + MAX_GLOB_LENGTH
                     + " characters");
         }
         if (!(entry.get(ROLE_MEMBER) instanceof String roleWire)) {
-            return Optional.of("an entry of the domain '" + domain + "' carries no '" + ROLE_MEMBER + "' string");
+            return Optional.of(missingEntryMember(domain, ROLE_MEMBER));
         }
         var role = BuildMapRole.fromWire(roleWire).orElse(null);
         if (role == null) {
-            return Optional.of("the domain '" + domain + "' carries the unknown role '" + roleWire + "'");
+            return Optional.of(domainMessage(domain, " carries the unknown role '" + roleWire + "'"));
         }
         if (!(entry.get(BUILD_CLASS_MEMBER) instanceof String classWire)) {
-            return Optional.of("an entry of the domain '" + domain + "' carries no '" + BUILD_CLASS_MEMBER
-                    + "' string");
+            return Optional.of(missingEntryMember(domain, BUILD_CLASS_MEMBER));
         }
         var buildClass = BuildClass.fromWire(classWire).orElse(null);
         if (buildClass == null) {
-            return Optional.of("the domain '" + domain + "' carries the unknown build class '" + classWire + "'");
+            return Optional.of(domainMessage(domain, " carries the unknown build class '" + classWire + "'"));
         }
         try {
             entries.add(new BuildMapEntry(new BuildMapRoute(glob, role), buildClass));
@@ -224,6 +234,18 @@ public final class BuildMapReader {
             return Optional.of(e.getMessage());
         }
         return Optional.empty();
+    }
+
+    private static String domainMessage(String domain, String tail) {
+        return DOMAIN_QUOTE + domain + "'" + tail;
+    }
+
+    private static String entryMessage(String domain, String tail) {
+        return ENTRY_QUOTE + domain + "'" + tail;
+    }
+
+    private static String missingEntryMember(String domain, String member) {
+        return entryMessage(domain, CARRIES_NO + member + STRING_SUFFIX);
     }
 
     private static Reading invalid(Path file, String diagnostic) {

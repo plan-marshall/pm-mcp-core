@@ -16,10 +16,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.domain.BuildClass;
 import de.planmarshall.core.domain.BuildMapRole;
@@ -119,132 +123,11 @@ class BuildMapReaderTest {
     @DisplayName("of a file that violates the schema")
     class InvalidFile {
 
-        @Test
-        @DisplayName("refuses malformed JSON as build_map_invalid")
-        void refusesMalformedJson(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, "{ \"format_version\": 1, \"routes\": ");
-
-            assertRefusedAsInvalid(root);
-        }
-
-        @Test
-        @DisplayName("refuses a document that is no object")
-        void refusesADocumentThatIsNoObject(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, "[]");
-
-            assertRefusedAsInvalid(root);
-        }
-
-        @Test
-        @DisplayName("refuses another format version")
-        void refusesAnotherFormatVersion(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, "{ \"format_version\": 2, \"routes\": {} }");
-
-            assertRefusedAsInvalid(root);
-        }
-
-        @Test
-        @DisplayName("refuses a document without a format version")
-        void refusesWithoutFormatVersion(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, "{ \"routes\": {} }");
-
-            assertRefusedAsInvalid(root);
-        }
-
-        @Test
-        @DisplayName("refuses a document without routes")
-        void refusesWithoutRoutes(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, "{ \"format_version\": 1 }");
-
-            assertRefusedAsInvalid(root);
-        }
-
-        @Test
-        @DisplayName("refuses an unknown member of the document")
-        void refusesAnUnknownDocumentMember(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, "{ \"format_version\": 1, \"routes\": {}, \"extra\": true }");
-
-            assertRefusedAsInvalid(root);
-        }
-
-        @Test
-        @DisplayName("refuses a domain key outside the schema's pattern")
-        void refusesAnInadmissibleDomainKey(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, entry("Maven", "compile"));
-
-            assertRefusedAsInvalid(root);
-        }
-
-        @Test
-        @DisplayName("refuses a domain value that is no array")
-        void refusesADomainThatIsNoArray(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, "{ \"format_version\": 1, \"routes\": { \"maven\": {} } }");
-
-            assertRefusedAsInvalid(root);
-        }
-
-        @Test
-        @DisplayName("refuses an entry with an unknown role")
-        void refusesAnUnknownRole(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, """
-                    { "format_version": 1, "routes": { "maven": [
-                      { "glob": "pom.xml", "role": "documentation", "build_class": "verify" } ] } }
-                    """);
-
-            assertRefusedAsInvalid(root);
-        }
-
-        @Test
-        @DisplayName("refuses an entry with an unknown build class")
-        void refusesAnUnknownBuildClass(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, """
-                    { "format_version": 1, "routes": { "maven": [
-                      { "glob": "pom.xml", "role": "config", "build_class": "package" } ] } }
-                    """);
-
-            assertRefusedAsInvalid(root);
-        }
-
-        @Test
-        @DisplayName("refuses an entry without a build class")
-        void refusesAnEntryWithoutBuildClass(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, """
-                    { "format_version": 1, "routes": { "maven": [
-                      { "glob": "pom.xml", "role": "config" } ] } }
-                    """);
-
-            assertRefusedAsInvalid(root);
-        }
-
-        @Test
-        @DisplayName("refuses an entry beside its three members")
-        void refusesAnAdditionalEntryMember(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, """
-                    { "format_version": 1, "routes": { "maven": [
-                      { "glob": "pom.xml", "role": "config", "build_class": "verify", "note": "x" } ] } }
-                    """);
-
-            assertRefusedAsInvalid(root);
-        }
-
-        @Test
-        @DisplayName("refuses a recursive glob")
-        void refusesARecursiveGlob(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, """
-                    { "format_version": 1, "routes": { "maven": [
-                      { "glob": "**/pom.xml", "role": "config", "build_class": "verify" } ] } }
-                    """);
-
-            assertRefusedAsInvalid(root);
-        }
-
-        @Test
-        @DisplayName("refuses a blank glob")
-        void refusesABlankGlob(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, """
-                    { "format_version": 1, "routes": { "maven": [
-                      { "glob": "", "role": "config", "build_class": "verify" } ] } }
-                    """);
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("de.planmarshall.core.discovery.BuildMapReaderTest#invalidDocuments")
+        @DisplayName("refuses a document that breaks the closed schema")
+        void refusesAnInvalidDocument(String name, String document, @TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, MAP, document);
 
             assertRefusedAsInvalid(root);
         }
@@ -253,25 +136,6 @@ class BuildMapReaderTest {
         @DisplayName("refuses a path that is a directory instead of the file")
         void refusesADirectory(@TempDir Path root) throws Exception {
             DiscoveryFixtures.directory(root, MAP);
-
-            assertRefusedAsInvalid(root);
-        }
-
-        @Test
-        @DisplayName("refuses a glob longer than the schema admits")
-        void refusesAnOverlongGlob(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, """
-                    { "format_version": 1, "routes": { "maven": [
-                      { "glob": "%s", "role": "config", "build_class": "verify" } ] } }
-                    """.formatted("a".repeat(257)));
-
-            assertRefusedAsInvalid(root);
-        }
-
-        @Test
-        @DisplayName("refuses a one-letter domain key the pattern does not admit")
-        void refusesAOneLetterDomainKey(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, entry("a", "verify"));
 
             assertRefusedAsInvalid(root);
         }
@@ -289,6 +153,49 @@ class BuildMapReaderTest {
                     () -> assertTrue(refusal.diagnostic().contains("exceeds"),
                             "The diagnostic names the reader's own bound"));
         }
+    }
+
+    /** @return one argument triple per schema violation that is a complete document */
+    static Stream<Arguments> invalidDocuments() {
+        return Stream.of(
+                Arguments.of("malformed JSON", "{ \"format_version\": 1, \"routes\": "),
+                Arguments.of("a document that is no object", "[]"),
+                Arguments.of("another format version", "{ \"format_version\": 2, \"routes\": {} }"),
+                Arguments.of("no format version", "{ \"routes\": {} }"),
+                Arguments.of("no routes", "{ \"format_version\": 1 }"),
+                Arguments.of("an unknown document member", "{ \"format_version\": 1, \"routes\": {}, \"extra\": true }"),
+                Arguments.of("a domain key outside the pattern", entry("Maven", "compile")),
+                Arguments.of("a one-letter domain key", entry("a", "verify")),
+                Arguments.of("a domain value that is no array", "{ \"format_version\": 1, \"routes\": "
+                        + "{ \"maven\": {} } }"),
+                Arguments.of("an unknown role", """
+                        { "format_version": 1, "routes": { "maven": [
+                          { "glob": "pom.xml", "role": "documentation", "build_class": "verify" } ] } }
+                        """),
+                Arguments.of("an unknown build class", """
+                        { "format_version": 1, "routes": { "maven": [
+                          { "glob": "pom.xml", "role": "config", "build_class": "package" } ] } }
+                        """),
+                Arguments.of("an entry without a build class", """
+                        { "format_version": 1, "routes": { "maven": [
+                          { "glob": "pom.xml", "role": "config" } ] } }
+                        """),
+                Arguments.of("an additional entry member", """
+                        { "format_version": 1, "routes": { "maven": [
+                          { "glob": "pom.xml", "role": "config", "build_class": "verify", "note": "x" } ] } }
+                        """),
+                Arguments.of("a recursive glob", """
+                        { "format_version": 1, "routes": { "maven": [
+                          { "glob": "**/pom.xml", "role": "config", "build_class": "verify" } ] } }
+                        """),
+                Arguments.of("a blank glob", """
+                        { "format_version": 1, "routes": { "maven": [
+                          { "glob": "", "role": "config", "build_class": "verify" } ] } }
+                        """),
+                Arguments.of("a glob longer than the schema admits", """
+                        { "format_version": 1, "routes": { "maven": [
+                          { "glob": "%s", "role": "config", "build_class": "verify" } ] } }
+                        """.formatted("a".repeat(257))));
     }
 
     private static void assertRefusedAsInvalid(Path root) {

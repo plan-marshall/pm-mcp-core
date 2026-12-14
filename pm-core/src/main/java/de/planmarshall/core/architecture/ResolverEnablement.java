@@ -118,11 +118,11 @@ public record ResolverEnablement(Map<String, Boolean> entries) {
         if (member == null) {
             return new Reading.Enabled(new ResolverEnablement(Map.of()));
         }
-        if (!(member instanceof JsonObject object)) {
+        if (!(member instanceof JsonObject(var members))) {
             return refuse("'" + MEMBER + "' carries an object of resolver entries");
         }
         var entries = new LinkedHashMap<String, Boolean>();
-        for (var entry : object.members().entrySet()) {
+        for (var entry : members.entrySet()) {
             var refusal = readEntry(entry.getKey(), entry.getValue(), entries);
             if (refusal != null) {
                 return new Reading.Refused(refusal);
@@ -145,19 +145,19 @@ public record ResolverEnablement(Map<String, Boolean> entries) {
         if (!NAME.matcher(name).matches()) {
             return "'" + MEMBER + "' names an inadmissible resolver id '" + name + "'";
         }
-        if (!(value instanceof JsonObject entry)) {
+        if (!(value instanceof JsonObject(var members))) {
             return "'" + MEMBER + "." + name + "' carries an object with the member '" + ENABLED + "'";
         }
-        for (var member : entry.members().keySet()) {
+        for (var member : members.keySet()) {
             if (!ENABLED.equals(member)) {
                 return "'" + MEMBER + "." + name + "' carries no member '" + member + "'";
             }
         }
-        if (!(entry.members().get(ENABLED) instanceof JsonBoolean enabled)) {
+        if (!(members.get(ENABLED) instanceof JsonBoolean(var enabled))) {
             return "'" + MEMBER + "." + name + "' carries the member '" + ENABLED
                     + "' as a boolean";
         }
-        entries.put(name, enabled.value());
+        entries.put(name, enabled);
         return null;
     }
 
@@ -175,7 +175,8 @@ public record ResolverEnablement(Map<String, Boolean> entries) {
         if (PROJECT_SCRIPT.equals(resolverId)) {
             return true;
         }
-        return entries.getOrDefault(resolverId, Boolean.TRUE);
+        var enabled = entries.get(resolverId);
+        return enabled == null || enabled;
     }
 
     /**

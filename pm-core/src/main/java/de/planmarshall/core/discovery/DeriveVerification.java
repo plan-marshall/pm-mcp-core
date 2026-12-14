@@ -111,17 +111,22 @@ public final class DeriveVerification {
         Objects.requireNonNull(paths, "paths");
         Objects.requireNonNull(widenedDomains, "widenedDomains");
         Objects.requireNonNull(validatingVerbs, "validatingVerbs");
-        if (!(reading instanceof BuildMapReader.Reading.Read read)) {
-            return new Outcome.Refused(((BuildMapReader.Reading.Refused) reading).refusal());
-        }
-        var precedence = new RoutePrecedence(read.map());
+        return switch (reading) {
+            case BuildMapReader.Reading.Read read -> new Outcome.Derived(
+                    planOf(read.map(), owningModule, paths, widenedDomains, validatingVerbs));
+            case BuildMapReader.Reading.Refused refused -> new Outcome.Refused(refused.refusal());
+        };
+    }
+
+    private static VerificationPlan planOf(BuildMap map, OwningModule owningModule, List<String> paths,
+            Set<String> widenedDomains, Map<String, List<String>> validatingVerbs) {
+        var precedence = new RoutePrecedence(map);
         var commands = new HashSet<VerificationPlan.Command>();
         var unverified = new TreeSet<String>();
         for (var path : paths) {
             derivePath(path, precedence, owningModule, widenedDomains, validatingVerbs, commands, unverified);
         }
-        return new Outcome.Derived(new VerificationPlan(
-                commands.stream().sorted(COMMAND_ORDER).toList(), List.copyOf(unverified)));
+        return new VerificationPlan(commands.stream().sorted(COMMAND_ORDER).toList(), List.copyOf(unverified));
     }
 
     private static void derivePath(String path, RoutePrecedence precedence, OwningModule owningModule,

@@ -66,11 +66,10 @@ public record RoutePrecedence(BuildMap map) {
     public Optional<Claim> classify(String path) {
         Objects.requireNonNull(path, "path");
         Claim claimed = null;
-        var routes = map.routes();
-        for (var domain : routes.keySet()) {
-            for (var entry : routes.get(domain)) {
-                if (entry.claims(path) && (claimed == null || outranks(entry, domain, claimed))) {
-                    claimed = new Claim(domain, entry);
+        for (var domain : map.routes().entrySet()) {
+            for (var entry : domain.getValue()) {
+                if (entry.claims(path) && (claimed == null || outranks(entry, domain.getKey(), claimed))) {
+                    claimed = new Claim(domain.getKey(), entry);
                 }
             }
         }
