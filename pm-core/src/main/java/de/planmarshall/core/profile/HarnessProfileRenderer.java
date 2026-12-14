@@ -45,6 +45,14 @@ import de.planmarshall.core.log.CoreLogMessages.ERROR;
  * {@link TechniqueStates} of the project say the technique is met, the span renders as it stands; when they do not, the
  * marker {@value #TECHNIQUE_NOT_ADOPTED_MARKER} takes the span's place (Rendering Invariant 6), and because the marker is
  * part of the rendered bytes the digest reflects the precondition result.
+ * <p>
+ * A tool idiom is written between {@code {{#idiom:<name>}}} and {@code {{/idiom}}} and rendered from the profile's
+ * {@code tools.idioms.<name>}: {@code rewrite} renders the member's replacement, {@code preserve} renders the span's
+ * canonical text as it stands and {@code omit} renders nothing. An idiom name the profile does not declare renders the
+ * canonical text as {@code preserve} does, and {@code idioms} stays optional. The markers are recognised before the
+ * placeholder table as the technique markers are, a span never nests (in itself or in a technique section), a
+ * {@code rewrite} without a replacement is refused {@code member_absent}, and a malformed span is a template defect
+ * (ADR core-profile/026).
  *
  * @since 0.1
  */
@@ -60,13 +68,23 @@ public final class HarnessProfileRenderer {
     private static final String SKILL_LOAD_PREFIX = "skill_load:";
     private static final String TECHNIQUE_OPEN_PREFIX = "#technique:";
     private static final String TECHNIQUE_CLOSE = "/technique";
+    private static final String IDIOM_OPEN_PREFIX = "#idiom:";
+    private static final String IDIOM_CLOSE = "/idiom";
     private static final String SKILL_URI_SLOT = "{{uri}}";
     private static final String TOOLS = "tools";
+    private static final String IDIOMS = "idioms";
+    private static final String DISPOSITION = "disposition";
+    private static final String REPLACEMENT = "replacement";
+    private static final String REWRITE = "rewrite";
+    private static final String PRESERVE = "preserve";
+    private static final String OMIT = "omit";
     private static final String SKILL_LOADING = "skill_loading";
     private static final String LOAD_DIRECTIVE_TEMPLATE = "load_directive_template";
 
     /** The technique-id grammar of {@code technique_preconditions.items.technique.pattern}. */
     private static final Pattern TECHNIQUE_ID = Pattern.compile("^[a-z][a-z0-9-]{0,63}$");
+    /** The idiom-name grammar, the technique-id grammar the same vocabulary uses. */
+    private static final Pattern IDIOM_NAME = Pattern.compile("^[a-z][a-z0-9-]{0,63}$");
 
     private static final HexFormat HEX = HexFormat.of();
     private static final CuiLogger LOGGER = new CuiLogger(HarnessProfileRenderer.class);
@@ -94,6 +112,7 @@ public final class HarnessProfileRenderer {
         }
         var document = profile.document();
         var resolved = new String[segments.size()];
+        var idioms = new IdiomDecision[segments.size()];
         for (var index = 0; index < segments.size(); index++) {
             if (segments.get(index) instanceof Segment.Placeholder(String token, String body)) {
                 switch (resolve(document, body)) {
@@ -102,13 +121,22 @@ public final class HarnessProfileRenderer {
                         return refuse(refusal(templateName, token, reason));
                     }
                 }
+            } else if (segments.get(index) instanceof Segment.IdiomOpen(String token, String name)) {
+                switch (idiom(document, name)) {
+                    case IdiomLookup.Declared(var decision) -> idioms[index] = decision;
+                    case IdiomLookup.Undeclared _ -> idioms[index] = new IdiomDecision.Preserve();
+                    case IdiomLookup.MissingReplacement _ -> {
+                        return refuse(refusal(templateName, token,
+                                RenderOutcome.RenderRefusal.Reason.MEMBER_ABSENT));
+                    }
+                }
             }
         }
         refused = structure(templateName, segments);
         if (refused.isPresent()) {
             return refuse(refused.get());
         }
-        var emitted = emit(segments, resolved, techniques);
+        var emitted = emit(segments, resolved, idioms, techniques);
         if (emitted.contains(OPEN)) {
             return refuse(refusal(templateName, residualToken(emitted),
                     RenderOutcome.RenderRefusal.Reason.RESIDUAL_PLACEHOLDER));
@@ -169,6 +197,13 @@ public final class HarnessProfileRenderer {
         if (body.startsWith(TECHNIQUE_OPEN_PREFIX)) {
             return techniqueSection(templateName, body, token, segments);
         }
+        if (IDIOM_CLOSE.equals(body)) {
+            segments.add(new Segment.IdiomClose(token));
+            return Optional.empty();
+        }
+        if (body.startsWith(IDIOM_OPEN_PREFIX)) {
+            return idiomSection(templateName, body, token, segments);
+        }
         if (body.startsWith("#") || body.startsWith("/")) {
             return Optional.of(refusal(templateName, token, RenderOutcome.RenderRefusal.Reason.UNKNOWN_PLACEHOLDER));
         }
@@ -180,9 +215,19 @@ public final class HarnessProfileRenderer {
             String token, List<Segment> segments) {
         var technique = body.substring(TECHNIQUE_OPEN_PREFIX.length());
         if (!TECHNIQUE_ID.matcher(technique).matches()) {
-            return malformedSection(templateName, new Segment.TechniqueOpen(token, technique));
+            return malformed(templateName, new Segment.TechniqueOpen(token, technique));
         }
         segments.add(new Segment.TechniqueOpen(token, technique));
+        return Optional.empty();
+    }
+
+    private static Optional<RenderOutcome.RenderRefusal> idiomSection(String templateName, String body,
+            String token, List<Segment> segments) {
+        var name = body.substring(IDIOM_OPEN_PREFIX.length());
+        if (!IDIOM_NAME.matcher(name).matches()) {
+            return malformed(templateName, new Segment.IdiomOpen(token, name));
+        }
+        segments.add(new Segment.IdiomOpen(token, name));
         return Optional.empty();
     }
 
@@ -215,6 +260,30 @@ public final class HarnessProfileRenderer {
         return document.member(block).flatMap(node -> node.member(member)).flatMap(JsonNode::text);
     }
 
+    /** Resolves one idiom name against the profile's {@code tools.idioms} block. */
+    private static IdiomLookup idiom(JsonNode document, String name) {
+        var disposition = idiomMember(document, name, DISPOSITION);
+        if (disposition.isEmpty()) {
+            return new IdiomLookup.Undeclared();
+        }
+        return switch (disposition.get()) {
+            case REWRITE -> idiomMember(document, name, REPLACEMENT)
+                    .<IdiomLookup>map(replacement -> new IdiomLookup.Declared(
+                            new IdiomDecision.Rewrite(replacement)))
+                    .orElseGet(IdiomLookup.MissingReplacement::new);
+            case PRESERVE -> new IdiomLookup.Declared(new IdiomDecision.Preserve());
+            case OMIT -> new IdiomLookup.Declared(new IdiomDecision.Omit());
+            default -> throw new IllegalStateException(
+                    "the profile carries the disposition '%s' for the idiom '%s'".formatted(disposition.get(), name));
+        };
+    }
+
+    private static Optional<String> idiomMember(JsonNode document, String name, String member) {
+        return document.member(TOOLS).flatMap(tools -> tools.member(IDIOMS))
+                .flatMap(idioms -> idioms.member(name)).flatMap(idiom -> idiom.member(member))
+                .flatMap(JsonNode::text);
+    }
+
     /**
      * Fills the skill URI into the directive template. A directive that still carries a placeholder after the fill is a
      * template defect: the validator permits the other slots of a profile string, and only {@code {{uri}}} belongs in
@@ -228,35 +297,43 @@ public final class HarnessProfileRenderer {
         return new Resolution.Resolved(rendered);
     }
 
-    /** Checks that the guarded-section markers close once, in order, and never nest. */
+    /** Checks that the guarded spans and idiom spans close once, in order, and never nest. */
     private static Optional<RenderOutcome.RenderRefusal> structure(String templateName, List<Segment> segments) {
-        var open = Optional.<Segment.TechniqueOpen>empty();
+        Segment open = null;
         for (var segment : segments) {
-            if (segment instanceof Segment.TechniqueOpen techniqueOpen) {
-                if (open.isPresent()) {
-                    return malformedSection(templateName, techniqueOpen);
+            if (segment instanceof Segment.TechniqueOpen || segment instanceof Segment.IdiomOpen) {
+                if (open != null) {
+                    return malformed(templateName, segment);
                 }
-                open = Optional.of(techniqueOpen);
-            } else if (segment instanceof Segment.TechniqueClose techniqueClose) {
-                if (open.isEmpty()) {
-                    return malformedSection(templateName, techniqueClose);
+                open = segment;
+            } else if (segment instanceof Segment.TechniqueClose) {
+                if (!(open instanceof Segment.TechniqueOpen)) {
+                    return malformed(templateName, segment);
                 }
-                open = Optional.empty();
+                open = null;
+            } else if (segment instanceof Segment.IdiomClose) {
+                if (!(open instanceof Segment.IdiomOpen)) {
+                    return malformed(templateName, segment);
+                }
+                open = null;
             }
         }
-        if (open.isPresent()) {
-            return malformedSection(templateName, open.get());
+        if (open != null) {
+            return malformed(templateName, open);
         }
         return Optional.empty();
     }
 
-    private static Optional<RenderOutcome.RenderRefusal> malformedSection(String templateName, Segment segment) {
-        return Optional.of(refusal(templateName, segment.token(),
-                RenderOutcome.RenderRefusal.Reason.MALFORMED_TECHNIQUE_SECTION));
+    private static Optional<RenderOutcome.RenderRefusal> malformed(String templateName, Segment segment) {
+        var reason = segment instanceof Segment.IdiomOpen || segment instanceof Segment.IdiomClose
+                ? RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION
+                : RenderOutcome.RenderRefusal.Reason.MALFORMED_TECHNIQUE_SECTION;
+        return Optional.of(refusal(templateName, segment.token(), reason));
     }
 
-    /** Emits the segments, replacing an unadopted guarded span by its marker and suppressing its inner text. */
-    private static String emit(List<Segment> segments, String[] resolved, TechniqueStates techniques) {
+    /** Emits the segments, resolving each guarded or idiom span by its decision. */
+    private static String emit(List<Segment> segments, String[] resolved, IdiomDecision[] idioms,
+            TechniqueStates techniques) {
         var output = new StringBuilder();
         var suppressed = false;
         for (var index = 0; index < segments.size(); index++) {
@@ -266,6 +343,8 @@ public final class HarnessProfileRenderer {
                 case Segment.TechniqueOpen(_, String technique) -> suppressed = adopt(technique, output, techniques,
                         suppressed);
                 case Segment.TechniqueClose _ -> suppressed = false;
+                case Segment.IdiomOpen(_, String name) -> suppressed = idiom(idioms[index], output, suppressed);
+                case Segment.IdiomClose _ -> suppressed = false;
             }
         }
         return output.toString();
@@ -279,6 +358,21 @@ public final class HarnessProfileRenderer {
         }
         output.append(TECHNIQUE_NOT_ADOPTED_MARKER);
         return true;
+    }
+
+    /** Appends an idiom span's rendering and returns whether its content is suppressed. */
+    private static boolean idiom(IdiomDecision decision, StringBuilder output, boolean suppressed) {
+        if (suppressed) {
+            return true;
+        }
+        return switch (decision) {
+            case IdiomDecision.Rewrite(String replacement) -> {
+                output.append(replacement);
+                yield true;
+            }
+            case IdiomDecision.Omit _ -> true;
+            case IdiomDecision.Preserve _ -> false;
+        };
     }
 
     private static RenderOutcome.RenderRefusal refuse(RenderOutcome.RenderRefusal refusal) {
@@ -301,7 +395,7 @@ public final class HarnessProfileRenderer {
 
     /** One segment of a scanned template. */
     private sealed interface Segment permits Segment.Text, Segment.Placeholder, Segment.TechniqueOpen,
-            Segment.TechniqueClose {
+            Segment.TechniqueClose, Segment.IdiomOpen, Segment.IdiomClose {
 
         /** @return the token the segment was read from; empty for literal text */
         String token();
@@ -325,6 +419,48 @@ public final class HarnessProfileRenderer {
 
         /** A {@code {{/technique}}} marker. */
         record TechniqueClose(String token) implements Segment {
+        }
+
+        /** A {@code {{#idiom:<name>}}} marker, with the idiom it names. */
+        record IdiomOpen(String token, String name) implements Segment {
+        }
+
+        /** A {@code {{/idiom}}} marker. */
+        record IdiomClose(String token) implements Segment {
+        }
+    }
+
+    /** How one idiom span renders. The set is closed. */
+    private sealed interface IdiomDecision permits IdiomDecision.Rewrite, IdiomDecision.Preserve,
+            IdiomDecision.Omit {
+
+        /** @param replacement the member's replacement, rendered in place of the span's canonical text */
+        record Rewrite(String replacement) implements IdiomDecision {
+        }
+
+        /** The span's canonical text renders as it stands. */
+        record Preserve() implements IdiomDecision {
+        }
+
+        /** The span renders nothing. */
+        record Omit() implements IdiomDecision {
+        }
+    }
+
+    /** What one idiom name resolves to. The set is closed. */
+    private sealed interface IdiomLookup permits IdiomLookup.Declared, IdiomLookup.Undeclared,
+            IdiomLookup.MissingReplacement {
+
+        /** @param decision how the span renders */
+        record Declared(IdiomDecision decision) implements IdiomLookup {
+        }
+
+        /** The profile declares no such idiom, so the span renders its canonical text. */
+        record Undeclared() implements IdiomLookup {
+        }
+
+        /** The idiom is a rewrite without a replacement. */
+        record MissingReplacement() implements IdiomLookup {
         }
     }
 

@@ -1,0 +1,54 @@
+= ADR 026: A tool idiom is delimited by idiom markers
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-14.
+
+== Context
+
+A profile declares `tools.idioms` — a disposition per tool idiom, `rewrite` with a replacement, `preserve` or `omit` — and
+the renderer had no form for it, so a template could not reference an idiom (Harness Profiles § Placeholder Rendering;
+ADR core-profile/024 records the analogous notation for a technique-guarded section). The notation is a specification
+question, decided by the operator (2026-12-11, grilling pass 2, H24): the dispositions gain a span form, and an idiom
+name the profile does not declare renders the span's canonical text, as `preserve` does.
+
+== Decision
+
+A tool idiom is written between `{{#idiom:<name>}}` and `{{/idiom}}`, where `<name>` is a member of the profile's
+`tools.idioms` under the grammar `^[a-z][a-z0-9-]{0,63}$`. The renderer recognises the two markers before the placeholder
+table, as it does the technique markers, and renders the span from the profile: `rewrite` renders the member's
+`replacement`, `preserve` renders the span's canonical text as it stands, and `omit` renders nothing. An idiom name the
+profile does not declare renders the span's canonical text as `preserve` does, and `tools.idioms` stays optional. A span
+never nests — neither in another idiom span nor inside a technique-guarded section — and a stray, unclosed or malformed
+marker is a template defect refused as a value (`RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION`, ADR
+core-profile/023). A `rewrite` idiom without a `replacement` is refused `member_absent` naming the token, never rendered
+raw (Rendering Invariant 1). Because the span renders from the profile's vocabulary, Rendering Invariant 4 holds: two
+profiles differ only inside the resolved spans, and the rendered bytes carry their digest (Rendering Invariant 2).
+
+== Alternatives Considered
+
+* *A plain placeholder `{{tool:<idiom>}}`*: not taken. The idiom name is not a tool name of the placeholder table, and the
+  canonical text a `preserve` renders has no place in a single token.
+* *A rewrite-only placeholder with no canonical text*: not taken. `preserve` and an undeclared name must render the
+  span's own text, which needs a pair of markers around it.
+* *Reuse the technique markers*: not taken. A technique's state comes from the project's measured preconditions; an
+  idiom's disposition comes from the profile, and the two spans have different refusals and different sources.
+
+== Consequences
+
+A template author marks the exact text an idiom may replace, and the three dispositions render without a second template.
+A profile that declares no idiom renders a span's canonical text, so a template is renderable before its profile gains the
+idiom, and the renderer never emits a raw marker. The rewrite and omit spans are suppressed like an unmet technique span,
+so the emission stays one flat pass over the segments.
+
+== Source
+
+PLAN-CL-71 deliverable 4; the operator's decision of 2026-12-11 (grilling pass 2, H24);
+link:../../../../doc/specification/harness-profiles/02-placeholders.adoc#_placeholder_rendering[Harness Profiles §
+Placeholder Rendering];
+link:../../developer/core-profile.adoc#placeholder-rendering[Harness Profiles Developer Guide § Placeholder Rendering].

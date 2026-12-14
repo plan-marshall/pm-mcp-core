@@ -99,7 +99,9 @@ public sealed interface RenderOutcome permits RenderOutcome.Rendered, RenderOutc
             /** A resolved value that carries a raw placeholder into the output, which a validated profile cannot. */
             RESIDUAL_PLACEHOLDER("residual_placeholder"),
             /** A guarded-section marker that is stray, unclosed, nested, or names no technique id of the grammar. */
-            MALFORMED_TECHNIQUE_SECTION("malformed_technique_section");
+            MALFORMED_TECHNIQUE_SECTION("malformed_technique_section"),
+            /** An idiom-span marker that is stray, unclosed, nested, or names no idiom name of the grammar. */
+            MALFORMED_IDIOM_SECTION("malformed_idiom_section");
 
             private final String code;
 

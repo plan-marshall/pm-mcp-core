@@ -69,6 +69,11 @@ _State after PLAN-V2-52:_ partly covered. The matched render test is `HarnessPro
 renders the marker, a met one renders binding guidance). The build-time enumeration over the whole ported skill population
 is owed: the product's own templates are served by `plan-marshall-mcp`, so the item stays until that test runs there.
 
+_State after PLAN-CL-71:_ verified at the head and moved out of the package's Done When at its closing. The matched
+render test stays `HarnessProfileRendererTest`; the build-time enumeration over the whole ported skill population is owed
+to `plan-marshall-mcp` (`worker-surface-tools` for the templates, `pm-conformance` for the corpus;
+`doc/plans/owed-outside.adoc`), so the item stays a standing watch.
+
 [#PM-WATCH-EXT-37]
 === PM-WATCH-EXT-37: A missing or silent `asciidoctor` is never a clean document
 
