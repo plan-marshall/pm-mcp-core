@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-03",
+  "slug": "generated-builder-check-and-doubles",
+  "workstream": "WS-01",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-03-generated-builder-check-and-doubles",
+  "pr": "909",
+  "landing": "landings/PLAN-CL-03.md",
+  "seq": 3
+}
