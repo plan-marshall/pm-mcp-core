@@ -1158,8 +1158,26 @@ public final class GitHubClient {
         if (!pages.last().isOk()) {
             return Result.failed(pages.last());
         }
+        Result<List<RepositorySlug>> read = slugsOf(pages.pages());
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        List<RepositorySlug> repositories = Objects.requireNonNull(read.value());
+        Result<CheckRuns.Completeness> completeness = organisationCompleteness(organisation, pages.complete(),
+                repositories.size());
+        return completeness.isOk()
+                ? Result.ok(new OrganisationRead(repositories, completeness.value()))
+                : completeness.asFailure();
+    }
+
+    /**
+     * @param pages the pages of the organisation read
+     * @return the repositories they name; {@code FAILED} when a page is no JSON array or an entry carries no owner or
+     *         name
+     */
+    private static Result<List<RepositorySlug>> slugsOf(List<String> pages) {
         var repositories = new ArrayList<RepositorySlug>();
-        for (String page : pages.pages()) {
+        for (String page : pages) {
             if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> entries)) {
                 return Result.of(Result.Outcome.FAILED, "an organisation repository page is not a JSON array");
             }
@@ -1172,11 +1190,7 @@ public final class GitHubClient {
                 repositories.add(new RepositorySlug(owner.get(), name.get()));
             }
         }
-        Result<CheckRuns.Completeness> completeness = organisationCompleteness(organisation, pages.complete(),
-                repositories.size());
-        return completeness.isOk()
-                ? Result.ok(new OrganisationRead(repositories, Objects.requireNonNull(completeness.value())))
-                : completeness.asFailure();
+        return Result.ok(List.copyOf(repositories));
     }
 
     /**
@@ -1193,9 +1207,10 @@ public final class GitHubClient {
         if (reported.outcome() == Result.Outcome.RATE_LIMITED) {
             return reported.asFailure();
         }
-        return reported.isOk() && listed >= Objects.requireNonNull(reported.value())
-                ? Result.ok(CheckRuns.Completeness.COMPLETE)
-                : Result.ok(CheckRuns.Completeness.NOT_VISIBLE);
+        if (reported.isOk() && listed >= Objects.requireNonNull(reported.value())) {
+            return Result.ok(CheckRuns.Completeness.COMPLETE);
+        }
+        return Result.ok(CheckRuns.Completeness.NOT_VISIBLE);
     }
 
     /**
