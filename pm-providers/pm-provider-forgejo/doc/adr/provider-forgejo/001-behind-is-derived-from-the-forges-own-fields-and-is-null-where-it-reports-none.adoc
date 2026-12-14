@@ -1,0 +1,76 @@
+= ADR 001: `behind` Is Derived from the Forge's Own Fields and Is `null` Where It Reports None
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-14
+
+== Context
+
+`ci.pr-observe` answers `behind` as a three-valued member: `true` when the head branch lacks commits of the base, `false`
+when it has them, and `null` where the forge reports nothing (module ADR
+link:../../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[provider-ci/014]). The GitHub and
+GitLab adapters derive it from their own wire formats: GitHub's GraphQL merge state (`BEHIND`, `CLEAN`, `UNKNOWN`) and
+GitLab's `detailed_merge_status` (`need_rebase`, `mergeable`, every other status `null`). Forgejo reports neither.
+
+Forgejo's pull-request answer (`GET /api/v1/repos/{owner}/{repo}/pulls/{index}`) carries `merge_base`, `mergeable`,
+`merged`, `merge_commit_sha`, `base.sha`, `base.ref` and `head.sha`. Forgejo computes `mergeable` and `merge_base`
+asynchronously: a pull request that was just created reports `mergeable: false` and no `merge_base`, and the two settle
+after the forge's own background computation. There is no compare endpoint in the answer's own path, and a second call to
+one would add a request whose answer duplicates what `merge_base` already states.
+
+Forgejo has no merge queue. It has no `merge_queue_required` field and no queue resource. What some Gitea-lineage
+releases do carry is a schedule that merges a pull request once its checks pass (`auto_merge`); the Forgejo
+`PullRequest` definition of the instance this plan read (`https://codeberg.org/swagger.v1.json`) carries no such member,
+and this read consumes none of it either way.
+
+== Decision
+
+* `behind` is `true` when the pull request's `merge_base` is not the head commit of the base branch (`base.sha`), and
+  `false` when the two are equal. The derivation is one read of the pull request; no compare endpoint is called.
+* `behind` is `null` while `mergeable`, `merge_base` or the base commit (`base.sha`) is absent from the answer. The
+  absence of the first two is Forgejo's pending computation; the absence of the third is a closed pull request whose
+  base branch was deleted. All three are values of the three-valued member, never a failure and never `false`.
+* `queue_state` is `NOT_QUEUED` and `merge_queue_required` is `null` for every pull request: Forgejo has no merge queue,
+  so no pull request can be queued and no base can require a queue.
+* Forgejo's auto-merge does not change `queue_state`. It is **unobservable** through `ci.pr-observe`, because the
+  answer this read consumes carries no member this adapter reads for it, and it is recorded here rather than guessed at
+  from a second resource.
+
+== Alternatives Considered
+
+* *Call a compare endpoint between `base.sha` and `head.sha`.* Not taken: `merge_base` already is the answer the forge
+  computed, the extra read duplicates it, and a compare call would need its own completeness and refusal handling.
+* *Report `behind = false` while the merge state is pending.* Not taken: it would state a fact the forge has not
+  computed, and the caller would skip a rebase the branch needs.
+* *Report `queue_state = UNOBSERVABLE` for every open pull request.* Not taken: Forgejo has no queue at all, so
+  "no queue state" is a known fact, not an unobservable one; `UNOBSERVABLE` is reserved for a forge that has a queue the
+  read cannot see.
+* *Report the auto-merge schedule as `QUEUED`.* Not taken: it is a different fact (a scheduled merge, not a queue
+  entry), and the closed `QueueState` names a queue.
+
+== Consequences
+
+* `ci.pr-observe` on Forgejo makes one request per call and answers `behind` three-valued, exactly as the contract's
+  ADR `provider-ci/014` states it; a caller that reads `null` waits for the next observation instead of acting on an
+  uncomputed value.
+* The shared observation rows of `pm-provider-ci:tests` are walked in `ForgejoCiProviderTest`: the state, the base
+  branch, `behind`, the merge commit, the head commit and the author are the rows' values, while the two queue members
+  are Forgejo's closed answers (`NOT_QUEUED`, `null`), because no row's queue axis exists on a forge without a queue.
+* PLAN-PV-08's shared probe interface and the fact registration do not touch this derivation.
+* A later plan that maps Forgejo's auto-merge schedule must add the field it reads to this ADR; until then the schedule
+  is reported unobservable and never inferred.
+
+== Source
+
+* Staged plan PLAN-PV-05, deliverable 2, and its grilling of 2026-12-11 (items 5 and 2)
+* link:../../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[ADR provider-ci/014] (`behind` is
+  three-valued)
+* Forgejo API definition `PullRequest` of `https://codeberg.org/swagger.v1.json` (the `merge_base`, `mergeable`,
+  `merged`, `merge_commit_sha`, `base`, `head` and `user` members; no auto-merge member)
+* The work package `forgejo-provider` (retired by this plan; its tasks 1 to 4 are delivered here) and its Done When
+  (`behind` mapped to `true`, `false` and `null`)

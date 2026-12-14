@@ -130,6 +130,11 @@
             </dependency>
             <dependency>
                 <groupId>de.planmarshall</groupId>
+                <artifactId>pm-provider-forgejo</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>de.planmarshall</groupId>
                 <artifactId>pm-provider-sonar</artifactId>
                 <version>${project.version}</version>
             </dependency>
