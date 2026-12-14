@@ -57,9 +57,10 @@ An edge is routed as an axis-aligned polyline: it runs out of its source border 
 layer, one run along the edge direction through a free corridor of every crossed layer — the middle of the interval
 between two of that layer's boxes, or half the node gap (16 px) outside its outermost box, whichever lies nearest to the
 place the straight line would take — joined by a run in the empty gap beside each layer, and into the target border on the
-side it comes from. Every segment is therefore along one axis and lies either in the empty gap between two layers or in a free
-corridor between the boxes of one layer, so no segment of a route crosses a box; a box's own border is touched only by
-the segment that starts or ends there. A self-loop is drawn as a loop beside its box; a back edge is drawn against the
+side it comes from. Every segment is therefore along one axis and runs either in the empty gap between two layers, in a free
+corridor between the boxes of one layer, or in the empty strip above or below the box it leaves or enters, in that box's
+own column, so no segment of a route crosses a box; a box's own border is touched only by the segment that starts or ends
+there. A self-loop is drawn as a loop beside its box; a back edge is drawn against the
 direction of its layers, through the same corridors, and marked `back`, so it is told apart from the forward edges of its
 chain.
 

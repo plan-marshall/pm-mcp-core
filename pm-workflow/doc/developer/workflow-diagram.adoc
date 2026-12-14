@@ -278,10 +278,10 @@ the edge direction through a free corridor of every crossed layer — the middle
 layer's boxes, or half the node gap (16 px) outside its outermost box, whichever lies nearest to the place the straight
 line would take — joined by a run in the empty gap beside each layer, and a run into the target border on the side it
 comes from.
-Every segment therefore lies either in the gap between two layers or in a corridor between the boxes of one layer, so no
-segment of a route crosses a box. A self-loop is drawn as a loop beside its box, and a back edge is drawn against the
-direction of its layers through the same corridors and marked `back`, so it is told apart from the forward edges of its
-chain. The corridors are chosen at routing time and no dummy node enters the layering, the barycentre sweeps or the
+Every segment therefore runs in the gap between two layers, in a corridor between the boxes of one layer, or in the empty
+strip above or below the box it leaves or enters, in that box's own column, so no segment of a route crosses a box. A
+self-loop is drawn as a loop beside its box, and a back edge is drawn against the direction of its layers through the same
+corridors and marked `back`, so it is told apart from the forward edges of its chain. The corridors are chosen at routing time and no dummy node enters the layering, the barycentre sweeps or the
 bound, so the layer order is the one the caller's declaration produced and `MAX_NODES` counts the caller's graph alone
 (link:../adr/workflow-diagram/013-positioned-layout.adoc[ADR 013]).
 
