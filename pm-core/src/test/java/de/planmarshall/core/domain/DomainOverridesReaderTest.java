@@ -24,7 +24,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -32,8 +31,7 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.domain.DomainOverrides.Refusal;
@@ -424,16 +422,16 @@ class DomainOverridesReaderTest {
         }
 
         @ParameterizedTest
-        @MethodSource("reasonCodes")
+        @EnumSource(Reason.class)
         @DisplayName("each refusal outcome carries its closed code")
-        void outcomesCarryTheirCodes(Reason reason, String code) {
-            assertEquals(code, reason.code(), "The outcome carries its closed code");
-        }
+        void outcomesCarryTheirCodes(Reason reason) {
+            var expected = switch (reason) {
+                case UNREADABLE -> "overrides_unreadable";
+                case INVALID -> "overrides_invalid";
+                case UNKNOWN_DOMAIN -> "overrides_unknown_domain";
+            };
 
-        private static Stream<Arguments> reasonCodes() {
-            return Stream.of(Arguments.of(Reason.UNREADABLE, "overrides_unreadable"),
-                    Arguments.of(Reason.INVALID, "overrides_invalid"),
-                    Arguments.of(Reason.UNKNOWN_DOMAIN, "overrides_unknown_domain"));
+            assertEquals(expected, reason.code(), "The outcome carries its closed code");
         }
     }
 }

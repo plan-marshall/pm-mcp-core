@@ -27,7 +27,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.domain.DomainDetection.Reason;
 import de.planmarshall.core.domain.DomainMatch.Source;
@@ -251,7 +251,7 @@ class DomainDetectorTest {
                 DomainDescriptor.builder()
                         .formatVersion(1)
                         .domainId("python-cui")
-                        .displayName("Synthetic python-cui")
+                        .displayName(CoreGenerators.lowerCaseWords(3, 12).next())
                         .alwaysOn(false)
                         .additiveTo(PYTHON)
                         .providesFileGlobs(List.of("**/*.py"))
@@ -377,10 +377,17 @@ class DomainDetectorTest {
         }
 
         @ParameterizedTest
-        @CsvSource({"ALWAYS_ON, always_on", "GLOB, glob", "NARRATIVE, narrative", "RECORDED, recorded"})
+        @EnumSource(Source.class)
         @DisplayName("each source carries its specification wire name")
-        void sourceVocabulary(Source source, String wire) {
-            assertEquals(wire, source.wire(), "The source carries its wire name");
+        void sourceVocabulary(Source source) {
+            var expected = switch (source) {
+                case ALWAYS_ON -> "always_on";
+                case GLOB -> "glob";
+                case NARRATIVE -> "narrative";
+                case RECORDED -> "recorded";
+            };
+
+            assertEquals(expected, source.wire(), "The source carries its wire name");
         }
     }
 
