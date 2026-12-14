@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.model;
 
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -68,16 +69,32 @@ public record RoleUse(String stateId, String role, Set<RoleClass> acceptedClasse
             .filter(roleClass -> roleClass != RoleClass.ZERO_TOOL)
             .collect(Collectors.toUnmodifiableSet());
 
+    /** The chat reply kind, declared of class {@code read_only} by this module. */
+    public static final String CHAT_REPLY = "chat-reply";
+
+    /** The declared class sets of the shipped kinds; a kind outside the table requires {@code read_only}. */
+    public static final Map<String, Set<RoleClass>> DECLARED_CLASSES = Map.ofEntries(
+            Map.entry("screen", Set.of(RoleClass.ZERO_TOOL)),
+            Map.entry("zero_tool", Set.of(RoleClass.ZERO_TOOL)),
+            Map.entry("envelope", Set.of(RoleClass.WRITER)),
+            Map.entry("task", Set.of(RoleClass.WRITER)),
+            Map.entry("remediation-fix", Set.of(RoleClass.WRITER)),
+            Map.entry("commit-fix", Set.of(RoleClass.WRITER)),
+            Map.entry("simplify-apply", Set.of(RoleClass.WRITER)),
+            Map.entry("conflict", Set.of(RoleClass.WRITER)),
+            Map.entry(CHAT_REPLY, Set.of(RoleClass.READ_ONLY)),
+            Map.entry("decision", Set.of(RoleClass.READ_ONLY)),
+            Map.entry("triage", Set.of(RoleClass.READ_ONLY)),
+            Map.entry("simplify", Set.of(RoleClass.READ_ONLY)),
+            Map.entry("commit-message", Set.of(RoleClass.READ_ONLY)),
+            Map.entry("lessons-review", Set.of(RoleClass.READ_ONLY)),
+            Map.entry("vote", Set.of(RoleClass.READ_ONLY)));
+
     /**
      * @param entityKind a registered entity kind
      * @return the classes the kind's tasks require
      */
     public static Set<RoleClass> classesOf(String entityKind) {
-        return switch (entityKind) {
-            case "screen", "zero_tool" -> Set.of(RoleClass.ZERO_TOOL);
-            case "envelope", "task", "remediation-fix", "commit-fix", "simplify-apply", "conflict" ->
-                Set.of(RoleClass.WRITER);
-            default -> Set.of(RoleClass.READ_ONLY);
-        };
+        return DECLARED_CLASSES.getOrDefault(entityKind, Set.of(RoleClass.READ_ONLY));
     }
 }

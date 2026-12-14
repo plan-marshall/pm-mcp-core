@@ -1,0 +1,57 @@
+= ADR 001: The chat subjects are a closed set with one routing table
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-14
+
+== Context
+
+The operator can chat with the planning role about a plan, an epic, an epic's decomposition draft or register (one item
+or the whole register), a decision, a start's entry of a plan or of an epic, or ended work. State Catalogue § Chatting
+with the Planning Role, Routing, fixes the planning role of each subject and says chat is offered disabled with its
+reason while no configuration of the routed role qualifies (and, for the cases the specification names, while no role
+exists). The engine has no chat routing today; the model caller resolves a role through a project's `RoleResolver` and
+checks its qualification through `QualificationLookup`, reporting an unqualified role as `role_unqualified`.
+
+== Decision
+
+`ChatSubject` is a sealed interface whose nested records are the closed subject set: `Plan`, `Epic`,
+`DecompositionDraft`, `Register`, `RegisterItem`, `Decision`, `StartPlan`, `StartEpic`, `EndedPlan` and `EndedEpic`.
+A `Decision` carries its subject, its `Raiser` (`TASK`, `SERVER_RULE`, `QUORUM` or `SETUP_WORKFLOW`) and, for a task,
+the asking role.
+
+`ChatRouting.route(ChatSubject)` is the one routing table: a plan and an ended plan route to `replan`; an epic, its
+decomposition draft, its register, a register item, a start's epic entry and an ended epic route to `decompose`; a
+start's plan entry routes to `refine`; a task-raised decision routes to the asking role; a server-rule or quorum
+decision routes to its subject's planning role; the setup workflow's workspace decision has no planning role. The
+routed role is resolved through `RoleResolver` and checked through `QualificationLookup`, as the model caller does; an
+undefined role answers `Disabled(role_undefined)`, an unqualified role `Disabled(role_unqualified)` and a subject
+without a planning role `Disabled(no_planning_role)`.
+
+== Alternatives Considered
+
+* *An enum of subject kinds with a separate role method.* Rejected: a decision, a register item and a start entry
+  need data beyond their kind (the raiser and asking role, the epic owner, the entry kind), and a sealed sum keeps each
+  subject's data beside its kind.
+* *A concreteness check on the effective role without a qualification record.* Rejected: the specification says chat
+  is disabled while no configuration of the routed role qualifies, and the model caller already defines the
+  qualification lookup and its `role_unqualified` reason.
+* *Routing in the primitive only.* Rejected: the routing is a contract of the subjects and is needed by the disabled
+  offer of every caller, not only by `chat.open`.
+
+== Consequences
+
+* A new chat subject is one new permitted record and one arm of `ChatRouting.planningRole`; the closed set cannot be
+  extended elsewhere.
+* `ChatRouting` depends on `RoleResolver` and `QualificationLookup` only; it reads no store and holds no worker.
+* The disabled reason codes are part of the offer surface (`role_undefined`, `role_unqualified`, `no_planning_role`).
+
+== Source
+
+Plan `PLAN-CL-75-chat-engine` deliverable 1; state-catalogue.adoc § Chatting with the Planning Role, Routing;
+model-work/01-roles-and-configuration.adoc § The Model Caller and § Role Qualification.
