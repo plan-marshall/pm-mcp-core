@@ -1,0 +1,86 @@
+= ADR workflow-task 006: A Held Scope Offers Nothing and Refuses Every Call
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-13
+
+== Context
+
+The status store types the condition overlay as `pending_condition` (`kind`, `facts`, `raised_at`,
+`remedy_attempts`) and the state catalogue gives the kind `integrity_breach` no self-remedy and no fallback: "every
+`pm_do` is rejected with `integrity_held`, and no task of the scope is offered" (State Catalogue § Conditions). The
+condition holds a plan, an epic, the workspace of the project and the machine scope, and it is raised by the digest
+checks after journal recovery, by the enrolment check and by the git-metadata comparison — none of which this package
+owns.
+
+The task protocol had no notion of the hold: a task of a held scope was offered by `wait` and every link of it was
+served. The refusal `integrity_held` did not exist, and the protocol's answer to "no task for you" is a closed set of
+`wait_again` reasons, none of which names a hold.
+
+The protocol reads its collaborators inside one `QueueStore.updateAll` transaction on the queue lock, so a reader of the
+status store taken there may take no second lock: the scope lock is taken before the queue lock and never after it.
+
+== Decision
+
+* *One port, read lock-free.* `ScopeIntegrityHold` beside `PlanPause` answers whether the scope of a task carries the
+  condition; `StoredScopeIntegrityHold` resolves the scope's `WorkflowStatusStore` from the runtime base, the project and
+  the scope, and reads it through the lock-free `read()`. A missing or unreadable status answers "not held", the
+  fail-open direction the pause takes: a scope that can run is not wedged behind a store the reader cannot see, and the
+  refusal is reported where the operator reads the scope.
+* *The port is typed by the scope, not by the plan.* `PlanPause` names a plan id because the schema keeps `pause` for
+  the plan scope alone; `integrity_breach` holds every scope that has a status document, so the port takes the task's
+  `Scope` and the reader maps all four scope types to their status store. A plan-only port would keep offering the
+  tasks of a held epic and of the project's workspace.
+* *Only `integrity_breach` holds.* Another condition's self-remedy runs while the scope works, so its tasks stay
+  offerable; holding them would stop the work that clears the condition.
+* *The refusal comes after the fence and before every other check.* `TaskRefusal` gains `integrity_held` after
+  `generation_fenced`, and `TaskProtocol.onLeasedTask` refuses a held task there. The check sits after the target
+  lookup, because the scope of the task is known only once the record is found: a call on an id the queue does not hold
+  stays `job_scope_mismatch`, which names no scope it could be held by. A closed task of a held scope is refused
+  `integrity_held`, not `stale_entity`, and a call with the lease of another generation is refused `integrity_held`,
+  not `job_scope_mismatch`: the hold comes first, and it rejects the call whatever its lease says.
+* *The withheld offer reuses `no_task`.* A held scope's queued tasks are filtered out of the offer, and a generation
+  that holds a task of a held scope is answered `wait_again {reason: no_task}` instead of being re-offered it. No new
+  `wait_again` reason is added: the vocabulary is closed and documented by `WaitAnswer`, a hold is not a pause (so
+  `paused` would misreport the scope), and no link of the held task is served anyway.
+* *Nothing is raised, cleared or changed here.* The port reads; the digest checks raise the condition and the hold's
+  acts (`accept-edit`, `rebaseline`, the cancel of the integrity abort) clear it. The refused call writes nothing: the
+  transaction returns the records it read.
+
+== Alternatives Considered
+
+* *A plan-only port mirroring `PlanPause`.* Refused: the condition holds an epic, the workspace and the machine scope
+  too, and a port that cannot name them would leave their tasks offered under a hold the state catalogue declares.
+* *A new `wait_again` reason `integrity_held`.* Refused: it widens the worker-facing protocol for an answer the worker
+  cannot act on, and the specification's `wait_again` vocabulary is the closed set `WaitAnswer` pins. The worker learns
+  the hold from the refusal of its calls and from the scope's representation.
+* *The refusal before the target lookup.* Refused: the protocol knows the scope only from the task record, so a check
+  before the lookup would need a scope the call does not carry, and it would turn an unknown id into a hold refusal.
+* *The hold in the engine, like the pause points.* Refused: the engine advances a scope; the queue is what offers tasks
+  to generations and refuses their links, and the pause precedent there (`workflow-engine/029`) rests on the engine
+  already holding the status it advances.
+
+== Consequences
+
+* The assembly `plan-marshall-mcp` must wire `integrityHold(new StoredScopeIntegrityHold(base, projectId))`; with the
+  default `ScopeIntegrityHold.NEVER` a held scope keeps serving its tasks.
+* The hold survives a restart, because the condition is the status document's and the port re-reads it on every wait and
+  every call; an in-memory record would lose it.
+* A generation that holds a task when its scope is held keeps the lease and is answered `no_task` on its wait; its calls
+  are refused `integrity_held` until the hold is released, so no attempt is ended and no re-offer is spent.
+* The hold's raisers and acts are `PLAN-CL-17`'s, and no test of this package raises the condition: it is written into
+  the status store as the fixture the reader and the protocol read.
+
+== Source
+
+* link:../../../../doc/specification/state-catalogue/01-conventions-generic-conditions.adoc#condition-integrity_breach[State
+  Catalogue Specification § Conditions, `integrity_breach`], and its § Holds and Their Acts
+* link:../../../../doc/specification/hypermedia-format/01-representation-and-link-forms.adoc#canonical-top-level-fields[Hypermedia
+  Format Specification § Canonical Top-Level Fields]: "under `integrity_breach` a view renders `links: []`, no task of the
+  scope is offered, and every `pm_do` on the scope is rejected with `integrity_held`"
+* deliverable 5 of `PLAN-CL-14`

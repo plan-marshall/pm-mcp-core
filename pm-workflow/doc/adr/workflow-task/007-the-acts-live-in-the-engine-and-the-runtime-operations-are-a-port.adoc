@@ -1,0 +1,72 @@
+= ADR workflow-task 007: The Acts Live in the Engine and the Runtime Operations Are a Port
+
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-13
+
+== Context
+
+The operator pauses a plan at a point and starts it again (Runtime Lifecycle § Pausing and Starting a Plan). The act
+writes the plan's `pause` record and its audit record, and a pause at the point `now` has to withdraw the plan's running
+tasks and end and fence their workers. The record and the acts are workflow logic, while the worker end path and the job
+cancel live in `pm-runtime`: ending a generation and cancelling a job are the runtime's own seams, and the module rules
+forbid the engine to depend on it (the dependency runs the other way, and neither module may depend on the other).
+
+The task protocol executes its calls inside one `QueueStore.updateAll` transaction on the queue lock, and the scope lock
+is taken before the queue lock and never after it, so the act cannot withdraw tasks while it holds the plan's lock.
+
+== Decision
+
+* *The acts live in `pm-workflow`*, in the `task` package beside the protocol that withdraws the tasks:
+  `PlanActivityActs` writes and clears the record in one `ScopeTransaction` of the plan scope, under the plan's lock,
+  and audits the act with its channel and device.
+* *The runtime operations are one `core.spi` port.* `WorkerEndPort` declares one request — the plan, a request kind and
+  the instant — and the kind `PAUSE_AT_ONCE`, which names the end cause the pause asks for. The engine declares the
+  port; `pm-runtime` implements it; the assembly wires the implementation. `pm-workflow` therefore names no runtime
+  type and `pm-runtime` names no workflow type.
+* *The implementation maps kinds, it does not switch on them.* `PlanWorkerEnding` holds a table from the port's kind to
+  the runtime's `EndCause` and refuses a kind it maps onto none with the named reason `kind_unmapped`. A kind added to
+  the port before its mapping exists compiles and is refused, which is an answer; an exhaustive `switch` would instead
+  fail to compile and leave the caller with none.
+* *The withdrawal runs after the record is durable and outside the plan's lock.* The pause record is the durable
+  statement of the operator's intent; `TaskProtocol.pausePlan` takes the queue lock, which the plan's lock precedes,
+  never follows. A withdrawal that fails leaves the pause written and audited and the failure reaches the caller: the
+  plan is paused and the tasks are not silently left running in it.
+* *The act announces nothing.* `activity.changed` is derived from the status change by its one producer in the
+  assembly's wiring, and the routes and the rendering belong there too.
+
+== Alternatives Considered
+
+* *The acts in `pm-runtime`.* Refused: the record, the activity and the audit are workflow state and the engine's
+  business; a runtime act would also need the plan's status store from the engine, which the module rules forbid.
+* *A direct call of the runtime's worker end path from the engine.* Refused: `pm-workflow` may not depend on
+  `pm-runtime`; the port is the seam the module structure allows.
+* *A `switch` over the port's kinds in the implementation.* Refused: a new kind would break the build of a module that
+  does not own the kind, and the refusal the assembly can report would not exist. The table answers and refuses.
+* *The request carrying an `EndCause` instead of a kind.* Refused: `EndCause` is a runtime type, so the port would put
+  it on the engine's side of the dependency.
+* *The withdrawal inside the act's transaction.* Refused: `TaskProtocol.pausePlan` takes the queue lock, and taking it
+  while the plan's lock is held inverts the documented lock order.
+
+== Consequences
+
+* The assembly `plan-marshall-mcp` wires `WorkerEndPort` onto `PlanWorkerEnding`; without it the engine has no worker end
+  path for the pause.
+* `PLAN-CL-09` adds the kind `cancel` to the port, and `PLAN-CL-13` maps it in the same table; `pm-runtime` needs no
+  change before that, because an unmapped kind is refused by name rather than failing to compile.
+* The act's audit record and the status write are one transaction, so a crash between them leaves the old status
+  readable and the recovery completes the write.
+
+== Source
+
+* link:../../../../doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#plan-pause[Runtime
+  Lifecycle Specification § Pausing and Starting a Plan]
+* link:../workflow-engine/029-the-pause-points-hold-in-the-engine.adoc[ADR workflow-engine/029]: the points the plan
+  holds at, in the engine that advances it
+* deliverable 2 of `PLAN-CL-14`

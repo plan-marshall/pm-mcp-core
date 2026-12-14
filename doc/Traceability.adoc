@@ -216,7 +216,7 @@ no transition and no task progress for at least the stalled threshold, with the 
 span, the scope's position (the call path of its call stack and its plan instance version) and the one `plan_stalled`
 audit record of an episode, which carries the position and the correlation ids its status names, together with the
 shared shapes `Awaited` and `CorrelationIds` the hold `overdue` fills, and the release of a hold that clears by itself;
-the acts of the hold and the pause the same bullet names are not traced here. Not implemented yet: the hold `overdue`
+the acts of the hold the same bullet names are not traced here. Not implemented yet: the hold `overdue`
 with its causes and its `plan_overdue` record
 (link:plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`]), with its acts
 (link:plans/plan-and-epic-control.adoc[`plan-and-epic-control`])): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StalledScopeDetector.java[StalledScopeDetector]
@@ -1409,8 +1409,8 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-23[PM-WF-23]
 
 Implementation (the end of a plan and of an epic as the engine port the runtime calls: the request types of the plan end
 (plan id, outcome of `cancelled`, `abandoned`, `released` or `aborted`, reason, channel and device) and of the epic end
-(epic id, terminal reason, reason), each answering `ended` or a refusal with its cause; the pause, the start, the holds,
-the resolve acts and the operator endpoints are not traced here): link:../pm-core/src/main/java/de/planmarshall/core/spi/ScopeEnd.java[ScopeEnd]
+(epic id, terminal reason, reason), each answering `ended` or a refusal with its cause; the holds, the resolve acts and
+the operator endpoints are not traced here): link:../pm-core/src/main/java/de/planmarshall/core/spi/ScopeEnd.java[ScopeEnd]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/spi/ScopeEndTest.java[ScopeEndTest]
 
@@ -1426,6 +1426,36 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/Epi
 
 Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_acts_on_an_ended_epic[Epic Package Developer Guide § The Acts on an Ended Epic],
 link:../pm-workflow/doc/adr/workflow-epic/003-an-ended-epic-refuses-every-act.adoc[ADR workflow-epic/003]
+
+Implementation (the operator's pause and start of a plan: the typed `pause` record of the workflow state and the
+activity derived on read from it; the acts that write and clear the record with their audit, their refusals and the
+withdrawal at the point `now`; the lock-free reader the task protocol asks before it offers a task; the three pause
+points of the engine, also across a restart; the worker-end port the pause at once issues): link:../pm-core/src/main/java/de/planmarshall/core/store/PlanPauseRecord.java[PlanPauseRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus] (`activity()`),
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanActivityActs.java[PlanActivityActs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanActRefusal.java[PlanActRefusal],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/StoredPlanPause.java[StoredPlanPause],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/WorkerEndPort.java[WorkerEndPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StalledScopeDetector.java[StalledScopeDetector] (the
+paused fact is derived from the stored record)
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/PlanPauseRecordTest.java[PlanPauseRecordTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanActivityActsTest.java[PlanActivityActsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/StoredPlanPauseTest.java[StoredPlanPauseTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolOfferTest.java[TaskProtocolOfferTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/WorkflowEngineTest.java[WorkflowEngineTest] (the pause
+points), link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/EngineResumeTest.java[EngineResumeTest] (the
+pause across a restart), link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StalledScopeDetectorTest.java[StalledScopeDetectorTest]
+(a paused plan is never stalled, from its stored record)
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_operators_pause_and_the_activity_it_derives[Scope Stores § The Operator's Pause and the Activity It Derives],
+link:../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[Primitive SPI § The Engine Ports],
+link:../pm-workflow/doc/developer/workflow-task.adoc#_the_operators_acts_on_a_plans_activity[Task Protocol § The Operator's Acts on a Plan's Activity],
+link:../pm-workflow/doc/developer/workflow-engine.adoc#_the_pause_points[Workflow Engine § The Pause Points],
+link:../pm-core/doc/adr/core-store/104-the-pause-is-a-typed-member-and-the-stored-reader-derives-it-without-a-lock.adoc[ADR core-store/104],
+link:../pm-workflow/doc/adr/workflow-engine/029-the-pause-points-hold-in-the-engine.adoc[ADR workflow-engine/029],
+link:../pm-workflow/doc/adr/workflow-task/007-the-acts-live-in-the-engine-and-the-runtime-operations-are-a-port.adoc[ADR workflow-task/007]
 
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides

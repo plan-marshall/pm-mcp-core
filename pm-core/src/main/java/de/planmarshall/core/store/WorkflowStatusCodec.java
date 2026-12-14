@@ -68,8 +68,8 @@ import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
  * the closed schema of the {@link WaiverRequest}. An absent {@code waiver_requests} is read as the empty list: no
  * request was filed. Every other member the closed schema declares and the codec carries is captured as the raw JSON
  * text it was read
- * with. A member the schema does not declare, a declared member the codec does not carry yet ({@code pause},
- * {@code outline_review_revisions}), a member twice, a missing required member and a value
+ * with. A member the schema does not declare, a declared member the codec does not carry yet
+ * ({@code outline_review_revisions}), a member twice, a missing required member and a value
  * outside the schema are refused as a {@link StoreRefusal} that names the file and the member; the store is never
  * rewritten by a refusal.
  * <p>
@@ -97,6 +97,9 @@ public class WorkflowStatusCodec {
     private static final String TITLE = "title";
     private static final String CREATED_AT = "created_at";
     private static final String PHASE_ENTERED_AT = "phase_entered_at";
+    private static final String PAUSE = "pause";
+    private static final String POINT = "point";
+    private static final String REACHED_AT = "reached_at";
     private static final String TERMINAL_REASON = "terminal_reason";
     private static final String SETUP_ASPECT = "setup_aspect";
     private static final String PHASE = "phase";
@@ -173,7 +176,7 @@ public class WorkflowStatusCodec {
 
     /** Every member of the closed schema that the codec carries, in the order it declares them. */
     static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
-            PHASE_ENTERED_AT, "main_sha", "origin", PHASE, OUTCOME, TERMINAL_REASON, INSTANCE_VERSION, "setup_run",
+            PHASE_ENTERED_AT, PAUSE, "main_sha", "origin", PHASE, OUTCOME, TERMINAL_REASON, INSTANCE_VERSION, "setup_run",
             SETUP_ASPECT, "onboard_run", "onboard_steps", STATE, CALL_STACK, SLOTS,
             "worktree_path", "entry_baseline", "merge_outcome", "owed", "branch_name", "branch_pushed_at",
             LOOP_BACK_ITERATION, "counters", RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS, OUTLINE_LOOP_BACKS, POLICY_COUNTERS, WAIVER_REQUESTS,
@@ -186,7 +189,7 @@ public class WorkflowStatusCodec {
 
     /** The members this codec types. */
     static final Set<String> TYPED_MEMBERS = Set.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
-            PHASE_ENTERED_AT, PHASE, TERMINAL_REASON, SETUP_ASPECT, STATE,
+            PHASE_ENTERED_AT, PAUSE, PHASE, TERMINAL_REASON, SETUP_ASPECT, STATE,
             CALL_STACK, SLOTS, INSTANCE_VERSION, LOOP_BACK_ITERATION, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS,
             OUTLINE_LOOP_BACKS, POLICY_COUNTERS,
             WAIVER_REQUESTS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, UPDATED_AT);
@@ -257,6 +260,7 @@ public class WorkflowStatusCodec {
             case TITLE -> writeNullableString(generator, member, status.title());
             case CREATED_AT -> writeInstant(generator, member, status.createdAt());
             case PHASE_ENTERED_AT -> writeInstant(generator, member, status.phaseEnteredAt());
+            case PAUSE -> writePause(generator, status.pause());
             case TERMINAL_REASON -> writeNullableString(generator, member, status.terminalReason());
             case SETUP_ASPECT -> writeNullableString(generator, member, status.setupAspect());
             case PHASE -> generator.writeStringField(member, status.phase());
@@ -504,6 +508,28 @@ public class WorkflowStatusCodec {
         generator.writeEndObject();
     }
 
+    /**
+     * Writes the member {@code pause}: the object with its five members in schema order, or {@code null} for a plan
+     * that runs.
+     */
+    private static void writePause(JsonGenerator generator, @Nullable PlanPauseRecord pause) throws IOException {
+        if (pause == null) {
+            generator.writeNullField(PAUSE);
+            return;
+        }
+        generator.writeObjectFieldStart(PAUSE);
+        generator.writeStringField(POINT, pause.point());
+        writeInstant(generator, REQUESTED_AT, pause.requestedAt());
+        if (pause.reachedAt() == null) {
+            generator.writeNullField(REACHED_AT);
+        } else {
+            writeInstant(generator, REACHED_AT, pause.reachedAt());
+        }
+        generator.writeStringField(CHANNEL, pause.channel());
+        writeNullableString(generator, DEVICE_ID, pause.deviceId());
+        generator.writeEndObject();
+    }
+
     /** Writes the member {@code pending_condition}; the pending entry record writes its bootstrap's overlay with it. */
     static void writeCondition(JsonGenerator generator, @Nullable PendingCondition condition) throws IOException {
         if (condition == null) {
@@ -554,6 +580,7 @@ public class WorkflowStatusCodec {
                 case TITLE -> status.title(nullableString(parser, field).orElse(null));
                 case CREATED_AT -> status.createdAt(instant(parser, field));
                 case PHASE_ENTERED_AT -> status.phaseEnteredAt(instant(parser, field));
+                case PAUSE -> status.pause(isNull(parser) ? null : readPause(parser));
                 case TERMINAL_REASON -> status.terminalReason(nullableString(parser, field).orElse(null));
                 case SETUP_ASPECT -> status.setupAspect(nullableString(parser, field).orElse(null));
                 case PHASE -> status.phase(string(parser, field));
@@ -973,6 +1000,30 @@ public class WorkflowStatusCodec {
         }
         requireFields(seen, PENDING_CONDITION, KIND, FACTS, RAISED_AT);
         return new PendingCondition(kind, remedyAttempts, integrity, facts, raisedAt);
+    }
+
+    /** Reads the member {@code pause}; a plan that runs carries {@code null} here. */
+    private static PlanPauseRecord readPause(JsonParser parser) throws IOException {
+        requireObject(parser, PAUSE);
+        @Nullable String point = null;
+        @Nullable Instant requestedAt = null;
+        @Nullable Instant reachedAt = null;
+        @Nullable String channel = null;
+        @Nullable String deviceId = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case POINT -> point = string(parser, field);
+                case REQUESTED_AT -> requestedAt = instant(parser, field);
+                case REACHED_AT -> reachedAt = isNull(parser) ? null : instant(parser, field);
+                case CHANNEL -> channel = string(parser, field);
+                case DEVICE_ID -> deviceId = nullableString(parser, field).orElse(null);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, PAUSE, POINT, REQUESTED_AT, REACHED_AT, CHANNEL, DEVICE_ID);
+        return new PlanPauseRecord(point, requestedAt, reachedAt, channel, deviceId);
     }
 
     private static Integrity readIntegrity(JsonParser parser) throws IOException {
