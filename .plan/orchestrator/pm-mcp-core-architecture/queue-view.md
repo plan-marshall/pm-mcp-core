@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: 2026-12-13: cleanup and condense done (epic.md is the digest, history.md the verbatim record, generation 1). RUNNING: PLAN-AR-13 and PLAN-AR-10; no free slot. Staged specs re-grounded at 1a46e55e (51 verdicts, 7 stale premises absorbed). Ledger changes of the cleanup, the condense and the AR-10 transition are pending: land them with the next land. When AR-13 or AR-10 lands: analyze (no token check), land, emit. AR-02 waits for AR-13; AR-03 and AR-07 one at a time; AR-06 after AR-13; AR-09 after AR-02 and AR-10; AR-11 after AR-09 and AR-10; AR-08 after AR-02, 03, 06, 07, 13. Leftovers (R22 s3): AR-02 d5, AR-09 d4, AR-10 d3, AR-11 d5. Ask at AR-11's outline how a failed step before SLOT_RELEASE settles. The closure and providers copies of standing-rules.md still carry the old R22 point 3.
+**Resume anchor**: 2026-12-14: PLAN-AR-13 landed (#896) and reconciled; its leftovers are PLAN-AR-02 deliverable 6 (the Gradle per-project run is a design decision asked at AR-02's outline). RUNNING: PLAN-AR-10 only; one slot free. Staged and admitted: AR-02, AR-03, AR-07, AR-06. After AR-10 lands: AR-09 (needs AR-02 and AR-10), then AR-11; AR-08 needs AR-02, 03, 06, 07. Ledger land pending (rides the land of 2026-12-14). Open: closure and providers copies of standing-rules.md carry the old R22 point 3; AR-11's outline asks how a failed step before SLOT_RELEASE settles; PLAN-CL-04 also rewrites JobSettlement.java; the assembly owes the discovery-job start, the digests and the per-project Gradle run (R24).
 **Phase**: orchestrating
 **Archived**: 6 rows in queue/archive/, 6 files in plans/archive/ and 0 charters in workstreams/archive/
 **Running**:
