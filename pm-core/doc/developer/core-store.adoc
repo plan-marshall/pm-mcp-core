@@ -34,7 +34,9 @@ This guide covers the stores of a scope that `pm-core` adds on top of the store 
   budgets of a project, the change ledger and the writer of the operator's qualification settings
   (<<_slots_metrics_budgets_ledger>>);
 * the epic ledger's records of the git-tracked shared epic worktree: the header record with its intent and the store
-  that writes it under the epic lock (<<_the_epic_ledger_records>>).
+  that writes it under the epic lock (<<_the_epic_ledger_records>>);
+* the chat record `chat-<subject_kind>-<subject_id>.json` of a subject's chat directory, its codec and its store with
+  the one subject-to-directory mapping the transcript resolver reuses (<<_chat_records>>).
 
 The store substrate these types build on (transaction journal, `ScopeTransaction`, `StoreSnapshot`, `StrictJson`,
 digests, recovery) is described in <<_the_store_substrate>> below, together with the enrolment store and the confinement
@@ -3891,3 +3893,34 @@ outcome, so a completed plan without one is not archived.
 no end to classify and is refused. The status carries no reason member for a plan: the operator's reason travels in the
 audit record and in the report `plan.ended`, and `terminal_reason` stays the epic's
 (link:../../../pm-workflow/doc/adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR workflow-task 008]).
+
+== Chat Records
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-24[PM-WF-24]_
+
+`ChatRecord` is the chat record of a subject's chat directory, named `chat-<subject_kind>-<subject_id>.json`:
+`format_version` 1, `chat_id`, a `Subject(kind, id)` over the closed subject kinds and a path-safe id, the routed
+`role`, a `Scope(type, id)` (`plan`, `epic` or `workspace`), and a `State` (`open`, `ended` or `proposed`).
+`ChatRecordCodec` reads and writes it strictly over `StrictJson`; the schema is `chat-record.schema.json`
+(link:{spec}/store-schemas/19-chat-records.adoc[Store Schemas § Chat Records]).
+
+`ChatRecordStore` takes the per-project machine store root and keeps one record per subject at the subject's stated
+chat directory; two subjects sharing one chat directory keep one record each under their own file name. Its static
+`relativeDirectory(Subject, Scope)` is the one subject-to-directory mapping the later transcript resolver reuses: a
+plan in `plans/<plan_id>/chat`, an epic (and its decomposition, its register and a register item) in
+`epics/<epic_id>/chat`, a decision in its scope's chat directory (`plans/...`, `epics/...` or `workspace/chat`), an
+entry in `pending/<entry_id>/chat`, an ended plan in `archive/<plan_id>/chat` and an ended epic in
+`epics/<epic_id>/chat`. `open` answers an existing open chat for the subject and mints a new `ChatId` only when none
+is open; `close` replaces an open record as `ended` or `proposed`; `write` replaces the record. The read-check-write of
+all three is serialized per record by an in-process lock shared by every store instance addressing it and by the
+record's sibling `.lock` file. A write creates the chat directory only below an existing scope directory, so a chat for
+an archived plan recreates no live plan directory; a repeated close answers the terminal record, and a directory force
+that fails after the replacement keeps that record for the next close. `write` writes a synced temporary file, renames
+it atomically and forces the directory; `current` reads through `StoreSnapshot` and refuses a record naming another
+subject or scope.
+
+Tested by `ChatRecordStoreTest` (each subject's location, the one-open-chat rule under concurrent store instances, a
+closed chat minting a new id, one record per subject and round trip, scope mismatch and dangling-link refusals),
+`ChatRecordSchemaParityTest` and `ChatIdTest` in `core.id`.
+
+link:../adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112]:
+one record per subject at the transcript's location, with one mapping.
