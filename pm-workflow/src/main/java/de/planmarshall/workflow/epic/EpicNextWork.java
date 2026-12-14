@@ -1,0 +1,455 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.epic;
+
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.store.EpicHeader;
+import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportKind;
+
+/**
+ * The decision of {@code epic.next-work} (Model Work § Epic Workflow, {@code state epic.next-work}): a pending operator
+ * request first, in the order received, then the first outcome that holds in the fixed closed order from
+ * {@code reconciled} to {@code idle}, skipping {@code held} items.
+ * <p>
+ * Each outcome has one owner of its predicate. The predicates built elsewhere are handed in as values; this class owns
+ * the closed order, the operator-request queue ({@code decompose_requested}, {@code review_requested},
+ * {@code archive_requested}), {@code settings_changed}, {@code idle}, the start of rows and the guard that while the
+ * epic's archive flag is set it starts and serves nothing.
+ * <p>
+ * With {@code auto_start} on the decision starts every admitted row; with it off it starts nothing and reports each
+ * newly launchable row once through {@link ReportSink} as {@code epic.launchable}. A row that starts to wait for an
+ * overlap is reported once as {@code epic.waits_overlap}, at reporting time. {@code nextPlan} starts the next
+ * launchable row under the same admission in both modes, answers per row when none is launchable, is refused on an
+ * ended epic by {@link EpicActGuard}, and at a full scope starts the next row once on confirmation, leaving the scope
+ * unchanged and naming the over-scope start in the audit record.
+ *
+ * @since 0.1
+ */
+public final class EpicNextWork {
+
+    /** The audit event name of a next-plan start. */
+    public static final String AUDIT_EVENT = "epic_next_plan";
+
+    private final String projectId;
+    private final String epicId;
+    private final ReportSink reports;
+    private final Map<Outcome, BooleanSupplier> predicates;
+    private final Deque<Outcome> pendingRequests = new ArrayDeque<>();
+    private final Set<String> reportedLaunchable = new HashSet<>();
+    private final Set<String> reportedOverlap = new HashSet<>();
+    private final Set<String> plannedStarts = new HashSet<>();
+    private boolean settingsChanged;
+
+    /**
+     * @param projectId  the project of the epic
+     * @param epicId     the epic
+     * @param reports    where the reports are handed over
+     * @param predicates the predicates handed in from their owners, by outcome
+     */
+    public EpicNextWork(String projectId, String epicId, ReportSink reports,
+            Map<Outcome, BooleanSupplier> predicates) {
+        this.projectId = Objects.requireNonNull(projectId, "projectId");
+        this.epicId = Objects.requireNonNull(epicId, "epicId");
+        this.reports = Objects.requireNonNull(reports, "reports");
+        this.predicates = Map.copyOf(Objects.requireNonNull(predicates, "predicates"));
+    }
+
+    /** The closed outcome list of Model Work § Epic Workflow, in the fixed order. */
+    public enum Outcome {
+        RECONCILED("reconciled"),
+        DECOMPOSITION_PENDING("decomposition_pending"),
+        DECOMPOSE_REQUESTED("decompose_requested"),
+        REVIEW_REQUESTED("review_requested"),
+        ARCHIVE_REQUESTED("archive_requested"),
+        SETTINGS_CHANGED("settings_changed"),
+        ROWS_IMPACTED("rows_impacted"),
+        MESSAGE_PENDING("message_pending"),
+        LANDING_UNANALYZED("landing_unanalyzed"),
+        WATCH_FIRED("watch_fired"),
+        LEDGER_UNLANDED("ledger_unlanded"),
+        THROUGH("through"),
+        ARCHIVE_UNCOMMITTED("archive_uncommitted"),
+        ARCHIVE_LANDED("archive_landed"),
+        CANCEL_LANDED("cancel_landed"),
+        IDLE("idle");
+
+        private final String wireName;
+
+        Outcome(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the outcome's wire name */
+        public String wireName() {
+            return wireName;
+        }
+    }
+
+    /** The operator requests this class's queue owns, in the order they arrive. */
+    public static boolean isOperatorRequest(Outcome outcome) {
+        return outcome == Outcome.DECOMPOSE_REQUESTED || outcome == Outcome.REVIEW_REQUESTED
+                || outcome == Outcome.ARCHIVE_REQUESTED;
+    }
+
+    /**
+     * @return the closed outcome order
+     */
+    public static List<Outcome> outcomeOrder() {
+        return List.of(Outcome.values());
+    }
+
+    /**
+     * Records one pending operator request.
+     *
+     * @param outcome one of {@code decompose_requested}, {@code review_requested}, {@code archive_requested}
+     * @throws IllegalArgumentException if the outcome is not an operator request
+     */
+    public void request(Outcome outcome) {
+        Objects.requireNonNull(outcome, "outcome");
+        if (!isOperatorRequest(outcome)) {
+            throw new IllegalArgumentException("Not an operator request: " + outcome.wireName());
+        }
+        pendingRequests.addLast(outcome);
+    }
+
+    /** Records that the epic's settings changed, so {@code settings_changed} holds once. */
+    public void settingsChanged() {
+        settingsChanged = true;
+    }
+
+    /**
+     * The inputs of one {@code epic.next-work} run.
+     *
+     * @param header             the epic header
+     * @param settings           the epic's settings
+     * @param rows               the epic's queue rows
+     * @param duplicatePositions the duplicate positions the listing reports
+     * @param launchFacts        the launchability facts
+     * @param declaredSurfaces   the resolved declared path sets by plan id
+     * @param footprints         the running plans' realized footprints by plan id
+     * @param at                 the instant
+     * @param channel            the act channel
+     * @param deviceId           the paired device, or {@code null}
+     */
+    @Builder
+    public record RunRequest(EpicHeader header, EpicSettings settings, List<EpicQueueRow> rows,
+            List<Integer> duplicatePositions, EpicLaunchability.Facts launchFacts,
+            Map<String, Set<String>> declaredSurfaces, Map<String, EpicAdmission.Footprint> footprints, Instant at,
+            String channel, @Nullable String deviceId) {
+
+        /** Validates the non-null components and copies the collections. */
+        public RunRequest {
+            Objects.requireNonNull(header, "header");
+            Objects.requireNonNull(settings, "settings");
+            rows = List.copyOf(Objects.requireNonNull(rows, "rows"));
+            duplicatePositions = List.copyOf(Objects.requireNonNull(duplicatePositions, "duplicatePositions"));
+            Objects.requireNonNull(launchFacts, "launchFacts");
+            declaredSurfaces = Map.copyOf(Objects.requireNonNull(declaredSurfaces, "declaredSurfaces"));
+            footprints = Map.copyOf(Objects.requireNonNull(footprints, "footprints"));
+            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(channel, "channel");
+        }
+    }
+
+    /**
+     * The inputs of one {@code next plan} call.
+     *
+     * @param header                 the epic header
+     * @param machineTerminalReason  the machine scope's terminal reason, or {@code null}
+     * @param settings               the epic's settings
+     * @param rows                   the epic's queue rows
+     * @param duplicatePositions     the duplicate positions the listing reports
+     * @param launchFacts            the launchability facts
+     * @param declaredSurfaces       the resolved declared path sets by plan id
+     * @param footprints             the running plans' realized footprints by plan id
+     * @param confirmedOverScope     whether the operator confirmed an over-scope start
+     * @param at                     the instant
+     * @param channel                the act channel
+     * @param deviceId               the paired device, or {@code null}
+     */
+    @Builder
+    public record NextPlanRequest(EpicHeader header, @Nullable String machineTerminalReason, EpicSettings settings,
+            List<EpicQueueRow> rows, List<Integer> duplicatePositions, EpicLaunchability.Facts launchFacts,
+            Map<String, Set<String>> declaredSurfaces, Map<String, EpicAdmission.Footprint> footprints,
+            boolean confirmedOverScope, Instant at, String channel, @Nullable String deviceId) {
+
+        /** Validates the non-null components and copies the collections. */
+        public NextPlanRequest {
+            Objects.requireNonNull(header, "header");
+            Objects.requireNonNull(settings, "settings");
+            rows = List.copyOf(Objects.requireNonNull(rows, "rows"));
+            duplicatePositions = List.copyOf(Objects.requireNonNull(duplicatePositions, "duplicatePositions"));
+            Objects.requireNonNull(launchFacts, "launchFacts");
+            declaredSurfaces = Map.copyOf(Objects.requireNonNull(declaredSurfaces, "declaredSurfaces"));
+            footprints = Map.copyOf(Objects.requireNonNull(footprints, "footprints"));
+            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(channel, "channel");
+        }
+    }
+
+    /**
+     * The decision of one run.
+     *
+     * @param outcome            the selected outcome
+     * @param archiveFlagSet     whether the archive flag stopped the run
+     * @param started            the rows started
+     * @param waiting            the rows that wait, with their reasons
+     * @param launchableReported the rows reported as {@code epic.launchable}
+     * @param overlapReported    the rows reported as {@code epic.waits_overlap}
+     */
+    @Builder
+    public record Decision(Outcome outcome, boolean archiveFlagSet, List<EpicAdmission.Admitted> started,
+            List<EpicAdmission.Waiting> waiting, List<String> launchableReported, List<String> overlapReported) {
+
+        /** Validates the non-null components and copies the collections. */
+        public Decision {
+            Objects.requireNonNull(outcome, "outcome");
+            started = List.copyOf(Objects.requireNonNull(started, "started"));
+            waiting = List.copyOf(Objects.requireNonNull(waiting, "waiting"));
+            launchableReported = List.copyOf(Objects.requireNonNull(launchableReported, "launchableReported"));
+            overlapReported = List.copyOf(Objects.requireNonNull(overlapReported, "overlapReported"));
+        }
+    }
+
+    /** The result of one {@code next plan} call. */
+    public sealed interface NextPlanResult
+            permits EpicNextWork.Started, EpicNextWork.NeedsConfirmation, EpicNextWork.NoLaunchable,
+            EpicNextWork.Refused {
+    }
+
+    /**
+     * A row was started.
+     *
+     * @param planId     the started plan
+     * @param overScope  whether the start was the confirmed over-scope start
+     * @param audit      the audit record of the start
+     */
+    public record Started(String planId, boolean overScope, AuditEvent audit) implements NextPlanResult {
+    }
+
+    /**
+     * The scope is full and the next row is launchable apart from the scope; the operator's confirmation is needed.
+     *
+     * @param planId the next row that would start
+     */
+    public record NeedsConfirmation(String planId) implements NextPlanResult {
+    }
+
+    /**
+     * No row is launchable, with the answer per row.
+     *
+     * @param waiting the waiting rows and their reasons
+     */
+    public record NoLaunchable(List<EpicAdmission.Waiting> waiting) implements NextPlanResult {
+    }
+
+    /**
+     * The act was refused.
+     *
+     * @param refusal the refusal code
+     */
+    public record Refused(String refusal) implements NextPlanResult {
+    }
+
+    /**
+     * Runs {@code epic.next-work}.
+     *
+     * @param request the run inputs
+     * @return the decision
+     */
+    public Decision run(RunRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (request.header().archivedAt() != null) {
+            return new Decision(Outcome.IDLE, true, List.of(), List.of(), List.of(), List.of());
+        }
+        var outcome = selectOutcome();
+        var decision = EpicAdmission.admit(admissionRequest(request.rows(), request.duplicatePositions(),
+                request.settings(), request.launchFacts(), request.declaredSurfaces(), request.footprints()));
+        var overlapReportedNow = reportOverlaps(decision, request.at(), request.channel(), request.deviceId());
+        var started = List.<EpicAdmission.Admitted>of();
+        var launchableNow = List.<String>of();
+        if (request.settings().autoStart()) {
+            started = decision.admitted();
+            for (var admitted : started) {
+                plannedStarts.add(admitted.planId());
+            }
+        } else {
+            var reported = new ArrayList<String>();
+            for (var admitted : decision.admitted()) {
+                if (reportedLaunchable.add(admitted.planId())) {
+                    reported.add(admitted.planId());
+                    reports.report(ReportKind.EPIC_LAUNCHABLE, ReportFrom.epic(projectId, epicId),
+                            Map.of("epic_id", epicId), Map.of("plan_id", admitted.planId()),
+                            ReportKind.EPIC_LAUNCHABLE.detailPath("/api/v1/epics/" + epicId));
+                }
+            }
+            launchableNow = List.copyOf(reported);
+        }
+        return new Decision(outcome, false, started, decision.waiting(), launchableNow, overlapReportedNow);
+    }
+
+    private Outcome selectOutcome() {
+        if (!pendingRequests.isEmpty()) {
+            return pendingRequests.pollFirst();
+        }
+        for (var outcome : Outcome.values()) {
+            if (isOperatorRequest(outcome)) {
+                continue;
+            }
+            if (outcome == Outcome.IDLE) {
+                return Outcome.IDLE;
+            }
+            if (outcome == Outcome.SETTINGS_CHANGED) {
+                if (settingsChanged) {
+                    settingsChanged = false;
+                    return Outcome.SETTINGS_CHANGED;
+                }
+                continue;
+            }
+            var predicate = predicates.get(outcome);
+            if (predicate != null && predicate.getAsBoolean()) {
+                return outcome;
+            }
+        }
+        return Outcome.IDLE;
+    }
+
+    private List<String> reportOverlaps(EpicAdmission.Decision decision, Instant at, String channel,
+            @Nullable String deviceId) {
+        var reported = new ArrayList<String>();
+        for (var waiting : decision.waiting()) {
+            if (waiting.reason() == EpicLaunchability.WaitReason.OVERLAP
+                    && reportedOverlap.add(waiting.planId())) {
+                reported.add(waiting.planId());
+                var body = new LinkedHashMap<String, String>();
+                body.put("plan_id", waiting.planId());
+                body.put("running_plan_id", waiting.namedPlanId() == null ? "" : waiting.namedPlanId());
+                reports.report(ReportKind.EPIC_WAITS_OVERLAP, ReportFrom.epic(projectId, epicId),
+                        Map.of("epic_id", epicId), Map.copyOf(body),
+                        ReportKind.EPIC_WAITS_OVERLAP.detailPath("/api/v1/epics/" + epicId));
+            }
+        }
+        return List.copyOf(reported);
+    }
+
+    /**
+     * Runs the operator's {@code next plan} act.
+     *
+     * @param request the next-plan inputs
+     * @return the result
+     */
+    public NextPlanResult nextPlan(NextPlanRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (!EpicActGuard.offers(request.header(), request.machineTerminalReason(), EpicAct.NEXT_PLAN)) {
+            return new Refused(EpicActGuard.ACT_NOT_AVAILABLE);
+        }
+        var effectiveFacts = request.launchFacts().withExistingPlanIds(plannedStarts);
+        var decision = EpicAdmission.admit(admissionRequest(request.rows(), request.duplicatePositions(),
+                request.settings(), effectiveFacts, request.declaredSurfaces(), request.footprints()));
+        if (!decision.admitted().isEmpty()) {
+            var planId = decision.admitted().getFirst().planId();
+            plannedStarts.add(planId);
+            return new Started(planId, false, audit(planId, false, request.channel(), request.deviceId(),
+                    request.at()));
+        }
+        var byId = new LinkedHashMap<String, EpicQueueRow>();
+        for (var row : request.rows()) {
+            byId.put(row.planId(), row);
+        }
+        var scopeCandidates = new ArrayList<EpicAdmission.Waiting>();
+        for (var waiting : decision.waiting()) {
+            if (waiting.reason() == EpicLaunchability.WaitReason.SCOPE) {
+                scopeCandidates.add(waiting);
+            }
+        }
+        scopeCandidates.sort(Comparator.comparingInt((EpicAdmission.Waiting w) -> byId.get(w.planId()).position())
+                .thenComparing(EpicAdmission.Waiting::planId));
+        if (!scopeCandidates.isEmpty()) {
+            var candidate = scopeCandidates.getFirst().planId();
+            if (!request.confirmedOverScope()) {
+                return new NeedsConfirmation(candidate);
+            }
+            plannedStarts.add(candidate);
+            return new Started(candidate, true, audit(candidate, true, request.channel(), request.deviceId(),
+                    request.at()));
+        }
+        var answers = new ArrayList<EpicAdmission.Waiting>();
+        var covered = new HashSet<String>();
+        for (var waiting : decision.waiting()) {
+            answers.add(waiting);
+            covered.add(waiting.planId());
+        }
+        for (var row : request.rows()) {
+            if (!covered.contains(row.planId())) {
+                answers.add(new EpicAdmission.Waiting(row.planId(), EpicLaunchability.WaitReason.HELD, null,
+                        "not_staged:" + row.status().wireName()));
+            }
+        }
+        return new NoLaunchable(List.copyOf(answers));
+    }
+
+    private AuditEvent audit(String planId, boolean overScope, String channel, @Nullable String deviceId,
+            Instant at) {
+        var details = new LinkedHashMap<String, Object>();
+        details.put("epic_id", epicId);
+        details.put("plan_id", planId);
+        details.put("over_scope_start", overScope);
+        details.put("channel", channel);
+        if (deviceId != null) {
+            details.put("device_id", deviceId);
+        }
+        details.put("at", at.toString());
+        return AuditEvent.builder()
+                .event(AUDIT_EVENT)
+                .category(AuditEvent.CATEGORY_TRANSITION)
+                .outcome(AuditEvent.OUTCOME_SUCCEEDED)
+                .details(Map.copyOf(details))
+                .build();
+    }
+
+    private EpicAdmission.Request admissionRequest(List<EpicQueueRow> rows, List<Integer> duplicatePositions,
+            EpicSettings settings, EpicLaunchability.Facts facts, Map<String, Set<String>> declaredSurfaces,
+            Map<String, EpicAdmission.Footprint> footprints) {
+        var effectiveRows = new ArrayList<EpicQueueRow>();
+        for (var row : rows) {
+            if (plannedStarts.contains(row.planId()) && row.status() == EpicQueueRow.Status.STAGED) {
+                effectiveRows.add(row.withStatus(EpicQueueRow.Status.RUNNING, row.updatedAt()));
+            } else {
+                effectiveRows.add(row);
+            }
+        }
+        return EpicAdmission.Request.builder()
+                .rows(effectiveRows)
+                .duplicatePositions(duplicatePositions)
+                .settings(settings)
+                .launchFacts(facts.withExistingPlanIds(plannedStarts))
+                .declaredSurfaces(declaredSurfaces)
+                .footprints(footprints)
+                .build();
+    }
+}

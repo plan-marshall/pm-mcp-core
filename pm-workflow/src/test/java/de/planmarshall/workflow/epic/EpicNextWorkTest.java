@@ -1,0 +1,420 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.epic;
+
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.eq;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.store.EpicHeader;
+import de.planmarshall.core.store.EpicHeader.Lifecycle;
+import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.workflow.epic.EpicLaunchability.Facts;
+import de.planmarshall.workflow.epic.EpicNextWork.NextPlanRequest;
+import de.planmarshall.workflow.epic.EpicNextWork.NextPlanResult;
+import de.planmarshall.workflow.epic.EpicNextWork.Outcome;
+import de.planmarshall.workflow.epic.EpicNextWork.RunRequest;
+
+/**
+ * {@link EpicNextWork} selects the closed outcome list in its fixed order, owns the operator-request queue, settings
+ * changes and idle, starts rows under the epic's settings, answers next plan per row, refuses on an ended epic and
+ * honours the archive flag (Model Work § Epic Workflow).
+ */
+@EnableGeneratorController
+@DisplayName("Epic next work")
+class EpicNextWorkTest {
+
+    private static final Instant AT = Instant.parse("2026-12-14T09:00:00Z");
+    private static final String PROJECT = "project-a";
+
+    private static String id(String marker) {
+        return marker + Generators.integers(1_000, 999_999).next();
+    }
+
+    private static EpicQueueRow staged(String planId, int position) {
+        return row(planId, position, EpicQueueRow.Status.STAGED, null);
+    }
+
+    private static EpicQueueRow row(String planId, int position, EpicQueueRow.Status status,
+            EpicQueueRow.@org.jspecify.annotations.Nullable Held held) {
+        return EpicQueueRow.builder()
+                .formatVersion(EpicQueueRow.FORMAT_VERSION)
+                .planId(planId)
+                .ordinal("PLAN-" + planId)
+                .position(position)
+                .status(status)
+                .held(held)
+                .prerequisites(List.of())
+                .declaredSurface(new EpicQueueRow.DeclaredSurface(List.of("f.java"), List.of()))
+                .specSection("surface-check")
+                .doneWhen("the row reaches its launchable end")
+                .stagedAt(AT)
+                .updatedAt(AT)
+                .build();
+    }
+
+    private static EpicHeader header(String epicId, Lifecycle lifecycle, Instant archivedAt) {
+        return EpicHeader.builder()
+                .formatVersion(EpicHeader.FORMAT_VERSION)
+                .epicId(epicId)
+                .title("Epic " + epicId)
+                .createdAt(AT)
+                .sources(List.of())
+                .workstreams(List.of())
+                .parallelizationScope(2)
+                .autoStart(true)
+                .overlapMaxFiles(1)
+                .lifecycle(lifecycle)
+                .terminalReason(lifecycle == Lifecycle.TERMINAL
+                        ? EpicHeader.TerminalReason.COMPLETED : null)
+                .archivedAt(archivedAt)
+                .build();
+    }
+
+    private static Facts facts() {
+        return new Facts(Map.of(), Map.of(), Set.of(), Set.of());
+    }
+
+    private static RunRequest runRequest(EpicHeader header, EpicSettings settings, List<EpicQueueRow> rows) {
+        return RunRequest.builder()
+                .header(header).settings(settings).rows(rows).duplicatePositions(List.of())
+                .launchFacts(facts()).declaredSurfaces(Map.of()).footprints(Map.of())
+                .at(AT).channel("cli").deviceId(null).build();
+    }
+
+    private static NextPlanRequest nextPlanRequest(EpicHeader header, String terminalReason, EpicSettings settings,
+            List<EpicQueueRow> rows, boolean confirmed) {
+        return NextPlanRequest.builder()
+                .header(header).machineTerminalReason(terminalReason).settings(settings).rows(rows)
+                .duplicatePositions(List.of()).launchFacts(facts()).declaredSurfaces(Map.of())
+                .footprints(Map.of()).confirmedOverScope(confirmed)
+                .at(AT).channel("cli").deviceId(null).build();
+    }
+
+    @Nested
+    @DisplayName("Outcome order")
+    class Order {
+
+        @Test
+        @DisplayName("the outcome order is pinned against the excerpt of Model Work")
+        void pinnedOrder() {
+            var expected = List.of("reconciled", "decomposition_pending", "decompose_requested",
+                    "review_requested", "archive_requested", "settings_changed", "rows_impacted",
+                    "message_pending", "landing_unanalyzed", "watch_fired", "ledger_unlanded", "through",
+                    "archive_uncommitted", "archive_landed", "cancel_landed", "idle");
+
+            assertEquals(expected, EpicNextWork.outcomeOrder().stream().map(Outcome::wireName).toList(),
+                    "the closed outcome list has the fixed order");
+        }
+
+        @Test
+        @DisplayName("each handed-in predicate selects its outcome in its place")
+        void eachPredicateSelects() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            replay(sink);
+            var header = header(epicId, Lifecycle.ACTIVE, null);
+            for (var outcome : Outcome.values()) {
+                if (EpicNextWork.isOperatorRequest(outcome) || outcome == Outcome.IDLE
+                        || outcome == Outcome.SETTINGS_CHANGED) {
+                    continue;
+                }
+                var predicates = new HashMap<Outcome, BooleanSupplier>();
+                for (var candidate : Outcome.values()) {
+                    if (!EpicNextWork.isOperatorRequest(candidate) && candidate != Outcome.IDLE
+                            && candidate != Outcome.SETTINGS_CHANGED) {
+                        var selected = candidate == outcome;
+                        predicates.put(candidate, () -> selected);
+                    }
+                }
+                var next = new EpicNextWork(PROJECT, epicId, sink, predicates);
+                var decision = next.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+                assertEquals(outcome, decision.outcome(), "the predicate selects its outcome in place");
+            }
+            verify(sink);
+        }
+
+        @Test
+        @DisplayName("pending operator requests are taken first, in the order received")
+        void operatorRequestsFirst() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            replay(sink);
+            var header = header(epicId, Lifecycle.ACTIVE, null);
+            var next = new EpicNextWork(PROJECT, epicId, sink, Map.of());
+            next.request(Outcome.DECOMPOSE_REQUESTED);
+            next.request(Outcome.REVIEW_REQUESTED);
+
+            var first = next.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+            var second = next.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+            var third = next.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+
+            assertAll("the request queue",
+                    () -> assertEquals(Outcome.DECOMPOSE_REQUESTED, first.outcome(),
+                            "the first request is taken first"),
+                    () -> assertEquals(Outcome.REVIEW_REQUESTED, second.outcome(),
+                            "the second request follows in order"),
+                    () -> assertEquals(Outcome.IDLE, third.outcome(),
+                            "with the queue empty idle is selected"));
+            verify(sink);
+        }
+
+        @Test
+        @DisplayName("a settings change holds once and then falls back to idle")
+        void settingsChangedOnce() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            replay(sink);
+            var header = header(epicId, Lifecycle.ACTIVE, null);
+            var next = new EpicNextWork(PROJECT, epicId, sink, Map.of());
+            next.settingsChanged();
+
+            var first = next.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+            var second = next.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+
+            assertAll("the settings change",
+                    () -> assertEquals(Outcome.SETTINGS_CHANGED, first.outcome(),
+                            "settings_changed is selected once"),
+                    () -> assertEquals(Outcome.IDLE, second.outcome(),
+                            "the next run falls back to idle"));
+            verify(sink);
+        }
+    }
+
+    @Nested
+    @DisplayName("Starting rows")
+    class Starting {
+
+        @Test
+        @DisplayName("automatic on starts every admitted row up to the limit, never twice")
+        void automaticOnStartsUpToLimit() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            replay(sink);
+            var header = header(epicId, Lifecycle.ACTIVE, null);
+            var rows = List.of(staged(id("a-plan-"), 1), staged(id("b-plan-"), 2), staged(id("c-plan-"), 3));
+            var next = new EpicNextWork(PROJECT, epicId, sink, Map.of());
+
+            var first = next.run(runRequest(header, new EpicSettings(2, true, 5), rows));
+            var second = next.run(runRequest(header, new EpicSettings(2, true, 5), rows));
+
+            assertAll("the automatic start",
+                    () -> assertEquals(2, first.started().size(), "two rows are admitted by the scope"),
+                    () -> assertTrue(second.started().isEmpty(), "no row starts twice on the next run"));
+            verify(sink);
+        }
+
+        @Test
+        @DisplayName("after a restart a row whose plan exists is not started again")
+        void restartDoesNotStartTwice() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            replay(sink);
+            var header = header(epicId, Lifecycle.ACTIVE, null);
+            var rows = List.of(row(id("a-plan-"), 1, EpicQueueRow.Status.RUNNING, null),
+                    row(id("b-plan-"), 2, EpicQueueRow.Status.RUNNING, null),
+                    staged(id("c-plan-"), 3));
+            var next = new EpicNextWork(PROJECT, epicId, sink, Map.of());
+
+            var decision = next.run(runRequest(header, new EpicSettings(2, true, 5), rows));
+
+            assertTrue(decision.started().isEmpty(), "the full scope starts nothing after a restart");
+            verify(sink);
+        }
+
+        @Test
+        @DisplayName("automatic off starts nothing and reports each newly launchable row once")
+        void automaticOffReportsOnce() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            expect(sink.report(eq(ReportKind.EPIC_LAUNCHABLE), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andReturn(null).times(2);
+            replay(sink);
+            var header = header(epicId, Lifecycle.ACTIVE, null);
+            var rows = List.of(staged(id("a-plan-"), 1), staged(id("b-plan-"), 2));
+            var next = new EpicNextWork(PROJECT, epicId, sink, Map.of());
+
+            var first = next.run(runRequest(header, new EpicSettings(2, false, 0), rows));
+            var second = next.run(runRequest(header, new EpicSettings(2, false, 0), rows));
+
+            assertAll("the automatic-off reporting",
+                    () -> assertTrue(first.started().isEmpty(), "automatic off starts nothing at all"),
+                    () -> assertEquals(2, first.launchableReported().size(), "both rows are reported once"),
+                    () -> assertTrue(second.launchableReported().isEmpty(),
+                            "the rows are not reported again on the next run"));
+            verify(sink);
+        }
+
+        @Test
+        @DisplayName("a row that starts to wait for an overlap reports epic.waits_overlap once")
+        void overlapReportedOnce() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            expect(sink.report(eq(ReportKind.EPIC_WAITS_OVERLAP), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andReturn(null).times(1);
+            replay(sink);
+            var header = header(epicId, Lifecycle.ACTIVE, null);
+            var running = row(id("run-plan-"), 0, EpicQueueRow.Status.RUNNING, null);
+            var candidate = staged(id("cand-plan-"), 1);
+            var surfaces = Map.of(running.planId(), Set.of("f.java"), candidate.planId(), Set.of("f.java"));
+            var footprints = Map.of(running.planId(),
+                    EpicAdmission.Footprint.resolved(Set.of("f.java")));
+            var next = new EpicNextWork(PROJECT, epicId, sink, Map.of());
+            var request = RunRequest.builder().header(header).settings(new EpicSettings(2, true, 0))
+                    .rows(List.of(running, candidate)).duplicatePositions(List.of())
+                    .launchFacts(facts()).declaredSurfaces(surfaces).footprints(footprints)
+                    .at(AT).channel("cli").deviceId(null).build();
+
+            var first = next.run(request);
+            var second = next.run(request);
+
+            assertAll("the overlap report",
+                    () -> assertEquals(1, first.overlapReported().size(), "the wait is reported on the first run"),
+                    () -> assertTrue(second.overlapReported().isEmpty(),
+                            "a row still waiting is reported no more"));
+            verify(sink);
+        }
+
+        @Test
+        @DisplayName("the epic with its archive flag set starts nothing and serves nothing")
+        void archiveFlagStartsNothing() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            replay(sink);
+            var header = header(epicId, Lifecycle.TERMINAL, AT);
+            var next = new EpicNextWork(PROJECT, epicId, sink, Map.of());
+
+            var decision = next.run(runRequest(header, new EpicSettings(2, true, 0),
+                    List.of(staged(id("a-plan-"), 1))));
+
+            assertAll("the archive flag",
+                    () -> assertTrue(decision.archiveFlagSet(), "the archive flag stops the run"),
+                    () -> assertTrue(decision.started().isEmpty(), "nothing starts with the archive flag set"),
+                    () -> assertEquals(Outcome.IDLE, decision.outcome(), "the run selects idle"));
+            verify(sink);
+        }
+    }
+
+    @Nested
+    @DisplayName("Next plan")
+    class Next {
+
+        @Test
+        @DisplayName("with no launchable row answers why per row")
+        void answersPerRow() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            replay(sink);
+            var header = header(epicId, Lifecycle.ACTIVE, null);
+            var rows = List.of(row(id("a-plan-"), 1, EpicQueueRow.Status.STAGED, new EpicQueueRow.Held("operator", AT)),
+                    row(id("b-plan-"), 2, EpicQueueRow.Status.STAGED, new EpicQueueRow.Held("operator", AT)));
+            var next = new EpicNextWork(PROJECT, epicId, sink, Map.of());
+
+            var result = assertInstanceOf(EpicNextWork.NoLaunchable.class,
+                    next.nextPlan(nextPlanRequest(header, null, new EpicSettings(2, true, 0), rows, false)),
+                    "no launchable row is answered");
+
+            assertEquals(2, result.waiting().size(), "each row carries its own answer");
+            verify(sink);
+        }
+
+        @Test
+        @DisplayName("is refused on a terminal and a released epic and offered on an active one")
+        void refusedOnEndedEpic() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            replay(sink);
+            var terminal = header(epicId, Lifecycle.TERMINAL, null);
+            var active = header(epicId, Lifecycle.ACTIVE, null);
+            var next = new EpicNextWork(PROJECT, epicId, sink, Map.of());
+
+            var onTerminal = assertInstanceOf(EpicNextWork.Refused.class,
+                    next.nextPlan(nextPlanRequest(terminal, null, new EpicSettings(2, true, 0), List.of(), false)),
+                    "a terminal epic refuses next plan");
+            var onReleased = assertInstanceOf(EpicNextWork.Refused.class,
+                    next.nextPlan(nextPlanRequest(active, "released", new EpicSettings(2, true, 0), List.of(),
+                            false)),
+                    "a released epic refuses next plan");
+            var onActive = next.nextPlan(nextPlanRequest(active, null, new EpicSettings(2, true, 0), List.of(),
+                    false));
+
+            assertAll("the guard",
+                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, onTerminal.refusal(),
+                            "the terminal refusal is act_not_available"),
+                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, onReleased.refusal(),
+                            "the released refusal is act_not_available"),
+                    () -> assertInstanceOf(EpicNextWork.NoLaunchable.class, onActive,
+                            "an active epic offers next plan"));
+            verify(sink);
+        }
+
+        @Test
+        @DisplayName("at a full scope it starts the next row once on confirmation with the scope unchanged")
+        void overScopeStartOnConfirmation() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            replay(sink);
+            var header = header(epicId, Lifecycle.ACTIVE, null);
+            var settings = new EpicSettings(1, true, 5);
+            var running = row(id("run-plan-"), 0, EpicQueueRow.Status.RUNNING, null);
+            var candidate = staged(id("cand-plan-"), 1);
+            var held = row(id("held-plan-"), 2, EpicQueueRow.Status.STAGED, new EpicQueueRow.Held("operator", AT));
+            var rows = List.of(running, candidate, held);
+            var next = new EpicNextWork(PROJECT, epicId, sink, Map.of());
+
+            var beforeConfirmation = assertInstanceOf(EpicNextWork.NeedsConfirmation.class,
+                    next.nextPlan(nextPlanRequest(header, null, settings, rows, false)),
+                    "the full scope asks for confirmation");
+            var started = assertInstanceOf(EpicNextWork.Started.class,
+                    next.nextPlan(nextPlanRequest(header, null, settings, rows, true)),
+                    "the confirmed start carries out");
+            var again = assertInstanceOf(EpicNextWork.NoLaunchable.class,
+                    next.nextPlan(nextPlanRequest(header, null, settings, rows, true)),
+                    "the over-scope start happens once");
+
+            assertAll("the over-scope start",
+                    () -> assertEquals(candidate.planId(), beforeConfirmation.planId(),
+                            "the confirmation names the next launchable row"),
+                    () -> assertEquals(candidate.planId(), started.planId(), "the confirmed row starts"),
+                    () -> assertTrue(started.overScope(), "the start is named over-scope"),
+                    () -> assertEquals(Boolean.TRUE, started.audit().details().get("over_scope_start"),
+                            "the audit record names the over-scope start"),
+                    () -> assertEquals(1, settings.parallelizationScope(),
+                            "the scope stays unchanged by next plan"),
+                    () -> assertFalse(again.waiting().stream().anyMatch(w -> w.planId().equals(held.planId())
+                            && w.reason() != EpicLaunchability.WaitReason.HELD),
+                            "the held row is still held"));
+            verify(sink);
+        }
+    }
+}
