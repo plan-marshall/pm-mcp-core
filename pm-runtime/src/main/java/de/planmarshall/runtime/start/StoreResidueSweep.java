@@ -85,6 +85,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private static final String DECISION_FACTS = WORKSPACE_DIRECTORY + "/decision-facts/";
     private static final String ANSWERED = "answered";
     private static final String FACTS_DIGEST = "facts_digest";
+    private static final String EVENT = "event";
     private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
 
     private static final String FINDING_CLOSED = "workspace_rows.closed_finding";
@@ -191,7 +192,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             List<Candidate> candidates) {
         var questions = jsonl(workspace, QUESTIONS, skipped, (fields, storePath, index, bytes) -> {
             var id = fields.string("question_id");
-            var answered = id != null && ANSWERED.equals(fields.string("event"));
+            var answered = id != null && ANSWERED.equals(fields.string(EVENT));
             return new Row(id, answered, fields.instant("at"), answered ? ANSWERED : null, null, storePath,
                     bytes);
         });
@@ -396,23 +397,30 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
 
     private void sweepJobs(JobRecordStore store, Instant cutoff, Instant at, List<String> swept, List<String> skipped) {
         for (var jobId : store.jobIds()) {
-            var read = readJob(store, jobId, skipped);
-            if (read.isPresent()) {
-                var job = read.get();
-                if (job.status().isSettled()) {
-                    if (job.endedAt() == null) {
-                        skipped.add(jobId.value() + " (no recorded instant)");
-                    } else if (job.endedAt().isBefore(cutoff)) {
-                        var jobDirectory = base.resolve("run/jobs").resolve(jobId.value());
-                        if (Files.isDirectory(jobDirectory, LinkOption.NOFOLLOW_LINKS)) {
-                            skipped.add(jobId.value() + " (its job-private directory remains)");
-                        } else {
-                            removeJob(store, job, cutoff, at, swept, skipped);
-                        }
-                    }
-                }
-            }
+            sweepJob(store, jobId, cutoff, at, swept, skipped);
         }
+    }
+
+    private void sweepJob(JobRecordStore store, JobId jobId, Instant cutoff, Instant at, List<String> swept,
+            List<String> skipped) {
+        var read = readJob(store, jobId, skipped);
+        if (read.isEmpty() || !read.get().status().isSettled()) {
+            return;
+        }
+        var job = read.get();
+        if (job.endedAt() == null) {
+            skipped.add(jobId.value() + " (no recorded instant)");
+            return;
+        }
+        if (!job.endedAt().isBefore(cutoff)) {
+            return;
+        }
+        var jobDirectory = base.resolve("run/jobs").resolve(jobId.value());
+        if (Files.isDirectory(jobDirectory, LinkOption.NOFOLLOW_LINKS)) {
+            skipped.add(jobId.value() + " (its job-private directory remains)");
+            return;
+        }
+        removeJob(store, job, cutoff, at, swept, skipped);
     }
 
     private Optional<JobRecord> readJob(JobRecordStore store, JobId jobId,
@@ -473,7 +481,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             List<String> swept, List<String> skipped) {
         var rows = jsonl(workspace, QUESTIONS, skipped, (fields, storePath, index, bytes) -> {
             var id = fields.string("question_id");
-            var event = fields.string("event");
+            var event = fields.string(EVENT);
             var answered = id != null && ANSWERED.equals(event);
             return new Row(id, answered, fields.instant("at"), answered ? ANSWERED : null, null, storePath, bytes);
         });
@@ -517,7 +525,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
      */
     private static Row decisionRow(Fields fields, String storePath, String line) {
         var id = fields.string("decision_id");
-        var event = fields.string("event");
+        var event = fields.string(EVENT);
         var digest = fields.evidence(FACTS_DIGEST);
         var knownEvent = "decided".equals(event) || "corrected".equals(event);
         var validDigest = digest != null && DIGEST.matcher(digest).matches();
