@@ -57,9 +57,15 @@ class HarnessProfileBuilderContractTest {
     @Test
     @DisplayName("the profile refuses an absent digest")
     void shouldRefuseAnAbsentProfileDigest() {
+        Set<String> restrictedModels = Set.of();
+        Map<RoleClass, HarnessProfile.ToolSet> classes = Map.of();
+        Map<String, List<String>> efforts = Map.of();
+        Map<String, String> tiers = Map.of();
+        var resumability = new HarnessProfile.Resumability(false, null, false, null);
+
         assertThrows(NullPointerException.class,
-                () -> new HarnessProfile(HARNESS_ID, true, true, Set.of(), Map.of(), Map.of(), Map.of(), null, null,
-                        new HarnessProfile.Resumability(false, null, false, null), "ask_user", null),
+                () -> new HarnessProfile(HARNESS_ID, true, true, restrictedModels, classes, efforts, tiers, null, null,
+                        resumability, "ask_user", null),
                 "the constructor refuses an absent profile digest");
     }
 

@@ -162,8 +162,9 @@ class QualificationValueTest {
         assertThrows(IllegalArgumentException.class, () -> new GradedConfiguration("acme", "1.4", "m", null,
                         noTools, RoleClass.WRITER, otherSkill, profileDigest),
                 "a digest for a foreign skill path is refused");
+        var unmarkedProfileDigest = "%064x".formatted(Generators.longs().next());
         assertThrows(IllegalArgumentException.class, () -> new GradedConfiguration("acme", "1.4", "m", null,
-                        noTools, RoleClass.WRITER, noDigests, "%064x".formatted(Generators.longs().next())),
+                        noTools, RoleClass.WRITER, noDigests, unmarkedProfileDigest),
                 "a profile digest without the marker is refused");
     }
 

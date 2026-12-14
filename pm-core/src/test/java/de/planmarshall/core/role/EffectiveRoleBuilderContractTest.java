@@ -71,9 +71,16 @@ class EffectiveRoleBuilderContractTest {
                     assertEquals(fromConstructor.getMessage(), fromBuilder.getMessage(),
                             "both refuse an absent artifact with the same message");
                 },
-                () -> assertThrows(NullPointerException.class,
-                        () -> new EffectiveRole(canonical.artifact(), HARNESS, MODEL, canonical.effort(),
-                                canonical.skills(), "1.4", null, canonical.questions(), Map.of(), 200_000, null, null),
-                        "the constructor refuses an absent profile digest"));
+                () -> {
+                    var artifact = canonical.artifact();
+                    var effort = canonical.effort();
+                    var skills = canonical.skills();
+                    var questions = canonical.questions();
+                    Map<RoleArtifact.OffTrackSignal, RoleArtifact.OffTrackSetting> offTrack = Map.of();
+                    assertThrows(NullPointerException.class,
+                            () -> new EffectiveRole(artifact, HARNESS, MODEL, effort, skills, "1.4", null, questions,
+                                    offTrack, 200_000, null, null),
+                            "the constructor refuses an absent profile digest");
+                });
     }
 }
