@@ -35,7 +35,6 @@ import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.AuditCodec;
 import de.planmarshall.core.store.AuditRecord;
-import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.StoreRefusal;
@@ -209,8 +208,6 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
         for (var job : store.records()) {
             var directory = root.resolve(RUN_JOBS).resolve(job.jobId().value());
             if (job.status().isSettled() && job.endedAt() != null
-                    && (job.scope().type() == JobRecord.Scope.Type.WORKSPACE
-                    || job.scope().type() == JobRecord.Scope.Type.MACHINE)
                     && Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS) && linkBelow(root, directory).isEmpty()) {
                 candidates.add(new Candidate(JOB_DIRECTORY, job.jobId().value(),
                         "job settled, ended at " + job.endedAt()));
@@ -290,8 +287,7 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     private void sweepJobDirectories(JobRecordStore store, List<String> swept, List<String> skipped) {
         var root = base;
         for (var job : store.records()) {
-            if (job.status().isSettled() && (job.scope().type() == JobRecord.Scope.Type.WORKSPACE
-                    || job.scope().type() == JobRecord.Scope.Type.MACHINE)) {
+            if (job.status().isSettled()) {
                 var directory = root.resolve(RUN_JOBS).resolve(job.jobId().value());
                 if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
                     if (job.endedAt() == null) {
