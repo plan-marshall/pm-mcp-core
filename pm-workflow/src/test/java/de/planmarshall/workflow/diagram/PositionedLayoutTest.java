@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -158,6 +159,54 @@ class PositionedLayoutTest {
     }
 
     @Nested
+    @DisplayName("Routing")
+    class Routing {
+
+        @ParameterizedTest
+        @MethodSource("de.planmarshall.workflow.diagram.PositionedLayoutTest#fixtures")
+        @DisplayName("routes every edge clear of every box it passes")
+        void routesEveryEdgeClearOfTheBoxes(String name) {
+            var form = form(LayoutFixtures.graph(name));
+
+            assertEquals(List.of(), crossings(form), "no segment of %s crosses a box".formatted(name));
+        }
+
+        @Test
+        @DisplayName("draws the back edge of a right-going chain against its direction")
+        void drawsTheBackEdgeAgainstItsDirection() {
+            var form = form(LayoutFixtures.graph(LayoutFixtures.RIGHT_BACK_EDGE));
+
+            var back = form.edges().stream().filter(LayoutForm.Edge::back).toList();
+            var forward = form.edges().stream().filter(edge -> !edge.back()).toList();
+
+            assertAll("The edges of the right-going chain",
+                    () -> assertEquals(1, back.size(), "exactly one edge closes the cycle"),
+                    () -> assertEquals("r-four", back.get(0).from(), "the back edge leaves the last module"),
+                    () -> assertEquals("r-two", back.get(0).to(), "the back edge returns to the second"),
+                    () -> assertTrue(lastX(back.get(0)) < firstX(back.get(0)), "the back edge runs leftwards"),
+                    () -> assertTrue(forward.stream().allMatch(edge -> lastX(edge) > firstX(edge)),
+                            "every forward edge runs rightwards"));
+        }
+
+        @Test
+        @DisplayName("draws a self-loop beside its box and marks it as a cycle")
+        void drawsASelfLoopBesideItsBox() {
+            var form = form(LayoutFixtures.graph(LayoutFixtures.SELF_LOOP));
+
+            var loop = form.edges().get(0);
+            var box = form.nodes().stream().filter(node -> node.nodeId().equals("loop")).findFirst().orElseThrow();
+
+            assertAll("The self-loop of the first node",
+                    () -> assertEquals("loop", loop.from(), "the self-loop leaves the node"),
+                    () -> assertEquals("loop", loop.to(), "the self-loop returns to the node"),
+                    () -> assertTrue(loop.back(), "the self-loop is marked as a cycle"),
+                    () -> assertTrue(loop.points().size() > 2, "the self-loop is a polyline, not a line"),
+                    () -> assertTrue(loop.points().stream().allMatch(point -> point.x() >= box.x()
+                            && point.y() >= box.y()), "the self-loop leaves the box's top-left corner behind"));
+        }
+    }
+
+    @Nested
     @DisplayName("Bound")
     class Bound {
 
@@ -273,6 +322,72 @@ class PositionedLayoutTest {
         var byId = new LinkedHashMap<String, LayoutForm.Node>();
         form.nodes().forEach(node -> byId.put(node.nodeId(), node));
         return byId;
+    }
+
+    private static int firstX(LayoutForm.Edge edge) {
+        return edge.points().get(0).x();
+    }
+
+    private static int lastX(LayoutForm.Edge edge) {
+        return edge.points().get(edge.points().size() - 1).x();
+    }
+
+    /**
+     * Reports every segment of every routed edge that runs through the interior of a box.
+     *
+     * @param form the positioned form
+     * @return one text per crossing, naming the edge and the box
+     */
+    private static List<String> crossings(LayoutForm form) {
+        var crossings = new ArrayList<String>();
+        for (var edge : form.edges()) {
+            for (var index = 1; index < edge.points().size(); index++) {
+                for (var box : form.nodes()) {
+                    if (crossesInterior(edge.points().get(index - 1), edge.points().get(index), box)) {
+                        crossings.add("%s->%s crosses %s".formatted(edge.from(), edge.to(), box.nodeId()));
+                    }
+                }
+            }
+        }
+        return crossings;
+    }
+
+    /**
+     * Tells whether a segment runs through the interior of a box, by clipping it against the box with a small margin,
+     * so that a segment that only touches a border — the border its own end starts on — is no crossing.
+     */
+    private static boolean crossesInterior(LayoutForm.Point from, LayoutForm.Point to, LayoutForm.Node box) {
+        var margin = 0.5;
+        var startX = from.x();
+        var startY = from.y();
+        var deltaX = (double) to.x() - startX;
+        var deltaY = (double) to.y() - startY;
+        if (deltaX == 0.0 && deltaY == 0.0) {
+            return false;
+        }
+        var bounds = new double[][] {
+                {-deltaX, startX - (box.x() + margin)}, {deltaX, box.x() + box.w() - margin - startX},
+                {-deltaY, startY - (box.y() + margin)}, {deltaY, box.y() + box.h() - margin - startY}};
+        var lower = 0.0;
+        var upper = 1.0;
+        for (var bound : bounds) {
+            if (bound[0] == 0.0) {
+                if (bound[1] < 0.0) {
+                    return false;
+                }
+            } else {
+                var crossing = bound[1] / bound[0];
+                if (bound[0] < 0.0) {
+                    lower = Math.max(lower, crossing);
+                } else {
+                    upper = Math.min(upper, crossing);
+                }
+                if (lower > upper) {
+                    return false;
+                }
+            }
+        }
+        return upper - lower > 0.0;
     }
 
     private String freshJvm(String name) throws IOException, InterruptedException {

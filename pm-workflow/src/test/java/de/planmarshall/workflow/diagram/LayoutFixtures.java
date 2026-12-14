@@ -57,6 +57,12 @@ final class LayoutFixtures {
     /** A graph whose edge across a layer must not reach the barycentre of the layer it crosses. */
     static final String LONG_EDGE = "long-edge";
 
+    /** A graph with an edge from a node to itself, which must be drawn as a loop beside its box. */
+    static final String SELF_LOOP = "self-loop";
+
+    /** A right-going graph whose cycle closes a back edge against the direction of its chain. */
+    static final String RIGHT_BACK_EDGE = "right-back-edge";
+
     /** The one registry of the fixtures: their names and the graph each of them builds. */
     private static final List<Fixture> FIXTURES = List.of(
             new Fixture(UNIT, LayoutFixtures::unit),
@@ -65,7 +71,9 @@ final class LayoutFixtures {
             new Fixture(RIGHT, LayoutFixtures::right),
             new Fixture(WIDE_LABEL, LayoutFixtures::wideLabel),
             new Fixture(LAYER_ORDER, LayoutFixtures::layerOrder),
-            new Fixture(LONG_EDGE, LayoutFixtures::longEdge));
+            new Fixture(LONG_EDGE, LayoutFixtures::longEdge),
+            new Fixture(SELF_LOOP, LayoutFixtures::selfLoop),
+            new Fixture(RIGHT_BACK_EDGE, LayoutFixtures::rightBackEdge));
 
     /** The fixtures every golden file and the determinism guard cover, derived from {@link #FIXTURES}. */
     static final List<String> NAMES = FIXTURES.stream().map(Fixture::name).toList();
@@ -250,5 +258,27 @@ final class LayoutFixtures {
                         new LayoutGraph.Edge("c", "d", "done", null),
                         new LayoutGraph.Edge("c", "e", "done", null)),
                 LayoutDirection.DOWN);
+    }
+
+    private static LayoutGraph selfLoop() {
+        return new LayoutGraph(
+                List.of(new LayoutGraph.Node("loop", "job", "the step that repeats"),
+                        new LayoutGraph.Node("after", "terminal", "the unit ends")),
+                List.of(new LayoutGraph.Edge("loop", "loop", "retry", null),
+                        new LayoutGraph.Edge("loop", "after", "done", null)),
+                LayoutDirection.DOWN);
+    }
+
+    private static LayoutGraph rightBackEdge() {
+        return new LayoutGraph(
+                List.of(new LayoutGraph.Node("r-one", "module", "pm-core"),
+                        new LayoutGraph.Node("r-two", "module", "pm-workflow"),
+                        new LayoutGraph.Node("r-three", "module", "pm-runtime"),
+                        new LayoutGraph.Node("r-four", "module", "pm-provider-git")),
+                List.of(new LayoutGraph.Edge("r-one", "r-two", "kept", null),
+                        new LayoutGraph.Edge("r-two", "r-three", "kept", null),
+                        new LayoutGraph.Edge("r-three", "r-four", "kept", null),
+                        new LayoutGraph.Edge("r-four", "r-two", "again", null)),
+                LayoutDirection.RIGHT);
     }
 }

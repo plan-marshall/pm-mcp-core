@@ -73,6 +73,15 @@ class TextWidthTest {
         }
 
         @Test
+        @DisplayName("measures the ellipsis at its real advance")
+        void measuresTheEllipsisAtItsRealAdvance() {
+            assertAll("The advance width of the ellipsis",
+                    () -> assertEquals(1000, TextWidth.advance('\u2026', false), "the regular ellipsis is one em"),
+                    () -> assertEquals(14, TextWidth.width("\u2026", false), "one em is 14 pixels wide"),
+                    () -> assertEquals(1000, TextWidth.advance('\u2026', true), "the bold ellipsis is one em wide"));
+        }
+
+        @Test
         @DisplayName("sums the advance widths of a text before it converts to pixels")
         void sumsTheAdvanceWidths() {
             assertAll("The width of a text",
@@ -116,6 +125,15 @@ class TextWidthTest {
                     () -> assertEquals(List.of(""), lines, "the empty label is one empty line"),
                     () -> assertEquals(0, TextWidth.boxWidth(lines, false), "the empty box has no width"),
                     () -> assertEquals(20, TextWidth.boxHeight(lines), "one line is one line height"));
+        }
+
+        @Test
+        @DisplayName("keeps a cut word with its ellipsis inside the maximum box width")
+        void keepsTheEllipsisInsideTheMaximum() {
+            var lines = TextWidth.wrap("W".repeat(80) + "i".repeat(80), false);
+
+            assertTrue(lines.stream().allMatch(line -> TextWidth.width(line, false) <= TextWidth.MAX_BOX_WIDTH_PX),
+                    "every cut line fits the maximum width");
         }
 
         @Test
