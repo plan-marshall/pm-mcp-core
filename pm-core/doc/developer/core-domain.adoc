@@ -223,6 +223,8 @@ adapter has nothing to suppress.
 * `MavenDiscoveryOutputParserTest` and `GradleDiscoveryOutputParserTest` — the recorded job outputs of the two build
   systems: one output per module, the inter-module and external dependencies with their scope, the profiles, plugin and
   source-set facts, and a truncated output as a diagnostic rather than an empty list.
+* `DiscoveryJobOutputTest` — a job that did not run refuses facts, a job that ran keeps them, and an absent list is the
+  empty one.
 * `SkillLoadingAxisTest` — one fixture tree per predicate, the AND/OR composition, the empty `when`, the `core` merge,
   the promotion, the minimal and unlisted profiles, the verification profile, and the additive pair `java-cui` over
   `java`.

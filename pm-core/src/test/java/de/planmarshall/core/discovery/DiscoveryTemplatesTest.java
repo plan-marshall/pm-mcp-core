@@ -118,5 +118,19 @@ class DiscoveryTemplatesTest {
                     () -> assertEquals(List.of("run", "discover"), arguments(resolved.orElseThrow()),
                             "The enrolled npm vector replaces no compiled default"));
         }
+        @Test
+        @DisplayName("an entry under another name belongs to no job")
+        void anEntryUnderAnotherNameBelongsToNoJob() {
+            var other = new ProjectEnrolment.Build(Map.of(), Map.of(MAVEN,
+                    new TreeMap<>(Map.of("other", ProjectEnrolment.Argv.of("org.example:other")))));
+
+            var resolved = DiscoveryTemplates.resolve(other, MAVEN).orElseThrow();
+
+            assertAll("An entry under another name is no job of the specification",
+                    () -> assertEquals(arguments(DiscoveryTemplates.compiledDefault(MAVEN).orElseThrow()),
+                            arguments(resolved), "The compiled default stands"),
+                    () -> assertFalse(DiscoveryTemplates.resolve(other, NPM).isPresent(),
+                            "The other name supplies no npm job either"));
+        }
     }
 }

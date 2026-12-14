@@ -166,16 +166,19 @@ carry this package's share of that contract, and the start of the job is owed ou
   `RUN` otherwise. A file outside the set leaves the key unchanged, and a listed path that escapes the listing or is
   absolute is no descriptor.
 * `MavenDiscoveryOutputParser` and `GradleDiscoveryOutputParser` parse the job's text into one
-  `core.domain.DiscoveryJobOutput` per module, keyed by the identifier the build system uses (the Maven artifact id, the
-  Gradle project path with `:` for the root project). Both record a module's direct dependencies only, classify a direct
+  `core.domain.DiscoveryJobOutput` per module, keyed by the identifier the build system uses (the Maven
+  `groupId:artifactId`, never the bare artifact id, and the Gradle project path with `:` for the root project). Both
+  record a module's direct dependencies only, classify a direct
   dependency whose coordinate names another module as a module dependency, and report a section they cannot read — a
   truncated tree included — as a diagnostic of that module. The Gradle source sets come from the configurations' own
   descriptions (`for source set 'main'`), and its applied plugins from a `plugins: [<id>]` property: Gradle 9 renders
   `plugins: Plugin collection` and names no id, so a compiled-template run states no plugin for either build system.
 * `DiscoveryJobFacts` merges one job result into the `module_discovery` fact as
   `job_facts[<build system>.<template>] = {job_id, value}` of every module of that build system and is the job's write
-  path (`write(DerivedFactStore, ModuleDiscoverySnapshot, JobOutcome, Instant)`). A Maven job and a Gradle job keep
-  separate entries, and a module of another build system is left untouched. The value carries `cache_key` and `outcome`
+  path (`write(DerivedFactStore, ModuleDiscoverySnapshot, JobOutcome, Instant)`). The recorded key names the build
+  system's wire name and the template name together — `maven.modules`, `gradle.modules` — so a Maven job and a Gradle job
+  keep separate entries and no entry carries the bare template name. A module of another build system is left untouched.
+  The value carries `cache_key` and `outcome`
   and, for a job that ran, `reported` and the parsed facts; a module of the job's build system that the output does not
   report carries `reported: false` and no dependency key, so a resolver reads its edges as unknown instead of as an
   empty set, exactly as a job that could not run carries its outcome and the statement why. A module the output names
@@ -190,6 +193,18 @@ digest, and the call of `DiscoveryJobFacts.write` with the job's recorded output
 `plan-marshall/plan-marshall-mcp` (R24): this package holds no child process of its own
 (`DiscoveryProcessGuardTest`). The value's shape, the outcome record and the cache key are decided in ADR
 core-discovery/006.
+
+The compiled Gradle template reports the project it is invoked on and no other: run once from the root it reports the
+root project alone, so the `dependencies` and `properties` reports of a multi-project build name no subproject. The
+assembly (`plan-marshall/plan-marshall-mcp`, R24) therefore runs the template once per project and joins the parsed
+outputs into ONE `JobOutcome` for the build system and template — one allocated job id, its one cache key, and the union
+of the per-project outputs as the `modules` map. Every module's `job_facts` entry then carries that key and that id, which
+is what the one recorded key means. A write per project instead would replace the earlier projects' facts with
+`reported: false`, because a write states the entry of every module of the build system.
+
+The merge reads the previous value before the store's lock, so two writes that overlap can lose one writer's entry (a
+concurrent job's, or the other write path's); the next run repairs it, and the input digest keeps the lost write
+retryable. Serially written jobs — the assembly writes one job at a time — never drop each other's entries.
 
 == The Build Map, Its Route Precedence and `derive-verification`
 

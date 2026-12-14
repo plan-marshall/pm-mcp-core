@@ -20,7 +20,8 @@ settings file — and states that a build system whose job cannot run has its ed
 `NOT_RUN` and `derive-verification` widens to the whole tree.
 
 The fact schema already declares where the job's facts live: `fact-module-discovery.schema.json` stores per module a
-`job_facts` object keyed by discovery template name, each entry `{job_id, value}` with `job_id` of the pattern
+`job_facts` object keyed by `<build system>.<template>` — the build system's wire name and the template name together,
+for example `maven.modules` — each entry `{job_id, value}` with `job_id` of the pattern
 `^[bcgp]-[0-9a-f]{16}$` and `value` an untyped object. No code read or wrote it before this decision. A job id is drawn
 only when a job writes its first record (`JobRecordStore.allocate` under the scope's lock), so a job that never started
 — a project that enrolled no wrapper — carries no id of that form.
@@ -76,6 +77,14 @@ recorded under the reserved id `b-0000000000000000`: it matches the schema's pat
 `JobRecordStore.allocate` produces it, and no schema change is needed; an allocation could in principle draw that value
 (2^-64) and the exclusion in the allocator is owed to that class's owner rather than taken here.
 
+**One compiled Gradle run reports one project.** The compiled Gradle template reports the project it is invoked on: run
+once from the root it names the root project alone, so the assembly (`plan-marshall/plan-marshall-mcp`, R24) runs it once
+per project and joins the parsed outputs into ONE `JobOutcome` for the build system and template — one allocated job id,
+its one cache key, and the union of the per-project outputs as the `modules` map. That is how the per-project runs share
+one recorded key and one job id; a write per project instead would replace the earlier projects' facts with `reported:
+false`, because a write states the entry of every module of the build system. A test feeds the merge one single-project
+output of the root and asserts the subproject is `reported: false`, never silently empty.
+
 **Identity, and the merge across the crawl.** A module's facts are matched to the job's output by the identifier the
 build system's parser uses — the Maven `groupId:artifactId`, the Gradle project path — and the crawl's module id is only
 the last fallback, because the crawl shortens a long module id while the parser keys by the artifact id it read. The
@@ -83,7 +92,9 @@ Maven parser keys its own facts by `groupId:artifactId`, so two reactor modules 
 merge is pure: the module records come from the crawl and the other templates' entries from the value the store held
 before, keyed by the module's path — the identity that survives a reassignment of module ids as the module set changes —
 so a second template keeps the first one's facts and a module the crawl no longer finds drops its job facts on the next
-write. The crawl's own write path carries the previous value's job facts by the same path, so the two writers never drop
+write. The crawl's own write path carries the previous value's job facts by the same path, so the two writers carry each
+other's entries over. The previous value is read before the store's lock, so two writes that overlap can lose one
+writer's entry; the next run repairs it, and serially written jobs — the assembly writes one job at a time — never drop
 each other's entries.
 
 **One write path through the store's lock, keyed by the job.** `DiscoveryJobFacts.write` stores the merged value through
