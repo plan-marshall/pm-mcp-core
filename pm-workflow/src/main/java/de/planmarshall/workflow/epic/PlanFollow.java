@@ -17,7 +17,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The seam through which the plan acts tell the epic of an operator act or outcome (Model Work § The Epic Is Told).
- * {@link EpicPlanFollow} is the production owner; a plan act calls it inside the act's transaction.
+ * {@link EpicPlanFollow} is the production owner; a plan act calls it with its act's outcome, reason, channel and
+ * device.
  *
  * @since 0.1
  */
@@ -58,4 +59,15 @@ public interface PlanFollow {
      * @param at       the instant
      */
     void onRevision(String planId, String reason, String channel, @Nullable String deviceId, Instant at);
+
+    /**
+     * Records a change of the plan's settings.
+     *
+     * @param planId   the plan
+     * @param reason   the reason of the change
+     * @param channel  the act's channel
+     * @param deviceId the paired device, or {@code null}
+     * @param at       the instant
+     */
+    void onSettingsChanged(String planId, String reason, String channel, @Nullable String deviceId, Instant at);
 }

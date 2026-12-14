@@ -174,7 +174,7 @@ public final class PlanActivityActs {
             transaction.commit();
         }
         if (follow != null) {
-            var newActivity = requested.reachedAt() != null
+            var newActivity = !draining && requested.reachedAt() != null
                     ? WorkflowStatus.Activity.PAUSED
                     : WorkflowStatus.Activity.PAUSING;
             follow.onActivity(planId, newActivity, channel, deviceId, at);

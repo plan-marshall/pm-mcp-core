@@ -189,9 +189,6 @@ public class EpicAdmission {
             Map<String, EpicQueueRow> rowsById, List<EpicQueueRow> running) {
         var candidateSurface = declaredPaths(candidate, request);
         for (var runningRow : running) {
-            if (runningRow.status() != EpicQueueRow.Status.RUNNING) {
-                continue;
-            }
             var footprint = request.footprints().get(runningRow.planId());
             Set<String> compared;
             if (footprint == null || footprint.unresolved()) {

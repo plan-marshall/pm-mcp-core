@@ -216,6 +216,27 @@ class EpicSettingsActsTest {
         }
 
         @Test
+        @DisplayName("an out-of-bound settings value is refused without writing")
+        void outOfBoundValuesRefused() {
+            var original = header(2, false, 3, Lifecycle.ACTIVE);
+            store.create(original);
+            var acts = new EpicSettingsActs(store, null);
+
+            var overlap = assertInstanceOf(EpicSettingsActs.Refused.class,
+                    acts.changeOverlapMaxFiles(21, "cli", null, AT), "an overlap above twenty is refused");
+            var scope = assertInstanceOf(EpicSettingsActs.Refused.class,
+                    acts.changeScope(0, "cli", null, AT), "a scope below one is refused");
+
+            assertAll("the bound refusals",
+                    () -> assertEquals(EpicSettingsActs.VALUE_OUT_OF_BOUNDS, overlap.refusal(),
+                            "the overlap refusal names its bound"),
+                    () -> assertEquals(EpicSettingsActs.VALUE_OUT_OF_BOUNDS, scope.refusal(),
+                            "the scope refusal names its bound"),
+                    () -> assertEquals(original, store.read().orElseThrow(),
+                            "an out-of-bound act leaves the header unchanged"));
+        }
+
+        @Test
         @DisplayName("a released epic, its header still active, refuses the acts too")
         void releasedEpicRefuses() {
             var active = header(2, false, 3, Lifecycle.ACTIVE);

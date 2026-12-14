@@ -191,6 +191,43 @@ class EpicNextWorkTest {
         }
 
         @Test
+        @DisplayName("the fixed order wins when two handed-in predicates both hold")
+        void precedenceByOutcomeOrder() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            replay(sink);
+            var header = header(epicId, Lifecycle.ACTIVE, null);
+            var next = new EpicNextWork(PROJECT, epicId, sink,
+                    Map.of(Outcome.WATCH_FIRED, () -> true, Outcome.MESSAGE_PENDING, () -> true));
+
+            var decision = next.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+
+            assertEquals(Outcome.MESSAGE_PENDING, decision.outcome(),
+                    "the earlier outcome in the closed order wins");
+            verify(sink);
+        }
+
+        @Test
+        @DisplayName("with the archive flag set only archive outcomes and idle are served")
+        void archiveOutcomesServedWhileArchiving() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            replay(sink);
+            var header = header(epicId, Lifecycle.TERMINAL, AT);
+            var next = new EpicNextWork(PROJECT, epicId, sink,
+                    Map.of(Outcome.ARCHIVE_LANDED, () -> true, Outcome.MESSAGE_PENDING, () -> true));
+
+            var decision = next.run(runRequest(header, new EpicSettings(2, true, 0),
+                    List.of(staged(id("a-plan-"), 1))));
+
+            assertAll("the archive outcomes",
+                    () -> assertEquals(Outcome.ARCHIVE_LANDED, decision.outcome(),
+                            "archive_landed is still served while archiving"),
+                    () -> assertTrue(decision.started().isEmpty(), "no row starts with the archive flag set"));
+            verify(sink);
+        }
+
+        @Test
         @DisplayName("a settings change holds once and then falls back to idle")
         void settingsChangedOnce() {
             var epicId = id("epic-");
@@ -402,6 +439,7 @@ class EpicNextWorkTest {
             var again = assertInstanceOf(EpicNextWork.NoLaunchable.class,
                     next.nextPlan(nextPlanRequest(header, null, settings, rows, true)),
                     "the over-scope start happens once");
+            var automaticAfter = next.run(runRequest(header, new EpicSettings(1, true, 5), rows));
 
             assertAll("the over-scope start",
                     () -> assertEquals(candidate.planId(), beforeConfirmation.planId(),
@@ -414,7 +452,9 @@ class EpicNextWorkTest {
                             "the scope stays unchanged by next plan"),
                     () -> assertFalse(again.waiting().stream().anyMatch(w -> w.planId().equals(held.planId())
                                     && w.reason() != EpicLaunchability.WaitReason.HELD),
-                            "the held row is still held"));
+                            "the held row is still held"),
+                    () -> assertTrue(automaticAfter.started().isEmpty(),
+                            "the extra plan counts toward the scope"));
             verify(sink);
         }
     }

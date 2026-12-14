@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 
@@ -242,6 +243,18 @@ class EpicRowSourceReadTest {
         var absentId = planId("absent-");
         createRow(store, absentId, List.of(), null);
 
+        var lockCandidate = planId("locked-");
+        createRow(store, lockCandidate, List.of(), null);
+        var nonStaged = planId("running-");
+        createRow(store, nonStaged, List.of(), null);
+        store.replace(store.read(nonStaged).orElseThrow().withStatus(EpicQueueRow.Status.RUNNING, AT));
+        var lockedFacts = Facts.builder().claimSections(Map.of(lockCandidate, ClaimSectionState.PARSED))
+                .lockedPlanIds(Set.of(lockCandidate)).build();
+        var locked = assertInstanceOf(EpicRowSourceRead.Refused.class, read(store, lockCandidate, lockedFacts),
+                "a held lock is refused");
+        var running = assertInstanceOf(EpicRowSourceRead.Refused.class, read(store, nonStaged,
+                parsedFacts(nonStaged)), "a non-staged row is refused");
+
         var unreadable = assertInstanceOf(EpicRowSourceRead.Refused.class, read(store, unreadableId,
                 Facts.builder().claimSections(Map.of(unreadableId, ClaimSectionState.UNREADABLE)).build()),
                 "an unreadable section is refused");
@@ -253,6 +266,10 @@ class EpicRowSourceReadTest {
                         "the unreadable section is spec_unreadable"),
                 () -> assertEquals(EpicRowSourceRead.SPEC_UNREADABLE, absent.reason(),
                         "the absent section is spec_unreadable"),
+                () -> assertEquals(EpicRowSourceRead.ROW_NOT_LAUNCHABLE, locked.reason(),
+                        "the held lock is not launchable"),
+                () -> assertEquals(EpicRowSourceRead.ROW_NOT_LAUNCHABLE, running.reason(),
+                        "the non-staged row is not launchable"),
                 () -> assertTrue(pending.readSources(entryId).orElseThrow().sources().isEmpty(),
                         "the refusals store no source"));
     }
@@ -269,14 +286,19 @@ class EpicRowSourceReadTest {
 
         var sources = pending.readSources(entryId).orElseThrow();
         var source = sources.source(EpicRowSourceRead.SOURCE_ID).orElseThrow();
+        var storedFile = pending.sourcesDirectory(entryId).resolve(EpicRowSourceRead.SOURCE_FILE);
         assertAll("the bound read",
                 () -> assertEquals(planId, result.planId(), "the bound answer names the plan"),
-                () -> assertEquals("surface-check", result.specSection(),
-                        "the bound answer names the staged section"),
+                () -> assertEquals(SECTION, result.specSection(),
+                        "the bound answer carries the staged section content"),
+                () -> assertEquals("surface-check", result.sectionAnchor(),
+                        "the bound answer names the staged section anchor"),
                 () -> assertEquals(SourceManifest.Kind.EPIC_ROW, source.kind(),
                         "the source is of kind epic_row"),
                 () -> assertEquals(EpicRowSourceRead.SOURCE_FILE, source.files().getFirst().path(),
                         "the source file is epic-row.md"),
+                () -> assertEquals(SECTION, Files.readString(storedFile),
+                        "the source file is written with the staged section"),
                 () -> assertEquals(sources, result.sources(), "the answer carries the stored manifest"),
                 () -> assertEquals(1, sources.sources().size(), "the manifest holds the one source"));
     }

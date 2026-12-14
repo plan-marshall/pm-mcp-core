@@ -29,9 +29,10 @@ import org.jspecify.annotations.Nullable;
  * row fails the test (R15 (4)).
  * <p>
  * The activity {@code pausing}, {@code paused} and back to {@code running} on start moves the row to the same status;
- * the outcome {@code released} changes no row. A row that moves and is orchestrated gets one server record in the
- * epic's inbox of the kind the act names; a detached or non-orchestrated plan appends nothing. The linkage read and
- * the inbox append go through {@link EpicToldPort}.
+ * the outcome {@code released} changes no row. An orchestrated plan gets one server record in the epic's inbox of the
+ * kind the act names (the activity kinds, the cancelled and abandoned outcomes, revisions and settings changes); a
+ * detached or non-orchestrated plan appends nothing. The linkage read and the inbox append go through
+ * {@link EpicToldPort}.
  *
  * @since 0.1
  */
@@ -138,6 +139,16 @@ public final class EpicPlanFollow implements PlanFollow {
         Objects.requireNonNull(channel, "channel");
         Objects.requireNonNull(at, "at");
         appendIfOrchestrated(planId, MessageEvent.Kind.REVISED, reason, channel, deviceId, at);
+    }
+
+    @Override
+    public void onSettingsChanged(String planId, String reason, String channel, @Nullable String deviceId,
+            Instant at) {
+        Objects.requireNonNull(planId, "planId");
+        Objects.requireNonNull(reason, "reason");
+        Objects.requireNonNull(channel, "channel");
+        Objects.requireNonNull(at, "at");
+        appendIfOrchestrated(planId, MessageEvent.Kind.SETTINGS_CHANGED, reason, channel, deviceId, at);
     }
 
     private void appendIfOrchestrated(String planId, MessageEvent.Kind kind, String reason, String channel,

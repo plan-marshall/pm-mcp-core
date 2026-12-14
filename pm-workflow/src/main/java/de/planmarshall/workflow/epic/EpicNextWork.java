@@ -285,7 +285,7 @@ public final class EpicNextWork {
     public Decision run(RunRequest request) {
         Objects.requireNonNull(request, "request");
         if (request.header().archivedAt() != null) {
-            return new Decision(Outcome.IDLE, true, List.of(), List.of(), List.of(), List.of());
+            return new Decision(selectArchiveOutcome(), true, List.of(), List.of(), List.of(), List.of());
         }
         var outcome = selectOutcome();
         var decision = EpicAdmission.admit(admissionRequest(request.rows(), request.duplicatePositions(),
@@ -299,18 +299,39 @@ public final class EpicNextWork {
                 plannedStarts.add(admitted.planId());
             }
         } else {
-            var reported = new ArrayList<String>();
+            var launchable = new ArrayList<String>();
             for (var admitted : decision.admitted()) {
-                if (reportedLaunchable.add(admitted.planId())) {
-                    reported.add(admitted.planId());
+                launchable.add(admitted.planId());
+            }
+            for (var waiting : decision.waiting()) {
+                if (waiting.reason() == EpicLaunchability.WaitReason.SCOPE
+                        || waiting.reason() == EpicLaunchability.WaitReason.OVERLAP) {
+                    launchable.add(waiting.planId());
+                }
+            }
+            var reported = new ArrayList<String>();
+            for (var planId : launchable) {
+                if (reportedLaunchable.add(planId)) {
+                    reported.add(planId);
                     reports.report(ReportKind.EPIC_LAUNCHABLE, ReportFrom.epic(projectId, epicId),
-                            Map.of("epic_id", epicId), Map.of("plan_id", admitted.planId()),
+                            Map.of("epic_id", epicId), Map.of("plan_id", planId),
                             ReportKind.EPIC_LAUNCHABLE.detailPath("/api/v1/epics/" + epicId));
                 }
             }
             launchableNow = List.copyOf(reported);
         }
         return new Decision(outcome, false, started, decision.waiting(), launchableNow, overlapReportedNow);
+    }
+
+    private Outcome selectArchiveOutcome() {
+        for (var outcome : List.of(Outcome.ARCHIVE_UNCOMMITTED, Outcome.ARCHIVE_LANDED,
+                Outcome.CANCEL_LANDED)) {
+            var predicate = predicates.get(outcome);
+            if (predicate != null && predicate.getAsBoolean()) {
+                return outcome;
+            }
+        }
+        return Outcome.IDLE;
     }
 
     private Outcome selectOutcome() {
@@ -365,7 +386,8 @@ public final class EpicNextWork {
      */
     public NextPlanResult nextPlan(NextPlanRequest request) {
         Objects.requireNonNull(request, "request");
-        if (!EpicActGuard.offers(request.header(), request.machineTerminalReason(), EpicAct.NEXT_PLAN)) {
+        if (request.header().archivedAt() != null
+                || !EpicActGuard.offers(request.header(), request.machineTerminalReason(), EpicAct.NEXT_PLAN)) {
             return new Refused(EpicActGuard.ACT_NOT_AVAILABLE);
         }
         var effectiveFacts = request.launchFacts().withExistingPlanIds(plannedStarts);

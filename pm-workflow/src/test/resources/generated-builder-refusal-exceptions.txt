@@ -12,6 +12,7 @@ de.planmarshall.workflow.engine.ModelWait$Progress=validated
 de.planmarshall.workflow.envelope.EnvelopePacker$PackedEnvelope=validated
 de.planmarshall.workflow.epic.EpicNextWork$NextPlanRequest=validated
 de.planmarshall.workflow.epic.EpicNextWork$RunRequest=validated
+de.planmarshall.workflow.epic.EpicRowSourceRead$Bound=validated
 de.planmarshall.workflow.envelope.EnvelopePacker$PlannedTaskSummary=validated
 de.planmarshall.workflow.finalize.ChangeSize=validated
 de.planmarshall.workflow.finalize.CloneCandidate=validated

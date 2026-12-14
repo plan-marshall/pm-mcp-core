@@ -42,6 +42,9 @@ public final class EpicSettingsActs {
     /** The audit event name of an epic settings write. */
     public static final String AUDIT_EVENT = "epic_settings_changed";
 
+    /** The refusal of a value outside the bounds EffectiveConfigKeys declares. */
+    public static final String VALUE_OUT_OF_BOUNDS = "value_out_of_bounds";
+
     private final EpicHeaderStore store;
     @Nullable
     private final String machineTerminalReason;
@@ -79,6 +82,9 @@ public final class EpicSettingsActs {
      * @return the applied write or the refusal
      */
     public Result changeOverlapMaxFiles(int value, String channel, @Nullable String deviceId, Instant at) {
+        if (value < 0 || value > EpicSettings.OVERLAP_MAX_FILES_BOUND) {
+            return new Refused(VALUE_OUT_OF_BOUNDS);
+        }
         return apply(EpicAct.SETTINGS, "overlap_max_files", channel, deviceId, at,
                 header -> header.withSettings(header.parallelizationScope(), header.autoStart(), value));
     }
@@ -93,6 +99,9 @@ public final class EpicSettingsActs {
      * @return the applied write or the refusal
      */
     public Result changeScope(int value, String channel, @Nullable String deviceId, Instant at) {
+        if (value < 1) {
+            return new Refused(VALUE_OUT_OF_BOUNDS);
+        }
         return apply(EpicAct.SETTINGS, "parallelization_scope", channel, deviceId, at,
                 header -> header.withSettings(value, header.autoStart(), header.overlapMaxFiles()));
     }

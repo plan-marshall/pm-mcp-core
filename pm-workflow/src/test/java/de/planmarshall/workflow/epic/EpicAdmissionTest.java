@@ -201,7 +201,7 @@ class EpicAdmissionTest {
         @DisplayName("an unresolved footprint falls back to the declared surface, a resolved one does not")
         void unresolvedFootprintFallback() {
             var running = row(planId("run"), 0, EpicQueueRow.Status.RUNNING, List.of(),
-                    new EpicQueueRow.DeclaredSurface(List.of("declared.java"), List.of()));
+                    new EpicQueueRow.DeclaredSurface(List.of("shared.java"), List.of()));
             var candidate = staged(planId("cand"), 1, List.of(), List.of("shared.java"));
             var surfaces = Map.of(running.planId(), Set.of("shared.java"),
                     candidate.planId(), Set.of("shared.java"));

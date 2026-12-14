@@ -91,7 +91,7 @@ terminal reason, or the ended fact it already read.
 
 The acts refused on an ended epic are the explicit rule set `EpicActGuard.refusedWhenEnded`; the completeness test
 derives its expected set from `EpicAct` at run time, so an act added without its rule fails the test. This package
-builds the guard and calls it nowhere; each engine caller adds the call with its own refusal test: the automatic switch
+builds the guard; each engine caller adds the call with its own refusal test: the automatic switch
 and the settings in `PLAN-CL-08` deliverable 1, next plan in `PLAN-CL-08` deliverable 3, archive in `PLAN-CL-09`
 deliverable 1, cancel in `PLAN-CL-09` deliverable 3, decompose again in `PLAN-CL-10` deliverable 4, and review in
 `PLAN-CL-11` deliverable 3.
@@ -156,12 +156,13 @@ confirmation: the scope is unchanged, the extra plan counts toward it, and the a
 
 `EpicPlanFollow` (through `PlanFollow`) is the single owner of the plan-outcome-to-row-status table and of the activity
 mapping, appending one inbox record through `de.planmarshall.core.spi.EpicToldPort` for an orchestrated plan and
-nothing for a detached one. `PlanActivityActs` (pause, start) and `PlanEndActs` (cancel, abandon) call it inside their
-acts.
+nothing for a detached one. `PlanActivityActs` (pause, start), `PlanEndActs` (cancel, abandon) and
+`PlanSettingsChange` (plan settings) call it with their act's outcome, reason, channel and device.
 
 `EpicRowSourceRead` is `source-epic-row.read`: it reads the row of the entry's plan in the entry's epic, answers
 `row_unknown`, `row_not_launchable` or `spec_unreadable` (with the hold reason) creating nothing, or `bound` with the
-row's staged section and stores that section as the `epic_row` source through `PendingEntryStore.replaceSources`.
+row's staged section and stores that section as `epic-row.md` of kind `epic_row`, with its manifest entry through
+`PendingEntryStore.replaceSources`.
 Tests: `EpicSettingsActsTest`, `EpicAdmissionTest`, `EpicNextWorkTest`, `EpicPlanFollowTest` and
 `EpicRowSourceReadTest`; the design decisions are ADR `workflow-epic/005` (the closed outcome list and predicate
 ownership) and ADR `workflow-epic/006` (settings port and admission input values).

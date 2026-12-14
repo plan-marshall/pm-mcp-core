@@ -196,6 +196,22 @@ class EpicPlanFollowTest {
     }
 
     @Test
+    @DisplayName("a settings change appends the settings_changed record for an orchestrated plan")
+    void settingsChangedAppends() {
+        var planId = planId();
+        EpicToldPort port = createMock(EpicToldPort.class);
+        expect(port.linkage(planId)).andReturn(EpicLinkage.State.ORCHESTRATED);
+        expect(port.appendMessage(eq(AT), eq(new MessageEvent.Sender(MessageEvent.Scope.PLAN, planId)),
+                eq(MessageEvent.Kind.SETTINGS_CHANGED), eq("plan settings changed"), anyString(), isNull()))
+                .andReturn(null);
+        replay(port);
+
+        new EpicPlanFollow(rows, port).onSettingsChanged(planId, "plan settings changed", "cli", null, AT);
+
+        verify(port);
+    }
+
+    @Test
     @DisplayName("released changes no row and appends no record")
     void releasedChangesNothing() {
         var planId = planId();

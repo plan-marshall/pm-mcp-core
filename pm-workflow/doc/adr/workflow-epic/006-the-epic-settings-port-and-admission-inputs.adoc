@@ -22,7 +22,8 @@ their declared surfaces have separate owners as well.
 `EpicSettings` reads through `de.planmarshall.core.spi.EpicSettingsSource`, which the store implements and which
 resolves unset project values to their machine defaults; `EpicSettings` validates only the bounds. `EpicLaunchability`
 takes its landing, claim-section, lock and existing-plan facts as a `Facts` value, and `EpicAdmission` takes the
-running plans' footprints as `Resolved` or `Unresolved` values and the declared path sets by plan id. No edge to a
+running plans' footprints as `EpicAdmission.Footprint` values (`resolved` or `unresolvedFootprint`) and the declared
+path sets by plan id. No edge to a
 producer is introduced.
 
 == Alternatives Considered

@@ -264,7 +264,7 @@ The operator decides an epic's items in the compiled-only sub-workflow `review` 
 
 [#server-started-plans]
 === Server-Started Plans
-_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-22[PM-WATCH-DISP-22], link:../../implementation-watch/model-work.adoc#PM-WATCH-CLI-1[PM-WATCH-CLI-1], link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-53[PM-WATCH-DISP-53], link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-59[PM-WATCH-DISP-59]_
+_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-22[PM-WATCH-DISP-22], link:../../implementation-watch/model-work.adoc#PM-WATCH-CLI-1[PM-WATCH-CLI-1], link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-53[PM-WATCH-DISP-53]_
 
 A plan is a top-level workflow, never a task: under the single-level leaf constraint (`PM-WF-5`) no worker starts a plan and no plan runs inside a task. The server starts every plan of an epic itself, by `epic.next-work` while the epic's automatic mode is on and on the operator's _next plan_ in both modes (<<epic-auto>>, <<epic-actions>>); a plan runs once it exists, so an epic's plans are never created to wait.
 

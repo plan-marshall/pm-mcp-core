@@ -25,6 +25,7 @@ import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SourceManifest;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -63,11 +64,22 @@ public class EpicRowSourceRead {
     /**
      * The row is bound to the start.
      *
-     * @param planId     the row's plan id
-     * @param specSection the row's staged spec section
-     * @param sources    the entry's sources after the store
+     * @param planId        the row's plan id
+     * @param specSection   the row's staged spec section content
+     * @param sectionAnchor the row's staged spec section anchor
+     * @param sources       the entry's sources after the store
      */
-    public record Bound(String planId, String specSection, SourceManifest sources) implements Result {
+    @Builder
+    public record Bound(String planId, String specSection, String sectionAnchor, SourceManifest sources)
+            implements Result {
+
+        /** Validates the non-null components. */
+        public Bound {
+            Objects.requireNonNull(planId, "planId");
+            Objects.requireNonNull(specSection, "specSection");
+            Objects.requireNonNull(sectionAnchor, "sectionAnchor");
+            Objects.requireNonNull(sources, "sources");
+        }
     }
 
     /**
@@ -126,9 +138,6 @@ public class EpicRowSourceRead {
             var reason = row.held() == null ? SPEC_UNREADABLE : row.held().reason();
             return new Refused(SPEC_UNREADABLE, reason);
         }
-        if (verdict instanceof EpicLaunchability.Waiting) {
-            return new Refused(SPEC_UNREADABLE, SPEC_UNREADABLE);
-        }
         var content = sectionContent.getBytes(StandardCharsets.UTF_8);
         var source = SourceManifest.Source.builder()
                 .sourceId(SOURCE_ID)
@@ -148,8 +157,10 @@ public class EpicRowSourceRead {
         }
         sources.add(source);
         var manifest = new SourceManifest(existing.revision() + 1, sources);
+        transaction.replace(PendingEntryStore.directoryPath(entryId) + "/" + PendingEntryStore.SOURCES
+                + "/" + SOURCE_FILE, content);
         pending.replaceSources(transaction, entryId, manifest);
-        return new Bound(planId, row.specSection(), manifest);
+        return new Bound(planId, sectionContent, row.specSection(), manifest);
     }
 
     private static String holdReason(EpicQueueRow row, EpicLaunchability.Waiting waiting) {
