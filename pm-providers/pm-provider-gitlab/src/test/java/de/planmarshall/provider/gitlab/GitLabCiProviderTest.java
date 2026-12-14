@@ -44,6 +44,10 @@ import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 import de.cuioss.test.mockwebserver.mockresponse.MockResponseConfig;
+import de.planmarshall.core.testing.routing.Routing;
+import de.planmarshall.provider.ci.CheckRuns;
+import de.planmarshall.provider.ci.CodeSearch;
+import de.planmarshall.provider.ci.GrantedTarget;
 import de.planmarshall.provider.ci.Identity;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
@@ -51,10 +55,13 @@ import de.planmarshall.provider.ci.IssueRef;
 import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.MergeOutcome;
 import de.planmarshall.provider.ci.MergeRefusal;
+import de.planmarshall.provider.ci.OrganisationRepositories;
 import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.QueueMembership;
+import de.planmarshall.provider.ci.RepositoryFile;
+import de.planmarshall.provider.ci.RepositoryLabels;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.TokenKind;
 import de.planmarshall.provider.ci.testing.generators.CiGenerators;
@@ -123,6 +130,10 @@ class GitLabCiProviderTest {
     private final Map<String, MockResponse> primed = new ConcurrentHashMap<>();
     /** The answers to the write calls a test primes, keyed by method and path. */
     private final Map<String, MockResponse> primedWrites = new ConcurrentHashMap<>();
+    /** The answers of the granted reads a test primes, keyed by method and request target. */
+    private final Routing granted = new Routing();
+    private final ModuleDispatcherElement grantedElement =
+            granted.dispatcher("/", HttpMethodMapper.GET);
 
     /**
      * Answers the project, merge-request and diffs reads a test primed by their path, and the merge and merge-train
@@ -134,12 +145,13 @@ class GitLabCiProviderTest {
         return new ModuleDispatcherElement() {
             @Override
             public String getBaseUrl() {
-                return PROJECTS_PATH;
+                return "/";
             }
 
             @Override
             public Optional<MockResponse> handleGet(RecordedRequest request) {
-                return Optional.ofNullable(primed.get(request.getUrl().encodedPath()));
+                MockResponse answer = primed.get(request.getUrl().encodedPath());
+                return answer != null ? Optional.of(answer) : grantedElement.handleGet(request);
             }
 
             @Override
@@ -1684,5 +1696,452 @@ class GitLabCiProviderTest {
         assertAll("the foreign observation",
                 () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a foreign origin is refused"),
                 () -> assertEquals(0, server.getRequestCount(), "no request is sent for it"));
+    }
+
+    /** The group of the granted reads the tests prime (contract: the primed paths name it). */
+    private static final String GRANT_GROUP = "acme";
+    /** The granted target of {@value #GRANT_GROUP}'s group. */
+    private static final GrantedTarget GRANT = GrantedTarget.organisation(GRANT_GROUP);
+    /** The group project read (contract: GitLab's URL grammar and page size). */
+    private static final String GROUP_PROJECTS_PATH = "/groups/" + GRANT_GROUP
+            + "/projects?include_subgroups=true&with_shared=false&per_page=100";
+    /** The group code search (contract: GitLab's URL grammar and page size). */
+    private static final String GROUP_SEARCH_PATH =
+            "/groups/" + GRANT_GROUP + "/search?scope=blobs&search=needle&per_page=100";
+    /** The project path of {@link #REPOSITORY} as GitLab encodes it in a URL. */
+    private static final String PROJECT_API_PATH = "/projects/cuioss%2Fpm";
+    /** The label read of {@link #REPOSITORY} (contract: GitLab's URL grammar and page size). */
+    private static final String LABELS_PATH = PROJECT_API_PATH + "/labels?per_page=100";
+    /** The tree read of the directory a file read classifies its entry in (contract: GitLab's URL grammar). */
+    private static final String TREE_PATH = PROJECT_API_PATH + "/repository/tree?ref=main&path=src&per_page=100";
+    /** The file read of {@code src/Main.java} (contract: the path is URL-encoded as one segment). */
+    private static final String FILE_PATH = PROJECT_API_PATH + "/repository/files/src%2FMain.java?ref=main";
+    /** The project id a search match names (contract: the id is opaque). */
+    private static final String MATCHED_PROJECT_ID = "4242";
+
+    /** @return one project row of the group read (contract: GitLab's wire member) */
+    private static String projectRow(String pathWithNamespace) {
+        return "{\"path_with_namespace\":\"" + pathWithNamespace + "\"}";
+    }
+
+    /** @return one tree entry (contract: GitLab's wire members, with the mode the entry classifier reads) */
+    private static String treeEntry(String name, String type, String mode) {
+        return "{\"id\":\"blob1\",\"name\":\"" + name + "\",\"type\":\"" + type + "\",\"path\":\"src/" + name
+                + "\",\"mode\":\"" + mode + "\"}";
+    }
+
+    /** @return one search match (contract: GitLab's wire members) */
+    private static String searchRow(String projectId, String path, String data) {
+        return "{\"project_id\":" + projectId + ",\"path\":\"" + path + "\",\"data\":\"" + data + "\"}";
+    }
+
+    /** @return a file answer (contract: GitLab's wire members) */
+    private static String fileBody(String encoding, String content) {
+        return "{\"file_path\":\"src/Main.java\",\"encoding\":\"" + encoding + "\",\"content\":\"" + content
+                + "\",\"blob_id\":\"blob1\",\"ref\":\"main\"}";
+    }
+
+    @Test
+    @DisplayName("orgRepos reads the projects of a group")
+    void orgReposReadsGroupProjects(MockWebServer server) {
+        granted.on("GET", GROUP_PROJECTS_PATH,
+                Routing.json(200, "[" + projectRow("acme/one") + "," + projectRow("acme/sub/two") + "]"));
+        var provider = provider(server);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
+
+        assertAll("the group project list",
+                () -> assertTrue(result.isOk(), "the group read answers with a value"),
+                () -> assertEquals(List.of(new RepositoryRef(FORGE, WEB_ORIGIN, "acme", "one"),
+                                new RepositoryRef(FORGE, WEB_ORIGIN, "acme/sub", "two")), result.value().repositories(),
+                        "the group path is split into owner and name"),
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
+                        "a whole page of projects is complete"));
+    }
+
+    @Test
+    @DisplayName("orgRepos answers a group the credential cannot see as not_visible")
+    void orgReposNotVisible(MockWebServer server) {
+        granted.on("GET", GROUP_PROJECTS_PATH, Routing.json(404, "{\"message\":\"404 Group Not Found\"}"));
+        var provider = provider(server);
+
+        Result<OrganisationRepositories> result = provider.orgRepos(GRANT);
+
+        assertAll("the invisible group",
+                () -> assertTrue(result.isOk(), "an invisible group is no error"),
+                () -> assertEquals(CheckRuns.Completeness.NOT_VISIBLE, result.value().completeness(),
+                        "a group out of sight is not_visible"),
+                () -> assertTrue(result.value().repositories().isEmpty(), "no project is claimed for it"));
+    }
+
+    @Test
+    @DisplayName("labels reads the label list of the repository")
+    void labelsReadsTheList(MockWebServer server) {
+        String first = Generators.letterStrings(3, 8).next();
+        String second = Generators.letterStrings(3, 8).next();
+        granted.on("GET", LABELS_PATH,
+                Routing.json(200, "[{\"name\":\"" + first + "\"},{\"name\":\"" + second + "\"}]"));
+
+        Result<RepositoryLabels> result = provider(server).labels(GrantedTarget.repository(REPOSITORY));
+
+        assertAll("the label list",
+                () -> assertEquals(List.of(first, second), result.value().labels(),
+                        "the label names are read in order"),
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
+                        "a whole page of labels is complete"));
+    }
+
+    @Test
+    @DisplayName("repoFile reads one file at a ref with its blob identity")
+    void repoFileReadsOneFile(MockWebServer server) {
+        granted.on("GET", TREE_PATH, Routing.json(200, "[" + treeEntry("Main.java", "blob", "100644") + "]"));
+        granted.on("GET", FILE_PATH, Routing.json(200, fileBody("base64", "aGVsbG8=")));
+
+        Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY),
+                "src/Main.java", "main");
+
+        assertAll("the file read",
+                () -> assertTrue(result.isOk(), "the file read answers with a value"),
+                () -> assertEquals("hello", result.value().content(), "the base64 content is decoded"),
+                () -> assertEquals("blob1", result.value().objectId(), "the blob identity is carried"),
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
+                        "a blob the forge returned inline is complete"));
+    }
+
+    @Test
+    @DisplayName("repoFile answers a directory as a closed refusal")
+    void repoFileRefusesADirectory(MockWebServer server) {
+        granted.on("GET", TREE_PATH, Routing.json(200, "[" + treeEntry("Main.java", "tree", "040000") + "]"));
+
+        Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY),
+                "src/Main.java", "main");
+
+        assertAll("the directory refusal",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a directory is a refusal"),
+                () -> assertEquals(RepositoryFile.Refusal.DIRECTORY.detail(), result.detail(),
+                        "the refusal is the closed directory value"));
+    }
+
+    @Test
+    @DisplayName("repoFile answers a symbolic link as a closed refusal")
+    void repoFileRefusesASymbolicLink(MockWebServer server) {
+        granted.on("GET", TREE_PATH, Routing.json(200, "[" + treeEntry("Main.java", "blob", "120000") + "]"));
+
+        Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY),
+                "src/Main.java", "main");
+
+        assertAll("the link refusal",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a symbolic link is a refusal"),
+                () -> assertEquals(RepositoryFile.Refusal.SYMBOLIC_LINK.detail(), result.detail(),
+                        "a link is never followed"));
+    }
+
+    @Test
+    @DisplayName("repoFile answers a submodule as a closed refusal")
+    void repoFileRefusesASubmodule(MockWebServer server) {
+        granted.on("GET", TREE_PATH, Routing.json(200, "[" + treeEntry("Main.java", "commit", "160000") + "]"));
+
+        Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY),
+                "src/Main.java", "main");
+
+        assertAll("the submodule refusal",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a submodule is a refusal"),
+                () -> assertEquals(RepositoryFile.Refusal.SUBMODULE.detail(), result.detail(),
+                        "a submodule is never followed"));
+    }
+
+    @Test
+    @DisplayName("repoFile answers a ref that does not resolve as NOT_FOUND")
+    void repoFileRefNotFound(MockWebServer server) {
+        granted.on("GET", TREE_PATH, Routing.json(404, "{\"message\":\"404 Tree Not Found\"}"));
+
+        Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY),
+                "src/Main.java", "main");
+
+        assertEquals(Result.Outcome.NOT_FOUND, result.outcome(), "an unresolved ref is not found");
+    }
+
+    @Test
+    @DisplayName("repoFile answers a file beyond the inline content as provider_result_cap")
+    void repoFileOversized(MockWebServer server) {
+        granted.on("GET", TREE_PATH, Routing.json(200, "[" + treeEntry("Main.java", "blob", "100644") + "]"));
+        granted.on("GET", FILE_PATH, Routing.json(200, fileBody("none", "")));
+
+        Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY),
+                "src/Main.java", "main");
+
+        assertAll("the oversized file",
+                () -> assertTrue(result.isOk(), "an oversized file is a value, not a cut file"),
+                () -> assertEquals(CheckRuns.Completeness.PROVIDER_RESULT_CAP, result.value().completeness(),
+                        "a file without inline content is provider_result_cap"),
+                () -> assertTrue(result.value().content().isEmpty(), "no content is claimed for it"));
+    }
+
+    @Test
+    @DisplayName("repoFile refuses a traversal segment before anything is sent")
+    void repoFileRefusesTraversal(MockWebServer server) {
+        Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY),
+                "src/../secret", "main");
+
+        assertAll("the traversal refusal",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a traversal path is a refusal"),
+                () -> assertTrue(granted.requests().isEmpty(), "a traversal path sends no request"));
+    }
+
+    @Test
+    @DisplayName("codeSearch reads the matches of a group with their project")
+    void codeSearchReadsTheMatches(MockWebServer server) {
+        String excerpt = Generators.letterStrings(6, 16).next();
+        granted.on("GET", GROUP_SEARCH_PATH,
+                Routing.json(200, "[" + searchRow(MATCHED_PROJECT_ID, "src/a.txt", excerpt) + "]"));
+        granted.on("GET", "/projects/" + MATCHED_PROJECT_ID,
+                Routing.json(200, "{\"path_with_namespace\":\"acme/tool\"}"));
+
+        Result<CodeSearch> result = provider(server).codeSearch(GRANT, "needle");
+
+        assertAll("the group search",
+                () -> assertTrue(result.isOk(), "the search answers with a value"),
+                () -> assertEquals(new RepositoryRef(FORGE, WEB_ORIGIN, "acme", "tool"),
+                        result.value().matches().getFirst().repository(), "the match names its repository"),
+                () -> assertEquals(excerpt, result.value().matches().getFirst().excerpt(),
+                        "the matched excerpt is carried"),
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
+                        "a whole page of matches is complete"));
+    }
+
+    @Test
+    @DisplayName("codeSearch refuses a query that carries its own qualifier")
+    void codeSearchRefusesAForeignQualifier(MockWebServer server) {
+        Result<CodeSearch> result = provider(server).codeSearch(GRANT, "needle org:other");
+
+        assertAll("the foreign qualifier",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "a query naming another organisation is refused"),
+                () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
+    }
+
+    @Test
+    @DisplayName("codeSearch answers an unavailable group search as REJECTED")
+    void codeSearchUnavailable(MockWebServer server) {
+        granted.on("GET", GROUP_SEARCH_PATH,
+                Routing.json(400, "{\"message\":\"Scope blobs is not available for this group\"}"));
+
+        Result<CodeSearch> result = provider(server).codeSearch(GRANT, "needle");
+
+        assertAll("the unavailable search",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "an unavailable group search is a refusal"),
+                () -> assertTrue(result.detail().contains("Scope blobs is not available"),
+                        "the provider's own reason is carried"));
+    }
+
+    @Test
+    @DisplayName("codeSearch reports a page bound as page_cap")
+    void codeSearchPageCap(MockWebServer server) {
+        granted.on("GET", GROUP_SEARCH_PATH,
+                Routing.response(200, "[" + searchRow(MATCHED_PROJECT_ID, "src/a.txt", "needle here") + "]",
+                        Map.of("Content-Type", "application/json",
+                                "Link", "<https://other.example/next>; rel=\"next\"")));
+        granted.on("GET", "/projects/" + MATCHED_PROJECT_ID,
+                Routing.json(200, "{\"path_with_namespace\":\"acme/tool\"}"));
+
+        Result<CodeSearch> result = provider(server).codeSearch(GRANT, "needle");
+
+        assertEquals(CheckRuns.Completeness.PAGE_CAP, result.value().completeness(),
+                "a search cut by the page bound is page_cap");
+    }
+
+    @Test
+    @DisplayName("codeSearch refuses a repository target before anything is sent")
+    void codeSearchRefusesARepositoryTarget(MockWebServer server) {
+        Result<CodeSearch> result = provider(server).codeSearch(GrantedTarget.repository(REPOSITORY), "needle");
+
+        assertAll("the repository target",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "a search outside the granted group is refused"),
+                () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
+    }
+
+    @Test
+    @DisplayName("orgRepos refuses a repository target before anything is sent")
+    void orgReposRefusesARepositoryTarget(MockWebServer server) {
+        Result<OrganisationRepositories> result = provider(server).orgRepos(GrantedTarget.repository(REPOSITORY));
+
+        assertAll("the repository target",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "a repository list names an organisation"),
+                () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
+    }
+
+    @Test
+    @DisplayName("labels refuses an organisation target before anything is sent")
+    void labelsRefusesAnOrganisationTarget(MockWebServer server) {
+        Result<RepositoryLabels> result = provider(server).labels(GRANT);
+
+        assertAll("the organisation target",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a label list names a repository"),
+                () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
+    }
+
+    @Test
+    @DisplayName("orgRepos answers a failed group read as a failure")
+    void orgReposFailure(MockWebServer server) {
+        granted.on("GET", GROUP_PROJECTS_PATH, Routing.json(500, "{\"message\":\"boom\"}"));
+
+        Result<OrganisationRepositories> result = provider(server).orgRepos(GRANT);
+
+        assertEquals(Result.Outcome.FAILED, result.outcome(), "a server failure is no visibility answer");
+    }
+
+    @Test
+    @DisplayName("orgRepos answers a page that is no array as a failure")
+    void orgReposMalformedPage(MockWebServer server) {
+        granted.on("GET", GROUP_PROJECTS_PATH, Routing.json(200, "{}"));
+
+        Result<OrganisationRepositories> result = provider(server).orgRepos(GRANT);
+
+        assertEquals(Result.Outcome.FAILED, result.outcome(), "a page that is no array is a failure");
+    }
+
+    @Test
+    @DisplayName("labels answers a label without a name as a failure")
+    void labelsWithoutName(MockWebServer server) {
+        granted.on("GET", LABELS_PATH, Routing.json(200, "[{\"color\":\"#fff\"}]"));
+
+        Result<RepositoryLabels> result = provider(server).labels(GrantedTarget.repository(REPOSITORY));
+
+        assertEquals(Result.Outcome.FAILED, result.outcome(), "a label without its name is a failure");
+    }
+
+    @Test
+    @DisplayName("repoFile answers a tree page that is no array as a failure")
+    void repoFileMalformedTree(MockWebServer server) {
+        granted.on("GET", TREE_PATH, Routing.json(200, "{}"));
+
+        Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY),
+                "src/Main.java", "main");
+
+        assertEquals(Result.Outcome.FAILED, result.outcome(), "a tree page that is no array is a failure");
+    }
+
+    @Test
+    @DisplayName("repoFile answers an entry without a mode as a plain blob")
+    void repoFileWithoutMode(MockWebServer server) {
+        // contract: GitLab's tree entry members, without the mode this GitLab version did not report
+        granted.on("GET", TREE_PATH, Routing.json(200,
+                "[{\"id\":\"blob1\",\"name\":\"Main.java\",\"type\":\"blob\",\"path\":\"src/Main.java\"}]"));
+        granted.on("GET", FILE_PATH, Routing.json(200, fileBody("base64", "aGVsbG8=")));
+
+        Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY),
+                "src/Main.java", "main");
+
+        assertAll("the entry without a mode",
+                () -> assertTrue(result.isOk(), "an entry without a mode is a blob"),
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
+                        "a blob the forge returned inline is complete"));
+    }
+
+    @Test
+    @DisplayName("repoFile answers a file without an identity as a failure")
+    void repoFileWithoutIdentity(MockWebServer server) {
+        granted.on("GET", TREE_PATH, Routing.json(200, "[" + treeEntry("Main.java", "blob", "100644") + "]"));
+        granted.on("GET", FILE_PATH, Routing.json(200, "{}"));
+
+        Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY),
+                "src/Main.java", "main");
+
+        assertEquals(Result.Outcome.FAILED, result.outcome(), "a file without identity is a failure");
+    }
+
+    @Test
+    @DisplayName("repoFile answers a content that is no base64 as a failure")
+    void repoFileBadContent(MockWebServer server) {
+        granted.on("GET", TREE_PATH, Routing.json(200, "[" + treeEntry("Main.java", "blob", "100644") + "]"));
+        granted.on("GET", FILE_PATH, Routing.json(200, fileBody("base64", "a")));
+
+        Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY),
+                "src/Main.java", "main");
+
+        assertEquals(Result.Outcome.FAILED, result.outcome(), "a content that is no base64 is a failure");
+    }
+
+    @Test
+    @DisplayName("repoFile refuses a blank path before anything is sent")
+    void repoFileRefusesABlankPath(MockWebServer server) {
+        Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY), " ", "main");
+
+        assertAll("the blank path",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a blank path is refused"),
+                () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
+    }
+
+    @Test
+    @DisplayName("codeSearch answers a failed search as a failure")
+    void codeSearchFailure(MockWebServer server) {
+        granted.on("GET", GROUP_SEARCH_PATH, Routing.json(500, "{\"message\":\"boom\"}"));
+
+        Result<CodeSearch> result = provider(server).codeSearch(GRANT, "needle");
+
+        assertEquals(Result.Outcome.FAILED, result.outcome(), "a server failure is no refusal of the scope");
+    }
+
+    @Test
+    @DisplayName("codeSearch answers a page that is no array as a failure")
+    void codeSearchMalformedPage(MockWebServer server) {
+        granted.on("GET", GROUP_SEARCH_PATH, Routing.json(200, "{}"));
+
+        Result<CodeSearch> result = provider(server).codeSearch(GRANT, "needle");
+
+        assertEquals(Result.Outcome.FAILED, result.outcome(), "a page that is no array is a failure");
+    }
+
+    @Test
+    @DisplayName("codeSearch keeps the outcome of a project it cannot read")
+    void codeSearchUnresolvedProject(MockWebServer server) {
+        granted.on("GET", GROUP_SEARCH_PATH,
+                Routing.json(200, "[" + searchRow(MATCHED_PROJECT_ID, "src/a.txt", "needle here") + "]"));
+        granted.on("GET", "/projects/" + MATCHED_PROJECT_ID, Routing.json(404, "{\"message\":\"404 Not found\"}"));
+
+        Result<CodeSearch> result = provider(server).codeSearch(GRANT, "needle");
+
+        assertEquals(Result.Outcome.NOT_FOUND, result.outcome(), "the project read's outcome is kept");
+    }
+
+    @Test
+    @DisplayName("codeSearch answers a credential refusal of the search as its own outcome")
+    void codeSearchAuthFailure(MockWebServer server) {
+        granted.on("GET", GROUP_SEARCH_PATH, Routing.json(401, "{\"message\":\"401 Unauthorized\"}"));
+
+        Result<CodeSearch> result = provider(server).codeSearch(GRANT, "needle");
+
+        assertEquals(Result.Outcome.AUTH_FAILED, result.outcome(), "a credential refusal is no scope refusal");
+    }
+
+    @Test
+    @DisplayName("repoFile answers a cut directory listing as a failure, never an absence")
+    void repoFileCutListing(MockWebServer server) {
+        granted.on("GET", TREE_PATH,
+                Routing.response(200, "[" + treeEntry("Other.java", "blob", "100644") + "]",
+                        Map.of("Content-Type", "application/json",
+                                "Link", "<https://other.example/next>; rel=\"next\"")));
+
+        Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY),
+                "src/Main.java", "main");
+
+        assertEquals(Result.Outcome.FAILED, result.outcome(), "a cut listing is no definitive absence");
+    }
+
+    @Test
+    @DisplayName("repoFile refuses an entry that changed between the two reads")
+    void repoFileRefusesAChangedEntry(MockWebServer server) {
+        granted.on("GET", TREE_PATH, Routing.json(200, "[" + treeEntry("Main.java", "blob", "100644") + "]"));
+        granted.on("GET", FILE_PATH,
+                Routing.json(200, "{\"file_path\":\"src/Main.java\",\"encoding\":\"base64\",\"content\":\"aGVsbG8=\""
+                        + ",\"blob_id\":\"blob2\",\"ref\":\"main\"}"));
+
+        Result<RepositoryFile> result = provider(server).repoFile(GrantedTarget.repository(REPOSITORY),
+                "src/Main.java", "main");
+
+        assertEquals(Result.Outcome.REJECTED, result.outcome(), "a moved ref is no whole file");
     }
 }

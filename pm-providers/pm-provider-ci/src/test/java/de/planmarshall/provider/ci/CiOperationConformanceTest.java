@@ -53,6 +53,12 @@ class CiOperationConformanceTest {
     /** The classes whose rows must name an existing method. */
     private static final Set<String> METHOD_ROWS = Set.of("shipped", "built");
 
+    /**
+     * The four granted reads of the cross-repository section, moved from {@code excluded} to {@code built} by
+     * PLAN-PV-07 (contract: the operation names of the specification).
+     */
+    private static final List<String> GRANTED_READS = List.of("org-repos", "code-search", "repo-file", "labels");
+
     /** One row of the table: its operation, its class and its Owner cell. */
     record Row(String operation, String javaClass, String owner) {
     }
@@ -82,6 +88,30 @@ class CiOperationConformanceTest {
         Set<String> named = new TreeSet<>();
         rows.forEach(row -> named.addAll(methodsOf(row.owner())));
         return declared.stream().filter(method -> !named.contains(method)).sorted().toList();
+    }
+
+    @Test
+    @DisplayName("the four granted reads are built rows naming their methods")
+    void grantedReadsAreBuiltAndNamed() {
+        var rows = rows(read(GUIDE));
+
+        assertEquals(List.of(), notBuiltOrUnnamed(rows, GRANTED_READS, declaredMethods()),
+                "the four granted reads name their methods");
+    }
+
+    /**
+     * @param rows       the rows of the table
+     * @param operations the operation names a test requires to be built and named
+     * @param declared   the method names of {@link CiProvider}
+     * @return the operations with no built row, or whose built row names no existing method
+     */
+    static List<String> notBuiltOrUnnamed(List<Row> rows, List<String> operations, Set<String> declared) {
+        return operations.stream()
+                .filter(operation -> rows.stream()
+                        .filter(row -> row.operation().equals(operation) && METHOD_ROWS.contains(row.javaClass()))
+                        .noneMatch(row -> !methodsOf(row.owner()).isEmpty()
+                                && methodsOf(row.owner()).stream().allMatch(declared::contains)))
+                .toList();
     }
 
     /**
@@ -194,6 +224,15 @@ class CiOperationConformanceTest {
 
             assertEquals(List.of("ghost-op"), missingMethods(rows, Set.of("checks")),
                     "a built row names a method");
+        }
+
+        @Test
+        @DisplayName("a granted read classed excluded is reported")
+        void excludedGrantedReadIsReported() {
+            var rows = rows(row("org-repos", "excluded", "`CiProvider#orgRepos(GrantedTarget)`"));
+
+            assertEquals(List.of("org-repos"), notBuiltOrUnnamed(rows, List.of("org-repos"), Set.of("orgRepos")),
+                    "a granted read out of the built class is reported");
         }
     }
 }

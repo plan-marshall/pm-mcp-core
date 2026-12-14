@@ -23,6 +23,8 @@ import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.PullRequest;
+import de.planmarshall.provider.ci.RepositoryFile;
+import de.planmarshall.provider.ci.RepositoryLabels;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.PagedResult;
@@ -47,6 +49,8 @@ import org.jspecify.annotations.Nullable;
  */
 public final class GitLabClient {
 
+    /** The page-size suffix of the paged reads that use it (GitLab's maximum page). */
+    private static final String PAGE_SIZE = "&per_page=100";
     /** Page cap of paginated reads (100 entries per page). */
     static final int MAX_PAGES = 50;
     /** The access level from which a member can push: Developer. */
@@ -61,6 +65,8 @@ public final class GitLabClient {
     private static final String NOTES = "/notes";
     private static final String NOTE_WITHOUT_ID = "note response without id";
     private static final String TITLE = "title";
+    /** The member name of a label's or a tree entry's name in GitLab's wire format. */
+    private static final String MEMBER_NAME = "name";
     /** The member name of a user's login in GitLab's wire format. */
     private static final String USERNAME = "username";
     /** The member name of an author object in GitLab's wire format. */
@@ -74,6 +80,16 @@ public final class GitLabClient {
     private static final int NOT_A_PERSONAL_ACCESS_TOKEN = 400;
     /** The statuses with which GitLab refuses a merge or a merge-train add for its own reason. */
     private static final Set<Integer> REFUSAL_STATUSES = Set.of(400, 405, 406, 409, 422);
+    /** Page cap of the label read (100 labels per page). */
+    static final int MAX_LABEL_PAGES = 10;
+    /** Page cap of the code-search read (100 matches per page). */
+    static final int MAX_SEARCH_PAGES = 10;
+    /** The tree entry mode of a directory. */
+    private static final String MODE_DIRECTORY = "040000";
+    /** The tree entry mode of a submodule. */
+    private static final String MODE_SUBMODULE = "160000";
+    /** The tree entry mode of a symbolic link. */
+    private static final String MODE_SYMLINK = "120000";
 
     private final HttpClient http;
     private final String project;
@@ -668,7 +684,7 @@ public final class GitLabClient {
     /** The jobs of the commit's pipelines ({@code GET .../pipelines?sha=} then each pipeline's jobs). */
     private Result<List<CheckRuns.Check>> pipelineJobs(String commitSha) {
         PagedResult pipelines = http.getAll(project + "/pipelines?sha="
-                + URLEncoder.encode(commitSha, StandardCharsets.UTF_8) + "&per_page=100", MAX_PAGES);
+                + URLEncoder.encode(commitSha, StandardCharsets.UTF_8) + PAGE_SIZE, MAX_PAGES);
         if (pipelines.pages().isEmpty() || !pipelines.last().isOk()) {
             return Result.failed(pipelines.last());
         }
@@ -873,7 +889,7 @@ public final class GitLabClient {
      */
     public Result<List<PipelineEntry>> pipelines(String commitSha) {
         PagedResult pages = http.getAll(project + "/pipelines?sha="
-                + URLEncoder.encode(commitSha, StandardCharsets.UTF_8) + "&per_page=100", MAX_PAGES);
+                + URLEncoder.encode(commitSha, StandardCharsets.UTF_8) + PAGE_SIZE, MAX_PAGES);
         if (pages.pages().isEmpty() || !pages.last().isOk()) {
             return Result.failed(pages.last());
         }
@@ -905,6 +921,240 @@ public final class GitLabClient {
     public Result<Boolean> cancelPipeline(String pipelineId) {
         Response response = http.send("POST", project + "/pipelines/" + pipelineId + "/cancel", null, null);
         return response.isOk() ? Result.ok(Boolean.TRUE) : Result.failed(response);
+    }
+
+    /**
+     * One repository of a group's project list: the group path and the project name the forge reports.
+     *
+     * @param pathWithNamespace the project's full path ({@code group/sub/project})
+     */
+    public record GroupProject(String pathWithNamespace) {
+    }
+
+    /**
+     * The group's projects a read saw, with the completeness of the read.
+     *
+     * @param projects     the projects in GitLab's order
+     * @param completeness whether the read is complete, or the bound that cut it
+     */
+    public record GroupRead(List<GroupProject> projects, CheckRuns.Completeness completeness) {
+
+        /**
+         * @param projects     the projects
+         * @param completeness the completeness of the read
+         */
+        public GroupRead {
+            projects = List.copyOf(projects);
+        }
+    }
+
+    /**
+     * One match of a group's code search: the project id GitLab reports, the path and the matched excerpt. GitLab
+     * names the project by its id only, so the caller resolves the project path.
+     *
+     * @param projectId the id of the project the match lives in
+     * @param path      the path of the matched file in the project
+     * @param excerpt   the matched excerpt; empty where the answer carries none
+     */
+    public record SearchHit(String projectId, String path, String excerpt) {
+    }
+
+    /**
+     * The matches of a group's code search a read saw, with the completeness of the read.
+     *
+     * @param hits         the matches in GitLab's order
+     * @param completeness whether the read is complete, or the bound that cut it
+     */
+    public record SearchAnswer(List<SearchHit> hits, CheckRuns.Completeness completeness) {
+
+        /**
+         * @param hits         the matches
+         * @param completeness the completeness of the read
+         */
+        public SearchAnswer {
+            hits = List.copyOf(hits);
+        }
+    }
+
+    /**
+     * Lists the projects of a group ({@code GET /groups/{id}/projects}). A group the credential cannot see answers
+     * {@code 404}, which is {@link CheckRuns.Completeness#NOT_VISIBLE} and not an error.
+     *
+     * @param group the group path
+     * @return the projects with the completeness of the read
+     */
+    public Result<GroupRead> groupProjects(String group) {
+        PagedResult pages = http.getAll("groups/" + URLEncoder.encode(group, StandardCharsets.UTF_8)
+                + "/projects?include_subgroups=true&with_shared=false" + PAGE_SIZE, MAX_PAGES);
+        if (pages.pages().isEmpty()) {
+            Response failed = pages.last();
+            return failed.outcome() == Response.Outcome.HTTP_ERROR && (failed.status() == 404 || failed.status() == 403)
+                    ? Result.ok(new GroupRead(List.of(), CheckRuns.Completeness.NOT_VISIBLE))
+                    : Result.failed(failed);
+        }
+        if (!pages.last().isOk()) {
+            return Result.failed(pages.last());
+        }
+        var projects = new ArrayList<GroupProject>();
+        for (String page : pages.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> entries)) {
+                return Result.of(Result.Outcome.FAILED, "a group project page is not a JSON array");
+            }
+            for (Object entry : entries) {
+                Optional<String> path = text(entry, "path_with_namespace");
+                if (path.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED, "a group project carries no path");
+                }
+                projects.add(new GroupProject(path.get()));
+            }
+        }
+        return Result.ok(new GroupRead(projects, pages.complete() ? CheckRuns.Completeness.COMPLETE
+                : CheckRuns.Completeness.PAGE_CAP));
+    }
+
+    /**
+     * Reads the label list of this client's project ({@code GET /projects/{id}/labels}).
+     *
+     * @return the label names with the completeness of the read
+     */
+    public Result<RepositoryLabels> labels() {
+        return RepositoryLabels.read(http.getAll(project + "/labels?per_page=100", MAX_LABEL_PAGES));
+    }
+
+    /**
+     * Searches the blobs of a group ({@code GET /groups/{id}/search?scope=blobs}). A GitLab instance whose group search
+     * is unavailable (basic search without the group scope, or a refused feature) answers {@code 4xx}, which is
+     * {@link Result.Outcome#REJECTED} with GitLab's reason and never an empty answer.
+     *
+     * @param group the group path
+     * @param query the search text
+     * @return the matches with the completeness of the read
+     */
+    public Result<SearchAnswer> groupCodeSearch(String group, String query) {
+        PagedResult pages = http.getAll("groups/" + URLEncoder.encode(group, StandardCharsets.UTF_8)
+                + "/search?scope=blobs&search=" + URLEncoder.encode(query, StandardCharsets.UTF_8) + PAGE_SIZE,
+                MAX_SEARCH_PAGES);
+        if (pages.pages().isEmpty()) {
+            return Result.failed(pages.last());
+        }
+        if (!pages.last().isOk()) {
+            return Result.failed(pages.last());
+        }
+        var hits = new ArrayList<SearchHit>();
+        for (String page : pages.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> entries)) {
+                return Result.of(Result.Outcome.FAILED, "a code-search page is not a JSON array");
+            }
+            for (Object entry : entries) {
+                Optional<String> projectId = text(entry, "project_id");
+                Optional<String> path = text(entry, "path");
+                if (projectId.isEmpty() || path.isEmpty()) {
+                    return Result.of(Result.Outcome.FAILED, "a code-search match carries no project or path");
+                }
+                hits.add(new SearchHit(projectId.get(), path.get(), text(entry, "data").orElse("")));
+            }
+        }
+        return Result.ok(new SearchAnswer(hits, pages.complete() ? CheckRuns.Completeness.COMPLETE
+                : CheckRuns.Completeness.PAGE_CAP));
+    }
+
+    /**
+     * Reads one file of this client's project at a ref ({@code GET
+     * /projects/{id}/repository/files/{path}?ref=}). The entry is classified from its directory's tree first, because
+     * the file read hands out a symbolic link's target as content: a directory, a symbolic link and a submodule are the
+     * closed {@link RepositoryFile.Refusal refusals} and are never followed.
+     *
+     * @param path the file path
+     * @param ref  the ref the file is read at
+     * @return the file; {@code NOT_FOUND} when the ref or the path does not resolve; {@code REJECTED} for an entry that
+     *         is no file
+     */
+    public Result<RepositoryFile> repositoryFile(String path, String ref) {
+        Result<String> entry = entryCompleteness(path, ref);
+        if (!entry.isOk()) {
+            return entry.asFailure();
+        }
+        Response response = http.get(filePath(path) + "?ref=" + URLEncoder.encode(ref, StandardCharsets.UTF_8));
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        return fileOf(response.body(), path, ref, Objects.requireNonNull(entry.value()));
+    }
+
+    /**
+     * Classifies the entry the file read would address, from its directory's tree read, which is paged like every
+     * other read: the blob identity of a plain blob, {@code REJECTED} with the closed refusal for a directory, a
+     * symbolic link and a submodule, and {@code NOT_FOUND} for an entry the ref does not hold. A listing the page
+     * bound cut is a failure, never a definitive absence: the entry may lie beyond the bound. The identity travels to
+     * the file read, so a ref that moves between the two reads cannot hand out an entry of another kind.
+     */
+    private Result<String> entryCompleteness(String path, String ref) {
+        int slash = path.lastIndexOf('/');
+        String directory = slash < 0 ? "" : path.substring(0, slash);
+        String name = path.substring(slash + 1);
+        PagedResult pages = http.getAll(treeTarget(directory, ref), MAX_PAGES);
+        if (pages.pages().isEmpty() || !pages.last().isOk()) {
+            return Result.failed(pages.last());
+        }
+        for (String page : pages.pages()) {
+            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> entries)) {
+                return Result.of(Result.Outcome.FAILED, "a repository-tree page is not a JSON array");
+            }
+            for (Object entry : entries) {
+                if (name.equals(Json.string(entry, MEMBER_NAME).orElse(""))) {
+                    return entryAnswer(entry);
+                }
+            }
+        }
+        return pages.complete() ? Result.of(Result.Outcome.NOT_FOUND, path + "@" + ref)
+                : Result.of(Result.Outcome.FAILED, "the directory listing reached its page cap");
+    }
+
+    /** @return the tree read of one directory at a ref, its page size asked for */
+    private String treeTarget(String directory, String ref) {
+        return project + "/repository/tree?ref=" + URLEncoder.encode(ref, StandardCharsets.UTF_8)
+                + (directory.isEmpty() ? "" : "&path=" + URLEncoder.encode(directory, StandardCharsets.UTF_8))
+                + PAGE_SIZE;
+    }
+
+    /**
+     * @param entry one tree entry
+     * @return the blob identity of a plain blob, or the closed refusal of a directory, a submodule and a symbolic link
+     */
+    private static Result<String> entryAnswer(Object entry) {
+        Optional<String> mode = text(entry, "mode");
+        Optional<String> type = text(entry, "type");
+        if (MODE_DIRECTORY.equals(mode.orElse("")) || "tree".equals(type.orElse(""))) {
+            return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.DIRECTORY.detail());
+        }
+        if (MODE_SUBMODULE.equals(mode.orElse("")) || "commit".equals(type.orElse(""))) {
+            return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SUBMODULE.detail());
+        }
+        if (MODE_SYMLINK.equals(mode.orElse(""))) {
+            return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SYMBOLIC_LINK.detail());
+        }
+        return text(entry, "id").map(Result::ok)
+                .orElseGet(() -> Result.of(Result.Outcome.FAILED, "a tree entry carries no blob identity"));
+    }
+
+    private static Result<RepositoryFile> fileOf(String body, String path, String ref, String expectedBlobId) {
+        Object json = Json.parseOrNull(body).orElse(null);
+        Optional<String> objectId = text(json, "blob_id");
+        if (objectId.isPresent() && !expectedBlobId.equals(objectId.get())) {
+            // the ref moved between the classification and the read: the content is not the classified entry's
+            return Result.of(Result.Outcome.REJECTED, "the entry changed while it was read");
+        }
+        return RepositoryFile.read(path, ref, objectId.orElse(null),
+                text(json, "encoding").orElse(null), Json.string(json, "content").orElse(null));
+    }
+
+    /**
+     * @return the file-read path of the project, the whole file path URL-encoded, a space as {@code %20} never
+     *         {@code +}
+     */
+    private String filePath(String path) {
+        return project + "/repository/files/"
+                + URLEncoder.encode(path, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     private static boolean validIid(long iid) {

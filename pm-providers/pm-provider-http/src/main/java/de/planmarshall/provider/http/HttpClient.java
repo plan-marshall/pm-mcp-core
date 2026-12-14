@@ -139,6 +139,19 @@ public final class HttpClient implements AutoCloseable {
     }
 
     /**
+     * A GET that carries request headers beside the client's defaults, for a representation the forge returns only in
+     * a media type of its own (GitHub's search answers its {@code text_matches} segments only for
+     * {@code application/vnd.github.text-match+json}).
+     *
+     * @param pathOrUri      a path relative to the base, or an absolute URI on the origin
+     * @param requestHeaders headers sent with this request only, beside the client's defaults
+     * @return the response and the headers it carried
+     */
+    public ResponseWithHeaders getWithHeaders(String pathOrUri, Map<String, String> requestHeaders) {
+        return exchange("GET", pathOrUri, null, null, requestHeaders);
+    }
+
+    /**
      * A GET whose headers are kept, for an answer that states a fact outside its body (for example the scopes and
      * the expiry of a GitHub personal access token).
      *
@@ -151,6 +164,11 @@ public final class HttpClient implements AutoCloseable {
 
     private ResponseWithHeaders exchange(String method, String pathOrUri, @Nullable String jsonBody,
             @Nullable String etag) {
+        return exchange(method, pathOrUri, jsonBody, etag, Map.of());
+    }
+
+    private ResponseWithHeaders exchange(String method, String pathOrUri, @Nullable String jsonBody,
+            @Nullable String etag, Map<String, String> requestHeaders) {
         URI uri = endpoint.resolve(pathOrUri);
         if (!endpoint.sameOrigin(uri)) {
             return new ResponseWithHeaders(Response.failure(Outcome.REFUSED,
@@ -159,6 +177,8 @@ public final class HttpClient implements AutoCloseable {
         HttpRequest.Builder builder = handler.requestBuilder().uri(uri)
                 .method(method, jsonBody == null ? BodyPublishers.noBody() : BodyPublishers.ofString(jsonBody));
         defaultHeaders.forEach(builder::header);
+        // a request's own headers replace the client's default of the same name (the search's media type)
+        requestHeaders.forEach(builder::setHeader);
         if (jsonBody != null) {
             builder.header("Content-Type", "application/json");
         }

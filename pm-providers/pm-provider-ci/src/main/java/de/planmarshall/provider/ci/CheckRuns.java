@@ -23,6 +23,12 @@ import org.jspecify.annotations.Nullable;
  * {@link Completeness#INCOMPLETE} with the {@link #cause() cause}: the read is then never a green one, however green
  * the statuses it did see. {@link #green()} is the only accessor a consumer reads to decide whether the checks pass,
  * and it answers {@code false} for every incomplete read (module ADR {@code provider-ci/020}).
+ * <p>
+ * {@link Completeness} is the completeness of every read of this contract, not only of the check read: the four
+ * granted reads ({@code ci.org-repos}, {@code ci.code-search}, {@code ci.repo-file} and {@code ci.labels}) answer it
+ * too, with the bound that cut the read as the value itself ({@link Completeness#PAGE_CAP},
+ * {@link Completeness#PROVIDER_RESULT_CAP} or {@link Completeness#NOT_VISIBLE}), so a cut read is a value of the type
+ * and never a whole one (module ADR {@code provider-ci/023}).
  *
  * @param checks       the checks the read saw, in the provider's order; never {@code null}, empty when the commit has
  *                     none
@@ -32,12 +38,38 @@ import org.jspecify.annotations.Nullable;
  */
 public record CheckRuns(List<Check> checks, Completeness completeness, @Nullable String cause) {
 
-    /** The closed completeness of a check read. */
+    /**
+     * The closed completeness of a read of this contract: {@link #COMPLETE}, or an incomplete read whose value names
+     * the bound that cut it.
+     */
     public enum Completeness {
-        /** Every page was read and the check runs were readable. */
+        /** Every page was read and every answered page was readable. */
         COMPLETE,
-        /** The read is incomplete: the cause names why, and it never counts as a green check. */
-        INCOMPLETE
+        /**
+         * The read is incomplete for a cause the value does not classify: the {@link CheckRuns#cause() cause of the
+         * check read} names it, and it never counts as a green check. The four granted reads answer one of the bounds
+         * below instead; a read of them that cannot name its bound does not answer this value.
+         */
+        INCOMPLETE,
+        /** The read is incomplete: it stopped at the server's compiled page bound. */
+        PAGE_CAP,
+        /**
+         * The read is incomplete: the provider capped the result or flagged its own answer as incomplete (its
+         * {@code incomplete_results} flag, or a file it returns no content for).
+         */
+        PROVIDER_RESULT_CAP,
+        /**
+         * The read is incomplete: repositories the credential cannot see (an organisation whose installation is
+         * missing), where the provider reports them.
+         */
+        NOT_VISIBLE;
+
+        /**
+         * @return whether the read is complete
+         */
+        public boolean complete() {
+            return this == COMPLETE;
+        }
     }
 
     /** The closed state of one check. */

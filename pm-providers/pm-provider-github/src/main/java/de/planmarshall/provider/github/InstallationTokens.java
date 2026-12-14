@@ -22,6 +22,7 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.provider.http.Endpoint;
 import de.planmarshall.provider.http.HttpClient;
@@ -32,7 +33,13 @@ import de.planmarshall.provider.http.TokenSource;
 
 /**
  * Mints GitHub App installation tokens through {@code POST /app/installations/{id}/access_tokens},
- * narrowed to one repository and a permission set, and holds them in memory only.
+ * narrowed to one repository and a permission set, or — for a granted read of an organisation — to the
+ * installation's whole read-only visible set, and holds them in memory only.
+ * <p>
+ * A single-repository token carries {@code repositories: [{name}]}. An organisation token carries no
+ * {@code repositories} member at all, so it covers every repository of that installation: the grant's target is the
+ * organisation, and a token narrowed to one repository could not list the organisation's repositories (module ADR
+ * {@code provider-ci/023}).
  * <p>
  * Each mint request is authenticated with a freshly signed {@link GitHubAppJwt}; the private key is
  * read per mint and never cached. A minted token is registered with the redaction registry and
@@ -55,7 +62,7 @@ public final class InstallationTokens implements AutoCloseable {
     private final Consumer<String> redaction;
     private final Map<Key, InstallationToken> cache = new ConcurrentHashMap<>();
 
-    private record Key(long installationId, String repository, SortedMap<String, String> permissions) {
+    private record Key(long installationId, @Nullable String repository, SortedMap<String, String> permissions) {
     }
 
     /**
@@ -96,14 +103,7 @@ public final class InstallationTokens implements AutoCloseable {
      * @return the token, or the outcome of the failed mint
      */
     public Result<InstallationToken> token(long installationId, String repository, Map<String, String> permissions) {
-        var key = new Key(installationId, repository, new TreeMap<>(permissions));
-        InstallationToken cached = cache.get(key);
-        if (cached != null && clock.instant().isBefore(cached.expiresAt().minusSeconds(REUSE_MARGIN_SECONDS))) {
-            return Result.ok(cached);
-        }
-        Result<InstallationToken> minted = mint(key);
-        Optional.ofNullable(minted.value()).ifPresent(t -> cache.put(key, t));
-        return minted;
+        return tokenOf(installationId, repository, permissions);
     }
 
     /**
@@ -129,9 +129,56 @@ public final class InstallationTokens implements AutoCloseable {
                 .map(InstallationToken::token);
     }
 
+    /**
+     * Returns a reusable organisation token or mints a new one: the mint carries no {@code repositories} member, so the
+     * token covers every repository of the installation, and the caller narrows it by the permission set alone.
+     *
+     * @param installationId the installation of the granted organisation
+     * @param permissions    the permission set, e.g. {@code contents -> read}
+     * @return the token, or the outcome of the failed mint
+     */
+    public Result<InstallationToken> organisationToken(long installationId, Map<String, String> permissions) {
+        return tokenOf(installationId, null, permissions);
+    }
+
+    /**
+     * Returns a reusable organisation token or mints a new one, narrowed to the permission set of the operation class.
+     *
+     * @param installationId the installation of the granted organisation
+     * @param operation      the operation class
+     * @return the token, or the outcome of the failed mint
+     */
+    public Result<InstallationToken> organisationToken(long installationId, GitHubOperation operation) {
+        return organisationToken(installationId, operation.permissions());
+    }
+
+    /**
+     * @param installationId the installation of the granted organisation
+     * @param operation      the operation class
+     * @return a token source for {@link HttpClient} that mints or reuses the organisation token per request
+     */
+    public TokenSource organisationTokenSource(long installationId, GitHubOperation operation) {
+        return () -> Optional.ofNullable(organisationToken(installationId, operation).value())
+                .map(InstallationToken::token);
+    }
+
+    private Result<InstallationToken> tokenOf(long installationId, @Nullable String repository,
+            Map<String, String> permissions) {
+        var key = new Key(installationId, repository, new TreeMap<>(permissions));
+        InstallationToken cached = cache.get(key);
+        if (cached != null && clock.instant().isBefore(cached.expiresAt().minusSeconds(REUSE_MARGIN_SECONDS))) {
+            return Result.ok(cached);
+        }
+        Result<InstallationToken> minted = mint(key);
+        Optional.ofNullable(minted.value()).ifPresent(t -> cache.put(key, t));
+        return minted;
+    }
+
     private Result<InstallationToken> mint(Key key) {
         var body = new LinkedHashMap<String, Object>();
-        body.put("repositories", List.of(key.repository()));
+        if (key.repository() != null) {
+            body.put("repositories", List.of(key.repository()));
+        }
         body.put("permissions", new LinkedHashMap<>(key.permissions()));
         Response response;
         try {
