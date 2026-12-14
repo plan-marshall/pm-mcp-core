@@ -34,7 +34,7 @@ import de.planmarshall.core.architecture.PathAttributionMerge;
  */
 public final class OwningModule {
 
-    /** The lookup order: the longest prefix first, then the module root, then the prefix and the module id. */
+    /** The lookup order: the longest prefix first, then the prefix itself, then the module root over a claim. */
     private static final Comparator<Source> ORDER = Comparator
             .comparingInt((Source source) -> source.prefix().length()).reversed()
             .thenComparing(Source::prefix)
@@ -62,10 +62,10 @@ public final class OwningModule {
         Objects.requireNonNull(attribution, "attribution");
         var sources = new ArrayList<Source>();
         moduleRoots.forEach((path, module) -> {
-            var prefix = PathAttributionMerge.normalizeSpelling(Objects.requireNonNull(path, "module root"));
-            if (!prefix.isEmpty()) {
-                sources.add(new Source(prefix, Objects.requireNonNull(module, "module of " + path), true));
-            }
+            // A module root of the project itself ('.' or '') bounds every path, so it carries the empty prefix.
+            var normalized = PathAttributionMerge.normalizeSpelling(Objects.requireNonNull(path, "module root"));
+            var prefix = ".".equals(normalized) ? "" : normalized;
+            sources.add(new Source(prefix, Objects.requireNonNull(module, "module of " + path), true));
         });
         attribution.claimsByDescendingLength()
                 .forEach(claim -> sources.add(new Source(claim.normalizedPrefix(), claim.targetModule(), false)));
@@ -80,7 +80,7 @@ public final class OwningModule {
     public Optional<String> owner(String path) {
         var normalized = PathAttributionMerge.normalizeSpelling(Objects.requireNonNull(path, "path"));
         for (var source : sources) {
-            if (normalized.equals(source.prefix()) || normalized.startsWith(source.prefix() + "/")) {
+            if (source.prefix().isEmpty() || PathAttributionMerge.bounds(source.prefix(), normalized)) {
                 return Optional.of(source.module());
             }
         }

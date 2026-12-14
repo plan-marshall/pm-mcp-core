@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.domain.CanonicalBuildVerb;
 
@@ -132,8 +133,10 @@ public final class DeriveVerification {
         }
         var domain = claim.get().domain();
         var entry = claim.get().entry();
-        var scope = scopeOf(domain, widenedDomains);
-        var module = scope == VerificationPlan.Scope.MODULE ? owningModule.owner(path).orElse(null) : null;
+        var scopeOfClaim = scopeOf(domain, widenedDomains);
+        @Nullable String module = scopeOfClaim == VerificationPlan.Scope.MODULE
+                ? owningModule.owner(path).orElse(null) : null;
+        var scope = scopeOfClaim;
         if (scope == VerificationPlan.Scope.MODULE && module == null) {
             scope = VerificationPlan.Scope.WHOLE_TREE;
         }
@@ -153,8 +156,8 @@ public final class DeriveVerification {
     }
 
     private static VerificationPlan.Command buildCommand(String domain, VerificationPlan.Scope scope,
-            String module, CanonicalBuildVerb verb) {
-        return new VerificationPlan.Command(domain, scope, module, verb.wire());
+            @Nullable String module, CanonicalBuildVerb verb) {
+        return new VerificationPlan.Command(domain, scope, module, verb.wire(), VerificationPlan.Kind.BUILD);
     }
 
     private static void routeToDomainVerbs(String path, String domain,
@@ -167,6 +170,6 @@ public final class DeriveVerification {
         }
         // A domain verb validates the repository rather than a module, so it is always a whole-tree command.
         verbs.forEach(verb -> commands.add(new VerificationPlan.Command(domain,
-                VerificationPlan.Scope.WHOLE_TREE, null, verb)));
+                VerificationPlan.Scope.WHOLE_TREE, null, verb, VerificationPlan.Kind.DOMAIN)));
     }
 }

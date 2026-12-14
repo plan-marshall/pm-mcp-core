@@ -29,7 +29,7 @@ import de.planmarshall.core.domain.CanonicalBuildVerb;
  * verb — and are reported as unverified, never as passed.
  *
  * @param commands   the derived commands, ordered by domain, scope, module and verb; unmodifiable
- * @param unverified the paths that derive no verification, in path order; unmodifiable
+ * @param unverified the paths that derive no verification, in sorted path order; unmodifiable
  * @since 0.1
  */
 public record VerificationPlan(List<Command> commands, List<String> unverified) {
@@ -50,19 +50,34 @@ public record VerificationPlan(List<Command> commands, List<String> unverified) 
     }
 
     /**
+     * The kind of one derived command: a canonical build verb of the build map, or a validating verb of a domain.
+     *
+     * @since 0.1
+     */
+    public enum Kind {
+
+        /** A canonical build verb of the build map. */
+        BUILD,
+
+        /** A validating verb of a domain, which a {@code none} path routes to. */
+        DOMAIN
+    }
+
+    /**
      * One derived command: a canonical build verb of the build map or a validating verb of a domain.
      *
      * @param domain the build-map domain key whose route claimed the path
      * @param scope  whether the command runs on the owning module or over the whole tree
      * @param module the owning module; {@code null} for a whole-tree command
      * @param verb   the canonical build verb's wire name, or a domain verb id
+     * @param kind   whether the verb is a build verb or a domain verb
      * @since 0.1
      */
     @Builder
-    public record Command(String domain, Scope scope, @Nullable String module, String verb) {
+    public record Command(String domain, Scope scope, @Nullable String module, String verb, Kind kind) {
 
         /**
-         * @throws NullPointerException     if the domain, the scope or the verb is {@code null}
+         * @throws NullPointerException     if the domain, the scope, the verb or the kind is {@code null}
          * @throws IllegalArgumentException if the domain or the verb is blank, or a module-scoped command names no module
          */
         public Command {
@@ -73,6 +88,7 @@ public record VerificationPlan(List<Command> commands, List<String> unverified) 
             if (Objects.requireNonNull(verb, "verb").isBlank()) {
                 throw new IllegalArgumentException("A derived command names its verb");
             }
+            Objects.requireNonNull(kind, "kind");
             if (scope == Scope.MODULE && module == null) {
                 throw new IllegalArgumentException("A module-scoped command names its module");
             }
@@ -88,13 +104,15 @@ public record VerificationPlan(List<Command> commands, List<String> unverified) 
     }
 
     /**
-     * @return the canonical build verbs the plan derives; a domain verb whose id coincides with a canonical verb's name is
-     *         not counted, because the set is the build-class command set
+     * @return the canonical build verbs the plan derives; a domain verb is never counted, even when its id coincides with
+     *         a canonical verb's name
      */
     public Set<CanonicalBuildVerb> buildCommands() {
         var verbs = EnumSet.noneOf(CanonicalBuildVerb.class);
         for (var command : commands) {
-            CanonicalBuildVerb.fromWire(command.verb()).ifPresent(verbs::add);
+            if (command.kind() == Kind.BUILD) {
+                CanonicalBuildVerb.fromWire(command.verb()).ifPresent(verbs::add);
+            }
         }
         return Collections.unmodifiableSet(verbs);
     }

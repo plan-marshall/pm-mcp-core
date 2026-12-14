@@ -221,7 +221,8 @@ The build map is the team file `.marshall/config/build-map.json`: a domain-keyed
 * `BuildMap` holds the entries per domain in the document's order, and `BuildMapEntry` is one `BuildMapRoute` stamped
   with its `BuildClass`, so the glob dialect and the class vocabulary are not restated.
 * `RoutePrecedence(map).classify(path)` applies one rule across every domain: the longest glob string wins, equal lengths
-  break by the glob string's alphabetical order, and two entries of the identical glob break by the domain key's order.
+  break by the glob string's alphabetical order, and two entries of the identical glob break by the role's wire name, then
+  the build class's, then the domain key's order, so a hand-edited duplicate decides nothing either.
   The longest-then-alphabetical half is `RoutePrecedenceRule` of `core.domain`, the same rule Axis B applies within one
   build system; this package never copies it. A path no route claims is unclaimed, and the outline gate then classifies
   it `unknown` (ADR core-discovery/008).

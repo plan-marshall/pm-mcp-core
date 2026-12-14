@@ -19,8 +19,9 @@ import de.planmarshall.core.domain.RoutePrecedenceRule;
  * The cross-domain route precedence of the build map (Domain Extensions § Route Precedence).
  * <p>
  * A path matched by several routes, across all domains, takes the route with the longest glob string; equal lengths
- * break by the glob string's alphabetical order, and two entries that carry the identical glob break by the
- * build-map domain's alphabetical order, so the answer never depends on the order of the domains or the entries. The
+ * break by the glob string's alphabetical order, and two entries that carry the identical glob break by the role's wire
+ * name, then the build class's wire name, then the build-map domain's order, so the answer never depends on the order of
+ * the domains or the entries (not even for a hand-edited map that files two contradictory routes under one glob). The
  * longest-then-alphabetical half is {@link RoutePrecedenceRule}, the one rule Axis B applies within a build system, never
  * a copy of it. A path no route claims is {@linkplain Optional#empty() unclaimed}: the outline gate then classifies it
  * {@code unknown} and blocks its deliverable.
@@ -84,6 +85,14 @@ public record RoutePrecedence(BuildMap map) {
         }
         if (RoutePrecedenceRule.outranks(currentRoute, candidateRoute)) {
             return false;
+        }
+        var byRole = candidate.role().wire().compareTo(current.entry().role().wire());
+        if (byRole != 0) {
+            return byRole < 0;
+        }
+        var byBuildClass = candidate.buildClass().wire().compareTo(current.entry().buildClass().wire());
+        if (byBuildClass != 0) {
+            return byBuildClass < 0;
         }
         return domain.compareTo(current.domain()) < 0;
     }

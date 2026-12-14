@@ -567,6 +567,17 @@ class DiscoveryJobFactsTest {
         @Test
         @DisplayName("marks a subproject a single-project run does not report as unreported")
         void marksASubprojectOfASingleProjectRunUnreported() throws Exception {
+            // One compiled Gradle run from the root: the parser sees the root project alone.
+            var singleRun = """
+                    > Task :dependencies
+                    ------------------------------------------------------------
+                    Root project 'demo'
+                    ------------------------------------------------------------
+                    api - API dependencies for the 'main' feature. (n)
+                    +--- project :app (n)
+                    BUILD SUCCESSFUL in 1s
+                    """;
+            var parsed = GradleDiscoveryOutputParser.parse(singleRun);
             var snap = snapshot(digest(), gradleModule("root", ".", "."), gradleModule("app", "app", "app"));
             var job = DiscoveryJobFacts.JobOutcome.builder()
                     .buildSystem(ProjectEnrolment.BuildSystem.GRADLE)
@@ -574,13 +585,15 @@ class DiscoveryJobFactsTest {
                     .jobId(JOB_ID)
                     .key(key())
                     .outcome(DiscoveryJobOutput.Outcome.RAN)
-                    .modules(Map.of(":", output()))
+                    .modules(parsed)
                     .build();
 
             DiscoveryJobFacts.write(store(base), snap, job, NOW);
 
             var value = readBack(file).fact(KEY).orElseThrow().value();
             assertAll("A single-project run reports its own project alone",
+                    () -> assertEquals(Set.of(":"), parsed.keySet(),
+                            "The parser of one root run names the root project alone"),
                     () -> assertTrue(reported(jobValue(value, "root", "gradle.modules")),
                             "The project the run was invoked on is reported"),
                     () -> assertFalse(reported(jobValue(value, "app", "gradle.modules")),

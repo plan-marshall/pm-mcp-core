@@ -25,12 +25,15 @@ rules that can drift.
 
 **One rule, in `core.domain`.** `RoutePrecedenceRule` states the longest-then-alphabetical rule, and both readers call it:
 `DeclarativeBuildSystemAxisB` within one build system, and `RoutePrecedence` across the domains of the map. Two entries
-that carry the identical glob break by the build-map domain key's alphabetical order, the one break the specification's
-sentence leaves open, so no iteration order decides anything.
+that carry the identical glob break by the role's wire name, then the build class's wire name, then the build-map domain
+key's order — a total order, so no iteration order decides anything, not even for a hand-edited map that files two
+contradictory routes under one glob.
 
 **The owning module is one lookup over two sources.** `OwningModule` merges the module roots and the surviving claims of
 `PathAttributionMerge` into one list ordered by prefix length, a module root winning a tie of equal prefixes, and answers
-the owner of a path by the segment-boundary rule of the attribution table. A claim the merge dropped owns nothing.
+the owner of a path by the segment-boundary test `PathAttributionMerge.bounds`, the one statement of that test. A root
+module of the project (path `.`) carries the empty prefix and therefore bounds every path; a claim the merge dropped owns
+nothing.
 
 **The derived verification is a returned value.** `DeriveVerification.derive` takes the build reader's `Reading`, the
 `OwningModule`, the list of paths, the build-map domains whose discovery job could not run and the validating verbs per
@@ -38,7 +41,10 @@ domain, and answers a `VerificationPlan` or the reader's refusal. The plan carri
 values — the canonical build verb or a domain verb, scoped to the module or to the whole tree — and the paths that derive
 no verification. `DeriveVerification` holds no Failsafe rule: a Failsafe path routes to `verify` through the build class of
 its own route. A `none` path derives no build job and routes to its domain's validating verbs as whole-tree commands; a
-path whose domain declares none is reported unverified, never passed. A build system whose job could not run widens its
+path whose domain declares none is reported unverified, never passed. The build map's domain key — the domain its route is
+filed under, the key the owning module is resolved by — is the domain whose validating verbs apply; the specification
+names the "domain whose module owns the path", and the map's key is that domain's identity in the derivation's inputs. A
+build system whose job could not run widens its
 paths to the whole tree through the caller's list of domains, and a path with no owning module widens the same way,
 because a module-scoped command without a module would run nowhere. The command list is deduplicated and ordered by
 domain, scope, module and verb.

@@ -97,18 +97,40 @@ class RoutePrecedenceTest {
         }
 
         @Test
+        @DisplayName("breaks an identical glob in one domain by the role, not by the entry order")
+        void breaksAnIdenticalGlobInOneDomain() {
+            var verifyFirst = new LinkedHashMap<String, List<BuildMapEntry>>();
+            verifyFirst.put("maven", List.of(
+                    entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY),
+                    entry("pom.xml", BuildMapRole.PRODUCTION, BuildClass.COMPILE)));
+            var compileFirst = new LinkedHashMap<String, List<BuildMapEntry>>();
+            compileFirst.put("maven", List.of(
+                    entry("pom.xml", BuildMapRole.PRODUCTION, BuildClass.COMPILE),
+                    entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY)));
+
+            var firstClaim = new RoutePrecedence(map(verifyFirst)).classify("pom.xml").orElseThrow();
+            var secondClaim = new RoutePrecedence(map(compileFirst)).classify("pom.xml").orElseThrow();
+
+            assertAll("A duplicate glob is broken by the role",
+                    () -> assertEquals(BuildMapRole.CONFIG, firstClaim.entry().role(),
+                            "The alphabetically first role wins"),
+                    () -> assertEquals(firstClaim, secondClaim,
+                            "The entry order decides nothing even for a duplicate glob"));
+        }
+
+        @Test
         @DisplayName("gives one result whatever the order of domains and entries")
         void givesOneResultWhateverTheOrder() {
-            var first = map(new LinkedHashMap<>(Map.of(
-                    "one", List.of(entry("a/*/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE),
-                            entry("a/b/*", BuildMapRole.TEST, BuildClass.MODULE_TESTS)),
-                    "two", List.of(entry("*/b/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE)))));
+            var first = new LinkedHashMap<String, List<BuildMapEntry>>();
+            first.put("one", List.of(entry("a/*/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE),
+                    entry("a/b/*", BuildMapRole.TEST, BuildClass.MODULE_TESTS)));
+            first.put("two", List.of(entry("*/b/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE)));
             var reversed = new LinkedHashMap<String, List<BuildMapEntry>>();
             reversed.put("two", List.of(entry("*/b/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE)));
             reversed.put("one", List.of(entry("a/b/*", BuildMapRole.TEST, BuildClass.MODULE_TESTS),
                     entry("a/*/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE)));
 
-            var firstClaim = new RoutePrecedence(first).classify("a/b/c").orElseThrow();
+            var firstClaim = new RoutePrecedence(map(first)).classify("a/b/c").orElseThrow();
             var reversedClaim = new RoutePrecedence(map(reversed)).classify("a/b/c").orElseThrow();
 
             assertEquals(firstClaim, reversedClaim, "The order of domains and entries decides nothing");

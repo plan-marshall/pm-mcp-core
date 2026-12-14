@@ -9,9 +9,11 @@
 |Specification |link:../../../doc/specification/domain-extensions/04-setup-state-machine.adoc#setup-enrichment[Domain
 Extensions § Setup Enrichment], link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#token-usage[Harness
 Profiles § Tokens, Not Money], link:../../../doc/specification/domain-extensions/02-merge-algorithms.adoc#merge-algorithms[Domain
-Extensions § Provenance-Preserving Merge Algorithms]
+Extensions § Provenance-Preserving Merge Algorithms], link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#four-axis-architecture[Domain
+Extensions § Four-Axis Domain Architecture] (*Machine-local resolver enablement*)
 |Decisions |link:../adr/core-architecture/001-the-enrichment-cost-is-a-compiled-token-estimate.adoc[ADR core-architecture/001],
-link:../adr/core-architecture/002-the-merges-report-every-drop-and-never-abort.adoc[ADR core-architecture/002]
+link:../adr/core-architecture/002-the-merges-report-every-drop-and-never-abort.adoc[ADR core-architecture/002],
+link:../adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]
 |===
 
 == Purpose
@@ -34,6 +36,22 @@ and its key packages — and `expectedTokens(int)` states it for a count.
 (link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#token-usage[Harness Profiles § Tokens, Not
 Money]): usage is what the harness reports, in tokens, and no price of any currency is put before the operator in its
 place. The offer names at least one module; an empty offer is refused rather than shown.
+
+== The Resolver Enablement Binding
+
+`ResolverEnablement` reads the `derivation_resolvers` member of a project's `local-config.json` (Domain Extensions §
+Four-Axis Domain Architecture, *Machine-local resolver enablement*). It takes the member's JSON, never the document: the
+whole `local-config.json` belongs to the project setup, while the enablement is one closed member of it.
+
+* An absent section or an absent entry means enabled; only an explicit `false` disables a resolver, and
+  `isEnabled(resolverId)` answers the binding's reading. `disabled()` lists the explicit `false` entries in id order.
+* The resolver `project-script` carries no entry: the operator's enrolment of an `edge_resolver` script is its
+  enablement, so `isEnabled(PROJECT_SCRIPT)` is always true and an entry for it is refused.
+* A section or entry that breaks the member's closed schema is refused as `Reading.Refused` with a diagnostic naming the
+  member or entry at fault, and is never read as a setting: the section must be an object, a property name must match the
+  schema's pattern, an entry must carry exactly the boolean `enabled` member.
+* The result feeds the `NOT_DISPATCHED`/`DISABLED` fold of `DerivationMerge`: a resolver the binding disables is still
+  discovered and reported, never pruned.
 
 == The Edge Derivation Merge (`DerivationMerge`)
 
@@ -131,6 +149,11 @@ attributors)` answers an `AttributionTable(claimsByDescendingLength, collisions,
 `EnrichmentOfferTest` states the compiled estimate for a count, the offer's modules and tokens, the cost line's tokens-only
 shape, and the three refusals.
 
+`ResolverEnablementTest` states the absent section and absent entry as enabled, the explicit `false` as the only
+disablement, the explicit `true`, the refusal of every malformed shape (a non-object section or entry, a missing or
+non-boolean `enabled`, an unknown member, an inadmissible property name, an explicit JSON null) and the refusal of a
+`project-script` entry with its enrolment as enablement.
+
 `DerivationMergeTest` states the ERROR of a throwing resolver beside its contributing sibling, the sanitised and bounded
 note, the non-run and disabled reports with zero edges, the zero-edge scan against a merge in which no resolver ran, the
 drop notes of a malformed candidate, a self-edge and an unknown module, the duplicate resolver id, the shared edge's
@@ -150,3 +173,5 @@ serialisation of two runs.
   merges report every drop and fold a failing producer into an ERROR report, never abort; a path collision has no winner;
   the merges take the unsealed `ResolverCall`/`AttributorCall`, and the Axis-C `permits` clause comes with PLAN-AR-06 (ADR
   core-domain/004).
+* link:../adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]:
+  `RoutePrecedenceRule` is the one longest-then-alphabetical route rule, and the derived verification is a returned value.

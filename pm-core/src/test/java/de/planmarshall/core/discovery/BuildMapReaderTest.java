@@ -256,6 +256,33 @@ class BuildMapReaderTest {
 
             assertRefusedAsInvalid(root);
         }
+
+        @Test
+        @DisplayName("refuses a glob longer than the schema admits")
+        void refusesAnOverlongGlob(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, MAP, """
+                    { "format_version": 1, "routes": { "maven": [
+                      { "glob": "%s", "role": "config", "build_class": "verify" } ] } }
+                    """.formatted("a".repeat(257)));
+
+            assertRefusedAsInvalid(root);
+        }
+
+        @Test
+        @DisplayName("refuses a one-letter domain key the pattern does not admit")
+        void refusesAOneLetterDomainKey(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, MAP, entry("a", "verify"));
+
+            assertRefusedAsInvalid(root);
+        }
+
+        @Test
+        @DisplayName("refuses a document larger than the reader's bound")
+        void refusesAnOversizedDocument(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, MAP, " ".repeat(1024 * 1024 + 1));
+
+            assertRefusedAsInvalid(root);
+        }
     }
 
     private static void assertRefusedAsInvalid(Path root) {

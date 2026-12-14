@@ -245,6 +245,18 @@ class DeriveVerificationTest {
         }
 
         @Test
+        @DisplayName("lets the root module of the project own every path below it")
+        void letsTheRootModuleOwnEveryPath() {
+            var owner = OwningModule.of(Map.of(".", "root"), claims());
+
+            assertAll("The project root owns what no deeper source claims",
+                    () -> assertEquals(Optional.of("root"), owner.owner("doc/guide.adoc"),
+                            "A root module owns a top-level path"),
+                    () -> assertEquals(Optional.of("root"), owner.owner("pm-core/src/main/X.java"),
+                            "A root module owns a nested path"));
+        }
+
+        @Test
         @DisplayName("reports a path of no source as unowned")
         void reportsAnUnownedPath() {
             assertTrue(owningModule().owner("outside/file.java").isEmpty(),

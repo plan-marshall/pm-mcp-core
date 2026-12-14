@@ -35,7 +35,8 @@ document are refusals of this read. The document is validated against the closed
 two document members, `format_version` const `1`, the domain-key pattern, the three entry members and the closed role and
 build class vocabularies. `BuildMapEntry` reuses `BuildMapRoute` and `BuildClass` rather than restating the glob dialect
 or the class vocabulary. A map whose `routes` object is empty is a valid map that routes nothing to a build, and it is
-distinguishable from a refusal.
+distinguishable from a refusal. `format_version` is read as the integer spelling the schema's `const: 1` admits; a
+fractional spelling such as `1.0` is refused too, the fail-closed direction the specification asks for.
 
 == Alternatives Considered
 
