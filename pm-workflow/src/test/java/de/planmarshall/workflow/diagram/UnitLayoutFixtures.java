@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import lombok.experimental.UtilityClass;
 
 /**
  * The fixtures of the unit-adapter tests: the verified fixture unit {@code diagram/diagram-fixture.pmwf}, the identity
@@ -26,6 +27,7 @@ import de.planmarshall.workflow.ast.WorkflowDefinition;
  *
  * @since 0.1
  */
+@UtilityClass
 final class UnitLayoutFixtures {
 
     /** A caller's identity function that keeps every state identifier as it is. */
@@ -113,9 +115,6 @@ final class UnitLayoutFixtures {
             "build.commit->review.ask:done",
             "build.commit->diagram.failed:stepped_out",
             "review.ask->review.entry:answered");
-
-    private UnitLayoutFixtures() {
-    }
 
     /** @return the verified fixture unit the adapter reads */
     static WorkflowDefinition unit() {

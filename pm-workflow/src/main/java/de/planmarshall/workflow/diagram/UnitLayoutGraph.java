@@ -25,9 +25,9 @@ import lombok.experimental.UtilityClass;
  * <p>
  * The adapter owns no identity of its own: the caller supplies a function that gives every state the {@code node_id} of
  * the process tree, so a node of the layout is the node the operator sees, and the same unit can be laid out under a
- * caller's own addressing. The graph's node order follows the unit — the start state first, the rest in declaration
- * order — because the layout breaks every barycentre tie by that order and starts its depth-first search at the first
- * node.
+ * caller's own addressing. The graph's node order follows the unit — the start state first where the unit declares one,
+ * the rest in declaration order (a unit that binds entries keeps its declaration order, because it declares no start) —
+ * because the layout breaks every barycentre tie by that order and starts its depth-first search at the first node.
  * <p>
  * A pruned state is absent from the graph, not hidden: neither it nor any transition that leaves or reaches it is an
  * element of the layout. Every other edge carries the outcome as its kind and as the label text the client draws; no
