@@ -68,6 +68,107 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
                         "an uncut text keeps its measured count"));
     }
 
+    @Test
+    @DisplayName("clean and validate logs with lifecycle and reactor rows stay unknown")
+    void cleanAndValidateAreUnknown() {
+        var cleanLog = """
+                [INFO] Building pm-core 1.0-SNAPSHOT
+                [INFO] --- clean:3.3.2:clean (default-clean) @ pm-core ---
+                [INFO] Deleting /w/pm-core/target
+                [INFO] Reactor Summary:
+                [INFO] pm-core ............................................ SUCCESS [  0.1 s]
+                [INFO] BUILD SUCCESS
+                """;
+        var validateLog = """
+                [INFO] Building pm-core 1.0-SNAPSHOT
+                [INFO] --- enforcer:3.5.0:enforce (enforce) @ pm-core ---
+                [INFO] Reactor Summary:
+                [INFO] pm-core ............................................ SUCCESS [  0.1 s]
+                [INFO] BUILD SUCCESS
+                """;
+
+        var cleanBuild = MavenOutputParser.parse(cleanLog);
+        var validateBuild = MavenOutputParser.parse(validateLog);
+
+        assertAll(
+                () -> assertSame(ExaminedPopulation.Unknown.INSTANCE, cleanBuild.examinedPopulation(),
+                        "clean compiles and tests nothing"),
+                () -> assertSame(ExaminedPopulation.Unknown.INSTANCE, validateBuild.examinedPopulation(),
+                        "validate compiles and tests nothing"),
+                () -> assertEquals(PopulationCheck.Verdict.UNKNOWN,
+                        PopulationCheck.evaluate(cleanBuild.examinedPopulation(), List.of("pm-core")).verdict(),
+                        "clean fails closed as unknown verdict"));
+    }
+
+    @Test
+    @DisplayName("package -DskipTests without compiling stays unknown beside a matched test run")
+    void packageSkipTestsWithoutCompileStaysUnknownWithTestControl() {
+        var skipTestsLog = """
+                [INFO] Building pm-core 1.0-SNAPSHOT
+                [INFO] --- compiler:3.13.0:compile (default-compile) @ pm-core ---
+                [INFO] Nothing to compile - all classes are up to date
+                [INFO] --- surefire:3.5.0:test (default-test) @ pm-core ---
+                [INFO] Tests are skipped.
+                [INFO] --- jar:3.4.2:jar (default-jar) @ pm-core ---
+                [INFO] Reactor Summary:
+                [INFO] pm-core ............................................ SUCCESS [  0.3 s]
+                [INFO] BUILD SUCCESS
+                """;
+        var testControlLog = """
+                [INFO] Building pm-core 1.0-SNAPSHOT
+                [INFO] --- surefire:3.5.0:test (default-test) @ pm-core ---
+                [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+                [INFO] Reactor Summary:
+                [INFO] pm-core ............................................ SUCCESS [  1.1 s]
+                [INFO] BUILD SUCCESS
+                """;
+
+        var skipBuild = MavenOutputParser.parse(skipTestsLog);
+        var testBuild = MavenOutputParser.parse(testControlLog);
+
+        assertAll(
+                () -> assertSame(ExaminedPopulation.Unknown.INSTANCE, skipBuild.examinedPopulation(),
+                        "skipTests with no compile is unknown"),
+                () -> assertEquals(PopulationCheck.Verdict.UNKNOWN,
+                        PopulationCheck.evaluate(skipBuild.examinedPopulation(), List.of("pm-core")).verdict(),
+                        "skipTests does not pass footprint"),
+                () -> assertEquals(PopulationCheck.Verdict.PASS,
+                        PopulationCheck.evaluate(testBuild.examinedPopulation(), List.of("pm-core")).verdict(),
+                        "matched test run passes footprint"));
+    }
+
+    @Test
+    @DisplayName("lifecycle header alone supplies the examined module when reactor summary is absent")
+    void lifecycleSourceAloneSuppliesModule() {
+        var logText = """
+                [INFO] Building pm-core 1.0-SNAPSHOT
+                [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+                """;
+
+        var build = MavenOutputParser.parse(logText);
+
+        assertEquals(PopulationCheck.Verdict.PASS,
+                PopulationCheck.evaluate(build.examinedPopulation(), List.of("pm-core")).verdict(),
+                "lifecycle header covers module alone");
+    }
+
+    @Test
+    @DisplayName("reactor row alone supplies the examined module when lifecycle header is absent")
+    void reactorRowSourceAloneSuppliesModule() {
+        var logText = """
+                [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+                [INFO] Reactor Summary:
+                [INFO] pm-core ............................................ SUCCESS [  1.2 s]
+                [INFO] BUILD SUCCESS
+                """;
+
+        var build = MavenOutputParser.parse(logText);
+
+        assertEquals(PopulationCheck.Verdict.PASS,
+                PopulationCheck.evaluate(build.examinedPopulation(), List.of("pm-core")).verdict(),
+                "reactor row covers module alone");
+    }
+
     @Override
     ParsedBuild parse(String logText) {
         return MavenOutputParser.parse(logText);

@@ -120,10 +120,19 @@ public class PyprojectOutputParser {
 
     private static final Pattern SKIPPED_COUNT = Pattern.compile("\\b(\\d+) skipped\\b");
 
-    /** A pytest short-summary skipped line, {@code SKIPPED [1] <path>[:<line>]: <reason>}. */
+    /** Pytest short-summary skipped line, {@code SKIPPED [1] <path>[:<line>]: <reason>}. */
     @SuppressWarnings("java:S8786") // ported short-summary shape; the fixtures pin its behaviour
     private static final Pattern SKIPPED_TEST =
             Pattern.compile("^SKIPPED(?:\\s+\\[\\d+\\])?\\s+(\\S+?)(?::(\\d+))?:\\s*(.*)$");
+
+    /** Pytest verbose passing node line, {@code <path>.py::<node> PASSED} or {@code PASSED <path>.py::<node>}. */
+    @SuppressWarnings({"java:S5843", "java:S8786"}) // anchored line pattern bounded at MAX_LINE_LENGTH
+    private static final Pattern PASSED_NODE_LINE = Pattern.compile(
+            "^(?:PASSED\\s+(.+?\\.py)::.*|(.+?\\.py)::\\S+(?:\\[[^\\]]*])?\\s+PASSED(?:\\s+\\[\\s*\\d+%])?)$");
+
+    /** Pytest per-file progress line, {@code <path>.py .... [100%]}. */
+    private static final Pattern PYTEST_PROGRESS_LINE =
+            Pattern.compile("^(\\S+?\\.py)\\s+[.sFxXE]+(?:\\s+\\[\\s*\\d+%])?\\s*$");
 
     /**
      * The metacharacters that make a pattern of the original's Python table a regular expression rather than a literal.
@@ -221,11 +230,13 @@ public class PyprojectOutputParser {
     }
 
     /**
-     * Reads the module label of every path the pytest short summary names: its failures, its errors and its skips, with
-     * the same derivation the skipped tests use (ADR {@code core-build/018}).
+     * Reads the module label of every path pytest prints: verbose {@code PASSED} lines, per-file progress lines,
+     * {@code FAILED} lines, {@code ERROR} lines, and {@code SKIPPED} lines, each mapped by its first segment via
+     * {@link SkippedTest#moduleOf(String)} (ADR {@code core-build/018}). A quiet summary-only run carries no path and
+     * yields {@link ExaminedPopulation.Unknown}.
      *
      * @param lines the bounded log lines
-     * @return the module labels the summary named, in log order
+     * @return the module labels pytest named, in log order
      */
     private static List<String> pytestModules(List<String> lines) {
         var modules = new ArrayList<String>();
@@ -250,8 +261,18 @@ public class PyprojectOutputParser {
         if (error != null) {
             return Optional.of(SkippedTest.moduleOf(error.file()));
         }
-        Matcher skipped = SKIPPED_TEST.matcher(line.strip());
-        return skipped.matches() ? Optional.of(SkippedTest.moduleOf(skipped.group(1))) : Optional.empty();
+        String stripped = line.strip();
+        Matcher skipped = SKIPPED_TEST.matcher(stripped);
+        if (skipped.matches()) {
+            return Optional.of(SkippedTest.moduleOf(skipped.group(1)));
+        }
+        Matcher passed = PASSED_NODE_LINE.matcher(stripped);
+        if (passed.matches()) {
+            String path = passed.group(1) != null ? passed.group(1) : passed.group(2);
+            return Optional.of(SkippedTest.moduleOf(path));
+        }
+        Matcher progress = PYTEST_PROGRESS_LINE.matcher(stripped);
+        return progress.matches() ? Optional.of(SkippedTest.moduleOf(progress.group(1))) : Optional.empty();
     }
 
     /**

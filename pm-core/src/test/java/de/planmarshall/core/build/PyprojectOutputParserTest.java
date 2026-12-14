@@ -159,6 +159,78 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
                         "The short summary still supplies the counts"));
     }
 
+    @Test
+    @DisplayName("passing module is not missing when another module fails")
+    void passingModuleCoversItselfBesideSiblingFailure() {
+        var logText = """
+                b/test_b.py::test_ok PASSED
+                FAILED a/test_a.py::test_fail - AssertionError: boom
+                1 passed, 1 failed in 0.12s
+                """;
+
+        var build = PyprojectOutputParser.parse(logText);
+
+        assertEquals(PopulationCheck.Verdict.PASS,
+                PopulationCheck.evaluate(build.examinedPopulation(), List.of("a", "b")).verdict(),
+                "passing module b is recorded beside a");
+    }
+
+    @Test
+    @DisplayName("verbose or progress passing run names modules while quiet summary stays unknown")
+    void verbosePassingRunIsMeasuredAndQuietSummaryRemainsUnknown() {
+        var verbosePass = PyprojectOutputParser.parse("mod_b/test_b.py::test_ok PASSED\n1 passed in 0.04s\n");
+        var progressPass = PyprojectOutputParser.parse("tests/unit/test_u.py .. [100%]\n2 passed in 0.04s\n");
+        var quietPass = PyprojectOutputParser.parse("4 passed in 0.09s\n");
+
+        assertAll(
+                () -> assertEquals(PopulationCheck.Verdict.PASS,
+                        PopulationCheck.evaluate(verbosePass.examinedPopulation(), List.of("mod_b")).verdict(),
+                        "verbose passing test names its module"),
+                () -> assertEquals(List.of("tests"),
+                        ((ExaminedPopulation.Measured) progressPass.examinedPopulation()).modules(),
+                        "progress line reads first path segment"),
+                () -> assertEquals(ExaminedPopulation.Unknown.INSTANCE, quietPass.examinedPopulation(),
+                        "quiet summary prints no path and stays unknown"));
+    }
+
+    @Test
+    @DisplayName("ruff and mypy findings record module population without claiming tests ran")
+    void ruffAndMypyRecordModuleWithoutTestEvidence() {
+        var ruffOnly = PyprojectOutputParser.parse("lint_pkg/mod.py:4:1: F401 unused import\n");
+        var mypyOnly = PyprojectOutputParser.parse("type_pkg/mod.py:5: error: incompatible type\n");
+
+        assertAll(
+                () -> assertEquals(List.of("lint_pkg"),
+                        ((ExaminedPopulation.Measured) ruffOnly.examinedPopulation()).modules(),
+                        "ruff finding names its module label"),
+                () -> assertNull(ruffOnly.testCounts(), "ruff finding alone carries no test count"),
+                () -> assertEquals(List.of("type_pkg"),
+                        ((ExaminedPopulation.Measured) mypyOnly.examinedPopulation()).modules(),
+                        "mypy finding names its module label"),
+                () -> assertNull(mypyOnly.testCounts(), "mypy finding alone carries no test count"));
+    }
+
+    @Test
+    @DisplayName("pytest names top-level segment for tests/unit and shared packages directory")
+    void pytestNestedTestsUnitAndSharedPackagesLabels() {
+        var logText = """
+                tests/unit/test_core.py::test_ok PASSED
+                packages/a/test_a.py::test_ok PASSED
+                packages/b/test_b.py::test_ok PASSED
+                3 passed in 0.08s
+                """;
+
+        var build = PyprojectOutputParser.parse(logText);
+
+        assertAll(
+                () -> assertEquals(List.of("packages", "tests"),
+                        ((ExaminedPopulation.Measured) build.examinedPopulation()).modules(),
+                        "pytest reads the first path segment"),
+                () -> assertEquals(List.of("src"),
+                        PopulationCheck.evaluate(build.examinedPopulation(), List.of("src")).missingModules(),
+                        "unmapped src misses tests label"));
+    }
+
     @Override
     ParsedBuild parse(String logText) {
         return PyprojectOutputParser.parse(logText);

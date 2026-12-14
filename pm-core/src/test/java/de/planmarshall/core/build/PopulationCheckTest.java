@@ -180,6 +180,7 @@ class PopulationCheckTest {
             var log = """
                     [INFO] Building pm-parent 1.0-SNAPSHOT
                     [INFO] Building pm-core 1.0-SNAPSHOT [2/4]
+                    [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
                     [INFO] Building jar: /w/pm-core/target/pm-core-1.0-SNAPSHOT.jar
                     [INFO] Building pm-provider-git 1.0-SNAPSHOT [3/4]
                     [INFO] Reactor Summary for pm-parent 1.0-SNAPSHOT:
@@ -204,6 +205,7 @@ class PopulationCheckTest {
         @DisplayName("a skipped reactor row names no examined module")
         void mavenSkippedRowIsNoModule() {
             var log = """
+                    [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
                     [INFO] Reactor Summary for pm-parent 1.0-SNAPSHOT:
                     [INFO]
                     [INFO] pm-parent ......................................... SUCCESS [  0.2 s]
@@ -228,6 +230,7 @@ class PopulationCheckTest {
         void mavenProjectNameMayCarryPunctuation() {
             var log = """
                     [INFO] Building Example: Core 1.0
+                    [INFO] Compiling 1 source file with javac
                     [INFO] Building jar: /w/core/target/core-1.0.jar
                     [INFO] Building tar: /tmp/release bundle.tar
                     [INFO] Building jar: C:\\work\\release bundle.jar
@@ -254,6 +257,7 @@ class PopulationCheckTest {
         @DisplayName("a Maven 4 error-level reactor row names its failed module")
         void mavenErrorRowNamesItsModule() {
             var log = """
+                    [INFO] Tests run: 2, Failures: 2, Errors: 0, Skipped: 0
                     [ERROR] pm-core .................................................. FAILURE [  0.953 s]
                     [ERROR] pm-provider-git .......................................... FAILURE [  0.388 s]
                     [INFO] BUILD FAILURE
@@ -268,6 +272,7 @@ class PopulationCheckTest {
         void lifecycleLineWithDotRunRecordsOneLabel() {
             var log = """
                     [INFO] Building Example ... Core 1.0
+                    [INFO] Compiling 1 source file with javac
                     [INFO] BUILD SUCCESS
                     """;
 
@@ -279,6 +284,7 @@ class PopulationCheckTest {
         @DisplayName("a project name with a dot run keeps its row")
         void mavenDottedNameKeepsItsRow() {
             var log = """
+                    [INFO] Compiling 1 source file with javac
                     [INFO] Example...Core ........ SUCCESS [  1.0 s]
                     [INFO] BUILD SUCCESS
                     """;
@@ -313,8 +319,8 @@ class PopulationCheckTest {
 
             var build = GradleOutputParser.parse(log);
 
-            assertEquals(List.of("pm-core", "pm-provider-git", "root"), modules(build),
-                    "the task paths name the modules, the root project as root");
+            assertEquals(List.of("pm-core", "pm-providers:pm-provider-git", "root"), modules(build),
+                    "the task paths keep nested segments and root");
         }
 
         @Test

@@ -47,28 +47,37 @@ outline had to reuse it for the examined population or record here why the popul
   an input value — the caller computes it through the module roots and the build map (PLAN-AR-02's `OwningModule`) — so
   the check reads no worktree, store or process. The verdict is `PASS`, `MISSING_MODULES` (naming every footprint module
   the population does not cover, sorted) or `UNKNOWN`; an unknown population never passes, whatever the footprint.
-* *Each parser reads the module labels its own log prints, and nothing more.*
+* *Each parser reads the module labels its own log prints only when compilation or test execution actually occurred.*
 ** Maven: the lifecycle lines (`[INFO] Building <name> <version>`, with Maven's `[i/n]` reactor index) and the reactor
-   summary rows; a row whose outcome is `SKIPPED` is no examined module, because a resumed reactor (`-rf`) lists the
-   modules it did not build that way, while a `FAILURE` row was built. Maven's packaging lines are recognised by the
-   path their remainder carries ({@code Building jar: /…}, {@code tar: /…}, also with Windows separators), so no
-   archiver's output vocabulary is mirrored, while a project name may carry punctuation ({@code Example: Core}) and is
+   summary rows, gated by evidence that the run compiled or tested code (`Compiling N source file` or compiler
+   plugin execution without `Nothing to compile`, or `Tests run:` / surefire / failsafe execution without `Tests are
+   skipped.`); a `clean`, `validate`, or `package -DskipTests` log that compiles and tests nothing therefore yields
+   `Unknown` rather than passing a footprint. A row whose outcome is `SKIPPED` is no examined module, because a resumed
+   reactor (`-rf`) lists the modules it did not build that way, while a `FAILURE` row was built. Maven's packaging lines
+   are recognised by the path their remainder carries (`Building jar: /…`, `tar: /…`, also with Windows separators), so
+   no archiver's output vocabulary is mirrored, while a project name may carry punctuation (`Example: Core`) and is
    kept as Maven printed it. The label is Maven's project name, the name the reactor itself reports.
-** Gradle: a `> Task :<project>:<task>` line whose task compiles or tests code — `compile…`, or a test task (`test` and
-   the `…Test` tasks such as `integrationTest`, never a cleaning task such as `cleanTest`) — module = the last segment of
-   the project path; the root project's tasks (`:test`) are `root`. The task's outcome suffix (`FAILED`, `UP-TO-DATE`) is
-   irrelevant to the label, and a task that neither compiles nor tests (`:app:clean`, `:app:jar`) examines no module and
-   names none, so a log of only such tasks stays `Unknown`. The skipped-test context reads the same test-task predicate, so
-   the two derivations cannot disagree.
-** Jest: every `PASS`/`FAIL` suite header, module = the first non-empty segment of the suite path, and `root` when the path
-   carries no directory segment (a root-level suite file names no module).
-** pyproject: every path a detected tool prints (a mypy or ruff finding, a pytest failure, error or skip), module = the
-   same first non-empty segment, `root` for a path without one.
-** Jest: every `PASS`/`FAIL` suite header, module = the first non-empty segment of the suite path.
-** pyproject: every path a detected tool prints (a mypy or ruff finding, a pytest failure, error or skip), module = the
-   same first non-empty segment.
-  The Jest and pyproject labels are the derivation `SkippedTest.moduleOf` already states (ADR `core-build/018`), so a
-  suite and a test skipped in it cannot land on two labels.
+** Gradle: an executed `> Task :<project>:<task>` line whose task compiles or tests code — `compile…`, or a test task
+   (`test` and the `…Test` tasks such as `integrationTest`, never a cleaning task such as `cleanTest`) — excluding
+   `SKIPPED` and `NO-SOURCE` outcomes; module = the full project path without the leading colon (`:a:core:test` ->
+   `a:core`, `:b:core:test` -> `b:core`, never collapsing equal last segments), and the root project's tasks (`:test`)
+   are `root`. A run with `-x test` that printed only compile tasks marks those modules as compiled (so compile-only runs
+   can satisfy a compile population check) while certifying no test execution; non-executed outcomes (`NO-SOURCE`,
+   `SKIPPED`) and cleaning/packaging tasks (`:app:clean`, `:app:jar`) examine no module and name none. The
+   skipped-test context reads the same test-task predicate and non-executed exclusion, so the two derivations agree.
+** Jest: each `PASS` suite header, and each `FAIL` suite header whose block did not fail before running a test (never
+   `Test suite failed to run`, empty-suite errors, or a `FAIL` header without executed tests), module = the first
+   non-empty segment of the suite path (`root` when the path carries no directory segment). A suite under `tests/unit/`
+   for a footprint module `src` therefore yields the label `tests`, and suites under `packages/a` and `packages/b`
+   share the single label `packages`.
+** pyproject: every path printed by mypy, ruff, or pytest — including verbose `PASSED` lines and per-file progress
+   lines in addition to `FAILED`, `ERROR`, and `SKIPPED` lines — mapped by its first non-empty segment (`root` for a
+   path without one), so a passed module is not marked missing beside a failing sibling. However, a quiet/summary-only
+   pytest run (`4 passed in 0.09s`, emitting no file paths) can never pass `PopulationCheck` because `pytest` prints no
+   paths for it to inspect and leaves the population `Unknown`; ruff and mypy findings name examined static-analysis
+   modules only and are never evidence that a test ran. The Jest and pyproject labels follow `SkippedTest.moduleOf`
+   (ADR `core-build/018`), so a suite/test under `tests/unit/` gives `tests` and `packages/a` beside `packages/b` both
+   share `packages`.
 * *The population is module-level, never file-level.* The logs name projects and the paths of tests they ran; a
   source-file inventory of what was compiled is not derivable from them, so none is recorded and none is faked. The four
   remaining build parsers — npm errors, TypeScript, ESLint and TAP — carry no module at all and record `Unknown` by

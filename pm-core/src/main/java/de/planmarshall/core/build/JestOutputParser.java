@@ -65,6 +65,12 @@ public class JestOutputParser {
     /** Jest's verbose line for a test it skipped, {@code ○ skipped <name>}. */
     private static final String SKIPPED_MARKER = "○ skipped";
 
+    private static final String SUITE_FAILED_TO_RUN = "Test suite failed to run";
+
+    private static final String EMPTY_SUITE_MARKER = "must contain at least one test";
+
+    private static final String PASS_PREFIX = "PASS";
+
     /** Jest's suite header, {@code PASS <path>}, optionally followed by its timing in parentheses. */
     private static final Pattern SUITE_HEADER = Pattern.compile("^\\s*(?:PASS|FAIL)\\s+(\\S+)(?:\\s+\\(.*\\))?\\s*$");
 
@@ -117,24 +123,67 @@ public class JestOutputParser {
     }
 
     /**
-     * Reads the modules the log says Jest examined: each {@code PASS} or {@code FAIL} suite header names the suite file,
-     * and its module label is the first non-empty path segment, the same derivation the skipped tests use (ADR {@code
-     * core-build/018}). A log with no suite header names no module, so the population is {@link
-     * ExaminedPopulation.Unknown}; a source-file inventory is not derivable from a Jest log and is not faked (ADR {@code
-     * core-build/019}).
+     * Reads the modules the log says Jest examined: each {@code PASS} suite header, and each {@code FAIL} suite header
+     * whose block did not fail to load/run before executing any test (never {@code Test suite failed to run},
+     * empty-suite errors, or a {@code FAIL} header with zero executed test evidence); each suite's module label is its
+     * first non-empty path segment via {@link SkippedTest#moduleOf(String)} (ADR {@code core-build/018}). A log with no
+     * examined suite header names no module, so the population is {@link ExaminedPopulation.Unknown}; a source-file
+     * inventory is not derivable from a Jest log and is not faked (ADR {@code core-build/019}).
      *
      * @param lines the bounded log lines
      * @return the module labels the log named, in log order
      */
     static List<String> examinedModules(List<String> lines) {
+        boolean hasExecutedTestsSummary = hasExecutedTestsSummary(lines);
         var modules = new ArrayList<String>();
+        @Nullable String pendingFailModule = null;
+        boolean failSawExecutedTest = false;
+        boolean failRejected = false;
         for (String line : lines) {
+            String stripped = line.strip();
             Matcher header = SUITE_HEADER.matcher(line);
             if (header.matches()) {
-                modules.add(SkippedTest.moduleOf(header.group(1)));
+                if (pendingFailModule != null && !failRejected && (failSawExecutedTest || hasExecutedTestsSummary)) {
+                    modules.add(pendingFailModule);
+                }
+                pendingFailModule = null;
+                failSawExecutedTest = false;
+                failRejected = false;
+                String module = SkippedTest.moduleOf(header.group(1));
+                if (stripped.startsWith(PASS_PREFIX)) {
+                    modules.add(module);
+                } else {
+                    pendingFailModule = module;
+                }
+                continue;
+            }
+            if (pendingFailModule != null) {
+                if (stripped.contains(SUITE_FAILED_TO_RUN) || stripped.contains(EMPTY_SUITE_MARKER)) {
+                    failRejected = true;
+                } else if (stripped.startsWith(TEST_MARKER)) {
+                    failSawExecutedTest = true;
+                } else if (stripped.startsWith(TESTS_PREFIX) || stripped.startsWith(SUITES_PREFIX)) {
+                    if (!failRejected && (failSawExecutedTest || hasExecutedTestsSummary)) {
+                        modules.add(pendingFailModule);
+                    }
+                    pendingFailModule = null;
+                }
             }
         }
+        if (pendingFailModule != null && !failRejected && (failSawExecutedTest || hasExecutedTestsSummary)) {
+            modules.add(pendingFailModule);
+        }
         return List.copyOf(modules);
+    }
+
+    private static boolean hasExecutedTestsSummary(List<String> lines) {
+        for (String line : lines) {
+            Matcher matcher = SUMMARY.matcher(line);
+            if (matcher.find() && parseCount(matcher.group(4)) > 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

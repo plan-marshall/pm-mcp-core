@@ -200,6 +200,60 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertEquals(BuildStatus.FAILURE, build.status(), "The failing summary is still red"));
     }
 
+    @Test
+    @DisplayName("FAIL header of a suite that executed no test is not an examined module")
+    void failHeaderWithoutExecutedTestsIsNotExamined() {
+        var crashedOnly = JestOutputParser.parse("""
+                FAIL src/broken.test.ts
+                  ● Test suite failed to run
+
+                    Cannot find module './missing'
+
+                Test Suites: 1 failed, 1 total
+                Tests:       0 total
+                """);
+        var mixedWithPass = JestOutputParser.parse("""
+                PASS app/ok.test.ts
+                FAIL crashed/bad.test.ts
+                  ● Test suite failed to run
+
+                    SyntaxError
+
+                Tests:       2 passed, 2 total
+                """);
+        var standaloneFail = JestOutputParser.parse("FAIL empty/no_tests.test.ts\n");
+
+        assertAll(
+                () -> assertEquals(ExaminedPopulation.Unknown.INSTANCE, crashedOnly.examinedPopulation(),
+                        "suite crash with no tests is unknown"),
+                () -> assertEquals(List.of("app"),
+                        ((ExaminedPopulation.Measured) mixedWithPass.examinedPopulation()).modules(),
+                        "crashed FAIL suite excluded beside PASS"),
+                () -> assertEquals(ExaminedPopulation.Unknown.INSTANCE, standaloneFail.examinedPopulation(),
+                        "FAIL header without test run is unknown"));
+    }
+
+    @Test
+    @DisplayName("Jest names top-level segment for tests/unit and shared packages directory")
+    void jestTestsUnitAndSharedPackagesLabels() {
+        var logText = """
+                PASS tests/unit/core.test.ts
+                PASS packages/a/index.test.ts
+                PASS packages/b/index.test.ts
+                Tests:       3 passed, 3 total
+                """;
+
+        var build = JestOutputParser.parse(logText);
+
+        assertAll(
+                () -> assertEquals(List.of("packages", "tests"),
+                        ((ExaminedPopulation.Measured) build.examinedPopulation()).modules(),
+                        "Jest reads the first path segment"),
+                () -> assertEquals(List.of("src"),
+                        PopulationCheck.evaluate(build.examinedPopulation(), List.of("src")).missingModules(),
+                        "unmapped src misses tests label"));
+    }
+
     @Override
     ParsedBuild parse(String logText) {
         return JestOutputParser.parse(logText);
