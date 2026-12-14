@@ -57,6 +57,8 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-14 — **ZWJ stays refused** (operator: "A", handle-open item 3): `HiddenCharacters` keeps refusing U+200D as `Cf`; the watch item that lists the joined emoji sequence as written unchanged is corrected to "refused", as PLAN-CL-92 deliverable 5 (documentation only). An emoji sequence that must be shown goes in a code block.
+
 - 2026-12-14 — **Chat-epic extraction: wait** (operator: "A", handle-open item 2). The chat plans (PLAN-CL-75, -76 and those that follow them) stay in this epic while PLAN-CL-40, -59, -33 and -43 are unshipped. Follow-up named: re-check the extraction once PLAN-CL-40 and PLAN-CL-59 have shipped.
 
 - 2026-12-14 — **Chat-contract answers of the `ui-improvements` epic go to the owning outline** (operator: "A", handle-open item 1): the three open answers are R07 decisions of PLAN-CL-76 (PLAN-CL-34 points to it), asked at its outline; no new plan, no new deliverable. Follow-up named: send the reply to the sender after that outline.
@@ -133,7 +135,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - L3-2 (arguable): `MailboxDelivery.originRefusal` skips the epic-ownership gate on an unreadable target status where `OutboxSend` refuses. Carried by PLAN-CL-91 deliverable 4 (operator decision owed at its outline).
   - L2-3: ADR `core-store/101` calls `PM-WATCH-STORE-32` deleted; it is narrowed. Carried by PLAN-CL-91 deliverable 1.
   - L1-1: the closed envelope top level omits `size_before_fix` and `size_at_landing`. Owned by PLAN-CL-85 deliverable 4 (it gives the fix-balance member its shape); nothing added.
-  - Open for the operator: the lane's ZWJ question (`HiddenCharacters` refuses ZWJ as `Cf`, against the watch item's matched control).
+  - The lane's ZWJ question (`HiddenCharacters` refuses ZWJ as `Cf`, against the watch item's matched control) was decided 2026-12-14 (handle-open item 3, operator: "A"): the refusal stays and the watch item is corrected, as PLAN-CL-92 deliverable 5.
   [keep: open_item — the PLAN-CL-81 majors are carried by the staged plans PLAN-CL-91 and PLAN-CL-85 until they land]
 - **PLAN-CL-70 landing, layers 1, 2 and 3 (2026-12-13; `landings/PLAN-CL-70.md`)**: three majors in merged code and tests, placed on the operator's standing leftover rule (no staged plan owned the profile verification stages, so the shared leftover plan PLAN-CL-92 was staged).
   - The stale-refusal form fails a correct harness: the stale job resumes the first job's real session after `delay + 1` seconds, a harness with a session limit of hours continues it, and the stage reports `resume_did_not_fail` (`ResumabilityStage.java:169`, `ResumabilityEvaluation.java:77-93`). The spec's clause was not decidable as worded; the lane disclosed it.
