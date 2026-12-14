@@ -1,4 +1,4 @@
-= ADR 111: The chat record is one file per subject at the transcript's location
+= ADR core-store/112: The chat record is one file per subject at the transcript's location
 :nofooter:
 
 == Status

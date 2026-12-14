@@ -3919,5 +3919,5 @@ Tested by `ChatRecordStoreTest` (each subject's location, the one-open-chat rule
 closed chat minting a new id, one record per subject and round trip, scope mismatch and dangling-link refusals),
 `ChatRecordSchemaParityTest` and `ChatIdTest` in `core.id`.
 
-link:../adr/core-store/111-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/111]:
+link:../adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112]:
 one record per subject at the transcript's location, with one mapping.

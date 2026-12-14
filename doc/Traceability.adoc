@@ -1639,7 +1639,7 @@ link:../pm-core/doc/developer/core-store.adoc#_chat_records[Scope Stores Develop
 link:../pm-workflow/doc/adr/workflow-chat/001-the-chat-subjects-and-their-routing-table.adoc[ADR workflow-chat/001],
 link:../pm-workflow/doc/adr/workflow-chat/002-the-hosted-chat-is-one-instance-per-subject.adoc[ADR workflow-chat/002],
 link:../pm-core/doc/adr/core-id/002-chat-and-turn-identifiers.adoc[ADR core-id/002],
-link:../pm-core/doc/adr/core-store/111-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/111]
+link:../pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112]
 
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides
