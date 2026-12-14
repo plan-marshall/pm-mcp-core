@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -114,13 +115,13 @@ class ReportServiceTest {
                             planReports(list, plan).stream().map(ReportLinks::reportId).toList(),
                             "one plan's reports are ordered newest first"),
                     () -> assertTrue(projectEpics(list, project).stream()
-                            .anyMatch(group -> epic.equals(group.epicId())),
+                                    .anyMatch(group -> epic.equals(group.epicId())),
                             "an epic's report is grouped under its epic"),
                     () -> assertTrue(list.reports().stream()
-                            .noneMatch(links -> links.reportId().equals(projects.reportId())),
+                                    .noneMatch(links -> links.reportId().equals(projects.reportId())),
                             "the report marked read is not listed"),
                     () -> assertTrue(list.reports().stream()
-                            .anyMatch(links -> links.reportId().equals(elsewhere.reportId())),
+                                    .anyMatch(links -> links.reportId().equals(elsewhere.reportId())),
                             "another project's report is listed under its own project"),
                     () -> {
                         var links = reportOf(list, older.reportId());
@@ -136,7 +137,7 @@ class ReportServiceTest {
 
         @Test
         @DisplayName("resolves a report whose subject the cleanup deleted to the deletion with its date")
-        void deletedSubject() throws IOException {
+        void deletedSubject() throws Exception {
             var project = identifier("project");
             var plan = identifier("plan");
             var deletedAt = Instant.parse("2026-12-05T12:00:00Z");
@@ -164,12 +165,12 @@ class ReportServiceTest {
 
             assertAll("the detail link",
                     () -> assertEquals(detail, list.reports().stream()
-                            .filter(links -> links.report().kind() == ReportKind.PLAN_STARTED).findFirst()
-                            .orElseThrow().detail().orElseThrow(),
+                                    .filter(links -> links.report().kind() == ReportKind.PLAN_STARTED).findFirst()
+                                    .orElseThrow().detail().orElseThrow(),
                             "the report with a detail carries its path"),
                     () -> assertTrue(list.reports().stream()
-                            .filter(links -> links.report().kind() == ReportKind.PROJECT_RELEASED).findFirst()
-                            .orElseThrow().detail().isEmpty(),
+                                    .filter(links -> links.report().kind() == ReportKind.PROJECT_RELEASED).findFirst()
+                                    .orElseThrow().detail().isEmpty(),
                             "the report of a kind without a detail carries none"));
         }
     }
@@ -326,8 +327,8 @@ class ReportServiceTest {
                     () -> assertEquals(1, last.reports().size(), "the last page holds the remaining report"),
                     () -> assertNull(last.nextCursor(), "the last page names no further cursor"),
                     () -> assertEquals(expected, List.of(first, second, last).stream()
-                            .flatMap(page -> page.reports().stream())
-                            .map(ReportLinks::reportId).toList(),
+                                    .flatMap(page -> page.reports().stream())
+                                    .map(ReportLinks::reportId).toList(),
                             "the pages hold every report once, newest first"),
                     () -> assertEquals(4, first.unreadCount(), "the page reports the unread count"));
         }
@@ -438,7 +439,7 @@ class ReportServiceTest {
         Files.createDirectories(directory);
         var tombstone = ("{\"format_version\":1,\"plan_id\":\"%s\",\"title\":\"t\",\"outcome\":\"merged\","
                 + "\"ended_at\":\"%s\",\"deleted_at\":\"%s\",\"job_id\":\"l-0123456789abcdef\"}")
-                        .formatted(planId, FIRST, deletedAt);
+                .formatted(planId, FIRST, deletedAt);
         Files.writeString(directory.resolve(ReportLinks.TOMBSTONE), tombstone, StandardCharsets.UTF_8);
     }
 

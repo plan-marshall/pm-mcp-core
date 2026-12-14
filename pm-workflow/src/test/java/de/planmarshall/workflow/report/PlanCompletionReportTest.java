@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -203,7 +204,7 @@ class PlanCompletionReportTest {
 
         @Test
         @DisplayName("an archived plan yields the same report as when it ended")
-        void archivedPlanYieldsTheSameReport() throws IOException {
+        void archivedPlanYieldsTheSameReport() throws Exception {
             var planId = identifier("plan");
             writePlan(planId, "completed", "returned", "returned", List.of(waitRow(WaitReason.PAUSED, 1_000L)));
             var live = read(planId);
@@ -231,7 +232,7 @@ class PlanCompletionReportTest {
 
         @Test
         @DisplayName("a plan the cleanup deleted answers its tombstone")
-        void deletedPlanAnswersItsTombstone() throws IOException {
+        void deletedPlanAnswersItsTombstone() throws Exception {
             var planId = identifier("plan");
             var deletedAt = ENDED.plusSeconds(86_400);
             var directory = store.directory(ProjectStore.Directory.ARCHIVE).resolve(planId);

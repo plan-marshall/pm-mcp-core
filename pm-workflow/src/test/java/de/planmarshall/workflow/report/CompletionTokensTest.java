@@ -29,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -138,7 +139,7 @@ class CompletionTokensTest {
                     () -> assertEquals(UsageAggregate.of(List.of(rows.getFirst(), unmeasured)), implementer.usage(),
                             "the role's figure is the aggregate of the role's rows"),
                     () -> assertEquals(UsageAggregate.of(List.of(rows.get(1))), population.byModelAndHarness().get(
-                            new UsageAggregate.ModelHarness(MODEL_B, HARNESS, HARNESS + "-1")),
+                                    new UsageAggregate.ModelHarness(MODEL_B, HARNESS, HARNESS + "-1")),
                             "the model and harness figure is the aggregate of its rows"),
                     () -> assertEquals(UsageAggregate.of(List.of(rows.get(1))),
                             population.bySpendClass().get(SpendClass.NO_PRODUCT),
@@ -204,10 +205,10 @@ class CompletionTokensTest {
 
             assertAll("the section's members", () -> types.forEach(type -> assertAll(type.getSimpleName(),
                     () -> assertTrue(Arrays.stream(type.getRecordComponents()).map(RecordComponent::getName)
-                            .noneMatch(name -> names(forbidden, name)),
+                                    .noneMatch(name -> names(forbidden, name)),
                             "no component names cost, limit, budget or projection"),
                     () -> assertTrue(Arrays.stream(type.getDeclaredMethods()).map(Method::getName)
-                            .noneMatch(name -> names(forbidden, name)),
+                                    .noneMatch(name -> names(forbidden, name)),
                             "no method names cost, limit, budget or projection"))));
         }
 
@@ -224,7 +225,7 @@ class CompletionTokensTest {
 
         @Test
         @DisplayName("the figures of a plan are the same before and after a restart")
-        void sameFiguresAfterRestart() throws IOException {
+        void sameFiguresAfterRestart() throws Exception {
             var planId = identifier("plan");
             var file = base.resolve("metrics.json");
             Files.write(file, MetricsCodec.write(new MetricsCodec.Document(rows, List.of(), List.of(), List.of())));

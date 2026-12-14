@@ -21,9 +21,6 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.function.Function;
 
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.store.HarnessUsage.UnmeasuredReason;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsRow.CauseClass;
@@ -33,6 +30,8 @@ import de.planmarshall.core.store.UsageAggregate;
 import de.planmarshall.core.store.UsageAggregate.ModelHarness;
 import de.planmarshall.core.store.UsageAggregate.Population;
 import de.planmarshall.workflow.plan.PlanTokens;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The tokens section of a plan's completion report (PM-WF-14, Model Work § Usage Reporting &amp; Spend Classes): every
@@ -128,10 +127,10 @@ public record CompletionTokens(SortedMap<Population, PopulationTokens> populatio
      */
     @Builder
     public record PopulationTokens(Population population, UsageAggregate total,
-            SortedMap<Phase, UsageAggregate> byPhase, SortedMap<String, RoleUsage> byRole,
-            SortedMap<ModelHarness, UsageAggregate> byModelAndHarness,
-            SortedMap<SpendClass, UsageAggregate> bySpendClass,
-            SortedMap<CauseClass, UsageAggregate> byCauseClass, Coverage coverage) {
+    SortedMap<Phase, UsageAggregate> byPhase, SortedMap<String, RoleUsage> byRole,
+    SortedMap<ModelHarness, UsageAggregate> byModelAndHarness,
+    SortedMap<SpendClass, UsageAggregate> bySpendClass,
+    SortedMap<CauseClass, UsageAggregate> byCauseClass, Coverage coverage) {
 
         /** @throws NullPointerException if a value is {@code null} */
         public PopulationTokens {
@@ -201,7 +200,7 @@ public record CompletionTokens(SortedMap<Population, PopulationTokens> populatio
      */
     @Builder
     public record RoleUsage(String role, @Nullable String harness, @Nullable String model, @Nullable String effort,
-            UsageAggregate usage) {
+    UsageAggregate usage) {
 
         /** @throws NullPointerException if the role or the figure is {@code null} */
         public RoleUsage {
@@ -221,7 +220,7 @@ public record CompletionTokens(SortedMap<Population, PopulationTokens> populatio
      */
     @Builder
     public record Coverage(@Nullable Long totalTokens, boolean totalIsFloor, long unmeasuredTasks,
-            Map<UnmeasuredReason, Long> reasons) {
+    Map<UnmeasuredReason, Long> reasons) {
 
         /**
          * @throws NullPointerException     if the reasons are {@code null}

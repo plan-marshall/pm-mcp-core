@@ -15,8 +15,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.PlanLocation;
@@ -24,6 +22,7 @@ import de.planmarshall.core.store.ReportChannel;
 import de.planmarshall.core.store.ReportEvent;
 import de.planmarshall.core.store.ReportId;
 import de.planmarshall.core.store.ReportJournal;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The read side of the report journal (PM-WF-21, Runtime &amp; Interaction Model § Reports to the Operator): the unread
