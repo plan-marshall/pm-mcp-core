@@ -118,6 +118,19 @@ class FilesystemResidueSweepTest {
                     () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED
                             .equals(event.event())), "one removal record is written"));
         }
+
+        @Test
+        @DisplayName("lists the digest no longer the project's without removing it")
+        void listsTheOldDigest() throws IOException {
+            var old = daemon(digest('a'));
+
+            var candidates = sweep(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of(digest('b'))).list(projectId, NOW);
+
+            assertAll(
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals(digest('a'))),
+                            "the old digest is listed"),
+                    () -> assertTrue(Files.exists(old), "a listing removes nothing"));
+        }
     }
 
     @Nested
@@ -144,10 +157,14 @@ class FilesystemResidueSweepTest {
             }
             var directory = Files.createDirectories(base.resolve("run/jobs").resolve(jobId.value()));
             Files.writeString(directory.resolve("prompt.md"), "x");
+            var listed = sweep(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of()).list(projectId, NOW);
 
             sweep(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of()).run(projectId, NOW);
 
-            assertFalse(Files.exists(directory), "the ended job's directory is removed");
+            assertAll(
+                    () -> assertTrue(listed.stream().anyMatch(candidate -> candidate.id().equals(jobId.value())),
+                            "the ended job's directory is listed"),
+                    () -> assertFalse(Files.exists(directory), "the ended job's directory is removed"));
         }
     }
 
@@ -171,6 +188,21 @@ class FilesystemResidueSweepTest {
                     () -> assertFalse(Files.exists(temp.resolve("file.txt")), "the temporary file is removed"),
                     () -> assertFalse(Files.exists(file.resolve("link")), "the link is unlinked"),
                     () -> assertEquals("target", Files.readString(target), "the link's target is untouched"));
+        }
+
+        @Test
+        @DisplayName("lists a disposable temporary file without removing it")
+        void listsTheTemporaryFile() throws IOException {
+            var root = projectStore();
+            var temp = Files.createDirectories(root.resolve(".marshall/local/temp"));
+            var file = Files.writeString(temp.resolve("file.txt"), "x");
+
+            var candidates = sweep(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of()).list(projectId, NOW);
+
+            assertAll(
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals("file.txt")),
+                            "the temporary file is listed"),
+                    () -> assertTrue(Files.exists(file), "a listing removes nothing"));
         }
     }
 
@@ -209,6 +241,20 @@ class FilesystemResidueSweepTest {
                     () -> assertFalse(Files.exists(old), "the old rotated file is removed"),
                     () -> assertTrue(Files.exists(young), "the young rotated file is kept"),
                     () -> assertTrue(done.report().contains("removed 1"), "the step reports its count"));
+        }
+
+        @Test
+        @DisplayName("lists the old rotated file without removing it")
+        void listsTheOldFile() throws IOException {
+            var old = rotated(NOW.minus(AUDIT_RETAIN_DAYS + 1, java.time.temporal.ChronoUnit.DAYS),
+                    "audit-old.jsonl");
+
+            var candidates = sweep(SweepStep.Name.ROTATED_AUDIT_FILES, Set.of()).list(projectId, NOW);
+
+            assertAll(
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals("audit-old.jsonl")),
+                            "the old rotated file is listed"),
+                    () -> assertTrue(Files.exists(old), "a listing removes nothing"));
         }
 
         @Test

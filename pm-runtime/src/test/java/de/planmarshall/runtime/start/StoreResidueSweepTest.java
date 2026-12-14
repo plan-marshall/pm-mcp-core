@@ -293,6 +293,42 @@ class StoreResidueSweepTest {
                             sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).selection(),
                             "ended records are the retention kind"));
         }
+
+        @Test
+        @DisplayName("lists what the pass would remove and removes nothing")
+        void listsCandidates() throws IOException {
+            writeLines(store("findings.jsonl"), finding("F-1", "fixed", old()), finding("F-2", "fixed", young()));
+            writeLines(store("questions.jsonl"), question("Q-1", "answered", old()));
+            writeLines(store("decision-log.jsonl"), decision("D-0001", null, old()));
+            writeLines(store("screen-verdicts.jsonl"), verdict("f".repeat(64), old()));
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                var scope = de.planmarshall.core.store.ScopeTransaction.open(transaction, workspace, events::add,
+                        Clock.fixed(NOW, ZoneOffset.UTC));
+                scope.replace("workspace/metrics.json", MetricsCodec.write(new MetricsCodec.Document(
+                        List.of(MetricsRow.refused("qt-0123456789abcdef", "implementer", null,
+                                MetricsRow.Outcome.SUBMITTED, MetricsRow.SpendClass.SUBMITTED,
+                                MetricsRow.Population.MODEL_TASK, Instant.parse(old()))),
+                        List.of(), List.of(), List.of())));
+                scope.commit();
+            }
+
+            var candidates = sweep(SweepStep.Name.WORKSPACE_ROWS).list(projectId, NOW);
+
+            assertAll(
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals("F-1")),
+                            "the closed finding is listed"),
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals("Q-1")),
+                            "the answered question is listed"),
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals("D-0001")),
+                            "the closed decision is listed"),
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals("f".repeat(64))),
+                            "the screen verdict is listed"),
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.kind().contains("metrics")),
+                            "the task row is listed"),
+                    () -> assertTrue(Files.readString(store("findings.jsonl")).contains("\"F-1\""),
+                            "a listing removes nothing"));
+        }
     }
 
     @Nested
@@ -343,6 +379,26 @@ class StoreResidueSweepTest {
                     "the step should be done");
 
             assertEquals("ended records: none", outcome.report(), "an empty population says none");
+        }
+
+        @Test
+        @DisplayName("lists the ended task records without removing them")
+        void listsCandidates() {
+            var queue = QueueStore.ofProject(base, projectId, locks);
+            try {
+                Files.createDirectories(queue.directory());
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            var id = "qt-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+            queue.create(queueTask(id, Instant.parse(old())));
+
+            var candidates = sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).list(projectId, NOW);
+
+            assertAll(
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals(id)),
+                            "the ended task record is listed"),
+                    () -> assertTrue(queue.read(id).isPresent(), "a listing removes nothing"));
         }
     }
 }
