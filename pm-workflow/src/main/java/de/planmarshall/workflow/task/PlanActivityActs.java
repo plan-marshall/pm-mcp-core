@@ -20,6 +20,7 @@ import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.WorkerEndPort;
+import de.planmarshall.core.spi.WorkerEndPort.EndResult;
 import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PlanPauseRecord;
@@ -28,6 +29,7 @@ import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.TransactionJournal;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.workflow.engine.MergeSection;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -111,7 +113,7 @@ public final class PlanActivityActs {
         Objects.requireNonNull(planId, "planId");
         Objects.requireNonNull(at, "at");
         // The schema is checked before the plan is read, so both acts answer a malformed act the same way.
-        var pause = PlanPauseRecord.builder()
+        var requested = PlanPauseRecord.builder()
                 .point(point)
                 .requestedAt(at)
                 .reachedAt(PlanPauseRecord.NOW.equals(point) ? at : null)
@@ -120,6 +122,7 @@ public final class PlanActivityActs {
                 .build();
         var scope = JournalScope.plan(base, projectId, planId);
         var store = new WorkflowStatusStore(scope);
+        var draining = false;
         try (var lock = locks.openTransaction()) {
             lock.acquire(scope.lockKey());
             recover(lock, scope, planId);
@@ -131,15 +134,26 @@ public final class PlanActivityActs {
             if (activity.get() != WorkflowStatus.Activity.RUNNING) {
                 return new Result.Refused(PlanActRefusal.ACT_NOT_AVAILABLE, activity.get());
             }
+            // A pause at once in the merge section's non-waiting states does not cancel a running rebase or merge: the
+            // plan keeps the record pausing, drains the section, and holds when it leaves it. The section's waits hold
+            // at once like any other state.
+            draining = PlanPauseRecord.NOW.equals(point) && MergeSection.drains(status.state());
+            var pause = draining
+                    ? PlanPauseRecord.builder().point(point).requestedAt(at).reachedAt(null).channel(channel)
+                            .deviceId(deviceId).build()
+                    : requested;
             var transaction = ScopeTransaction.open(lock, scope, audit, clock, hook);
             store.write(transaction, status.withPause(pause).withUpdatedAt(at));
             transaction.owe(AuditEvent.planPaused(planId, point, channel, deviceId,
                     transaction.recordId().value()));
             transaction.commit();
         }
-        if (PlanPauseRecord.NOW.equals(point)) {
+        if (PlanPauseRecord.NOW.equals(point) && !draining) {
             protocol.pausePlan(planId, at);
-            workers.end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PAUSE_AT_ONCE, at));
+            if (workers.end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PAUSE_AT_ONCE, at))
+                    instanceof EndResult.Refused refused) {
+                return new Result.WorkersNotEnded(refused.reason());
+            }
         }
         return new Result.Done();
     }
@@ -222,7 +236,7 @@ public final class PlanActivityActs {
      *
      * @since 0.1
      */
-    public sealed interface Result permits Result.Done, Result.Refused {
+    public sealed interface Result permits Result.Done, Result.Refused, Result.WorkersNotEnded {
 
         /**
          * The act was written; the plan's activity changed as the act names.
@@ -230,6 +244,21 @@ public final class PlanActivityActs {
          * @since 0.1
          */
         record Done() implements Result {
+        }
+
+        /**
+         * The pause record was written, but the runtime refused the worker end it asked for: the plan is paused and the
+         * refusal is the caller's, never a silent success (the port promises that no request is silently ignored).
+         *
+         * @param reason why the runtime maps the request kind onto no end cause
+         * @since 0.1
+         */
+        record WorkersNotEnded(String reason) implements Result {
+
+            /** @throws NullPointerException if the reason is {@code null} */
+            public WorkersNotEnded {
+                Objects.requireNonNull(reason, "reason");
+            }
         }
 
         /**

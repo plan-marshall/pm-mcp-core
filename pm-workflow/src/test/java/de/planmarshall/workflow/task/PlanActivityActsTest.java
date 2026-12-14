@@ -11,8 +11,8 @@ package de.planmarshall.workflow.task;
 
 import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.createMock;
-import static org.easymock.EasyMock.expect;
-import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.expect;import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
@@ -128,11 +128,20 @@ class PlanActivityActsTest {
     }
 
     private WorkflowStatus status(String phase, @Nullable PlanPauseRecord pause) {
+        return statusBuilder(phase, STATE, pause).build();
+    }
+
+    private WorkflowStatus statusAt(String phase, String stateId) {
+        return statusBuilder(phase, stateId, null).build();
+    }
+
+    private WorkflowStatus.WorkflowStatusBuilder statusBuilder(String phase, String stateId,
+            @Nullable PlanPauseRecord pause) {
         return WorkflowStatus.builder()
                 .scopeType(JournalScopeType.PLAN)
                 .scopeId(PLAN)
                 .phase(phase)
-                .state(STATE)
+                .state(stateId)
                 .callStack(List.of())
                 .policyCounters(Map.of())
                 .waiverRequests(List.of())
@@ -143,8 +152,7 @@ class PlanActivityActsTest {
                 .createdAt(AT)
                 .phaseEnteredAt(AT)
                 .updatedAt(AT)
-                .retained(Map.of())
-                .build();
+                .retained(Map.of());
     }
 
     private PlanPauseRecord pause(@Nullable Instant reachedAt) {
@@ -223,6 +231,58 @@ class PlanActivityActsTest {
                 () -> assertEquals(PLAN, sent.planId(), "the request names the plan"),
                 () -> assertEquals(WorkerEndPort.PAUSE_AT_ONCE, sent.kind(), "the request is a pause at once"),
                 () -> assertEquals(AT.plusSeconds(1), sent.at(), "the request carries the act's instant"));
+        verify(workers);
+    }
+
+    @Test
+    @DisplayName("pause now surfaces a refused worker end and does not answer Done")
+    void pauseNowSurfacesRefusedWorkerEnd() {
+        writeStatus(status(RUNNING_PHASE, null));
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        expect(workers.end(anyObject())).andReturn(new WorkerEndPort.EndResult.Refused("kind_unmapped"));
+        replay(workers);
+
+        var result = acts(workers).pause(PLAN, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, AT.plusSeconds(1));
+
+        var notEnded = assertInstanceOf(PlanActivityActs.Result.WorkersNotEnded.class, result,
+                "a refused worker end is surfaced, never answered Done");
+        assertEquals("kind_unmapped", notEnded.reason(), "the port's reason reaches the caller");
+        verify(workers);
+    }
+
+    @Test
+    @DisplayName("pause now in the merge section leaves the plan pausing and cancels nothing")
+    void pauseNowInMergeSectionKeepsPausing() {
+        writeStatus(statusAt("phase-6-finalize", "finalize.merge-barrier"));
+        var workers = idlePort();
+
+        var result = acts(workers).pause(PLAN, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, AT.plusSeconds(1));
+
+        var stored = readStatus();
+        assertAll(
+                () -> assertEquals(new PlanActivityActs.Result.Done(), result, "the pause is carried out"),
+                () -> assertEquals(WorkflowStatus.Activity.PAUSING, stored.activity().orElseThrow(),
+                        "the merge section keeps the plan pausing"),
+                () -> assertEquals(AT.plusSeconds(1), stored.pauseRecord().orElseThrow().requestedAt(),
+                        "the request instant is the act's"));
+        verify(workers);
+    }
+
+    @Test
+    @DisplayName("pause now at the merge path's evidence wait holds at once")
+    void pauseNowAtMergeWaitHolds() {
+        writeStatus(statusAt("phase-6-finalize", "finalize.merge-evidence-wait"));
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        expect(workers.end(anyObject())).andReturn(new WorkerEndPort.EndResult.Ended(0));
+        replay(workers);
+
+        var result = acts(workers).pause(PLAN, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, AT.plusSeconds(1));
+
+        var stored = readStatus();
+        assertAll(
+                () -> assertEquals(new PlanActivityActs.Result.Done(), result, "the pause is carried out"),
+                () -> assertEquals(WorkflowStatus.Activity.PAUSED, stored.activity().orElseThrow(),
+                        "a wait outside the mutex holds at once"));
         verify(workers);
     }
 

@@ -1,0 +1,56 @@
+= ADR workflow-engine 030: The Pause Drains Only the Non-Waiting Merge States
+
+:nofooter:
+
+== Status
+
+Accepted. It narrows ADR workflow-engine/029, whose conservative `finalize.merge` prefix it replaces.
+
+== Date
+
+2026-12-14
+
+== Context
+
+ADR workflow-engine/029 held that the engine recognises the rebase-to-merge section by the state identifier's prefix
+`finalize.merge` and drains every state of the section before a pause at `now` holds, because it sees no merge lease.
+The prefix also matches the section's waits — `finalize.merge-evidence-wait`, `finalize.merge-queue-wait`,
+`finalize.merge-queue-exit`, `finalize.merge-refused` and `finalize.merge-lease-interrupted` — which the phase
+workflow says hold no merge mutex. A plan paused at `now` in one of them therefore kept routing events and could merge
+its pull request while the operator saw it paused.
+
+== Decision
+
+* *The section is the explicit non-waiting set.* `MergeSection.STATES` names `finalize.merge-sync`,
+  `finalize.merge-barrier`, `finalize.merge-dispatch` and `finalize.merge-gate`; `MergeSection.drains` is the one
+  predicate. The engine drains these states and holds when the plan leaves the section; the waits hold at once as any
+  other state does.
+* *The pause act reads the same set.* A pause at `now` in one of the four states writes the record `pausing`
+  (`reached_at` open), withdraws no task and cancels no job: the running rebase or merge drains, and the engine stamps
+  `reached_at` at the hold that leaves the section.
+* *A wait holds at once.* A pause at `now` in any other state, the section's waits among them, is `paused` at the
+  act's instant and no job starts in it.
+* *The worker end is not silent.* The act inspects `WorkerEndPort.EndResult`; a `Refused` is answered as
+  `WorkersNotEnded` with the port's reason, never as `Done`.
+
+== Alternatives Considered
+
+* *Keep the prefix and special-case the waits.* Refused: two predicates for one section would drift, and the waits are
+  the larger and more common part.
+* *Name the lease-held subset in the engine.* Refused in ADR 029 for the engine's lack of the lease; the explicit set
+  names the states the phase workflow itself declares as the mutex-holding part, not a lease the engine cannot read.
+
+== Consequences
+
+* A plan paused at `now` inside a merge wait stops immediately and routes no event; the merge is not completed from a
+  paused plan.
+* A unit that names its merge states otherwise declares no section, and a pause holds at once as at any other state.
+* The pause act and the engine read one set, `MergeSection.STATES`.
+
+== Source
+
+* Pull request of `PLAN-CL-16`; the PLAN-CL-14 landing, majors F2, F3 and F4.
+* link:../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § Merge
+  Path].
+* link:../../../doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#plan-pause[Runtime Lifecycle §
+  Pausing and Starting a Plan].
