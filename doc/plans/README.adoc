@@ -101,12 +101,6 @@ The register of everything this repository owes to, or waits for from, another r
 |`epic-ledger-records`; `project-onboarding-unit`; `start-source-intake` (coupling: its rate limits, documents copy or move, source directory and move at creation, screening, failing closed, and claimed lesson build on the setup gate, the sources as a list, and the other sources built here; recorded on this edge, not as a reverse dependency)
 |Milestones 7, 10, and 12; the client work of `pm-mcp-clients`
 
-|link:forgejo-provider.adoc[`forgejo-provider`]
-|Codeberg and Forgejo as a provider
-|`open`
-|`ci-contract-finalize-operations` (the `behind` member of `ci.pr-observe`)
-|Milestone 6; the client work of `pm-mcp-clients`
-
 |link:recipe-workflows.adoc[`recipe-workflows`]
 |A recipe is a workflow
 |`open`

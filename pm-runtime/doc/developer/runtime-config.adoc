@@ -175,6 +175,22 @@ including a recheck on which no probe would run, a declined consent or a documen
    runtime-credentials/001], link:../adr/runtime-credentials/002-credentials-store-written-only-through-credential-store-choice.adoc[002])
    and takes none from a caller. A writer that mixes the two would answer a conflict that no caller can resolve.
 
+== The Cleanup Settings
+
+`CleanupSettings` resolves the five cleanup durations, the cleanup reminder and the four retention periods of one
+project, each with the level it came from (`project`, `machine`, `default`). The three plan-level durations
+(`plans_after_days`, `epics_after_days`, `logs_after_days`) and the four retention periods are per-project values; a
+project value wins over the machine's through `ProjectValueProposal`, the one rule of ADR `core-config/010`.
+`reports_after_days`, `unenrolled_after_days` and `remind_after_days` belong to the machine alone, so a project value of
+one is refused. Every value is checked against the compiled domain of its key from `EffectiveConfigKeys`: a cleanup
+duration is 7 days or more or `never`, a retention period 0 or more, the reminder at least 1. The compiled cleanup
+defaults come from `CleanupDuration` and `CleanupDurations`; the four retention defaults are the specification's, named
+in this resolver until the configuration model of PLAN-CL-86 supplies its table.
+
+`CleanupSettings.durations()` builds the machine's `CleanupDurations` for the cleanup itself, and the four integer
+accessors feed `SweepRetention`, which the residue sweeps read. link:../adr/runtime-config/009-cleanup-settings-resolve-each-value-with-its-source.adoc[ADR
+runtime-config/009] records the decision.
+
 == Specification Tracing
 
 * Specification: link:{spec}/store-schemas/12-machine-stores.adoc#machine-config[Store Schemas § Machine Configuration

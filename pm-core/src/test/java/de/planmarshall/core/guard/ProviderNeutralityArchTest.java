@@ -57,7 +57,7 @@ import de.planmarshall.core.guard.fixtures.GitHubNamedFixture;
 class ProviderNeutralityArchTest {
 
     /** The provider names no class, package or member of {@code pm-core} may contain, compared in lower case. */
-    private static final List<String> PROVIDER_NAMES = List.of("github", "gitlab", "sonar", "codeql");
+    private static final List<String> PROVIDER_NAMES = List.of("github", "gitlab", "forgejo", "sonar", "codeql");
 
     /**
      * The one exemption of the rule: the constants of the pull-request and merge-request review sources of
