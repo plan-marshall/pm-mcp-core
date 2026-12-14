@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -118,27 +119,27 @@ class EpicAdmissionTest {
 
             assertAll("the negatives",
                     () -> assertEquals(new EpicLaunchability.Waiting(WaitReason.DEPENDENCY, prereq,
-                            "prerequisite_not_shipped"), EpicLaunchability.evaluate(candidate,
+                                    "prerequisite_not_shipped"), EpicLaunchability.evaluate(candidate,
                                     Map.of(candidate.planId(), candidate, prereq, notShipped), emptyFacts()),
                             "a prerequisite not shipped waits dependency"),
                     () -> assertEquals(new EpicLaunchability.Waiting(WaitReason.DEPENDENCY, prereq,
-                            "landing_unrecorded"), EpicLaunchability.evaluate(candidate,
+                                    "landing_unrecorded"), EpicLaunchability.evaluate(candidate,
                                     Map.of(candidate.planId(), candidate, prereq, shipped), emptyFacts()),
                             "an unrecorded landing waits dependency"),
                     () -> assertEquals(new EpicLaunchability.Waiting(WaitReason.DEPENDENCY, prereq,
-                            "landing_unanalyzed"), EpicLaunchability.evaluate(candidate,
+                                    "landing_unanalyzed"), EpicLaunchability.evaluate(candidate,
                                     Map.of(candidate.planId(), candidate, prereq, shipped),
                                     Facts.builder().landings(Map.of(prereq, new LandingState(true, false, true)))
                                             .build()),
                             "an unanalysed landing waits dependency"),
                     () -> assertEquals(new EpicLaunchability.Waiting(WaitReason.DEPENDENCY, prereq,
-                            "recut_pending"), EpicLaunchability.evaluate(candidate,
+                                    "recut_pending"), EpicLaunchability.evaluate(candidate,
                                     Map.of(candidate.planId(), candidate, prereq, shipped),
                                     Facts.builder().landings(Map.of(prereq, new LandingState(true, true, false)))
                                             .build()),
                             "a pending re-cut waits dependency"),
                     () -> assertEquals(new EpicLaunchability.Waiting(WaitReason.HELD, null,
-                            EpicLaunchability.CLAIM_SECTION_UNREADABLE), EpicLaunchability.evaluate(candidate,
+                                    EpicLaunchability.CLAIM_SECTION_UNREADABLE), EpicLaunchability.evaluate(candidate,
                                     Map.of(candidate.planId(), candidate),
                                     Facts.builder().claimSections(Map.of(candidate.planId(),
                                             ClaimSectionState.UNREADABLE)).build()),
@@ -147,7 +148,7 @@ class EpicAdmissionTest {
                             EpicLaunchability.evaluate(heldRow, Map.of(heldRow.planId(), heldRow), emptyFacts()),
                             "a held row waits naming its reason"),
                     () -> assertEquals(new EpicLaunchability.Waiting(WaitReason.LOCK, lockCandidate.planId(),
-                            "lock_held"), EpicLaunchability.evaluate(lockCandidate,
+                                    "lock_held"), EpicLaunchability.evaluate(lockCandidate,
                                     Map.of(lockCandidate.planId(), lockCandidate),
                                     Facts.builder().lockedPlanIds(Set.of(lockCandidate.planId())).build()),
                             "a held lock waits lock"));

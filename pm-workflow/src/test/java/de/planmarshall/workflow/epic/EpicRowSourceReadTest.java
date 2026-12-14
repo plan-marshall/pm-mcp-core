@@ -25,7 +25,8 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.function.Function;
+
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,6 +50,7 @@ import de.planmarshall.workflow.epic.EpicLaunchability.ClaimSectionState;
 import de.planmarshall.workflow.epic.EpicLaunchability.Facts;
 import de.planmarshall.workflow.epic.EpicLaunchability.LandingState;
 import de.planmarshall.workflow.testing.LockDoubles;
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@link EpicRowSourceRead} is {@code source-epic-row.read}: it reads the row of the entry's plan in its epic and
@@ -102,10 +104,11 @@ class EpicRowSourceReadTest {
         });
     }
 
-    private <T> T inTransaction(java.util.function.Function<ScopeTransaction, T> work) {
+    private <T> T inTransaction(Function<ScopeTransaction, T> work) {
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(workspace.lockKey());
-            var write = ScopeTransaction.open(transaction, workspace, event -> { }, CLOCK);
+            var write = ScopeTransaction.open(transaction, workspace, event -> {
+            }, CLOCK);
             var result = work.apply(write);
             write.commit();
             return result;
@@ -123,7 +126,7 @@ class EpicRowSourceReadTest {
     }
 
     private static EpicQueueRow createRow(EpicQueueStore store, String planId, List<String> prereqs,
-            EpicQueueRow.@org.jspecify.annotations.Nullable Held held) {
+            EpicQueueRow.@Nullable Held held) {
         return store.create(position -> EpicQueueRow.builder()
                 .formatVersion(EpicQueueRow.FORMAT_VERSION)
                 .planId(planId)
@@ -147,7 +150,8 @@ class EpicRowSourceReadTest {
     private EpicRowSourceRead.Result read(EpicQueueStore store, String planId, Facts facts) {
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(workspace.lockKey());
-            var write = ScopeTransaction.open(transaction, workspace, event -> { }, CLOCK);
+            var write = ScopeTransaction.open(transaction, workspace, event -> {
+            }, CLOCK);
             var result = EpicRowSourceRead.read(store, planId, epicId, facts, SECTION, AT, pending, write,
                     entryId);
             if (result instanceof EpicRowSourceRead.Bound) {
@@ -159,7 +163,7 @@ class EpicRowSourceReadTest {
 
     @Test
     @DisplayName("refuses row_unknown for no row and for a row of another epic")
-    void rowUnknown() throws IOException {
+    void rowUnknown() throws Exception {
         var store = queueStore(epicId);
         var otherStore = queueStore("other-" + epicId);
         var planId = planId("plan-");
@@ -181,7 +185,7 @@ class EpicRowSourceReadTest {
 
     @Test
     @DisplayName("refuses row_not_launchable for every negative of deliverable 2")
-    void rowNotLaunchable() throws IOException {
+    void rowNotLaunchable() throws Exception {
         var store = queueStore(epicId);
         var heldId = planId("held-");
         createRow(store, heldId, List.of(), new EpicQueueRow.Held("operator", AT));
@@ -231,7 +235,7 @@ class EpicRowSourceReadTest {
 
     @Test
     @DisplayName("refuses spec_unreadable for each parse state other than parsed")
-    void specUnreadable() throws IOException {
+    void specUnreadable() throws Exception {
         var store = queueStore(epicId);
         var unreadableId = planId("unreadable-");
         createRow(store, unreadableId, List.of(), null);
@@ -255,7 +259,7 @@ class EpicRowSourceReadTest {
 
     @Test
     @DisplayName("a launchable row with a parsed section is bound and stores epic-row.md of kind epic_row")
-    void boundStoresSource() throws IOException {
+    void boundStoresSource() throws Exception {
         var store = queueStore(epicId);
         var planId = planId("plan-");
         createRow(store, planId, List.of(), null);

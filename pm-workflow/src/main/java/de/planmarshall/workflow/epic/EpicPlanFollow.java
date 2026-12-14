@@ -12,7 +12,6 @@ package de.planmarshall.workflow.epic;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.EpicToldPort;
 import de.planmarshall.core.store.EpicLinkage;
@@ -21,6 +20,7 @@ import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.WorkflowStatus;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The single owner of the mapping of a plan's activity and outcome onto its queue row, and of telling the epic (Model

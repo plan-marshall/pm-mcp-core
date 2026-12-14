@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -41,9 +42,9 @@ import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.workflow.epic.EpicLaunchability.Facts;
 import de.planmarshall.workflow.epic.EpicNextWork.NextPlanRequest;
-import de.planmarshall.workflow.epic.EpicNextWork.NextPlanResult;
 import de.planmarshall.workflow.epic.EpicNextWork.Outcome;
 import de.planmarshall.workflow.epic.EpicNextWork.RunRequest;
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@link EpicNextWork} selects the closed outcome list in its fixed order, owns the operator-request queue, settings
@@ -66,7 +67,7 @@ class EpicNextWorkTest {
     }
 
     private static EpicQueueRow row(String planId, int position, EpicQueueRow.Status status,
-            EpicQueueRow.@org.jspecify.annotations.Nullable Held held) {
+            EpicQueueRow.@Nullable Held held) {
         return EpicQueueRow.builder()
                 .formatVersion(EpicQueueRow.FORMAT_VERSION)
                 .planId(planId)
@@ -412,7 +413,7 @@ class EpicNextWorkTest {
                     () -> assertEquals(1, settings.parallelizationScope(),
                             "the scope stays unchanged by next plan"),
                     () -> assertFalse(again.waiting().stream().anyMatch(w -> w.planId().equals(held.planId())
-                            && w.reason() != EpicLaunchability.WaitReason.HELD),
+                                    && w.reason() != EpicLaunchability.WaitReason.HELD),
                             "the held row is still held"));
             verify(sink);
         }

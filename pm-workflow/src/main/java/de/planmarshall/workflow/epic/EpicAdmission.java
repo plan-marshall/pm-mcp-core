@@ -11,16 +11,17 @@ package de.planmarshall.workflow.epic;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+
+import de.planmarshall.core.store.EpicQueueRow;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
-
-import de.planmarshall.core.store.EpicQueueRow;
 
 /**
  * Admits launchable rows in {@code position} order, breaking a tie of two rows sharing a position by {@code plan_id}
@@ -77,8 +78,8 @@ public class EpicAdmission {
      */
     @Builder
     public record Request(List<EpicQueueRow> rows, List<Integer> duplicatePositions, EpicSettings settings,
-            EpicLaunchability.Facts launchFacts, Map<String, Set<String>> declaredSurfaces,
-            Map<String, Footprint> footprints) {
+    EpicLaunchability.Facts launchFacts, Map<String, Set<String>> declaredSurfaces,
+    Map<String, Footprint> footprints) {
 
         /** Normalizes the optional collections to empty ones. */
         public Request {
@@ -110,7 +111,7 @@ public class EpicAdmission {
      */
     @Builder
     public record Waiting(String planId, EpicLaunchability.WaitReason reason, @Nullable String namedPlanId,
-            @Nullable String detail) {
+    @Nullable String detail) {
 
         /** Validates the non-null components. */
         public Waiting {
@@ -138,7 +139,7 @@ public class EpicAdmission {
     public static Decision admit(Request request) {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(request.settings(), "settings");
-        var rowsById = new java.util.LinkedHashMap<String, EpicQueueRow>();
+        var rowsById = new LinkedHashMap<String, EpicQueueRow>();
         for (var row : request.rows()) {
             rowsById.put(row.planId(), row);
         }

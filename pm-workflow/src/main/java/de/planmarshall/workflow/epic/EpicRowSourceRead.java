@@ -18,7 +18,6 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
-import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.EpicQueueRow;
@@ -26,6 +25,7 @@ import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SourceManifest;
+import lombok.experimental.UtilityClass;
 
 /**
  * The row read of a start from an {@code epic_row} source ({@code source-epic-row.read}; State Catalogue §
@@ -142,7 +142,7 @@ public class EpicRowSourceRead {
         var existing = pending.readSources(entryId).orElse(SourceManifest.empty());
         var sources = new ArrayList<SourceManifest.Source>();
         for (var old : existing.sources()) {
-            if (!old.sourceId().equals(SOURCE_ID)) {
+            if (!SOURCE_ID.equals(old.sourceId())) {
                 sources.add(old);
             }
         }
@@ -153,7 +153,7 @@ public class EpicRowSourceRead {
     }
 
     private static String holdReason(EpicQueueRow row, EpicLaunchability.Waiting waiting) {
-        if (waiting.detail() != null && EpicLaunchability.CLAIM_SECTION_UNREADABLE.equals(waiting.detail())) {
+        if (EpicLaunchability.CLAIM_SECTION_UNREADABLE.equals(waiting.detail())) {
             return SPEC_UNREADABLE;
         }
         if (row.held() != null) {

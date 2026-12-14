@@ -13,11 +13,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+
+import de.planmarshall.core.store.EpicQueueRow;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
-
-import de.planmarshall.core.store.EpicQueueRow;
 
 /**
  * Decides whether one queue row is launchable (Model Work § Server-Started Plans, _Admission_; watch PM-WATCH-DISP-22).
@@ -83,7 +83,7 @@ public class EpicLaunchability {
      */
     @Builder
     public record Facts(Map<String, LandingState> landings, Map<String, ClaimSectionState> claimSections,
-            Set<String> lockedPlanIds, Set<String> existingPlanIds) {
+    Set<String> lockedPlanIds, Set<String> existingPlanIds) {
 
         /** Normalizes absent collections to empty ones. */
         public Facts {

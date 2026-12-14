@@ -21,8 +21,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.ReportSink;
@@ -30,6 +28,8 @@ import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The decision of {@code epic.next-work} (Model Work § Epic Workflow, {@code state epic.next-work}): a pending operator
@@ -158,9 +158,9 @@ public final class EpicNextWork {
      */
     @Builder
     public record RunRequest(EpicHeader header, EpicSettings settings, List<EpicQueueRow> rows,
-            List<Integer> duplicatePositions, EpicLaunchability.Facts launchFacts,
-            Map<String, Set<String>> declaredSurfaces, Map<String, EpicAdmission.Footprint> footprints, Instant at,
-            String channel, @Nullable String deviceId) {
+    List<Integer> duplicatePositions, EpicLaunchability.Facts launchFacts,
+    Map<String, Set<String>> declaredSurfaces, Map<String, EpicAdmission.Footprint> footprints, Instant at,
+    String channel, @Nullable String deviceId) {
 
         /** Validates the non-null components and copies the collections. */
         public RunRequest {
@@ -194,9 +194,9 @@ public final class EpicNextWork {
      */
     @Builder
     public record NextPlanRequest(EpicHeader header, @Nullable String machineTerminalReason, EpicSettings settings,
-            List<EpicQueueRow> rows, List<Integer> duplicatePositions, EpicLaunchability.Facts launchFacts,
-            Map<String, Set<String>> declaredSurfaces, Map<String, EpicAdmission.Footprint> footprints,
-            boolean confirmedOverScope, Instant at, String channel, @Nullable String deviceId) {
+    List<EpicQueueRow> rows, List<Integer> duplicatePositions, EpicLaunchability.Facts launchFacts,
+    Map<String, Set<String>> declaredSurfaces, Map<String, EpicAdmission.Footprint> footprints,
+    boolean confirmedOverScope, Instant at, String channel, @Nullable String deviceId) {
 
         /** Validates the non-null components and copies the collections. */
         public NextPlanRequest {
@@ -224,7 +224,7 @@ public final class EpicNextWork {
      */
     @Builder
     public record Decision(Outcome outcome, boolean archiveFlagSet, List<EpicAdmission.Admitted> started,
-            List<EpicAdmission.Waiting> waiting, List<String> launchableReported, List<String> overlapReported) {
+    List<EpicAdmission.Waiting> waiting, List<String> launchableReported, List<String> overlapReported) {
 
         /** Validates the non-null components and copies the collections. */
         public Decision {
