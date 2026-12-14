@@ -113,7 +113,7 @@ public sealed interface PlanCompletionReport
         }
         var ended = status.get();
         var history = history(planDirectory);
-        if (!ended(ended, history)) {
+        if (!ended(ended)) {
             return new NotEnded(ended.phase(), ended.state());
         }
         var metrics = metrics(planDirectory);
@@ -133,34 +133,44 @@ public sealed interface PlanCompletionReport
     }
 
     /**
-     * @param status  the plan's status
-     * @param history the plan's history, oldest line first
-     * @return whether the plan ended: a terminal phase and an outcome the history or the status states, whether or not
-     *         the outcome is one of the eight this package names
+     * @param status the plan's status
+     * @return whether the plan ended: a terminal phase and a recorded outcome (Store Schemas § Workflow State Store
+     *         requires the outcome once the phase is terminal), whether or not it is one of the eight this package names
      */
-    private static boolean ended(WorkflowStatus status, List<PlanHistoryLine> history) {
-        if (!WorkflowStatus.TERMINAL_PHASES.contains(status.phase())) {
-            return false;
-        }
-        return history.stream().anyMatch(line -> line.event() == PlanHistoryLine.Event.LEFT && line.outcome() != null)
-                || status.retained().containsKey(MEMBER_OUTCOME);
+    private static boolean ended(WorkflowStatus status) {
+        return WorkflowStatus.TERMINAL_PHASES.contains(status.phase())
+                && status.retained().containsKey(MEMBER_OUTCOME);
     }
 
     /**
+     * The plan's outcome is the one its status records — the transition outcomes a {@code left} line states are other
+     * values — and its reason is the one the history states for that outcome.
+     *
      * @param status  the plan's status
      * @param history the plan's history, oldest line first
      * @return the plan's outcome with its reason; the reason is the one of the last {@code left} line that states the
      *         outcome, and {@code null} where the history states none
      */
     private static Outcome outcome(WorkflowStatus status, List<PlanHistoryLine> history) {
+        var retained = status.retained().get(MEMBER_OUTCOME);
+        var value = retained == null ? null : Outcome.Value.of(retained(retained)).orElse(null);
+        return new Outcome(value, value == null ? null : reasonFor(history, value.wireName()));
+    }
+
+    /**
+     * @param history the plan's history, oldest line first
+     * @param outcome the wire name of the plan's outcome
+     * @return the reason the history states for that outcome on its last {@code left} line; {@code null} where it
+     *         states none
+     */
+    private static @Nullable String reasonFor(List<PlanHistoryLine> history, String outcome) {
         for (var index = history.size() - 1; index >= 0; index--) {
             var line = history.get(index);
-            if (line.event() == PlanHistoryLine.Event.LEFT && line.outcome() != null) {
-                return new Outcome(Outcome.Value.of(line.outcome()).orElse(null), line.reason());
+            if (line.event() == PlanHistoryLine.Event.LEFT && outcome.equals(line.outcome())) {
+                return line.reason();
             }
         }
-        var retained = status.retained().get(MEMBER_OUTCOME);
-        return new Outcome(retained == null ? null : Outcome.Value.of(retained(retained)).orElse(null), null);
+        return null;
     }
 
     /** @return the JSON string a retained member carries, without its quotes */

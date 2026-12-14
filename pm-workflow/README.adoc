@@ -29,6 +29,7 @@ All packages lie below `de.planmarshall.workflow`. Each line is the first senten
 * `plan`: the composition of a plan instance from the workflow units and the configuration of its project.
 * `primitive`: the plan-domain primitives, which implement the SPI of `pm-core`.
 * `question`: the question records, their adjudication and their deadlines.
+* `report`: the operator reports' read side and the completion report of an ended plan.
 * `screening`: the screening of untrusted text and the triage states.
 * `setup`: the state machine of the project setup.
 * `spend`: the completion of a task and its usage.

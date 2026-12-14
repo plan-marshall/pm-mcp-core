@@ -9,7 +9,6 @@
  */
 package de.planmarshall.workflow.report;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -18,7 +17,6 @@ import java.util.Optional;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
-import de.planmarshall.core.store.PlanLocation;
 import de.planmarshall.core.store.ReportChannel;
 import de.planmarshall.core.store.ReportEvent;
 import de.planmarshall.core.store.ReportId;
@@ -54,23 +52,20 @@ public final class ReportService {
     private final ReportJournal journal;
     private final LockManager locks;
     private final AuditSink auditSink;
-    private final PlanLocation locations;
-    private final Path epics;
+    private final ReportLinks.Projects projects;
 
     /**
      * @param journal   the report journal of the machine
      * @param locks     the lock seam the marking's transaction is opened in
      * @param auditSink where the journal hands the record of a tail repair over
-     * @param locations where the plans of the project are located, for the state of a report's subject
-     * @param epics     the project's epic root {@code epics/}, for the state of an epic subject
+     * @param projects  where the projects of the machine are, for the state of a report's subject
      */
-    public ReportService(ReportJournal journal, LockManager locks, AuditSink auditSink, PlanLocation locations,
-            Path epics) {
+    public ReportService(ReportJournal journal, LockManager locks, AuditSink auditSink,
+            ReportLinks.Projects projects) {
         this.journal = Objects.requireNonNull(journal, "journal");
         this.locks = Objects.requireNonNull(locks, "locks");
         this.auditSink = Objects.requireNonNull(auditSink, "auditSink");
-        this.locations = Objects.requireNonNull(locations, "locations");
-        this.epics = Objects.requireNonNull(epics, "epics");
+        this.projects = Objects.requireNonNull(projects, "projects");
     }
 
     /**
@@ -178,8 +173,10 @@ public final class ReportService {
         if (report.isEmpty()) {
             return Optional.empty();
         }
+        var links = ReportLinks.of(report.get(), projects);
         mark(reportId, channel, deviceId);
-        return Optional.of(ReportLinks.of(report.get(), locations, epics));
+        return journal.fold().report(reportId).map(read -> ReportLinks.of(read, projects))
+                .or(() -> Optional.of(links));
     }
 
     /**
@@ -187,7 +184,7 @@ public final class ReportService {
      * @return their representation, in that order
      */
     private List<ReportLinks> links(List<ReportJournal.Report> reports) {
-        return reports.stream().map(report -> ReportLinks.of(report, locations, epics)).toList();
+        return reports.stream().map(report -> ReportLinks.of(report, projects)).toList();
     }
 
     /**

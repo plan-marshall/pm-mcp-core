@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -56,8 +55,14 @@ import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.workflow.finalize.ChangeSize;
+import de.planmarshall.workflow.report.CompletionSections.Decision;
+import de.planmarshall.workflow.report.CompletionSections.Deliverables;
+import de.planmarshall.workflow.report.CompletionSections.FixBalanceRound;
+import de.planmarshall.workflow.report.CompletionSections.PullRequest;
+import de.planmarshall.workflow.report.CompletionSections.Replanning;
 import de.planmarshall.workflow.report.PlanCompletionReport.CompletionSection;
 import de.planmarshall.workflow.report.PlanCompletionReport.Outcome;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The completion report of an ended plan (PM-WF-13, Runtime &amp; Interaction Model § Completion Report): a view built
@@ -135,29 +140,32 @@ class PlanCompletionReportTest {
             var planId = identifier("plan");
             writePlan(planId, "completed", "merged", "merged", List.of());
             var deliverables = new CompletionSections.Deliverables(2, 3, null);
-            var pullRequest = new CompletionSections.PullRequest("#7", new ChangeSize("a".repeat(40), 4, 40, 2), 1);
-            var replanning = List.of(new CompletionSections.Replanning("RP-1", "rescope", "the port was missing"));
-            var decisions = List.of(new CompletionSections.Decision("D-1", "the placement", "the view needs a home"));
+            var pullRequest = new CompletionSections.PullRequest("#" + Generators.integers(1, 999).next(),
+                    new ChangeSize("a".repeat(40), 4, 40, 2), 1);
+            var replanning = List.of(new CompletionSections.Replanning(
+                    "RP-" + Generators.integers(1, 99).next(), prose(), prose()));
+            var decisions = List.of(new CompletionSections.Decision(
+                    "D-" + Generators.integers(1, 99).next(), prose(), prose()));
 
             var wired = built(read(planId, wiredSections(deliverables, pullRequest, replanning, decisions)));
             var unwired = built(read(planId));
 
             assertAll("the port-read sections",
-                    () -> assertEquals(deliverables, content(wired.deliverables()),
+                    () -> assertEquals(new CompletionSection.Built<>(deliverables), wired.deliverables(),
                             "the deliverables come from their port"),
-                    () -> assertEquals(pullRequest, content(wired.pullRequest()),
+                    () -> assertEquals(new CompletionSection.Built<>(pullRequest), wired.pullRequest(),
                             "the pull request comes from its port"),
-                    () -> assertEquals(replanning, content(wired.replanning()),
+                    () -> assertEquals(new CompletionSection.Built<>(replanning), wired.replanning(),
                             "the re-planning records come from their port"),
-                    () -> assertEquals(decisions, content(wired.decisions()),
+                    () -> assertEquals(new CompletionSection.Built<>(decisions), wired.decisions(),
                             "the decisions come from their port"),
-                    () -> assertTrue(reason(unwired.deliverables()).contains("port"),
+                    () -> assertEquals(notBuilt(), unwired.deliverables(),
                             "an unwired deliverables port is not built"),
-                    () -> assertTrue(reason(unwired.pullRequest()).contains("port"),
+                    () -> assertEquals(notBuilt(), unwired.pullRequest(),
                             "an unwired pull request port is not built"),
-                    () -> assertTrue(reason(unwired.replanning()).contains("port"),
+                    () -> assertEquals(notBuilt(), unwired.replanning(),
                             "an unwired re-planning port is not built"),
-                    () -> assertTrue(reason(unwired.decisions()).contains("port"),
+                    () -> assertEquals(notBuilt(), unwired.decisions(),
                             "an unwired decisions port is not built"));
         }
 
@@ -173,9 +181,9 @@ class PlanCompletionReportTest {
             var unwired = built(read(planId));
 
             assertAll("the fix balance",
-                    () -> assertEquals(rounds, content(wired.fixBalance()),
+                    () -> assertEquals(new CompletionSection.Built<>(rounds), wired.fixBalance(),
                             "the rounds come from the seam"),
-                    () -> assertTrue(reason(unwired.fixBalance()).contains("port"),
+                    () -> assertEquals(notBuilt(), unwired.fixBalance(),
                             "a seam with nothing behind it is not built"));
         }
 
@@ -189,7 +197,7 @@ class PlanCompletionReportTest {
 
             var sliced = built(read(planId, CompletionSections.unwired(), spans));
 
-            assertEquals(Duration.ofMillis(800), content(sliced.pause()),
+            assertEquals(new CompletionSection.Built<>(Duration.ofMillis(800)), sliced.pause(),
                     "the sleep span inside a CI wait is the pause the plan held");
         }
 
@@ -207,10 +215,10 @@ class PlanCompletionReportTest {
             var notBuilt = built(read(withoutWaits));
 
             assertAll("the pause",
-                    () -> assertEquals(Duration.ofMillis(3_000), content(held.pause()),
+                    () -> assertEquals(new CompletionSection.Built<>(Duration.ofMillis(3_000)), held.pause(),
                             "the pause is the sum of the paused wait rows"),
-                    () -> assertTrue(reason(notBuilt.pause()).contains("wait row"),
-                            "a plan without a wait row reports the pause as not built"));
+                    () -> assertEquals(new CompletionSection.NotBuilt<>(PlanCompletionReport.NO_WAIT_ROW),
+                            notBuilt.pause(), "a plan without a wait row reports the pause as not built"));
         }
     }
 
@@ -336,33 +344,9 @@ class PlanCompletionReportTest {
         return assertInstanceOf(PlanCompletionReport.Built.class, report, "an ended plan yields its report");
     }
 
-    /**
-     * @param section a section the caller expects to be built
-     * @param <T>     the content of the section
-     * @return the content of the section
-     */
-    private static <T> T content(CompletionSection<T> section) {
-        return builtSection(section).content();
-    }
-
-    /**
-     * @param section a section the caller expects to be not built
-     * @param <T>     the content the section would carry
-     * @return the reason the section names
-     */
-    private static <T> String reason(CompletionSection<T> section) {
-        return assertInstanceOf(CompletionSection.NotBuilt.class, section, "the section is not built").reason();
-    }
-
-    /**
-     * @param section a section the caller expects to be built
-     * @param <T>     the content of the section
-     * @return the built section
-     */
-    @SuppressWarnings("unchecked")
-    private static <T> CompletionSection.Built<T> builtSection(CompletionSection<T> section) {
-        return (CompletionSection.Built<T>) assertInstanceOf(CompletionSection.Built.class, section,
-                "the section is built");
+    /** @return the section of a report whose port stands behind nothing */
+    private static CompletionSection<Object> notBuilt() {
+        return new CompletionSection.NotBuilt<>(PlanCompletionReport.NOT_WIRED);
     }
 
     /**
@@ -372,9 +356,10 @@ class PlanCompletionReportTest {
      * @param decisions    the value of the decisions port
      * @return the ports, each an EasyMock double that answers its value
      */
-    private static CompletionSections wiredSections(CompletionSections.Deliverables deliverables,
-            CompletionSections.PullRequest pullRequest, List<CompletionSections.Replanning> replanning,
-            List<CompletionSections.Decision> decisions) {
+    private static CompletionSections wiredSections(@Nullable Deliverables deliverables,
+            @Nullable PullRequest pullRequest,
+            @Nullable List<Replanning> replanning,
+            @Nullable List<Decision> decisions) {
         return wiredSections(deliverables, pullRequest, replanning, decisions, null);
     }
 
@@ -386,9 +371,11 @@ class PlanCompletionReportTest {
      * @param fixBalance   the value of the fix-balance seam, or {@code null} for an unwired seam
      * @return the ports, each wired one an EasyMock double that answers its value
      */
-    private static CompletionSections wiredSections(CompletionSections.Deliverables deliverables,
-            CompletionSections.PullRequest pullRequest, List<CompletionSections.Replanning> replanning,
-            List<CompletionSections.Decision> decisions, List<CompletionSections.FixBalanceRound> fixBalance) {
+    private static CompletionSections wiredSections(@Nullable Deliverables deliverables,
+            @Nullable PullRequest pullRequest,
+            @Nullable List<Replanning> replanning,
+            @Nullable List<Decision> decisions,
+            @Nullable List<FixBalanceRound> fixBalance) {
         var builder = CompletionSections.builder();
         if (deliverables != null) {
             CompletionSections.DeliverablesReader reader = createMock(CompletionSections.DeliverablesReader.class);
@@ -433,7 +420,8 @@ class PlanCompletionReportTest {
      * @param reason  the reason of the outcome, or {@code null} when the history states none
      * @param waits   the plan's {@code wait} rows
      */
-    private void writePlan(String planId, String phase, String outcome, String reason, List<WaitRow> waits) {
+    private void writePlan(String planId, String phase, @Nullable String outcome, @Nullable String reason,
+            List<WaitRow> waits) {
         writeStatus(planId, phase, outcome, reason);
         writeMetrics(planId, waits);
     }
@@ -446,7 +434,7 @@ class PlanCompletionReportTest {
      * @param outcome the outcome it ended with, or {@code null} while it runs
      * @param reason  the reason of the outcome, or {@code null} when the history states none
      */
-    private void writeStatus(String planId, String phase, String outcome, String reason) {
+    private void writeStatus(String planId, String phase, @Nullable String outcome, @Nullable String reason) {
         var directory = store.directory(ProjectStore.Directory.PLANS).resolve(planId);
         var status = WorkflowStatus.builder()
                 .scopeType(JournalScopeType.PLAN)
@@ -517,6 +505,11 @@ class PlanCompletionReportTest {
             case MERGED, NO_CHANGE, HANDED_BACK, RETURNED -> "completed";
             case CANCELLED, ABANDONED, RELEASED, ABORTED -> "aborted";
         };
+    }
+
+    /** @return a short text of the fixtures, generated */
+    private static String prose() {
+        return Generators.letterStrings(8, 20).next();
     }
 
     /** @return an identifier of the store's grammar, generated */

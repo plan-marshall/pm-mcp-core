@@ -170,8 +170,9 @@ public record CompletionTokens(SortedMap<Population, PopulationTokens> populatio
             var byRole = UsageAggregate.byRole(rows);
             var roles = new TreeMap<String, RoleUsage>();
             byRole.forEach((role, aggregate) -> roles.put(role, new RoleUsage(role,
-                    pin(rows, role, MetricsRow::harness), pin(rows, role, MetricsRow::model),
-                    pin(rows, role, MetricsRow::effort), aggregate)));
+                    pin(rows, role, MetricsRow::harness).orElse(null),
+                    pin(rows, role, MetricsRow::model).orElse(null),
+                    pin(rows, role, MetricsRow::effort).orElse(null), aggregate)));
             return roles;
         }
 
@@ -180,12 +181,12 @@ public record CompletionTokens(SortedMap<Population, PopulationTokens> populatio
          * @param role      the role
          * @param dimension the dimension of a row
          * @return the first value the role's rows pin for the dimension — the role pins one harness, model and effort;
-         *         {@code null} where they pin none
+         *         empty where they pin none
          */
-        private static @Nullable String pin(List<MetricsRow> rows, String role,
+        private static Optional<String> pin(List<MetricsRow> rows, String role,
                 Function<MetricsRow, String> dimension) {
             return rows.stream().filter(row -> role.equals(row.role())).map(dimension)
-                    .filter(Objects::nonNull).findFirst().orElse(null);
+                    .filter(Objects::nonNull).findFirst();
         }
 
         /** @return the waste of spend class {@code no_product}; empty when no task was spent on nothing */

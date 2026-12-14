@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +44,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.JournalScopeType;
-import de.planmarshall.core.store.PlanLocation;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ReportChannel;
 import de.planmarshall.core.store.ReportEvent;
@@ -86,8 +86,7 @@ class ReportServiceTest {
     void wire() {
         store = new ProjectStore(base, identifier("project"));
         journal = new ReportJournal(base, Clock.fixed(FIRST, ZoneOffset.UTC));
-        service = new ReportService(journal, locks(), createNiceMock(AuditSink.class), new PlanLocation(store),
-                store.directory(ProjectStore.Directory.EPICS));
+        service = new ReportService(journal, locks(), createNiceMock(AuditSink.class), projects());
     }
 
     @Nested
@@ -143,7 +142,7 @@ class ReportServiceTest {
         @Test
         @DisplayName("resolves a report whose subject the cleanup deleted to the deletion with its date")
         void deletedSubject() throws Exception {
-            var project = identifier("project");
+            var project = store.projectId();
             var plan = identifier("plan");
             var deletedAt = Instant.parse("2026-12-05T12:00:00Z");
             writeTombstone(plan, deletedAt);
@@ -160,7 +159,7 @@ class ReportServiceTest {
         @Test
         @DisplayName("resolves an epic's report whose epic the cleanup deleted to the deletion with its date")
         void deletedEpicSubject() throws Exception {
-            var project = identifier("project");
+            var project = store.projectId();
             var epic = identifier("epic");
             var deletedAt = Instant.parse("2026-12-06T12:00:00Z");
             writeTombstone(store.directory(ProjectStore.Directory.EPICS).resolve(epic), epic, deletedAt);
@@ -535,6 +534,11 @@ class ReportServiceTest {
                 + "\"ended_at\":\"%s\",\"deleted_at\":\"%s\",\"job_id\":\"l-0123456789abcdef\"}")
                 .formatted(id, FIRST, deletedAt);
         Files.writeString(directory.resolve(ReportLinks.TOMBSTONE), tombstone, StandardCharsets.UTF_8);
+    }
+
+    /** @return where the projects of the machine are: this one project */
+    private ReportLinks.Projects projects() {
+        return projectId -> store.projectId().equals(projectId) ? Optional.of(store) : Optional.empty();
     }
 
     /** @return a lock manager whose transactions hold every key */

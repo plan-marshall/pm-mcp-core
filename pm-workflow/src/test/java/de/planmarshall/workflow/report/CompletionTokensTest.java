@@ -70,17 +70,19 @@ class CompletionTokensTest {
 
     private static final Duration WALL_TIME = Duration.ofHours(3);
 
-    /** The role, models, harness and effort the fixtures pin, contract literals of the metrics rows. */
+    /** The role, harness and effort the fixtures pin, contract literals of the metrics schema. */
     private static final String IMPLEMENTER = "implementer";
     private static final String REVIEWER = "reviewer";
-    private static final String MODEL_A = "model-a";
-    private static final String MODEL_B = "model-b";
     private static final String HARNESS = "opencode";
     private static final String EFFORT = "high";
 
-    /** The job and generation identifiers the row grammar admits, contract literals of the schema. */
-    private static final String JOB = "l-0123456789abcdef";
-    private static final String GENERATION = "l-0123456789abcdee";
+    /** The two models the fixtures pin; two distinct values in the schema's general model grammar. */
+    private final String modelA = "model-" + Generators.letterStrings(6, 10).next().toLowerCase(Locale.ROOT) + "-a";
+    private final String modelB = modelA + "-b";
+
+    /** The job and generation identifiers, in the row grammar's {@code l-} and sixteen hexadecimal digits. */
+    private final String job = "l-%016x".formatted(Generators.integers(1, Integer.MAX_VALUE).next());
+    private final String generation = "l-%016x".formatted(Generators.integers(1, Integer.MAX_VALUE).next());
 
     /** The counter that gives every fixture row its own queue task. */
     private static final AtomicInteger TASKS = new AtomicInteger();
@@ -93,12 +95,12 @@ class CompletionTokensTest {
 
     @BeforeEach
     void createRows() {
-        unmeasured = row(Phase.PHASE_5_EXECUTE, IMPLEMENTER, MODEL_A, SpendClass.UNMEASURED, CauseClass.STALL,
+        unmeasured = row(Phase.PHASE_5_EXECUTE, IMPLEMENTER, modelA, SpendClass.UNMEASURED, CauseClass.STALL,
                 HarnessUsage.unmeasured(UnmeasuredReason.NOT_REPORTED_BY_HARNESS));
         rows = List.of(
-                row(Phase.PHASE_5_EXECUTE, IMPLEMENTER, MODEL_A, SpendClass.SUBMITTED, CauseClass.BENIGN,
+                row(Phase.PHASE_5_EXECUTE, IMPLEMENTER, modelA, SpendClass.SUBMITTED, CauseClass.BENIGN,
                         HarnessUsage.fromEndpoint(100L, 20L)),
-                row(Phase.PHASE_6_FINALIZE, REVIEWER, MODEL_B, SpendClass.NO_PRODUCT, CauseClass.RETRYABLE,
+                row(Phase.PHASE_6_FINALIZE, REVIEWER, modelB, SpendClass.NO_PRODUCT, CauseClass.RETRYABLE,
                         HarnessUsage.fromEndpoint(50L, 10L)),
                 unmeasured);
     }
@@ -133,13 +135,13 @@ class CompletionTokensTest {
                             "a phase's figure is the aggregate of the phase's rows"),
                     () -> assertEquals(population.total(), summed, "the phase figures sum to the total"),
                     () -> assertEquals(IMPLEMENTER, implementer.role(), "the role's figure is keyed by the role"),
-                    () -> assertEquals(MODEL_A, implementer.model(), "the role pins its model"),
+                    () -> assertEquals(modelA, implementer.model(), "the role pins its model"),
                     () -> assertEquals(HARNESS, implementer.harness(), "the role pins its harness"),
                     () -> assertEquals(EFFORT, implementer.effort(), "the role pins its effort"),
                     () -> assertEquals(UsageAggregate.of(List.of(rows.getFirst(), unmeasured)), implementer.usage(),
                             "the role's figure is the aggregate of the role's rows"),
                     () -> assertEquals(UsageAggregate.of(List.of(rows.get(1))), population.byModelAndHarness().get(
-                                    new UsageAggregate.ModelHarness(MODEL_B, HARNESS, HARNESS + "-1")),
+                                    new UsageAggregate.ModelHarness(modelB, HARNESS, HARNESS + "-1")),
                             "the model and harness figure is the aggregate of its rows"),
                     () -> assertEquals(UsageAggregate.of(List.of(rows.get(1))),
                             population.bySpendClass().get(SpendClass.NO_PRODUCT),
@@ -257,14 +259,14 @@ class CompletionTokensTest {
      * @param usage the usage of the row
      * @return the row of the population {@code model_task}
      */
-    private static MetricsRow row(Phase phase, String role, String model, SpendClass spend, CauseClass cause,
+    private MetricsRow row(Phase phase, String role, String model, SpendClass spend, CauseClass cause,
             HarnessUsage usage) {
         return MetricsRow.builder()
                 .queueTaskId("qt-%016x".formatted(TASKS.incrementAndGet()))
                 .attempt(1)
                 .role(role)
-                .jobId(JOB)
-                .generationId(GENERATION)
+                .jobId(job)
+                .generationId(generation)
                 .harness(HARNESS)
                 .harnessVersion(HARNESS + "-1")
                 .model(model)
