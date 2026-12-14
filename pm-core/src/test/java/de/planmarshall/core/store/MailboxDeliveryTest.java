@@ -48,9 +48,10 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The mailbox's delivery: a write only into an existing queue row's child plan that exists and is not archived, only
- * from the epic the plan's {@code origin.epic_id} names, reporting liveness without withholding delivery; the plan's own
- * read as {@code facts.mailbox}, fail-open when the mailbox is unreadable; and the {@code consumed} acknowledgement under
- * the mailbox's leaf lock.
+ * from the epic the plan's {@code origin.epic_id} names, refusing an unreadable or absent target status as
+ * {@code target_undeliverable} and reporting liveness without withholding delivery to a deliverable target; the plan's
+ * own read as {@code facts.mailbox}, fail-open when the mailbox is unreadable; and the {@code consumed} acknowledgement
+ * under the mailbox's leaf lock.
  */
 @EnableGeneratorController
 @SuppressWarnings("java:S5778")
@@ -291,18 +292,39 @@ class MailboxDeliveryTest {
     }
 
     @Test
-    @DisplayName("an unreadable status reports indeterminate liveness and withholds no delivery")
+    @DisplayName("an unreadable status is refused as target_undeliverable and writes nothing")
     void unreadableStatus() throws Exception {
         createRow(planId);
         writeStatus(false);
+        var summary = CoreGenerators.lowerCaseWords(4, 12).next();
 
-        var sent = sent("a summary", null);
+        var result = delivery.send(auditSink, AT, epicId, planId, MessageEvent.Kind.ADVISORY, summary, null);
 
-        assertAll("the indeterminate liveness",
-                () -> assertEquals(Liveness.INDETERMINATE, sent.liveness(), "an unreadable status is indeterminate"),
+        var refusal = assertInstanceOf(Refused.class, result, "an unreadable status is refused");
+        assertAll("the unreadable status",
+                () -> assertEquals(MailboxDelivery.TARGET_UNDELIVERABLE, refusal.reason(),
+                        "the refusal names the unreadable target"),
+                () -> assertFalse(Files.exists(mailboxFile()), "no message is written for the refused target"),
                 () -> assertEquals(Liveness.INDETERMINATE, delivery.liveness(planId),
-                        "the liveness read is the same"),
-                () -> assertTrue(Files.exists(mailboxFile()), "the message is delivered anyway"));
+                        "the liveness read stays indeterminate"));
+    }
+
+    @Test
+    @DisplayName("a target whose status is missing is refused as target_undeliverable and writes nothing")
+    void missingStatus() throws Exception {
+        createRow(planId);
+        Files.createDirectories(store.planScope(planId).pathBase());
+        var summary = CoreGenerators.lowerCaseWords(4, 12).next();
+
+        var result = delivery.send(auditSink, AT, epicId, planId, MessageEvent.Kind.ADVISORY, summary, null);
+
+        var refusal = assertInstanceOf(Refused.class, result, "a missing status is refused");
+        assertAll("the missing status",
+                () -> assertEquals(MailboxDelivery.TARGET_UNDELIVERABLE, refusal.reason(),
+                        "the refusal names the undeliverable target"),
+                () -> assertFalse(Files.exists(mailboxFile()), "no message is written for the refused target"),
+                () -> assertEquals(Liveness.NOT_RUNNING, delivery.liveness(planId),
+                        "an absent status reads as not running"));
     }
 
     @Test

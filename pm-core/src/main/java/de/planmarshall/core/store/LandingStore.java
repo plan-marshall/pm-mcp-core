@@ -28,11 +28,15 @@ import de.planmarshall.core.service.LockManager;
  * the epic's lock ({@link LockKey#epic}); resolving the directory is the epic ledger resolution seam, which is the
  * consumer's. An append is one transaction on the epic lock: it refuses a plan the store already records, refuses a
  * record the strict codec ({@link LandingRecordCodec}) refuses, and appends the record's line through
- * {@link JsonlStoreFile}. {@link #contains(String)} and {@link #list()} take no lock: a torn tail is ignored, and an
- * unreadable line is named with its number while the other records stay readable.
+ * {@link JsonlStoreFile}. {@link #find(String)} and {@link #contains(String)} take no lock and answer three-valued: a
+ * readable record is found, no readable record with no unreadable complete line is absent, and a plan not found among
+ * the readable records while the listing names an unreadable complete line is indeterminate, never absent.
+ * {@link #list()} names an unreadable line with its number while the other records stay readable; a torn tail is
+ * ignored.
  * <p>
  * Two landings of one plan are never two records: the second append is refused, because a correction is an
- * {@code annotation} event in the epic inbox, never a rewrite of the record.
+ * {@code annotation} event in the epic inbox, never a rewrite of the record. An append is refused as well when the
+ * store cannot establish the plan's presence because it holds an unreadable line; nothing is written then.
  *
  * @since 0.1
  */
@@ -71,7 +75,9 @@ public final class LandingStore {
      * @param auditSink where the record of a tail repair is handed over
      * @param record    the record
      * @return the record as it was written
-     * @throws IllegalStateException  if the store already records a landing of this plan; nothing is written then
+     * @throws IllegalStateException  if the store already records a landing of this plan, or cannot establish whether it
+     *                                does because an unreadable complete line makes the presence indeterminate; nothing
+     *                                is written then
      * @throws StoreRefusal           if the strict codec refuses the record; nothing is written then
      * @throws UncheckedIOException   if the store cannot be read or appended to
      * @throws InternalFaultException if the lock of the store must not be acquired by the transaction
@@ -90,20 +96,47 @@ public final class LandingStore {
     }
 
     /**
+     * Answers whether the store records a landing of the plan, three-valued through the exception: {@code true} for a
+     * readable record, {@code false} when the store holds no unreadable complete line and no readable record of the
+     * plan, and {@link #find(String)}'s {@link IllegalStateException} when the presence is indeterminate; no lock is
+     * taken.
+     *
      * @param planId a plan
-     * @return whether the store records a landing of the plan; no lock is taken
+     * @return whether the store records a landing of the plan
+     * @throws IllegalStateException if the store names an unreadable complete line and holds no readable record of the
+     *                               plan; the refusal names the plan and the unreadable line
      */
     public boolean contains(String planId) {
         return find(planId).isPresent();
     }
 
     /**
+     * Answers the plan's landing record three-valued through the exception: present for a readable record, empty when
+     * the store holds no unreadable complete line and no readable record of the plan, and an
+     * {@link IllegalStateException} naming the plan and the unreadable line when the listing names an unreadable
+     * complete line and no readable record of the plan exists — the presence is indeterminate, never absent. A
+     * readable record of the plan answers present even beside an unreadable line of another plan. No lock is taken.
+     *
      * @param planId a plan
-     * @return the plan's landing record; empty when the store records none or refuses it
+     * @return the plan's landing record; empty when the store holds no unreadable line and records no landing of the
+     *         plan
+     * @throws IllegalStateException if the store names an unreadable complete line and holds no readable record of the
+     *                               plan; the refusal names the plan and the unreadable line
      */
     public Optional<LandingRecord> find(String planId) {
         Objects.requireNonNull(planId, "planId");
-        return list().records().stream().filter(landing -> landing.planId().equals(planId)).findFirst();
+        var listing = list();
+        var found = listing.records().stream().filter(landing -> landing.planId().equals(planId)).findFirst();
+        if (found.isPresent()) {
+            return found;
+        }
+        if (!listing.unreadable().isEmpty()) {
+            var line = listing.unreadable().getFirst();
+            throw new IllegalStateException(
+                    "The landing presence of plan '%s' is indeterminate: unreadable line %d (%s)"
+                            .formatted(planId, line.line(), line.reason()));
+        }
+        return Optional.empty();
     }
 
     /**
