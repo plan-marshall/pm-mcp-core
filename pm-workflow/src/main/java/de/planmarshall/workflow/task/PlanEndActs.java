@@ -15,8 +15,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
@@ -38,10 +36,11 @@ import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.TransactionJournal;
-import de.planmarshall.core.store.WaiverRequest;
 import de.planmarshall.core.store.WaiverRequestOutcome;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The operator's end of a plan and the end transaction behind it (PM-WF-23, PM-WF-25; State Catalogue § Plan Terminal
@@ -470,7 +469,7 @@ public final class PlanEndActs implements ScopeEnd {
      */
     @Builder
     public record Confirmation(String planId, PlanOutcome outcome, WorkflowStatus.Activity activity, String state,
-            PullRequestDisposition pullRequest, String reason) {
+    PullRequestDisposition pullRequest, String reason) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Confirmation {

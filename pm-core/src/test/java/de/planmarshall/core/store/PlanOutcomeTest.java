@@ -14,19 +14,20 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.jspecify.annotations.Nullable;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
+
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -154,11 +155,11 @@ class PlanOutcomeTest {
     private static WorkflowStatus.PendingCondition condition(String kind) {
         var integrity = "integrity_breach".equals(kind)
                 ? WorkflowStatus.Integrity.builder()
-                        .kind("store_tampered")
-                        .store("mcp/status.json")
-                        .recordedDigest("0".repeat(64))
-                        .currentDigest("1".repeat(64))
-                        .build()
+                .kind("store_tampered")
+                .store("mcp/status.json")
+                .recordedDigest("0".repeat(64))
+                .currentDigest("1".repeat(64))
+                .build()
                 : null;
         return WorkflowStatus.PendingCondition.builder()
                 .kind(kind)

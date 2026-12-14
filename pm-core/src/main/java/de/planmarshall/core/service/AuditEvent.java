@@ -632,7 +632,8 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
                 planActivityDetails(planId, channel, deviceId, transactionId));
     }
 
-    /** The details every operator act on a plan carries; the pause adds its point. */    private static Map<String, Object> planActivityDetails(String planId, String channel, @Nullable String deviceId,
+    /** The details every operator act on a plan carries; the pause adds its point. */
+    private static Map<String, Object> planActivityDetails(String planId, String channel, @Nullable String deviceId,
             String transactionId) {
         var details = new HashMap<String, Object>();
         details.put(DETAIL_PLAN_ID, Objects.requireNonNull(planId, DETAIL_PLAN_ID));

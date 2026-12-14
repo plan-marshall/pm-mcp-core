@@ -140,7 +140,7 @@ public final class PlanActivityActs {
             draining = PlanPauseRecord.NOW.equals(point) && MergeSection.drains(status.state());
             var pause = draining
                     ? PlanPauseRecord.builder().point(point).requestedAt(at).reachedAt(null).channel(channel)
-                            .deviceId(deviceId).build()
+                    .deviceId(deviceId).build()
                     : requested;
             var transaction = ScopeTransaction.open(lock, scope, audit, clock, hook);
             store.write(transaction, status.withPause(pause).withUpdatedAt(at));

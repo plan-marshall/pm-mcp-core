@@ -13,15 +13,15 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Set;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.role.ModelCatalogue;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.PlanOverrides;
 import de.planmarshall.core.store.PlanOverridesStore;
 import de.planmarshall.core.store.ScopeTransaction;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A change of a plan's own settings (PM-WF-25; Store Schemas § Plan Overrides): validated like the machine's values,
@@ -57,7 +57,7 @@ public class PlanSettingsChange {
      */
     @Builder
     public record Validation(LandingVariantValidation.Project project, @Nullable ModelCatalogue catalogue,
-            Set<String> enrolledHarnesses, Set<String> availableProviders) {
+    Set<String> enrolledHarnesses, Set<String> availableProviders) {
 
         /** Keeps the sets unmodifiable. */
         public Validation {

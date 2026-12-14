@@ -32,11 +32,14 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+
+
 import org.junit.jupiter.api.BeforeEach;
+
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.jspecify.annotations.Nullable;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueStore;
@@ -55,8 +58,8 @@ import de.planmarshall.core.store.LessonId;
 import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.LessonStore;
 import de.planmarshall.core.store.LessonStore.NewLesson;
-import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanArchiveRecovery;
+import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ReportKind;
@@ -65,12 +68,12 @@ import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
-import de.planmarshall.workflow.task.PlanEndActs.Confirmation;
 import de.planmarshall.workflow.task.PlanEndActs.Decision;
 import de.planmarshall.workflow.task.PlanEndActs.Ended;
 import de.planmarshall.workflow.task.PlanEndActs.Prepared;
 import de.planmarshall.workflow.task.PlanEndActs.PullRequestDisposition;
 import de.planmarshall.workflow.task.PlanEndActs.Refused;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The operator's end of a plan and the end transaction behind it (PM-WF-23; State Catalogue § Cancelling and Abandoning
@@ -126,13 +129,13 @@ class PlanEndActsTest {
     }
 
     private static void expectEnded(WorkerEndPort workers, WorkerEndPort.EndResult.Ended ended) {
-        org.easymock.EasyMock.expect(workers.end(org.easymock.EasyMock.anyObject())).andReturn(ended).anyTimes();
+        EasyMock.expect(workers.end(EasyMock.anyObject())).andReturn(ended).anyTimes();
     }
 
     private void expectReportOnce() {
-        org.easymock.EasyMock.expect(reports.report(org.easymock.EasyMock.eq(ReportKind.PLAN_ENDED),
-                org.easymock.EasyMock.anyObject(), org.easymock.EasyMock.anyObject(),
-                org.easymock.EasyMock.anyObject(), org.easymock.EasyMock.anyObject())).andReturn(null);
+        EasyMock.expect(reports.report(EasyMock.eq(ReportKind.PLAN_ENDED),
+                EasyMock.anyObject(), EasyMock.anyObject(),
+                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null);
     }
 
     private void writeStatus(WorkflowStatus status) {

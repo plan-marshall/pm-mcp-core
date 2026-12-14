@@ -21,13 +21,15 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.jspecify.annotations.Nullable;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.config.RoleAssignmentValue;
@@ -37,6 +39,7 @@ import de.planmarshall.core.store.PlanOverrides;
 import de.planmarshall.core.store.PlanOverridesStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.workflow.task.TestLocks;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A plan's settings read with the origin of each value (PM-WF-25; Store Schemas § Project Configuration): the plan's own
@@ -60,7 +63,7 @@ class PlanSettingsTest {
     private TestLocks locks;
     private JournalScope scope;
     private PlanOverridesStore store;
-    private java.util.List<AuditEvent> events;
+    private List<AuditEvent> events;
 
     @BeforeEach
     void setUp() {
