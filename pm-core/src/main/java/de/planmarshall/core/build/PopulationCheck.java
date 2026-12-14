@@ -10,13 +10,9 @@
 package de.planmarshall.core.build;
 
 import java.util.Collection;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.TreeSet;
-import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -98,97 +94,36 @@ public class PopulationCheck {
         }
     }
 
-    /** Matches Windows drive-letter prefixes such as {@code C:}, {@code C:\repo}, or {@code C:/repo}. */
-    private static final Pattern WINDOWS_DRIVE_PREFIX = Pattern.compile("^[A-Za-z]:(?:$|[/\\\\]).*");
-
     /**
-     * Checks the examined population against the modules the plan's realized footprint maps to using identity label
-     * matching (empty parser-label mapping).
+     * Checks the examined population against the modules the plan's realized footprint maps to using plain label
+     * comparison (the caller resolves discovery facts into parser labels beforehand via {@link FootprintLabels}).
+     * <p>
+     * Footprint labels are trimmed symmetrically with {@link ExaminedPopulation.Measured}, and blank labels are refused
+     * instead of being read as covered. An empty footprint with a {@link ExaminedPopulation.Measured} population answers
+     * {@link Verdict#PASS}; with {@link ExaminedPopulation.Unknown}, any footprint answers {@link Verdict#UNKNOWN}.
      *
      * @param examined         the population the parser read from the log
-     * @param footprintModules the modules the plan's realized footprint maps to, computed by the caller
-     * @return the verdict; {@link Verdict#MISSING_MODULES} names every footprint module the population does not cover, and
-     *         {@link Verdict#PASS} is returned when the population is {@link ExaminedPopulation.Measured} and the
-     *         footprint is empty
-     * @throws IllegalArgumentException if a footprint module label is blank or unmatchable (for example {@code .},
-     *                                  {@code ..}, an absolute path starting with {@code /}, or a Windows path)
+     * @param footprintModules the module labels derived by the caller (for example via {@link FootprintLabels})
+     * @return the verdict; {@link Verdict#MISSING_MODULES} names every uncovered footprint label
+     * @throws IllegalArgumentException if a footprint module label is blank
+     * @throws NullPointerException     if {@code examined}, {@code footprintModules}, or any element is {@code null}
      */
     public static Result evaluate(ExaminedPopulation examined, Collection<String> footprintModules) {
-        return evaluate(examined, footprintModules, Map.of());
-    }
-
-    /**
-     * Checks the examined population against the footprint modules using a caller-supplied parser-label mapping.
-     * <p>
-     * Each parser family emits its own vocabulary — Maven project name, Gradle project path (single or colon-joined
-     * such as {@code a:core}), Jest and pytest first path segment — which the caller maps to canonical footprint
-     * modules through {@code parserLabelToFootprintModule}. Footprint labels are trimmed symmetrically with {@link
-     * ExaminedPopulation.Measured}. Unmatchable path artifacts ({@code .}, {@code ..}, leading {@code /}, backslashes, or
-     * Windows drive prefixes) are refused in both footprint modules and mapping entries and never satisfy a footprint
-     * module when emitted in {@code examined} (fail closed). An empty footprint with a {@link
-     * ExaminedPopulation.Measured} population answers {@link Verdict#PASS}; with {@link ExaminedPopulation.Unknown}, any
-     * footprint answers {@link Verdict#UNKNOWN}.
-     *
-     * @param examined                     the population the parser read from the log
-     * @param footprintModules             the modules the plan's realized footprint maps to, computed by the caller
-     * @param parserLabelToFootprintModule caller-supplied map from parser label to footprint module name
-     * @return the verdict; {@link Verdict#MISSING_MODULES} names every uncovered footprint module
-     * @throws IllegalArgumentException if any footprint module or mapping entry is blank or unmatchable
-     * @throws NullPointerException     if any argument or collection/map element is null
-     */
-    public static Result evaluate(ExaminedPopulation examined, Collection<String> footprintModules,
-            Map<String, String> parserLabelToFootprintModule) {
         Objects.requireNonNull(examined, "examined");
         Objects.requireNonNull(footprintModules, "footprintModules");
-        Objects.requireNonNull(parserLabelToFootprintModule, "parserLabelToFootprintModule");
         var footprint = new TreeSet<String>();
         for (String module : footprintModules) {
-            footprint.add(validatedLabel(module, "footprint"));
-        }
-        var labelMapping = new LinkedHashMap<String, String>();
-        for (Map.Entry<String, String> entry : parserLabelToFootprintModule.entrySet()) {
-            String parserLabel = validatedLabel(entry.getKey(), "mapping key");
-            String footprintTarget = validatedLabel(entry.getValue(), "mapping target");
-            labelMapping.put(parserLabel, footprintTarget);
+            if (Objects.requireNonNull(module, "module").isBlank()) {
+                throw new IllegalArgumentException("a footprint module label must not be blank");
+            }
+            footprint.add(module.strip());
         }
         if (!(examined instanceof ExaminedPopulation.Measured measured)) {
             return new Result(Verdict.UNKNOWN, List.of(), examined);
         }
-        var mappedExamined = new LinkedHashSet<String>();
-        for (String rawLabel : measured.modules()) {
-            if (!isMatchableLabel(rawLabel)) {
-                continue;
-            }
-            mappedExamined.add(labelMapping.getOrDefault(rawLabel, rawLabel));
-        }
-        footprint.removeIf(mappedExamined::contains);
+        footprint.removeIf(measured::covers);
         return footprint.isEmpty()
                 ? new Result(Verdict.PASS, List.of(), examined)
                 : new Result(Verdict.MISSING_MODULES, List.copyOf(footprint), examined);
-    }
-
-    private static String validatedLabel(String label, String role) {
-        Objects.requireNonNull(label, role);
-        if (label.isBlank()) {
-            throw new IllegalArgumentException("a " + role + " module label must not be blank");
-        }
-        String trimmed = label.strip();
-        if (!isMatchableLabel(trimmed)) {
-            throw new IllegalArgumentException("unmatchable " + role + " module label: " + trimmed);
-        }
-        return trimmed;
-    }
-
-    private static boolean isMatchableLabel(String label) {
-        if (label.isBlank() || ".".equals(label) || "..".equals(label) || label.startsWith("/")
-                || label.indexOf('\\') >= 0 || WINDOWS_DRIVE_PREFIX.matcher(label).matches()) {
-            return false;
-        }
-        for (String segment : label.split("/", -1)) {
-            if (".".equals(segment) || "..".equals(segment)) {
-                return false;
-            }
-        }
-        return true;
     }
 }

@@ -43,11 +43,17 @@ outline had to reuse it for the examined population or record here why the popul
 * *`ParsedBuild` gains the examined population.* The component is an `ExaminedPopulation`; the five- and six-member
   constructors keep working and supply `Unknown`, while the canonical constructor and builder refuse a `null`
   `examinedPopulation` (`NullPointerException`, matching `@NullMarked`).
-* *`PopulationCheck.evaluate(population, footprintModules, parserLabelToFootprintModule)` is the pure check.* Footprint
-  modules (trimmed symmetrically with `Measured`) and the caller-supplied mapping from parser label (Maven project name,
-  Gradle project path, Jest/pytest first segment) to footprint module are validated, refusing blank or unmatchable path
-  labels (`.`, `..`, leading `/`, `\`, Windows drive prefixes). The verdict is `PASS` (including an empty footprint
-  with a `Measured` population), `MISSING_MODULES` (sorted), or `UNKNOWN` (for `Unknown` regardless of footprint).
+* *`PopulationCheck.evaluate(population, footprintModules)` stays a plain label comparison.* Footprint modules are
+  trimmed symmetrically with `ExaminedPopulation.Measured` and blank labels are refused. The verdict is `PASS`
+  (including an empty footprint with a `Measured` population), `MISSING_MODULES` (sorted), or `UNKNOWN` (for
+  `Unknown` regardless of footprint).
+* *`FootprintLabels.resolve(modules)` (settlement mapping helper) maps footprint discovery facts to parser labels
+  (operator decision 2026-12-14).* The settlement (`PLAN-AR-11`) calls `FootprintLabels` and passes the resolved
+  labels to `PopulationCheck.evaluate`: Maven -> POM project name; Gradle -> last project segment; Jest and pytest ->
+  first path segment of a test path (`SkippedTest.moduleOf`). The parsers stay pure log readers and receive no
+  module facts. Underivable labels, unmatchable path artifacts (`.`, `..`, an absolute path's first directory,
+  a Windows path), or two projects colliding on one label (for example `:a:core` and `:b:core`) yield
+  `Resolution.Unknown` / `Verdict.UNKNOWN`, never `PASS` and never a silent `MISSING_MODULES`.
 * *Each parser reads the module labels its own log prints only when compilation or test execution actually occurred.*
 ** Maven: the lifecycle lines (`[INFO] Building <name> <version>`, with Maven's `[i/n]` reactor index) and the reactor
    summary rows, gated by evidence that the run compiled or tested code (`Compiling N source file` or compiler
@@ -85,11 +91,12 @@ outline had to reuse it for the examined population or record here why the popul
   remaining build parsers — npm errors, TypeScript, ESLint and TAP — carry no module at all and record `Unknown` by
   design, so a gate whose log one of them parses can never read its population as a pass; that is the fail-closed answer,
   not an omission.
-* *The label-to-footprint mapping contract lives in `PopulationCheck.evaluate`.* The caller supplies the
-  `Map<String, String>` mapping from each parser family's emitted label (Maven project name, Gradle project path, Jest
-  and pytest first path segment) to canonical footprint modules, and `PopulationCheck` enforces the mapping contract and
-  fails closed on unmatchable path artifacts (`.`, `..`, leading `/`, backslashes `\`, Windows drive prefixes) — refusing
-  them in footprint/mapping arguments and never letting them cover a footprint module when parsed from a log.
+* *The settlement maps footprint discovery facts to parser labels through `FootprintLabels`.* `PLAN-AR-11`'s settlement
+  calls `FootprintLabels.resolve` (or `FootprintLabels.evaluate`) to convert each module's discovery facts into the
+  label its family prints (`MAVEN` project name, `GRADLE` last project segment, `JEST`/`PYTEST` first segment of a
+  test path), while `PopulationCheck` stays a plain comparison of labels and the parsers stay pure functions of log
+  text. Any underivable label, unmatchable path (`.`, `..`, absolute path, Windows path), or multi-project collision
+  (`:a:core` and `:b:core` resolving to `core`) fails closed to `UNKNOWN`.
 * *The artifact pattern table is a compiled list of directory names*, one entry per known build output, dependency cache
   and tool cache: `target` (Maven), `build`, `.gradle` (Gradle), `dist` (bundled output), `node_modules` (npm),
   `__pycache__` (Python bytecode), `.pytest_cache`, `.mypy_cache` and `.ruff_cache` (the Python tools). A path matches a

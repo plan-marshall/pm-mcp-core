@@ -144,8 +144,13 @@ percentages.
 named none.
 
 |link:{src}/PopulationCheck.java[`PopulationCheck`]
-|The examined-population check: `PASS`, `MISSING_MODULES` (naming the footprint modules the log never examined) or
-`UNKNOWN`, decided from the parsed population and the caller-supplied module mapping.
+|The examined-population check: `PASS`, `MISSING_MODULES` (naming the footprint labels the log never examined) or
+`UNKNOWN`, decided by plain label comparison against caller-mapped footprint labels.
+
+|link:{src}/FootprintLabels.java[`FootprintLabels`]
+|Pure settlement helper mapping module discovery facts (`Maven` project name, `Gradle` last project segment, `Jest` and
+`pytest` first test-path segment) to examined-population labels, failing closed to `Unknown` on underivable, unmatchable,
+or colliding labels.
 
 |link:{src}/ArtifactPatternTable.java[`ArtifactPatternTable`]
 |The compiled table of build output, dependency caches and tool caches that a gate's side state drops.
@@ -674,15 +679,16 @@ as `Unknown`; ruff and mypy findings certify lint or type checks only and never 
 population is module-level only: the logs carry no compiled-source inventory, so none is recorded and none is faked, and
 the four parsers that carry no module at all (npm errors, TypeScript, ESLint and TAP) record `Unknown` by design.
 
-`PopulationCheck.evaluate(population, footprintModules, parserLabelToFootprintModule)` is pure and owns the
-parser-label-to-footprint mapping contract (operator-settled at PLAN-AR-09): each parser family supplies its native
-label (Maven project name, Gradle project path such as `a:core`, Jest and pytest first path segment via
-`SkippedTest.moduleOf`), and the caller supplies the mapping to canonical footprint modules (defaulting to identity via
-the two-argument overload). Footprint labels and mapping entries are trimmed cleanly (`strip`) like `ExaminedPopulation.Measured`;
-blank or unmatchable path labels (`.`, `..`, leading `/`, backslashes `\`, or Windows drive prefixes) are refused in
-footprint or mapping inputs and never satisfy a footprint module when emitted by a parse (fail closed). `PASS` means
-every footprint module is covered (including an empty footprint under a `Measured` population), `MISSING_MODULES` names
-every uncovered module, and `UNKNOWN` says the log named nothing — never a pass, whatever the footprint.
+`FootprintLabels` maps each footprint module's discovery facts to the parser label its build family prints
+(operator decision 2026-12-14): Maven -> POM project name; Gradle -> last project segment; Jest and pytest -> first path
+segment of a test path (`SkippedTest.moduleOf`). The parsers stay pure log readers and receive no module facts; the
+settlement (`PLAN-AR-11`) calls `FootprintLabels` and passes the resulting labels to `PopulationCheck.evaluate` as the
+footprint, which stays a plain comparison of labels. Underivable labels (for example a missing Maven name or missing test
+path), unmatchable path labels (`.`, `..`, an absolute path's first directory, a Windows path), or two projects resolving
+to one label (`:a:core` and `:b:core`) yield `Resolution.Unknown` / `Verdict.UNKNOWN`, never `PASS` and never a silent
+`MISSING_MODULES`. `PopulationCheck.evaluate(population, footprintModules)` trims footprint labels cleanly (`strip`)
+like `ExaminedPopulation.Measured`, refuses blank labels, returns `PASS` for an empty footprint under a `Measured`
+population, and returns `UNKNOWN` whenever `population` is `Unknown`.
 
 === The gate scope
 

@@ -19,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -168,78 +167,6 @@ class PopulationCheckTest {
             assertThrows(IllegalArgumentException.class,
                     () -> new PopulationCheck.Result(PopulationCheck.Verdict.PASS, missing, unknown),
                     "only a missing-modules verdict names modules");
-        }
-
-        @Test
-        @DisplayName("reaches PASS through a caller-supplied parser label mapping and fails closed without it")
-        void passesThroughCallerSuppliedLabelMapping() {
-            var mavenPop = ExaminedPopulation.of(List.of("Core Engine"));
-            var gradlePop = ExaminedPopulation.of(List.of("a:core"));
-            var pytestPop = ExaminedPopulation.of(List.of("tests"));
-
-            assertAll("caller-supplied mapping contract",
-                    () -> assertEquals(PopulationCheck.Verdict.PASS,
-                            PopulationCheck.evaluate(mavenPop, List.of("pm-core"),
-                                    Map.of("Core Engine", "pm-core")).verdict(),
-                            "mapped Maven label satisfies footprint"),
-                    () -> assertEquals(PopulationCheck.Verdict.MISSING_MODULES,
-                            PopulationCheck.evaluate(mavenPop, List.of("pm-core")).verdict(),
-                            "unmapped different label fails closed"),
-                    () -> assertEquals(PopulationCheck.Verdict.PASS,
-                            PopulationCheck.evaluate(gradlePop, List.of("mod-a-core"),
-                                    Map.of("a:core", "mod-a-core")).verdict(),
-                            "mapped Gradle path satisfies footprint"),
-                    () -> assertEquals(PopulationCheck.Verdict.PASS,
-                            PopulationCheck.evaluate(pytestPop, List.of("src"),
-                                    Map.of("tests", "src")).verdict(),
-                            "mapped test segment satisfies src"));
-        }
-
-        @Test
-        @DisplayName("unmatchable labels fail closed and are refused in footprint or mapping contracts")
-        void unmatchableLabelsFailClosedAndAreRefused() {
-            var dotBuild = JestOutputParser.parse("PASS ./x.test.js\nTests: 1 passed, 1 total\n");
-            var parentBuild = PyprojectOutputParser.parse("FAILED ../x/y.py::t - boom\n1 failed in 0.1s\n");
-            var absBuild = PyprojectOutputParser.parse("FAILED /abs/x.py::t - boom\n1 failed in 0.1s\n");
-            var winBackslashBuild = JestOutputParser.parse("PASS C:\\repo\\x.test.js\nTests: 1 passed, 1 total\n");
-            var winSlashBuild = JestOutputParser.parse("PASS C:/repo/x.test.js\nTests: 1 passed, 1 total\n");
-            var validPop = ExaminedPopulation.of(List.of("pm-core"));
-
-            assertAll("unmatchable labels fail closed",
-                    () -> assertEquals(PopulationCheck.Verdict.MISSING_MODULES,
-                            PopulationCheck.evaluate(dotBuild.examinedPopulation(), List.of("pm-core")).verdict(),
-                            "dot label misses footprint module"),
-                    () -> assertEquals(PopulationCheck.Verdict.MISSING_MODULES,
-                            PopulationCheck.evaluate(parentBuild.examinedPopulation(), List.of("pm-core")).verdict(),
-                            "parent-dir label misses footprint module"),
-                    () -> assertEquals(PopulationCheck.Verdict.MISSING_MODULES,
-                            PopulationCheck.evaluate(absBuild.examinedPopulation(), List.of("pm-core")).verdict(),
-                            "absolute-path label misses footprint"),
-                    () -> assertEquals(PopulationCheck.Verdict.MISSING_MODULES,
-                            PopulationCheck.evaluate(winBackslashBuild.examinedPopulation(), List.of("pm-core"))
-                                    .verdict(),
-                            "Windows-backslash label misses footprint"),
-                    () -> assertEquals(PopulationCheck.Verdict.MISSING_MODULES,
-                            PopulationCheck.evaluate(winSlashBuild.examinedPopulation(), List.of("pm-core"))
-                                    .verdict(),
-                            "Windows-slash label misses footprint"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> PopulationCheck.evaluate(validPop, List.of("."), Map.of()),
-                            "dot rejected as footprint label"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> PopulationCheck.evaluate(validPop, List.of("pm-core"), Map.of("..", "pm-core")),
-                            "parent-dir rejected in label mapping"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> PopulationCheck.evaluate(validPop, List.of("pm-core"), Map.of("/abs", "pm-core")),
-                            "absolute path rejected in label mapping"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> PopulationCheck.evaluate(validPop, List.of("pm-core"),
-                                    Map.of("C:/repo", "pm-core")),
-                            "Windows slash path rejected in mapping"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> PopulationCheck.evaluate(validPop, List.of("pm-core"),
-                                    Map.of("C:\\repo", "pm-core")),
-                            "Windows path rejected in label mapping"));
         }
 
         @Test
