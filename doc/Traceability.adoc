@@ -1036,7 +1036,8 @@ link:../pm-core/doc/adr/core-store/105-an-epic-is-identified-by-its-header.adoc[
 
 Implementation (of the plan mailbox's delivery and the plan-scope outbox link of the first bullet: the write that goes
 only into an existing queue row's child plan that exists and is not archived, only from the epic the plan's
-`origin.epic_id` names, reporting the target's liveness without withholding delivery; the plan's own read as
+`origin.epic_id` names, refusing an unreadable or absent target status as `target_undeliverable` as the outbox does, and
+reporting the target's liveness without withholding delivery to a deliverable target; the plan's own read as
 `facts.mailbox`, fail-open when the mailbox is unreadable; the `consumed` acknowledgement under the mailbox's leaf lock;
 and the outbox link that derives its target inbox from the origin epic, validates kind, summary and body, refuses a text
 holding a hidden character as `invalid_link_args` with the detail code `hidden_characters`, and appends one `message`
@@ -1048,6 +1049,7 @@ Verified by (the mailbox delivery and the outbox link): link:../pm-core/src/test
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/OutboxSendTest.java[OutboxSendTest]
 
 Documentation (the mailbox delivery and the outbox link): link:../pm-core/doc/developer/core-store.adoc#_the_mailbox_delivery[Scope Stores Developer Guide § The Mailbox's Delivery and the Outbox Link's Store Half],
+link:../pm-core/doc/adr/core-store/113-a-mailbox-refuses-an-unreadable-target-status.adoc[ADR core-store/113],
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_plan_scope_outbox_link[Epic Package Developer Guide § The Plan-Scope Outbox Link]
 
 Implementation (of the resume anchor of the first bullet: the rendering of `resume_anchor.md` from the queue rows and the

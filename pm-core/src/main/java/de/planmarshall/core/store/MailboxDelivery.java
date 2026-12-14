@@ -39,10 +39,12 @@ import de.planmarshall.core.store.MessageLog.MessageState;
  * The mailbox belongs to the epic named in the target plan's {@code origin.epic_id}: a readable origin that names another
  * epic is refused as {@code epic_pointer_mismatch}, a readable one that names no epic as
  * {@code target_undeliverable}; a row the epic's ledger does not hold is {@code row_unknown}, and a row that is not the
- * addressed plan is {@code epic_pointer_mismatch} — never re-routed. An unreadable status cannot prove the plan's epic,
- * so that check is fail-open, like the plan's own read; the write reports the target's liveness — {@code running},
- * {@code not_running}, or {@code indeterminate} when {@code mcp/status.json} is unreadable — and none of the three
- * withholds delivery, because the plan reads its mailbox when it resumes.
+ * addressed plan is {@code epic_pointer_mismatch} — never re-routed. An unreadable or absent status cannot prove the
+ * plan's epic, so the write is refused as {@code target_undeliverable}, as the outbox refuses an unreadable origin; the
+ * row, location and origin checks run before the delivery's lock transaction, and the window between the checks and the
+ * append is accepted. The write reports the target's liveness — {@code running} or {@code not_running} on a readable
+ * status, while {@link #liveness(String)} answers {@code indeterminate} when {@code mcp/status.json} is unreadable — and
+ * none of the three withholds delivery to a deliverable target, because the plan reads its mailbox when it resumes.
  * <p>
  * The read is fail-open: a plan whose mailbox cannot be read renders {@code mailbox_state: unreadable} with the delivery
  * state {@code unmeasured}, and never blocks the plan. A mailbox that was never written is {@code never_delivered}; one
@@ -154,11 +156,14 @@ public final class MailboxDelivery {
                 : Optional.of(new Refused(TARGET_UNDELIVERABLE));
     }
 
-    /** A readable origin that is not the writing epic is refused; an unreadable status is fail-open. */
+    /**
+     * A readable origin that is not the writing epic is refused as {@code epic_pointer_mismatch}; an unreadable or
+     * absent status cannot prove the plan's epic and is refused as {@code target_undeliverable}, matching the outbox.
+     */
     private Optional<Refused> originRefusal(String epicId, String planId) {
         var status = readStatus(planId);
-        if (status.status().isEmpty()) {
-            return Optional.empty();
+        if (status.unreadable() || status.status().isEmpty()) {
+            return Optional.of(new Refused(TARGET_UNDELIVERABLE));
         }
         var origin = originEpicId(status.status().get());
         if (origin.isEmpty()) {

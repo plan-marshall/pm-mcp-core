@@ -291,18 +291,35 @@ class MailboxDeliveryTest {
     }
 
     @Test
-    @DisplayName("an unreadable status reports indeterminate liveness and withholds no delivery")
+    @DisplayName("an unreadable status is refused as target_undeliverable and writes nothing")
     void unreadableStatus() throws Exception {
         createRow(planId);
         writeStatus(false);
 
-        var sent = sent("a summary", null);
+        var result = delivery.send(auditSink, AT, epicId, planId, MessageEvent.Kind.ADVISORY, "a summary", null);
 
-        assertAll("the indeterminate liveness",
-                () -> assertEquals(Liveness.INDETERMINATE, sent.liveness(), "an unreadable status is indeterminate"),
+        var refusal = assertInstanceOf(Refused.class, result, "an unreadable status is refused");
+        assertAll("the unreadable status",
+                () -> assertEquals(MailboxDelivery.TARGET_UNDELIVERABLE, refusal.reason(),
+                        "the refusal names the unreadable target"),
+                () -> assertFalse(Files.exists(mailboxFile()), "no message is written for the refused target"),
                 () -> assertEquals(Liveness.INDETERMINATE, delivery.liveness(planId),
-                        "the liveness read is the same"),
-                () -> assertTrue(Files.exists(mailboxFile()), "the message is delivered anyway"));
+                        "the liveness read stays indeterminate"));
+    }
+
+    @Test
+    @DisplayName("a target whose status is missing is refused as target_undeliverable and writes nothing")
+    void missingStatus() throws Exception {
+        createRow(planId);
+        Files.createDirectories(store.planScope(planId).pathBase());
+
+        var result = delivery.send(auditSink, AT, epicId, planId, MessageEvent.Kind.ADVISORY, "a summary", null);
+
+        var refusal = assertInstanceOf(Refused.class, result, "a missing status is refused");
+        assertAll("the missing status",
+                () -> assertEquals(MailboxDelivery.TARGET_UNDELIVERABLE, refusal.reason(),
+                        "the refusal names the undeliverable target"),
+                () -> assertFalse(Files.exists(mailboxFile()), "no message is written for the refused target"));
     }
 
     @Test
