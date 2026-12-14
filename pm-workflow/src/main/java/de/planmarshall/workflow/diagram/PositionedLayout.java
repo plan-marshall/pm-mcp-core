@@ -24,10 +24,11 @@ import org.jspecify.annotations.Nullable;
  * The layout assigns the nodes to layers along the edge direction, breaks every cycle by reversing each back edge a
  * depth-first search from the first node finds in declaration order, orders the nodes within a layer by
  * {@link #BARYCENTRE_SWEEPS} barycentre sweeps and routes each edge as an axis-aligned polyline from the border of its
- * source box to the border of its target box. An edge runs out of its source layer into the empty gap beside it, one
- * horizontal run per crossed layer through a free corridor of that layer — the middle of the gap between two of that
- * layer's boxes that lies nearest to the place the straight line would take — and into the target border on the side it
- * comes from, so no segment of a route crosses a box; a back edge is drawn against the direction of its layers and
+ * source box to the border of its target box. An edge runs out of its source border into the empty gap beside its layer,
+ * one run along the edge direction through a free corridor of every crossed layer — the middle of the interval between
+ * two of that layer's boxes, or {@link #NODE_GAP_PX} outside its outermost box, whichever lies nearest to the place the
+ * straight line would take — joined by a run in the empty gap beside each layer, and into the target border on the side
+ * it comes from, so no segment of a route crosses a box; a back edge is drawn against the direction of its layers and
  * marked {@link LayoutForm.Edge#back() back}.
  * <p>
  * The layout is deterministic, which is the property the guard of its watch item names: no map is iterated in hash

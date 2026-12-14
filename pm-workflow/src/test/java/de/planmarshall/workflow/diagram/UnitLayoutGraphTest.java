@@ -200,14 +200,17 @@ class UnitLayoutGraphTest {
         @Test
         @DisplayName("puts the start state first, whatever its declaration position")
         void putsTheStartStateFirst() {
-            var graph = UnitLayoutGraph.of(UnitLayoutFixtures.startNotFirst(), UnitLayoutFixtures.IDENTITY);
+            var unit = UnitLayoutFixtures.startNotFirst();
+            var declaration = List.copyOf(unit.states().keySet());
+
+            var order = UnitLayoutGraph.of(unit, UnitLayoutFixtures.IDENTITY).nodes().stream()
+                    .map(LayoutGraph.Node::id).toList();
 
             assertAll("The order of a unit whose start state is declared late",
-                    () -> assertEquals(UnitLayoutFixtures.UNORDERED_IDS,
-                            graph.nodes().stream().map(LayoutGraph.Node::id).toList(),
-                            "the start state comes first, the rest follow"),
-                    () -> assertEquals("order.second", graph.nodes().get(0).id(),
-                            "the start state is the first node"));
+                    () -> assertEquals(UnitLayoutFixtures.UNORDERED_IDS, declaration,
+                            "the unit declares a non-start state first"),
+                    () -> assertEquals(UnitLayoutFixtures.STATE_IDS, order, "the graph puts the start state first"),
+                    () -> assertEquals("review.entry", order.get(0), "the start state is the first node"));
         }
     }
 

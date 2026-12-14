@@ -70,7 +70,7 @@ record LayoutForm(int width, int height, LayoutDirection direction, List<Node> n
      *               and marked; a self-loop closes a cycle over its own node and is drawn as a loop beside its box
      * @param points the corners of the axis-aligned polyline, from the source border to the target border: two points
      *               for the run out of the source layer, two for the run into the target layer and two per crossed
-     *               layer's free corridor, adjacent equal points dropped
+     *               layer's free corridor, adjacent equal points dropped; a self-loop's corners replace this shape
      */
     @Builder
     record Edge(String from, String to, String kind, String label, boolean back, List<Point> points) {

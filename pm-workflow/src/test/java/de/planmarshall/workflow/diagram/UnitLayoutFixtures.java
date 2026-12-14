@@ -9,11 +9,13 @@
  */
 package de.planmarshall.workflow.diagram;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
+import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import lombok.experimental.UtilityClass;
 
@@ -53,32 +55,8 @@ final class UnitLayoutFixtures {
             "build.implement", "build.judge", "build.commit", "review.ask", "diagram.done", "diagram.failed");
 
     /** The states of {@link #startNotFirst()}, the start state declared after another state. */
-    static final List<String> UNORDERED_IDS = List.of("order.second", "order.first");
-
-    /**
-     * A unit whose start state is declared after another state, written for the order test of the adapter: a fixture
-     * whose start state happens to be declared first could not show that the adapter puts the start state first.
-     */
-    private static final String START_NOT_FIRST = """
-            ---
-            name: layout.order
-            description: A unit written for the unit layout adapter tests.
-            type: task
-            icon: unit.task
-            exit: done
-            exit: failed
-            modification_date: 2026-01-15
-            version: 0.1.0
-            author: plan-marshall
-            ---
-            workflow layout.order version 1 format 1
-            scope subworkflow
-            start order.second
-
-            state order.first terminal done success
-
-            state order.second terminal failed failure
-            """;
+    static final List<String> UNORDERED_IDS = List.of("review.prepare", "review.entry", "build.compile", "build.compose",
+            "build.implement", "build.judge", "build.commit", "review.ask", "diagram.done", "diagram.failed");
 
     /** The kind of every state of the fixture unit, as the diagrams name it. */
     static final Map<String, String> KINDS = Map.ofEntries(
@@ -121,9 +99,38 @@ final class UnitLayoutFixtures {
         return DiagramFixtures.fixture();
     }
 
-    /** @return a unit whose start state is declared after another state */
+    /**
+     * @return the verified fixture unit with its state map reordered, so that its start state is declared after another
+     *         state; the unit's graph, its types and its verification are the fixture's, only the declaration order
+     *         differs
+     */
     static WorkflowDefinition startNotFirst() {
-        return DiagramFixtures.parse("layout-order.pmwf", START_NOT_FIRST);
+        var unit = unit();
+        var startState = unit.startState();
+        var reordered = new LinkedHashMap<String, StateNode>();
+        unit.states().values().stream()
+                .filter(state -> !state.id().equals(startState))
+                .findFirst()
+                .ifPresent(state -> reordered.put(state.id(), state));
+        unit.states().forEach(reordered::putIfAbsent);
+        return WorkflowDefinition.builder()
+                .frontmatter(unit.frontmatter())
+                .id(unit.id())
+                .version(unit.version())
+                .scope(unit.scope())
+                .resultSchema(unit.resultSchema())
+                .instance(unit.instance())
+                .declarations(unit.declarations())
+                .decisions(unit.decisions())
+                .formatVersion(unit.formatVersion())
+                .origin(unit.origin())
+                .derivedFrom(unit.derivedFrom())
+                .startState(startState)
+                .entryBindings(unit.entryBindings())
+                .migrations(unit.migrations())
+                .states(reordered)
+                .location(unit.location())
+                .build();
     }
 
     /** @return the pruned state set of a caller that leaves {@link #PRUNED} out */

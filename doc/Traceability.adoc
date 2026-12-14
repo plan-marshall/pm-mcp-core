@@ -3763,7 +3763,7 @@ the advance-width table of the diagram font compiled into the generator, with th
 cut with an ellipsis and the ellipsis at its real advance; the form `{width, height, direction, nodes[], edges[]}`
 written with the streaming `JsonGenerator` of `jackson-core` in the specification's field order; and the bound of 200
 nodes, above which the answer is `too_large` with the node count; the unit adapter of a verified unit, `UnitLayoutGraph`,
-is implemented, and the change map's adapter is staged: PLAN-V2-78):
+is implemented, and the change map's adapter is staged: PLAN-CL-49):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/LayoutGraph.java[LayoutGraph],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/UnitLayoutGraph.java[UnitLayoutGraph],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/PositionedLayout.java[PositionedLayout],

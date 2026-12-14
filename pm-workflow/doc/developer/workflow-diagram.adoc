@@ -230,8 +230,9 @@ An edge carries its outcome text as its kind and as its label text; neither the 
 position — the client places the text (operator decision 2026-12-11, grilling G8). Nothing of the environment enters the
 graph: equal inputs give equal graphs, and the adapter reads no file, no clock and no store.
 
-The node order is the unit's — the start state first, then the remaining states in declaration order — because the layout
-starts its depth-first search at the first node and breaks every barycentre tie by declaration order.
+The node order is the unit's — the start state first where the unit declares one, then the remaining states in
+declaration order, and a unit that binds entries keeps its declaration order — because the layout starts its depth-first
+search at the first node and breaks every barycentre tie by declaration order.
 
 [source,java]
 ----
@@ -272,10 +273,11 @@ edges in declaration order, so the same graph always reverses the same edges. Wi
 in the adjacent layer; every tie is broken by declaration order. The boxes are as wide as their widest wrapped line and
 as high as their number of lines, and each layer is centred across the diagram.
 
-Every edge is an axis-aligned polyline: a run out of the source border into the empty gap beside its layer, one horizontal
-run per crossed layer through a free corridor of that layer — the middle of the free interval between that layer's boxes
-nearest to the place the straight line would take — and a run into the target border on the side it comes from. Every
-segment therefore lies either in the gap between two layers or in a corridor between the boxes of one layer, so no
+Every edge is an axis-aligned polyline: a run out of the source border into the empty gap beside its layer, one run along
+the edge direction through a free corridor of every crossed layer — the middle of the interval between two of that
+layer's boxes, or `NODE_GAP_PX` outside its outermost box, whichever lies nearest to the place the straight line would
+take — joined by a run in the empty gap beside each layer, and a run into the target border on the side it comes from.
+Every segment therefore lies either in the gap between two layers or in a corridor between the boxes of one layer, so no
 segment of a route crosses a box. A self-loop is drawn as a loop beside its box, and a back edge is drawn against the
 direction of its layers through the same corridors and marked `back`, so it is told apart from the forward edges of its
 chain. The corridors are chosen at routing time and no dummy node enters the layering, the barycentre sweeps or the
