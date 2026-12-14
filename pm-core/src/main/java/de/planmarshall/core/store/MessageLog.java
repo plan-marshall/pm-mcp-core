@@ -25,8 +25,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -63,9 +61,6 @@ import de.planmarshall.core.store.MessageEvent.Sender;
  * @since 0.1
  */
 public final class MessageLog {
-
-    /** The pattern of a message id inside a line, whatever else the line says. */
-    private static final Pattern MESSAGE_ID = Pattern.compile("\"message_id\"\\s*:\\s*\"(msg-\\d{4,})\"");
 
     private final JsonlStoreFile store;
     private final Direction direction;
@@ -278,10 +273,7 @@ public final class MessageLog {
     }
 
     private static Optional<String> messageIdOf(byte[] line) {
-        return EpicLedgerIds.topLevelId(line, "message_id").or(() -> {
-            Matcher matcher = MESSAGE_ID.matcher(new String(line, StandardCharsets.UTF_8));
-            return matcher.find() ? Optional.of(matcher.group(1)) : Optional.empty();
-        });
+        return EpicLedgerIds.messageIdOf(line);
     }
 
     /**

@@ -132,9 +132,21 @@ class EpicLedgerIdsTest {
         append("{\"format_version\":1,\"event\":\"message\",\"message_id\":\"msg-0001\","
                 + "\"at\":\"2026-12-11T09:00:00Z\","
                 + "\"payload\":{\"message_id\":\"msg-99999999999999999999\"}}");
+        append("{\"format_version\":1,\"event\":\"message\","
+                + "\"payload\":{\"message_id\":\"msg-99999999999999999999\"}}");
 
         assertEquals("msg-0002", EpicLedgerIds.nextMessageId(store()),
                 "the payload's nested identity is ignored");
+    }
+
+    @Test
+    @DisplayName("a parsed line without a top-level id contributes no nested identity to the next allocation")
+    void parsedLineWithoutTopLevelIdIgnoresNestedIdentity() {
+        append("{\"format_version\":1,\"event\":\"message\","
+                + "\"payload\":{\"message_id\":\"msg-99999999999999999999\"}}");
+
+        assertEquals("msg-0001", EpicLedgerIds.nextMessageId(store()),
+                "the parsed line holds no identity to allocate above");
     }
 
     @Test

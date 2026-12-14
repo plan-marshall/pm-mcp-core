@@ -2280,9 +2280,11 @@ An append is one transaction that allocates the identity, checks the event again
 `JsonlStoreFile`: the epic inbox and the register under the epic lock; a mailbox message under the epic lock and then the
 mailbox leaf lock; the plan's `consumed` event under the leaf lock alone. `EpicLedgerIds` allocates `message_id` as the
 next number above the highest ever written — read from the decoded record, so a JSON escape counts as the id it spells,
-and never from a value nested in another member — and falls back to the raw text only for a line the codec refuses, so a
-restart and a git merge of the ledger never re-open a sequence (ADR `core-store/101`; `OutboxSendTest` pins the outbox
-link's two distinct ids, and the merged-ledger clause stays with `PM-WATCH-STORE-32`). The read of
+and never from a value nested in another member — and a line the codec refuses contributes its top-level identity
+member when it parses as a JSON object and falls back to the raw-text pattern only when it does not parse; a parsed line
+without a top-level identity contributes none, never a nested one, so a restart and a git merge of the ledger never
+re-open a sequence (ADR `core-store/101`; `OutboxSendTest` pins the outbox link's two distinct ids, and the
+merged-ledger clause stays with `PM-WATCH-STORE-32`). The read of
 both is lock-free (`MessageLog.fold()`). A payload is parsed and written compactly at the log boundary, so a
 pretty-printed object never splits a record into several JSONL lines.
 
@@ -2353,7 +2355,9 @@ record with the other `register`.
 * A message id and an item id are never reused, an id of a line the codec cannot parse included; the next number is one
   above the highest ever written — read from the decoded record, so an escaped spelling counts, and never from a value
   nested in another member, while a recovered value outside the identifier grammar is no identity — and a number too
-  large for the next identity, `Long.MAX_VALUE` included, is refused rather than wrapped.
+  large for the next identity, `Long.MAX_VALUE` included, is refused rather than wrapped. The raw-text fallback runs
+  only for a line that does not parse as a JSON object: a parsed object without a top-level identity member contributes
+  no identity, never a nested one.
 * The fold is monotonic: a terminal state (`processed`, `consumed`) is never replaced by a transition a merge of two
   ledgers brought in after it, so a merged log reads a processed message as processed.
 * A second `message` event of a known `message_id` makes the log unreadable with the duplicate's line as the failing

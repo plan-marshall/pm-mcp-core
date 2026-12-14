@@ -191,6 +191,22 @@ class MessageLogTest {
         }
 
         @Test
+        @DisplayName("a parsed refused line without a top-level id yields no messageIdOf identity")
+        void parsedRefusedLineWithoutTopLevelIdYieldsNoMessageId() {
+            var created = append("A message");
+            appendRaw("{\"format_version\":1,\"event\":\"message\","
+                    + "\"payload\":{\"message_id\":\"" + created.messageId() + "\"}}");
+
+            var fold = log.fold();
+
+            assertAll("the parsed refused line",
+                    () -> assertEquals(LogState.UNREADABLE, fold.state(), "the refused line makes the log unreadable"),
+                    () -> assertEquals(MessageState.PENDING,
+                            fold.message(created.messageId()).orElseThrow().state(),
+                            "the readable message keeps its pending state"));
+        }
+
+        @Test
         @DisplayName("a message an unreadable referencing line names folds to unknown")
         void unknownMessage() {
             var mailbox = new MessageLog(new JsonlStoreFile(base.resolve("mailbox.jsonl"), epicLock),

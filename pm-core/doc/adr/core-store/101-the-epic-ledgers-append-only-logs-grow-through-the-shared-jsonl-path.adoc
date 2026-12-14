@@ -37,10 +37,12 @@ transaction to the log.
 * The inbox and the register are guarded by `LockKey.epic`; a mailbox message is one transaction that takes the epic lock
   and then the mailbox leaf lock, and the plan's `consumed` event is one transaction on the leaf lock alone.
 * An append allocates the identity through `EpicLedgerIds`, which reads it from the decoded record — a JSON escape such
-  as `msg-000\u0031` counts as the id it spells — and never from a value nested in another member such as a payload; only
-  a line the codec refuses falls back to its top-level identity member in the raw text, and a recovered value outside the
-  identifier grammar is no identity. The next number is one above the highest ever written, formatted with
-  `Locale.ROOT`, and a number too large for the next identity is refused rather than wrapped. The caller supplies no id.
+  as `msg-000\u0031` counts as the id it spells — and never from a value nested in another member such as a payload; a
+  line the codec refuses contributes its top-level identity member when the line parses as a JSON object, and falls back
+  to the raw-text pattern only when it does not parse; a parsed object without a top-level identity member contributes no
+  identity, never a nested one, and a recovered value outside the identifier grammar is no identity. The next number is
+  one above the highest ever written, formatted with `Locale.ROOT`, and a number too large for the next identity is
+  refused rather than wrapped. The caller supplies no id.
 * A payload is parsed and written compactly at the log boundary, so a pretty-printed object never splits a record into
   several JSONL lines; the codec keeps its raw-text contract.
 * The fold refuses a second `message` event whose `message_id` is already known: the log answers `unreadable` with the

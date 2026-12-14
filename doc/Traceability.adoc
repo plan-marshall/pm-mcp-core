@@ -1062,7 +1062,7 @@ Documentation (the resume anchor): link:../pm-core/doc/developer/core-store.adoc
 Implementation (of the inbox, the mailbox and the registers of the first bullet: the message-event record with every
 member of its schema file and its strict codec, the append-and-fold log with the store-assigned identity — where a
 second `message` event of a known id makes the log unreadable with the duplicate's line and the message folds to
-`unknown` — the writers
+`unknown`, and the raw-text identity fallback runs only for a line that does not parse — the writers
 under the epic lock and the mailbox leaf lock, the register item record with its codec, and the register store whose
 current record of an item is its last readable line; the consumers — the operator's acts, the outbox link, the landing
 and the review — are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/store/MessageEvent.java[MessageEvent],
