@@ -180,9 +180,11 @@ public class PyprojectOutputParser {
             diagnostics.addAll(ruffDiagnostics(lines));
             examined.addAll(ruffModules(lines));
         }
+        // the population reads the short-summary paths independently of the diagnostics guard: a skip-only log names its
+        // module too, and its guard is the pattern itself (ADR core-build/019)
+        examined.addAll(pytestModules(lines));
         if (hasPytestOutput(lines)) {
             diagnostics.addAll(pytestDiagnostics(lines));
-            examined.addAll(pytestModules(lines));
             testCounts = pytestTestCounts(lines).orElse(null);
             successMarker = hasPassedSummary(lines);
         }

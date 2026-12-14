@@ -115,6 +115,39 @@ class SideStateFilterTest {
     }
 
     @Test
+    @DisplayName("a long path is classified and counted before it is cut")
+    void longPathIsClassifiedBeforeTheCut() {
+        var prefix = "a/".repeat(GateFacts.SideState.MAX_PATH / 2);
+        var kept = SideStateFilter.filter(List.of(prefix + "target-extra"));
+        var control = SideStateFilter.filter(List.of(prefix + "target/x"));
+
+        assertAll("the classification order",
+                () -> assertEquals(1, kept.total(), "the complete path matches no artifact entry"),
+                () -> assertEquals(0, control.total(), "the complete control path is build output"));
+    }
+
+    @Test
+    @DisplayName("two long paths are two distinct records with two in the total")
+    void distinctLongPathsStayDistinct() {
+        var prefix = "a/".repeat(GateFacts.SideState.MAX_PATH / 2);
+
+        var state = SideStateFilter.filter(List.of(prefix + "q123456A", prefix + "q123456B"));
+
+        assertAll("the distinct long paths",
+                () -> assertEquals(2, state.total(), "the total counts the complete paths"),
+                () -> assertEquals(2, state.paths().size(), "each complete path is recorded"));
+    }
+
+    @Test
+    @DisplayName("a path that begins with a space keeps it")
+    void leadingWhitespaceIsPreserved() {
+        var state = SideStateFilter.filter(List.of(" .marshall/"));
+
+        assertEquals(List.of(" .marshall"), state.paths(),
+                "a space-led directory is outside the runtime store");
+    }
+
+    @Test
     @DisplayName("a collapsed directory and a prefixed path are normalised, blank paths dropped")
     void pathsAreNormalised() {
         var state = SideStateFilter.filter(List.of("./conf/", "data/local.bin", " ", "data/local.bin"));

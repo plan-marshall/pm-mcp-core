@@ -68,6 +68,16 @@ class PopulationCheckTest {
             assertEquals(List.of("a", "b"), ((ExaminedPopulation.Measured) measured).modules(),
                     "the labels are canonical");
         }
+
+        @Test
+        @DisplayName("the record's constructor canonicalises the labels too")
+        void constructorCanonicalises() {
+            var measured = new ExaminedPopulation.Measured(List.of(" b ", "a", "b"));
+
+            assertAll("the constructor's labels",
+                    () -> assertEquals(List.of("a", "b"), measured.modules(), "the labels are canonical"),
+                    () -> assertTrue(measured.covers("b"), "a built label is covered by its trimmed spelling"));
+        }
     }
 
     @Nested
@@ -204,6 +214,21 @@ class PopulationCheckTest {
         }
 
         @Test
+        @DisplayName("a Maven project name may carry punctuation")
+        void mavenProjectNameMayCarryPunctuation() {
+            var log = """
+                    [INFO] Building Example: Core 1.0
+                    [INFO] Building jar: /w/core/target/core-1.0.jar
+                    [INFO] BUILD SUCCESS
+                    """;
+
+            var build = MavenOutputParser.parse(log);
+
+            assertEquals(List.of("Example: Core"), modules(build),
+                    "the name keeps its punctuation, the packaging line no module");
+        }
+
+        @Test
         @DisplayName("a Maven log that names no project answers the unknown state")
         void mavenWithoutProjectsIsUnknown() {
             var build = MavenOutputParser.parse("[ERROR] COMPILATION ERROR\n[INFO] BUILD FAILURE\n");
@@ -231,6 +256,15 @@ class PopulationCheckTest {
 
             assertEquals(List.of("pm-core", "pm-provider-git", "root"), modules(build),
                     "the task paths name the modules, the root project as root");
+        }
+
+        @Test
+        @DisplayName("a clearing task names no examined module")
+        void gradleClearingTaskIsNoModule() {
+            var build = GradleOutputParser.parse("> Task :app:clean\nBUILD SUCCESSFUL\n");
+
+            assertSame(ExaminedPopulation.Unknown.INSTANCE, build.examinedPopulation(),
+                    "a task that neither compiles nor tests examines nothing");
         }
 
         @Test
@@ -280,6 +314,23 @@ class PopulationCheckTest {
 
             assertEquals(List.of("docs", "src", "tests"), modules(build),
                     "the tool paths name their first non-empty segment");
+        }
+
+        @Test
+        @DisplayName("a skip-only pytest log names its skipped module")
+        void pyprojectSkipOnlyNamesItsModule() {
+            var log = """
+                    SKIPPED [1] docs/conf.py:7: needs the network
+                    =============================== 1 skipped in 0.01s ===============================
+                    """;
+
+            var build = PyprojectOutputParser.parse(log);
+
+            assertAll("the skip-only log",
+                    () -> assertEquals(List.of("docs"), modules(build),
+                            "the skipped path names its module"),
+                    () -> assertEquals(BuildStatus.SUCCESS, build.status(),
+                            "the skipped run is no failure"));
         }
 
         @Test

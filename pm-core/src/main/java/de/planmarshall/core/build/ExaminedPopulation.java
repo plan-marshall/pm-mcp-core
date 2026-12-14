@@ -32,8 +32,9 @@ import java.util.TreeSet;
 public sealed interface ExaminedPopulation {
 
     /**
-     * The module labels a log named, canonicalised: trimmed, de-duplicated and sorted, so two logs naming the same
-     * modules answer equal values.
+     * The module labels a log named, canonicalised by this constructor: every label is trimmed, the labels are
+     * de-duplicated and sorted, so two values naming the same modules are equal and a label the factory built and one a
+     * caller built from the same input agree.
      *
      * @param modules the module labels, never empty
      * @since 0.1
@@ -41,7 +42,7 @@ public sealed interface ExaminedPopulation {
     record Measured(List<String> modules) implements ExaminedPopulation {
 
         /**
-         * Validates and freezes the modules.
+         * Validates, canonicalises and freezes the modules.
          *
          * @throws IllegalArgumentException if the population names no module or a module label is blank
          * @throws NullPointerException     if the module list or one of its labels is null
@@ -51,12 +52,14 @@ public sealed interface ExaminedPopulation {
             if (copied.isEmpty()) {
                 throw new IllegalArgumentException("an examined population names at least one module");
             }
+            var canonical = new TreeSet<String>();
             for (String module : copied) {
                 if (Objects.requireNonNull(module, "module").isBlank()) {
                     throw new IllegalArgumentException("an examined module label must not be blank");
                 }
+                canonical.add(module.strip());
             }
-            modules = copied;
+            modules = List.copyOf(canonical);
         }
 
         /**

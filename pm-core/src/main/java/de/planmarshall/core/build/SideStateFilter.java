@@ -36,10 +36,12 @@ public class SideStateFilter {
     /**
      * Builds the side state of a worktree's ignored listing.
      * <p>
-     * A null element is no path and is dropped like a blank one, and a path longer than the schema's
-     * {@link GateFacts.SideState#MAX_PATH} characters is cut at that bound — the schema's own {@code maxLength} unit and
-     * the record's check — never splitting a surrogate pair: a deep tree is a legal ignored path, and this filter must
-     * record it rather than fail the gate on it.
+     * A null or blank element names no path and is dropped. The exclusions are decided on the complete path, so a
+     * truncation can never turn a kept path into a build-output lookalike or merge two distinct paths; the deduplication
+     * and the total count use the complete paths too. Only the recorded value is cut at the schema's
+     * {@link GateFacts.SideState#MAX_PATH} characters — the schema's own {@code maxLength} unit and the record's check —
+     * never splitting a surrogate pair, and the whitespace inside a non-blank name is preserved, because a git path may
+     * begin with a space.
      *
      * @param ignoredPaths the repository-relative ignored paths the {@link IgnoredPathSource} returned
      * @return the recorded side state, at most {@value GateFacts.SideState#MAX_PATHS} paths with the total count
@@ -49,15 +51,16 @@ public class SideStateFilter {
         Objects.requireNonNull(ignoredPaths, "ignoredPaths");
         var kept = new LinkedHashSet<String>();
         for (String path : ignoredPaths) {
-            if (path != null) {
-                String normalized = cut(normalize(path));
-                if (!normalized.isEmpty() && !underMarshall(normalized)
-                        && !ArtifactPatternTable.matches(normalized)) {
-                    kept.add(normalized);
-                }
+            if (path == null || path.isBlank()) {
+                continue;
+            }
+            String normalized = normalize(path);
+            if (!normalized.isEmpty() && !underMarshall(normalized)
+                    && !ArtifactPatternTable.matches(normalized)) {
+                kept.add(normalized);
             }
         }
-        List<String> paths = kept.stream().limit(GateFacts.SideState.MAX_PATHS).toList();
+        List<String> paths = kept.stream().limit(GateFacts.SideState.MAX_PATHS).map(SideStateFilter::cut).toList();
         return new GateFacts.SideState(paths, kept.size());
     }
 
@@ -73,7 +76,7 @@ public class SideStateFilter {
     }
 
     private static String normalize(String path) {
-        String normalized = path.strip();
+        String normalized = path;
         while (normalized.startsWith("./")) {
             normalized = normalized.substring(2);
         }

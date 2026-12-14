@@ -50,11 +50,14 @@ outline had to reuse it for the examined population or record here why the popul
 * *Each parser reads the module labels its own log prints, and nothing more.*
 ** Maven: the lifecycle lines (`[INFO] Building <name> <version>`, with Maven's `[i/n]` reactor index) and the reactor
    summary rows; a row whose outcome is `SKIPPED` is no examined module, because a resumed reactor (`-rf`) lists the
-   modules it did not build that way, while a `FAILURE` row was built. Maven's packaging lines (`Building jar: /…`) are
-   no module because their remainder carries a path. The label is Maven's project name, the name the reactor itself
+   modules it did not build that way, while a `FAILURE` row was built. Maven's packaging lines are recognised by their own
+   word (`Building jar: /…`, `war:`, `pom:` and the like) and are no module, while a project name may carry punctuation
+   (`Example: Core`) and is kept as Maven printed it. The label is Maven's project name, the name the reactor itself
    reports.
-** Gradle: every `> Task :<project>:<task>` line, module = the last segment of the project path; the root project's
-   tasks (`:test`) are `root`. The task's outcome suffix (`FAILED`, `UP-TO-DATE`) is irrelevant to the label.
+** Gradle: a `> Task :<project>:<task>` line whose task compiles or tests code (`compile…`, `test…`), module = the last
+   segment of the project path; the root project's tasks (`:test`) are `root`. The task's outcome suffix (`FAILED`,
+   `UP-TO-DATE`) is irrelevant to the label, and a task that neither compiles nor tests (`:app:clean`, `:app:jar`)
+   examines no module and names none, so a log of only such tasks stays `Unknown`.
 ** Jest: every `PASS`/`FAIL` suite header, module = the first non-empty segment of the suite path.
 ** pyproject: every path a detected tool prints (a mypy or ruff finding, a pytest failure, error or skip), module = the
    same first non-empty segment.
@@ -77,11 +80,14 @@ outline had to reuse it for the examined population or record here why the popul
   git status reports), at any depth: the check grades the path by what it is, not by where a worker put it. The table is
   fixed: extending it is a decision this ADR must record, and an entry that would hide a worker-created file is rejected,
   not added.
-* *`SideStateFilter.filter(ignoredPaths)` is the pure record builder.* A path that matches the table, lies under
-  `.marshall/` (the runtime's own store) or is blank is dropped; the rest are de-duplicated, recorded in the listing's
-  order up to `GateFacts.SideState.MAX_PATHS` (100, the schema's bound and the fixed constant of Timeouts & Budgets) and
-  counted in total, so the count still names the paths beyond the bound. The record blocks nothing, changes no
-  `gate_coverage` and is never rendered to the model.
+* *`SideStateFilter.filter(ignoredPaths)` is the pure record builder.* A null or blank element names no path and is
+  dropped, and a path that matches the table, lies under `.marshall/` (the runtime's own store) is dropped. The exclusion
+  and the de-duplication read the COMPLETE normalised path, so a truncation can never turn a kept path into a cache
+  lookalike or merge two distinct paths; only the recorded value is cut at the schema's 1024 characters (never splitting a
+  surrogate pair), and the listing's order is kept up to `GateFacts.SideState.MAX_PATHS` (100, the schema's bound and the
+  fixed constant of Timeouts & Budgets) with the total count of the distinct complete paths, so the count still names the
+  paths beyond the bound. Whitespace inside a non-blank name is preserved, because a git path may begin with a space. The
+  record blocks nothing, changes no `gate_coverage` and is never rendered to the model.
 * *`IgnoredPathSource` is the seam.* A functional interface returning the repository-relative ignored listing; the
   implementation is the git contract's `git.status` operation with its ignored set (PLAN-PV-01), so this package composes
   no `git` command and starts no process.
@@ -109,8 +115,9 @@ outline had to reuse it for the examined population or record here why the popul
 * A gate whose log names no module can never read its population as a pass; the settlement (PLAN-AR-11) decides what an
   `UNKNOWN` population does to freshness, and this plan only supplies the verdict.
 * A footprint module the log never examined is named per module, so the remedy (a wider or corrected run) is actionable.
-* The nine table entries are a decision of this ADR; a new build system or cache directory needs the ADR amended, and the
-  test that pins every entry fails until it is.
+* The nine table entries are a decision of this ADR: a new build system or cache directory needs the ADR amended. The
+  test derives its cases from the table, so a new entry is pinned automatically — the ADR, not the test, is the record of
+  the decision, and an entry that would hide a worker-created file is rejected by review, not by the test.
 * The settlement persists `side_state` through `GateFacts.withSideState`; the completion report that lists it for a plan
   landing without CI is the closure epic's (PM-WATCH-JOB-39 keeps that remainder). The CLI variant of `git.status` and
   its differential test against the native variant are owed to `plan-marshall/plan-marshall-mcp` (PLAN-PV-01), so only

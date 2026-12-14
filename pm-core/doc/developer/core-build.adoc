@@ -633,13 +633,14 @@ de-duplicated, sorted) module list and refuses an empty one, and `Unknown` is th
 so an absent population is never read as an empty, harmless one. `ParsedBuild` carries it beside the skipped tests; the
 five- and six-member constructors and a builder that omits it record `Unknown`.
 
-Each parser reads the labels its own log prints: Maven's lifecycle lines and reactor summary rows (its project names; a
-row whose outcome is `SKIPPED` is no examined module, because a resumed reactor lists the modules it did not build that
-way; the `Building jar:` packaging lines are no module), Gradle's task project paths (the last path segment, the root
-project as `root`), Jest's suite headers and pyproject's mypy, ruff and pytest paths (the first non-empty segment, the
-derivation the skipped tests use, ADR `core-build/018`). The population is module-level only: the logs carry no
-compiled-source inventory, so none is recorded and none is faked, and the four parsers that carry no module at all (npm
-errors, TypeScript, ESLint and TAP) record `Unknown` by design.
+Each parser reads the labels its own log prints: Maven's lifecycle lines and reactor summary rows (its project names,
+which may carry punctuation; a row whose outcome is `SKIPPED` is no examined module, because a resumed reactor lists the
+modules it did not build that way; the packaging lines `Building jar:`, `war:` and the like are no module), Gradle's
+compiling and testing tasks (`compile…` and `test…`; the last path segment, the root project as `root`; a cleaning or
+packaging task names no module), Jest's suite headers and pyproject's mypy, ruff and pytest paths (the first non-empty
+segment, the derivation the skipped tests use, ADR `core-build/018`; a skip-only pytest log names its module too). The
+population is module-level only: the logs carry no compiled-source inventory, so none is recorded and none is faked, and
+the four parsers that carry no module at all (npm errors, TypeScript, ESLint and TAP) record `Unknown` by design.
 
 `PopulationCheck.evaluate(population, footprintModules)` is pure; the footprint-to-module mapping arrives as an input
 value (the caller computes it through the module roots and the build map), and a blank label of that mapping is refused
@@ -761,13 +762,15 @@ command and starts no process.
 The filter drops every path that matches an entry of the compiled `ArtifactPatternTable` — `target`, `build`, `dist`,
 `.gradle`, `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache` and `.ruff_cache` — and every path under
 `.marshall/`, the runtime's own store. An entry matches a segment at any depth, so the check grades a path by what it is,
-not by where a worker put it. The filter normalises a leading `./` and a trailing separator, de-duplicates the remainder
-and records it in the listing's order, at most `GateFacts.SideState.MAX_PATHS` (100, the schema's bound and the fixed
-constant of Timeouts & Budgets) with the total count, so the count still names the paths beyond the bound. A path longer
-than the schema's 1024 characters is cut at that bound without splitting a surrogate pair, and a null or blank element
-names nothing: a deep tree is a legal ignored path, so the filter records or drops it rather than failing the gate. A collapsed ignored
-directory costs one entry, and a cache with ten thousand files never fills the record. The record blocks nothing,
-changes no `gate_coverage` and is never rendered to the model; the settlement attaches it through
+not by where a worker put it. The exclusion and the de-duplication read the complete normalised path (a leading `./` and a
+trailing separator removed, whitespace inside a non-blank name preserved, because a git path may begin with a space), so a
+truncation can never turn a kept path into a cache lookalike or merge two distinct paths; only the recorded value is cut
+at the schema's 1024 characters, without splitting a surrogate pair. The remainder is recorded in the listing's order, at
+most `GateFacts.SideState.MAX_PATHS` (100, the schema's bound and the fixed constant of Timeouts & Budgets) with the total
+count of the distinct complete paths, so the count still names the paths beyond the bound. A null or blank element names
+nothing, and a deep path is a legal ignored path, so the filter records or drops it rather than failing the gate. A
+collapsed ignored directory costs one entry, and a cache with ten thousand files never fills the record. The record
+blocks nothing, changes no `gate_coverage` and is never rendered to the model; the settlement attaches it through
 `GateFacts.withSideState`, and the completion report that lists it for a plan landing without CI is the closure epic's.
 
 The table is deliberately narrow: an entry that would hide a worker-created file defeats the check, so `tmp`, `out`,

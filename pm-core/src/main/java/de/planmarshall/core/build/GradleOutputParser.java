@@ -65,6 +65,11 @@ public class GradleOutputParser {
 
     private static final String TASK_PREFIX = ">";
 
+    /** The task-name prefixes Gradle gives its compilation and test tasks: only those examine a module. */
+    private static final String COMPILE_TASK_PREFIX = "compile";
+
+    private static final String TEST_TASK_PREFIX = "test";
+
     /**
      * A task line with its optional outcome, {@code > Task :<project>:<task> [FAILED|UP-TO-DATE|…]}: the project path
      * names the module the task belongs to. One pattern serves the skipped-test context and the examined population, so
@@ -115,9 +120,11 @@ public class GradleOutputParser {
     }
 
     /**
-     * Reads the modules the log says it built: every Gradle task line names its project path, and the module is the last
-     * segment of that path ({@code :pm-core:test} is {@code pm-core}, {@code :test} is the root project). A log with no
-     * task line names none, so the population is {@link ExaminedPopulation.Unknown}.
+     * Reads the modules the log says it examined: a task line whose task compiles or tests code names its project path,
+     * and the module is the last segment of that path ({@code :pm-core:test} is {@code pm-core}, {@code :test} is the root
+     * project). A task that neither compiles nor tests ({@code :app:clean}, {@code :app:jar}) examines no module, so it
+     * names none; a log with no compiling or testing task names none and the population is {@link
+     * ExaminedPopulation.Unknown} (ADR {@code core-build/019}).
      *
      * @param lines the bounded log lines
      * @return the module labels the log named, in log order
@@ -131,6 +138,10 @@ public class GradleOutputParser {
             }
             String path = task.group(1);
             int taskSeparator = path.lastIndexOf(':');
+            String taskName = taskSeparator < 0 ? path : path.substring(taskSeparator + 1);
+            if (!examines(taskName)) {
+                continue;
+            }
             String projectPath = taskSeparator <= 0 ? "" : path.substring(1, taskSeparator);
             String module = projectPath.isEmpty() ? "root" : projectPath.substring(projectPath.lastIndexOf(':') + 1);
             if (!module.isBlank()) {
@@ -138,6 +149,17 @@ public class GradleOutputParser {
             }
         }
         return List.copyOf(modules);
+    }
+
+    /**
+     * Whether a task compiles or tests code: Gradle names its compilation tasks {@code compile…} and its test tasks
+     * {@code test…}, while a cleaning or packaging task examines no module.
+     *
+     * @param taskName the last segment of a task path
+     * @return whether the task examines code
+     */
+    private static boolean examines(String taskName) {
+        return taskName.startsWith(COMPILE_TASK_PREFIX) || taskName.startsWith(TEST_TASK_PREFIX);
     }
 
     /**
