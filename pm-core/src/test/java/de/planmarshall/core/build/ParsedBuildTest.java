@@ -86,4 +86,26 @@ class ParsedBuildTest {
                                 "The counts stay a measured record").failed(),
                         "The failing count stays visible beside the status"));
     }
+
+    @Test
+    @DisplayName("refuses a null examinedPopulation in the canonical constructor and builder")
+    void refusesNullExaminedPopulation() {
+        var emptyDiagnostics = List.<Diagnostic>of();
+        var emptySkipped = List.<SkippedTest>of();
+        var builder = ParsedBuild.builder()
+                .diagnostics(emptyDiagnostics)
+                .status(BuildStatus.SUCCESS)
+                .successMarker(false)
+                .testCounts(null)
+                .noTestsRan(false)
+                .skippedTests(emptySkipped);
+
+        assertAll("null examinedPopulation refusal",
+                () -> assertThrows(NullPointerException.class,
+                        () -> new ParsedBuild(emptyDiagnostics, BuildStatus.SUCCESS, true, null, false,
+                                emptySkipped, null),
+                        "canonical constructor refuses null population"),
+                () -> assertThrows(NullPointerException.class, builder::build,
+                        "builder refuses omitted null population"));
+    }
 }

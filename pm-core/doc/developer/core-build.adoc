@@ -657,8 +657,8 @@ _Requirements:_ link:{docs}/Requirements.adoc#PM-EXEC-6[PM-EXEC-6]
 cover the modules the plan's realized footprint maps to (Job Runtime § Gate Honesty Verification, item 1; ADR
 `core-build/019`). The value is a measurement or an answered unknown: `Measured` carries a canonical (trimmed,
 de-duplicated, sorted) module list and refuses an empty one, and `Unknown` is the state of a log that named no module,
-so an absent population is never read as an empty, harmless one. `ParsedBuild` carries it beside the skipped tests; the
-five- and six-member constructors and a builder that omits it record `Unknown`.
+so an absent population is never read as an empty, harmless one. `ParsedBuild` carries it beside the skipped tests; the five- and six-member constructors default to `Unknown`, whereas
+the seven-member canonical constructor and builder refuse a `null` `examinedPopulation` (matching `@NullMarked`).
 
 Each parser reads examined modules only from evidence that compilation or test execution occurred: Maven's lifecycle
 lines and non-`SKIPPED` reactor summary rows when the log carries compiler or surefire/failsafe execution evidence (so
@@ -674,12 +674,15 @@ as `Unknown`; ruff and mypy findings certify lint or type checks only and never 
 population is module-level only: the logs carry no compiled-source inventory, so none is recorded and none is faked, and
 the four parsers that carry no module at all (npm errors, TypeScript, ESLint and TAP) record `Unknown` by design.
 
-`PopulationCheck.evaluate(population, footprintModules)` is pure; the footprint-to-module mapping arrives as an input
-value (the caller computes it through the module roots and the build map), and a blank label of that mapping is refused
-instead of being read as covered. `PASS` means every footprint module is in the population, `MISSING_MODULES` names every
-one it is not, and `UNKNOWN` says the log named nothing — never a pass, whatever the footprint. A Jest or pyproject
-first-segment label can meet a footprint module only when the mapping spells the module the same way; where it does not,
-the footprint module is named missing, which is fail-closed and a fault of the mapping, not of the check.
+`PopulationCheck.evaluate(population, footprintModules, parserLabelToFootprintModule)` is pure and owns the
+parser-label-to-footprint mapping contract (operator-settled at PLAN-AR-09): each parser family supplies its native
+label (Maven project name, Gradle project path such as `a:core`, Jest and pytest first path segment via
+`SkippedTest.moduleOf`), and the caller supplies the mapping to canonical footprint modules (defaulting to identity via
+the two-argument overload). Footprint labels and mapping entries are trimmed cleanly (`strip`) like `ExaminedPopulation.Measured`;
+blank or unmatchable path labels (`.`, `..`, leading `/`, backslashes `\`, or Windows drive prefixes) are refused in
+footprint or mapping inputs and never satisfy a footprint module when emitted by a parse (fail closed). `PASS` means
+every footprint module is covered (including an empty footprint under a `Measured` population), `MISSING_MODULES` names
+every uncovered module, and `UNKNOWN` says the log named nothing — never a pass, whatever the footprint.
 
 === The gate scope
 

@@ -142,7 +142,7 @@ public class TapOutputParser {
         return ParsedBuild.builder().diagnostics(diagnostics).status(status).successMarker(successMarker)
                 .testCounts(testCounts)
                 .noTestsRan(ParsedBuild.noTestsRanFrom(status, successMarker, testCounts, false))
-                .skippedTests(List.of()).build();
+                .skippedTests(List.of()).examinedPopulation(ExaminedPopulation.unknown()).build();
     }
 
     /**
