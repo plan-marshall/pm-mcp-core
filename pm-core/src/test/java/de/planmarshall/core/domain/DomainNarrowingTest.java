@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.domain.DomainDetection.Reason;
 import de.planmarshall.core.domain.DomainMatch.Source;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The tie rule, the widen-only union and the one narrowing of the domain detection (Phase Workflows § Widen-Only Domain
@@ -35,8 +37,9 @@ import de.planmarshall.core.domain.DomainMatch.Source;
  * deliverables are declared is a pure function that removes only over-provisioned domains.
  * <p>
  * The domain ids, the detection globs and the fixture paths are declared rather than generated: they are the fixture's
- * contract, because each test names a leg of the footprint it exercises.
+ * contract, because each test names a leg of the footprint it exercises. The non-contract display name is generated.
  */
+@EnableGeneratorController
 @DisplayName("Domain narrowing and the widen-only union")
 class DomainNarrowingTest {
 
@@ -48,7 +51,7 @@ class DomainNarrowingTest {
         return DomainDescriptor.builder()
                 .formatVersion(1)
                 .domainId(domainId)
-                .displayName("Synthetic " + domainId)
+                .displayName(CoreGenerators.lowerCaseWords(3, 12).next())
                 .alwaysOn(alwaysOn)
                 .providesFileGlobs(globs)
                 .skillsByProfile(Map.of())

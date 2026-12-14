@@ -24,13 +24,16 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
-import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.domain.DomainOverrides.Refusal;
@@ -126,6 +129,10 @@ class DomainOverridesReaderTest {
             var held = domainId();
             var first = glob();
             var second = glob();
+            while (second.equals(first)) {
+                second = glob();
+            }
+            var other = second;
             write("""
                     {
                       "format_version": 1,
@@ -138,7 +145,7 @@ class DomainOverridesReaderTest {
                         }
                       }
                     }
-                    """.formatted(held, first, second));
+                    """.formatted(held, first, other));
 
             var overrides = DomainOverridesReader.read(projectRoot, catalog(held));
             var override = overrides.override(held).orElseThrow();
@@ -147,7 +154,7 @@ class DomainOverridesReaderTest {
                     () -> assertEquals(1, overrides.formatVersion(), "The format version is the file's"),
                     () -> assertEquals(Boolean.FALSE, override.enabled(), "The enabled member is read"),
                     () -> assertEquals(Boolean.TRUE, override.alwaysOn(), "The always-on member is read"),
-                    () -> assertEquals(List.of(first, second), override.fileGlobs(),
+                    () -> assertEquals(List.of(first, other), override.fileGlobs(),
                             "The detection globs keep their order"),
                     () -> assertEquals(Set.of(ActivatableProfile.QUALITY, ActivatableProfile.SECURITY),
                             override.disabledProfiles(), "The disabled profiles are the declared ones"));
@@ -416,16 +423,17 @@ class DomainOverridesReaderTest {
                             .get("maxLength")).intValue(), "A glob holds 256 characters at most"));
         }
 
-        @Test
+        @ParameterizedTest
+        @MethodSource("reasonCodes")
         @DisplayName("each refusal outcome carries its closed code")
-        void outcomesCarryTheirCodes() {
-            assertAll("The closed refusal vocabulary", Arrays.stream(new Executable[]{
-                    () -> assertEquals("overrides_unreadable", Reason.UNREADABLE.code(),
-                            "The unreadable code is the closed one"),
-                    () -> assertEquals("overrides_invalid", Reason.INVALID.code(),
-                            "The invalid code is the closed one"),
-                    () -> assertEquals("overrides_unknown_domain", Reason.UNKNOWN_DOMAIN.code(),
-                            "The unknown-domain code is the closed one")}));
+        void outcomesCarryTheirCodes(Reason reason, String code) {
+            assertEquals(code, reason.code(), "The outcome carries its closed code");
+        }
+
+        private static Stream<Arguments> reasonCodes() {
+            return Stream.of(Arguments.of(Reason.UNREADABLE, "overrides_unreadable"),
+                    Arguments.of(Reason.INVALID, "overrides_invalid"),
+                    Arguments.of(Reason.UNKNOWN_DOMAIN, "overrides_unknown_domain"));
         }
     }
 }

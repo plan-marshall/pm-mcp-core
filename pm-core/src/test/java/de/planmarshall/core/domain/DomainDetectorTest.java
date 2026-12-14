@@ -26,6 +26,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import de.planmarshall.core.domain.DomainDetection.Reason;
 import de.planmarshall.core.domain.DomainMatch.Source;
@@ -54,7 +56,7 @@ class DomainDetectorTest {
         return DomainDescriptor.builder()
                 .formatVersion(1)
                 .domainId(domainId)
-                .displayName("Synthetic " + domainId)
+                .displayName(CoreGenerators.lowerCaseWords(3, 12).next())
                 .alwaysOn(alwaysOn)
                 .providesFileGlobs(globs)
                 .skillsByProfile(Map.of())
@@ -191,13 +193,13 @@ class DomainDetectorTest {
         @Test
         @DisplayName("the narrative leg's count decides the winner over a higher glob count")
         void narrativeDecidesTheWinner() {
-            var catalogue = of(List.of(
+            var narrativeCatalogue = of(List.of(
                     descriptor(DOCUMENTATION, false, List.of("**/*.md", "**/*.txt", "**/*.rst")),
                     descriptor(PYTHON, false, List.of("**/*.py"))));
             var footprint = List.of("doc/a.md", "doc/b.txt", "doc/c.rst", "tools/script1.py");
             var narrative = List.of(new DomainMatch(PYTHON, Source.NARRATIVE, 3));
 
-            var detection = detector(catalogue, DomainOverrides.none()).detect(footprint, narrative);
+            var detection = detector(narrativeCatalogue, DomainOverrides.none()).detect(footprint, narrative);
 
             assertAll("The narrative-driven detection",
                     () -> assertEquals(List.of(PYTHON), detection.domains(),
@@ -210,12 +212,12 @@ class DomainDetectorTest {
         @Test
         @DisplayName("a domain whose only evidence is the narrative leg")
         void narrativeAloneSelects() {
-            var catalogue = of(List.of(
+            var narrativeCatalogue = of(List.of(
                     descriptor(DOCUMENTATION, false, List.of("**/*.md")),
                     descriptor(PYTHON, false, List.of("**/*.py"))));
             var narrative = List.of(new DomainMatch(DOCUMENTATION, Source.NARRATIVE, 1));
 
-            var detection = detector(catalogue, DomainOverrides.none()).detect(List.of("notes.txt"), narrative);
+            var detection = detector(narrativeCatalogue, DomainOverrides.none()).detect(List.of("notes.txt"), narrative);
 
             assertAll("The narrative-only domain",
                     () -> assertEquals(List.of(DOCUMENTATION), detection.domains(),
@@ -374,13 +376,11 @@ class DomainDetectorTest {
                             "The rows are ordered by domain id"));
         }
 
-        @Test
-        @DisplayName("the narrative sources are the specification's three leg names")
-        void sourceVocabulary() {
-            assertAll("The match-source vocabulary",
-                    () -> assertEquals("always_on", Source.ALWAYS_ON.wire(), "The floor leg is always_on"),
-                    () -> assertEquals("glob", Source.GLOB.wire(), "The path leg is glob"),
-                    () -> assertEquals("narrative", Source.NARRATIVE.wire(), "The caller leg is narrative"));
+        @ParameterizedTest
+        @CsvSource({"ALWAYS_ON, always_on", "GLOB, glob", "NARRATIVE, narrative", "RECORDED, recorded"})
+        @DisplayName("each source carries its specification wire name")
+        void sourceVocabulary(Source source, String wire) {
+            assertEquals(wire, source.wire(), "The source carries its wire name");
         }
     }
 
