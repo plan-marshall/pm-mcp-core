@@ -25,6 +25,8 @@ import java.time.ZoneOffset;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.runtime.metrics.MachineStoreSize.Size;
@@ -74,8 +76,8 @@ class DiskUseTest {
 
     @Test
     @DisplayName("a symlinked machine directory answers unavailable, never zero")
-    @org.junit.jupiter.api.condition.EnabledOnOs({org.junit.jupiter.api.condition.OS.LINUX,
-            org.junit.jupiter.api.condition.OS.MAC})
+    @EnabledOnOs({OS.LINUX,
+            OS.MAC})
     void symlinkedStore() throws Exception {
         var diskUse = new DiskUse(base, Clock.fixed(NOW, ZoneOffset.UTC));
         var outside = Files.createDirectories(base.resolve("outside"));

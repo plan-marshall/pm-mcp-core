@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -305,7 +306,7 @@ class FilesystemResidueSweepTest {
         @DisplayName("excludes audit-index.jsonl by name and leaves the index byte-identical")
         void excludesTheAuditIndexByName() throws Exception {
             var logs = Files.createDirectories(base.resolve("logs"));
-            var indexBytes = "{\"not\":\"an audit record\"}\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            var indexBytes = "{\"not\":\"an audit record\"}\n".getBytes(StandardCharsets.UTF_8);
             var index = Files.write(logs.resolve("audit-index.jsonl"), indexBytes);
             var old = rotated(NOW.minus(AUDIT_RETAIN_DAYS + 1, ChronoUnit.DAYS), "audit-old.jsonl");
             var listed = sweep(SweepStep.Name.ROTATED_AUDIT_FILES, Set.of()).list(projectId, NOW);
@@ -314,10 +315,10 @@ class FilesystemResidueSweepTest {
 
             var done = assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done");
             assertAll("the audit index",
-                    () -> assertTrue(java.util.Arrays.equals(indexBytes, Files.readAllBytes(index)),
+                    () -> assertTrue(Arrays.equals(indexBytes, Files.readAllBytes(index)),
                             "the audit index stays byte-identical"),
                     () -> assertFalse(Files.exists(old), "the rotated file is still removed"),
-                    () -> assertFalse(listed.stream().anyMatch(candidate -> candidate.id().equals("audit-index.jsonl")),
+                    () -> assertFalse(listed.stream().anyMatch(candidate -> "audit-index.jsonl".equals(candidate.id())),
                             "the audit index is never listed"),
                     () -> assertFalse(done.report().contains("audit-index.jsonl"),
                             "the audit index is not reported as skipped or kept"));
