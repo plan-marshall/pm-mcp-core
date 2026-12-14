@@ -30,6 +30,7 @@ de.planmarshall.runtime.launch.WorkerLaunch=null
 de.planmarshall.runtime.question.AnswerRequest=validated
 de.planmarshall.runtime.question.PartAnswer=validated
 de.planmarshall.runtime.start.ServiceUnitFile=validated
+de.planmarshall.runtime.start.SweepRun$Applied=validated
 de.planmarshall.runtime.start.StalledScopeDetector$View=null
 de.planmarshall.runtime.verify.EgressStage$Setup=null
 de.planmarshall.runtime.verify.HarnessTarget=validated
