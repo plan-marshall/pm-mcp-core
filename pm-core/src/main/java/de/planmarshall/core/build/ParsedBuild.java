@@ -30,16 +30,20 @@ import org.jspecify.annotations.Nullable;
  * produces it. {@link #noTestsRanFrom} states that rule once; the canonical constructor checks the part of
  * it the other components can express — a successful, marked build with no count — because the marker itself is an input
  * of the parse, not a component of the result.</li>
+ * <li>{@link #examinedPopulation()} is the set of modules the log says it compiled and tested, as {@link
+ * ExaminedPopulation.Unknown} when the log named none: the gate's examined-population check reads it, and an unknown
+ * population never passes that check (Job Runtime § Gate Honesty Verification, item 1; ADR {@code core-build/019}).</li>
  * </ul>
  *
- * @param diagnostics   the diagnostics in log order — or, for a log that several tools wrote, grouped by tool in the
- *                      order the parser handles them — never null
- * @param status        the status derived from the tool's markers, never null
- * @param successMarker whether the tool printed its positive success marker
- * @param testCounts    the test counts, or {@code null} when the log carried none
- * @param noTestsRan    whether the build positively reported that it ran no tests
- * @param skippedTests  the tests that skipped themselves at run time, per module; never null, empty when the log
- *                      named none
+ * @param diagnostics        the diagnostics in log order — or, for a log that several tools wrote, grouped by tool in the
+ *                           order the parser handles them — never null
+ * @param status             the status derived from the tool's markers, never null
+ * @param successMarker      whether the tool printed its positive success marker
+ * @param testCounts         the test counts, or {@code null} when the log carried none
+ * @param noTestsRan         whether the build positively reported that it ran no tests
+ * @param skippedTests       the tests that skipped themselves at run time, per module; never null, empty when the log
+ *                           named none
+ * @param examinedPopulation the modules the log says it compiled and tested, never null
  * @since 0.1
  */
 @Builder
@@ -49,10 +53,11 @@ BuildStatus status,
 boolean successMarker,
 @Nullable TestCounts testCounts,
 boolean noTestsRan,
-List<SkippedTest> skippedTests) {
+List<SkippedTest> skippedTests,
+ExaminedPopulation examinedPopulation) {
 
     /**
-     * The five-member shape of a parse that recorded no skipped test.
+     * The five-member shape of a parse that recorded no skipped test and no examined population.
      *
      * @param diagnostics   the diagnostics in log order
      * @param status        the status derived from the tool's markers
@@ -62,7 +67,22 @@ List<SkippedTest> skippedTests) {
      */
     public ParsedBuild(List<Diagnostic> diagnostics, BuildStatus status, boolean successMarker,
             @Nullable TestCounts testCounts, boolean noTestsRan) {
-        this(diagnostics, status, successMarker, testCounts, noTestsRan, List.of());
+        this(diagnostics, status, successMarker, testCounts, noTestsRan, List.of(), ExaminedPopulation.unknown());
+    }
+
+    /**
+     * The six-member shape of a parse that recorded skipped tests but no examined population.
+     *
+     * @param diagnostics   the diagnostics in log order
+     * @param status        the status derived from the tool's markers
+     * @param successMarker whether the tool printed its positive success marker
+     * @param testCounts    the test counts, or {@code null} when the log carried none
+     * @param noTestsRan    whether the build positively reported that it ran no tests
+     * @param skippedTests  the tests that skipped themselves at run time, per module
+     */
+    public ParsedBuild(List<Diagnostic> diagnostics, BuildStatus status, boolean successMarker,
+            @Nullable TestCounts testCounts, boolean noTestsRan, List<SkippedTest> skippedTests) {
+        this(diagnostics, status, successMarker, testCounts, noTestsRan, skippedTests, ExaminedPopulation.unknown());
     }
 
     /**
@@ -76,6 +96,7 @@ List<SkippedTest> skippedTests) {
         Objects.requireNonNull(status, "status");
         diagnostics = List.copyOf(diagnostics);
         skippedTests = List.copyOf(Objects.requireNonNull(skippedTests, "skippedTests"));
+        examinedPopulation = examinedPopulation == null ? ExaminedPopulation.unknown() : examinedPopulation;
         if (noTestsRan
                 && (status != BuildStatus.SUCCESS || !successMarker || testCounts != null)) {
             throw new IllegalArgumentException(

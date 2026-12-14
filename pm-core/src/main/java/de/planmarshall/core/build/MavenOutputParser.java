@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -78,6 +79,21 @@ public class MavenOutputParser {
     private static final String CONTINUATION_PREFIX = "->";
 
     private static final Pattern LEVEL_PREFIX = Pattern.compile("^\\[(?:INFO|ERROR|WARNING)\\]\\s*");
+
+    /** A module lifecycle line: {@code [INFO] Building <name> <version>[ [i/n]]}. */
+    private static final String BUILDING_PREFIX = "[INFO] Building ";
+
+    /** The reactor index Maven 3 and 4 append to a lifecycle line, {@code [2/4]}. */
+    private static final Pattern REACTOR_INDEX = Pattern.compile("\\s+\\[\\d+/\\d+]$");
+
+    /** The outcome of a reactor row Maven did not build: a resumed reactor ({@code -rf}) lists it. */
+    private static final String SKIPPED_OUTCOME = "SKIPPED";
+
+    /** The prefixes of a reactor summary row: {@code [INFO]} carries the built rows, {@code [ERROR]} Maven 4's failed. */
+    private static final List<String> REACTOR_PREFIXES = List.of("[INFO] ", "[ERROR] ");
+
+    /** The shortest run of dots that separates a reactor row's name from its outcome. */
+    private static final int REACTOR_DOTS = 3;
 
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern TESTS_RUN = Pattern.compile(
@@ -247,7 +263,139 @@ public class MavenOutputParser {
         boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, successMarker, testCounts,
                 bounded.contains(NO_TESTS_MARKER));
         // Surefire and Failsafe print a skipped COUNT and no skipped-test name, so the parse records none and says so
-        return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan, List.of());
+        return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan, List.of(),
+                ExaminedPopulation.of(examinedModules(lines)));
+    }
+
+    /**
+     * Reads the modules the log says it built: the lifecycle lines Maven prints per project and the reactor summary's
+     * rows. Both name a project by its Maven name, so the settlement maps that label to the module of the footprint. A
+     * row whose outcome is {@code SKIPPED} is no examined module — a resumed reactor ({@code -rf}) lists the modules it
+     * did not build that way — while a {@code FAILURE} row was built and examined. Maven's packaging lines
+     * ({@code Building jar: …}) are no module and are skipped; a log of a run whose projects printed neither kind of line
+     * names none, so the population is {@link ExaminedPopulation.Unknown}.
+     *
+     * @param lines the bounded log lines
+     * @return the module labels the log named, in log order
+     */
+    static List<String> examinedModules(List<String> lines) {
+        Set<String> modules = new LinkedHashSet<>();
+        for (String line : lines) {
+            String stripped = line.strip();
+            Optional<String> built = builtProject(stripped);
+            if (built.isPresent()) {
+                modules.add(built.get());
+                continue;
+            }
+            reactorModule(stripped).ifPresent(modules::add);
+        }
+        return List.copyOf(modules);
+    }
+
+    /**
+     * The project name a reactor summary row names, or empty for every other line.
+     * <p>
+     * The row is {@code [INFO] <name> ........ <OUTCOME> [ 1.2 s]} or, on Maven 4, {@code [ERROR] <name> … <OUTCOME>} for a
+     * failed project. The scan is linear in the line's length: the first run of three or more dots that whitespace
+     * precedes separates the name, and the first token after it is the outcome. A row whose outcome is {@code SKIPPED} is
+     * no examined module, because a resumed reactor lists the modules it did not build that way.
+     *
+     * @param line the stripped line to inspect
+     * @return the project name, or empty
+     */
+    private static Optional<String> reactorModule(String line) {
+        String prefix = reactorPrefix(line);
+        if (prefix.isEmpty()) {
+            return Optional.empty();
+        }
+        int length = line.length();
+        int dots = firstDotRun(line, prefix.length());
+        if (dots <= prefix.length()) {
+            return Optional.empty();
+        }
+        String name = line.substring(prefix.length(), dots).strip();
+        if (name.isEmpty()) {
+            return Optional.empty();
+        }
+        int outcomeStart = dots;
+        while (outcomeStart < length && line.charAt(outcomeStart) == '.') {
+            outcomeStart++;
+        }
+        if (outcomeStart == dots || outcomeStart >= length
+                || !Character.isWhitespace(line.charAt(outcomeStart))) {
+            return Optional.empty();
+        }
+        while (outcomeStart < length && Character.isWhitespace(line.charAt(outcomeStart))) {
+            outcomeStart++;
+        }
+        int outcomeEnd = outcomeStart;
+        while (outcomeEnd < length && !Character.isWhitespace(line.charAt(outcomeEnd))) {
+            outcomeEnd++;
+        }
+        return SKIPPED_OUTCOME.equals(line.substring(outcomeStart, outcomeEnd))
+                ? Optional.empty()
+                : Optional.of(name);
+    }
+
+    private static String reactorPrefix(String line) {
+        for (String prefix : REACTOR_PREFIXES) {
+            if (line.startsWith(prefix)) {
+                return prefix;
+            }
+        }
+        return "";
+    }
+
+    /**
+     * The index of the first run of at least three dots after the given index that whitespace precedes, or {@code -1}. A
+     * dot run inside a project name is no separator.
+     *
+     * @param line  the stripped line to inspect
+     * @param from  the index to start the scan at
+     * @return the index of the run's first dot, or {@code -1}
+     */
+    private static int firstDotRun(String line, int from) {
+        for (int index = from; index + REACTOR_DOTS <= line.length(); index++) {
+            if (line.charAt(index) == '.' && line.startsWith("...", index)
+                    && Character.isWhitespace(line.charAt(index - 1))) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * The project name of a lifecycle line, or empty for every other line.
+     * <p>
+     * The name is the text between {@code [INFO] Building } and the line's last token, the version. Maven's packaging
+     * lines are separated by the path their remainder carries ({@code Building jar: /…/x.jar}, {@code tar: …}), which a
+     * project name never does, so no archiver's output vocabulary is mirrored here; a project name may carry punctuation
+     * such as {@code Example: Core} and is kept as Maven printed it.
+     *
+     * @param line the stripped line to inspect
+     * @return the project name, or empty
+     */
+    private static Optional<String> builtProject(String line) {
+        if (!line.startsWith(BUILDING_PREFIX)) {
+            return Optional.empty();
+        }
+        String rest = REACTOR_INDEX.matcher(line.substring(BUILDING_PREFIX.length()).strip()).replaceFirst("");
+        if (rest.contains("/") || rest.contains("\\")) {
+            return Optional.empty();
+        }
+        int versionStart = rest.lastIndexOf(' ');
+        if (versionStart < 1) {
+            return Optional.empty();
+        }
+        String name = rest.substring(0, versionStart).strip();
+        String version = rest.substring(versionStart + 1);
+        return isModuleLabel(name) && !version.contains("/") && !version.contains(":")
+                ? Optional.of(name)
+                : Optional.empty();
+    }
+
+    private static boolean isModuleLabel(String name) {
+        return !name.isBlank();
     }
 
     /**

@@ -65,8 +65,23 @@ public class GradleOutputParser {
 
     private static final String TASK_PREFIX = ">";
 
-    /** A task line, {@code > Task :<project>:<task>}, whose project path names the module of the output below it. */
-    private static final Pattern TASK = Pattern.compile("^>\\s+Task\\s+(:\\S+)\\s*$");
+    /** The task-name prefix Gradle gives its compilation tasks: those examine a module. */
+    private static final String COMPILE_TASK_PREFIX = "compile";
+
+    /** The name of Gradle's own test task, and the suffix its integration-test tasks carry. */
+    private static final String TEST_TASK = "test";
+
+    private static final String TEST_TASK_SUFFIX = "Test";
+
+    /** The task-name prefix of Gradle's cleaning tasks, which delete outputs and examine no module. */
+    private static final String CLEAN_TASK_PREFIX = "clean";
+
+    /**
+     * A task line with its optional outcome, {@code > Task :<project>:<task> [FAILED|UP-TO-DATE|…]}: the project path
+     * names the module the task belongs to. One pattern serves the skipped-test context and the examined population, so
+     * the outcome suffix can never make the two derivations disagree (ADR {@code core-build/019}).
+     */
+    private static final Pattern TASK_WITH_OUTCOME = Pattern.compile("^>\\s+Task\\s+(:\\S+)(?:\\s+\\S.*)?$");
 
     /**
      * Gradle's per-test line for a test it skipped, {@code <class> > <test> SKIPPED}. The display name may carry spaces,
@@ -107,7 +122,73 @@ public class GradleOutputParser {
         boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, successMarker, testCounts,
                 hasNoTestsMarker(bounded));
         return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan,
-                skippedTests(lines));
+                skippedTests(lines), ExaminedPopulation.of(examinedModules(lines)));
+    }
+
+    /**
+     * Reads the modules the log says it examined: a task line whose task compiles or tests code names its project path,
+     * and the module is the last segment of that path ({@code :pm-core:test} is {@code pm-core}, {@code :test} is the root
+     * project). A task that neither compiles nor tests ({@code :app:clean}, {@code :app:jar}) examines no module, so it
+     * names none; a log with no compiling or testing task names none and the population is {@link
+     * ExaminedPopulation.Unknown} (ADR {@code core-build/019}).
+     *
+     * @param lines the bounded log lines
+     * @return the module labels the log named, in log order
+     */
+    static List<String> examinedModules(List<String> lines) {
+        var modules = new ArrayList<String>();
+        for (String line : lines) {
+            examinedModule(line).ifPresent(modules::add);
+        }
+        return List.copyOf(modules);
+    }
+
+    /**
+     * The module label one task line names when its task compiles or tests code, or empty for every other line.
+     *
+     * @param line the line to inspect
+     * @return the module label, or empty
+     */
+    private static Optional<String> examinedModule(String line) {
+        Matcher task = TASK_WITH_OUTCOME.matcher(line.strip());
+        if (!task.matches()) {
+            return Optional.empty();
+        }
+        String path = task.group(1);
+        int taskSeparator = path.lastIndexOf(':');
+        String taskName = taskSeparator < 0 ? path : path.substring(taskSeparator + 1);
+        if (!examines(taskName)) {
+            return Optional.empty();
+        }
+        String projectPath = taskSeparator <= 0 ? "" : path.substring(1, taskSeparator);
+        String module = projectPath.isEmpty() ? "root" : projectPath.substring(projectPath.lastIndexOf(':') + 1);
+        return module.isBlank() ? Optional.empty() : Optional.of(module);
+    }
+
+    /**
+     * Whether a task compiles or tests code: Gradle names its compilation tasks {@code compile…} and its test tasks
+     * {@code test} and {@code …Test} ({@code integrationTest}), while a cleaning or packaging task examines no module. A
+     * cleaning task such as {@code cleanTest} carries the {@code Test} suffix but deletes outputs, so the clean prefix is
+     * excluded before the test suffix is read. The skipped-test context reads the same predicate, so the two derivations
+     * cannot disagree about what a test task is.
+     *
+     * @param taskName the last segment of a task path
+     * @return whether the task examines code
+     */
+    private static boolean examines(String taskName) {
+        return taskName.startsWith(COMPILE_TASK_PREFIX) || isTestTask(taskName);
+    }
+
+    /**
+     * Whether a task is a test task: Gradle's {@code test} or one of the {@code …Test} tasks such as
+     * {@code integrationTest}, never a cleaning task whose name ends the same way.
+     *
+     * @param taskName the last segment of a task path
+     * @return whether the task runs tests
+     */
+    private static boolean isTestTask(String taskName) {
+        return !taskName.startsWith(CLEAN_TASK_PREFIX)
+                && (TEST_TASK.equals(taskName) || taskName.endsWith(TEST_TASK_SUFFIX));
     }
 
     /**
@@ -125,7 +206,7 @@ public class GradleOutputParser {
         boolean testTask = false;
         for (String line : lines) {
             String stripped = line.strip();
-            Matcher task = TASK.matcher(stripped);
+            Matcher task = TASK_WITH_OUTCOME.matcher(stripped);
             if (task.matches()) {
                 String path = task.group(1);
                 int lastSeparator = path.lastIndexOf(':');
@@ -134,7 +215,7 @@ public class GradleOutputParser {
                 module = projectPath.isEmpty()
                         ? "root"
                         : projectPath.substring(projectPath.lastIndexOf(':') + 1);
-                testTask = "test".equals(name) || name.endsWith("Test");
+                testTask = isTestTask(name);
                 continue;
             }
             Matcher test = SKIPPED_TEST.matcher(stripped);
